@@ -538,7 +538,13 @@ fn dedupe_and_receipt_share_one_snapshot_during_concurrent_correction() {
     let plan = plan(&hours, &CloudState::default(), "user-a", "mac", &cost);
     let conn = db::get_connection(&db_path).unwrap();
     assert_eq!(
-        crate::cloud_sync::mark_uploaded_revisions(&conn, "user-a", "old", &plan.mark_ids).unwrap(),
+        crate::cloud_sync::pipeline::mark_uploaded_revisions(
+            &conn,
+            "user-a",
+            "old",
+            &plan.mark_ids
+        )
+        .unwrap(),
         0
     );
     let current = collect_hours(&db_path, "user-a", "mac").unwrap();
@@ -571,12 +577,17 @@ fn post_backfill_gateway_snapshot_can_be_acknowledged_without_competing_write() 
     let dir = gateway_overlay::gateway_dir(&db_path);
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("usage-v1.jsonl"), format!("{line}\n")).unwrap();
-    crate::cloud_sync::backfill_null_costs(&db_path, &json!({})).unwrap();
+    crate::cloud_sync::pipeline::backfill_null_costs(&db_path, &json!({})).unwrap();
     let hours = collect_hours(&db_path, "user-a", "mac").unwrap();
     let plan = plan(&hours, &CloudState::default(), "user-a", "mac", &cost);
     assert_eq!(
-        crate::cloud_sync::mark_uploaded_revisions(&conn, "user-a", "current", &plan.mark_ids)
-            .unwrap(),
+        crate::cloud_sync::pipeline::mark_uploaded_revisions(
+            &conn,
+            "user-a",
+            "current",
+            &plan.mark_ids
+        )
+        .unwrap(),
         1
     );
     drop(conn);

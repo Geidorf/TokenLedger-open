@@ -5,10 +5,30 @@ mod queries;
 mod response;
 mod rpc;
 
-pub(crate) use cached::*;
-pub(crate) use queries::*;
-pub(crate) use response::*;
-pub(crate) use rpc::*;
+pub(crate) use cached::{
+    cloud_cache_partition, get_cached_stats_impl, get_cached_stats_query_impl,
+    request_refresh_summaries_impl,
+};
+pub(crate) use queries::{get_cloud_entity_dashboard_impl, get_cloud_usage_details_impl};
+pub(crate) use rpc::CloudRpcContext;
+
+// 小组件与缓存节省的测试直接核对请求体、归类与后处理。
+#[cfg(test)]
+pub(crate) use cached::cloud_cache_identity;
+#[cfg(test)]
+pub(crate) use queries::{
+    get_cloud_stats_for_query_impl, resolve_cloud_dashboard_v2_result,
+    resolve_cloud_details_v2_result, resolve_cloud_entity_v2_result,
+};
+#[cfg(test)]
+pub(crate) use response::{merge_cloud_dashboard, post_process_cloud_stats};
+#[cfg(test)]
+pub(crate) use rpc::{
+    classify_cloud_rpc_failure, comparison_legacy_rpc_payload, dashboard_legacy_rpc_payload,
+    details_legacy_rpc_payload, details_v2_rpc_payload, entity_legacy_rpc_payload,
+    entity_v2_rpc_payload, query_v2_rpc_payload, CloudDetailsRequest, CloudRpcFailure,
+    CloudRpcFailureKind, RPC_DASHBOARD_STATS_V2, RPC_ENTITY_DASHBOARD_V2, RPC_USAGE_DETAILS_V2,
+};
 
 #[cfg(test)]
 #[path = "tests/cloud_detail_cache_semantics_tests.rs"]

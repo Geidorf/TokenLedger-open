@@ -14,7 +14,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
-use crate::cloud_session::CloudSessionUseLease;
+use crate::cloud_session::coordinator::CloudSessionUseLease;
 
 /// 访问用户云端的客户端，调用方只决定总时限。
 ///

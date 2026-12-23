@@ -86,7 +86,7 @@ pub(super) fn aggregates(
     by_source
 }
 
-pub(crate) fn payload(row: &Aggregate) -> Value {
+pub(super) fn payload(row: &Aggregate) -> Value {
     json!({
         "tool": row.tool, "model": row.model, "timestamp": row.hour,
         "input_tokens": row.input_tokens, "output_tokens": row.output_tokens,
@@ -96,14 +96,14 @@ pub(crate) fn payload(row: &Aggregate) -> Value {
 }
 
 #[derive(Default)]
-pub(crate) struct Outcome {
+pub(super) struct Outcome {
     pub changed: usize,
     pub warning: Option<String>,
 }
 
-pub(crate) async fn sync(
+pub(super) async fn sync(
     app: &AppContext,
-    sync: &crate::cloud_sync::SyncSession,
+    sync: &crate::cloud_sync::session::SyncSession,
 ) -> Result<Outcome, String> {
     let db_path = &sync.db_path;
     let config = &sync.config;

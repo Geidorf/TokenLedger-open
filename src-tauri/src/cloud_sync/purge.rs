@@ -108,3 +108,17 @@ pub(super) async fn process_pending_cloud_purges(
     }
     Ok(purge_count)
 }
+
+pub(super) fn codex_rebuild_pending(
+    db_path: &std::path::Path,
+    machine_id: &str,
+) -> Result<bool, String> {
+    let conn = db::get_connection(db_path).map_err(|e| e.to_string())?;
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pending_cloud_purges
+                        WHERE tool = 'codex' AND machine_id = ?1 AND ready = 0)",
+        params![machine_id],
+        |row| row.get::<_, bool>(0),
+    )
+    .map_err(|e| e.to_string())
+}

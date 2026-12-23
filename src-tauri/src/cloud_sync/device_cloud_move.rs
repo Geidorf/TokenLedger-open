@@ -23,13 +23,13 @@ use crate::cloud_session::{
 use crate::cloud_sync::gateway_cloud;
 use crate::{cache, db, device_identity};
 
-pub(crate) const PAGE_SIZE: usize = 500;
+const PAGE_SIZE: usize = 500;
 
 /// Columns the server fills in; the copy gets its own.
 const SERVER_COLUMNS: [&str; 3] = ["id", "created_at", "updated_at"];
 
 /// The copy of one cloud row under the device id.
-pub(super) fn moved_row(row: &Value, legacy: &str, device_id: &str) -> Option<Value> {
+fn moved_row(row: &Value, legacy: &str, device_id: &str) -> Option<Value> {
     let mut copy = row.as_object()?.clone();
     for column in SERVER_COLUMNS {
         copy.remove(column);
@@ -43,11 +43,11 @@ pub(super) fn moved_row(row: &Value, legacy: &str, device_id: &str) -> Option<Va
 
 /// The latest `updated_at` among copied rows. Rows changed after they were
 /// read carry a later one, so a delete fenced by it keeps them.
-pub(super) fn newest_update(rows: &[Value]) -> Option<DateTime<FixedOffset>> {
+fn newest_update(rows: &[Value]) -> Option<DateTime<FixedOffset>> {
     rows.iter().filter_map(updated_at).max()
 }
 
-pub(crate) fn updated_at(row: &Value) -> Option<DateTime<FixedOffset>> {
+pub(super) fn updated_at(row: &Value) -> Option<DateTime<FixedOffset>> {
     DateTime::parse_from_rfc3339(row.get("updated_at")?.as_str()?).ok()
 }
 
@@ -56,7 +56,7 @@ pub(crate) fn updated_at(row: &Value) -> Option<DateTime<FixedOffset>> {
 /// computer uploaded from its own ledger since the switch is kept, while a
 /// copy an earlier, interrupted move made is replaced when an old client
 /// has updated the source since.
-pub(super) fn copy_wins(source: &Value, existing: Option<DateTime<FixedOffset>>) -> bool {
+fn copy_wins(source: &Value, existing: Option<DateTime<FixedOffset>>) -> bool {
     match existing {
         None => true,
         Some(existing) => updated_at(source).is_some_and(|source| source > existing),
@@ -68,7 +68,7 @@ const LOOKUP_SIZE: usize = 100;
 /// Returns how many cloud rows were moved for the signed-in account.
 pub(super) async fn move_legacy_cloud_rows(
     app: &AppContext,
-    sync: &crate::cloud_sync::SyncSession,
+    sync: &crate::cloud_sync::session::SyncSession,
 ) -> Result<usize, String> {
     let db_path = &sync.db_path;
     let config = &sync.config;

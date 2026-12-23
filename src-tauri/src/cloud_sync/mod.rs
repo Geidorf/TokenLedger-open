@@ -6,10 +6,14 @@ mod peer_shared_cloud;
 mod pipeline;
 mod purge;
 mod scanner_sync;
+mod session;
 mod sync_history_guard;
 
-pub(crate) use pipeline::*;
-use purge::*;
+#[cfg(test)]
+pub(crate) use pipeline::{
+    acquire_cloud_sync_singleflight, PENDING_SYNC_WORK_SQL, RAW_SYNC_LOGS_SQL,
+};
+pub(crate) use pipeline::{background_sync_to_supabase_impl, sync_to_supabase_impl};
 
 #[cfg(test)]
 #[path = "tests/cloud_local_rows_http_tests.rs"]

@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use super::*;
-use crate::cloud_sync::{mark_uploaded_revisions, PENDING_SYNC_WORK_SQL, RAW_SYNC_LOGS_SQL};
+use crate::cloud_sync::pipeline::{
+    mark_uploaded_revisions, PENDING_SYNC_WORK_SQL, RAW_SYNC_LOGS_SQL,
+};
 use crate::db;
 pub(super) struct TestDir(PathBuf);
 impl Drop for TestDir {
@@ -147,7 +149,7 @@ fn external_repriced_row_is_not_upload_work() {
         1,
         Some("user-a"),
     );
-    crate::cloud_sync::backfill_null_costs(&path, &serde_json::json!({})).unwrap();
+    crate::cloud_sync::pipeline::backfill_null_costs(&path, &serde_json::json!({})).unwrap();
     assert_eq!(
         conn.query_row(
             "SELECT sync_status FROM token_logs WHERE id=?1",
@@ -469,19 +471,25 @@ fn antigravity_ordinary_upload_projection_includes_all_members_and_nulls_unknown
         .unwrap();
     assert_eq!(members.len(), 2);
     assert_eq!(
-        crate::cloud_sync::scan_cache_write_projection(members),
+        crate::cloud_sync::pipeline::scan_cache_write_projection(members),
         None
     );
     assert_eq!(
-        crate::cloud_sync::scan_cache_write_projection([(20, 0, Some(true)), (20, 5, Some(true))]),
+        crate::cloud_sync::pipeline::scan_cache_write_projection([
+            (20, 0, Some(true)),
+            (20, 5, Some(true))
+        ]),
         Some(5)
     );
     assert_eq!(
-        crate::cloud_sync::scan_cache_write_projection([(0, 0, None)]),
+        crate::cloud_sync::pipeline::scan_cache_write_projection([(0, 0, None)]),
         Some(0)
     );
     assert_eq!(
-        crate::cloud_sync::scan_cache_write_projection([(20, 0, None), (20, 5, Some(true))]),
+        crate::cloud_sync::pipeline::scan_cache_write_projection([
+            (20, 0, None),
+            (20, 5, Some(true))
+        ]),
         None
     );
 }

@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::cloud_stats::query_context_json;
+use crate::cloud_stats::rpc::query_context_json;
 use crate::pricing::CacheSavingsParts;
 use crate::pricing::{estimate_cache_savings_parts, load_prices};
 use crate::stats_query::{EntityKind, NormalizedEntitySelector};

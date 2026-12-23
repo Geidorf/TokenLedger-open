@@ -7,7 +7,7 @@ use rusqlite::{params, Connection, Result};
 use crate::cloud_sync::gateway_cloud;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Bucket {
+pub(super) struct Bucket {
     pub tool: String,
     pub model: String,
     pub hour_bucket: String,

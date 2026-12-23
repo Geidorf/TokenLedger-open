@@ -1,15 +1,18 @@
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
-use crate::cloud_stats::{
+use crate::cloud_stats::response::{
     advertises_multi_filter_search, cloud_details_unavailable, cloud_entity_unavailable,
+    merge_cloud_dashboard, post_process_cloud_details, post_process_cloud_entity,
+    post_process_cloud_stats,
+};
+use crate::cloud_stats::rpc::{
     comparison_legacy_rpc_payload, dashboard_legacy_rpc_payload, details_legacy_rpc_payload,
     details_v2_rpc_payload, entity_legacy_rpc_payload, entity_v2_rpc_payload,
-    merge_cloud_dashboard, normalize_details_request, post_process_cloud_details,
-    post_process_cloud_entity, post_process_cloud_stats, query_v2_rpc_payload,
-    validate_cloud_v2_echoes, CloudDetailsRequest, CloudRpcContext, CloudRpcFailure,
-    RPC_DASHBOARD_STATS, RPC_DASHBOARD_STATS_V2, RPC_ENTITY_DASHBOARD, RPC_ENTITY_DASHBOARD_V2,
-    RPC_USAGE_COMPARISON, RPC_USAGE_COMPARISON_V2, RPC_USAGE_DETAILS, RPC_USAGE_DETAILS_V2,
+    normalize_details_request, query_v2_rpc_payload, validate_cloud_v2_echoes, CloudDetailsRequest,
+    CloudRpcContext, CloudRpcFailure, RPC_DASHBOARD_STATS, RPC_DASHBOARD_STATS_V2,
+    RPC_ENTITY_DASHBOARD, RPC_ENTITY_DASHBOARD_V2, RPC_USAGE_COMPARISON, RPC_USAGE_COMPARISON_V2,
+    RPC_USAGE_DETAILS, RPC_USAGE_DETAILS_V2,
 };
 use crate::usage::{
     is_legacy_detail_cursor, normalize_entity_query, EntityDashboardQuery, NormalizedEntityRequest,

@@ -2,11 +2,15 @@ use chrono::Utc;
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::cloud_session::{
-    clear_session_from_keyring, cloud_client_builder, cloud_session_coordinator,
-    load_cloud_config_file, save_session_to_keyring, send_cloud_request_with_retry,
-    supabase_api_error, AuthChangeClaim, CloudConfig, CloudSession, CloudSessionUseLease,
+use crate::cloud_session::coordinator::{
+    cloud_session_coordinator, AuthChangeClaim, CloudSessionUseLease,
 };
+use crate::cloud_session::http::{
+    cloud_client_builder, send_cloud_request_with_retry, supabase_api_error,
+};
+use crate::cloud_session::model::{CloudConfig, CloudSession};
+use crate::cloud_session::session_keyring::{clear_session_from_keyring, save_session_to_keyring};
+use crate::cloud_session::store::load_cloud_config_file;
 
 pub(super) fn parse_auth_session(body: &Value) -> Option<CloudSession> {
     let source = body

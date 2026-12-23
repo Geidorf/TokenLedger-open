@@ -6,7 +6,7 @@ use reqwest::StatusCode;
 use serde_json::Value;
 
 use crate::bounded_http::{read_body, BodyError};
-use crate::cloud_session::cloud_client_builder;
+use crate::cloud_session::http::cloud_client_builder;
 
 #[derive(Clone, Copy)]
 pub(super) enum AuthOperation {
@@ -444,13 +444,19 @@ mod tests {
                         if current.load(Ordering::SeqCst) {
                             Ok(())
                         } else {
-                            Err(crate::cloud_session::SESSION_OPERATION_SUPERSEDED.to_string())
+                            Err(
+                                crate::cloud_session::coordinator::SESSION_OPERATION_SUPERSEDED
+                                    .to_string(),
+                            )
                         }
                     },
                     limits(),
                 ))
                 .expect_err("cancel pending read");
-            assert_eq!(error, crate::cloud_session::SESSION_OPERATION_SUPERSEDED);
+            assert_eq!(
+                error,
+                crate::cloud_session::coordinator::SESSION_OPERATION_SUPERSEDED
+            );
         }
     }
 

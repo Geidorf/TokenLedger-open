@@ -6,16 +6,11 @@ use rusqlite::params;
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::cloud_session::{
-    acquire_current_cloud_session, supabase_api_error, CloudConfig, CloudSession,
-    CloudSessionUseLease,
-};
+use crate::cloud_session::{supabase_api_error, CloudConfig, CloudSession};
 use crate::cloud_stats::request_refresh_summaries_impl;
-use crate::cloud_sync::{
-    device_cloud_move, gateway_cloud, peer_shared_cloud, process_pending_cloud_purges,
-    scanner_sync, sync_history_guard,
-};
-use crate::device_identity::for_db_or_unknown;
+use crate::cloud_sync::purge::{codex_rebuild_pending, process_pending_cloud_purges};
+use crate::cloud_sync::session::SyncSession;
+use crate::cloud_sync::{device_cloud_move, gateway_cloud, peer_shared_cloud, scanner_sync};
 use crate::pricing::{estimate_cost_at, load_prices};
 use crate::usage::cache_split_is_proven;
 use crate::{cache, db};
@@ -184,20 +179,6 @@ pub(super) fn cloud_aggregate_delete_request(
     .header("Prefer", "return=minimal")
 }
 
-pub(crate) fn codex_rebuild_pending(
-    db_path: &std::path::Path,
-    machine_id: &str,
-) -> Result<bool, String> {
-    let conn = db::get_connection(db_path).map_err(|e| e.to_string())?;
-    conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pending_cloud_purges
-                        WHERE tool = 'codex' AND machine_id = ?1 AND ready = 0)",
-        params![machine_id],
-        |row| row.get::<_, bool>(0),
-    )
-    .map_err(|e| e.to_string())
-}
-
 /// Written only after every upsert, delete and local mark succeeded; a lost
 /// state file just re-sends the gateway hours once.
 fn save_gateway_cloud_state(db_path: &std::path::Path, plan: &gateway_cloud::GatewayPlan) {
@@ -265,46 +246,29 @@ pub async fn background_sync_to_supabase_impl(app: &AppContext) -> Result<Option
         .map(Some)
 }
 
-/// 一次云端同步的完整上下文（草案见 `docs/architecture/sync-session-design.md`）。
+/// 一次同步要上传的网关小时，以及「要不要先等 Codex 重建」。
 ///
-/// 构造它就意味着「已经拿到单飞守卫」；阶段函数接收 `&SyncSession` 即可，不必再各传五六个
-/// 位置参数。`app` 不在里面：它是进程级句柄、按引用传，不属于某一次同步的状态。
-pub struct SyncSession {
-    pub(super) db_path: std::path::PathBuf,
-    pub(super) config: CloudConfig,
-    pub(super) session: CloudSession,
-    pub(super) session_lease: CloudSessionUseLease,
-    pub(super) fallback_machine: String,
-    pub(super) history_guard: sync_history_guard::HistoryGuard,
-    /// 单飞守卫。**声明在最后**：Rust 按声明顺序析构字段，放最后才是最后释放——
-    /// 其它字段（尤其是 `session_lease`）都还活着的时候，别的同步进不来。
-    _flight: tokio::sync::MutexGuard<'static, ()>,
+/// 「取小时 → 丢掉不完整的小时 → 判断要不要等」**三件事必须成套**，顺序也是语义的一部分：
+/// 不完整的小时如果没被丢掉，`deferred` 判断会看着它们说「没必要等」，于是把合并后的半份数据推
+/// 上去；而漏掉 `retain_complete_hours` 这一步不会有任何测试变红。
+///
+/// 原先这三行在 `sync_to_supabase_locked` 里写了两遍（清库之前、清库之后各一次），变量名都一样。
+struct UploadHours {
+    hours: BTreeMap<String, Vec<gateway_cloud::HourRow>>,
+    deferred: bool,
 }
 
-impl SyncSession {
-    /// 取得本次同步的全部上下文。调用方必须先持有单飞守卫。
-    async fn begin(
-        app: &AppContext,
-        flight: tokio::sync::MutexGuard<'static, ()>,
-    ) -> Result<Self, String> {
-        let (config, session_lease) = acquire_current_cloud_session(app).await?;
-        let session = config
-            .session
-            .clone()
-            .ok_or_else(|| "Please sign in to Supabase first.".to_string())?;
-        let db_path = app.db_path();
-        db::init_db(&db_path).map_err(|e| e.to_string())?;
-        let fallback_machine = for_db_or_unknown(&db_path);
-        let history_guard = sync_history_guard::HistoryGuard::load(&db_path)?;
-        Ok(Self {
-            db_path,
-            config,
-            session,
-            session_lease,
-            fallback_machine,
-            history_guard,
-            _flight: flight,
-        })
+impl UploadHours {
+    fn collect(sync: &SyncSession) -> Result<Self, String> {
+        let mut hours = gateway_cloud::collect_hours(
+            &sync.db_path,
+            &sync.session.user_id,
+            &sync.fallback_machine,
+        )?;
+        sync.history_guard.retain_complete_hours(&mut hours);
+        let deferred =
+            !hours.is_empty() && codex_rebuild_pending(&sync.db_path, &sync.fallback_machine)?;
+        Ok(Self { hours, deferred })
     }
 }
 
@@ -636,7 +600,7 @@ async fn sync_to_supabase_locked(
     // dashboard-stats-v2 §2.5: hours touched by the gateway are uploaded from
     // the merged rows. While a Codex rebuild purge is pending they wait, so a
     // merged hour never interleaves with the purge and its re-upload.
-    let first_upload = sync_history_guard::UploadHours::collect(&sync)?;
+    let first_upload = UploadHours::collect(&sync)?;
     let mut gateway_state = gateway_cloud::load_state(&sync.db_path);
     let gateway_dirty = !first_upload.deferred
         && gateway_cloud::plan(
@@ -686,7 +650,7 @@ async fn sync_to_supabase_locked(
     }
     // Backfill is a local revision too. Capture gateway receipt revisions only
     // after it completes, so an ordinary first upload needs no second pass.
-    let gateway_upload = sync_history_guard::UploadHours::collect(&sync)?;
+    let gateway_upload = UploadHours::collect(&sync)?;
     let gateway_hours = gateway_upload.hours;
     let gateway_deferred = gateway_upload.deferred;
 

@@ -7,20 +7,30 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::cloud_session::{
-    cloud_http_retry_backoff, cloud_session_gate_now, decode_and_migrate_keyring_session,
-    default_cloud_config, fail_closed_cloud_session_after_load_error, finish_sign_up_response,
-    get_cloud_config_impl, is_forbidden_supabase_service_role_key,
+use crate::cloud_session::account::{
+    finish_sign_up_response, get_cloud_config_impl, merge_supabase_sign_out_result,
+    persist_cloud_config_change, public_cloud_config_value, save_cloud_config_impl,
+    supabase_local_logout_url,
+};
+use crate::cloud_session::coordinator::{
+    fail_closed_cloud_session_after_load_error, AuthChangeClaim, CloudSessionCoordinator,
+    CACHED_KEYRING_READ_FAILURE, SESSION_OPERATION_SUPERSEDED, SIGN_OUT_ALREADY_IN_PROGRESS,
+};
+use crate::cloud_session::gate::{
+    cloud_session_gate_now, load_cloud_session_gate, load_cloud_session_gate_state,
+    save_cloud_session_gate, save_cloud_session_gate_state, with_cloud_session_gate_lock,
+    CloudSessionGateState, CLOUD_SESSION_GATE_LEASE_MILLIS, CLOUD_SESSION_KEYRING_FAILURE_FILE,
+};
+use crate::cloud_session::http::{
+    cloud_http_retry_backoff, CloudSendErrorKind, CLOUD_HTTP_RETRY_BASE_MILLIS,
+};
+use crate::cloud_session::model::{CloudConfig, CloudSession};
+use crate::cloud_session::session_keyring::decode_and_migrate_keyring_session;
+use crate::cloud_session::store::{
+    default_cloud_config, is_forbidden_supabase_service_role_key,
     load_cloud_config_file_with_forbidden_clear, load_cloud_config_file_with_keyring_ops,
     load_cloud_config_file_with_keyring_ops_at_generation,
-    load_cloud_config_file_with_keyring_ops_mode, load_cloud_session_gate,
-    load_cloud_session_gate_state, merge_supabase_sign_out_result, persist_cloud_config_change,
-    public_cloud_config_value, save_cloud_config_file, save_cloud_config_impl,
-    save_cloud_session_gate, save_cloud_session_gate_state, supabase_local_logout_url,
-    with_cloud_session_gate_lock, AuthChangeClaim, CloudConfig, CloudSendErrorKind, CloudSession,
-    CloudSessionCoordinator, CloudSessionGateState, CACHED_KEYRING_READ_FAILURE, CLOUD_CONFIG_FILE,
-    CLOUD_HTTP_RETRY_BASE_MILLIS, CLOUD_SESSION_GATE_LEASE_MILLIS,
-    CLOUD_SESSION_KEYRING_FAILURE_FILE, SESSION_OPERATION_SUPERSEDED, SIGN_OUT_ALREADY_IN_PROGRESS,
+    load_cloud_config_file_with_keyring_ops_mode, save_cloud_config_file, CLOUD_CONFIG_FILE,
 };
 use crate::cloud_stats::cloud_cache_identity;
 use crate::commands::persist_general_settings_change;

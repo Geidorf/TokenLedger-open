@@ -3,7 +3,8 @@ use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
 use crate::cloud_session::{acquire_current_cloud_session, CloudSessionUseLease};
-use crate::cloud_stats::{get_cloud_stats_for_query_impl, CloudRpcContext, CloudRpcFailure};
+use crate::cloud_stats::queries::get_cloud_stats_for_query_impl;
+use crate::cloud_stats::rpc::{CloudRpcContext, CloudRpcFailure};
 use crate::usage::{
     gateway_overlay, get_local_stats_v2_snapshot_at, LocalStatsQuery, NormalizedStatsQuery,
     StatsScope,
