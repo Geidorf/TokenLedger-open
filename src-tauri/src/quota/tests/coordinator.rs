@@ -1779,7 +1779,7 @@ fn quota_final_authorization_gate_wins_writes_released_after_revocation() {
     // Model the worst interleaving: revocation clears existing state, then
     // already-authorized workers finish their writes before the command's
     // final persisted-settings authorization check.
-    clear_disabled_provider_data(&directory.path, false, false, false, false, false);
+    clear_disabled_provider_data(&directory.path, &crate::settings::AppSettings::default());
     barrier.wait();
     let codex = codex_writer.join().expect("join late Codex writer");
     claude_writer.join().expect("join late Claude writer");
@@ -1817,7 +1817,7 @@ fn disabling_providers_removes_every_normalized_quota_snapshot() {
         atomic_write_private(&directory.path, file_name, b"{}").expect("write disposable snapshot");
     }
 
-    clear_disabled_provider_data(&directory.path, false, false, false, false, false);
+    clear_disabled_provider_data(&directory.path, &crate::settings::AppSettings::default());
 
     for file_name in [
         CODEX_LAST_GOOD_FILE,

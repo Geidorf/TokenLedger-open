@@ -1,10 +1,7 @@
-use std::fs;
-use std::path::{Path, PathBuf};
 #[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::app_events::emit_app_event;
@@ -24,6 +21,7 @@ use crate::pricing::{
     dismiss_price_migration_notice_impl, get_price_migration_notice_impl, get_prices_impl,
     reset_prices_impl, save_prices_for_editor, PriceMigrationNoticeView,
 };
+use crate::quota::claude_setup;
 use crate::scanner;
 use crate::usage::{
     export_db_csv_impl, export_usage_csv_impl, get_db_info_impl, get_local_behavior_analysis_impl,
@@ -57,148 +55,17 @@ pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-fn quote_statusline_executable(path: &Path) -> String {
-    #[cfg(windows)]
-    {
-        format!("\"{}\"", path.to_string_lossy().replace('%', "%%"))
-    }
-    #[cfg(not(windows))]
-    {
-        format!("'{}'", path.to_string_lossy().replace('\'', "'\"'\"'"))
-    }
-}
-
-fn statusline_settings_command(path: &Path) -> Result<String, String> {
-    let shell_command = format!("{} --claude-statusline", quote_statusline_executable(path));
-    let json_value = serde_json::to_string(&shell_command)
-        .map_err(|_| "Unable to encode the Claude status-line command.".to_string())?;
-    Ok(format!("\"command\": {json_value}"))
-}
-
-/// 完整可粘贴的 `statusLine` 对象。
-///
-/// 此前设置页只给 `"command": …` 这一行**片段**，既没有外层 `statusLine` 对象也
-/// 没有 `"type"`，用户复制过去无法直接使用——这是「两个开关都开了却一直读不到
-/// 额度」的直接原因之一。
-fn statusline_settings_block(path: &Path) -> Result<String, String> {
-    let shell_command = format!("{} --claude-statusline", quote_statusline_executable(path));
-    let block = serde_json::json!({
-        "statusLine": { "type": "command", "command": shell_command }
-    });
-    serde_json::to_string_pretty(&block)
-        .map_err(|_| "Unable to encode the Claude status-line settings block.".to_string())
-}
-
-/// Claude Code 全局设置文件路径。两个平台都是 `~/.claude/settings.json`，但要把
-/// 真实展开后的绝对路径显示给用户，而不是让他自己猜 `~` 在哪。设置了
-/// `CLAUDE_CONFIG_DIR` 时以它为准（GUI 进程只能看到自己继承到的环境变量）。
-fn claude_settings_file_path() -> Option<PathBuf> {
-    claude_settings_path_from(std::env::var_os("CLAUDE_CONFIG_DIR"), dirs::home_dir())
-}
-
-fn claude_settings_path_from(
-    config_dir: Option<std::ffi::OsString>,
-    home: Option<PathBuf>,
-) -> Option<PathBuf> {
-    if let Some(dir) = config_dir.filter(|dir| !dir.is_empty()) {
-        let text = dir.to_string_lossy();
-        let expanded = match (text.strip_prefix("~/"), home.as_ref()) {
-            (Some(rest), Some(home)) => Some(home.join(rest)),
-            _ => Some(PathBuf::from(&dir)).filter(|path| path.is_absolute()),
-        };
-        if let Some(dir) = expanded {
-            return Some(dir.join("settings.json"));
-        }
-    }
-    home.map(|home| home.join(".claude").join("settings.json"))
-}
-
-fn claude_helper_command() -> Result<String, String> {
-    let executable =
-        std::env::current_exe().map_err(|_| "无法确定 TokenLedger 可执行文件路径。".to_string())?;
-    Ok(format!(
-        "{} --claude-statusline",
-        quote_statusline_executable(&executable)
-    ))
-}
-
-fn required_claude_settings_path() -> Result<PathBuf, String> {
-    claude_settings_file_path()
-        .ok_or_else(|| "找不到用户主目录，无法定位 Claude Code 配置。".to_string())
-}
-
-/// 读取 Claude Code 设置，判断 statusLine 是否已经指向本应用。
-///
-/// 只解析出一个布尔值，不保留、不回传文件里的任何其他内容。
-fn statusline_is_wired(path: &Path) -> bool {
-    let Ok(text) = fs::read_to_string(path) else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&text) else {
-        return false;
-    };
-    value
-        .get("statusLine")
-        .and_then(|status_line| status_line.get("command"))
-        .and_then(Value::as_str)
-        .is_some_and(|command| command.contains("--claude-statusline"))
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClaudeQuotaSetup {
-    /// 完整的 `statusLine` 对象，可直接合并进设置文件。
-    settings_block: String,
-    /// 兼容旧界面的单行 `"command": …` 片段。
-    command_property: String,
-    /// Claude Code 设置文件的绝对路径；解析不出主目录时为空。
-    settings_path: String,
-    /// statusLine 是否已经指向本应用——没接上时界面要直说，而不是干等。
-    status_line_wired: bool,
-    /// TokenLedger 是否已经收到过至少一次快照。
-    snapshot_present: bool,
-    /// 内置 `/usage` 探针实际会依次尝试的 CLI。为空即本机找不到 Claude CLI。
-    cli_candidates: Vec<String>,
-    /// 一键接入留下的备份；为空即没有可恢复的写入。
-    backup: Option<crate::gateway::AgentBackupView>,
-    /// 是否有原 status line 由 helper 继续执行。
-    chain_present: bool,
-}
-
 #[tauri::command]
 pub fn get_claude_quota_setup(
     app_state: tauri::State<'_, Arc<AppContext>>,
-) -> Result<ClaudeQuotaSetup, String> {
-    let executable =
-        std::env::current_exe().map_err(|_| "Unable to resolve the TokenLedger executable.")?;
-    let settings_path = claude_settings_file_path();
-    let app_data_dir = app_state.inner().app_data_dir();
-    Ok(ClaudeQuotaSetup {
-        settings_block: statusline_settings_block(&executable)?,
-        command_property: statusline_settings_command(&executable)?,
-        status_line_wired: settings_path.as_deref().is_some_and(statusline_is_wired),
-        backup: settings_path
-            .as_deref()
-            .and_then(|path| crate::quota::claude_setup::backup(path, app_data_dir)),
-        chain_present: crate::quota::claude_setup::chain_present(app_data_dir),
-        settings_path: settings_path
-            .map(|path: PathBuf| path.to_string_lossy().to_string())
-            .unwrap_or_default(),
-        snapshot_present: app_state
-            .inner()
-            .app_data_dir()
-            .join("claude_statusline_quota.json")
-            .is_file(),
-        cli_candidates: crate::quota::claude_cli_candidate_paths(),
-    })
+) -> Result<claude_setup::ClaudeQuotaSetup, String> {
+    claude_setup::quota_setup(app_state.inner().app_data_dir())
 }
 
 /// 设置页打开时的本机来源检测：只看路径元数据，不启动进程、不读凭据。
 #[tauri::command]
 pub fn detect_quota_sources() -> Vec<crate::quota::detect::QuotaSourceDetection> {
-    let claude_config_dir = claude_settings_file_path()
-        .and_then(|path| path.parent().map(std::path::Path::to_path_buf));
-    crate::quota::detect::detect_local_quota_sources(claude_config_dir.as_deref())
+    crate::quota::detect::detect_local_quota_sources(claude_setup::claude_config_dir().as_deref())
 }
 
 /// 「供应商」页里的每个供应商能否读官方余额、是否已开启；只读元数据，不读钥匙串。
@@ -242,13 +109,8 @@ pub fn set_quota_experimental_plan(
 
 /// 预览一键接入要对 Claude Code `settings.json` 做的改动（只含 `statusLine`）。
 #[tauri::command]
-pub fn preview_claude_statusline_setup(
-) -> Result<crate::quota::claude_setup::ClaudeStatuslinePreview, String> {
-    crate::quota::claude_setup::preview(
-        &required_claude_settings_path()?,
-        &claude_helper_command()?,
-        dirs::home_dir().as_deref(),
-    )
+pub fn preview_claude_statusline_setup() -> Result<claude_setup::ClaudeStatuslinePreview, String> {
+    claude_setup::preview_this_app()
 }
 
 /// 按预览时的版本写入；预览之后文件被外部改过就拒绝。
@@ -256,17 +118,8 @@ pub fn preview_claude_statusline_setup(
 pub fn apply_claude_statusline_setup(
     app_state: tauri::State<'_, Arc<AppContext>>,
     expected_version: String,
-) -> Result<crate::quota::claude_setup::ClaudeStatuslineApplyResult, String> {
-    let app = app_state.inner();
-    if !settings::load_settings(app).quota_claude_statusline_enabled {
-        return Err("请先打开「读取 Claude 额度」，再一键接入。".to_string());
-    }
-    crate::quota::claude_setup::apply(
-        &required_claude_settings_path()?,
-        app.app_data_dir(),
-        &claude_helper_command()?,
-        &expected_version,
-    )
+) -> Result<claude_setup::ClaudeStatuslineApplyResult, String> {
+    claude_setup::apply_this_app(app_state.inner(), &expected_version)
 }
 
 /// 写回接入前的 `settings.json`；接入后文件被改过时需要 `force`。
@@ -274,12 +127,8 @@ pub fn apply_claude_statusline_setup(
 pub fn restore_claude_statusline_setup(
     app_state: tauri::State<'_, Arc<AppContext>>,
     force: bool,
-) -> Result<crate::quota::claude_setup::ClaudeStatuslineRestoreResult, String> {
-    crate::quota::claude_setup::restore(
-        &required_claude_settings_path()?,
-        app_state.inner().app_data_dir(),
-        force,
-    )
+) -> Result<claude_setup::ClaudeStatuslineRestoreResult, String> {
+    claude_setup::restore_this_app(app_state.inner().app_data_dir(), force)
 }
 
 #[tauri::command]
@@ -328,14 +177,7 @@ pub async fn save_settings(
 ) -> Result<Value, String> {
     let (previous, settings) =
         persist_general_settings_change(state.inner(), settings_state.inner(), settings)?;
-    crate::quota::clear_disabled_provider_data(
-        state.app_data_dir(),
-        settings.quota_codex_local_enabled,
-        settings.quota_claude_statusline_enabled,
-        settings.quota_claude_codexbar_enabled,
-        settings.quota_antigravity_local_enabled,
-        settings.quota_antigravity_codexbar_enabled,
-    );
+    crate::quota::clear_disabled_provider_data(state.app_data_dir(), &settings);
 
     let settings = settings::load_settings(state.inner());
     // 桌面小组件随设置页开关即时创建/移除（T10.110）。
@@ -977,7 +819,3 @@ pub fn refresh_scan_impl(app: &AppContext) -> Result<Value, String> {
 #[cfg(test)]
 #[path = "tests/post_scan_sync_tests.rs"]
 mod post_scan_sync_tests;
-
-#[cfg(test)]
-#[path = "tests/quota_setup_command_tests.rs"]
-mod quota_setup_command_tests;

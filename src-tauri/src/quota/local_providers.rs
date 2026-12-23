@@ -135,24 +135,9 @@ pub(crate) fn local_provider_enabled(provider_id: &str, settings: &AppSettings) 
         .map(|provider| (provider.enabled)(&LocalQuotaSwitches::from_settings(settings)))
 }
 
-pub(crate) fn clear_disabled_provider_data(
-    app_data_dir: &Path,
-    codex_enabled: bool,
-    claude_statusline_enabled: bool,
-    claude_experimental_enabled: bool,
-    antigravity_local_enabled: bool,
-    antigravity_fallback_cli_enabled: bool,
-) {
-    clear_disabled(
-        app_data_dir,
-        &LocalQuotaSwitches {
-            codex: codex_enabled,
-            claude_statusline: claude_statusline_enabled,
-            claude_native: claude_experimental_enabled,
-            antigravity: antigravity_local_enabled,
-            antigravity_fallback_cli: antigravity_fallback_cli_enabled,
-        },
-    );
+/// 清掉设置里已关闭的来源留在本机的数据。
+pub(crate) fn clear_disabled_provider_data(app_data_dir: &Path, settings: &AppSettings) {
+    clear_disabled(app_data_dir, &LocalQuotaSwitches::from_settings(settings));
 }
 
 pub(super) fn clear_disabled(app_data_dir: &Path, switches: &LocalQuotaSwitches) {
