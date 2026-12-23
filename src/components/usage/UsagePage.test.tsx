@@ -55,6 +55,13 @@ describe('UsagePage', () => {
     expect(screen.getByText('预估费用')).toBeInTheDocument();
   });
 
+  it('下降的百分比用减号 U+2212，与其他页面一致', () => {
+    renderPage('overview', undefined, {
+      stats: { ...stats, comparison: { delta: { tokens: { absolute: -50, percent: -5, direction: 'down' } } } } as unknown as StatsData,
+    });
+    expect(screen.getByTestId('usage-conclusion')).toHaveTextContent('−5.0%');
+  });
+
   it('页内没有子标签，只渲染当前子页；内容区以子页名称为可访问名称（U-101）', () => {
     renderPage('sessions');
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
