@@ -63,6 +63,32 @@ fn copy_wins(source: &Value, existing: Option<DateTime<FixedOffset>>) -> bool {
     }
 }
 
+/// Writes the copies over the device id's rows. The source rows were read with
+/// every column, so when the cloud has `cache_write_known` the copies carry it.
+fn upsert_copies(
+    client: &reqwest::Client,
+    url: &str,
+    config: &CloudConfig,
+    session: &CloudSession,
+    writes: &[Value],
+) -> reqwest::RequestBuilder {
+    let carries_provenance = writes
+        .iter()
+        .all(|row| row.get("cache_write_known").is_some());
+    authorized(
+        client.post(format!("{url}?on_conflict=user_id,unique_key")),
+        &config.supabase_key,
+        &session.access_token,
+    )
+    .header("Content-Type", "application/json")
+    .header("Prefer", "resolution=merge-duplicates,return=minimal")
+    .header(
+        gateway_cloud::CACHE_PROVENANCE_HEADER,
+        gateway_cloud::cache_provenance(carries_provenance),
+    )
+    .json(writes)
+}
+
 const LOOKUP_SIZE: usize = 100;
 
 /// Returns how many cloud rows were moved for the signed-in account.
@@ -222,14 +248,7 @@ async fn move_one(
             send_with_lease(
                 app,
                 session_lease,
-                authorized(
-                    client.post(format!("{url}?on_conflict=user_id,unique_key")),
-                    &config.supabase_key,
-                    &session.access_token,
-                )
-                .header("Content-Type", "application/json")
-                .header("Prefer", "resolution=merge-duplicates,return=minimal")
-                .json(&writes),
+                upsert_copies(client, &url, config, session, &writes),
             )
             .await?;
         }
@@ -358,5 +377,52 @@ mod tests {
         assert_eq!(copy["unique_key"], "raw-session-key");
         assert_eq!(copy["machine_id"], "tl-0123456789abcdef");
         assert!(moved_row(&json!({"id": 1}), "MY-PC", "tl-0123456789abcdef").is_none());
+    }
+
+    #[test]
+    fn copies_keep_a_proven_zero_cache_write_only_when_the_cloud_has_the_column() {
+        let config = CloudConfig {
+            supabase_url: "http://127.0.0.1:1".to_string(),
+            supabase_key: "fixture-key".to_string(),
+            session: None,
+        };
+        let session = CloudSession {
+            access_token: "fixture-access".to_string(),
+            refresh_token: "fixture-refresh".to_string(),
+            user_id: "u".to_string(),
+            email: String::new(),
+            expires_at: 0,
+        };
+        let sent = |row: Value| {
+            let copy = moved_row(&row, "MY-PC", "tl-0123456789abcdef").unwrap();
+            let request = upsert_copies(
+                &reqwest::Client::new(),
+                "http://127.0.0.1:1/rest/v1/token_logs",
+                &config,
+                &session,
+                &[copy],
+            )
+            .build()
+            .unwrap();
+            let header = request.headers()["x-tokenledger-cache-provenance"].clone();
+            let body: Value =
+                serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+            (header, body[0].get("cache_write_known").cloned())
+        };
+        let row = |known: Value| {
+            json!({"id": 1, "unique_key": "k", "machine_id": "MY-PC",
+                "cached_tokens": 5, "cache_write_tokens": 0, "cache_write_known": known})
+        };
+        assert_eq!(
+            sent(row(json!(true))),
+            ("1".parse().unwrap(), Some(json!(true)))
+        );
+        assert_eq!(
+            sent(row(json!(null))),
+            ("1".parse().unwrap(), Some(json!(null)))
+        );
+        let mut legacy = row(json!(null));
+        legacy.as_object_mut().unwrap().remove("cache_write_known");
+        assert_eq!(sent(legacy), ("0".parse().unwrap(), None));
     }
 }

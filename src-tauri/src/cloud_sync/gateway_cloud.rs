@@ -438,6 +438,18 @@ fn collect_hours_with_scan_hook(
     Ok(hours)
 }
 
+/// 服务端的触发器把没有声明「带了 `cache_write_known`」的写入当成旧客户端，清掉这一列；
+/// 凡是往 `token_logs` 写行的请求都要带上它，否则已知的零缓存写入会变成未知。
+pub(super) const CACHE_PROVENANCE_HEADER: &str = "x-tokenledger-cache-provenance";
+
+pub(super) fn cache_provenance(included: bool) -> &'static str {
+    if included {
+        "1"
+    } else {
+        "0"
+    }
+}
+
 /// PostgREST `in.(...)` filter value; every key is quoted because model names
 /// may contain commas, parentheses or quotes.
 pub(super) fn postgrest_in_filter(keys: &[String]) -> String {
