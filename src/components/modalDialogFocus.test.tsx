@@ -111,7 +111,7 @@ describe.each(CASES)('$name的焦点', ({ close, other, element }) => {
     const { closed, show } = await openDialog();
     act(() => other().focus());
     show(true, 2);
-    await act(() => new Promise((resolve) => { requestAnimationFrame(() => resolve()); }));
+    await act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
     expect(other()).toHaveFocus();
     press('Escape');
     expect(closed.mock.calls).toEqual([[2]]);
@@ -123,4 +123,26 @@ describe.each(CASES)('$name的焦点', ({ close, other, element }) => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });
+
+  it('打开它的元素已脱离文档时，关闭后焦点退回主内容区', async () => {
+    const { show } = await openDialog();
+    opener.remove();
+    show(false, 1);
+    expect(main).toHaveFocus();
+  });
+});
+
+it('专属看板下钻到另一个对象时焦点回到关闭按钮，关闭后仍还给最初的元素', async () => {
+  const board = (name: string) => (
+    <EntityDashboardModal selection={{ kind: 'model', name }} range="today" scope="local" data={null} loading
+      error={null} onClose={noop} onRetry={noop} onOpenDetails={noop} onOpenEntity={noop} />
+  );
+  const view = render(<div>{board('gpt-5')}</div>);
+  const close = screen.getByRole('button', { name: '关闭专属看板' });
+  await waitFor(() => expect(close).toHaveFocus());
+  act(() => screen.getByRole('button', { name: '在明细中查看' }).focus());
+  view.rerender(<div>{board('gpt-5-codex')}</div>);
+  await waitFor(() => expect(close).toHaveFocus());
+  view.rerender(<div />);
+  expect(opener).toHaveFocus();
 });

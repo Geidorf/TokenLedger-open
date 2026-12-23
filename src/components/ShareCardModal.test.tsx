@@ -249,9 +249,9 @@ describe('ShareCardModal', () => {
     const onClose = vi.fn();
     const view = render(<ShareCardModal isOpen onClose={onClose} stats={STATS} range="week" scope="local" />);
     await waitFor(() => expect(screen.getByRole('button', { name: '关闭弹窗' })).toHaveFocus());
-    fireEvent.keyDown(window, { key: 'Tab' });
+    fireEvent.keyDown(document, { key: 'Tab' });
     expect(screen.getByRole('radio', { name: /编辑宣言/ })).toHaveFocus();
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(launcher).toHaveFocus();
@@ -273,15 +273,19 @@ describe('ShareCardModal', () => {
       const save = screen.getByRole('button', { name: '保存高清图片' });
 
       close.focus();
-      fireEvent.keyDown(window, { key: 'Tab' });
+      fireEvent.keyDown(document, { key: 'Tab' });
       expect(layout).toHaveFocus();
-      for (let i = 0; i < 5; i += 1) fireEvent.keyDown(window, { key: 'Tab' });
+      for (let i = 0; i < 5; i += 1) fireEvent.keyDown(document, { key: 'Tab' });
       expect(privacy).toHaveFocus();
-      fireEvent.keyDown(window, { key: 'Tab' });
+      fireEvent.keyDown(document, { key: 'Tab' });
       expect(copy).toHaveFocus();
-      fireEvent.keyDown(window, { key: 'Tab' });
+      fireEvent.keyDown(document, { key: 'Tab' });
       expect(save).toHaveFocus();
-      fireEvent.keyDown(window, { key: 'Tab' });
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(screen.getByRole('button', { name: '导出 HTML 简报' })).toHaveFocus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(close).toHaveFocus();
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
       expect(screen.getByRole('button', { name: '导出 HTML 简报' })).toHaveFocus();
     } finally {
       getClientRects.mockRestore();

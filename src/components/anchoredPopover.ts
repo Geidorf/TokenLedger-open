@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
-export { FOCUSABLE_SELECTOR, focusablesWithin, trapTabKey } from '../utils/focusTrap';
+export { FOCUSABLE_SELECTOR, focusablesWithin } from '../utils/focusTrap';
 import { FOCUSABLE_SELECTOR } from '../utils/focusTrap';
 
 export function focusAfterPopoverTrigger(trigger: HTMLElement) {

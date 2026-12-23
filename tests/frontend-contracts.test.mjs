@@ -2838,7 +2838,7 @@ test('设置危险操作统一使用可访问的确认对话框而不是原生 c
   // 焦点生命周期（初始聚焦、Escape、Tab 环绕、卸载恢复）收在 `useModalDialogFocus` 一处，
   // 环绕规则本身在 `utils/focusTrap` 一处：对话框只接线，规则在那边断言。
   assert.match(dialog, /useModalDialogFocus/);
-  assert.match(popover, /export \{ FOCUSABLE_SELECTOR, focusablesWithin, trapTabKey \} from '\.\.\/utils\/focusTrap'/);
+  assert.match(popover, /export \{ FOCUSABLE_SELECTOR, focusablesWithin \} from '\.\.\/utils\/focusTrap'/);
   assert.match(focusTrap, /export function trapTabKey/);
   assert.match(focusTrap, /focusWrapTarget/);
   assert.match(css, /\.confirm-dialog \{[\s\S]*width: min\(480px/);

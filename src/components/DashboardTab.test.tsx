@@ -388,7 +388,7 @@ describe('DashboardTab', () => {
     });
     await waitFor(() => expect(screen.getByRole('switch', { name: '隐藏卡片：额度详情' })).toBeInTheDocument());
     expect(screen.getByRole('combobox', { name: '卡片宽度：趋势' })).toHaveValue('full');
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: '调整显示' })).not.toBeInTheDocument();
     expect(launcher).toHaveFocus();
   });
