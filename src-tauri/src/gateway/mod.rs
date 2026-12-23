@@ -21,11 +21,14 @@ mod ledger;
 mod legacy_restore;
 mod policy;
 mod probe;
+mod protocol;
 pub mod request_log;
 mod routing;
 mod routing_health;
 mod server;
+mod sse;
 mod store;
+mod upstream;
 
 use crate::poisoned_lock;
 use std::path::{Path, PathBuf};
@@ -733,16 +736,16 @@ impl Gateway {
             None
         } else {
             let account = provider_account(&provider.id);
-            match server::read_key_bounded(self.shared.secrets.clone(), account).await {
+            match upstream::read_key_in_background(self.shared.secrets.clone(), account).await {
                 Ok(Some(key)) => Some(key),
                 // No key: the passive report already says so; never probe keyless.
                 _ => return (provider.id, None),
             }
         };
-        let Ok(url) = probe::models_url(&provider) else {
+        let Ok(url) = protocol::models_url(&provider) else {
             return (provider.id, None);
         };
-        let client = server::upstream_client(&url);
+        let client = upstream::client(&url);
         let result = probe::probe(&provider, key.as_deref(), client, url.clone()).await;
         (provider.id, Some(result))
     }

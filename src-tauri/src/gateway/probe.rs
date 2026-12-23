@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
-use super::anthropic;
-use super::store::{write_json_atomic, AuthMode, ProviderRecord, WireApi};
+use super::protocol;
+use super::store::{write_json_atomic, ProviderRecord};
 
 const STORE_FILE: &str = "health-probe-v1.json";
 pub const MIN_INTERVAL_MINS: u32 = 5;
@@ -211,20 +211,6 @@ fn clamp(settings: ProbeSettings) -> ProbeSettings {
     }
 }
 
-/// The documented model-list endpoint next to the provider's API.
-pub fn models_url(provider: &ProviderRecord) -> Result<Url, String> {
-    let text = match provider.wire {
-        WireApi::Anthropic => {
-            let messages = anthropic::messages_url(&provider.base_url);
-            format!("{}/models", messages.trim_end_matches("/messages"))
-        }
-        WireApi::Chat | WireApi::Responses => {
-            format!("{}/models", provider.base_url.trim_end_matches('/'))
-        }
-    };
-    Url::parse(&text).map_err(|_| "供应商接口地址无效。".to_string())
-}
-
 /// Trace code for a probe reply status.
 pub fn status_code(status: u16) -> &'static str {
     match status {
@@ -262,16 +248,7 @@ pub async fn probe(
     // One deadline for resolving the upstream, connecting and the reply.
     let attempt = async {
         let client = client_for.await?;
-        let mut request = client.get(url);
-        if provider.wire == WireApi::Anthropic {
-            request = request.header("anthropic-version", anthropic::DEFAULT_VERSION);
-            if let (AuthMode::Key, Some(key)) = (provider.auth_mode, key) {
-                request = request.header("x-api-key", key);
-            }
-        } else if let (AuthMode::Key, Some(key)) = (provider.auth_mode, key) {
-            request = request.bearer_auth(key);
-        }
-        request
+        protocol::authorize(client.get(url), provider, key.unwrap_or_default(), &[])
             .send()
             .await
             .map_err(|error| format!("连接上游失败：{}", error.without_url()))
@@ -291,40 +268,6 @@ pub async fn probe(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn provider(base: &str, wire: WireApi) -> ProviderRecord {
-        ProviderRecord {
-            id: "p".into(),
-            name: "P".into(),
-            base_url: base.into(),
-            wire,
-            auth_mode: AuthMode::Key,
-            models: vec!["m".into()],
-            enabled: true,
-        }
-    }
-
-    #[test]
-    fn model_list_sits_next_to_the_api() {
-        let url = |base, wire| models_url(&provider(base, wire)).unwrap().to_string();
-        assert_eq!(
-            url("https://api.example.com/v1/", WireApi::Chat),
-            "https://api.example.com/v1/models"
-        );
-        assert_eq!(
-            url("https://api.example.com/v1", WireApi::Responses),
-            "https://api.example.com/v1/models"
-        );
-        assert_eq!(
-            url("https://api.example.com", WireApi::Anthropic),
-            "https://api.example.com/v1/models"
-        );
-        assert_eq!(
-            url("https://relay.example.com/anthropic/v1", WireApi::Anthropic),
-            "https://relay.example.com/anthropic/v1/models"
-        );
-        assert!(models_url(&provider("not a url", WireApi::Chat)).is_err());
-    }
 
     #[test]
     fn statuses_map_to_trace_codes() {

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 
 use super::convert::{chat_chunk, supported_fields, tool_call_key, ChatStream, PendingToolCall};
-use super::ledger::Usage;
+use super::protocol::Usage;
 
 pub const DEFAULT_VERSION: &str = "2023-06-01";
 /// Client headers passed on to an Anthropic-protocol provider.

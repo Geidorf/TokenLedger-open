@@ -642,7 +642,7 @@ fn real_http_streams_use_idle_deadlines_keep_partial_usage_and_bound_accumulatio
                 sse_packets(
                     vec![(
                         Duration::ZERO,
-                        vec![b'a'; super::super::ledger::MAX_SSE_LINE_BYTES + 1],
+                        vec![b'a'; super::super::sse::MAX_SSE_LINE_BYTES + 1],
                     )],
                     true,
                 ),
@@ -1439,95 +1439,6 @@ fn real_http_stop_during_credential_wait_never_connects_upstream() {
         assert_eq!(upstream.hits.load(Ordering::SeqCst), 0);
         std::fs::remove_dir_all(dir).unwrap();
     });
-}
-
-#[test]
-fn upstream_error_text_never_carries_the_presented_key() {
-    let key = "sk-test-0123456789abcdef";
-    let echoed = format!("{{\"error\":\"Incorrect API key provided: {key}\"}}");
-    let redacted = redact_key(&echoed, &format!(" {key} "));
-    assert!(!redacted.contains(key));
-    assert!(redacted.contains("[已隐去 API key]"));
-    // Too short to be a key: left alone so ordinary words are not mangled.
-    assert_eq!(redact_key("error abc", "abc"), "error abc");
-    assert_eq!(redact_key("plain", ""), "plain");
-}
-
-#[test]
-fn first_output_ignores_lifecycle_events() {
-    let cases = [
-        (
-            WireApi::Chat,
-            json!({"choices":[{"delta":{"role":"assistant","content":""}}]}),
-            false,
-        ),
-        (
-            WireApi::Chat,
-            json!({"choices":[{"delta":{"content":"Hi"}}]}),
-            true,
-        ),
-        (
-            WireApi::Chat,
-            json!({"choices":[{"delta":{"reasoning_content":"…"}}]}),
-            true,
-        ),
-        (
-            WireApi::Chat,
-            json!({"choices":[{"delta":{"tool_calls":[{"index":0}]}}]}),
-            true,
-        ),
-        (
-            WireApi::Responses,
-            json!({"type":"response.created"}),
-            false,
-        ),
-        (
-            WireApi::Responses,
-            json!({"type":"response.output_text.delta","delta":"a"}),
-            true,
-        ),
-        (WireApi::Anthropic, json!({"type":"message_start"}), false),
-        (
-            WireApi::Anthropic,
-            json!({"type":"content_block_delta"}),
-            true,
-        ),
-    ];
-    for (wire, event, expected) in cases {
-        assert_eq!(carries_output(wire, &event), expected, "{event}");
-    }
-}
-
-#[test]
-fn upstream_error_text_masks_anything_shaped_like_a_credential() {
-    let cases = [
-        "Incorrect API key provided: sk-proj-AbCdEf0123456789xyz.",
-        "invalid x-api-key sk-ant-api03-AbCdEf0123456789_xyz",
-        "Authorization: Bearer abcdefABCDEF0123456789",
-        "key AIzaSyA0123456789abcdefghijklmnop is invalid",
-        "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLXZhbHVl expired",
-        "gsk_0123456789abcdefABCDEF rejected",
-    ];
-    for text in cases {
-        let redacted = redact_key(text, "another-key-entirely");
-        assert!(
-            redacted.contains("[已隐去 API key]"),
-            "{text} -> {redacted}"
-        );
-        for secret in ["0123456789", "AbCdEf0123", "abcdefABCDEF"] {
-            assert!(!redacted.contains(secret), "{text} -> {redacted}");
-        }
-    }
-    // Ordinary error text is left alone.
-    for text in [
-        "model not found: gpt-4o-mini",
-        "rate limit exceeded, retry after 20s",
-        "task-scheduler busy",
-        "error code key_not_found_in_request",
-        "sk-short",
-    ] {
-        assert_eq!(redact_key(text, ""), text);
-    }
 }
 
 async fn wait_for_content_sampling(shared: &Shared, timeout: Duration) {
