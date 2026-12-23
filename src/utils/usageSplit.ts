@@ -149,6 +149,25 @@ export function accountSplitAvailable(stats: StatsData): boolean {
 }
 
 /**
+ * 用户选过的维度与焦点在当前数据里还能不能用：换了范围或口径后，焦点项可能已不在数据里，此时当没有焦点，
+ * 不显示一个空列表；设备或账号维度没有数据时退回按 Agent 拆分。设备是否可用由调用方按作用域与设备筛选判断。
+ */
+export function availableSplitSelection(
+  stats: StatsData,
+  { dimension, focus }: { dimension: SplitDimension; focus: SplitFocus | null },
+  deviceAvailable: boolean,
+): { dimension: SplitDimension; focus: SplitFocus | null } {
+  const present: Record<SplitDimension, (id: string) => boolean> = {
+    agent: (id) => Boolean(stats.tools?.[id]),
+    model: (id) => Boolean(stats.models?.[id]),
+    account: (id) => Boolean(stats.providers?.[id]),
+    device: (id) => deviceAvailable && (stats.machineDistribution || []).some((machine) => machine.value === id),
+  };
+  const missing = (dimension === 'device' && !deviceAvailable) || (dimension === 'account' && !accountSplitAvailable(stats));
+  return { dimension: missing ? 'agent' : dimension, focus: focus && present[focus.dimension](focus.id) ? focus : null };
+}
+
+/**
  * `withCache` 跟随概览的「概览有效 / 概览含缓存」口径（与原模型排行一致）；
  * Agent × 模型交叉只有有效 Token，交叉时始终是有效口径，界面会写明。
  */

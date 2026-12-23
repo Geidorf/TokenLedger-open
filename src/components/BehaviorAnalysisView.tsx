@@ -3,9 +3,12 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type React
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
-import { formatAxisTokens, formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from '../utils/format';
-import { getChartThemeTokens, getChartTooltip, getChartGrid, getChartAnimation, barSeriesStyle, type ChartThemeTokens } from '../utils/chartTheme';
+import { formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from '../utils/format';
+import { getChartThemeTokens } from '../utils/chartTheme';
+import { quickRangeBounds, quickRangeOf, type QuickRange } from '../utils/behaviorQuickRange';
+import { modelStackOption, singleBarOption } from '../utils/behaviorCharts';
 import { useTheme } from '../hooks/useTheme';
+import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
   behaviorDrillRange,
@@ -20,7 +23,6 @@ import {
 import { EChart } from './EChart';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
-import { sameCustomRange } from '../utils/frontendContracts';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { InfoTip } from './InfoTip';
@@ -69,8 +71,6 @@ interface Props {
   scanBusy?: boolean;
 }
 
-type QuickRange = 'today' | 'threeDays' | 'sevenDays' | 'thirtyDays';
-
 const RANGE_OPTION_KEYS: Array<[QuickRange, MessageKey]> = [['today', 'behavior.range.today'], ['threeDays', 'behavior.range.threeDays'], ['sevenDays', 'behavior.range.sevenDays'], ['thirtyDays', 'behavior.range.thirtyDays']];
 const rangeOptions = (): Array<[QuickRange, string]> => RANGE_OPTION_KEYS.map(([id, key]) => [id, t(key)]);
 
@@ -98,10 +98,8 @@ function behaviorRangeSwitchLabel(range: RangeKey, customRange: CustomDateRange 
 }
 
 /** A held frame: the last result shown, and the query it answers (T10.201). */
-interface BehaviorFrame {
+interface BehaviorFrame extends RangeFrame {
   data: BehaviorAnalysisResponse;
-  range: RangeKey;
-  customRange: CustomDateRange | null;
 }
 
 const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/;
@@ -192,28 +190,11 @@ function calendarDates(start: string, end: string): string[] {
   return dates;
 }
 
+const HOURS = Array.from({ length: 24 }, (_, hour) => String(hour));
+
 function shortDate(date: string): string {
   const [, month, day] = date.split('-');
   return `${Number(month)}/${Number(day)}`;
-}
-
-function categoryAxis(data: string[], theme: ChartThemeTokens, formatter?: (value: string) => string) {
-  return {
-    type: 'category', data,
-    axisLabel: { color: theme.textSecondary, hideOverlap: true, formatter },
-    axisLine: { lineStyle: { color: theme.borderStrong } },
-    axisTick: { show: false },
-  };
-}
-
-function valueAxis(theme: ChartThemeTokens, formatter: (value: number) => string, minInterval?: number) {
-  return {
-    type: 'value', minInterval,
-    axisLabel: { color: theme.textSecondary, formatter },
-    axisLine: { show: false },
-    axisTick: { show: false },
-    splitLine: { lineStyle: { color: theme.borderFaint } },
-  };
 }
 
 type RefreshAnnouncement =
@@ -251,23 +232,15 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const sessionRankTitleId = useId();
   // T10.201（T10.181 评审待定点 7）：换范围时旧结果被清空、新结果还没到，这一拍原来落进下面的
   // 加载骨架，图表实例全部随之卸载重建。现在留住上一帧：页内说明正在加载哪一段、下方仍是哪一段
-  // 的数据，图表实例不跟着卸载（与总览 DashboardTab 的保留旧画面规则一致，R-46）。只在纯粹换了
-  // 范围、没有真正错误时留旧帧；作用域切换本来就是另一个入口（见下方 scope === 'cloud' 提前返回），
-  // 真正的加载失败仍按原规则清空并显示错误。
+  // 的数据，图表实例不跟着卸载。留与丢的规则与总览共用 useHeldFrame（R-46）。
   const currentFrame = useMemo<BehaviorFrame | null>(
     () => (dataProp ? { data: dataProp, range, customRange } : null),
     [dataProp, range, customRange],
   );
-  const [shownFrame, setShownFrame] = useState<BehaviorFrame | null>(null);
-  const rangeSwitchPending = !currentFrame
-    && !error
-    && shownFrame !== null
-    && (shownFrame.range !== range || !sameCustomRange(shownFrame.customRange, customRange));
-  const frame = currentFrame ?? (rangeSwitchPending ? shownFrame : null);
-  if (frame !== shownFrame) setShownFrame(frame);
+  const { frame, held: rangeSwitchPending } = useHeldFrame(currentFrame, { identity: scope, failed: Boolean(error), range, customRange });
   const data = frame?.data ?? null;
-  const heldRangeNotice = rangeSwitchPending && shownFrame
-    ? heldRangeNoticeCopy(behaviorRangeSwitchLabel(range, customRange), behaviorRangeSwitchLabel(shownFrame.range, shownFrame.customRange))
+  const heldRangeNotice = rangeSwitchPending && frame
+    ? heldRangeNoticeCopy(behaviorRangeSwitchLabel(range, customRange), behaviorRangeSwitchLabel(frame.range, frame.customRange))
     : '';
   // The dates this result was analysed over. Presets were resolved when it was
   // requested, so lookups and drill-downs use these, not the current preset,
@@ -280,19 +253,11 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     setDraftStart(customRange?.start || '');
     setDraftEnd(customRange?.end || '');
   }, [range, customRange]);
-  // A 近 N 天 pick includes today, so it is judged again on a new local day:
-  // after midnight the same dates are a plain custom range (review F10). The
-  // check runs on the next render of that day.
+  // Judged again on a new local day; the check runs on the next render of that day.
   const hostToday = localDateKey(new Date());
   useEffect(() => {
-    if (range !== 'custom') setPreset(range);
-    else if (customRange) {
-      const [year, month, day] = hostToday.split('-').map(Number);
-      const quick = ([3, 7, 30] as const).find(days => (
-        customRange.start === localDateKey(new Date(year, month - 1, day - days + 1)) && customRange.end === hostToday
-      ));
-      setPreset(quick === 3 ? 'threeDays' : quick === 7 ? 'sevenDays' : quick === 30 ? 'thirtyDays' : 'custom');
-    }
+    const next = quickRangeOf(range, customRange, new Date());
+    if (next) setPreset(next);
   }, [range, customRange, hostToday]);
   // Reset the drill-down selection when the analysed window changes, not on
   // every result: a refresh of the same query keeps the chosen date, hour,
@@ -324,24 +289,13 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     return result;
   }, [data, selectedHour]);
   const hours = useMemo(() => sumBy(data?.modelHours || [], row => String(row.hour), row => row.tokens), [data]);
-  const dayOption = useMemo(() => ({
-    color: [palette[0]],
-    ...getChartAnimation(chartTheme.reduceMotion),
-    tooltip: getChartTooltip(chartTheme, { trigger: 'axis', valueFormatter: (value: number) => `${formatTokens(value)} Tokens` }),
-    grid: getChartGrid({ top: 20, bottom: 32 }),
-    xAxis: categoryAxis(visibleDates, chartTheme, shortDate),
-    yAxis: valueAxis(chartTheme, formatAxisTokens, 1),
-    // barMaxWidth caps a single bucket (e.g. a one-day range) from stretching
-    // into one giant slab (5.5 图表规格 / T10.150 motion+bar audit).
-    series: [{ type: 'bar', barMaxWidth: 36, itemStyle: barSeriesStyle(palette[0], 'vertical').itemStyle, data: visibleDates.map(date => ({ value: daily.get(date) || 0, date })) }],
+  const dayOption = useMemo(() => singleBarOption({
+    theme: chartTheme, color: palette[0], buckets: visibleDates, bucketLabel: shortDate, gridTop: 20, barMaxWidth: 36,
+    data: visibleDates.map(date => ({ value: daily.get(date) || 0, date })),
   }), [chartTheme, daily, visibleDates, palette]);
-  const hourOption = useMemo(() => ({
-    color: [palette[1]],
-    ...getChartAnimation(chartTheme.reduceMotion),
-    tooltip: getChartTooltip(chartTheme, { trigger: 'axis', valueFormatter: (value: number) => `${formatTokens(value)} Tokens` }),
-    grid: getChartGrid({ top: 20, bottom: 32 }), xAxis: categoryAxis(Array.from({ length: 24 }, (_, i) => `${i}`), chartTheme),
-    yAxis: valueAxis(chartTheme, formatAxisTokens, 1),
-    series: [{ type: 'bar', barMaxWidth: 22, itemStyle: barSeriesStyle(palette[1], 'vertical').itemStyle, data: Array.from({ length: 24 }, (_, i) => hours.get(String(i)) || 0) }],
+  const hourOption = useMemo(() => singleBarOption({
+    theme: chartTheme, color: palette[1], buckets: HOURS, gridTop: 20, barMaxWidth: 22,
+    data: HOURS.map(hour => hours.get(hour) || 0),
   }), [chartTheme, hours, palette]);
   const heatValues = useMemo(() => new Map((data?.dayHours || []).map(row => [`${row.date}|${row.hour}`, row.tokens])), [data]);
   const heatPeak = useMemo(() => Math.max(1, ...(data?.dayHours || []).map(row => row.tokens)), [data]);
@@ -357,60 +311,22 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   );
   // 「其他模型」既是图例名也是序列键，随界面语言换。
   const otherModels = t('behavior.otherModels', undefined, lang);
-  const modelDayOption = useMemo(() => {
-    const totals = sumBy(data?.modelDays || [], row => row.model, row => row.tokens);
-    const topModels = [...totals.keys()].sort((a, b) => (totals.get(b) || 0) - (totals.get(a) || 0)).slice(0, 6);
-    const topSet = new Set(topModels);
-    const byDateModel = sumBy(data?.modelDays || [], row => `${row.date}|${topSet.has(row.model) ? row.model : otherModels}`, row => row.tokens);
-    const models = totals.size > topModels.length ? [...topModels, otherModels] : topModels;
-    return {
-      color: palette,
-      ...getChartAnimation(chartTheme.reduceMotion),
-      tooltip: getChartTooltip(chartTheme, { trigger: 'axis' }), legend: { top: 0, textStyle: { color: chartTheme.textSecondary }, selectedMode: true, selected: legendChoicesFor(legendChoices.current, windowKey, 'modelDay') },
-      grid: getChartGrid({ top: 70, bottom: 32 }),
-      xAxis: categoryAxis(visibleDates, chartTheme, shortDate),
-      yAxis: valueAxis(chartTheme, formatAxisTokens, 1),
-      series: models.map((model, index) => ({
-        name: model,
-        type: 'bar',
-        stack: 'tokens',
-        barMaxWidth: 36,
-        itemStyle: { color: barSeriesStyle(palette[index % palette.length], 'vertical').itemStyle.color },
-        data: visibleDates.map(date => byDateModel.get(`${date}|${model}`) || 0),
-      })),
-    };
-  }, [chartTheme, data, visibleDates, palette, windowKey, otherModels]);
-  const modelHourOption = useMemo(() => {
-    const totals = sumBy(data?.modelHours || [], row => row.model, row => row.tokens);
-    const topModels = [...totals.keys()].sort((a, b) => (totals.get(b) || 0) - (totals.get(a) || 0)).slice(0, 6);
-    const topSet = new Set(topModels);
-    const byHourModel = sumBy(data?.modelHours || [], row => `${row.hour}|${topSet.has(row.model) ? row.model : otherModels}`, row => row.tokens);
-    const models = totals.size > topModels.length ? [...topModels, otherModels] : topModels;
-    return {
-      color: palette,
-      ...getChartAnimation(chartTheme.reduceMotion),
-      tooltip: getChartTooltip(chartTheme, { trigger: 'axis' }), legend: { top: 0, textStyle: { color: chartTheme.textSecondary }, selectedMode: true, selected: legendChoicesFor(legendChoices.current, windowKey, 'modelHour') },
-      grid: getChartGrid({ top: 54, bottom: 32 }), xAxis: categoryAxis(Array.from({ length: 24 }, (_, i) => `${i}`), chartTheme), yAxis: valueAxis(chartTheme, formatAxisTokens, 1),
-      series: models.map((model, index) => ({
-        name: model,
-        type: 'bar',
-        stack: 'tokens',
-        barMaxWidth: 24,
-        itemStyle: { color: barSeriesStyle(palette[index % palette.length], 'vertical').itemStyle.color },
-        data: Array.from({ length: 24 }, (_, hour) => byHourModel.get(`${hour}|${model}`) || 0),
-      })),
-    };
-  }, [chartTheme, data, palette, windowKey, otherModels]);
+  const modelDayOption = useMemo(() => modelStackOption({
+    theme: chartTheme, palette, buckets: visibleDates, bucketLabel: shortDate, gridTop: 70, barMaxWidth: 36,
+    rows: data?.modelDays ?? [], bucketOf: row => row.date, otherLabel: otherModels,
+    legendSelected: legendChoicesFor(legendChoices.current, windowKey, 'modelDay'),
+  }), [chartTheme, data, visibleDates, palette, windowKey, otherModels]);
+  const modelHourOption = useMemo(() => modelStackOption({
+    theme: chartTheme, palette, buckets: HOURS, gridTop: 54, barMaxWidth: 24,
+    rows: data?.modelHours ?? [], bucketOf: row => String(row.hour), otherLabel: otherModels,
+    legendSelected: legendChoicesFor(legendChoices.current, windowKey, 'modelHour'),
+  }), [chartTheme, data, palette, windowKey, otherModels]);
   const currentRequestModel = data?.requestSizes.find(item => item.model === selectedModel) || data?.requestSizes[0];
   const selectedDateValue = selectedDate && dates.includes(selectedDate) ? selectedDate : '';
-  const requestSizeOption = useMemo(() => ({
-    color: [palette[0]],
-    ...getChartAnimation(chartTheme.reduceMotion),
-    tooltip: getChartTooltip(chartTheme, { trigger: 'axis' }),
-    grid: getChartGrid({ top: 18, bottom: 38 }),
-    xAxis: categoryAxis(currentRequestModel?.bins.map(bin => `${formatTokens(bin.lower)}–${formatTokens(bin.upper)}`) || [], chartTheme),
-    yAxis: valueAxis(chartTheme, formatNum, 1),
-    series: [{ type: 'bar', barMaxWidth: 36, itemStyle: barSeriesStyle(palette[0], 'vertical').itemStyle, data: currentRequestModel?.bins.map(bin => bin.requests) || [] }],
+  const requestSizeOption = useMemo(() => singleBarOption({
+    theme: chartTheme, color: palette[0], gridTop: 18, gridBottom: 38, barMaxWidth: 36, countLabel: formatNum,
+    buckets: currentRequestModel?.bins.map(bin => `${formatTokens(bin.lower)}–${formatTokens(bin.upper)}`) ?? [],
+    data: currentRequestModel?.bins.map(bin => bin.requests) ?? [],
   }), [chartTheme, currentRequestModel, palette]);
   const rangeName = behaviorRangeName(range, preset);
   // `all` is capped to the latest `rangeDayLimit` local days (contract v1.1);
@@ -490,11 +406,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     setCustomExpanded(false);
     setPreset(id);
     if (id === 'today') return onRangeChange('today');
-    const days = id === 'threeDays' ? 3 : id === 'sevenDays' ? 7 : 30;
-    const end = new Date();
-    const start = new Date(end);
-    start.setDate(start.getDate() - days + 1);
-    onRangeChange('custom', { start: localDateKey(start), end: localDateKey(end) });
+    onRangeChange('custom', quickRangeBounds(id, new Date()));
   };
   return <section className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
     {/* 范围栏是第一行，与概览/记录的页内工具行同一位置；页名由侧栏与子标签给出，这里不再写可见大标题（T10.276）。 */}

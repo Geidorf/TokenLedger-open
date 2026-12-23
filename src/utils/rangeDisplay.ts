@@ -1,5 +1,5 @@
 import type { CustomDateRange, RangeKey } from '../types';
-import { getLang, t, type Lang, type MessageKey } from '../i18n';
+import { getLang, localized, t, type Lang, type MessageKey } from '../i18n';
 
 /**
  * RangeKey 的看板标签唯一事实源。
@@ -47,4 +47,21 @@ export function formatCustomRangeLabel(start: string, end: string, target: Lang 
 export function rangeDisplayName(range: RangeKey, customRange?: CustomDateRange | null, target: Lang = getLang()): string {
   if (range === 'custom' && customRange) return formatCustomRangeLabel(customRange.start, customRange.end, target);
   return t(RANGE_DISPLAY_KEYS[range], undefined, target);
+}
+
+const PRESET_RANGE_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = localized({
+  today: 'range.today',
+  week: 'range.week',
+  month: 'range.month',
+  year: 'range.year',
+  all: 'range.all',
+});
+
+/**
+ * 顶栏范围控件上的写法（`RangeControls` 的按钮文字，frontend-contracts 逐项比对）；与
+ * `rangeDisplayName` 的报告写法是两套词。`customFallback`：自定义区间还没有日期时怎么称呼它。
+ */
+export function rangeControlLabel(range: RangeKey, customRange: CustomDateRange | null | undefined, customFallback = t('range.custom')): string {
+  if (range !== 'custom') return PRESET_RANGE_LABELS[range];
+  return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : customFallback;
 }

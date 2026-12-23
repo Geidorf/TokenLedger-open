@@ -14,12 +14,6 @@ export const CHART_BUNDLE_BUDGET = Object.freeze({
       maxBytes: 190_000,
       maxGzipBytes: 65_000,
     }),
-    'prototype-chart-extras': Object.freeze({
-      pattern: /^prototype-chart-extras-[A-Za-z0-9_-]+\.js$/,
-      maxBytes: 45_000,
-      maxGzipBytes: 15_000,
-      includeInAggregate: false,
-    }),
   }),
   aggregate: Object.freeze({
     maxBytes: 565_000,
@@ -68,15 +62,13 @@ export function evaluateChartBundle(assets, budget = CHART_BUNDLE_BUDGET) {
     }
   }
 
-  const aggregate = Object.values(groups)
-    .filter((group) => group.includeInAggregate !== false)
-    .reduce(
-      (total, group) => ({
-        bytes: total.bytes + group.bytes,
-        gzipBytes: total.gzipBytes + group.gzipBytes,
-      }),
-      { bytes: 0, gzipBytes: 0 },
-    );
+  const aggregate = Object.values(groups).reduce(
+    (total, group) => ({
+      bytes: total.bytes + group.bytes,
+      gzipBytes: total.gzipBytes + group.gzipBytes,
+    }),
+    { bytes: 0, gzipBytes: 0 },
+  );
 
   if (aggregate.bytes > budget.aggregate.maxBytes) {
     violations.push(

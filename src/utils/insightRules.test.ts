@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLangPreference } from '../i18n';
 import type { ComparisonSeriesPoint, DailyCost, RangeKey, StatsData, TrendPoint, UsageComparison } from '../types';
 import { forecastInputFromStats } from './forecast';
 import {
@@ -763,5 +764,25 @@ describe('T10.251 自定义闭区间标记精度', () => {
       current: { summary, series: ['2026-10-01', '2026-10-02'].map(bucket => ({ bucket, tokens: 1, requests: 1, cost: 1 })) },
     };
     expect(completedComparisonBucketCount(comparison)).toBe(complete);
+  });
+});
+
+describe('节奏与突增的语言', () => {
+  const trends = dayBuckets(denseDays('2026-06-01', 15, (index) => (index === 14 ? 900_000 : 100_000)));
+  const context: InsightTimeContext = { ...monthContext, cutoffDate: '2026-06-15' };
+  afterEach(() => setLangPreference('zh'));
+
+  it('加载之后再换界面语言，星期名跟着换，不停在加载那一刻的语言', () => {
+    expect(buildRhythm(trends, context)?.cells[0].label).toBe('周一');
+    setLangPreference('en');
+    expect(buildRhythm(trends, context)?.cells[0].label).toBe('Mon');
+  });
+
+  it('调用方指定语言时不受界面语言影响', () => {
+    const [rhythm, spikes] = [buildRhythm(trends, context, null, 'zh'), detectSpikes(trends, context, 'zh')];
+    expect(spikes?.spikes).toHaveLength(1);
+    setLangPreference('en');
+    expect(buildRhythm(trends, context, null, 'zh')).toEqual(rhythm);
+    expect(detectSpikes(trends, context, 'zh')).toEqual(spikes);
   });
 });

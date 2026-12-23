@@ -35,10 +35,6 @@ export default defineConfig({
           // Keep the chart engine and renderer cacheable as separate lazy chunks.
           // scripts/check-bundle-budget.mjs guards both chunks and their aggregate.
           if (id.includes('zrender')) return 'chart-renderer';
-          if (
-            id.includes('/echarts/lib/chart/heatmap/')
-            || id.includes('/echarts/lib/component/visualMap/')
-          ) return 'prototype-chart-extras';
           if (id.includes('echarts')) return 'charts';
           if (id.includes('lucide-react') || id.includes('lucide')) return 'icons';
           if (id.includes('@tauri-apps')) return 'tauri';

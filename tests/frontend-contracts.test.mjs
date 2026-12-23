@@ -14,10 +14,10 @@ import {
   cloudSyncDisabledReason,
   cloudSyncRecoveryCopy,
   dashboardRefreshCopy,
-  rangeControlLabel,
   shouldShowDeviceDistribution,
   statsErrorRecoveryCopy,
 } from '../src/components/DashboardTab.tsx';
+import { rangeControlLabel } from '../src/utils/rangeDisplay.ts';
 import { heldRangeNoticeCopy } from '../src/utils/heldRangeNotice.ts';
 import { detailActionCopy } from '../src/components/LogsTable.tsx';
 import { findSettingsDestinations, SETTINGS_DESTINATIONS } from '../src/utils/settingsNavigation.ts';
@@ -2003,7 +2003,7 @@ test('populated dashboard groups insight panels in a cache-economics then time-b
   assert.ok(anchorIndex(temporalSource, '<UsageRhythmPanel') < anchorIndex(temporalSource, '<AnomalySpikePanel'));
   // T10.111：分时段节奏的详情卡与相对色阶。成本/请求/同期只来自小时桶的同期序列，
   // 格子颜色按“与本期峰值的比值”单色相渐进，不再按 K/M/B 数量级跳色相。
-  assert.match(temporalSource, /buildRhythm\(trends, context, comparison\)/);
+  assert.match(temporalSource, /buildRhythm\(trends, context, comparison, lang\)/);
   assert.match(source, /<TemporalInsightsSection[^>]*comparison=\{stats\.comparison \?\? null\}/);
   const rhythmSource = readSource(path.join(process.cwd(), 'src', 'components', 'UsageRhythmPanel.tsx'));
   assert.match(rhythmSource, /role="tooltip"/);
@@ -4683,7 +4683,6 @@ test('chart bundle budget accepts bounded core and renderer chunks', () => {
   const result = evaluateChartBundle([
     { file: 'charts-hash.js', bytes: 376_795, gzipBytes: 130_211 },
     { file: 'chart-renderer-hash.js', bytes: 176_068, gzipBytes: 58_405 },
-    { file: 'prototype-chart-extras-hash.js', bytes: 36_750, gzipBytes: 12_390 },
   ]);
 
   assert.deepEqual(result.violations, []);
@@ -4693,7 +4692,6 @@ test('chart bundle budget accepts bounded core and renderer chunks', () => {
 test('chart bundle budget rejects the previous monolithic chunk shape', () => {
   const result = evaluateChartBundle([
     { file: 'charts-legacy.js', bytes: 569_885, gzipBytes: 194_806 },
-    { file: 'prototype-chart-extras-hash.js', bytes: 36_750, gzipBytes: 12_390 },
   ]);
 
   assert.ok(result.violations.some((message) => message.includes('chart-renderer must match exactly one')));
@@ -4705,7 +4703,6 @@ test('chart bundle budget caps aggregate size even when individual chunks pass',
   const result = evaluateChartBundle([
     { file: 'charts-hash.js', bytes: 390_000, gzipBytes: 135_000 },
     { file: 'chart-renderer-hash.js', bytes: 180_000, gzipBytes: 60_000 },
-    { file: 'prototype-chart-extras-hash.js', bytes: 36_750, gzipBytes: 12_390 },
   ]);
 
   assert.ok(result.violations.some((message) => message.includes('chart aggregate raw size')));
