@@ -642,7 +642,7 @@ fn real_http_streams_use_idle_deadlines_keep_partial_usage_and_bound_accumulatio
                 sse_packets(
                     vec![(
                         Duration::ZERO,
-                        vec![b'a'; super::super::ledger::MAX_SSE_LINE_BYTES + 1],
+                        vec![b'a'; super::super::sse::MAX_SSE_LINE_BYTES + 1],
                     )],
                     true,
                 ),
@@ -1441,95 +1441,6 @@ fn real_http_stop_during_credential_wait_never_connects_upstream() {
     });
 }
 
-#[test]
-fn upstream_error_text_never_carries_the_presented_key() {
-    let key = "sk-test-0123456789abcdef";
-    let echoed = format!("{{\"error\":\"Incorrect API key provided: {key}\"}}");
-    let redacted = redact_key(&echoed, &format!(" {key} "));
-    assert!(!redacted.contains(key));
-    assert!(redacted.contains("[已隐去 API key]"));
-    // Too short to be a key: left alone so ordinary words are not mangled.
-    assert_eq!(redact_key("error abc", "abc"), "error abc");
-    assert_eq!(redact_key("plain", ""), "plain");
-}
-
-#[test]
-fn first_output_ignores_lifecycle_events() {
-    let cases = [
-        (
-            WireApi::Chat,
-            json!({"choices":[{"delta":{"role":"assistant","content":""}}]}),
-            false,
-        ),
-        (
-            WireApi::Chat,
-            json!({"choices":[{"delta":{"content":"Hi"}}]}),
-            true,
-        ),
-        (
-            WireApi::Chat,
-            json!({"choices":[{"delta":{"reasoning_content":"…"}}]}),
-            true,
-        ),
-        (
-            WireApi::Chat,
-            json!({"choices":[{"delta":{"tool_calls":[{"index":0}]}}]}),
-            true,
-        ),
-        (
-            WireApi::Responses,
-            json!({"type":"response.created"}),
-            false,
-        ),
-        (
-            WireApi::Responses,
-            json!({"type":"response.output_text.delta","delta":"a"}),
-            true,
-        ),
-        (WireApi::Anthropic, json!({"type":"message_start"}), false),
-        (
-            WireApi::Anthropic,
-            json!({"type":"content_block_delta"}),
-            true,
-        ),
-    ];
-    for (wire, event, expected) in cases {
-        assert_eq!(carries_output(wire, &event), expected, "{event}");
-    }
-}
-
-#[test]
-fn upstream_error_text_masks_anything_shaped_like_a_credential() {
-    let cases = [
-        "Incorrect API key provided: sk-proj-AbCdEf0123456789xyz.",
-        "invalid x-api-key sk-ant-api03-AbCdEf0123456789_xyz",
-        "Authorization: Bearer abcdefABCDEF0123456789",
-        "key AIzaSyA0123456789abcdefghijklmnop is invalid",
-        "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLXZhbHVl expired",
-        "gsk_0123456789abcdefABCDEF rejected",
-    ];
-    for text in cases {
-        let redacted = redact_key(text, "another-key-entirely");
-        assert!(
-            redacted.contains("[已隐去 API key]"),
-            "{text} -> {redacted}"
-        );
-        for secret in ["0123456789", "AbCdEf0123", "abcdefABCDEF"] {
-            assert!(!redacted.contains(secret), "{text} -> {redacted}");
-        }
-    }
-    // Ordinary error text is left alone.
-    for text in [
-        "model not found: gpt-4o-mini",
-        "rate limit exceeded, retry after 20s",
-        "task-scheduler busy",
-        "error code key_not_found_in_request",
-        "sk-short",
-    ] {
-        assert_eq!(redact_key(text, ""), text);
-    }
-}
-
 async fn wait_for_content_sampling(shared: &Shared, timeout: Duration) {
     tokio::time::timeout(timeout, async {
         while shared.sampling.pending_count() != 0 {
@@ -1722,4 +1633,125 @@ fn content_sampling_real_http_stop_before_body_consumption_discards_the_late_sam
         assert_eq!(shared.sampling.status().stored_count, 0);
         std::fs::remove_dir_all(dir).unwrap();
     });
+}
+
+/// Gemini 客户端走 Chat 上游：整段与流式、成功与失败的回包形状和记账都钉住。
+#[test]
+fn real_http_gemini_replies_and_failures_keep_their_shape() {
+    async fn gemini_call(upstream: Upstream, stream: bool) -> (u16, String, LedgerRecord) {
+        let (shared, dir) = make_shared(&[("a", upstream.url.clone(), WireApi::Chat)]);
+        let request = json!({"contents":[{"parts":[{"text":"hi"}]}]});
+        let payload = gemini::gemini_to_chat(&request, "a/m", stream).unwrap();
+        let mut ctx = request_ctx(&HeaderMap::new(), Endpoint::Gemini, "a/m".into(), stream);
+        ctx.upstream_headers_timeout = Duration::from_secs(10);
+        let response = route(ctx, &shared, &payload).await;
+        let status = response.status().as_u16();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let record = shared.ledger.recent(1).unwrap().remove(0);
+        std::fs::remove_dir_all(dir).unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned(), record)
+    }
+    let whole = |body: &str| {
+        Upstream::raw(vec![(
+            Duration::ZERO,
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .into_bytes(),
+        )])
+    };
+    run(async move {
+        let reply = json!({"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}});
+        let (status, text, record) = gemini_call(whole(&reply.to_string()), false).await;
+        let value: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(status, 200);
+        assert_eq!(value["candidates"][0]["content"]["parts"][0]["text"], "ok");
+        assert_eq!(value["responseId"], format!("resp_{}", record.request_id));
+        assert_eq!((record.ok, record.input, record.output), (true, 5, 2));
+
+        let (status, text, record) = gemini_call(whole("not json"), false).await;
+        assert_eq!(status, 502);
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap(),
+            gemini::error_body(502, "上游返回的不是有效 JSON。")
+        );
+        assert_eq!(record.status, 502);
+        assert_eq!(record.error.as_deref(), Some("上游返回的不是有效 JSON。"));
+
+        let failing = Upstream::raw(sse_packets(
+            vec![(
+                Duration::ZERO,
+                b"data: {\"error\":{\"message\":\"fixture failure\"}}\n\n".to_vec(),
+            )],
+            true,
+        ));
+        let (status, text, record) = gemini_call(failing, true).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            text,
+            format!(
+                "data: {}\r\n\r\n",
+                gemini::error_body(502, "fixture failure")
+            )
+        );
+        assert_eq!(record.error.as_deref(), Some("fixture failure"));
+    });
+}
+
+/// 上游把密钥回显在流事件里时，账本与网关自己发出的错误事件都不得带着它。
+#[test]
+fn real_http_stream_errors_never_carry_the_key_into_the_ledger() {
+    run(async {
+        // `make_shared` 存的密钥，加一段形似凭据的文字。
+        let echoed = "Incorrect key fixture-key, sk-proj-AbCdEf0123456789xyz";
+        for (endpoint, wire) in [
+            (Endpoint::Responses, WireApi::Chat),
+            (Endpoint::Messages, WireApi::Chat),
+            (Endpoint::Gemini, WireApi::Chat),
+            (Endpoint::Chat, WireApi::Chat),
+            (Endpoint::Responses, WireApi::Responses),
+        ] {
+            let upstream = Upstream::raw(sse_packets(
+                vec![(
+                    Duration::ZERO,
+                    format!("data: {}\n\n", json!({"error":{"message":echoed}})).into_bytes(),
+                )],
+                true,
+            ));
+            let (shared, dir) = make_shared(&[("a", upstream.url.clone(), wire)]);
+            let payload = if endpoint == Endpoint::Responses {
+                json!({"input":"hi"})
+            } else {
+                json!({"messages":[{"role":"user","content":"hi"}]})
+            };
+            let response = route(
+                request_ctx(&HeaderMap::new(), endpoint, "a/m".into(), true),
+                &shared,
+                &payload,
+            )
+            .await;
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            let text = String::from_utf8_lossy(&bytes);
+            // 原样转发的流先送出上游自己的字节，网关补的错误事件排在后面。
+            let own = text.split("\n\n").filter(|part| part.contains("已隐去"));
+            assert!(own.clone().count() > 0, "{text}");
+            let record = shared.ledger.recent(1).unwrap().remove(0);
+            let error = record.error.unwrap();
+            for part in own.chain([error.as_str()]) {
+                assert!(!part.contains("fixture-key"), "{part}");
+                assert!(!part.contains("AbCdEf0123456789"), "{part}");
+            }
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    });
+}
+
+#[test]
+fn ids_without_the_system_random_source_stay_unique_and_keep_every_request() {
+    let ids: std::collections::HashSet<String> = (0..1000).map(|_| sequential_id()).collect();
+    assert_eq!(ids.len(), 1000);
+    assert!(ids
+        .iter()
+        .all(|id| id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_hexdigit())));
 }

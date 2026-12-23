@@ -11,14 +11,13 @@ use std::path::{Path, PathBuf};
 
 use super::agent_config::transaction::{self, Change};
 use super::agent_config::{
-    AgentApplyResult, AgentBackupView, AgentPreview, AgentRestoreResult, AgentTarget,
+    toml_set, AgentApplyResult, AgentBackupView, AgentPreview, AgentRestoreResult, AgentTarget,
+    PROVIDER_ID, PROVIDER_NAME,
 };
 use super::config_file::{line_diff, read_file, version, MAX_CONFIG_BYTES};
 use serde::{Deserialize, Serialize};
 use toml_edit::{Document, Item, Table};
 
-pub const PROVIDER_ID: &str = "tokenledger";
-const PROVIDER_NAME: &str = "TokenLedger 网关";
 const BACKUP_DIR: &str = "codex-backup-v1";
 const BACKUP_FILE: &str = "config.toml";
 const MANIFEST_FILE: &str = "manifest.json";
@@ -65,17 +64,6 @@ fn str_at<'a>(table: &'a Table, key: &str) -> Option<&'a str> {
     table.get(key).and_then(Item::as_str)
 }
 
-/// Replaces a string value, keeping the comments and spacing around it.
-fn set_str(table: &mut Table, key: &str, value: &str) {
-    if let Some(existing) = table.get_mut(key).and_then(Item::as_value_mut) {
-        let decor = existing.decor().clone();
-        *existing = toml_edit::Value::from(value);
-        *existing.decor_mut() = decor;
-    } else {
-        table.insert(key, toml_edit::value(value));
-    }
-}
-
 fn child_table<'a>(
     parent: &'a mut Table,
     key: &str,
@@ -103,14 +91,14 @@ fn provider_table(document: &Document) -> Option<&Table> {
 fn render(before: &[u8], target: &AgentTarget<'_>) -> Result<Vec<u8>, String> {
     let mut document = parse(before)?;
     let root = document.as_table_mut();
-    set_str(root, "model_provider", PROVIDER_ID);
-    set_str(root, "model", target.model);
+    toml_set(root, "model_provider", PROVIDER_ID);
+    toml_set(root, "model", target.model);
     let providers = child_table(root, "model_providers", true)?;
     let provider = child_table(providers, PROVIDER_ID, false)?;
-    set_str(provider, "name", PROVIDER_NAME);
-    set_str(provider, "base_url", target.base_url);
-    set_str(provider, "wire_api", "responses");
-    set_str(provider, "experimental_bearer_token", target.token);
+    toml_set(provider, "name", PROVIDER_NAME);
+    toml_set(provider, "base_url", target.base_url);
+    toml_set(provider, "wire_api", "responses");
+    toml_set(provider, "experimental_bearer_token", target.token);
     provider.remove("env_key");
     let rendered = document.to_string().into_bytes();
     if rendered.len() > MAX_CONFIG_BYTES {
@@ -225,11 +213,21 @@ fn profile_warnings(document: &Document) -> (Option<String>, Vec<String>) {
     (Some(profile), vec![warning])
 }
 
+/// Codex 的备份、清单与事务记录所在的目录。
+pub(super) fn backup_dir(gateway_dir: &Path) -> PathBuf {
+    gateway_dir.join(BACKUP_DIR)
+}
+
+/// 是否留有未恢复的备份清单。
+pub(super) fn connected(gateway_dir: &Path) -> bool {
+    backup_dir(gateway_dir).join(MANIFEST_FILE).is_file()
+}
+
 impl CodexConfig {
     pub fn new(path: PathBuf, gateway_dir: &Path) -> Self {
         Self {
             path,
-            backup_dir: gateway_dir.join(BACKUP_DIR),
+            backup_dir: backup_dir(gateway_dir),
         }
     }
 

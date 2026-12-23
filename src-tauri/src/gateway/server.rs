@@ -17,33 +17,38 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use reqwest::Url;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, Semaphore, SemaphorePermit};
 
+use super::agents;
 use super::anthropic;
 use super::content_capture::{sanitize_body, ContentCapture};
 use super::content_sampling::{ContentSampling, SampleTicket, CONTENT_BUDGET};
-use super::context_size::{self, ContextApi, ContextSize};
+use super::context_size::{self, ContextSize};
 use super::convert::{chat_to_response, responses_to_chat, ChatStream, StreamConverter};
 use super::gemini::{self, GeminiPath, GeminiStream};
 use super::health::{
     CLIENT_GONE, CONNECT_FAILED, GATEWAY_STOPPED, HEADERS_TIMEOUT, UPSTREAM_REPLY,
 };
-use super::ledger::{agent_from_user_agent, sse_data, LedgerRecord, SseLines, Usage};
+use super::ledger::LedgerRecord;
 use super::policy;
+use super::protocol::{
+    self, carries_output, stream_terminal, upstream_stream_error, usage_of, Endpoint, Usage,
+};
+use super::request_log;
 use super::routing::{
     body_session, build_trace, Features, RouteAttempt, RouteDecision, GROUP_PREFIX,
 };
+use super::sse::{sse_data, SseLines};
 use super::store::{provider_account, validate_auth_mode, AuthMode, ProviderRecord, WireApi};
+use super::upstream::{self, redact_key, KeyError};
 use super::Shared;
 
 type Body = UnsyncBoxBody<Bytes, std::io::Error>;
 
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ERROR_BYTES: usize = 64 * 1024;
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 // Unit tests exercise identical timeout paths with short real HTTP delays.
 const fn deadline(seconds: u64, test_millis: u64) -> Duration {
     if cfg!(test) {
@@ -67,7 +72,6 @@ const MAX_CONNECTIONS: usize = 32;
 const MAX_ACTIVE_REQUESTS: usize = 8;
 const STREAM_QUEUE: usize = 2;
 static REQUEST_SLOTS: Semaphore = Semaphore::const_new(MAX_ACTIVE_REQUESTS);
-static SECRET_SLOTS: Semaphore = Semaphore::const_new(4);
 
 /// Keep a slot until the response is consumed or dropped, including SSE.
 struct GuardedBody {
@@ -199,12 +203,7 @@ impl ListenerOwner {
 }
 
 #[cfg(test)]
-pub async fn serve(
-    listener: TcpListener,
-    shared: Arc<Shared>,
-    token: Arc<str>,
-    gate: Arc<AtomicBool>,
-) {
+async fn serve(listener: TcpListener, shared: Arc<Shared>, token: Arc<str>, gate: Arc<AtomicBool>) {
     let listener = Arc::new(ListenerOwner {
         socket: std::sync::Mutex::new(Some(ListenerSocket::Ready(listener))),
     });
@@ -328,8 +327,21 @@ fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
 
 fn random_id() -> String {
     let mut raw = [0u8; 8];
-    let _ = getrandom::fill(&mut raw);
-    crate::stable_hash::hex(&raw)
+    match getrandom::fill(&mut raw) {
+        Ok(()) => crate::stable_hash::hex(&raw),
+        Err(_) => sequential_id(),
+    }
+}
+
+/// 系统随机源不可用时的 ID。它只需要不重复：记账按 ID 去重，固定值会让后面的用量全部丢掉。
+fn sequential_id() -> String {
+    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let seed = format!("{nanos}-{}-{sequence}", std::process::id());
+    crate::stable_hash::sha256_hex_prefix(seed.as_bytes(), 8)
 }
 
 async fn handle(
@@ -512,7 +524,7 @@ async fn gemini_entry(
     };
     let mut ctx = request_ctx(&headers, Endpoint::Gemini, model, stream);
     ctx.gate = gate;
-    ctx.context = context_size::measure(ContextApi::Gemini, &body);
+    ctx.context = context_size::measure(Endpoint::Gemini, &body);
     route_with_sample_body(ctx, &shared, &payload, &body).await
 }
 
@@ -529,49 +541,6 @@ async fn gemini_rewrap(response: Response<Body>) -> Response<Body> {
         .map(|collected| collected.to_bytes())
         .unwrap_or_default();
     gemini_error(status, &gemini::error_message(&bytes))
-}
-
-async fn gemini_reply(call: Call, upstream: reqwest::Response, stream: bool) -> Response<Body> {
-    let response_id = format!("resp_{}", call.request_id);
-    if stream {
-        let converter = GeminiStream::new(&call.requested_model, &response_id);
-        return convert_stream(call, upstream, Box::new(converter));
-    }
-    let parsed = match read_upstream_body(upstream, MAX_RESPONSE_BYTES, call.started).await {
-        Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
-            .map_err(|_| "上游返回的不是有效 JSON。".to_string()),
-        Err(error) => Err(format!("读取上游响应失败：{error}")),
-    };
-    match parsed {
-        Ok(chat) => {
-            let reply = gemini::chat_to_gemini(&chat, &call.requested_model, &response_id);
-            call.record(200, chat.get("usage").and_then(Usage::from_chat), None);
-            json_response(StatusCode::OK, &reply)
-        }
-        Err(message) => {
-            call.record(502, None, Some(message.clone()));
-            gemini_error(StatusCode::BAD_GATEWAY, &message)
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Endpoint {
-    Responses,
-    Chat,
-    Messages,
-    Gemini,
-}
-
-impl Endpoint {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Responses => "responses",
-            Self::Chat => "chat",
-            Self::Messages => "messages",
-            Self::Gemini => "gemini",
-        }
-    }
 }
 
 struct Call {
@@ -591,9 +560,16 @@ struct Call {
     group: Option<String>,
     context: Option<ContextSize>,
     first_token_ms: Option<u64>,
+    /// 发给上游的密钥，只用来从上游的错误文字里抹掉它。
+    key: String,
 }
 
 impl Call {
+    /// 流里上报的错误，已抹掉密钥：它会进账本、请求日志和返回给客户端的错误事件。
+    fn stream_error(&self, event: &Value) -> Option<String> {
+        upstream_stream_error(event).map(|message| redact_key(&message, &self.key))
+    }
+
     /// Notes the first upstream event that carries output for this attempt.
     fn saw_event(&mut self, wire: WireApi, event: &Value) {
         if self.first_token_ms.is_none() && carries_output(wire, event) {
@@ -644,73 +620,6 @@ impl Call {
 fn find_provider(shared: &Shared, model: &str) -> Result<(ProviderRecord, String), String> {
     let providers = poisoned_lock::read(&shared.providers);
     super::resolve_enabled_provider(&providers, model)
-}
-
-fn upstream_url(provider: &ProviderRecord) -> Result<Url, String> {
-    let suffix = match provider.wire {
-        WireApi::Responses => "responses",
-        WireApi::Chat => "chat/completions",
-        WireApi::Anthropic => {
-            return Url::parse(&anthropic::messages_url(&provider.base_url))
-                .map_err(|_| "供应商接口地址无效。".to_string())
-        }
-    };
-    Url::parse(&format!(
-        "{}/{suffix}",
-        provider.base_url.trim_end_matches('/')
-    ))
-    .map_err(|_| "供应商接口地址无效。".to_string())
-}
-
-/// Keychain reads for background work get their own single slot, so they
-/// never take one the forwarding path needs.
-static BACKGROUND_SECRET_SLOTS: Semaphore = Semaphore::const_new(1);
-
-/// A provider key for background work (the health probe): waits up to 15 s
-/// for its slot and 15 s for the read; the slot stays taken until a stalled
-/// keychain call exits, so blocking threads cannot pile up.
-pub(super) async fn read_key_bounded(
-    secrets: std::sync::Arc<dyn super::store::SecretStore>,
-    account: String,
-) -> Result<Option<String>, String> {
-    let permit = tokio::time::timeout(CONNECT_TIMEOUT, BACKGROUND_SECRET_SLOTS.acquire())
-        .await
-        .map_err(|_| "凭据读取繁忙。".to_string())?
-        .map_err(|_| "凭据读取繁忙。".to_string())?;
-    tokio::time::timeout(
-        CONNECT_TIMEOUT,
-        tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            secrets.get(&account)
-        }),
-    )
-    .await
-    .unwrap_or_else(|_| Ok(Err("读取钥匙串超过 15 秒。".into())))
-    .unwrap_or_else(|_| Err("读取钥匙串失败。".to_string()))
-}
-
-pub(super) async fn upstream_client(url: &Url) -> Result<reqwest::Client, String> {
-    let upstream = policy::resolve(url).await?;
-    if upstream.fake_ip {
-        log::warn!(
-            "gateway: {} resolved to proxy fake-ip {}",
-            url.host_str().unwrap_or_default(),
-            upstream.addr.ip()
-        );
-    }
-    let host = url
-        .host_str()
-        .unwrap_or_default()
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .to_string();
-    reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(CONNECT_TIMEOUT)
-        .resolve(&host, upstream.addr)
-        .build()
-        .map_err(|error| format!("创建上游连接失败：{error}"))
 }
 
 struct RequestCtx {
@@ -818,7 +727,7 @@ fn request_ctx(
         agent: headers
             .get(USER_AGENT)
             .and_then(|value| value.to_str().ok())
-            .and_then(agent_from_user_agent),
+            .and_then(agents::from_user_agent),
         session: header_text(headers, "session_id")
             .or_else(|| header_text(headers, "x-session-id"))
             .or_else(|| header_text(headers, "conversation_id"))
@@ -860,13 +769,7 @@ async fn proxy(
         .unwrap_or(false);
     let mut ctx = request_ctx(&headers, endpoint, requested_model, stream);
     ctx.gate = gate;
-    let api = match endpoint {
-        Endpoint::Messages => Some(ContextApi::Messages),
-        Endpoint::Chat => Some(ContextApi::Chat),
-        Endpoint::Responses => Some(ContextApi::Responses),
-        Endpoint::Gemini => None,
-    };
-    ctx.context = api.and_then(|api| context_size::measure(api, &payload));
+    ctx.context = context_size::measure(endpoint, &payload);
     route(ctx, &shared, &payload).await
 }
 
@@ -1143,7 +1046,11 @@ async fn route_inner(mut ctx: RequestCtx, shared: &Arc<Shared>, payload: &Value)
         attempts,
         trace,
     };
-    shared.ledger.append_decision(&decision);
+    if let Some(dir) = shared.ledger.dir() {
+        if let Err(error) = request_log::append_decision(dir, &decision) {
+            log::warn!("gateway decision log: {error}");
+        }
+    }
     shared.router.record(decision);
     last.unwrap_or_else(|| error_response(StatusCode::SERVICE_UNAVAILABLE, "路由组没有可用成员。"))
 }
@@ -1167,7 +1074,7 @@ async fn attempt(
             }
         }
     };
-    let call = Call {
+    let mut call = Call {
         shared: shared.clone(),
         started: Instant::now(),
         health_ticket,
@@ -1184,6 +1091,7 @@ async fn attempt(
         group: ctx.group.clone(),
         context: ctx.context,
         first_token_ms: None,
+        key: String::new(),
     };
 
     let mut payload = original.clone();
@@ -1252,30 +1160,7 @@ async fn attempt(
     let key = if provider.auth_mode == AuthMode::None {
         Ok(Some(String::new()))
     } else {
-        let secrets = shared.secrets.clone();
-        let account = provider_account(&provider.id);
-        let permit = match SECRET_SLOTS.try_acquire() {
-            Ok(permit) => permit,
-            Err(_) => {
-                return skip(
-                    &call,
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "凭据读取繁忙，请稍后重试。".into(),
-                )
-            }
-        };
-        // A timed-out OS keychain call keeps its own slot until its blocking
-        // thread exits, so cancellation cannot create an unbounded work queue.
-        tokio::time::timeout(
-            CONNECT_TIMEOUT,
-            tokio::task::spawn_blocking(move || {
-                let _permit = permit;
-                secrets.get(&account)
-            }),
-        )
-        .await
-        .unwrap_or_else(|_| Ok(Err("读取钥匙串超过 15 秒。".into())))
-        .unwrap_or_else(|_| Err("读取钥匙串失败。".to_string()))
+        upstream::read_key(shared.secrets.clone(), provider_account(&provider.id)).await
     };
     let key = match key {
         Ok(Some(key)) => key,
@@ -1283,17 +1168,26 @@ async fn attempt(
             let message = format!("供应商「{}」还没有设置 API key。", provider.name);
             return skip(&call, StatusCode::UNAUTHORIZED, message);
         }
-        Err(message) => return skip(&call, StatusCode::INTERNAL_SERVER_ERROR, message),
+        Err(KeyError::Busy) => {
+            return skip(
+                &call,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "凭据读取繁忙，请稍后重试。".into(),
+            )
+        }
+        Err(KeyError::Failed(message)) => {
+            return skip(&call, StatusCode::INTERNAL_SERVER_ERROR, message)
+        }
     };
 
-    let presented_key = key.clone();
     #[cfg(not(test))]
     let headers_timeout = UPSTREAM_HEADERS_TIMEOUT;
     #[cfg(test)]
     let headers_timeout = ctx.upstream_headers_timeout;
+    call.key = key;
     let sent = tokio::time::timeout(headers_timeout, async {
-        let url = upstream_url(&provider)?;
-        let client = upstream_client(&url).await?;
+        let url = protocol::request_url(&provider)?;
+        let client = upstream::client(&url).await?;
         if ctx
             .gate
             .as_ref()
@@ -1301,30 +1195,17 @@ async fn attempt(
         {
             return Err(format!("网关已停止，{GATEWAY_STOPPED}。"));
         }
-        let mut builder = client.post(url);
-        if provider.wire == WireApi::Anthropic {
-            if provider.auth_mode == AuthMode::Key {
-                builder = builder.header("x-api-key", key);
-            }
-            for (name, value) in &ctx.anthropic_headers {
-                builder = builder.header(*name, value);
-            }
-            if !ctx
-                .anthropic_headers
-                .iter()
-                .any(|(name, _)| *name == "anthropic-version")
-            {
-                builder = builder.header("anthropic-version", anthropic::DEFAULT_VERSION);
-            }
-        } else if provider.auth_mode == AuthMode::Key {
-            builder = builder.bearer_auth(key);
-        }
-        builder
-            .header(CONTENT_TYPE, "application/json")
-            .body(payload.to_string())
-            .send()
-            .await
-            .map_err(|error| format!("{CONNECT_FAILED}：{}", error.without_url()))
+        protocol::authorize(
+            client.post(url),
+            &provider,
+            &call.key,
+            &ctx.anthropic_headers,
+        )
+        .header(CONTENT_TYPE, "application/json")
+        .body(payload.to_string())
+        .send()
+        .await
+        .map_err(|error| format!("{CONNECT_FAILED}：{}", error.without_url()))
     })
     .await
     .unwrap_or_else(|_| Err(format!("{HEADERS_TIMEOUT}超过 60 秒。")));
@@ -1343,7 +1224,7 @@ async fn attempt(
 
     let status = upstream.status();
     if !status.is_success() {
-        let text = redact_key(&read_limited(upstream).await, &presented_key);
+        let text = redact_key(&read_limited(upstream).await, &call.key);
         let message = format!(
             "{UPSTREAM_REPLY} {status}：{}",
             text.chars().take(200).collect::<String>()
@@ -1374,7 +1255,6 @@ async fn attempt(
     }
 
     let response = match (conversion, ctx.stream) {
-        (Conversion::GeminiViaChat, stream) => gemini_reply(call, upstream, stream).await,
         (Conversion::None, false) => passthrough_whole(call, upstream).await,
         (Conversion::None, true) => passthrough_stream(call, upstream),
         (conversion, false) => convert_whole(call, upstream, conversion).await,
@@ -1406,31 +1286,6 @@ async fn read_upstream_body(
     .unwrap_or_else(|_| Err("上游非流式请求超过 300 秒总时限。".into()))
 }
 
-/// Some upstreams echo the presented key in their error text, which then
-/// reaches the agent and the request ledger. The key itself is replaced
-/// wherever it appears; anything else shaped like a credential (a common
-/// provider key prefix, a bearer token, a JWT) is masked too, since an
-/// upstream may echo a cut or differently spelled key.
-fn redact_key(text: &str, key: &str) -> String {
-    const HIDDEN: &str = "[已隐去 API key]";
-    static SHAPES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(concat!(
-            r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}",
-            r"|\b(?:sk|pk|rk|ak|xai|gsk)[-_][A-Za-z0-9._-]{12,}",
-            r"|\bAIza[0-9A-Za-z_-]{20,}",
-            r"|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
-        ))
-        .expect("credential shapes compile")
-    });
-    let key = key.trim();
-    let text = if key.len() >= 8 {
-        text.replace(key, HIDDEN)
-    } else {
-        text.to_string()
-    };
-    SHAPES.replace_all(&text, HIDDEN).into_owned()
-}
-
 async fn read_limited(response: reqwest::Response) -> String {
     match tokio::time::timeout(
         REQUEST_READ_TIMEOUT,
@@ -1441,25 +1296,6 @@ async fn read_limited(response: reqwest::Response) -> String {
         Ok(Ok(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
         Ok(Err(message)) => json!({"error":{"message": message}}).to_string(),
         Err(_) => json!({"error":{"message":"读取上游错误响应超过 30 秒。"}}).to_string(),
-    }
-}
-
-/// Usage found in one reply or stream event, folded into what was seen before.
-fn usage_of(wire: WireApi, value: &Value, previous: Option<Usage>) -> Option<Usage> {
-    match wire {
-        WireApi::Responses => value
-            .get("usage")
-            .or_else(|| value.pointer("/response/usage"))
-            .and_then(Usage::from_responses)
-            .or(previous),
-        WireApi::Chat => value.get("usage").and_then(Usage::from_chat).or(previous),
-        WireApi::Anthropic => match value
-            .get("usage")
-            .or_else(|| value.pointer("/message/usage"))
-        {
-            Some(usage) => Usage::absorb_anthropic(previous, usage),
-            None => previous,
-        },
     }
 }
 
@@ -1516,7 +1352,12 @@ async fn convert_whole(
                     chrono::Utc::now().timestamp(),
                     custom_tools,
                 ),
-                Conversion::None | Conversion::GeminiViaChat => chat.clone(),
+                Conversion::GeminiViaChat => gemini::chat_to_gemini(
+                    &chat,
+                    &call.requested_model,
+                    &format!("resp_{}", call.request_id),
+                ),
+                Conversion::None => unreachable!("passthrough replies are not converted"),
             };
             call.record(200, chat.get("usage").and_then(Usage::from_chat), None);
             json_response(StatusCode::OK, &response)
@@ -1587,79 +1428,6 @@ fn stream_error(endpoint: Endpoint, message: &str) -> String {
     }
 }
 
-fn stream_terminal(wire: WireApi, data: &str) -> bool {
-    if data == "[DONE]" {
-        return true;
-    }
-    let Ok(value) = serde_json::from_str::<Value>(data) else {
-        return false;
-    };
-    matches!(
-        (wire, value.get("type").and_then(Value::as_str)),
-        (
-            WireApi::Responses,
-            Some("response.completed" | "response.failed" | "response.incomplete")
-        ) | (WireApi::Anthropic, Some("message_stop"))
-    )
-}
-
-/// Protocols commonly include `error: null` on normal lifecycle events.
-/// Only a non-null value signals failure; a null top-level field must not
-/// mask a non-null nested Responses error.
-fn upstream_stream_error(value: &Value) -> Option<String> {
-    value
-        .get("error")
-        .filter(|error| !error.is_null())
-        .or_else(|| {
-            value
-                .pointer("/response/error")
-                .filter(|error| !error.is_null())
-        })
-        .map(|error| {
-            error
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("上游返回流式错误。")
-                .to_string()
-        })
-}
-
-/// Whether a streamed event carries generated output: text, reasoning or a
-/// tool call, as opposed to lifecycle events such as `response.created`.
-fn carries_output(wire: WireApi, event: &Value) -> bool {
-    match wire {
-        WireApi::Chat => event
-            .get("choices")
-            .and_then(Value::as_array)
-            .is_some_and(|choices| {
-                choices.iter().any(|choice| {
-                    let Some(delta) = choice.get("delta") else {
-                        return false;
-                    };
-                    ["content", "reasoning_content", "reasoning"]
-                        .iter()
-                        .any(|key| {
-                            delta
-                                .get(key)
-                                .and_then(Value::as_str)
-                                .is_some_and(|text| !text.is_empty())
-                        })
-                        || delta
-                            .get("tool_calls")
-                            .and_then(Value::as_array)
-                            .is_some_and(|calls| !calls.is_empty())
-                })
-            }),
-        WireApi::Responses => event
-            .get("type")
-            .and_then(Value::as_str)
-            .is_some_and(|kind| kind.starts_with("response.") && kind.ends_with(".delta")),
-        WireApi::Anthropic => {
-            event.get("type").and_then(Value::as_str) == Some("content_block_delta")
-        }
-    }
-}
-
 fn passthrough_stream(mut call: Call, upstream: reqwest::Response) -> Response<Body> {
     let (sender, receiver) = mpsc::channel::<Bytes>(STREAM_QUEUE);
     tokio::spawn(async move {
@@ -1696,7 +1464,7 @@ fn passthrough_stream(mut call: Call, upstream: reqwest::Response) -> Response<B
                     if let Ok(value) = serde_json::from_str::<Value>(data) {
                         call.saw_event(call.wire, &value);
                         usage = usage_of(call.wire, &value, usage);
-                        if let Some(message) = upstream_stream_error(&value) {
+                        if let Some(message) = call.stream_error(&value) {
                             error = Some(message);
                         }
                     }
@@ -1716,7 +1484,7 @@ fn passthrough_stream(mut call: Call, upstream: reqwest::Response) -> Response<B
                     terminal |= stream_terminal(call.wire, data);
                     if let Ok(value) = serde_json::from_str::<Value>(data) {
                         usage = usage_of(call.wire, &value, usage);
-                        error = upstream_stream_error(&value);
+                        error = call.stream_error(&value);
                     }
                 }
             }
@@ -1730,24 +1498,6 @@ fn passthrough_stream(mut call: Call, upstream: reqwest::Response) -> Response<B
         call.record(200, usage, error);
     });
     sse_response(receiver)
-}
-
-impl ChatStream for GeminiStream {
-    fn start(&mut self) -> Vec<String> {
-        Vec::new()
-    }
-    fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
-        GeminiStream::push_chunk(self, chunk)
-    }
-    fn finish(&mut self) -> Vec<String> {
-        GeminiStream::finish(self)
-    }
-    fn fail(&mut self, message: &str) -> Vec<String> {
-        GeminiStream::fail(self, message)
-    }
-    fn usage(&self) -> Option<Usage> {
-        GeminiStream::usage(self)
-    }
 }
 
 fn chat_stream(call: &Call, conversion: Conversion) -> Box<dyn ChatStream> {
@@ -1843,7 +1593,7 @@ fn convert_stream(
                 };
                 call.saw_event(WireApi::Chat, &value);
                 observed_usage = usage_of(WireApi::Chat, &value, observed_usage);
-                if let Some(message) = upstream_stream_error(&value) {
+                if let Some(message) = call.stream_error(&value) {
                     error = Some(message);
                     break;
                 }
@@ -1861,7 +1611,7 @@ fn convert_stream(
                         terminal = true;
                     } else if let Ok(value) = serde_json::from_str::<Value>(data) {
                         observed_usage = usage_of(WireApi::Chat, &value, observed_usage);
-                        if let Some(message) = upstream_stream_error(&value) {
+                        if let Some(message) = call.stream_error(&value) {
                             error = Some(message);
                         } else {
                             let events = converter.push_chunk(&value);

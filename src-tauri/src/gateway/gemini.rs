@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use serde_json::{json, Map, Value};
 
-use super::convert::{chat_chunk, tool_call_key, PendingToolCall};
-use super::ledger::Usage;
+use super::convert::{chat_chunk, tool_call_key, ChatStream, PendingToolCall};
+use super::protocol::Usage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
@@ -904,12 +904,14 @@ impl GeminiStream {
         let body = reply(parts, finish, usage, &self.model, &self.response_id);
         format!("data: {body}\r\n\r\n")
     }
+}
 
-    pub fn usage(&self) -> Option<Usage> {
-        self.chat_usage.as_ref().and_then(Usage::from_chat)
+impl ChatStream for GeminiStream {
+    fn start(&mut self) -> Vec<String> {
+        Vec::new()
     }
 
-    pub fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
+    fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
         let chunk = chat_chunk(chunk);
         if let Some(usage) = chunk.usage {
             self.chat_usage = Some(usage);
@@ -940,7 +942,7 @@ impl GeminiStream {
         }
     }
 
-    pub fn finish(&mut self) -> Vec<String> {
+    fn finish(&mut self) -> Vec<String> {
         let parts = std::mem::take(&mut self.tools)
             .into_values()
             .filter(|state| !state.name.is_empty())
@@ -950,8 +952,12 @@ impl GeminiStream {
         vec![self.event(parts, Some(finish), self.chat_usage.as_ref())]
     }
 
-    pub fn fail(&mut self, message: &str) -> Vec<String> {
+    fn fail(&mut self, message: &str) -> Vec<String> {
         vec![format!("data: {}\r\n\r\n", error_body(502, message))]
+    }
+
+    fn usage(&self) -> Option<Usage> {
+        self.chat_usage.as_ref().and_then(Usage::from_chat)
     }
 }
 

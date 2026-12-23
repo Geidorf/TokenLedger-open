@@ -6,7 +6,7 @@
 
 use super::lock;
 use crate::poisoned_lock;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -14,7 +14,6 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::routing_health::HealthSnapshot;
 use super::store::{valid_id, write_json_atomic};
 
 pub const GROUP_PREFIX: &str = "group/";
@@ -713,6 +712,36 @@ pub fn validate_group(group: &RoutingGroup, provider_ids: &[String]) -> Result<(
 struct StoreFile {
     schema_version: u8,
     groups: Vec<RoutingGroup>,
+}
+
+/// Immutable view used while planning one request; `routing_health` builds it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct HealthSnapshot {
+    pub(super) members: HashSet<String>,
+    pub(super) providers: HashSet<String>,
+}
+
+impl HealthSnapshot {
+    pub(super) fn is_unhealthy(&self, member: &str) -> bool {
+        if self.members.contains(member) {
+            return true;
+        }
+        let provider = member
+            .split_once('/')
+            .map_or(member, |(provider, _)| provider);
+        self.providers.contains(provider)
+    }
+
+    #[cfg(test)]
+    pub(super) fn for_test(members: &[&str], providers: &[&str]) -> Self {
+        Self {
+            members: members.iter().map(|member| (*member).to_string()).collect(),
+            providers: providers
+                .iter()
+                .map(|provider| (*provider).to_string())
+                .collect(),
+        }
+    }
 }
 
 pub struct Router {

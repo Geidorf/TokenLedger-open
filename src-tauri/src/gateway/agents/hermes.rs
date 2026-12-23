@@ -8,19 +8,31 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::{env_dir, home, Agent};
+use crate::gateway::agent_config::yaml::{render as yaml, YamlDoc};
 use crate::gateway::agent_config::{
     lookup, lookup_str, AgentSpec, AgentTarget, Docs, FileSpec, Render,
 };
-use crate::gateway::agents::yaml::{render as yaml, YamlDoc};
 
-pub fn spec(home: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "hermes",
+    user_agents: &[],
+    discover: || {
+        Ok(spec(&env_dir("HERMES_HOME", || {
+            Ok(home()?.join(".hermes"))
+        })?))
+    },
+};
+
+fn spec(home: &Path) -> AgentSpec {
     AgentSpec {
-        id: "hermes",
+        id: AGENT.id,
         name: "Hermes",
         files: vec![FileSpec {
             path: home.join("config.yaml"),
             render: Render::Yaml(render),
         }],
+        managed: None,
         current_model: |docs| {
             let doc = docs[0].as_ref()?;
             lookup_str(doc, &["model", "default"])

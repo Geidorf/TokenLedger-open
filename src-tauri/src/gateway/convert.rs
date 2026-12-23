@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{json, Map, Value};
 
-use super::ledger::Usage;
+use super::protocol::Usage;
 
 pub struct ChatRequest {
     pub body: Value,
@@ -696,6 +696,15 @@ pub fn tool_call_key(call: &Value) -> u64 {
     call.get("index").and_then(Value::as_u64).unwrap_or(0)
 }
 
+/// Turns a Chat Completions chunk stream into the client's event stream.
+pub trait ChatStream: Send {
+    fn start(&mut self) -> Vec<String>;
+    fn push_chunk(&mut self, chunk: &Value) -> Vec<String>;
+    fn finish(&mut self) -> Vec<String>;
+    fn fail(&mut self, message: &str) -> Vec<String>;
+    fn usage(&self) -> Option<Usage>;
+}
+
 /// 读出一个上游 chunk 的公共部分。
 pub fn chat_chunk(chunk: &Value) -> ChatChunk {
     let usage = chunk
@@ -776,10 +785,6 @@ impl StreamConverter {
         }
     }
 
-    pub fn usage(&self) -> Option<Usage> {
-        self.chat_usage.as_ref().and_then(Usage::from_chat)
-    }
-
     fn event(&mut self, kind: &str, mut payload: Value, out: &mut Vec<String>) {
         payload["type"] = json!(kind);
         payload["sequence_number"] = json!(self.sequence);
@@ -791,23 +796,6 @@ impl StreamConverter {
         let index = self.next_output_index;
         self.next_output_index += 1;
         index
-    }
-
-    pub fn start(&mut self) -> Vec<String> {
-        let mut out = Vec::new();
-        let shell = response_shell(
-            &self.response_id,
-            &self.model,
-            self.created_at,
-            "in_progress",
-        );
-        self.event(
-            "response.created",
-            json!({"response": shell.clone()}),
-            &mut out,
-        );
-        self.event("response.in_progress", json!({"response": shell}), &mut out);
-        out
     }
 
     fn close_reasoning(&mut self, out: &mut Vec<String>) {
@@ -971,8 +959,27 @@ impl StreamConverter {
             );
         }
     }
+}
 
-    pub fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
+impl ChatStream for StreamConverter {
+    fn start(&mut self) -> Vec<String> {
+        let mut out = Vec::new();
+        let shell = response_shell(
+            &self.response_id,
+            &self.model,
+            self.created_at,
+            "in_progress",
+        );
+        self.event(
+            "response.created",
+            json!({"response": shell.clone()}),
+            &mut out,
+        );
+        self.event("response.in_progress", json!({"response": shell}), &mut out);
+        out
+    }
+
+    fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
         let mut out = Vec::new();
         let chunk = chat_chunk(chunk);
         if let Some(usage) = chunk.usage {
@@ -996,7 +1003,7 @@ impl StreamConverter {
         out
     }
 
-    pub fn finish(&mut self) -> Vec<String> {
+    fn finish(&mut self) -> Vec<String> {
         let mut out = Vec::new();
         self.close_reasoning(&mut out);
         self.close_text(&mut out);
@@ -1045,7 +1052,7 @@ impl StreamConverter {
         out
     }
 
-    pub fn fail(&mut self, message: &str) -> Vec<String> {
+    fn fail(&mut self, message: &str) -> Vec<String> {
         let mut out = Vec::new();
         let mut response =
             response_shell(&self.response_id, &self.model, self.created_at, "failed");
@@ -1053,32 +1060,9 @@ impl StreamConverter {
         self.event("response.failed", json!({"response": response}), &mut out);
         out
     }
-}
 
-/// Turns a Chat Completions chunk stream into the client's event stream.
-pub trait ChatStream: Send {
-    fn start(&mut self) -> Vec<String>;
-    fn push_chunk(&mut self, chunk: &Value) -> Vec<String>;
-    fn finish(&mut self) -> Vec<String>;
-    fn fail(&mut self, message: &str) -> Vec<String>;
-    fn usage(&self) -> Option<Usage>;
-}
-
-impl ChatStream for StreamConverter {
-    fn start(&mut self) -> Vec<String> {
-        StreamConverter::start(self)
-    }
-    fn push_chunk(&mut self, chunk: &Value) -> Vec<String> {
-        StreamConverter::push_chunk(self, chunk)
-    }
-    fn finish(&mut self) -> Vec<String> {
-        StreamConverter::finish(self)
-    }
-    fn fail(&mut self, message: &str) -> Vec<String> {
-        StreamConverter::fail(self, message)
-    }
     fn usage(&self) -> Option<Usage> {
-        StreamConverter::usage(self)
+        self.chat_usage.as_ref().and_then(Usage::from_chat)
     }
 }
 

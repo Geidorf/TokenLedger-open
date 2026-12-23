@@ -300,10 +300,11 @@ pub(crate) fn valid_id(id: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
 }
 
-fn new_id() -> String {
+/// 取不到随机数就不添加：ID 重复会让两个 Webhook 共用钥匙串里的同一个地址。
+fn new_id() -> Result<String, String> {
     let mut raw = [0_u8; 8];
-    let _ = getrandom::fill(&mut raw);
-    format!("wh-{}", crate::stable_hash::hex(&raw))
+    getrandom::fill(&mut raw).map_err(|error| format!("生成 Webhook ID 失败：{error}"))?;
+    Ok(format!("wh-{}", crate::stable_hash::hex(&raw)))
 }
 
 fn sanitize_kinds(kinds: &[AlertKind]) -> Vec<AlertKind> {
@@ -460,7 +461,7 @@ pub(crate) fn upsert_endpoint(
     if existing.is_none() && settings.endpoints.len() >= MAX_ENDPOINTS {
         return Err(format!("最多添加 {MAX_ENDPOINTS} 个 Webhook。"));
     }
-    let id = input.id.clone().unwrap_or_else(new_id);
+    let id = input.id.clone().map_or_else(new_id, Ok)?;
     let previous = existing.map(|index| settings.endpoints[index].clone());
     let stored = match &previous {
         // An unreadable stored record must not block replacing it with a

@@ -11,8 +11,8 @@
 
 use std::path::Path;
 
-use super::super::agents::yaml::YamlDoc;
 use super::jsonc;
+use super::yaml::YamlDoc;
 use super::Render;
 use serde_json::{Map, Value};
 use toml_edit::{Document, Item, Table};

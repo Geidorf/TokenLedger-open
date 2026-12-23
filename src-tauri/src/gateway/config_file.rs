@@ -134,10 +134,11 @@ pub(crate) fn read_file(path: &Path, name: &str) -> Result<Option<Vec<u8>>, Stri
     Ok(Some(bytes))
 }
 
-fn random_suffix() -> String {
+/// 临时文件名的随机部分。取不到随机数就不写：固定名字会撞上别的写入者或崩溃留下的文件。
+fn random_suffix() -> Result<String, String> {
     let mut raw = [0u8; 6];
-    let _ = getrandom::fill(&mut raw);
-    crate::stable_hash::hex(&raw)
+    getrandom::fill(&mut raw).map_err(|error| format!("生成临时文件名失败：{error}"))?;
+    Ok(crate::stable_hash::hex(&raw))
 }
 
 pub(super) fn sync_dir(dir: &Path) -> Result<(), String> {
@@ -191,7 +192,7 @@ pub(crate) fn atomic_write(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let tmp = dir.join(format!(".{name}.tokenledger-{}.tmp", random_suffix()));
+    let tmp = dir.join(format!(".{name}.tokenledger-{}.tmp", random_suffix()?));
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
