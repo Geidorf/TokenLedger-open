@@ -65,7 +65,7 @@ test.describe('设置：手机动态壁纸', () => {
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(card).toContainText(/已同步（刚刚），当前 3 条路由记录/);
     const saves = await ipc.calls('save_settings');
-    expect((saves.at(-1)!.args as { settings: Record<string, unknown> }).settings).toMatchObject({ routing_publish_enabled: true });
+    expect(saves.at(-1)!.args).toEqual({ changes: { routing_publish_enabled: true } });
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'false');

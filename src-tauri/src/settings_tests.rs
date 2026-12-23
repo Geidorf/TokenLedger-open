@@ -1,4 +1,6 @@
 use super::*;
+use serde_json::json;
+use std::collections::BTreeSet;
 
 #[test]
 fn codex_extra_dirs_are_trimmed_deduplicated_and_capped() {
@@ -69,43 +71,185 @@ fn test_app_context(label: &str) -> AppContext {
     AppContext::for_test(directory)
 }
 
+fn changes(value: serde_json::Value) -> SettingsChanges {
+    value.as_object().expect("changes object").clone()
+}
+
 #[test]
-fn dedicated_autostart_setting_survives_stale_general_settings_saves() {
+fn general_saves_and_dedicated_autostart_updates_keep_each_other() {
     let app = test_app_context("autostart-preservation");
-    let original = AppSettings::default();
-    save_settings_file(&app, &original).unwrap();
-    let enabled = update_autostart_enabled(&app, true).unwrap();
-    assert!(enabled.autostart_enabled);
-    let mut stale = original.clone();
-    stale.scan_interval_secs = 420;
-    let saved = save_general_settings_preserving_quota_sync(&app, &original, stale).unwrap();
+    save_settings_file(&app, &AppSettings::default()).unwrap();
+    assert!(
+        update_autostart_enabled(&app, true)
+            .unwrap()
+            .autostart_enabled
+    );
+    let saved = save_general_settings(&app, changes(json!({ "scan_interval_secs": 420 }))).unwrap();
     assert!(saved.autostart_enabled);
     assert_eq!(saved.scan_interval_secs, 420);
     let disabled = update_autostart_enabled(&app, false).unwrap();
     assert!(!disabled.autostart_enabled);
     assert_eq!(disabled.scan_interval_secs, 420);
-    let mut stale_enabled = enabled.clone();
-    stale_enabled.start_minimized = true;
-    let saved = save_general_settings_preserving_quota_sync(&app, &enabled, stale_enabled).unwrap();
-    assert!(!saved.autostart_enabled);
-    assert!(saved.start_minimized);
-    assert_eq!(saved.scan_interval_secs, 420);
+    fs::remove_dir_all(app.app_data_dir()).unwrap();
+}
+
+/// 能经通用保存修改的字段。新增设置项时在这里或 `DEDICATED_SETTING_KEYS` 里选一处。
+const GENERAL_SETTING_KEYS: &[&str] = &[
+    "scan_interval_secs",
+    "codex_extra_dirs",
+    "desktop_interval_secs",
+    "lockscreen_interval_secs",
+    "wallpaper_desktop_enabled",
+    "wallpaper_lockscreen_enabled",
+    "wallpaper_consent_version",
+    "start_minimized",
+    "widget_open_at_startup",
+    "tray_text_enabled",
+    "tray_text_metric",
+    "tray_hover_widget_enabled",
+    "tray_hover_delay_ms",
+    "desktop_widget_enabled",
+    "routing_publish_enabled",
+    "usage_dimension_sessions_enabled",
+    "usage_dimension_providers_enabled",
+    "usage_dimension_context_enabled",
+    "desktop_widget_position",
+    "widget_popover_layout",
+    "widget_popover_theme",
+    "widget_popover_range",
+    "widget_popover_provider",
+    "widget_desktop_layout",
+    "widget_desktop_theme",
+    "widget_desktop_range",
+    "widget_desktop_provider",
+    "wallpaper_use_cloud",
+    "wallpaper_device_filter",
+    "wallpaper_dynamic_bg_enabled",
+    "quota_codex_local_enabled",
+    "quota_claude_enabled",
+    "quota_claude_statusline_enabled",
+    "quota_claude_codexbar_enabled",
+    "quota_antigravity_local_enabled",
+    "quota_antigravity_codexbar_enabled",
+    "colorblind_palette",
+    "reduced_motion",
+    "tray_click_action",
+    "preferred_terminal",
+    "panel_shortcut",
+    "quota_display_mode",
+    "quota_refresh_policy",
+    "display_currency",
+    "number_unit_style",
+    "day_rollover_hour",
+    "disabled_scan_tools",
+    "known_scan_tools",
+    "scan_auto_enable_new_agents",
+    "peer_data_dir",
+    "peer_auto_import_enabled",
+    "gateway_port",
+    "gateway_quit_protection",
+    "gateway_paused",
+];
+
+#[test]
+fn every_setting_is_either_general_or_dedicated() {
+    let defaults = serde_json::to_value(AppSettings::default()).unwrap();
+    let fields: BTreeSet<&str> = defaults
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let classified: Vec<&str> = GENERAL_SETTING_KEYS
+        .iter()
+        .chain(&DEDICATED_SETTING_KEYS)
+        .copied()
+        .collect();
+    assert_eq!(classified.len(), fields.len(), "每个字段恰好归一类");
+    assert_eq!(classified.into_iter().collect::<BTreeSet<_>>(), fields);
+}
+
+#[test]
+fn general_saves_accept_general_keys_and_reject_everything_else() {
+    let app = test_app_context("general-keys");
+    let defaults = serde_json::to_value(AppSettings::default()).unwrap();
+    save_settings_file(&app, &AppSettings::default()).unwrap();
+    let path = app.app_data_dir().join(SETTINGS_FILE);
+    for key in GENERAL_SETTING_KEYS {
+        save_general_settings(&app, changes(json!({ *key: defaults[*key].clone() }))).unwrap();
+    }
+    let before = fs::read(&path).unwrap();
+    for (key, value) in DEDICATED_SETTING_KEYS
+        .iter()
+        .map(|key| (*key, defaults[*key].clone()))
+        .chain([("unknown_setting", json!(true))])
+    {
+        let error = save_general_settings(
+            &app,
+            changes(json!({ "start_minimized": true, key: value })),
+        )
+        .unwrap_err();
+        assert!(error.contains(key), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), before, "{key}");
+    }
+    let invalid = json!({ "start_minimized": true, "scan_interval_secs": "soon" });
+    assert!(save_general_settings(&app, changes(invalid)).is_err());
+    assert_eq!(fs::read(&path).unwrap(), before);
+
+    let dirs = json!({ "codex_extra_dirs": [" ~/codex ", "~/codex"] });
+    let saved = save_general_settings(&app, changes(dirs)).unwrap();
+    assert_eq!(saved.codex_extra_dirs, ["~/codex"]);
+    assert_eq!(load_settings(&app).codex_extra_dirs, ["~/codex"]);
     fs::remove_dir_all(app.app_data_dir()).unwrap();
 }
 
 #[test]
-fn general_settings_cannot_enable_autostart_from_an_old_client() {
-    let app = test_app_context("autostart-explicit-only");
-    let original = AppSettings::default();
-    save_settings_file(&app, &original).unwrap();
-    let mut incoming = original.clone();
-    incoming.autostart_enabled = true;
-    incoming.start_minimized = true;
-    let saved = save_general_settings_preserving_quota_sync(&app, &original, incoming).unwrap();
-    assert!(!saved.autostart_enabled);
-    assert!(saved.start_minimized);
-    assert!(!load_settings_result(&app).unwrap().autostart_enabled);
+fn slider_saves_keep_a_widget_toggle_written_by_the_tray() {
+    let app = test_app_context("slider-after-tray");
+    save_settings_file(&app, &AppSettings::default()).unwrap();
+    // 运行中的那一份还停在托盘改动之前，也不影响结果。
+    let state = Mutex::new(AppSettings::default());
+    update_desktop_widget_enabled(&app, true).unwrap();
+    let (previous, next) =
+        persist_general_settings_change(&app, &state, changes(json!({ "scan_interval_secs": 1 })))
+            .unwrap();
+    assert_eq!(previous.scan_interval_secs, 900);
+    assert_eq!(next.scan_interval_secs, 60);
+    assert!(next.desktop_widget_enabled);
+    let running = state.lock().unwrap().clone();
+    let stored = load_settings(&app);
+    for settings in [running, stored] {
+        assert!(settings.desktop_widget_enabled);
+        assert_eq!(settings.scan_interval_secs, 60);
+    }
     fs::remove_dir_all(app.app_data_dir()).unwrap();
+}
+
+#[test]
+fn unreadable_settings_are_reported_and_never_overwritten() {
+    let missing = test_app_context("settings-missing");
+    assert_eq!(read_settings(&missing).unwrap().scan_interval_secs, 900);
+
+    let edit = || changes(json!({ "scan_interval_secs": 420 }));
+    let corrupt = test_app_context("settings-corrupt");
+    fs::create_dir_all(corrupt.app_data_dir()).unwrap();
+    let path = corrupt.app_data_dir().join(SETTINGS_FILE);
+    fs::write(&path, b"{invalid").unwrap();
+    assert!(read_settings(&corrupt).is_err());
+    assert_eq!(load_settings(&corrupt).scan_interval_secs, 900);
+    let state = Mutex::new(load_settings(&corrupt));
+    assert!(persist_general_settings_change(&corrupt, &state, edit()).is_err());
+    assert_eq!(state.lock().unwrap().scan_interval_secs, 900);
+    assert_eq!(fs::read(&path).unwrap(), b"{invalid");
+    fs::remove_dir_all(corrupt.app_data_dir()).unwrap();
+
+    // 路径上是个目录：读取报的是输入输出错误，不是「文件不存在」。
+    let blocked = test_app_context("settings-io-error");
+    fs::create_dir_all(blocked.app_data_dir().join(SETTINGS_FILE)).unwrap();
+    assert!(read_settings(&blocked).is_err());
+    assert_eq!(load_settings(&blocked).scan_interval_secs, 900);
+    assert!(save_general_settings(&blocked, edit()).is_err());
+    fs::remove_dir_all(blocked.app_data_dir()).unwrap();
 }
 
 #[test]
@@ -175,32 +319,29 @@ fn settings_cross_process_lock_worker() {
 }
 
 #[test]
-fn settings_stale_provider_delta_worker() {
+fn settings_general_save_worker() {
     let Ok(root) = std::env::var(SETTINGS_LOCK_WORKER_ROOT) else {
         return;
     };
     let role = std::env::var(SETTINGS_LOCK_WORKER_ROLE).expect("worker role");
     let root = PathBuf::from(root);
     let app = AppContext::for_test(root.clone());
-    let previous = load_settings_result(&app).expect("worker previous settings");
     fs::write(root.join(format!("{role}.loaded")), b"loaded").expect("worker loaded");
     wait_for_path(
         &root.join(format!("release-{role}")),
         Duration::from_secs(5),
     );
-    let mut incoming = previous.clone();
-    if role == "revoker" {
-        incoming.quota_codex_local_enabled = false;
-        incoming.quota_claude_enabled = false;
-        incoming.quota_claude_statusline_enabled = false;
-        incoming.quota_claude_codexbar_enabled = false;
-        incoming.quota_antigravity_local_enabled = false;
-        incoming.quota_antigravity_codexbar_enabled = false;
+    let edit = if role == "revoker" {
+        json!({
+            "quota_codex_local_enabled": false,
+            "quota_claude_enabled": false,
+            "quota_antigravity_local_enabled": false,
+            "quota_antigravity_codexbar_enabled": false,
+        })
     } else {
-        incoming.desktop_interval_secs = 123;
-    }
-    save_general_settings_preserving_quota_sync(&app, &previous, incoming)
-        .expect("worker delta merge");
+        json!({ "desktop_interval_secs": 123 })
+    };
+    save_general_settings(&app, changes(edit)).expect("worker delta merge");
 }
 
 #[test]
@@ -244,7 +385,7 @@ fn settings_rmw_lock_serializes_distinct_processes() {
 }
 
 #[test]
-fn stale_second_process_cannot_restore_revoked_providers() {
+fn general_saves_from_two_processes_keep_each_others_changes() {
     let app = test_app_context("cross-process-provider-delta");
     let original = AppSettings {
         quota_codex_local_enabled: true,
@@ -262,7 +403,7 @@ fn stale_second_process_cannot_restore_revoked_providers() {
         Command::new(&executable)
             .args([
                 "--exact",
-                "settings::tests::settings_stale_provider_delta_worker",
+                "settings::tests::settings_general_save_worker",
                 "--nocapture",
             ])
             .env(SETTINGS_LOCK_WORKER_ROOT, app.app_data_dir())
@@ -390,6 +531,24 @@ fn safe_legacy_wallpaper_settings_normalize_without_confirmation() {
 }
 
 #[test]
+fn general_saves_settle_wallpaper_consent_only_when_every_switch_is_off() {
+    let app = test_app_context("wallpaper-consent-save");
+    let historical = AppSettings {
+        wallpaper_consent_version: 0,
+        wallpaper_desktop_enabled: true,
+        ..AppSettings::default()
+    };
+    save_settings_file(&app, &historical).unwrap();
+    let saved = save_general_settings(&app, changes(json!({ "start_minimized": true }))).unwrap();
+    assert!(saved.wallpaper_desktop_enabled && !saved.wallpaper_automation_authorized());
+    let off = changes(json!({ "wallpaper_desktop_enabled": false }));
+    assert!(save_general_settings(&app, off)
+        .unwrap()
+        .wallpaper_automation_authorized());
+    fs::remove_dir_all(app.app_data_dir()).unwrap();
+}
+
+#[test]
 fn every_historical_wallpaper_opt_in_still_requires_confirmation() {
     for field in [
         "wallpaper_desktop_enabled",
@@ -496,11 +655,7 @@ fn background_pauses_and_tray_metric_only_change_through_their_own_paths() {
     assert!(saved.background_scan_paused && saved.background_sync_paused);
     assert!(background_sync_paused_now(&app));
 
-    // 通用保存带着陈旧的「未暂停」也不能把暂停改回去；托盘数字的取值则照常合并。
-    let previous = AppSettings::default();
-    let mut incoming = previous.clone();
-    incoming.tray_text_metric = "quota".to_string();
-    let merged = save_general_settings_preserving_quota_sync(&app, &previous, incoming)
+    let merged = save_general_settings(&app, changes(json!({ "tray_text_metric": "quota" })))
         .expect("general save");
     assert!(merged.background_scan_paused && merged.background_sync_paused);
     assert_eq!(merged.tray_text_metric, "quota");
@@ -611,19 +766,11 @@ fn model_access_defaults_off_for_new_installs_but_not_for_fileless_users() {
 fn model_access_is_only_written_by_its_dedicated_update() {
     let app = test_app_context("model-access-update");
     save_settings_file(&app, &AppSettings::default()).expect("save defaults");
-    let previous = load_settings(&app);
     let enabled = update_model_access_enabled(&app, true).expect("enable model access");
     assert!(enabled.model_access_enabled);
-
-    // 通用保存既不能打开它，也不能把已打开的开关改回去。
-    let flipped = AppSettings {
-        desktop_interval_secs: 123,
-        model_access_enabled: true,
-        ..previous.clone()
-    };
     let disabled = update_model_access_enabled(&app, false).expect("disable model access");
     assert!(!disabled.model_access_enabled);
-    let merged = save_general_settings_preserving_quota_sync(&app, &previous, flipped)
+    let merged = save_general_settings(&app, changes(json!({ "desktop_interval_secs": 123 })))
         .expect("general save");
     assert_eq!(merged.desktop_interval_secs, 123);
     assert!(!merged.model_access_enabled);
@@ -708,7 +855,7 @@ fn quota_field_update_preserves_authoritative_unrelated_fields() {
 }
 
 #[test]
-fn general_save_cannot_restore_stale_quota_sync_true() {
+fn general_save_keeps_quota_sync_and_custom_endpoints() {
     let app = test_app_context("general-preserves-quota");
     let authoritative = AppSettings {
         quota_snapshot_sync_enabled: false,
@@ -723,65 +870,12 @@ fn general_save_cannot_restore_stale_quota_sync_true() {
     };
     save_settings_file(&app, &authoritative).expect("save fail-closed state");
 
-    let mut stale_incoming = authoritative.clone();
-    stale_incoming.scan_interval_secs = 123;
-    stale_incoming.quota_snapshot_sync_enabled = true;
-    stale_incoming.quota_custom_endpoints.clear();
-    let persisted =
-        save_general_settings_preserving_quota_sync(&app, &authoritative, stale_incoming)
-            .expect("save general settings");
+    let persisted = save_general_settings(&app, changes(json!({ "scan_interval_secs": 123 })))
+        .expect("save general settings");
     assert_eq!(persisted.scan_interval_secs, 123);
     assert!(!persisted.quota_snapshot_sync_enabled);
     assert_eq!(persisted.quota_custom_endpoints.len(), 1);
     assert!(!load_settings(&app).quota_snapshot_sync_enabled);
-    let _ = fs::remove_dir_all(app.app_data_dir());
-}
-
-#[test]
-fn stale_general_save_cannot_restore_revoked_provider_authorization() {
-    let app = test_app_context("provider-delta-merge");
-    let original = AppSettings {
-        quota_codex_local_enabled: true,
-        quota_claude_enabled: true,
-        quota_claude_statusline_enabled: true,
-        quota_claude_codexbar_enabled: true,
-        quota_antigravity_local_enabled: true,
-        quota_antigravity_codexbar_enabled: true,
-        quota_snapshot_sync_enabled: true,
-        ..AppSettings::default()
-    };
-    save_settings_file(&app, &original).expect("save original settings");
-
-    let revoked = AppSettings {
-        quota_codex_local_enabled: false,
-        quota_claude_enabled: false,
-        quota_claude_statusline_enabled: false,
-        quota_claude_codexbar_enabled: false,
-        quota_antigravity_local_enabled: false,
-        quota_antigravity_codexbar_enabled: false,
-        ..original.clone()
-    };
-    let revoked = save_general_settings_preserving_quota_sync(&app, &original, revoked)
-        .expect("revoke providers");
-    assert!(!revoked.quota_codex_local_enabled);
-    assert!(!revoked.quota_claude_statusline_enabled);
-    assert!(!revoked.quota_claude_codexbar_enabled);
-    assert!(!revoked.quota_antigravity_local_enabled);
-    assert!(!revoked.quota_antigravity_codexbar_enabled);
-
-    let stale_wallpaper_edit = AppSettings {
-        desktop_interval_secs: 123,
-        ..original.clone()
-    };
-    let merged = save_general_settings_preserving_quota_sync(&app, &original, stale_wallpaper_edit)
-        .expect("merge stale unrelated edit");
-    assert_eq!(merged.desktop_interval_secs, 123);
-    assert!(!merged.quota_codex_local_enabled);
-    assert!(!merged.quota_claude_statusline_enabled);
-    assert!(!merged.quota_claude_codexbar_enabled);
-    assert!(!merged.quota_antigravity_local_enabled);
-    assert!(!merged.quota_antigravity_codexbar_enabled);
-    assert!(merged.quota_snapshot_sync_enabled);
     let _ = fs::remove_dir_all(app.app_data_dir());
 }
 
@@ -879,30 +973,17 @@ fn experimental_claude_source_only_participates_under_the_main_switch() {
     save_settings_file(&app, &original).expect("save original settings");
     assert!(original.quota_claude_statusline_enabled);
 
-    let advanced = AppSettings {
-        quota_claude_codexbar_enabled: true,
-        ..original.clone()
-    };
-    let saved = save_general_settings_preserving_quota_sync(&app, &original, advanced)
-        .expect("enable advanced source");
+    let advanced = json!({ "quota_claude_codexbar_enabled": true });
+    let saved = save_general_settings(&app, changes(advanced.clone())).expect("enable advanced");
     assert!(saved.quota_claude_codexbar_enabled);
 
-    let off = AppSettings {
-        quota_claude_enabled: false,
-        ..saved.clone()
-    };
-    let saved = save_general_settings_preserving_quota_sync(&app, &saved, off)
-        .expect("disable main switch");
+    let off = changes(json!({ "quota_claude_enabled": false }));
+    let saved = save_general_settings(&app, off).expect("disable main switch");
     assert!(!saved.quota_claude_statusline_enabled);
     assert!(!saved.quota_claude_codexbar_enabled);
 
     // 主开关已关时，单独打开实验来源不生效。
-    let stale = AppSettings {
-        quota_claude_codexbar_enabled: true,
-        ..original.clone()
-    };
-    let merged = save_general_settings_preserving_quota_sync(&app, &original, stale)
-        .expect("stale advanced edit");
+    let merged = save_general_settings(&app, changes(advanced)).expect("advanced alone");
     assert!(!merged.quota_claude_enabled);
     assert!(!merged.quota_claude_codexbar_enabled);
     let _ = fs::remove_dir_all(app.app_data_dir());

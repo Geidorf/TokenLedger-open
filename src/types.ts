@@ -638,7 +638,7 @@ export interface AppSettings {
   /** 托盘数字显示哪一项：`cost` 今日预估费用、`quota` 最紧额度可用%。旧设置文件没有这一项。 */
   tray_text_metric?: string;
   /**
-   * 托盘面板快捷开关里的后台暂停，只读：只经 `tray_panel_toggle` 写入，通用 `save_settings` 忽略它们。
+   * 托盘面板快捷开关里的后台暂停，只读：只经 `tray_panel_toggle` 写入，通用 `save_settings` 不接受。
    */
   readonly background_scan_paused?: boolean;
   readonly background_sync_paused?: boolean;
@@ -683,7 +683,7 @@ export interface AppSettings {
   quota_snapshot_sync_enabled: boolean;
   /**
    * 模型接入总开关（U-112），只读：只经 `gateway_set_model_access` 写入，通用 `save_settings`
-   * 忽略它。设置未读到前为 undefined（未知）。
+   * 不接受它。设置未读到前为 undefined（未知）。
    */
   readonly model_access_enabled?: boolean;
   readonly model_access_version?: number;
@@ -706,6 +706,22 @@ export interface AppSettings {
   gateway_quit_protection: string;
   gateway_paused: boolean;
 }
+
+/** 有专用命令、或只由后端维护的设置；交给 `save_settings` 会被拒绝（`settings.rs` 的 `DEDICATED_SETTING_KEYS`）。 */
+export type DedicatedSettingKey =
+  | 'scan_policy_version'
+  | 'autostart_enabled'
+  | 'background_scan_paused'
+  | 'background_sync_paused'
+  | 'quota_custom_endpoints'
+  | 'quota_snapshot_sync_enabled'
+  | 'model_access_enabled'
+  | 'model_access_version';
+
+export type GeneralSettingKey = Exclude<keyof AppSettings, DedicatedSettingKey>;
+
+/** 交给 `save_settings` 的内容：只有用户改过的字段。 */
+export type SettingsChanges = Partial<Pick<AppSettings, GeneralSettingKey>>;
 
 export interface DetectedScanAgent {
   id: string;
@@ -953,8 +969,11 @@ export type ShowMessage = (type: ToastType, text: string, options?: { transient?
  * 泛型签名比普通签名更容易写错——把 `value` 写成 `AppSettings[keyof AppSettings]` 会让
  * 调用方能把任意值塞给任意键，而那正是设置页要防的事。实现侧 `useSettings` 的
  * `updateSetting` / `updateSettingDebounced` 是同签名，这里与它对齐。
+ *
+ * 键限定在通用保存收得下的字段；自启开关由 `updateSetting` 转给专用命令，所以也收。
  */
-export type SettingChange = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+export type SettingChange<Keys extends keyof AppSettings = GeneralSettingKey | 'autostart_enabled'> =
+  <K extends Keys>(key: K, value: AppSettings[K]) => void;
 
 export interface BusyState {
   scan: boolean;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "../../i18n";
 import { Coins, FolderSearch, Gauge, Power, Rocket, Timer } from "lucide-react";
-import type { AppSettings, BusyState } from "../../types";
+import type { AppSettings, BusyState, GeneralSettingKey, SettingChange } from "../../types";
 import { TRAY_TEXT_METRICS, parseTrayTextMetric } from "../../utils/widgetConfig";
 import { beginRequest, invalidateRequest, isCurrentRequest } from "../../utils/contracts/statsQuery";
 import {
@@ -16,14 +16,8 @@ import {
 export interface ScanStartupSectionProps {
   appSettings: AppSettings;
   busy: BusyState;
-  onSettingChange: <K extends keyof AppSettings>(
-    key: K,
-    value: AppSettings[K],
-  ) => void;
-  onSettingChangeDebounced: <K extends keyof AppSettings>(
-    key: K,
-    value: AppSettings[K],
-  ) => void;
+  onSettingChange: SettingChange;
+  onSettingChangeDebounced: SettingChange<GeneralSettingKey>;
   onFlushSettingChange: () => void;
 }
 

@@ -626,8 +626,8 @@ fn general_settings_save_preserves_the_locked_quota_sync_value() {
     settings::update_quota_snapshot_sync_enabled(&app, true)
         .expect("persist authoritative quota sync fixture");
     let state = Arc::new(Mutex::new(latest));
-    let incoming = settings::AppSettings::default();
-    let (_, saved) = settings::persist_general_settings_change(&app, &state, incoming)
+    let changes = settings::SettingsChanges::from_iter([("start_minimized".into(), true.into())]);
+    let (_, saved) = settings::persist_general_settings_change(&app, &state, changes)
         .expect("save general settings");
     assert!(saved.quota_snapshot_sync_enabled);
     assert!(settings::load_settings(&app).quota_snapshot_sync_enabled);

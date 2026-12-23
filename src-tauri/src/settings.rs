@@ -104,11 +104,11 @@ pub struct AppSettings {
     #[serde(default = "default_tray_text_metric")]
     pub tray_text_metric: String,
     /// 托盘面板的快捷开关：暂停后台定时扫描（手动刷新照常）。只经
-    /// `update_background_pause` 写入，通用 `save_settings` 不合并它。
+    /// `update_background_pause` 写入，通用 `save_settings` 不接受它。
     #[serde(default)]
     pub background_scan_paused: bool,
     /// 托盘面板的快捷开关：暂停后台云端同步（扫描后的用量同步与额度快照同步；手动同步照常）。
-    /// 只经 `update_background_pause` 写入，通用 `save_settings` 不合并它。
+    /// 只经 `update_background_pause` 写入，通用 `save_settings` 不接受它。
     #[serde(default)]
     pub background_sync_paused: bool,
     /// Show the tray widget while the pointer hovers the tray icon and hide it
@@ -210,7 +210,7 @@ pub struct AppSettings {
     #[serde(default)]
     pub quota_snapshot_sync_enabled: bool,
     /// 模型接入总开关（U-112）：供应商、Agent、网关、路由四个入口与本地网关监听。
-    /// 只经 `update_model_access_enabled` 写入，通用 `save_settings` 不合并它。
+    /// 只经 `update_model_access_enabled` 写入，通用 `save_settings` 不接受它。
     #[serde(default)]
     pub model_access_enabled: bool,
     /// 一次性迁移标记：0 表示旧设置文件还没按升级前的使用情况决定上面的开关。
@@ -680,10 +680,15 @@ fn settings_path(app: &AppContext) -> Result<PathBuf, String> {
     Ok(app_dir.join(SETTINGS_FILE))
 }
 
+/// 读不到就用默认值，只给启动与后台任务用；界面用 [`read_settings`]。
 pub fn load_settings(app: &AppContext) -> AppSettings {
+    read_settings(app).unwrap_or_default()
+}
+
+/// 读设置并写回一次性迁移。文件存在却读不出来时报错，不拿默认值冒充用户的设置。
+pub(crate) fn read_settings(app: &AppContext) -> Result<AppSettings, String> {
     let _guard = settings_file_lock();
-    let (mut settings, claude_migrated) =
-        load_settings_raw_with_migration_unlocked(app).unwrap_or_default();
+    let (mut settings, claude_migrated) = load_settings_raw_with_migration_unlocked(app)?;
     let mut should_persist = settings.normalize_safe_wallpaper_consent() || claude_migrated;
     if settings.scan_policy_version == 0 {
         // Version 0 covers every settings file written before T5.1c. Only the
@@ -711,7 +716,7 @@ pub fn load_settings(app: &AppContext) -> AppSettings {
             log::warn!("failed to persist settings migration: {error}");
         }
     }
-    settings
+    Ok(settings)
 }
 
 fn load_settings_result_unlocked(app: &AppContext) -> Result<AppSettings, String> {
@@ -1010,109 +1015,66 @@ pub(crate) fn update_desktop_widget_position(
     })
 }
 
+/// 通用保存不接受的字段：各有专用命令或只由后端维护，交上来就报错。
+/// `AppSettings` 的其余字段都能经通用保存修改；新增字段要在测试里归类。
+const DEDICATED_SETTING_KEYS: [&str; 9] = [
+    "scan_policy_version",
+    "autostart_enabled",
+    "background_scan_paused",
+    "background_sync_paused",
+    "quota_custom_endpoints",
+    "quota_snapshot_sync_enabled",
+    "model_access_enabled",
+    "model_access_version",
+    "widget_panel_version",
+];
+
+/// 用户在设置页改过的字段：键是 `AppSettings` 的字段名，没改的不出现。
+pub(crate) type SettingsChanges = serde_json::Map<String, serde_json::Value>;
+
 /// 保存通用设置并更新运行中的那一份；返回（改前，改后）。
 pub(crate) fn persist_general_settings_change(
     app: &AppContext,
     settings_state: &Mutex<AppSettings>,
-    incoming: AppSettings,
+    changes: SettingsChanges,
 ) -> Result<(AppSettings, AppSettings), String> {
     let mut guard = settings_state
         .lock()
         .map_err(|_| "settings state lock poisoned".to_string())?;
-    let previous = guard.clone();
-    // The whole-file RMW below is serialized with the dedicated quota-sync
-    // toggle, preserving the latest authoritative opt-in.
-    let next = save_general_settings_preserving_quota_sync(app, &previous, incoming.sanitized())?;
-    *guard = next.clone();
+    let next = save_general_settings(app, changes)?;
+    let previous = std::mem::replace(&mut *guard, next.clone());
     Ok((previous, next))
 }
 
-/// Persists a general settings edit without allowing a stale managed-state
-/// copy to overwrite the independently coordinated quota sync opt-in.
-pub(crate) fn save_general_settings_preserving_quota_sync(
+/// 在文件锁内把改过的字段叠到磁盘上的最新设置，其余字段一律不动。
+fn save_general_settings(
     app: &AppContext,
-    previous: &AppSettings,
-    incoming: AppSettings,
+    changes: SettingsChanges,
 ) -> Result<AppSettings, String> {
     with_settings_write_lock(app, || {
-        let mut next = load_settings_result_unlocked(app)?;
-        let previous = previous.clone().sanitized();
-        let incoming = incoming.sanitized();
-
-        macro_rules! merge_changed_field {
-            ($field:ident) => {
-                if incoming.$field != previous.$field {
-                    next.$field = incoming.$field.clone();
-                }
-            };
-        }
-
-        merge_changed_field!(scan_interval_secs);
-        merge_changed_field!(desktop_interval_secs);
-        merge_changed_field!(lockscreen_interval_secs);
-        merge_changed_field!(wallpaper_desktop_enabled);
-        merge_changed_field!(wallpaper_lockscreen_enabled);
-        merge_changed_field!(wallpaper_consent_version);
-        merge_changed_field!(start_minimized);
-        merge_changed_field!(widget_open_at_startup);
-        merge_changed_field!(tray_text_enabled);
-        merge_changed_field!(widget_open_at_startup);
-        merge_changed_field!(tray_text_enabled);
-        merge_changed_field!(tray_text_metric);
-        merge_changed_field!(tray_hover_widget_enabled);
-        merge_changed_field!(tray_hover_delay_ms);
-        merge_changed_field!(desktop_widget_enabled);
-        merge_changed_field!(routing_publish_enabled);
-        merge_changed_field!(usage_dimension_sessions_enabled);
-        merge_changed_field!(usage_dimension_providers_enabled);
-        merge_changed_field!(usage_dimension_context_enabled);
-        merge_changed_field!(desktop_widget_position);
-        merge_changed_field!(widget_popover_layout);
-        merge_changed_field!(widget_popover_theme);
-        merge_changed_field!(widget_popover_range);
-        merge_changed_field!(widget_popover_provider);
-        merge_changed_field!(widget_desktop_layout);
-        merge_changed_field!(widget_desktop_theme);
-        merge_changed_field!(widget_desktop_range);
-        merge_changed_field!(widget_desktop_provider);
-        merge_changed_field!(wallpaper_use_cloud);
-        merge_changed_field!(wallpaper_device_filter);
-        merge_changed_field!(wallpaper_dynamic_bg_enabled);
-        merge_changed_field!(quota_codex_local_enabled);
-        merge_changed_field!(quota_claude_enabled);
-        merge_changed_field!(quota_claude_statusline_enabled);
-        merge_changed_field!(quota_claude_codexbar_enabled);
-        merge_changed_field!(quota_antigravity_local_enabled);
-        merge_changed_field!(quota_antigravity_codexbar_enabled);
-        merge_changed_field!(colorblind_palette);
-        merge_changed_field!(reduced_motion);
-        merge_changed_field!(tray_click_action);
-        merge_changed_field!(preferred_terminal);
-        merge_changed_field!(panel_shortcut);
-        merge_changed_field!(quota_display_mode);
-        merge_changed_field!(quota_refresh_policy);
-        merge_changed_field!(display_currency);
-        merge_changed_field!(number_unit_style);
-        merge_changed_field!(day_rollover_hour);
-        merge_changed_field!(disabled_scan_tools);
-        merge_changed_field!(known_scan_tools);
-        merge_changed_field!(scan_auto_enable_new_agents);
-        merge_changed_field!(peer_data_dir);
-        merge_changed_field!(peer_auto_import_enabled);
-        merge_changed_field!(gateway_port);
-        merge_changed_field!(gateway_quit_protection);
-        merge_changed_field!(gateway_paused);
-        // 合并后再收敛一次：另一进程刚关掉总开关时，陈旧的实验来源改动不能单独生效。
-        next.normalize_claude_quota_toggles();
-        // quota_custom_endpoints is intentionally never accepted through the
-        // broad settings save. Dedicated commands coordinate metadata with
-        // the operating-system credential store without exposing secrets.
-        // quota_snapshot_sync_enabled is intentionally never merged here. It
-        // remains owned by its dedicated coordinated command.
-        // model_access_* likewise belong to `update_model_access_enabled`.
+        let next = apply_general_changes(&load_settings_raw_result_unlocked(app)?, changes)?;
         save_settings_file_unlocked(app, &next)?;
         Ok(next)
     })
+}
+
+fn apply_general_changes(
+    current: &AppSettings,
+    changes: SettingsChanges,
+) -> Result<AppSettings, String> {
+    let mut merged = serde_json::to_value(current).map_err(|error| error.to_string())?;
+    for (key, value) in changes {
+        if DEDICATED_SETTING_KEYS.contains(&key.as_str()) {
+            return Err(format!("设置项 {key} 不能经通用保存修改"));
+        }
+        match merged.get_mut(&key) {
+            Some(field) => *field = value,
+            None => return Err(format!("没有名为 {key} 的设置项")),
+        }
+    }
+    serde_json::from_value::<AppSettings>(merged)
+        .map(AppSettings::sanitized)
+        .map_err(|error| format!("设置项的取值无效：{error}"))
 }
 
 /// The settings a local backup would leave on this computer (contract

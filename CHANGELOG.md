@@ -51,7 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A day that starts later than midnight (Settings › Data › Start of day) is now applied the same way to usage details, CLI exports by range, budget periods and alerts, the weekly trend and the static wallpaper. The wallpaper also counts gateway requests, so its totals match the dashboard. The tray's "today" figure rolls over at that hour too.
-- Changing a setting or dragging a slider no longer switches back something you just changed from the tray, the widget or another window. If the current settings cannot be read, your change is kept and retried instead of being saved over them.
+- Changing a setting or dragging a slider no longer switches back something you just changed from the tray, the widget or another window. If the settings file cannot be read, the app says so and never saves over it.
+- Extra Codex folders entered in Settings › Scan & startup are now saved. Previously the list was dropped.
 - On Windows, settings and alert state are saved even while another program has the file open.
 - The cloud overview is no longer marked as an old snapshot when the numbers on screen are current (desktop and Android).
 - Your cloud key, sign-in tokens and synced data are no longer passed on when a cloud address redirects elsewhere. If your own cloud sits behind a redirect, enter the final address.

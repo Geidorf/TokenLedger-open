@@ -131,7 +131,7 @@ pub fn restore_claude_statusline_setup(
 pub fn get_settings(
     state: tauri::State<'_, Arc<AppContext>>,
 ) -> Result<crate::settings::AppSettings, String> {
-    Ok(settings::load_settings(state.inner()))
+    settings::read_settings(state.inner())
 }
 
 #[tauri::command]
@@ -169,13 +169,14 @@ pub async fn save_settings(
     app_handle: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppContext>>,
     settings_state: tauri::State<'_, Arc<Mutex<crate::settings::AppSettings>>>,
-    settings: crate::settings::AppSettings,
+    changes: settings::SettingsChanges,
 ) -> Result<Value, String> {
     let (previous, settings) =
-        settings::persist_general_settings_change(state.inner(), settings_state.inner(), settings)?;
+        settings::persist_general_settings_change(state.inner(), settings_state.inner(), changes)?;
     crate::quota::clear_disabled_provider_data(state.app_data_dir(), &settings);
 
-    let settings = settings::load_settings(state.inner());
+    // 清理期间别处可能又改了设置；读不到就用刚保存的这份，不退回默认值。
+    let settings = settings::load_settings_result(state.inner()).unwrap_or(settings);
     // 桌面小组件随设置页开关即时创建/移除（T10.110）。
     crate::widget_window::sync_desktop_widget_from_settings(&app_handle, &settings);
     // 切换 macOS 菜单栏标题开关要立即生效，不等下一次后台扫描周期（R-52）。

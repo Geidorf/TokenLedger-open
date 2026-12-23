@@ -16,7 +16,8 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 1280, height: 860
       const autostart = page.getByRole('switch', { name: '开机自动启动', exact: true });
       await expect(autostart).toHaveAttribute('aria-checked', 'false');
       await page.getByRole('switch', { name: '启动时最小化到托盘', exact: true }).click();
-      await expect.poll(async () => (await ipc.calls('save_settings')).length).toBe(1);
+      await expect.poll(async () => (await ipc.calls('save_settings')).map(call => call.args))
+        .toEqual([{ changes: { start_minimized: true } }]);
       await expect(autostart).toHaveAttribute('aria-checked', 'false');
       expect(await ipc.calls('set_autostart_enabled')).toEqual([]);
     });

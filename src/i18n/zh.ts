@@ -498,8 +498,6 @@ export const zh = {
   'settingsHook.read.settingsFailed': '读取设置失败: {error}',
   'settingsHook.read.pricesFailed': '读取价格表失败: {error}',
   'settingsHook.read.dbFailed': '读取数据库信息失败: {error}',
-  'settingsHook.read.settingsTimeout': '等了 2 秒还没有返回',
-  'settingsHook.save.heldForRetry': '没有读到最新设置（{error}），这次修改还没有保存，已先保留。下次读到设置时会自动重试。',
   'settingsHook.save.settingsFailed': '保存设置失败: {error}',
   'settingsHook.save.pricesFailed': '保存价格表失败: {error}',
   'settingsHook.autostart.on': '已开启系统登录自启',

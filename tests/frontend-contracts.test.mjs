@@ -2868,6 +2868,15 @@ test('对话框的 Tab 环绕只有一处实现', () => {
   assert.match(readSource(path.join(process.cwd(), 'src', 'utils', 'focusTrap.ts')), /focusWrapTarget/);
 });
 
+test('通用保存不接受的设置，前端类型与后端清单一致', () => {
+  const read = (...parts) => readSource(path.join(process.cwd(), ...parts));
+  const rust = /const DEDICATED_SETTING_KEYS: \[&str; \d+\] = \[([^\]]+)\];/u.exec(read('src-tauri', 'src', 'settings.rs'))[1];
+  const types = /export type DedicatedSettingKey =([^;]+);/u.exec(read('src', 'types.ts'))[1];
+  const keys = (text) => [...text.matchAll(/['"](\w+)['"]/gu)].map(([, key]) => key).sort();
+  // 前端的 `AppSettings` 没有声明这个迁移标记。
+  assert.deepEqual(keys(rust).filter((key) => key !== 'widget_panel_version'), keys(types));
+});
+
 test('development mock supports read-only sync and keeps deletion explicit', async () => {
   const originalWindow = globalThis.window;
   globalThis.window = globalThis;
@@ -2876,10 +2885,8 @@ test('development mock supports read-only sync and keeps deletion explicit', asy
     installDevMockTauri();
     const initial = await invoke('get_settings');
     assert.equal(initial.quota_snapshot_sync_enabled, false);
-    const generic = await invoke('save_settings', {
-      settings: { ...initial, quota_snapshot_sync_enabled: true },
-    });
-    assert.equal(generic.settings.quota_snapshot_sync_enabled, false);
+    await assert.rejects(invoke('save_settings', { changes: { quota_snapshot_sync_enabled: true } }));
+    assert.equal((await invoke('get_settings')).quota_snapshot_sync_enabled, false);
     const enabled = parseQuotaSyncStatus(await invoke('set_quota_snapshot_sync_enabled', { enabled: true }));
     assert.equal(enabled.state, 'active');
     const deleted = parseQuotaSyncStatus(await invoke('delete_quota_snapshot_provider', {
@@ -6536,7 +6543,6 @@ test('两块挂件各存一份内容配置，取值与 Rust 侧的闭合集合�
     for (const field of ['layout', 'theme', 'range', 'provider']) {
       const key = `widget_${surface}_${field}`;
       assert.ok(rust.includes(`pub ${key}:`), `settings.rs 缺字段 ${key}`);
-      assert.ok(rust.includes(`merge_changed_field!(${key});`), `部分更新会丢掉 ${key}`);
       assert.ok(types.includes(`${key}:`), `types.ts 缺字段 ${key}`);
       assert.ok(config.includes(`'${key}'`), `widgetConfig.ts 缺键 ${key}`);
     }
@@ -6608,7 +6614,6 @@ test('托盘悬停要先停留才弹出，停留时长两端同源', () => {
   // 默认值与上限只写一处（settings.rs），前端与托盘回退路径都引用它。
   assert.ok(settingsRs.includes('pub const DEFAULT_TRAY_HOVER_DELAY_MS: u64 = 450;'));
   assert.ok(settingsRs.includes('pub const TRAY_HOVER_DELAY_MAX_MS: u64 = 2000;'));
-  assert.ok(settingsRs.includes('merge_changed_field!(tray_hover_delay_ms);'));
   assert.ok(trayRs.includes('.unwrap_or((true, settings::DEFAULT_TRAY_HOVER_DELAY_MS));'));
   assert.equal(DEFAULT_TRAY_HOVER_DELAY_MS, 450);
   assert.equal(TRAY_HOVER_DELAY_MAX_MS, 2000);

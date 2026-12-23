@@ -25,7 +25,6 @@
 
 | 编号 | 问题 | 不改会怎样 | 建议 |
 |---|---|---|---|
-| **26. (设置补丁)** | 保存设置仍交整份对象 | 重读与提交之间有极短的空档，别处恰好同时改开关会被盖回去 | **后端改收「改了哪些字段」**；要动命令参数，单独做 |
 | **22. (云端迁移)** | 几处旧账要新迁移才能改 | 直传变慢、多余的写入开销 | **攒成一次迁移**，次序见证据 |
 | **0. (敏感词)** | 公开仓库红线的存量还没清完 | 已锁住只减不增 | **分两步**：先清文档与不落盘的标识；落盘、落库的名字用「新名字 + 两边都写」过渡 |
 | **15. (文件权限)** | 七处普通状态文件用系统默认权限 | 同机其他用户可能读到用量与地址 | **含用量或地址的改成仅本人可读**，公开的价格与目录缓存不改 |
@@ -114,12 +113,6 @@
 `app_server_auth_required`（要在电脑上登录 Codex）与 `claude_statusline_snapshot_missing`（Claude Code 还没写出第一份读数）。
 `QuotaContractTest.cloudReasonsHaveTheirOwnText` 把这两个写成已知缺口，补上文案时删掉那一行。
 
-### (设置补丁) 剩下的那一点空档
-
-`useSettingsEdits` 保存前重读一次设置再叠加改动（ADR-ARCH-574），所以界面拿着旧值的时间从「上次打开设置页」缩短到一次命令往返。
-`save_settings` 仍收整份 `AppSettings`，后端用「与内存里那份不同」判断改了什么：托盘恰好在这段往返里改了开关，仍会被当成用户改回去。
-改成只收改动的字段，后端就不用猜，`settings.rs` 里逐字段的 `merge_changed_field!` 也能删掉。
-
 ### (云端迁移) 一次迁移要做的事
 
 都不改 RPC 签名；先部署迁移，再发客户端。
@@ -168,7 +161,7 @@
 `colorblind_palette`、`reduced_motion`、`preferred_terminal`、`panel_shortcut`、`quota_display_mode`、
 `quota_refresh_policy`、`display_currency`、`number_unit_style`、`peer_data_dir`、`peer_auto_import_enabled`。
 
-2026-12-23 实测：它们只出现在 `src/types.ts` 的类型与默认值、`src-tauri/src/settings.rs` 的定义、清洗与合并，
+2026-12-23 实测：它们只出现在 `src/types.ts` 的类型与默认值、`src-tauri/src/settings.rs` 的定义与清洗，
 以及对应测试里；没有设置界面，也没有任何功能读取。用户手工改了设置文件也不会有变化。
 **没有直接删**：设置文件是磁盘格式，删字段要先确认旧文件与旧版本能照常读写。
 
