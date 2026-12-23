@@ -1316,7 +1316,7 @@ function parseMockCursor(rawCursor: unknown, expectedFingerprint: string) {
     throw new Error('invalid mock cursor');
   }
   const [, fingerprint, offset] = rawCursor.split(':');
-  if (fingerprint !== expectedFingerprint) throw new Error('mock cursor query mismatch');
+  if (fingerprint !== expectedFingerprint) throw new Error('detail cursor query fingerprint does not match');
   const parsed = Number(offset);
   if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error('invalid mock cursor');
   return parsed;

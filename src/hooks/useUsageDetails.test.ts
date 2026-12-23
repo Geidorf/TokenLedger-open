@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { DataScope, RangeKey, StatsData } from '../types';
+import { isDeadDetailCursor } from '../utils/contracts/statsQuery';
+import detailsRust from '../../src-tauri/src/usage/details.rs?raw';
 import { canonicalProviders, providersEchoMatches, useUsageDetails } from './useUsageDetails';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -358,5 +360,74 @@ describe('useUsageDetails 导出 CSV', () => {
     const writes = invokeMock.mock.calls.filter(([cmd]) => cmd === 'export_usage_csv');
     expect(writes).toHaveLength(1);
     expect((writes[0]?.[1] as { content: string }).content.trimEnd().split('\n')).toHaveLength(3);
+  });
+
+  describe('翻页途中时间窗变了，后端不认旧游标', () => {
+    const deadCursor = 'detail cursor query fingerprint does not match';
+    let windowMoved: boolean;
+    let firstPageFails: boolean;
+
+    beforeEach(() => {
+      windowMoved = false;
+      firstPageFails = false;
+      invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {
+        if (cmd !== 'get_usage_details') return { message: 'x', path: 'x' };
+        const { scope: _scope, cursor, limit: _limit, ...echo } = args.query!;
+        if (cursor === 'old' && windowMoved) throw deadCursor;
+        if (!cursor && firstPageFails) throw 'database is locked';
+        if (!cursor) return detailsPage(windowMoved ? 9 : 1, windowMoved ? 'new' : 'old', echo);
+        return detailsPage(2, null, echo);
+      });
+    });
+
+    const cursors = () => invokeMock.mock.calls.map(([, args]) => (args as { query: { cursor: unknown } }).query.cursor);
+    async function firstPage() {
+      const view = renderHook((props) => useUsageDetails(props), {
+        initialProps: { ...cloudMonthProps, dataScope: 'local' as DataScope, stats: null as StatsData | null },
+      });
+      await act(async () => { await view.result.current.loadDetails(); });
+      windowMoved = true;
+      return view.result;
+    }
+
+    it('认的是 Rust 的原文，别的错误不算', () => {
+      expect(detailsRust).toContain(`"${deadCursor}"`);
+      expect(isDeadDetailCursor(deadCursor)).toBe(true);
+      expect(isDeadDetailCursor(new Error('Cloud RPC request failed (HTTP 400).'))).toBe(false);
+    });
+
+    it('加载更多改为从第一页重读，不显示后端原文', async () => {
+      const result = await firstPage();
+      await act(async () => { await result.current.loadDetails('old', true); });
+      expect(cursors()).toEqual([null, 'old', null]);
+      expect(result.current.detailsError).toBe('');
+      expect(result.current.detailsLoadingMore).toBe(false);
+      expect(result.current.details?.items.map((item) => item.id)).toEqual([9]);
+      expect(result.current.details?.nextCursor).toBe('new');
+    });
+
+    it('第一页也读不到时只报这次的原因，已加载的行留着', async () => {
+      const result = await firstPage();
+      firstPageFails = true;
+      await act(async () => { await result.current.loadDetails('old', true); });
+      expect(cursors()).toEqual([null, 'old', null]);
+      expect(result.current.detailsError).toBe('database is locked');
+      expect(result.current.details?.items.map((item) => item.id)).toEqual([1]);
+    });
+
+    it('导出途中遇到时按「数据范围已变化」取消', async () => {
+      const result = await firstPage();
+      windowMoved = false;
+      const answer = invokeMock.getMockImplementation()!;
+      invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {
+        const page = await answer(cmd, args);
+        windowMoved = true;
+        return page;
+      });
+      await act(async () => {
+        await expect(result.current.exportDetailsCsv()).rejects.toThrow('导出期间数据范围或登录状态已变化');
+      });
+      expect(invokeMock.mock.calls.some(([cmd]) => cmd === 'export_usage_csv')).toBe(false);
+    });
   });
 });
