@@ -1070,6 +1070,37 @@ fn missing_signature_with_custom_range_keeps_the_range_message_for_dashboard() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// v2 直接汇总明细行，服务端的 `stale` 说的是物化视图，成功的 v2 响应不能带着它往下走。
+#[test]
+fn successful_v2_dashboard_is_never_marked_stale() {
+    let root = temp_root("cloud-v2-live-aggregate");
+    let app = AppContext::for_test(root.clone());
+    let context = synthetic_cloud_rpc_context(&app);
+    let query = custom_query_fixture("2026-07-01", "2026-07-14");
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let response = json!({
+        "meta": { "stale": true, "lastRefreshedAt": "2026-07-13T00:00:00Z", "query": query.request_json() }
+    });
+
+    let (dashboard, used_v2) = rt
+        .block_on(resolve_cloud_dashboard_v2_result(
+            &context,
+            &query,
+            Ok(response),
+        ))
+        .unwrap();
+    assert!(used_v2);
+    assert_eq!(dashboard["meta"]["stale"], json!(false));
+    assert_eq!(
+        dashboard["meta"]["lastRefreshedAt"],
+        json!("2026-07-13T00:00:00Z")
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// T10.185 review P2-1/FI-3b: same invariant as the dashboard case above,
 /// for the usage-details RPC.
 #[test]

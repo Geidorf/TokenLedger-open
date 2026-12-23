@@ -318,7 +318,7 @@ class SupabaseGateway(
         }
         DashboardQueryContract.requireResponseEcho(response, query)
         return BaseRpcResult(
-            stats = StatsJson.parse(response).copy(legacyRpc = false),
+            stats = parseV2BaseDashboard(response),
             usedV2 = true
         )
     }
@@ -802,6 +802,15 @@ class DashboardCapabilityException(
     @param:StringRes val messageRes: Int,
     val args: List<Any> = emptyList()
 ) : IllegalStateException("capability")
+
+/**
+ * v2 直接汇总 token_logs，读到的就是当前数据；服务端却把物化视图的全局刷新进度写进 `meta.stale`，
+ * 别的账号上传也会让它变成 true。只有 v1 真的读物化视图，才沿用服务端的值。
+ */
+internal fun parseV2BaseDashboard(raw: String): StatsData {
+    val stats = StatsJson.parse(raw)
+    return stats.copy(meta = stats.meta?.copy(stale = false), legacyRpc = false)
+}
 
 /**
  * PostgREST serializes a SQL NULL result as the literal JSON `null`. Comparison RPCs use that

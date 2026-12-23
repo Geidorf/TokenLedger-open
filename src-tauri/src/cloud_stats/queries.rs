@@ -69,6 +69,14 @@ pub(crate) async fn get_cloud_stats_for_query_impl(
     )
 }
 
+/// v2 RPC 直接汇总 `token_logs`，读到的就是当前数据；服务端却把物化视图的全局刷新进度写进
+/// `meta.stale`，别的账号上传也会让它变成 true。只有 v1 真的读物化视图，才沿用服务端的值。
+fn mark_live_aggregate(dashboard: &mut Value) {
+    if let Some(stale) = dashboard.pointer_mut("/meta/stale") {
+        *stale = Value::Bool(false);
+    }
+}
+
 /// T10.185 review P2-1/FI-3b: extracted from `get_cloud_stats_for_query_impl`
 /// so the "v2 signature entirely missing" decision (in particular the
 /// custom-range short-circuit, which must never degrade to the generic
@@ -82,8 +90,9 @@ pub(crate) async fn resolve_cloud_dashboard_v2_result(
     result: Result<Value, CloudRpcFailure>,
 ) -> Result<(Value, bool), String> {
     match result {
-        Ok(dashboard) => {
+        Ok(mut dashboard) => {
             validate_cloud_v2_echoes(&dashboard, query, None, &["comparison", "historyPage"])?;
+            mark_live_aggregate(&mut dashboard);
             Ok((dashboard, true))
         }
         Err(error) if error.is_missing_signature() && query.range.custom_bounds().is_some() => {
