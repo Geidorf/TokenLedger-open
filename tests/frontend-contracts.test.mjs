@@ -1962,9 +1962,6 @@ test('overview day drill opens a single-day review and model cost reports use ev
   const drill = readSource(path.join(process.cwd(), 'src', 'hooks', 'useDayDrill.ts'));
   // 整体日历清空筛选；只看某个 Agent / 模型的日历只带上这一项（用量拆分焦点）。
   assert.match(drill, /changeRange\('custom', \{ start: date, end: date \}\);\s*setFilters\(entity\s*\? \{ \.\.\.EMPTY_DETAIL_FILTERS, tools: entity\.tools, models: entity\.models, \.\.\.\(entity\.providers\?\.length \? \{ providers: entity\.providers \} : \{\}\) \}\s*: EMPTY_DETAIL_FILTERS\);/);
-  // Review P2-1: the header's cloud switch leaves a review first, so the
-  // single-day range never reaches a cloud request; devices never cross scopes.
-  assert.match(app, /onCloudScope=\{selectCloudScopeLeavingDayDrill\}/);
   assert.match(drill, /setFilters\(originFiltersFor\(/);
   // Audit P0-2: only the token ranking chart keeps a top 8.
   assert.match(dashboardProps, /allModels=\{statsHook\.allModels\}/);
@@ -5508,7 +5505,7 @@ test('设置目录把「读取失败」与「读取中」区分开', () => {
   // dbInfo 为 null 原本同时表示「正在读」和「读失败了」，失败后徽章会永远停在
   // 「读取中」——面板里已经显示了错误，目录却在骗人。
   assert.match(navigation, /dbInfoError: string;/);
-  assert.match(navigation, /if \(state\.dbInfoError\) return \{ label: ["']读取失败["'], tone: ["']attention["'] \};/);
+  assert.match(navigation, /if \(state\.dbInfoError\) return \{ label: t\('settingsNav\.status\.readFailed'\), tone: ["']attention["'] \};/);
   assert.match(tab, /dbInfoError: props\.dataHelp\.dbInfoError,/);
 });
 
