@@ -5,22 +5,11 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use chrono::Local;
 use rusqlite::{params, OptionalExtension, Result};
 
-use super::antigravity::*;
-use super::claude::*;
-use super::cline::*;
-use super::codex::*;
-use super::copilot::*;
-use super::dsh::*;
-use super::gemini::*;
-use super::goose::*;
-use super::grok::*;
-use super::helpers::*;
-use super::kimi::*;
-use super::minimax::*;
-use super::other_tools::*;
-use super::pi::*;
-use super::qwen::*;
-use super::reasonix::*;
+use super::antigravity::scan_antigravity;
+use super::catalog::{ScanFlow, SCAN_TOOLS};
+use super::claude::scan_claude;
+use super::codex::scan_codex;
+use super::helpers::{get_home_dir, xdg_config_home, xdg_data_home};
 use super::types::{
     AntigravityRecordProvenance, AntigravityUsageProvenance, CheckpointScanStats,
     CoordinatedScanOutcome, DetectedScanAgent, LogRecord, ScanOptions, ScanOutcome,
@@ -153,29 +142,11 @@ pub(crate) fn model_discovery_key(model: &str) -> Option<String> {
         return None;
     }
 
-    const PLACEHOLDERS: &[&str] = &[
-        "unknown",
-        "unknown-model",
-        "default",
-        "claude-unknown",
-        "codex-agent",
-        "gemini-3.5-flash-agent",
-        "minimax-model",
-        "reasonix-agent",
-        "hermes-agent",
-        "kimi-unknown",
-        "grok-unknown",
-        "gemini-unknown",
-        "antigravity-unknown",
-        "pi-unknown",
-        "qwen-unknown",
-        "copilot-unknown",
-        "cline-unknown",
-        "roo-unknown",
-        "kilocode-unknown",
-        "goose-unknown",
-    ];
-    if PLACEHOLDERS.contains(&key.as_str())
+    const GENERIC_PLACEHOLDERS: [&str; 3] = ["unknown", "unknown-model", "default"];
+    if GENERIC_PLACEHOLDERS.contains(&key.as_str())
+        || SCAN_TOOLS
+            .iter()
+            .any(|tool| tool.placeholder_models.contains(&key.as_str()))
         || key == "auto"
         || key.starts_with("auto-")
         || key.ends_with("-auto")
@@ -237,7 +208,7 @@ pub fn run_scan(db_path: &Path) -> Result<ScanOutcome> {
 
 pub fn run_scan_with_options(db_path: &Path, options: &ScanOptions) -> Result<ScanOutcome> {
     macro_rules! timed_scan_step {
-        ($label:literal, $expression:expr) => {{
+        ($label:expr, $expression:expr) => {{
             let started = std::time::Instant::now();
             let value = $expression;
             if std::env::var_os("TOKENLEDGER_RUN_REAL_SCAN_GATE").is_some() {
@@ -248,231 +219,84 @@ pub fn run_scan_with_options(db_path: &Path, options: &ScanOptions) -> Result<Sc
     }
     let mut logs = Vec::new();
     let mut pending_checkpoints = Vec::new();
-    let (
-        scan_cursors,
-        antigravity_checkpoints,
-        trae_checkpoints,
-        workbuddy_checkpoints,
-        deepseekgui_checkpoints,
-        dsh_checkpoints,
-        grok_checkpoints,
-        gemini_checkpoints,
-        kimi_checkpoints,
-        kimidesktop_checkpoints,
-        pi_checkpoints,
-        qwen_checkpoints,
-        copilot_checkpoints,
-        cline_checkpoints,
-    ) = {
-        let conn = crate::db::get_connection(db_path)?;
-        (
-            crate::db::load_scan_source_cursors(&conn)?,
-            crate::db::load_scan_checkpoints(&conn, ANTIGRAVITY_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, TRAE_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, WORKBUDDY_PROJECT_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, DEEPSEEKGUI_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, DSH_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, GROK_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, GEMINI_CLI_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, KIMI_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, PI_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, QWEN_CODE_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, COPILOT_CLI_CHECKPOINT_SOURCE_KIND)?,
-            crate::db::load_scan_checkpoints(&conn, CLINE_FAMILY_CHECKPOINT_SOURCE_KIND)?,
-        )
-    };
     let mut pending_cursors = Vec::new();
-
-    if options.is_tool_enabled("claude") {
-        let (claude_roots, claude_scan) = timed_scan_step!(
-            "claude",
-            scan_claude(db_path, &mut logs, &mut pending_checkpoints)
-        )?;
-        log::debug!(
-            "Claude checkpoint scan discovered {} roots, parsed {} files / {} records, skipped {}, failed {}",
-            claude_roots,
-            claude_scan.parsed_files,
-            claude_scan.parsed_records,
-            claude_scan.skipped_files,
-            claude_scan.failed_files
-        );
-    }
-    let (codex_scan, codex_rebuild_plan, codex_rebuild_deferred) =
-        if options.is_tool_enabled("codex") {
-            let (codex_scan, codex_rebuild_plan, codex_rebuild_deferred) = timed_scan_step!(
-                "codex",
-                scan_codex(
-                    db_path,
-                    &options.codex_extra_dirs,
-                    &mut logs,
-                    &mut pending_checkpoints
-                )
-            )?;
-            log::debug!(
-                "Codex checkpoint scan parsed {} files / {} records, skipped {}, failed {}",
-                codex_scan.parsed_files,
-                codex_scan.parsed_records,
-                codex_scan.skipped_files,
-                codex_scan.failed_files
-            );
-            (codex_scan, codex_rebuild_plan, codex_rebuild_deferred)
-        } else {
-            (CheckpointScanStats::default(), None, false)
-        };
-    if options.is_tool_enabled("opencode") {
-        timed_scan_step!(
-            "opencode",
-            scan_opencode_like(
-                &mut logs,
-                "opencode",
-                &opencode_like_db_path("opencode"),
-                &scan_cursors,
-                &mut pending_cursors,
-            )
-        );
-    }
-    if options.is_tool_enabled("kilo") {
-        timed_scan_step!(
-            "kilo",
-            scan_opencode_like(
-                &mut logs,
-                "kilo",
-                &opencode_like_db_path("kilo"),
-                &scan_cursors,
-                &mut pending_cursors,
-            )
-        );
-    }
-    let antigravity_provenance = if options.is_tool_enabled("antigravity") {
-        let antigravity_batch =
-            timed_scan_step!("antigravity", scan_antigravity(&antigravity_checkpoints));
-        logs.extend(antigravity_batch.logs);
-        pending_checkpoints.extend(antigravity_batch.checkpoints);
-        antigravity_batch.provenance
-    } else {
-        HashMap::new()
+    // 所有扫描器都以扫描开始前的同一份进度为准。
+    let (scan_cursors, scan_checkpoints) = {
+        let conn = crate::db::get_connection(db_path)?;
+        let cursors = crate::db::load_scan_source_cursors(&conn)?;
+        let checkpoints = SCAN_TOOLS
+            .iter()
+            .map(|tool| match tool.flow.checkpoint_kind() {
+                Some(kind) => crate::db::load_scan_checkpoints(&conn, kind),
+                None => Ok(HashMap::new()),
+            })
+            .collect::<Result<Vec<_>>>()?;
+        (cursors, checkpoints)
     };
-    if options.is_tool_enabled("minimax") {
-        // Framework-backed rows in ~/.mavis mirror requests that the native
-        // opencode/kilo scanners already cover. Skip them iff the native DB file
-        // exists — a stable rule that cannot flip between scan passes.
-        let opencode_db_exists = opencode_like_db_path("opencode").exists();
-        let kilo_db_exists = opencode_like_db_path("kilo").exists();
-        timed_scan_step!(
-            "minimax",
-            scan_minimax_marvis_incremental(
-                &mut logs,
-                opencode_db_exists,
-                kilo_db_exists,
-                &scan_cursors,
-                &mut pending_cursors,
-            )
-        );
-    }
-    if options.is_tool_enabled("tencent-marvis") {
-        timed_scan_step!(
-            "tencent-marvis",
-            scan_tencent_marvis(&mut logs, &scan_cursors, &mut pending_cursors)
-        );
-    }
-    if options.is_tool_enabled("workbuddy") {
-        timed_scan_step!(
-            "workbuddy",
-            scan_workbuddy(&mut logs, &workbuddy_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("qclaw") {
-        timed_scan_step!("qclaw", scan_qclaw(&mut logs));
-    }
-    if options.is_tool_enabled("hermes") {
-        timed_scan_step!("hermes", scan_hermes(&mut logs));
-    }
-    if options.is_tool_enabled("reasonix") {
-        timed_scan_step!("reasonix", scan_reasonix(&mut logs));
-    }
-    if options.is_tool_enabled("trae") {
-        timed_scan_step!(
-            "trae",
-            scan_trae(&mut logs, &trae_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("deepseekgui") {
-        timed_scan_step!(
-            "deepseekgui",
-            scan_deepseekgui(
-                &mut logs,
-                &deepseekgui_checkpoints,
-                &mut pending_checkpoints
-            )
-        );
-    }
-    if options.is_tool_enabled("dsh") {
-        timed_scan_step!(
-            "dsh",
-            scan_dsh(&mut logs, &dsh_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("grok") {
-        timed_scan_step!(
-            "grok",
-            scan_grok(&mut logs, &grok_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("gemini") {
-        timed_scan_step!(
-            "gemini",
-            scan_gemini(&mut logs, &gemini_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("zcode") {
-        timed_scan_step!("zcode", scan_zcode(&mut logs));
-    }
-    if options.is_tool_enabled("kimi") {
-        timed_scan_step!(
-            "kimi",
-            scan_kimi(&mut logs, &kimi_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("kimidesktop") {
-        timed_scan_step!(
-            "kimidesktop",
-            scan_kimi_desktop(
-                &mut logs,
-                &kimidesktop_checkpoints,
-                &mut pending_checkpoints
-            )
-        );
-    }
-    if options.is_tool_enabled("pi") {
-        timed_scan_step!(
-            "pi",
-            scan_pi(&mut logs, &pi_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("qwen") {
-        timed_scan_step!(
-            "qwen",
-            scan_qwen(&mut logs, &qwen_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("copilot") {
-        timed_scan_step!(
-            "copilot",
-            scan_copilot(&mut logs, &copilot_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("cline") {
-        timed_scan_step!(
-            "cline",
-            scan_cline_family(&mut logs, &cline_checkpoints, &mut pending_checkpoints)
-        );
-    }
-    if options.is_tool_enabled("goose") {
-        timed_scan_step!(
-            "goose",
-            scan_goose(&mut logs, &scan_cursors, &mut pending_cursors)
-        );
+    let mut codex_scan = CheckpointScanStats::default();
+    let mut codex_rebuild_plan = None;
+    let mut codex_rebuild_deferred = false;
+    let mut antigravity_provenance = HashMap::new();
+
+    for (tool, checkpoints) in SCAN_TOOLS.iter().zip(&scan_checkpoints) {
+        if !options.is_tool_enabled(tool.id) {
+            continue;
+        }
+        match tool.flow {
+            ScanFlow::Claude => {
+                let (claude_roots, claude_scan) = timed_scan_step!(
+                    tool.id,
+                    scan_claude(db_path, &mut logs, &mut pending_checkpoints)
+                )?;
+                log::debug!(
+                    "Claude checkpoint scan discovered {} roots, parsed {} files / {} records, skipped {}, failed {}",
+                    claude_roots,
+                    claude_scan.parsed_files,
+                    claude_scan.parsed_records,
+                    claude_scan.skipped_files,
+                    claude_scan.failed_files
+                );
+            }
+            ScanFlow::Codex => {
+                (codex_scan, codex_rebuild_plan, codex_rebuild_deferred) = timed_scan_step!(
+                    tool.id,
+                    scan_codex(
+                        db_path,
+                        &options.codex_extra_dirs,
+                        &mut logs,
+                        &mut pending_checkpoints
+                    )
+                )?;
+                log::debug!(
+                    "Codex checkpoint scan parsed {} files / {} records, skipped {}, failed {}",
+                    codex_scan.parsed_files,
+                    codex_scan.parsed_records,
+                    codex_scan.skipped_files,
+                    codex_scan.failed_files
+                );
+            }
+            ScanFlow::Antigravity => {
+                let batch = timed_scan_step!(tool.id, scan_antigravity(checkpoints));
+                logs.extend(batch.logs);
+                pending_checkpoints.extend(batch.checkpoints);
+                antigravity_provenance = batch.provenance;
+            }
+            ScanFlow::Checkpointed(_, scan) => {
+                timed_scan_step!(
+                    tool.id,
+                    scan(&mut logs, checkpoints, &mut pending_checkpoints)
+                );
+            }
+            ScanFlow::Cursored(scan) => {
+                timed_scan_step!(
+                    tool.id,
+                    scan(&mut logs, &scan_cursors, &mut pending_cursors)
+                );
+            }
+            ScanFlow::Full(scan) => {
+                timed_scan_step!(tool.id, scan(&mut logs));
+            }
+        }
     }
 
     let mut outcome = timed_scan_step!(
@@ -498,73 +322,23 @@ pub fn run_scan_with_options(db_path: &Path, options: &ScanOptions) -> Result<Sc
 /// Read-only non-intrusive probe of common local agent data/config directories.
 /// Never spawns subprocesses or reads credential contents.
 pub fn detect_local_agents() -> Vec<DetectedScanAgent> {
-    let home = get_home_dir();
-    let config_home = xdg_config_home();
-    let candidates: [(&str, &str, bool); 24] = [
-        ("claude", "Claude Code", home.join(".claude").exists()),
-        ("codex", "Codex", home.join(".codex").exists()),
-        (
-            "opencode",
-            "OpenCode",
-            config_home.join("opencode").exists() || opencode_like_db_path("opencode").exists(),
-        ),
-        (
-            "kilo",
-            "Kilo",
-            config_home.join("kilo").exists() || opencode_like_db_path("kilo").exists(),
-        ),
-        (
-            "antigravity",
-            "Antigravity",
-            home.join(".gemini").join("antigravity").exists(),
-        ),
-        (
-            "minimax",
-            "MiniMax",
-            home.join(".minimax").exists() || home.join(".mavis").exists(),
-        ),
-        (
-            "tencent-marvis",
-            "Tencent Marvis",
-            home.join(".marvis").exists(),
-        ),
-        ("workbuddy", "WorkBuddy", home.join(".workbuddy").exists()),
-        ("qclaw", "QClaw", home.join(".qclaw").exists()),
-        ("hermes", "Hermes", home.join(".hermes").exists()),
-        ("reasonix", "Reasonix", home.join(".reasonix").exists()),
-        ("trae", "Trae", home.join(".trae").exists()),
-        (
-            "deepseekgui",
-            "DeepSeek GUI",
-            home.join(".deepseekgui").exists(),
-        ),
-        ("dsh", "DSH", home.join(".dsh").exists()),
-        ("grok", "Grok", home.join(".grok").exists()),
-        ("gemini", "Gemini CLI", home.join(".gemini").exists()),
-        ("zcode", "ZCode", home.join(".zcode").exists()),
-        ("kimi", "Kimi CLI", home.join(".kimi").exists()),
-        (
-            "kimidesktop",
-            "Kimi Desktop",
-            home.join(".kimidesktop").exists(),
-        ),
-        ("pi", "Pi", home.join(".pi").exists()),
-        ("qwen", "Qwen Code", home.join(".qwen").exists()),
-        ("copilot", "Copilot CLI", home.join(".copilot").exists()),
-        ("cline", "Cline", home.join(".cline").exists()),
-        (
-            "goose",
-            "Goose",
-            config_home.join("goose").exists() || home.join(".config").join("goose").exists(),
-        ),
-    ];
+    detect_local_agents_in(&get_home_dir(), &xdg_config_home(), &xdg_data_home())
+}
 
-    candidates
-        .into_iter()
-        .map(|(id, label, detected)| DetectedScanAgent {
-            id: id.to_string(),
-            label: label.to_string(),
-            detected,
+pub(crate) fn detect_local_agents_in(
+    home: &Path,
+    config_home: &Path,
+    data_home: &Path,
+) -> Vec<DetectedScanAgent> {
+    SCAN_TOOLS
+        .iter()
+        .map(|tool| DetectedScanAgent {
+            id: tool.id.to_string(),
+            label: tool.label.to_string(),
+            detected: tool
+                .detect
+                .iter()
+                .any(|path| path.exists(home, config_home, data_home)),
         })
         .collect()
 }

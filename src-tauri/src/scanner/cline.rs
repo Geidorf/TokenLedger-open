@@ -1,11 +1,9 @@
 use super::checkpoints::*;
-use super::gemini::gemini_counter_value;
 use super::helpers::*;
 use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use chrono::TimeZone;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -83,13 +81,6 @@ pub(crate) fn cline_family_task_roots(home: &Path) -> Vec<(&'static str, PathBuf
     roots
 }
 
-fn cline_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 pub(crate) fn scan_cline_family(
     logs: &mut Vec<LogRecord>,
     checkpoints: &HashMap<String, crate::db::ScanCheckpoint>,
@@ -113,40 +104,22 @@ pub(crate) fn scan_cline_tasks_dir(
     let Ok(entries) = std::fs::read_dir(tasks_dir) else {
         return 0;
     };
-    let mut task_dirs: Vec<PathBuf> = entries
+    let mut files: Vec<PathBuf> = entries
         .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path())
-        .filter(|path| path.join("ui_messages.json").is_file())
+        .map(|entry| entry.path().join("ui_messages.json"))
+        .filter(|path| path.is_file())
         .collect();
-    task_dirs.sort();
+    files.sort();
 
-    let mut count = 0;
-    for task_dir in task_dirs {
-        let filepath = task_dir.join("ui_messages.json");
-        let Some(before) =
-            checkpointed_file_before(&filepath, CLINE_FAMILY_CHECKPOINT_SOURCE_KIND, checkpoints)
-        else {
-            continue;
-        };
-        let file_logs_before = logs.len();
-        // The file is rewritten as a whole; a read that does not parse is
-        // most likely mid-write and is retried on the next scan.
-        if !cline_parse_task(tool, &task_dir, logs) {
-            log::warn!(
-                "{tool}: leaving checkpoint unchanged after an incomplete read of {}",
-                filepath.display()
-            );
-            continue;
-        }
-        count += logs.len() - file_logs_before;
-        finish_checkpointed_file(
-            &filepath,
-            before,
-            CLINE_FAMILY_CHECKPOINT_SOURCE_KIND,
-            pending_checkpoints,
-        );
-    }
-    count
+    scan_checkpointed_files(
+        tool,
+        files,
+        CLINE_FAMILY_CHECKPOINT_SOURCE_KIND,
+        logs,
+        checkpoints,
+        pending_checkpoints,
+        |path, logs| cline_parse_task(tool, path, logs),
+    )
 }
 
 /// Cline's `task_metadata.json` lists `{ts, model_id}` whenever the model in
@@ -179,8 +152,13 @@ fn cline_model_history(task_dir: &Path) -> Option<Vec<(i64, String)>> {
     Some(history)
 }
 
-fn cline_parse_task(tool: &str, task_dir: &Path, logs: &mut Vec<LogRecord>) -> bool {
-    let Ok(content) = std::fs::read_to_string(task_dir.join("ui_messages.json")) else {
+/// The file is rewritten as a whole; a read that does not parse is most likely
+/// mid-write and is retried on the next scan.
+fn cline_parse_task(tool: &str, ui_messages: &Path, logs: &mut Vec<LogRecord>) -> bool {
+    let Some(task_dir) = ui_messages.parent() else {
+        return false;
+    };
+    let Ok(content) = std::fs::read_to_string(ui_messages) else {
         return false;
     };
     let Ok(messages) = serde_json::from_str::<Value>(&content) else {
@@ -224,7 +202,7 @@ fn cline_request_record(
     let counter = |name: &str| -> Option<i64> {
         match info.get(name) {
             None | Some(Value::Null) => Some(0),
-            Some(value) => gemini_counter_value(value),
+            Some(value) => token_counter(value),
         }
     };
     // Without `tokensIn` the request never reported usage (failed before the
@@ -269,7 +247,7 @@ fn cline_request_record(
         cache_write_tokens: cache_writes,
         timestamp,
         session_id: task_id.to_string(),
-        unique_key: format!("{tool}_{}_{ts}", cline_hash(task_id)),
+        unique_key: format!("{tool}_{}_{ts}", sha256_hex_prefix(task_id)),
         cost_usd,
         cumulative: false,
     })

@@ -5,6 +5,8 @@
 // returns and what the local get_stats() command returns in Rust. They are
 // also what the local cache (local_stats_cache table) stores as JSON.
 
+import { aliases as chartSlotAliases, registered as chartSlotNames } from '../fixtures/tool-chart-slots-v1/slots.json';
+
 export interface Summary {
   /** Effective tokens (input + output). Cache volume is reported separately. */
   totalTokens: number;
@@ -1077,50 +1079,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   gateway_paused: false,
 };
 
-// Tool -> chart-slot mapping, shared with Android (T10.178, user decision
-// V-Q6 in T10.173 round 3). Every tool identity resolves to one of the 8
-// `--chart-1..8` slots defined in src/styles/tokens.css; several identities
-// legitimately share a slot (e.g. codex/marvis/hermes all draw --chart-2) —
-// that is by design, not a collision, unless they are shown side by side in
-// one view (see `colorsForToolsInView` below). Mapping source:
-// docs/design/android-visual-refresh-v2.md §3.8. Alias spellings of the same
-// product (kimidesktop, mavis, deepseekgui, dsh) are resolved to their
-// canonical name in `TOOL_ALIASES` below, before this table is consulted —
-// they are deliberately not duplicated as keys here (review T10.178 P2-6 #2:
-// a name kept only in this flat table, and not also in the shared alias list,
-// would hash to a different slot on an end that has not registered it).
-const TOOL_CHART_SLOT: Record<string, number> = {
-  antigravity: 1,
-  gemini: 1,
-  codex: 2,
-  marvis: 2,
-  hermes: 2,
-  pi: 3,
-  opencode: 4,
-  workbuddy: 4,
-  reasonix: 5,
-  deepseek: 5,
-  grok: 5,
-  claude: 6,
-  qclaw: 6,
-  kilo: 7,
-  kimi: 7,
-  trae: 7,
-  minimax: 8,
-  zcode: 8,
-};
-
-// Same-product spelling variants, resolved to their canonical name before
-// `TOOL_CHART_SLOT` is consulted (R-8(b), root decision 2026-09-25 ~06:30).
-// This table is the shared reference for both ends: Android copies it
-// verbatim, so a tool spelled only as an alias lands on the same slot on
-// both, instead of each end hashing the unregistered spelling independently.
-const TOOL_ALIASES: Record<string, string> = {
-  deepseekgui: 'deepseek',
-  dsh: 'deepseek',
-  kimidesktop: 'kimi',
-  mavis: 'marvis',
-};
+// Tool -> chart-slot mapping (T10.178, user decision V-Q6 in T10.173 round 3).
+// Every tool identity resolves to one of the 8 `--chart-1..8` slots defined in
+// src/styles/tokens.css; several identities legitimately share a slot (e.g.
+// codex/marvis/hermes all draw --chart-2) — that is by design, not a
+// collision, unless they are shown side by side in one view (see
+// `colorsForToolsInView` below). The table and the alias spellings of the same
+// product (kimidesktop, mavis, deepseekgui, dsh) live in
+// fixtures/tool-chart-slots-v1/slots.json: this file and the desktop wallpaper
+// (src-tauri/src/wallpaper/tool_chart.rs) read it directly, Android keeps a
+// Kotlin copy that its unit test checks against the same file.
+const TOOL_CHART_SLOT: Record<string, number> = { ...chartSlotNames, ...chartSlotAliases };
 
 const CHART_SLOT_COUNT = 8;
 
@@ -1134,8 +1103,8 @@ const CHART_SLOT_COUNT = 8;
 // about 10% (10.06% unquantised at the tightest pair; 8.1% for light protan
 // once the simulated colour is rounded to 8-bit — docs/task-logs/T10.187/*).
 // Android uses the same 8 values, in the same order (T10.177). The desktop
-// static wallpaper (src-tauri/src/wallpaper.rs) keeps its own separate copy
-// of the dark half rather than reading this table — a fixture equality test
+// static wallpaper (src-tauri/src/wallpaper/tool_chart.rs) keeps its own
+// copy of the dark half rather than reading this table — a fixture equality test
 // (fixtures/tool-chart-slots-v1/palette-b.json) holds this array, tokens.css,
 // chartTheme.ts's fallback and the wallpaper's copy equal (T10.187 review
 // P2-1, root decision R-39).
@@ -1177,8 +1146,7 @@ function hashToolSlot(normalizedName: string): number {
 /** The chart slot (1-8) a tool identity draws with, before same-view collision handling. */
 export function toolChartSlot(name: string): number {
   const normalized = normalizeToolName(name);
-  const resolved = TOOL_ALIASES[normalized] ?? normalized;
-  return TOOL_CHART_SLOT[resolved] ?? hashToolSlot(resolved);
+  return TOOL_CHART_SLOT[normalized] ?? hashToolSlot(normalized);
 }
 
 // `slot` must already be an integer in [1, CHART_SLOT_COUNT]; both callers

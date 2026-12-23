@@ -81,13 +81,10 @@ pub(crate) use canvas::system_font_available;
 // §3.8; palette values are colour-vision palette B, user decision U-4,
 // 2026-09-25) ============
 //
-// Mirrors `TOOL_CHART_SLOT`/`TOOL_ALIASES`/`hashToolSlot`/
-// `assignToolChartSlots`/`colorsForToolsInView` in src/types.ts; keep both in
-// sync by hand (T10.178 review P2-6: no cross-language shared source yet,
-// only the shared test fixtures under `fixtures/tool-chart-slots-v1/`
-// (`slots.json`, `palette-b.json`; moved from `tests/fixtures/` in the
-// T10.187 review P3-3 fix round), read by both suites — see
-// `tool_chart_slot_tests` below. The colour table itself is now also checked
+// Mirrors `hashToolSlot`/`assignToolChartSlots`/`colorsForToolsInView` in
+// src/types.ts; both read the slot table itself from
+// `fixtures/tool-chart-slots-v1/slots.json`, and both suites check the shared
+// vectors there — see `tool_chart_slot_tests` below. The colour table itself is now also checked
 // against `palette-b.json` directly (T10.187 review P2-1), independently of
 // the desktop TS copies, so a drift in either language alone turns a test
 // red.

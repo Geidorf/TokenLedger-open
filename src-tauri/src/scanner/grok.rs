@@ -4,7 +4,6 @@ use super::jsonl::{bounded_lines, read_text_capped, MAX_SIDECAR_BYTES};
 use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::BufReader;
@@ -20,13 +19,6 @@ pub(crate) const GROK_CHECKPOINT_SOURCE_KIND: &str = "grok-unified-jsonl-v1";
 
 pub(crate) fn grok_home(home: &Path) -> PathBuf {
     home.join(".grok")
-}
-
-fn grok_record_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 fn grok_nonnegative(value: &Value, field: &str) -> Option<i64> {
@@ -175,8 +167,8 @@ fn grok_parse_unified_log(
         let loop_index = grok_nonnegative(ctx, "loop_index").unwrap_or(0);
         let unique_key = format!(
             "grok_{}_{}",
-            grok_record_hash(session_id),
-            grok_record_hash(&format!("{session_id}|{timestamp}|{loop_index}"))
+            sha256_hex_prefix(session_id),
+            sha256_hex_prefix(format!("{session_id}|{timestamp}|{loop_index}"))
         );
         file_logs.push(LogRecord {
             tool: "grok".to_string(),

@@ -24,6 +24,7 @@ use std::time::Duration;
 use walkdir::WalkDir;
 
 mod antigravity;
+mod catalog;
 mod claude;
 mod codex;
 mod cumulative;

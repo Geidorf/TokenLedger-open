@@ -4,7 +4,6 @@ use super::jsonl::bounded_lines;
 use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::File;
@@ -66,13 +65,6 @@ fn dsh_nonnegative_counter(usage: &Value, field: &str, required: bool) -> Option
         .as_i64()
         .filter(|value| *value >= 0)
         .or_else(|| value.as_u64().and_then(|value| i64::try_from(value).ok()))
-}
-
-fn dsh_record_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 fn dsh_timestamp(value: &Value) -> Option<String> {
@@ -202,8 +194,8 @@ pub(crate) fn scan_dsh_file(
         };
         let unique_key = format!(
             "dsh_{}_{}",
-            dsh_record_hash(&session_id),
-            dsh_record_hash(&message_id)
+            sha256_hex_prefix(&session_id),
+            sha256_hex_prefix(&message_id)
         );
 
         file_logs.push(LogRecord {

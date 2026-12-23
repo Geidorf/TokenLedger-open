@@ -1,11 +1,9 @@
 use super::checkpoints::*;
-use super::gemini::{gemini_counter_value, gemini_timestamp};
 use super::helpers::*;
 use super::jsonl::bounded_lines;
 use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
@@ -47,13 +45,6 @@ fn qwen_projects_roots_from(
         }
     }
     roots
-}
-
-fn qwen_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 pub(crate) fn scan_qwen(
@@ -101,31 +92,15 @@ pub(crate) fn scan_qwen_root(
         .collect();
     files.sort();
 
-    let mut count = 0;
-    for filepath in files {
-        let Some(before) =
-            checkpointed_file_before(&filepath, QWEN_CODE_CHECKPOINT_SOURCE_KIND, checkpoints)
-        else {
-            continue;
-        };
-        let file_logs_before = logs.len();
-        let parse_complete = qwen_parse_jsonl_file(&filepath, logs, seen);
-        count += logs.len() - file_logs_before;
-        if parse_complete {
-            finish_checkpointed_file(
-                &filepath,
-                before,
-                QWEN_CODE_CHECKPOINT_SOURCE_KIND,
-                pending_checkpoints,
-            );
-        } else {
-            log::warn!(
-                "qwen: leaving checkpoint unchanged after an incomplete read of {}",
-                filepath.display()
-            );
-        }
-    }
-    count
+    scan_checkpointed_files(
+        "qwen",
+        files,
+        QWEN_CODE_CHECKPOINT_SOURCE_KIND,
+        logs,
+        checkpoints,
+        pending_checkpoints,
+        |path, logs| qwen_parse_jsonl_file(path, logs, seen),
+    )
 }
 
 /// Malformed middle lines are skipped; a malformed last line (likely a write
@@ -196,7 +171,7 @@ fn qwen_record(record: &Value, fallback_session: &str, line_index: usize) -> Opt
     let counter = |name: &str| -> Option<i64> {
         match usage.get(name) {
             None | Some(Value::Null) => Some(0),
-            Some(value) => gemini_counter_value(value),
+            Some(value) => token_counter(value),
         }
     };
     let prompt = counter("promptTokenCount")?;
@@ -218,7 +193,7 @@ fn qwen_record(record: &Value, fallback_session: &str, line_index: usize) -> Opt
     if input <= 0 && output <= 0 && cached <= 0 {
         return None;
     }
-    let timestamp = record.get("timestamp").and_then(gemini_timestamp)?;
+    let timestamp = record.get("timestamp").and_then(strict_timestamp)?;
     let session_id = record
         .get("sessionId")
         .and_then(Value::as_str)
@@ -245,7 +220,11 @@ fn qwen_record(record: &Value, fallback_session: &str, line_index: usize) -> Opt
         cached_tokens: cached,
         cache_write_tokens: 0,
         timestamp,
-        unique_key: format!("qwen_{}_{}", qwen_hash(&session_id), qwen_hash(&record_id)),
+        unique_key: format!(
+            "qwen_{}_{}",
+            sha256_hex_prefix(&session_id),
+            sha256_hex_prefix(&record_id)
+        ),
         session_id,
         cost_usd: None,
         cumulative: false,

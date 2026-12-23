@@ -28,10 +28,11 @@ mod tests;
 
 use crate::app_paths::AppContext;
 use crate::poisoned_lock;
+use crate::scanner::catalog::SourceFamily;
 use git_probe::{FsGitProbe, GitProbe, NoGitProbe};
 use label::{derive_project, HostEnv, ProjectRef, Resolution, ResolverInput};
 use serde::Serialize;
-use sources::{Lookup, SourceContext, SourceFamily, SourceRoots};
+use sources::{Lookup, SourceContext, SourceRoots};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};

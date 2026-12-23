@@ -1,4 +1,5 @@
 use super::codex::CODEX_CHECKPOINT_SOURCE_KIND;
+use super::types::LogRecord;
 use crate::poisoned_lock;
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
@@ -6,7 +7,7 @@ use std::fs::{self, Metadata};
 // import trips macOS clippy's unused-import deny (the b60f2bd/88ba252 lesson).
 #[cfg(windows)]
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -276,4 +277,32 @@ pub(crate) fn finish_checkpointed_file(
         ),
         Err(error) => log::warn!("{source_kind}: {error}"),
     }
+}
+
+/// 逐个解析有变化的文件，返回新增记录数。`parse` 返回 `false` 表示没读完整
+/// （多半正在写入）：已解析的记录照常保留，检查点不前进，下一轮重读。
+pub(crate) fn scan_checkpointed_files(
+    label: &str,
+    files: Vec<PathBuf>,
+    source_kind: &str,
+    logs: &mut Vec<LogRecord>,
+    checkpoints: &HashMap<String, crate::db::ScanCheckpoint>,
+    pending_checkpoints: &mut Vec<crate::db::ScanCheckpoint>,
+    mut parse: impl FnMut(&Path, &mut Vec<LogRecord>) -> bool,
+) -> usize {
+    let logs_before = logs.len();
+    for path in files {
+        let Some(before) = checkpointed_file_before(&path, source_kind, checkpoints) else {
+            continue;
+        };
+        if parse(&path, logs) {
+            finish_checkpointed_file(&path, before, source_kind, pending_checkpoints);
+        } else {
+            log::warn!(
+                "{label}: leaving checkpoint unchanged after an incomplete read of {}",
+                path.display()
+            );
+        }
+    }
+    logs.len() - logs_before
 }

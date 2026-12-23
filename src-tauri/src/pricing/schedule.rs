@@ -10,7 +10,7 @@
 //!   （新鲜输入 + 缓存读 + 缓存写）超过某档阈值时，取阈值最高的那一档，把这条记录的四项
 //!   单价分别乘以该档 `multipliers` 里的倍率（没写的项为 × 1）。倍率作用于生效的那一段
 //!   单价，所以用户覆盖的单价同样带长上下文加价。分档只对逐请求记账的工具生效
-//!   （`PER_REQUEST_TOOLS`）：别的工具一行可能是多次请求的合计，按合计长度判档会高估。
+//!   （`scanner/catalog.rs` 的 `per_request`）：别的工具一行可能是多次请求的合计，按合计长度判档会高估。
 //!
 //! 用户覆盖了某型号的单价时，覆盖值对该型号全部时间生效：合并时去掉内置的 `history`
 //! （见 `strip_overridden_history`），分档倍率保留。
@@ -21,9 +21,7 @@ use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use serde_json::{Map, Value};
 
 use crate::pricing::PRICE_RATE_FIELDS;
-
-/// 每行就是一次模型请求的工具。只有它们的记录按提示长度套用分档。
-pub(super) const PER_REQUEST_TOOLS: [&str; 4] = ["claude", "codex", "gemini", "grok"];
+use crate::scanner::catalog::ledger_tool;
 
 /// 分档倍率的上限；超过就当作写错的表，不接受。
 const MAX_TIER_MULTIPLIER: f64 = 100.0;
@@ -105,9 +103,7 @@ pub(super) fn tier_index(entry: &Value, segment: usize, prompt_tokens: i64) -> u
 
 /// 这个工具的记录是否按提示长度判档。
 pub(super) fn tool_uses_tiers(tool: &str) -> bool {
-    PER_REQUEST_TOOLS
-        .iter()
-        .any(|per_request| per_request.eq_ignore_ascii_case(tool))
+    ledger_tool(tool).is_some_and(|tool| tool.per_request)
 }
 
 /// 第 `segment` 段、第 `tier` 档的生效条目：只含四项单价与 `_meta`，供

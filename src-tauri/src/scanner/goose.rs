@@ -4,7 +4,6 @@ use super::types::LogRecord;
 use crate::ledger_identity::clean_model_name;
 use chrono::TimeZone;
 use rusqlite::{Connection, OpenFlags};
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 /// goose keeps its sessions in `<data dir>/sessions/sessions.db`. The data
@@ -48,13 +47,6 @@ fn goose_db_candidates_from(
             .join("goose")
     };
     vec![data_dir.join("sessions").join("sessions.db")]
-}
-
-fn goose_hash(value: &str) -> String {
-    Sha256::digest(value.as_bytes())[..12]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 pub(crate) const GOOSE_LEDGER_SOURCE_KIND: &str = "goose-usage-ledger-v1";
@@ -202,7 +194,7 @@ pub(crate) fn scan_goose_db(
             cached_tokens: cached,
             cache_write_tokens: cache_write,
             timestamp,
-            unique_key: format!("goose_{}_{id}", goose_hash(&session_id)),
+            unique_key: format!("goose_{}_{id}", sha256_hex_prefix(&session_id)),
             session_id,
             cost_usd,
             cumulative: false,

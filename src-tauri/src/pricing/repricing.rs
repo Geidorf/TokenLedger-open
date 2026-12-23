@@ -8,19 +8,23 @@ use serde::{Deserialize, Serialize};
 
 use crate::app_paths::AppContext;
 use crate::pricing::{price_overrides_digest, write_price_file, PRICE_OVERRIDES_FILE};
+use crate::scanner::catalog::ledger_tools;
 use crate::{cache, db};
 const INTENT_FILE: &str = "prices.repricing-intent-v1.json";
 const RECEIPTS_SQL: &str = "CREATE TABLE IF NOT EXISTS price_repricing_receipts (
     intent_id TEXT PRIMARY KEY, previous_digest TEXT, next_digest TEXT,
     repriced INTEGER NOT NULL CHECK(repriced>=0))";
-// Preserve the established scanner-only whitelist. Provider reported costs
-// and the gateway ledger never enter this update. opencode/kilo/reasonix/
-// hermes/workbuddy/qclaw can carry provider bills; never add them here.
-// minimax remains in the existing whitelist: scanners discard its reported
-// zero as unavailable and its ledger costs already come from price estimates.
-const REPRICE_SQL: &str = "UPDATE token_logs SET cost_usd=NULL,sync_status=0
-    WHERE tool IN ('claude','codex','trae','zcode','gemini','antigravity',
-      'grok','kimi','kimidesktop','pi','dsh','deepseek','marvis','minimax','qwen','copilot')";
+
+/// Only scanner tools whose cost is always our own estimate. Provider reported
+/// costs and the gateway ledger never enter this update.
+fn reprice_sql() -> String {
+    let tools = ledger_tools()
+        .filter(|tool| tool.cost_is_estimated)
+        .map(|tool| format!("'{}'", tool.id))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!("UPDATE token_logs SET cost_usd=NULL,sync_status=0 WHERE tool IN ({tools})")
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct Intent {
@@ -119,7 +123,7 @@ fn reprice_once(app: &AppContext, intent: &Intent) -> Result<usize, String> {
         }
         return Ok(0);
     }
-    let repriced = tx.execute(REPRICE_SQL, []).map_err(|e| e.to_string())?;
+    let repriced = tx.execute(&reprice_sql(), []).map_err(|e| e.to_string())?;
     tx.execute("INSERT INTO price_repricing_receipts(intent_id,previous_digest,next_digest,repriced) VALUES(?1,?2,?3,?4)",params![intent.id,intent.previous_digest,intent.next_digest,repriced as i64]).map_err(|e|e.to_string())?;
     // Only the single current intent can still require an older receipt.
     tx.execute(
