@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   CONTRACT_LOCATIONS, CONTRACT_NAMES, TERM_DIGESTS, containsSensitiveTerm, countTree, diffRange, normalizeSensitiveLine,
-  patchPath, ratchetResult, redact, sensitiveRuns, validateBaseline,
+  patchPath, ratchetResult, redact, run as runMode, sensitiveRuns, validateBaseline,
 } from './check-sensitive-terms.mjs';
 import { mentionsByLine } from './sensitive-mentions.mjs';
 
@@ -175,17 +175,30 @@ function compare(before, after) {
     git('add', '-A', '--', '.');
     git('commit', '-q', '--allow-empty', '-m', 'step');
   };
-  const run = (...args) => {
+  const report = (status, output, violations) => {
+    assert.ok(!output.toLowerCase().includes(mention), '日志不得回显命中的词');
+    return { status, output, places: violations.filter((line) => !line.startsWith('提交消息')) };
+  };
+  const cli = (...args) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } });
-    assert.ok(!`${stdout}${stderr}`.toLowerCase().includes(mention), '日志不得回显命中的词');
-    return { status, output: `${stdout}${stderr}`, places: [...stderr.matchAll(/^ {2}(\S+:\d+|文件路径 \S+)$/gmu)].map((match) => match[1]) };
+    return report(status, `${stdout}${stderr}`, [...stderr.matchAll(/^ {2}(.+)$/gmu)].map((match) => match[1]));
+  };
+  const inProcess = (...args) => {
+    const previous = process.cwd();
+    process.chdir(root);
+    try {
+      const violations = runMode(args);
+      return report(violations.length > 0 ? 1 : 0, violations.join('\n'), violations);
+    } finally {
+      process.chdir(previous);
+    }
   };
   if (!fs.existsSync(path.join(root, '.git'))) git('init', '-q');
   for (const entry of fs.readdirSync(root)) if (entry !== '.git') fs.rmSync(path.join(root, entry), { recursive: true });
   const total = Object.values(before).join('\n').split('\n').filter((line) => sensitiveRuns(line).length > 0).length;
   commit({ ...before, 'baseline.json': JSON.stringify({ total }) });
   commit(after);
-  return { ratchet: () => run('--tree-ratchet', 'baseline.json'), range: run('--range', 'HEAD~1..HEAD') };
+  return { ratchet: () => cli('--tree-ratchet', 'baseline.json'), range: inProcess('--range', 'HEAD~1..HEAD'), rangeCli: () => cli('--range', 'HEAD~1..HEAD') };
 }
 const filler = Array.from({ length: 8 }, (_, index) => `line ${index}`).join('\n');
 const skip = mention ? false : '仓库里已经没有存量可以借来做样本';
@@ -201,13 +214,16 @@ test('an unchanged move passes both modes', { skip }, () => {
 });
 
 test('an equal-count rewrite passes the total but fails the range', { skip }, () => {
-  const { ratchet: runRatchet, range } = compare(
+  const { ratchet: runRatchet, range, rangeCli } = compare(
     { 'a.md': `intro\nuses ${mention} here\n`, 'b.md': 'intro\n' },
     { 'a.md': 'intro\n', 'b.md': `intro\nanother sentence about ${mention}\n` },
   );
   const ratchet = runRatchet();
   assert.equal(ratchet.status, 0, ratchet.output);
   assert.deepEqual(range.places, ['b.md:2']);
+  const { status, places } = rangeCli();
+  assert.equal(status, 1);
+  assert.deepEqual(places, ['b.md:2']);
 });
 
 test('each removed line excuses one added line only', { skip }, () => {
