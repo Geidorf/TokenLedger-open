@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use super::{config_home, env_dir, home, Agent};
 use crate::gateway::agent_config::{
     jsonc, lookup, lookup_str, object_at, AgentSpec, AgentTarget, Docs, FileSpec, KeyPaths, Render,
     PROVIDER_ID,
@@ -20,7 +21,7 @@ use crate::gateway::agent_config::{
 
 const BLOCK: &str = "[opencode]";
 /// Built-in sub-Agents of the OpenCode edition (`BuiltinAgentNameSchema`).
-pub const SUB_AGENTS: [&str; 6] = [
+const SUB_AGENTS: [&str; 6] = [
     "oracle",
     "librarian",
     "explore",
@@ -30,7 +31,7 @@ pub const SUB_AGENTS: [&str; 6] = [
 ];
 
 /// Built-in task categories of the OpenCode edition (`DEFAULT_CATEGORIES`).
-pub const CATEGORIES: [&str; 9] = [
+const CATEGORIES: [&str; 9] = [
     "visual-engineering",
     "artistry",
     "ultrabrain",
@@ -44,7 +45,7 @@ pub const CATEGORIES: [&str; 9] = [
 
 const GROUPS: [(&str, &[&str]); 2] = [("agents", &SUB_AGENTS), ("categories", &CATEGORIES)];
 
-pub const MANAGED: KeyPaths = &[
+const MANAGED: KeyPaths = &[
     &[BLOCK, "agents", SUB_AGENTS[0], "model"],
     &[BLOCK, "agents", SUB_AGENTS[1], "model"],
     &[BLOCK, "agents", SUB_AGENTS[2], "model"],
@@ -65,7 +66,7 @@ pub const MANAGED: KeyPaths = &[
 const OPENCODE_MAX_BYTES: u64 = 256 * 1024;
 
 /// `omo.jsonc`, or `omo.json` when only that one exists (OmO's own rule).
-pub fn config_path(omo_dir: &Path) -> PathBuf {
+fn config_path(omo_dir: &Path) -> PathBuf {
     let jsonc = omo_dir.join("omo.jsonc");
     let json = omo_dir.join("omo.json");
     if !jsonc.exists() && json.exists() {
@@ -75,15 +76,28 @@ pub fn config_path(omo_dir: &Path) -> PathBuf {
     }
 }
 
-pub fn spec(omo_dir: &Path, opencode_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "oh-my-opencode",
+    user_agents: &[],
+    discover: || Ok(spec(&config_dir()?, &config_home()?.join("opencode"))),
+};
+
+/// oh-my-opencode's user layer: `$HOME`, else `%USERPROFILE%`, plus `.omo`
+/// on every platform.
+fn config_dir() -> Result<PathBuf, String> {
+    Ok(env_dir("HOME", || env_dir("USERPROFILE", home))?.join(".omo"))
+}
+
+fn spec(omo_dir: &Path, opencode_dir: &Path) -> AgentSpec {
     let opencode = opencode_dir.join("opencode.json");
     AgentSpec {
-        id: "oh-my-opencode",
+        id: AGENT.id,
         name: "oh-my-opencode",
         files: vec![FileSpec {
             path: config_path(omo_dir),
             render: Render::Json(render),
         }],
+        managed: Some(MANAGED),
         current_model: |docs| {
             models(docs)
                 .into_iter()
@@ -198,8 +212,7 @@ mod tests {
         let opencode = dir.join("opencode");
         fs::create_dir_all(&omo).unwrap();
         fs::create_dir_all(&opencode).unwrap();
-        let config =
-            AgentConfig::new(spec(&omo, &opencode), &dir.join("gateway")).managed_keys(MANAGED);
+        let config = AgentConfig::new(spec(&omo, &opencode), &dir.join("gateway"));
         (dir, config)
     }
 

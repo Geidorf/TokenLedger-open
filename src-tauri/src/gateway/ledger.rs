@@ -252,7 +252,6 @@ fn read_all(file: Option<fs::File>) -> Vec<LedgerRecord> {
         .collect()
 }
 
-/// "codex_cli_rs/0.48.0 (Mac OS 15.0; arm64)" → "codex".
 /// `(end time, ok)` of every attempt in the diagnostic lines (rotated file
 /// first) that ended at or after `since`. Failed attempts usually carry no
 /// tokens and never reach the accounting database, so these lines are the
@@ -288,38 +287,6 @@ pub(crate) fn attempt_outcomes_since(
         }
     }
     Ok(outcomes)
-}
-
-pub fn agent_from_user_agent(user_agent: &str) -> Option<String> {
-    // Gemini CLI in a VS Code-family terminal sends "CloudCodeVSCode/… proxy_client=geminicli".
-    if user_agent.contains("proxy_client=geminicli") {
-        return Some("gemini-cli".to_string());
-    }
-    let product = user_agent
-        .split_whitespace()
-        .next()?
-        .split('/')
-        .next()?
-        .to_ascii_lowercase();
-    let known = [
-        ("codex", "codex"),
-        ("claude-cli", "claude-code"),
-        ("claude-code", "claude-code"),
-        ("opencode", "opencode"),
-        ("gemini", "gemini-cli"),
-        ("goose", "goose"),
-        ("crush", "crush"),
-    ];
-    for (prefix, agent) in known {
-        if product.starts_with(prefix) {
-            return Some(agent.to_string());
-        }
-    }
-    if product.is_empty() {
-        None
-    } else {
-        Some(product.chars().take(32).collect())
-    }
 }
 
 #[cfg(test)]
@@ -500,22 +467,5 @@ mod tests {
         assert_eq!((&record.group, &record.member), (&None, &None));
         let line = serde_json::to_string(&record).unwrap();
         assert!(!line.contains("group") && !line.contains("member"));
-    }
-
-    #[test]
-    fn user_agent_maps_to_agent_id() {
-        assert_eq!(
-            agent_from_user_agent("codex_cli_rs/0.48.0 (Mac OS)").as_deref(),
-            Some("codex")
-        );
-        assert_eq!(
-            agent_from_user_agent("claude-cli/2.3.1 (external, cli)").as_deref(),
-            Some("claude-code")
-        );
-        assert_eq!(
-            agent_from_user_agent("CloudCodeVSCode/0.62.0 (aidev_client; os_type=macOS; host_path=VSCode/3.2; proxy_client=geminicli)").as_deref(),
-            Some("gemini-cli")
-        );
-        assert_eq!(agent_from_user_agent("").as_deref(), None);
     }
 }

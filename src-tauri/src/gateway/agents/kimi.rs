@@ -3,24 +3,45 @@
 //! entry `tokenledger/<gateway model>` that `default_model` selects. toml_edit
 //! keeps the user's comments and other providers.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use toml_edit::Document;
 
+use super::{env_dir, home, Agent};
 use crate::gateway::agent_config::{
     lookup_str, toml_child, toml_set, AgentSpec, AgentTarget, Docs, FileSpec, Render, PROVIDER_ID,
 };
 
 const CONTEXT_WINDOW: i64 = 128_000;
 
-pub fn spec(share_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "kimi-cli",
+    user_agents: &[],
+    discover: || Ok(spec(&config_dir()?)),
+};
+
+/// Kimi CLI migrates `config.json` to `config.toml` on start only while the
+/// TOML file is missing; creating it first would silently drop those settings.
+fn config_dir() -> Result<PathBuf, String> {
+    let dir = env_dir("KIMI_SHARE_DIR", || Ok(home()?.join(".kimi")))?;
+    if !dir.join("config.toml").exists() && dir.join("config.json").exists() {
+        return Err(
+            "Kimi CLI 还在用旧的 config.json，请先运行一次 kimi 让它迁移成 config.toml，再来接入。"
+                .to_string(),
+        );
+    }
+    Ok(dir)
+}
+
+fn spec(share_dir: &Path) -> AgentSpec {
     AgentSpec {
-        id: "kimi-cli",
+        id: AGENT.id,
         name: "Kimi CLI",
         files: vec![FileSpec {
             path: share_dir.join("config.toml"),
             render: Render::Toml(render),
         }],
+        managed: None,
         current_model: |docs| default_model(docs).map(str::to_string),
         points_to_gateway: |docs, base_url| {
             let (Some(doc), Some(selected)) = (docs[0].as_ref(), default_model(docs)) else {

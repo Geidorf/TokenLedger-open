@@ -10,23 +10,24 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use super::{env_dir, home, Agent};
+use crate::gateway::agent_config::yaml::{render as yaml, YamlDoc};
 use crate::gateway::agent_config::{
     lookup_str, AgentSpec, AgentTarget, Docs, FileSpec, KeyPaths, Render, PROVIDER_ID,
     PROVIDER_NAME,
 };
-use crate::gateway::agents::yaml::{render as yaml, YamlDoc};
 
 const API_FORMAT: &str = "openai-completions";
 const MODEL_PREFIX: &str = "custom_provider:tokenledger/";
 
 /// MiniMax Code rewrites `config.yaml` itself while running, so restore only
 /// puts these back and keeps whatever else it changed.
-pub const MANAGED: KeyPaths = &[&["custom_provider", PROVIDER_ID], &["defaultModel"]];
+const MANAGED: KeyPaths = &[&["custom_provider", PROVIDER_ID], &["defaultModel"]];
 
 /// `~/.minimax` on every platform. MiniMax Code moves a legacy `~/.mavis`
 /// into it on start only while `~/.minimax` is missing; creating it first
 /// would make it back up and hide the old settings instead.
-pub fn data_dir(home: &Path) -> Result<PathBuf, String> {
+fn data_dir(home: &Path) -> Result<PathBuf, String> {
     let dir = home.join(".minimax");
     if !dir.exists() && home.join(".mavis").exists() {
         return Err(
@@ -37,14 +38,26 @@ pub fn data_dir(home: &Path) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-pub fn spec(data_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "minimax-code",
+    user_agents: &[],
+    discover: || {
+        let dir = env_dir("MINIMAX_DATA_DIR", || {
+            env_dir("MAVIS_DATA_DIR", || data_dir(&home()?))
+        })?;
+        Ok(spec(&dir))
+    },
+};
+
+fn spec(data_dir: &Path) -> AgentSpec {
     AgentSpec {
-        id: "minimax-code",
+        id: AGENT.id,
         name: "MiniMax Code",
         files: vec![FileSpec {
             path: data_dir.join("config.yaml"),
             render: Render::Yaml(render),
         }],
+        managed: Some(MANAGED),
         current_model: |docs| {
             let model = default_model(docs)?;
             Some(
@@ -127,7 +140,7 @@ mod tests {
     use crate::gateway::agent_config::AgentConfig;
 
     fn config(data: &Path, dir: &Path) -> AgentConfig {
-        AgentConfig::new(spec(data), &dir.join("gateway")).managed_keys(MANAGED)
+        AgentConfig::new(spec(data), &dir.join("gateway"))
     }
 
     #[test]

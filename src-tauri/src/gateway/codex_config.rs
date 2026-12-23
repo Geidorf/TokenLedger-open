@@ -225,11 +225,21 @@ fn profile_warnings(document: &Document) -> (Option<String>, Vec<String>) {
     (Some(profile), vec![warning])
 }
 
+/// Codex 的备份、清单与事务记录所在的目录。
+pub(super) fn backup_dir(gateway_dir: &Path) -> PathBuf {
+    gateway_dir.join(BACKUP_DIR)
+}
+
+/// 是否留有未恢复的备份清单。
+pub(super) fn connected(gateway_dir: &Path) -> bool {
+    backup_dir(gateway_dir).join(MANIFEST_FILE).is_file()
+}
+
 impl CodexConfig {
     pub fn new(path: PathBuf, gateway_dir: &Path) -> Self {
         Self {
             path,
-            backup_dir: gateway_dir.join(BACKUP_DIR),
+            backup_dir: backup_dir(gateway_dir),
         }
     }
 

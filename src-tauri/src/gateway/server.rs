@@ -21,6 +21,7 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, Semaphore, SemaphorePermit};
 
+use super::agents;
 use super::anthropic;
 use super::content_capture::{sanitize_body, ContentCapture};
 use super::content_sampling::{ContentSampling, SampleTicket, CONTENT_BUDGET};
@@ -30,7 +31,7 @@ use super::gemini::{self, GeminiPath, GeminiStream};
 use super::health::{
     CLIENT_GONE, CONNECT_FAILED, GATEWAY_STOPPED, HEADERS_TIMEOUT, UPSTREAM_REPLY,
 };
-use super::ledger::{agent_from_user_agent, LedgerRecord};
+use super::ledger::LedgerRecord;
 use super::policy;
 use super::protocol::{
     self, carries_output, stream_terminal, upstream_stream_error, usage_of, Endpoint, Usage,
@@ -710,7 +711,7 @@ fn request_ctx(
         agent: headers
             .get(USER_AGENT)
             .and_then(|value| value.to_str().ok())
-            .and_then(agent_from_user_agent),
+            .and_then(agents::from_user_agent),
         session: header_text(headers, "session_id")
             .or_else(|| header_text(headers, "x-session-id"))
             .or_else(|| header_text(headers, "conversation_id"))

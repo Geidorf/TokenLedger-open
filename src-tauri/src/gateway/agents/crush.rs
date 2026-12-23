@@ -2,10 +2,11 @@
 //! `tokenledger`, and `models.large` points at it. The chosen gateway model is
 //! added to the provider's model list (replacing an entry with the same id).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
+use super::{config_home, Agent};
 use crate::gateway::agent_config::{
     array_at, lookup_str, object_at, AgentSpec, AgentTarget, Docs, FileSpec, Render, PROVIDER_ID,
     PROVIDER_NAME,
@@ -14,14 +15,31 @@ use crate::gateway::agent_config::{
 const CONTEXT_WINDOW: u64 = 128_000;
 const MAX_TOKENS: u64 = 8_192;
 
-pub fn spec(config_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "crush",
+    user_agents: &["crush"],
+    discover: || Ok(spec(&config_dir()?)),
+};
+
+/// Crush keeps its global config under `%LOCALAPPDATA%` on Windows.
+fn config_dir() -> Result<PathBuf, String> {
+    if cfg!(windows) && std::env::var_os("XDG_CONFIG_HOME").is_none() {
+        return dirs::data_local_dir()
+            .map(|dir| dir.join("crush"))
+            .ok_or_else(|| "找不到 %LOCALAPPDATA%。".to_string());
+    }
+    Ok(config_home()?.join("crush"))
+}
+
+fn spec(config_dir: &Path) -> AgentSpec {
     AgentSpec {
-        id: "crush",
+        id: AGENT.id,
         name: "Crush",
         files: vec![FileSpec {
             path: config_dir.join("crush.json"),
             render: Render::Json(render),
         }],
+        managed: None,
         current_model: |docs| {
             docs[0]
                 .as_ref()

@@ -4,10 +4,11 @@
 //! the user's own settings, so only the `env.ANTHROPIC_*` keys below belong to
 //! the gateway; restore puts back just those.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use super::{home, Agent};
 use crate::gateway::agent_config::{
     lookup, lookup_str, object_at, AgentSpec, AgentTarget, Docs, FileSpec, KeyPaths, Render,
 };
@@ -24,7 +25,7 @@ const MODEL_ALIASES: [&str; 4] = [
     "ANTHROPIC_SMALL_FAST_MODEL",
 ];
 
-pub const MANAGED: KeyPaths = &[
+const MANAGED: KeyPaths = &[
     &["env", BASE_URL],
     &["env", AUTH_TOKEN],
     &["env", MODEL],
@@ -35,19 +36,43 @@ pub const MANAGED: KeyPaths = &[
 ];
 
 /// `http://127.0.0.1:<port>/v1` → `http://127.0.0.1:<port>`.
-pub fn anthropic_base(base_url: &str) -> &str {
+fn anthropic_base(base_url: &str) -> &str {
     let base = base_url.trim_end_matches('/');
     base.strip_suffix("/v1").unwrap_or(base)
 }
 
-pub fn spec(config_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "claude-code",
+    user_agents: &["claude-cli", "claude-code"],
+    discover: || Ok(spec(&config_dir()?)),
+};
+
+/// `$CLAUDE_CONFIG_DIR` (absolute or `~/…`), else `~/.claude`; the same file
+/// the status line setup edits.
+fn config_dir() -> Result<PathBuf, String> {
+    let home = home()?;
+    if let Some(value) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|value| !value.is_empty()) {
+        let text = value.to_string_lossy();
+        if let Some(rest) = text.strip_prefix("~/") {
+            return Ok(home.join(rest));
+        }
+        let dir = PathBuf::from(&value);
+        if dir.is_absolute() {
+            return Ok(dir);
+        }
+    }
+    Ok(home.join(".claude"))
+}
+
+fn spec(config_dir: &Path) -> AgentSpec {
     AgentSpec {
-        id: "claude-code",
+        id: AGENT.id,
         name: "Claude Code",
         files: vec![FileSpec {
             path: config_dir.join("settings.json"),
             render: Render::Json(render),
         }],
+        managed: Some(MANAGED),
         current_model: |docs| {
             docs[0]
                 .as_ref()
@@ -108,7 +133,7 @@ mod tests {
     use crate::gateway::agent_config::AgentConfig;
 
     fn config(dir: &Path) -> AgentConfig {
-        AgentConfig::new(spec(&dir.join(".claude")), &dir.join("gateway")).managed_keys(MANAGED)
+        AgentConfig::new(spec(&dir.join(".claude")), &dir.join("gateway"))
     }
 
     fn settings(dir: &Path) -> std::path::PathBuf {

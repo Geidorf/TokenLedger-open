@@ -8,6 +8,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use super::{config_home, Agent};
 use crate::gateway::agent_config::{
     lookup_str, object_at, AgentSpec, AgentTarget, Docs, FileSpec, Render, PROVIDER_ID,
     PROVIDER_NAME,
@@ -15,15 +16,22 @@ use crate::gateway::agent_config::{
 
 const NPM_PACKAGE: &str = "@ai-sdk/openai-compatible";
 
-pub fn spec(config_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "opencode",
+    user_agents: &["opencode"],
+    discover: || Ok(spec(&config_home()?.join("opencode"))),
+};
+
+fn spec(config_dir: &Path) -> AgentSpec {
     let jsonc = config_dir.join("opencode.jsonc");
     AgentSpec {
-        id: "opencode",
+        id: AGENT.id,
         name: "OpenCode",
         files: vec![FileSpec {
             path: config_dir.join("opencode.json"),
             render: Render::Json(render),
         }],
+        managed: None,
         current_model: |docs| model(docs).map(str::to_string),
         points_to_gateway: |docs, base_url| {
             let Some(doc) = docs[0].as_ref() else {

@@ -213,25 +213,13 @@ impl Gateway {
 
     pub fn restore_connected_agents(&self) -> Result<usize, String> {
         let mut restored = 0usize;
-        if self
-            .dir
-            .join("codex-backup-v1")
-            .join("manifest.json")
-            .is_file()
-        {
+        if codex_config::connected(&self.dir) {
             CodexConfig::discover(&self.dir)?.restore(false)?;
             restored += 1;
         }
-        let agent_backup_root = self.dir.join("agent-backup-v1");
-        if let Ok(entries) = std::fs::read_dir(&agent_backup_root) {
-            for entry in entries.flatten() {
-                if entry.path().join("manifest.json").is_file() {
-                    if let Some(agent) = entry.file_name().to_str() {
-                        self.agent_config(agent)?.restore(false)?;
-                        restored += 1;
-                    }
-                }
-            }
+        for agent in agent_config::connected(&self.dir) {
+            self.agent_config(&agent)?.restore(false)?;
+            restored += 1;
         }
         Ok(restored)
     }
@@ -250,13 +238,7 @@ impl Gateway {
     /// 仅导入或启用过供应商但未接管任何 Agent 配置时不算使用中；只看本应用的数据目录，
     /// 不读 Agent 自己的配置文件。
     pub fn was_in_use(&self) -> bool {
-        let manifest = "manifest.json";
-        self.dir.join("codex-backup-v1").join(manifest).is_file()
-            || std::fs::read_dir(self.dir.join("agent-backup-v1")).is_ok_and(|entries| {
-                entries
-                    .flatten()
-                    .any(|entry| entry.path().join(manifest).is_file())
-            })
+        codex_config::connected(&self.dir) || !agent_config::connected(&self.dir).is_empty()
     }
 
     /// 有没有至少一个启用的供应商；没有时 `start_if_needed` 不会启动监听。
@@ -272,24 +254,11 @@ impl Gateway {
     /// never discovers or opens an Agent's configuration.
     pub fn recover_pending_configs(&self) -> Result<(), String> {
         use agent_config::transaction;
-        if transaction::pending(&self.dir.join("codex-backup-v1"))? {
+        if transaction::pending(&codex_config::backup_dir(&self.dir))? {
             CodexConfig::discover(&self.dir)?.recover_pending()?;
         }
-        for agent in [
-            "opencode",
-            "crush",
-            "gemini-cli",
-            "pi",
-            "kimi-cli",
-            "hermes",
-            "goose",
-            "omp",
-            "zed",
-            "claude-code",
-            "oh-my-opencode",
-            "minimax-code",
-        ] {
-            if transaction::pending(&self.dir.join("agent-backup-v1").join(agent))? {
+        for agent in agents::ids() {
+            if transaction::pending(&agent_config::backup_dir(&self.dir, agent))? {
                 self.agent_config(agent)?.recover_pending()?;
             }
         }

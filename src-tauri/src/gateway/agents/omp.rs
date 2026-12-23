@@ -4,21 +4,38 @@
 //! `config.yml` sets `modelRoles.default` to `tokenledger/<gateway model>`
 //! (Oh My Pi splits the selector at the first `/`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::{env_dir, home, Agent};
+use crate::gateway::agent_config::yaml::{render as yaml, YamlDoc};
 use crate::gateway::agent_config::{
     lookup_str, AgentSpec, AgentTarget, Docs, FileSpec, Render, PROVIDER_ID,
 };
-use crate::gateway::agents::yaml::{render as yaml, YamlDoc};
 
 const CONTEXT_WINDOW: u64 = 128_000;
 const MAX_TOKENS: u64 = 8_192;
 
-pub fn spec(agent_dir: &Path) -> AgentSpec {
+pub(super) const AGENT: Agent = Agent {
+    id: "omp",
+    user_agents: &[],
+    discover: || Ok(spec(&config_dir()?)),
+};
+
+/// Oh My Pi: `$PI_CODING_AGENT_DIR`, else `~/<$PI_CONFIG_DIR or .omp>/agent`.
+fn config_dir() -> Result<PathBuf, String> {
+    env_dir("PI_CODING_AGENT_DIR", || {
+        let root = std::env::var_os("PI_CONFIG_DIR")
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| ".omp".into());
+        Ok(home()?.join(root).join("agent"))
+    })
+}
+
+fn spec(agent_dir: &Path) -> AgentSpec {
     AgentSpec {
-        id: "omp",
+        id: AGENT.id,
         name: "Oh My Pi",
         files: vec![
             FileSpec {
@@ -30,6 +47,7 @@ pub fn spec(agent_dir: &Path) -> AgentSpec {
                 render: Render::Yaml(render_config),
             },
         ],
+        managed: None,
         current_model: |docs| default_role(docs).map(str::to_string),
         points_to_gateway: |docs, base_url| {
             let provider = docs[0]
