@@ -4,6 +4,7 @@ import { validateQuotaProviderEnvelopeStructure } from '../utils/contracts/quota
 import { isCompanyQuotaProvider } from '../utils/quotaProviders';
 import { compareQuotaReadings, providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
 import { companyQuotaWindowLabel, formatReset, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
+import { meterFillTransform } from '../utils/motion';
 import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
 import { t, useLang } from '../i18n';
@@ -51,7 +52,7 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
         </div>
         <div className="quota-highlight-reading"><strong>{item.remaining}%</strong><span>{t(item.stale ? 'quotaHighlights.staleAvailable' : 'quotaHighlights.available')}</span></div>
         <div className="quota-highlight-meter" aria-hidden="true">
-          <span style={{ width: `${Math.max(0, Math.min(100, item.remaining))}%` }} />
+          <span style={{ transform: meterFillTransform(item.remaining) }} />
         </div>
         <span className="quota-highlight-reset">{item.stale ? t(refreshFailed ? 'quotaHighlights.refreshFailed' : 'quotaHighlights.staleHint') : formatReset(item.resetsAt, now)}</span>
       </div>)}

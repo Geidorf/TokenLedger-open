@@ -12,7 +12,7 @@
 .rs-stage { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .rs-stage svg { display: block; width: 100%; height: auto; overflow: visible; }
 
-.rs-wire { fill: none; stroke: var(--color-border); stroke-width: 1.5; stroke-linecap: round; transition: stroke var(--motion-hover), opacity var(--motion-hover); }
+.rs-wire { fill: none; stroke: var(--color-border); stroke-width: 1.5; stroke-linecap: round; transition: stroke var(--motion-hover) var(--ease-out-quart), opacity var(--motion-hover) var(--ease-out-quart); }
 .rs-wire.is-lit { stroke: color-mix(in srgb, var(--agent, var(--color-primary)) 60%, transparent); }
 .rs-wire.is-lit.is-ok { stroke: color-mix(in srgb, var(--color-success) 60%, transparent); }
 .rs-wire.is-lit.is-failed { stroke: color-mix(in srgb, var(--color-danger) 55%, transparent); stroke-dasharray: 4 4; }
@@ -65,7 +65,6 @@
   100% { stroke-dashoffset: -60; opacity: 0; }
 }
 .rs-held { fill: var(--agent, var(--color-primary)); opacity: var(--rs-pulse, 1); }
-@keyframes rs-pulse { 50% { opacity: 0.35; } }
 
 .rs-caption { min-height: 1.45em; margin: 0; font-size: var(--font-size-sm); line-height: 1.45; color: var(--color-text-secondary); }
 .rs-stage.is-compact .rs-caption { font-size: 11.5px; min-height: 2.9em; }
@@ -75,6 +74,8 @@
 .rs-empty b { color: var(--color-text-primary); font-weight: 600; }
 .rs-empty.is-compact { padding: 12px 8px; font-size: 11.5px; }
 
+/* The global rule would still flash each packet for one frame, so the static
+   stage leaves them out. */
 @media (prefers-reduced-motion: reduce) {
   .rs-packet { display: none; }
 }
@@ -83,9 +84,8 @@
 .rs-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rs-card-head h2 { margin: 0; }
 .rs-livedot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-faint); }
-.rs-livedot.is-on { background: var(--color-success); animation: rs-pulse var(--motion-live) ease-in-out infinite; }
+.rs-livedot.is-on { background: var(--color-success); animation: tl-pulse var(--motion-live) var(--ease-loop) infinite; }
 .rs-stats { display: flex; gap: 14px; margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
 .rs-stats div { display: flex; align-items: baseline; gap: 4px; }
 .rs-stats dt { margin: 0; }
 .rs-stats dd { margin: 0; font-size: var(--font-size-md); font-weight: 600; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { .rs-livedot.is-on { animation: none; } }

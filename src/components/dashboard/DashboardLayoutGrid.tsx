@@ -7,7 +7,7 @@ import {
   type DashboardCardWidth,
   type DashboardLayoutCard,
 } from '../../utils/dashboardLayout';
-import { prefersReducedMotion } from '../../utils/motion';
+import { MOTION_INDICATOR_FALLBACK_MS, prefersReducedMotion } from '../../utils/motion';
 import { localized, t, useT } from '../../i18n';
 
 interface DashboardLayoutGridProps {
@@ -176,11 +176,11 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
         const onEnd = (event: TransitionEvent) => {
           if (event.target === el && event.propertyName === 'transform') finish();
         };
-        el.style.transition = 'transform var(--motion-enter, 200ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1))';
+        el.style.transition = 'transform var(--motion-indicator) var(--ease-out-expo)';
         el.style.transform = '';
         el.addEventListener('transitionend', onEnd);
         el.addEventListener('transitioncancel', onEnd);
-        fallbackTimer = window.setTimeout(finish, 260);
+        fallbackTimer = window.setTimeout(finish, MOTION_INDICATOR_FALLBACK_MS);
         cleanups.push(finish);
       }
     };

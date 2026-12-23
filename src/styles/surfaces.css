@@ -7,24 +7,28 @@
    ========================================================================== */
 
 .segmented {
-  --seg-radius: 6px;
+  --seg-radius: var(--radius-sm);
   --seg-inset-y: 8px;
   --seg-bg: var(--shell-thumb);
   --seg-shadow: var(--shell-thumb-edge);
   position: relative;
   isolation: isolate;
   gap: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   padding: 0 2px;
 }
 
-.segmented::after {
+/* One track for every segmented switch: the bars, page controls, model pages. */
+.topbar-nav::after,
+.usage-subnav::after,
+.segmented::after,
+.app-shell .mw-seg::after {
   content: "";
   position: absolute;
   z-index: -2;
   inset: 6px 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--shell-track);
   pointer-events: none;
 }
@@ -133,9 +137,9 @@
   position: absolute;
   z-index: -1;
   inset: 7px;
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   background: transparent;
-  transition: background-color var(--motion-hover) var(--easing-standard);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-header .theme-toggle:hover {
@@ -148,7 +152,10 @@
 }
 
 @media (forced-colors: active) {
-  .segmented::after {
+  .topbar-nav::after,
+  .usage-subnav::after,
+  .segmented::after,
+  .app-shell .mw-seg::after {
     border: 1px solid ButtonText;
     background: Canvas;
   }
@@ -302,24 +309,14 @@
   background: transparent;
   --seg-bg: var(--shell-thumb);
   --seg-shadow: var(--shell-thumb-edge);
-  --seg-radius: 6px;
+  --seg-radius: var(--radius-sm);
   --seg-inset-x: 0px;
   --seg-inset-y: 8px;
 }
 
-.app-shell .mw-seg::after {
-  content: "";
-  position: absolute;
-  z-index: -2;
-  inset: 6px 0;
-  border-radius: 8px;
-  background: var(--shell-track);
-  pointer-events: none;
-}
-
 .app-shell .mw-seg button {
   position: relative;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 0 12px;
   background: transparent;
   box-shadow: none;
@@ -334,26 +331,11 @@
   padding: 0 10px;
 }
 
-.app-shell .mw-seg:not(.tl-seg) button::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 8px 0;
-  border-radius: 6px;
-  background: transparent;
-  transition: background-color var(--motion-hover) var(--easing-standard);
-}
-
 .app-shell .mw-seg button.is-on {
   background: transparent;
   box-shadow: none;
   color: var(--color-text-primary);
   font-weight: var(--weight-label);
-}
-
-.app-shell .mw-seg:not(.tl-seg) button.is-on::after {
-  background: var(--shell-thumb);
-  box-shadow: var(--shell-thumb-edge);
 }
 
 .app-shell .mw-seg button:focus-visible {
@@ -380,9 +362,9 @@
   position: absolute;
   z-index: -1;
   inset: 6px 0;
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   pointer-events: none;
-  transition: background-color var(--motion-hover) var(--easing-standard);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .mw-btn.is-ghost::before {
@@ -434,15 +416,8 @@
   color: var(--color-text-primary);
 }
 
-/* ----- Model pages: switches and sheet marks ---------------------------
-   An enabled switch fills with the primary colour, which is pale indigo in the
-   dark theme; the thumb takes the on-fill foreground so it keeps 3:1 against
-   the track on both themes (same rule as .sf-switch). Sheet header marks drop
-   their tinted tile like the card heads elsewhere. */
-.app-shell .mw-switch.is-on span {
-  background: var(--color-text-on-primary);
-}
-
+/* ----- Model pages: sheet marks -----------------------------------------
+   Sheet header marks drop their tinted tile like the card heads elsewhere. */
 .app-shell .mw-head-icon {
   background: transparent;
   color: var(--color-text-tertiary);
@@ -515,15 +490,6 @@
 }
 
 @media (forced-colors: active) {
-  .app-shell .mw-seg::after {
-    border: 1px solid ButtonText;
-    background: Canvas;
-  }
-
-  .app-shell .mw-seg:not(.tl-seg) button.is-on::after {
-    background: Highlight;
-  }
-
   .app-shell .mw-btn.is-ghost::before,
   .app-shell .mw-btn.is-danger-ghost::before {
     border: 1px solid ButtonText;

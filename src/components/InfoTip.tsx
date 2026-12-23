@@ -94,7 +94,7 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
       <button
         ref={buttonRef}
         type="button"
-        className="info-tip-button"
+        className="tl-info-button info-tip-button"
         aria-label={label}
         aria-describedby={tipId}
         onFocus={show}
@@ -107,7 +107,7 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
         ref={tipRef}
         id={tipId}
         role="tooltip"
-        className="info-tip-bubble"
+        className="tl-info-bubble info-tip-bubble"
         hidden={!open}
         data-open={open && placement ? 'true' : undefined}
         style={placement}

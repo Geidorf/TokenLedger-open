@@ -3665,8 +3665,9 @@ test('top bar segments and icon actions preserve a 44px target (GLB-03)', () => 
   assert.match(shell, /\n\.topbar-icon-btn \{\n  width: 44px;/);
   const surfaces = readSource(path.join(process.cwd(), 'src', 'styles', 'surfaces.css'));
   assert.match(surfaces, /\n\.app-header \.theme-toggle \{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
-  // Enabled model-page switches keep a readable thumb on the pale dark-theme fill.
-  assert.match(surfaces, /\.app-shell \.mw-switch\.is-on span \{[^}]*background: var\(--color-text-on-primary\);/);
+  // Enabled switches keep a readable thumb on the pale dark-theme fill.
+  const base = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  assert.match(base, /\n\.sf-switch\[aria-checked="true"\]::after \{[^}]*background: var\(--color-text-on-primary\);/);
   // The actions column never shrinks under its content, so it cannot overlap the switch.
   assert.match(shell, /\n\.app-topbar \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto minmax\(max-content, 1fr\);/);
   // The visible thumb, track and hover fill are drawn inset, not the hit area.
@@ -5301,16 +5302,144 @@ test('dark and light theme common text colors meet 4.5:1 contrast on panels', ()
 test('global focus-visible and reduced-motion safeguards remain present', () => {
   const styles = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const reducedMotionMarker = '@media (prefers-reduced-motion: reduce)';
-  const firstReducedMotion = styles.indexOf(reducedMotionMarker);
-  const finalReducedMotion = styles.lastIndexOf(reducedMotionMarker);
-  const forcedColors = styles.lastIndexOf('@media (forced-colors: active)');
-  assert.ok(firstReducedMotion >= 0);
-  assert.ok(finalReducedMotion > firstReducedMotion);
-  assert.ok(finalReducedMotion > forcedColors);
-  assert.match(styles.slice(finalReducedMotion), /transition-delay:\s*0ms !important;/);
-  assert.match(styles.slice(finalReducedMotion), /animation-delay:\s*0ms !important;/);
+  const reducedMotion = styles.indexOf(reducedMotionMarker);
+  assert.ok(reducedMotion > styles.lastIndexOf('@media (forced-colors: active)'), '减弱动效的总规则要放在 index.css 最后');
+  assert.equal(styles.lastIndexOf(reducedMotionMarker), reducedMotion, '减弱动效的总规则只留一份');
+  const rule = styles.slice(reducedMotion);
+  assert.match(rule, /\*,\s*\*::before,\s*\*::after,\s*\*::backdrop \{/);
+  assert.match(rule, /transition-duration:\s*1ms !important;/);
+  assert.match(rule, /transition-delay:\s*0ms !important;/);
+  assert.match(rule, /animation-duration:\s*1ms !important;/);
+  assert.match(rule, /animation-delay:\s*0ms !important;/);
+  assert.match(rule, /animation-iteration-count:\s*1 !important;/);
   assert.match(styles, /:where\(button, select, input, textarea, a\):focus-visible/);
   assert.match(styles, /outline:\s*2px solid var\(--color-primary\)/);
+});
+
+// 动效只有一套语言：时长与曲线只在 tokens.css 定义，别处只引用。这组检查读全部样式表与组件源码，
+// 所以新写一个 `160ms`、一条 `cubic-bezier` 或一段私有关键帧都会在这里失败。
+const MOTION_LITERAL_EXCEPTIONS = [
+  // 路由舞台的数据包：行程时长由 RoutingStage.tsx 按跳数算出并写成内联样式，曲线与安卓舞台一致，不是界面状态过渡。
+  { file: 'src/features/gateway/routingStage.css', declaration: 'animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1)' },
+  { file: 'src/features/gateway/routingStage.css', keyframes: 'rs-packet' },
+  { file: 'src/features/gateway/routingStage.css', keyframes: 'rs-packet-bounce' },
+];
+const MOTION_TOKENS_FILE = 'src/styles/tokens.css';
+const MOTION_KEYFRAMES_FILE = 'src/styles/motion.css';
+
+/** 仓库相对路径 → 源码；CSS 去掉注释。 */
+function motionSources(pattern) {
+  const root = process.cwd();
+  return fs.readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' })
+    .map(name => `src/${name.replaceAll(path.sep, '/')}`)
+    .filter(name => pattern.test(name) && !/\.test\.tsx?$/u.test(name))
+    .sort()
+    .map((file) => {
+      const source = readSource(path.join(root, file));
+      return { file, source: file.endsWith('.css') ? source.replace(/\/\*[\s\S]*?\*\//gu, '') : source };
+    });
+}
+
+/** 从 `header` 命中处起，返回整段花括号块。 */
+function cssBlocks(source, header) {
+  return [...source.matchAll(header)].map((match) => {
+    let depth = 0;
+    let end = source.indexOf('{', match.index);
+    do {
+      if (source[end] === '{') depth += 1;
+      else if (source[end] === '}') depth -= 1;
+      end += 1;
+    } while (depth > 0 && end < source.length);
+    return { name: match[1], text: source.slice(match.index, end) };
+  });
+}
+
+function motionDeclarations(source) {
+  return [...source.matchAll(/(?<![\w-])((?:transition|animation)(?:-[a-z-]+)?)\s*:\s*([^;{}]+)/gu)]
+    .map(([, property, value]) => ({ property, value: value.trim().replace(/\s+/gu, ' ') }));
+}
+
+test('动效时长与曲线只来自 tokens.css，没有字面值、别名或兜底值', () => {
+  const tokens = motionSources(/tokens\.css$/u)[0].source;
+  const defined = new Set([...tokens.matchAll(/(--(?:motion|ease)-[\w-]+)\s*:/gu)].map(match => match[1]));
+  const usedTokens = new Set();
+  const offenders = [];
+  const literal = /(?<![\w.-])\d*\.?\d+m?s\b|cubic-bezier\(|steps\(|(?<![\w-])(?:ease(?:-in|-out|-in-out)?|all)(?![\w-])/u;
+  for (const { file, source } of motionSources(/\.(?:css|tsx?)$/u)) {
+    for (const [, name, fallback] of source.matchAll(/var\(\s*(--(?:motion|ease)-[\w-]+)\s*(,)?/gu)) {
+      usedTokens.add(name);
+      if (!defined.has(name)) offenders.push(`${file}: 未定义的 ${name}`);
+      if (fallback) offenders.push(`${file}: ${name} 带了兜底字面值`);
+    }
+    if (!file.endsWith('.css')) continue;
+    // 总规则里的 1ms / 0ms 就是「关掉」，不是一档时长。
+    let checked = source;
+    if (file === 'src/index.css') {
+      for (const block of cssBlocks(source, /@media \(prefers-reduced-motion: reduce\)/gu)) checked = checked.replace(block.text, '');
+    }
+    for (const { property, value } of motionDeclarations(checked)) {
+      // `visibility 0s linear …` 是离散属性的切换时刻，不是可见的时长。
+      if (!literal.test(value.replace(/\bvisibility 0s linear(?: 0s)?/gu, ''))) continue;
+      const declaration = `${property}: ${value}`;
+      if (MOTION_LITERAL_EXCEPTIONS.some(entry => entry.file === file && entry.declaration === declaration)) continue;
+      offenders.push(`${file}: ${declaration}`);
+    }
+    if (file !== MOTION_TOKENS_FILE) {
+      for (const [declaration] of source.matchAll(/--[\w-]+\s*:\s*[^;{}]*(?:cubic-bezier\(|(?<![\w.-])\d*\.?\d+m?s\b)[^;{}]*/gu)) offenders.push(`${file}: ${declaration}`);
+    }
+  }
+  assert.deepEqual(offenders, [], '改用 tokens.css 的 --motion-* / --ease-*；确有理由的字面值写进 MOTION_LITERAL_EXCEPTIONS');
+  assert.deepEqual([...defined].filter(name => !usedTokens.has(name)), [], '没有人用的动效令牌要删掉');
+});
+
+test('组件源码不写字面时长与曲线', () => {
+  // 画布与 rAF 读不到 CSS 令牌，它们的毫秒数集中在 src/utils/motion.ts 的 MOTION_*。
+  const patterns = [
+    /cubic-bezier\([^)]*\)/gu,
+    /\b(?:transitionDuration|transitionDelay|animationDuration|animationDurationUpdate|animationDelay)\s*:\s*['"`]?[\d.][^,}\n]*/gu,
+    /\b(?:transition|animation)\s*[:=]\s*['"`][^'"`\n]*?\d+m?s\b[^'"`\n]*/gu,
+    /(?<=['"`\s])(?:[a-z-]+:)*(?:duration|delay)-(?:\d+|\[[^\]]+\])(?=['"`\s])/gu,
+    /(?<=['"`\s])(?:[a-z-]+:)*(?:ease-(?:in|out|in-out|linear|\[[^\]]+\])|transition-all)(?=['"`\s])/gu,
+  ];
+  const offenders = motionSources(/\.tsx?$/u).flatMap(({ file, source }) => {
+    const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu, '');
+    return patterns.flatMap(pattern => [...code.matchAll(pattern)].map(match => `${file}: ${match[0].trim()}`));
+  });
+  assert.deepEqual(offenders, []);
+});
+
+test('关键帧集中在 motion.css，同一个关键帧只配一种时长与曲线', () => {
+  const sheets = motionSources(/\.css$/u);
+  const definitions = new Map();
+  for (const { file, source } of sheets) {
+    for (const { name } of cssBlocks(source, /@keyframes ([\w-]+)/gu)) {
+      assert.ok(!definitions.has(name), `关键帧 ${name} 定义了两次：${definitions.get(name)} 与 ${file}`);
+      definitions.set(name, file);
+      const exempt = MOTION_LITERAL_EXCEPTIONS.some(entry => entry.file === file && entry.keyframes === name);
+      assert.ok(file === MOTION_KEYFRAMES_FILE || exempt, `关键帧 ${name} 写在 ${file}，应放进 ${MOTION_KEYFRAMES_FILE}`);
+    }
+  }
+  const timings = new Map();
+  for (const { file, source } of sheets) {
+    const declarations = motionDeclarations(source);
+    for (const [, name, value] of source.matchAll(/--(animate-[\w-]+)\s*:\s*([^;{}]+)/gu)) declarations.push({ property: name, value: value.trim() });
+    for (const { property, value } of declarations) {
+      if (!/^anima(?:tion|tion-name|te-[\w-]+)$/u.test(property) || value.startsWith('none')) continue;
+      const [name, ...timing] = value.replace(/ (?:backwards|both|infinite)\b/gu, '').split(' ');
+      if (name === 'spin') continue; // 由框架主题提供
+      assert.ok(definitions.has(name), `${file} 用了没有定义的关键帧 ${name}`);
+      timings.set(name, (timings.get(name) ?? new Set()).add(timing.join(' ')));
+    }
+  }
+  assert.deepEqual([...definitions.keys()].filter(name => !timings.has(name)), [], '没有人用的关键帧要删掉');
+  assert.deepEqual([...timings].filter(([, values]) => values.size > 1).map(([name, values]) => `${name}: ${[...values].join(' | ')}`), []);
+});
+
+test('减弱动效由总规则统一处理，组件不各写一份', () => {
+  const offenders = motionSources(/\.css$/u).flatMap(({ file, source }) => (file === 'src/index.css' ? [] : cssBlocks(source, /@media \(prefers-reduced-motion:\s*reduce\)/gu)
+    .filter(({ text }) => motionDeclarations(text).length > 0)
+    .map(({ text }) => `${file}: ${text.replace(/\s+/gu, ' ')}`)));
+  assert.deepEqual(offenders, []);
 });
 
 test('system high-contrast mode keeps surfaces, states, inputs and focus visible', () => {

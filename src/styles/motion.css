@@ -15,11 +15,9 @@
    - The final prefers-reduced-motion block in index.css cuts every duration
      and delay declared here to ~0 and stops infinite loops, so these rules
      need no guard of their own.
-
-   Durations and curves come from tokens.css:
-     --motion-press 90ms · --motion-hover 120ms · --motion-pop 150ms ·
-     --motion-indicator/enter 200ms · --motion-modal 220ms ·
-     --motion-stagger 20ms · --ease-out-expo/quart.
+   - Every keyframe shared by more than one place lives here, and a keyframe
+     always runs with the same duration and curve. The table of durations and
+     curves is in tokens.css.
    ========================================================================== */
 
 @keyframes tl-enter-up {
@@ -78,6 +76,30 @@
   }
 }
 
+/* Side sheets slide in from the trailing edge. */
+@keyframes tl-enter-sheet {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Toasts drop from the header. */
+@keyframes tl-enter-toast {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Menus and popovers drop from their trigger. */
 @keyframes tl-pop-in {
   from {
@@ -113,12 +135,29 @@
   }
 }
 
-@keyframes tl-shimmer {
+/* A live mark or a busy icon fades in place. */
+@keyframes tl-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* A row that just arrived gives its tint back to the table. */
+@keyframes tl-fresh {
   from {
-    background-position: 180% 0;
+    background: var(--color-info-subtle);
   }
   to {
-    background-position: -80% 0;
+    background: transparent;
+  }
+}
+
+@keyframes tl-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
   }
 }
 
@@ -151,7 +190,7 @@
     left: var(--seg-inset-x, 0px);
     width: max(0px, calc(var(--seg-w, 0px) - 2 * var(--seg-inset-x, 0px)));
     height: max(0px, calc(var(--seg-h, 0px) - 2 * var(--seg-inset-y, 0px)));
-    border-radius: var(--seg-radius, 7px);
+    border-radius: var(--seg-radius, var(--radius-button));
     background: var(--seg-bg, var(--color-bg-panel));
     box-shadow: var(--seg-shadow, var(--shadow-sm));
     opacity: var(--seg-opacity, 0);
@@ -162,7 +201,7 @@
       transform var(--motion-indicator) var(--ease-out-expo),
       width var(--motion-indicator) var(--ease-out-expo),
       height var(--motion-indicator) var(--ease-out-expo),
-      opacity var(--motion-hover) linear;
+      opacity var(--motion-hover) var(--ease-out-quart);
   }
 
   /* First placement lands without sliding in from the corner. */
@@ -176,7 +215,7 @@
   }
 
   .tl-press:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale));
   }
 
   .tl-live-dot {

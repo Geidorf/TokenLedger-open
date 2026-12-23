@@ -30,14 +30,14 @@
 /* 编辑模式 */
 .dashboard-layout-toolbar {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px var(--space-4);
-  padding: var(--space-3) var(--space-4); border: 1px solid var(--color-primary-soft-border); border-radius: var(--radius-lg, 12px);
+  padding: var(--space-3) var(--space-4); border: 1px solid var(--color-primary-soft-border); border-radius: var(--radius-lg);
   background: var(--color-primary-soft-bg);
 }
 .dashboard-layout-toolbar-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .dashboard-layout-toolbar-title > svg { width: 16px; height: 16px; color: var(--color-primary); flex: none; }
 .dashboard-layout-toolbar-title > label { font-size: 13px; color: var(--color-text-secondary); white-space: nowrap; }
 .dashboard-layout-name {
-  width: 14em; max-width: 100%; min-height: 32px; padding: 0 10px; border: 0; border-radius: 7px;
+  width: 14em; max-width: 100%; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-button);
   background: var(--color-bg-input); color: var(--color-text-primary); font: inherit; font-weight: 600;
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
@@ -52,7 +52,7 @@
 }
 
 .dashboard-layout[data-editing] .dashboard-layout-card {
-  gap: var(--space-2); padding: var(--space-2); border: 1px dashed var(--color-border-strong, var(--color-border)); border-radius: 14px;
+  gap: var(--space-2); padding: var(--space-2); border: 1px dashed var(--color-border-strong, var(--color-border)); border-radius: var(--radius-modal);
   transition: border-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart), opacity var(--motion-hover) var(--ease-out-quart);
 }
 .dashboard-layout[data-editing] .dashboard-layout-card:hover { border-color: var(--color-primary-soft-border); }
@@ -65,7 +65,7 @@
 /* 拖动落点：目标卡片朝落点一侧画一条强调色竖线或横线。 */
 .dashboard-layout[data-editing] .dashboard-layout-card { position: relative; }
 .dashboard-layout-card[data-drop]::after {
-  content: ""; position: absolute; z-index: 2; border-radius: 999px; background: var(--color-primary); pointer-events: none;
+  content: ""; position: absolute; z-index: 2; border-radius: var(--radius-full); background: var(--color-primary); pointer-events: none;
 }
 .dashboard-layout-card[data-drop-axis='y'][data-drop='before']::after { left: 8px; right: 8px; top: -14px; height: 4px; }
 .dashboard-layout-card[data-drop-axis='y'][data-drop='after']::after { left: 8px; right: 8px; bottom: -14px; height: 4px; }
@@ -76,7 +76,7 @@
 .dashboard-layout-card-bar { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .dashboard-layout-handle {
   flex: 1 1 auto; min-width: 0; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 6px;
-  border: 0; border-radius: 8px; background: transparent; color: var(--color-text-primary); font: inherit; font-weight: 600;
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-primary); font: inherit; font-weight: 600;
   cursor: grab; touch-action: none; text-align: left;
 }
 .dashboard-layout-handle > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -91,7 +91,7 @@
 .segmented.dashboard-layout-width button { min-height: 36px; min-width: 36px; padding: 0 8px; font-variant-numeric: tabular-nums; }
 .dashboard-layout-visibility {
   flex: none; min-height: 36px; display: inline-flex; align-items: center; gap: 5px; padding: 0 10px;
-  border: 0; border-radius: 8px; background: transparent; color: var(--color-text-secondary); font: inherit; font-size: 13px;
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-secondary); font: inherit; font-size: 13px;
 }
 .dashboard-layout-visibility > svg { width: 15px; height: 15px; }
 .dashboard-layout-visibility:hover:not(:disabled) { background: var(--color-bg-hover-soft); color: var(--color-text-primary); }
@@ -102,7 +102,7 @@
 .budget-overview-card .panel-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .budget-overview-card .panel-title { min-width: 0; }
 .budget-overview-card .panel-title h2 { margin: 0; font-size: inherit; font-weight: inherit; }
-.budget-overview-scope { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: var(--color-bg-subtle); color: var(--color-text-tertiary); font-size: 11px; font-weight: 500; }
+.budget-overview-scope { margin-left: 4px; padding: 1px 6px; border-radius: var(--radius-full); background: var(--color-bg-subtle); color: var(--color-text-tertiary); font-size: 11px; font-weight: 500; }
 .budget-overview-source { margin: var(--space-1) 0 0; color: var(--color-text-tertiary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .budget-overview-empty { margin: var(--space-3) 0 0; color: var(--color-text-secondary); font-size: 13px; }
 .budget-overview-failure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--color-danger-text); font-size: 13px; }
@@ -117,13 +117,4 @@
 .budget-overview-rule[data-level='warn'] .budget-overview-level { color: var(--color-warning); }
 .budget-overview-rule[data-level='over'] .budget-overview-level { color: var(--color-danger-text); }
 .budget-overview-reading { color: var(--color-text-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.budget-overview-meter { position: relative; height: 4px; border-radius: 999px; background: var(--color-bg-hover-strong); overflow: hidden; }
-.budget-overview-meter > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--color-primary); transform-origin: left center; transition: transform var(--motion-gentle) var(--ease-out-expo); }
-.budget-overview-unknown { height: 4px; border-radius: 999px; background: repeating-linear-gradient(90deg, var(--color-border-strong, var(--color-border)) 0 8px, transparent 8px 12px); }
-.budget-overview-rule[data-level='warn'] .budget-overview-meter > span { background: var(--color-warning); }
-.budget-overview-rule[data-level='over'] .budget-overview-meter > span { background: var(--color-danger); }
-.budget-overview-rule[data-level='unavailable'] .budget-overview-meter > span { background: var(--color-text-tertiary); }
-
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-layout[data-editing] .dashboard-layout-card, .budget-overview-meter > span { transition: none; }
-}
+.budget-overview-unknown { height: 4px; border-radius: var(--radius-full); background: repeating-linear-gradient(90deg, var(--color-border-strong, var(--color-border)) 0 8px, transparent 8px 12px); }

@@ -7,6 +7,7 @@ import { userFacingErrorText } from '../../utils/errorText';
 import { contentSamplingApi } from './contentSamplingApi';
 import type { ContentSamplingInput, ContentSamplingMode, ContentSamplingStatus } from './types';
 import { useModalFocus } from './useModalFocus';
+import { Seg } from '../../components/kit';
 import { ModalDialogShell } from '../../components/ModalDialogShell';
 import './contentSampling.css';
 import type { GatewayNotify } from './types';
@@ -209,7 +210,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
               <p>{detail}</p>
             </div>
           </div>
-          <button type="button" role="switch" aria-checked={authorized} aria-label={t('sampling.switchLabel')} disabled={!status || busy} className={`mw-switch ${authorized ? 'is-on' : ''}`} onClick={() => (authorized ? openStop() : openEnable())}><span /></button>
+          <button type="button" role="switch" aria-checked={authorized} aria-label={t('sampling.switchLabel')} disabled={!status || busy} className="sf-switch" onClick={() => (authorized ? openStop() : openEnable())} />
         </div>
         <div className="content-sampling-foot">
           <span className={`content-sampling-state${active ? ' is-active' : ''}`}>{stateLabel}</span>
@@ -225,10 +226,13 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
       {dialog === 'enable' && (
         <Modal title={t('sampling.enable.title')} description={t('sampling.enable.lead')} busy={busy} onClose={closeDialog}>
           <div className="content-sampling-form">
-            <div className="mw-seg is-sm" role="radiogroup" aria-label={t('sampling.mode.label')}>
-              <button type="button" role="radio" aria-checked={mode === 'next'} className={mode === 'next' ? 'is-on' : ''} onClick={() => setMode('next')}>{t('sampling.mode.next')}</button>
-              <button type="button" role="radio" aria-checked={mode === 'filter'} className={mode === 'filter' ? 'is-on' : ''} onClick={() => setMode('filter')}>{t('sampling.mode.filter')}</button>
-            </div>
+            <Seg
+              value={mode}
+              options={[{ id: 'next', label: t('sampling.mode.next') }, { id: 'filter', label: t('sampling.mode.filter') }]}
+              onChange={setMode}
+              label={t('sampling.mode.label')}
+              size="sm"
+            />
             {mode === 'next' ? (
               <label className="content-sampling-field">{t('sampling.count')}<input type="number" min={1} max={200} value={count} onChange={(event) => setCount(Number(event.target.value))} /></label>
             ) : (

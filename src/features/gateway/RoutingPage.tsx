@@ -211,7 +211,7 @@ function GroupCard({ group, busy, cooling, health, onEdit, onToggle, onDelete }:
         <span className="mw-flex" />
         <button type="button" className="mw-icon-btn" aria-label={t('routing.card.edit', { name: group.name })} onClick={onEdit}><Pencil className="h-3.5 w-3.5" /></button>
         <button type="button" className="mw-icon-btn" aria-label={t('routing.card.delete', { name: group.name })} disabled={busy} onClick={onDelete}><Trash2 className="h-3.5 w-3.5" /></button>
-        <button type="button" role="switch" aria-checked={group.enabled} aria-label={t('routing.card.enable', { name: group.name })} disabled={busy} className={`mw-switch ${group.enabled ? 'is-on' : ''}`} onClick={onToggle}><span /></button>
+        <button type="button" role="switch" aria-checked={group.enabled} aria-label={t('routing.card.enable', { name: group.name })} disabled={busy} className="sf-switch" onClick={onToggle} />
       </div>
       <ol className="mw-members">
         {group.members.map((member, index) => (

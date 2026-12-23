@@ -14,23 +14,6 @@ beforeAll(async () => {
   css = readFileSync(new URL('../../styles/widget.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 });
 
-/** `@media (…) { … }` 块的正文（按花括号配对）。 */
-function mediaBlocks(source: string, query: string): string[] {
-  const blocks: string[] = [];
-  const opener = new RegExp(`@media\\s*\\(${query.replace(/[()]/g, '\\$&')}\\)\\s*\\{`, 'g');
-  for (let match = opener.exec(source); match; match = opener.exec(source)) {
-    let depth = 1;
-    let index = match.index + match[0].length;
-    while (depth > 0 && index < source.length) {
-      if (source[index] === '{') depth += 1;
-      else if (source[index] === '}') depth -= 1;
-      index += 1;
-    }
-    blocks.push(source.slice(match.index + match[0].length, index - 1));
-  }
-  return blocks;
-}
-
 /** 去掉所有 @media 块后剩下的顶层规则。 */
 function topLevel(source: string): string {
   let result = source;
@@ -83,15 +66,6 @@ describe('桌面小组件悬停工具条（方案 §6.6，U-18）', () => {
   it('工具条盖住的那一行（「更新于」）同时淡出，不留两层字叠在一起', () => {
     expect(decl(".widget-root[data-toolbar='shown'] .wl-under-toolbar", 'opacity')).toBe('0');
     expect(decl('.wl-under-toolbar', 'transition')).toBe('opacity var(--motion-hover) var(--ease-out-quart)');
-  });
-
-  it('减弱动效时直接出现：工具条、被盖住的一行与按钮都不做过渡', () => {
-    const blocks = mediaBlocks(css, 'prefers-reduced-motion: reduce');
-    expect(blocks).toHaveLength(1);
-    const rules = rulesOf(blocks[0]);
-    for (const selector of ['.wl-toolbar', ".wl-toolbar[data-shown='true']", '.wl-under-toolbar', '.wl-icon-btn', '.wl-seg-btn']) {
-      expect(rules.some((rule) => rule.selectors.includes(selector) && rule.decls.get('transition') === 'none')).toBe(true);
-    }
   });
 });
 

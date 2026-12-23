@@ -94,7 +94,7 @@
 /* The first-level switch: a quiet track, the open page's white thumb. */
 .topbar-nav,
 .usage-subnav {
-  --seg-radius: 6px;
+  --seg-radius: var(--radius-sm);
   --seg-inset-y: 8px;
   --seg-bg: var(--shell-thumb);
   --seg-shadow: var(--shell-thumb-edge);
@@ -111,24 +111,13 @@
   display: none;
 }
 
-.topbar-nav::after,
-.usage-subnav::after {
-  content: "";
-  position: absolute;
-  z-index: -2;
-  inset: 6px 0;
-  border-radius: 8px;
-  background: var(--shell-track);
-  pointer-events: none;
-}
-
 .topbar-nav > button,
 .usage-subnav > button {
   position: relative;
   min-height: 44px;
   flex: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   padding: 0 13px;
   color: var(--shell-control-fg);
@@ -136,7 +125,7 @@
   font-weight: var(--weight-regular);
   line-height: 1;
   white-space: nowrap;
-  transition: color var(--motion-slow) var(--easing-standard);
+  transition: color var(--motion-hover) var(--ease-out-quart);
 }
 
 .topbar-nav > button:hover:not([aria-current="page"]),
@@ -204,9 +193,9 @@
   position: absolute;
   z-index: -1;
   inset: 8px 7px;
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   background: transparent;
-  transition: background-color var(--motion-hover) var(--easing-standard);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .topbar-icon-btn:hover:not(:disabled),
@@ -221,7 +210,7 @@
 }
 
 .topbar-icon-btn:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: scale(var(--press-scale-icon));
 }
 
 .topbar-icon-btn:disabled {
@@ -319,14 +308,6 @@
 
   .app-shell .app-header {
     padding-inline: var(--space-4);
-  }
-}
-
-@media (forced-colors: active) {
-  .topbar-nav::after,
-  .usage-subnav::after {
-    border: 1px solid ButtonText;
-    background: Canvas;
   }
 }
 

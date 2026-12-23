@@ -5,6 +5,7 @@ import { RoutingStage, RoutingStageEmpty } from '../../features/gateway/RoutingS
 import type { RoutingScene, SceneFlow } from '../../features/gateway/routingScene';
 import { describeQuotaItem, quotaStateTail, type CardModel, type CardQuotaItem } from './cardModel';
 import { ChangeChip, QuotaNotice, Status, type QuotaNoticeActions } from './LedgerCard';
+import { meterFillTransform } from '../../utils/motion';
 import { t } from '../../i18n';
 
 /**
@@ -85,7 +86,7 @@ function QuotaBar({ item, now }: { item: CardQuotaItem; now: number }) {
         <span className="wl-qbar-value">{t('widgetPanel.quotaAvailable', { percent: item.available })}</span>
       </div>
       <div className="wl-qbar-track" aria-hidden="true">
-        <i style={{ width: `${Math.max(0, Math.min(100, item.available))}%` }} />
+        <i style={{ transform: meterFillTransform(item.available) }} />
       </div>
     </li>
   );
