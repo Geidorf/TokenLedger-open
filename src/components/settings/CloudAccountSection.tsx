@@ -301,7 +301,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
       <SettingsCard title={t('cloud.account')}>
         <SettingsGroup>
           <SettingsRow label={t('cloud.configStatus')} icon={ShieldCheck}>
-            <span className="settings-value">{props.cloudStatus.configured ? t('cloud.configured') : t('cloud.notConfigured')}</span>
+            <span className="settings-value">{props.setup.configured ? t('cloud.configured') : t('cloud.notConfigured')}</span>
           </SettingsRow>
           <SettingsRow label={t('cloud.signInStatus')} hint={t('cloud.signInStatusHint')} icon={Cloud}>
             <span className="settings-value">

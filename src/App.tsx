@@ -383,6 +383,9 @@ function MainApp() {
     setBusy,
   });
 
+  // 读登录状态要用户主动点；没点之前后端状态里的 configured 还是初值，所以看本机保存的配置。
+  const cloudConfigured = Boolean(cloud.cloudConfig.supabase_url && cloud.cloudConfig.supabase_key);
+
   const checkCloudStatusAndOpenSettings = useCallback(() => {
     openSettings('settings-cloud');
     void refreshCloudStatus();
@@ -813,7 +816,7 @@ function MainApp() {
                   configError: cloud.cloudConfigError,
                   authError: cloud.cloudAuthError,
                   setup: {
-                    configured: Boolean(cloud.cloudConfig.supabase_url && cloud.cloudConfig.supabase_key),
+                    configured: cloudConfigured,
                     authenticated: cloud.cloudStatus.authenticated,
                     capabilityVerified: cloud.cloudSetup.capabilityVerified,
                     firstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
@@ -896,7 +899,7 @@ function MainApp() {
                   dbInfo: maintenance.dbInfo,
                   dbInfoError: maintenance.dbInfoError,
                   cloudSetup: {
-                    configured: cloud.cloudStatus.configured,
+                    configured: cloudConfigured,
                     authenticated: cloud.cloudStatus.authenticated,
                     capabilityVerified: cloud.cloudSetup.capabilityVerified,
                     firstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
