@@ -336,7 +336,7 @@ function intlLocale(): string {
 
 // 读数是 Date（`observedTimeOf` 已经把非法值拦在前面）；非法 Date 现在得到
 // 「时间未知」而不是 Intl 抛的 RangeError——只会发生在上游漏校验时。
-export function observedTime(date: Date): string {
+function observedTime(date: Date): string {
   return formatLocalDateTime(date, getLang(), 'monthDayTime');
 }
 

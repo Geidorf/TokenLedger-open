@@ -18,14 +18,17 @@
 // **扫描必须包含 `tests/` 与 `e2e/`**：契约测试住 `tests/`、Playwright 用例住 `e2e/`，
 // 两者都是真实调用方。只看 `src/` 会误报十几个。
 //
-// 只检查函数与常量，不检查类型/接口：类型未被外部引用无害，去掉 `export` 反而让 props
-// 更难被测试或调用方引用。
+// 只检查值（函数、常量、类、枚举、转手的导出），不检查类型/接口：类型未被外部引用无害，去掉 `export`
+// 反而让 props 更难被测试或调用方引用。
+//
+// 导入一律解析到具体文件、按 TypeScript 语法树核对绑定，不按文件名或单词搜索：同名文件、同名局部变量、
+// 注释里提到的名字都不算调用方。
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-const EXPORTED = /^export (?:async )?(?:function|const|class) (\w+)/gmu;
+import ts from 'typescript';
+import { collectFiles } from './collect-files.mjs';
 
 /**
  * 收集参与统计的源码文件（相对 root 的 posix 路径）。
@@ -33,78 +36,187 @@ const EXPORTED = /^export (?:async )?(?:function|const|class) (\w+)/gmu;
  * @param {string} root 仓库根
  */
 function collectSources(root) {
-  const files = [];
-  const walk = (dir, filter) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
-    } catch {
+  const inDirectory = (directory, filter) => collectFiles(path.join(root, directory), {
+    accept: (name) => filter.test(name), relative: true, relativeBase: root,
+  }).map((file) => file.split(path.sep).join('/'));
+  return [
+    ...inDirectory('src', /\.(ts|tsx)$/u),
+    ...inDirectory('tests', /\.(ts|mts|mjs)$/u),
+    ...inDirectory('e2e', /\.(ts|mts|mjs)$/u),
+  ].sort();
+}
+
+/** 把相对导入落到具体文件；包名、样式与找不到的路径返回 undefined。 */
+function resolveImport(importer, specifier, sources) {
+  if (!specifier.startsWith('.')) return undefined;
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier));
+  return ['', '.ts', '.tsx', '.mts', '.mjs', '/index.ts', '/index.tsx'].map((suffix) => base + suffix)
+    .find((file) => Object.hasOwn(sources, file));
+}
+
+/** 命名空间对象（`import * as ns`、`const ns = await import(…)`）上被读到的成员；整个对象被传走时返回 `['*']`。 */
+function membersRead(source, binding) {
+  const names = [];
+  const visit = (node) => {
+    if (ts.isIdentifier(node) && node.text === binding.text && node !== binding) {
+      const { parent } = node;
+      const isMemberName = (ts.isPropertyAccessExpression(parent) && parent.name === node)
+        || (ts.isPropertyAssignment(parent) && parent.name === node);
+      if (!isMemberName) {
+        const readsMember = (ts.isPropertyAccessExpression(parent) && parent.expression === node)
+          || (ts.isQualifiedName(parent) && parent.left === node);
+        names.push(readsMember ? (parent.name ?? parent.right).text : '*');
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return names;
+}
+
+const patternNames = (pattern) => pattern.elements
+  .map((element) => (element.dotDotDotToken ? '*' : (element.propertyName ?? element.name).text));
+
+/** 动态导入取走了哪些导出：整块交给 `lazy()` 等于用默认导出，认不出的写法按全部用到算。 */
+function dynamicImportNames(call) {
+  let node = call;
+  while (ts.isAwaitExpression(node.parent) || ts.isParenthesizedExpression(node.parent)) node = node.parent;
+  const { parent } = node;
+  if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
+    if (parent.name.text !== 'then' || node !== call) return [parent.name.text];
+    const callback = ts.isCallExpression(parent.parent) ? parent.parent.arguments[0] : undefined;
+    const parameter = callback && ts.isFunctionLike(callback) ? callback.parameters[0]?.name : undefined;
+    if (!parameter) return callback && ts.isFunctionLike(callback) ? [] : ['*'];
+    return ts.isObjectBindingPattern(parameter) ? patternNames(parameter) : membersRead(callback, parameter);
+  }
+  if (ts.isVariableDeclaration(parent)) {
+    if (ts.isObjectBindingPattern(parent.name)) return patternNames(parent.name);
+    let scope = parent.parent;
+    while (!ts.isBlock(scope) && !ts.isSourceFile(scope)) scope = scope.parent;
+    return membersRead(scope, parent.name);
+  }
+  if (ts.isArrowFunction(parent) && ts.isCallExpression(parent.parent) && /(?:^|\.)lazy$/u.test(parent.parent.expression.getText())) return ['default'];
+  return ts.isExpressionStatement(parent) ? [] : ['*'];
+}
+
+/**
+ * 一个文件的导入与导出，全部落到具体文件与绑定名。
+ *
+ * - `exports`：自己声明的值导出（类型与接口不算）；
+ * - `forwards`：转手的导出，对外名 → 来源文件与原名；`stars` 是 `export *` 的来源；
+ * - `uses`：直接用到的「来源文件 + 导出名」，`*` 表示全部。
+ */
+function readModule(file, sources) {
+  const source = ts.createSourceFile(file, sources[file], ts.ScriptTarget.Latest, true);
+  const target = (specifier) => (specifier && ts.isStringLiteralLike(specifier) ? resolveImport(file, specifier.text, sources) : undefined);
+  const module = { source, exports: [], forwards: new Map(), stars: [], uses: [] };
+  const imported = new Map();
+  const exportNames = (name) => {
+    if (ts.isIdentifier(name)) module.exports.push(name.text);
+    else for (const element of name.elements) if (!ts.isOmittedExpression(element)) exportNames(element.name);
+  };
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node)) {
+      const from = target(node.moduleSpecifier);
+      const { name, namedBindings } = node.importClause ?? {};
+      if (!from) return;
+      if (name) imported.set(name.text, { file: from, name: 'default' });
+      if (namedBindings && ts.isNamespaceImport(namedBindings)) {
+        for (const member of membersRead(source, namedBindings.name)) module.uses.push({ file: from, name: member });
+      } else for (const item of namedBindings?.elements ?? []) imported.set(item.name.text, { file: from, name: (item.propertyName ?? item.name).text });
       return;
     }
-    for (const entry of entries) {
-      const relative = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) { walk(relative, filter); continue; }
-      if (filter.test(entry.name)) files.push(relative);
+    if (ts.isExportDeclaration(node)) {
+      const from = target(node.moduleSpecifier);
+      if (node.moduleSpecifier && !from) return;
+      if (!node.exportClause) { module.stars.push(from); return; }
+      if (ts.isNamespaceExport(node.exportClause)) { module.uses.push({ file: from, name: '*' }); return; }
+      for (const item of node.exportClause.elements) {
+        const local = (item.propertyName ?? item.name).text;
+        const origin = from ? { file: from, name: local } : imported.get(local);
+        const typeOnly = node.isTypeOnly || item.isTypeOnly;
+        if (origin) module.forwards.set(item.name.text, { ...origin, typeOnly });
+        else if (!typeOnly) module.exports.push(item.name.text);
+      }
+      return;
     }
+    if (ts.isExportAssignment(node)) { module.exports.push('default'); }
+    const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) ?? [] : [];
+    if (modifiers.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)) {
+      if (modifiers.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)) module.exports.push('default');
+      else if (ts.isVariableStatement(node)) for (const { name } of node.declarationList.declarations) exportNames(name);
+      else if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isEnumDeclaration(node)) exportNames(node.name);
+    }
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const from = target(node.arguments[0]);
+      if (from) for (const name of dynamicImportNames(node)) module.uses.push({ file: from, name });
+    }
+    ts.forEachChild(node, visit);
   };
-  walk('src', /\.(ts|tsx)$/u);
-  walk('tests', /\.(ts|mts|mjs)$/u);
-  walk('e2e', /\.(ts|mts|mjs)$/u);
-  return files.sort();
+  visit(source);
+  // 导入之后只是再导出的，算转手，由转手方的引用者决定有没有人用。
+  const forwarded = new Set([...module.forwards.values()].map((item) => `${item.file}\0${item.name}`));
+  for (const item of imported.values()) if (!forwarded.has(`${item.file}\0${item.name}`)) module.uses.push(item);
+  return module;
 }
 
-/** 源码里所有指向 `file` 的引用（`import … from './x'`、`import('./x')`）。 */
-function referencePattern(file) {
-  const name = path.posix.basename(file).replace(/\.tsx?$/u, '');
-  if (name !== 'index') return new RegExp(`['"][^'"\\n]*/${name}(?:\\.tsx?)?['"]`, 'u');
-  const directory = path.posix.basename(path.posix.dirname(file));
-  return new RegExp(`['"](?:[^'"\\n]*/${directory}(?:/index)?(?:\\.tsx?)?|\\.)['"]`, 'u');
-}
+const readModules = (sources) => new Map(Object.keys(sources).map((file) => [file, readModule(file, sources)]));
 
-/** 引用 `file` 的源码文本；经 `export * from` 转手的，转手方的引用者也算。 */
-function importersOf(file, sources, seen = new Set()) {
-  seen.add(file);
-  const reference = referencePattern(file);
-  const forwarded = new RegExp(`export \\* from ${reference.source}`, 'u');
-  return Object.entries(sources).flatMap(([other, text]) => {
-    if (seen.has(other) || !reference.test(text)) return [];
-    return forwarded.test(text) ? [text, ...importersOf(other, sources, seen)] : [text];
-  });
+/** 从 `importers` 出发，沿着转手的导出一路找到真正的声明；返回被用到的「文件\0名字」。 */
+function usedBindings(modules, importers) {
+  const used = new Set();
+  const queue = importers.flatMap((file) => modules.get(file).uses.filter((use) => use.file !== file));
+  while (queue.length > 0) {
+    const { file, name } = queue.pop();
+    const key = `${file}\0${name}`;
+    if (used.has(key)) continue;
+    used.add(key);
+    const module = modules.get(file);
+    if (name === '*') {
+      for (const own of [...module.exports, ...module.forwards.keys()]) queue.push({ file, name: own });
+      for (const star of module.stars) queue.push({ file: star, name });
+    } else if (module.forwards.has(name)) queue.push(module.forwards.get(name));
+    else if (!module.exports.includes(name)) for (const star of module.stars) queue.push({ file: star, name });
+  }
+  return used;
 }
 
 /** 测试代码：`*.test.*`、`tests/`、`e2e/`。 */
 const isTestCode = (file) => /\.test\.|^(?:tests|e2e)\//u.test(file);
 
+/** 本文件里除声明之外还提到过这个名字。 */
+function mentionedHere(source, name) {
+  let count = 0;
+  const visit = (node) => {
+    if (ts.isIdentifier(node) && node.text === name) count += 1;
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return count > 1;
+}
+
 /**
- * 找出没有外部调用方的导出函数/常量：引用了这个文件、又提到这个名字的，才算调用方。
+ * 找出没有外部调用方的导出值（函数、常量、类、枚举与转手的导出）。
  *
- * `src/hooks/**` 更严：产品代码（含本文件的其他地方）都没提到、只有测试在引用的也算没人用——
+ * `src/hooks/**` 更严：产品代码（含本文件的其他地方）都没用到、只有测试在引用的也算没人用——
  * 产品不再调用的 Hook 会被自己的测试一直养着。本文件里还用着、为测试才导出的不报。
- *
- * 只按名字找会漏：`matches`、`signed` 这类常用词总能在别处碰到一个同名的东西。
  *
  * @param {Record<string, string>} sources 相对路径 → 文本
  * @returns {{file: string, name: string}[]}
  */
-export function findUnusedExports(sources) {
-  const unused = [];
-  for (const [file, source] of Object.entries(sources)) {
-    if (!file.startsWith('src/') || /\.test\./u.test(file)) continue;
-    const importers = importersOf(file, sources);
-    const isHook = file.startsWith('src/hooks/');
-    const productImporters = isHook
-      ? importersOf(file, Object.fromEntries(Object.entries(sources).filter(([other]) => !isTestCode(other))))
-      : importers;
-    const code = isHook ? source.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gmu, '') : '';
-    for (const [, name] of source.matchAll(EXPORTED)) {
-      // 导入路径里的文件名（`./hooks/useOld`）不算提到这个名字。
-      const mention = new RegExp(`(?<!/)\\b${name}\\b`, 'u');
-      const mentioned = (text) => mention.test(text);
-      const usedHere = isHook && importers.some(mentioned) && code.split(mention).length > 2;
-      if (!usedHere && !productImporters.some(mentioned)) unused.push({ file, name });
-    }
-  }
-  return unused;
+export function findUnusedExports(sources, modules = readModules(sources)) {
+  const files = [...modules.keys()];
+  const used = usedBindings(modules, files);
+  const usedByProduct = usedBindings(modules, files.filter((file) => !isTestCode(file)));
+  return files.filter((file) => file.startsWith('src/') && !isTestCode(file)).flatMap((file) => {
+    const { source, exports, forwards } = modules.get(file);
+    const forwardedValues = [...forwards].filter(([, { typeOnly, file: from, name }]) => !typeOnly && modules.get(from).exports.includes(name));
+    return [...exports, ...forwardedValues.map(([name]) => name)].filter((name) => {
+      if (name === 'default') return false;
+      const key = `${file}\0${name}`;
+      return !used.has(key) || (file.startsWith('src/hooks/') && !usedByProduct.has(key) && !mentionedHere(source, name));
+    }).map((name) => ({ file, name }));
+  });
 }
 
 /**
@@ -113,15 +225,10 @@ export function findUnusedExports(sources) {
  * @param {Record<string, string>} sources 相对路径 → 文本
  * @returns {string[]}
  */
-export function findUnusedDefaultExports(sources) {
-  return Object.entries(sources)
-    .filter(([file, source]) => file.startsWith('src/') && /^export default /mu.test(source))
-    .map(([file]) => file)
-    .filter((file) => {
-      const quoted = referencePattern(file).source;
-      const used = new RegExp(`import\\s+\\w+(?:\\s*,[^;]*?)?\\s+from\\s+${quoted}|import\\(${quoted}\\)(?!\\.then)`, 'u');
-      return !Object.entries(sources).some(([other, text]) => other !== file && used.test(text));
-    });
+export function findUnusedDefaultExports(sources, modules = readModules(sources)) {
+  const used = usedBindings(modules, [...modules.keys()]);
+  return [...modules].filter(([file, module]) => file.startsWith('src/') && !isTestCode(file)
+    && module.exports.includes('default') && !used.has(`${file}\0default`)).map(([file]) => file);
 }
 
 /**
@@ -195,8 +302,9 @@ export function readSources(root) {
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const sources = readSources(root);
-  const unused = findUnusedExports(sources);
-  const unusedDefaults = findUnusedDefaultExports(sources);
+  const modules = readModules(sources);
+  const unused = findUnusedExports(sources, modules);
+  const unusedDefaults = findUnusedDefaultExports(sources, modules);
   const duplicated = findDuplicatedUtilExports(sources);
   const stylesheets = Object.fromEntries(['src/index.css', ...fs.readdirSync(path.join(root, 'src/styles')).map((name) => `src/styles/${name}`)]
     .filter((file) => file.endsWith('.css'))
