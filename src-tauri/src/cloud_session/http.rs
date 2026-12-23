@@ -77,7 +77,7 @@ pub(crate) async fn send_with_lease(
     let response = request
         .send()
         .await
-        .map_err(|e| format!("Cloud sync failed: {e}"))?;
+        .map_err(|e| format!("Cloud sync failed: {}", e.without_url()))?;
     session_lease.ensure_current(app)?;
     if !response.status().is_success() {
         let status = response.status();
@@ -179,11 +179,13 @@ where
             Ok(response) => return Ok(response),
             Err(error) => {
                 let kind = classify_reqwest_send_error(&error);
+                // 云端地址不进日志，也不进界面。
+                let error = error.without_url();
                 if !kind.is_retryable() || attempt >= CLOUD_HTTP_MAX_RETRIES {
                     return Err(format!("{context} failed [{}]: {error}", kind.label()));
                 }
                 let backoff = cloud_http_retry_backoff(attempt);
-                eprintln!(
+                log::warn!(
                     "{context} send failed [{}] (attempt {}/{}), retrying in {}ms: {error}",
                     kind.label(),
                     attempt + 1,
@@ -194,5 +196,40 @@ where
                 attempt += 1;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    #[test]
+    fn a_failed_send_reports_no_address() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/private-project", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0_u8; 1024]);
+            let _ = stream.write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: /elsewhere\r\nContent-Length: 0\r\n\r\n",
+            );
+        });
+        // 重定向失败不重试，测试不用等退避。
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                attempt.error("refused")
+            }))
+            .build()
+            .unwrap();
+        let error =
+            tauri::async_runtime::block_on(send_cloud_request_with_retry("Refresh", || {
+                client.get(&url)
+            }))
+            .unwrap_err();
+        server.join().unwrap();
+        assert!(error.starts_with("Refresh failed [other]: "), "{error}");
+        assert!(!error.contains("127.0.0.1") && !error.contains("private-project"));
     }
 }

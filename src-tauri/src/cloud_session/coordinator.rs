@@ -461,7 +461,7 @@ impl CloudSessionCoordinator {
                 if let Err(error) = save_cloud_session_gate_state(app, recovered) {
                     // Persisting the recovery failed; stay fail-closed rather
                     // than risk two processes both treating the gate as Ready.
-                    eprintln!("cloud session gate self-heal failed to persist: {error}");
+                    log::warn!("cloud session gate self-heal failed to persist: {error}");
                     self.session_blocked.store(true, Ordering::SeqCst);
                     return true;
                 }
