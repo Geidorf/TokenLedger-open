@@ -109,12 +109,7 @@ class MainActivity : ComponentActivity() {
                 isLikelyEInkDisplay(readAndroidDisplayIdentity(applicationContext))
             }
             var appearance by remember {
-                mutableStateOf(
-                    AppearanceStore.load(
-                        applicationContext,
-                        fallback = if (eInkDisplay) LedgerAppearance.EInk else LedgerAppearance.Dark
-                    )
-                )
+                mutableStateOf(AppearanceStore.load(applicationContext))
             }
             var forceLandscape by remember {
                 mutableStateOf(

@@ -63,7 +63,6 @@ import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.jeidorf.tokenledger.mobile.AppearanceStore
 import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.QuotaCache
 import com.jeidorf.tokenledger.mobile.QuotaCacheKey
 import com.jeidorf.tokenledger.mobile.SessionStore
@@ -100,7 +99,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
         }
 
         enableEdgeToEdge()
-        val appearance = AppearanceStore.load(applicationContext, fallback = LedgerAppearance.Dark)
+        val appearance = AppearanceStore.load(applicationContext)
         val provider = AppWidgetManager.getInstance(applicationContext)
             .getAppWidgetInfo(appWidgetId)
             ?.provider

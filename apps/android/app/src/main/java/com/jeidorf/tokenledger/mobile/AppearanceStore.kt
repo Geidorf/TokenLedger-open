@@ -7,11 +7,11 @@ internal object AppearanceStore {
     private const val PREFS_NAME = "tokenledger_appearance"
     private const val KEY_APPEARANCE = "ledger_appearance"
 
-    fun load(context: Context, fallback: LedgerAppearance): LedgerAppearance = LedgerAppearance.fromStored(
-        context.applicationContext
+    fun load(context: Context): LedgerAppearance = resolveAppearance(
+        stored = context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_APPEARANCE, null),
-        fallback = fallback
+        eInkDisplay = isLikelyEInkDisplay(readAndroidDisplayIdentity(context.applicationContext))
     )
 
     fun save(context: Context, appearance: LedgerAppearance) {
@@ -22,3 +22,10 @@ internal object AppearanceStore {
             .apply()
     }
 }
+
+/** 用户没选过外观时，墨水屏设备用墨水屏外观，其余用深色。 */
+internal fun resolveAppearance(stored: String?, eInkDisplay: Boolean): LedgerAppearance =
+    LedgerAppearance.fromStored(
+        stored,
+        fallback = if (eInkDisplay) LedgerAppearance.EInk else LedgerAppearance.Dark
+    )
