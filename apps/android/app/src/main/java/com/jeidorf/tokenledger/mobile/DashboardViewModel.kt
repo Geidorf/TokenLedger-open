@@ -85,18 +85,7 @@ class DashboardViewModel internal constructor(
 
     private val filterCoordinator = FilterAndQueryCoordinator(
         initialQuery = DashboardQuery(),
-        onQueryChanged = { newQuery ->
-            mutableUiState.update {
-                it.copy(
-                    query = newQuery,
-                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
-                    error = null,
-                    loadingMore = false,
-                    paginationError = null
-                )
-            }
-            startDashboardRequest()
-        },
+        onQueryChanged = { newQuery -> requestWithQuery(newQuery) },
         onError = { error ->
             mutableUiState.update { it.copy(error = error) }
         }
@@ -375,19 +364,7 @@ class DashboardViewModel internal constructor(
         customRangeQueryResolver = { sq, s, e ->
             filterCoordinator.customRangeQueryOrReport(sq, s, e)
         },
-        onExecuteDayDrill = { query ->
-            filterCoordinator.setQueryDirectly(query)
-            mutableUiState.update {
-                it.copy(
-                    query = query,
-                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
-                    error = null,
-                    loadingMore = false,
-                    paginationError = null
-                )
-            }
-            startDashboardRequest()
-        }
+        onExecuteDayDrill = { query -> startQuery(query) }
     )
 
     fun openTrendBucket(bucket: String, targetSection: DashboardSection): Boolean {
@@ -404,19 +381,7 @@ class DashboardViewModel internal constructor(
             customRangeQueryResolver = { sq, s, e ->
                 filterCoordinator.customRangeQueryOrReport(sq, s, e)
             },
-            onExecuteDayDrill = { query ->
-                filterCoordinator.setQueryDirectly(query)
-                mutableUiState.update {
-                    it.copy(
-                        query = query,
-                        loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
-                        error = null,
-                        loadingMore = false,
-                        paginationError = null
-                    )
-                }
-                startDashboardRequest()
-            }
+            onExecuteDayDrill = { query -> startQuery(query) }
         )
     }
 
@@ -509,20 +474,13 @@ class DashboardViewModel internal constructor(
             currentQuery = mutableUiState.value.query,
             hasSession = mutableUiState.value.session != null
         ) { entityQuery, targetEntity, newStack ->
-            filterCoordinator.setQueryDirectly(entityQuery)
-            mutableUiState.update {
+            startQuery(entityQuery) {
                 it.copy(
-                    query = entityQuery,
                     entity = targetEntity,
                     section = DashboardSection.Entity,
-                    navigationStack = newStack,
-                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
-                    error = null,
-                    loadingMore = false,
-                    paginationError = null
+                    navigationStack = newStack
                 )
             }
-            startDashboardRequest()
         }
     }
 
@@ -532,20 +490,13 @@ class DashboardViewModel internal constructor(
             currentQuery = mutableUiState.value.query,
             hasSession = mutableUiState.value.session != null
         ) { entityQuery, targetEntity, newStack ->
-            filterCoordinator.setQueryDirectly(entityQuery)
-            mutableUiState.update {
+            startQuery(entityQuery) {
                 it.copy(
-                    query = entityQuery,
                     entity = targetEntity,
                     section = DashboardSection.Entity,
-                    navigationStack = newStack,
-                    loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
-                    error = null,
-                    loadingMore = false,
-                    paginationError = null
+                    navigationStack = newStack
                 )
             }
-            startDashboardRequest()
         }
     }
 
@@ -555,20 +506,13 @@ class DashboardViewModel internal constructor(
                 restoreGlobalQueryFromDayReview()
             },
             onNavigateBackToSnapshot = { destination ->
-                filterCoordinator.setQueryDirectly(destination.query)
-                mutableUiState.update {
+                startQuery(destination.query) {
                     it.copy(
-                        query = destination.query,
                         entity = destination.entity,
                         section = destination.section,
-                        contributionMode = destination.contributionMode,
-                        loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
-                        error = null,
-                        loadingMore = false,
-                        paginationError = null
+                        contributionMode = destination.contributionMode
                     )
                 }
-                startDashboardRequest()
             }
         )
     }
@@ -676,22 +620,7 @@ class DashboardViewModel internal constructor(
         }
         sessionCoordinator.advanceSessionGeneration()
         sessionCoordinator.cancelActiveAuthJobs()
-        statsCoordinator.invalidateDashboardRequest()
-        quotaCoordinator.invalidateQuotaRequest()
-        standbyCoordinator.cancelTimers()
-        standbyCoordinator.reset()
-        statsCoordinator.resetRefreshBookkeeping()
-        calendarCoordinator.reset()
-        drillDownCoordinator.resetState()
-        filterCoordinator.reset()
-        statsCoordinator.reset()
-        quotaCoordinator.reset()
-        mutableUiState.value = DashboardUiState(
-            configured = repository.isConfigured,
-            sessionState = DashboardSessionState.SignedOut,
-            loadingMode = DashboardLoadingMode.Idle,
-            error = error
-        )
+        resetSessionScopedState(DashboardSessionState.SignedOut, error)
     }
 
     private fun restoreSession() {
@@ -732,6 +661,32 @@ class DashboardViewModel internal constructor(
         startDashboardRequest()
     }
 
+    /** 换到 [query] 并立刻请求；[navigate] 补上随查询一起换的导航字段。 */
+    private fun startQuery(
+        query: DashboardQuery,
+        navigate: (DashboardUiState) -> DashboardUiState = { it }
+    ) {
+        filterCoordinator.setQueryDirectly(query)
+        requestWithQuery(query, navigate)
+    }
+
+    /** 筛选协调器自己改的查询直接走这里，不能再写回去。 */
+    private fun requestWithQuery(
+        query: DashboardQuery,
+        navigate: (DashboardUiState) -> DashboardUiState = { it }
+    ) {
+        mutableUiState.update {
+            navigate(it).copy(
+                query = query,
+                loadingMode = loadingModeForNewRequest(hasVisibleData = it.visibleData != null),
+                error = null,
+                loadingMore = false,
+                paginationError = null
+            )
+        }
+        startDashboardRequest()
+    }
+
     private fun startDashboardRequest() {
         val current = mutableUiState.value
         if (current.session == null) return
@@ -755,6 +710,11 @@ class DashboardViewModel internal constructor(
             )
         }
         sessionCoordinator.advanceSessionGeneration()
+        resetSessionScopedState(DashboardSessionState.Expired(), error)
+    }
+
+    /** 会话结束后清空各协调器与界面状态。 */
+    private fun resetSessionScopedState(sessionState: DashboardSessionState, error: DashboardUiError?) {
         statsCoordinator.invalidateDashboardRequest()
         quotaCoordinator.invalidateQuotaRequest()
         standbyCoordinator.cancelTimers()
@@ -767,7 +727,7 @@ class DashboardViewModel internal constructor(
         quotaCoordinator.reset()
         mutableUiState.value = DashboardUiState(
             configured = repository.isConfigured,
-            sessionState = DashboardSessionState.Expired(),
+            sessionState = sessionState,
             loadingMode = DashboardLoadingMode.Idle,
             error = error
         )
