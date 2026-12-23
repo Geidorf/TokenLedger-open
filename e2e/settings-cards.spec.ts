@@ -1,4 +1,3 @@
-import type { AppSettings } from '../src/types';
 import { builtInIpc, expect, expectNoHorizontalOverflow, openPage, reloadSettled, test } from './fixtures';
 
 for (const [width, height] of [[1200, 800], [1280, 860]]) {
@@ -76,7 +75,7 @@ test.describe('设置：手机动态壁纸', () => {
   test('云端未部署与未登录各自如实说明', async ({ page, ipc }) => {
     await ipc.override('routing_publish_status', { value: { state: 'not-deployed', lastPublishedAt: null, flows: 0, error: null } });
     await openPage(page, 'settings-widget');
-    const settings = await builtInIpc<AppSettings>(page, 'get_settings');
+    const settings = await builtInIpc(page, 'get_settings');
     await ipc.override('get_settings', { value: { ...settings, routing_publish_enabled: true } });
     await reloadSettled(page);
     const toggle = page.getByRole('switch', { name: /^把实时路由同步到手机/ });

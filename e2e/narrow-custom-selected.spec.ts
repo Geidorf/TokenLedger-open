@@ -1,4 +1,4 @@
-import { test, expect, openPage } from './fixtures';
+import { test, expect, expectLabelFits, openPage } from './fixtures';
 
 test('selected long custom date remains readable in a narrow window', async ({ page }) => {
   const en = test.info().project.name.endsWith('-en');
@@ -18,25 +18,8 @@ test('selected long custom date remains readable in a narrow window', async ({ p
   await expect(selected).toHaveAttribute('aria-pressed', 'true');
   for (const width of [320, 340, 375, 390, 420, 600]) {
     await page.setViewportSize({ width, height: 880 });
-    const overflow = await selected.evaluate(button => {
-      const text = button.querySelector('span');
-      if (!text?.firstChild) throw new Error('Missing visible text');
-      const b = button.getBoundingClientRect();
-      let left = Math.max(0, b.left), right = Math.min(window.innerWidth, b.right);
-      for (let p = button.parentElement; p; p = p.parentElement) {
-        const x = getComputedStyle(p).overflowX;
-        if (x === 'visible') continue;
-        const box = p.getBoundingClientRect();
-        left = Math.max(left, box.left + p.clientLeft);
-        right = Math.min(right, box.left + p.clientLeft + p.clientWidth);
-      }
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const extents = [...range.getClientRects()];
-      if (!extents.length) throw new Error('No selected date text was rendered');
-      return Math.max(0, ...extents.map(r => Math.max(left - r.left, r.right - right)));
-    });
-    expect.soft(overflow, `visible date at ${width}px`).toBeLessThanOrEqual(1);
+    await expect(selected).toHaveText(/2025/);
+    await expectLabelFits(selected, `${width}px`);
   }
   await selected.click();
   await expect(dialog).toBeVisible();

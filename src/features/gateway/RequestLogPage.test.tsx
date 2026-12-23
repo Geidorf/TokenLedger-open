@@ -60,6 +60,13 @@ describe('请求日志的分组与格式', () => {
   });
 });
 
+/** 等到第一页记录画出来。表格在读取期间就已存在、只有表头，等到表格不等于等到了行。 */
+async function findLogRows() {
+  const table = await screen.findByRole('table', { name: '网关请求日志' });
+  await waitFor(() => expect(within(table).getAllByRole('row').length).toBeGreaterThan(1));
+  return within(table).getAllByRole('row');
+}
+
 describe('RequestLogPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -75,8 +82,7 @@ describe('RequestLogPage', () => {
 
   it('切换过的请求标出切换，展开后列出尝试顺序、解释链、Token 与 Context', async () => {
     render(<RequestLogPage />);
-    const table = await screen.findByRole('table', { name: '网关请求日志' });
-    const rows = within(table).getAllByRole('row');
+    const rows = await findLogRows();
     expect(rows[1]).toHaveTextContent('切换 1');
     expect(rows[1]).toHaveTextContent('备选');
     expect(rows[1]).toHaveTextContent('625 tok/s');
@@ -183,8 +189,7 @@ describe('RequestLogPage', () => {
 
   it('展开请求信息后可用该会话的工具键打开详情', async () => {
     render(<RequestLogPage />);
-    const table = await screen.findByRole('table', { name: '网关请求日志' });
-    const rows = within(table).getAllByRole('row');
+    const rows = await findLogRows();
     fireEvent.click(within(rows[1]).getByRole('button', { name: /展开/ }));
     const button = screen.getByRole('button', { name: '打开会话 s1 的详情' });
     fireEvent.click(button);
@@ -198,8 +203,7 @@ describe('RequestLogPage', () => {
       sampleIds: ['L1'], storedCount: 1, storedBytes: 2048, error: null,
     });
     render(<RequestLogPage />);
-    const table = await screen.findByRole('table', { name: '网关请求日志' });
-    const rows = within(table).getAllByRole('row');
+    const rows = await findLogRows();
     fireEvent.click(within(rows[1]).getByRole('button', { name: /展开/ }));
     expect(await screen.findByRole('region', { name: '采样内容' })).toBeInTheDocument();
     expect(contentSamplingApi.read).not.toHaveBeenCalled();
@@ -208,7 +212,7 @@ describe('RequestLogPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /收起/ }));
     expect(screen.queryByRole('region', { name: '采样内容' })).not.toBeInTheDocument();
 
-    fireEvent.click(within(table).getAllByRole('row')[2].querySelector('button')!);
+    fireEvent.click(within(screen.getByRole('table', { name: '网关请求日志' })).getAllByRole('row')[2].querySelector('button')!);
     expect(screen.queryByRole('region', { name: '采样内容' })).not.toBeInTheDocument();
   });
 });
