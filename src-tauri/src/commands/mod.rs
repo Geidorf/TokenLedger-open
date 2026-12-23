@@ -8,12 +8,11 @@ use crate::app_events::emit_app_event;
 use crate::app_paths::AppContext;
 use crate::budget;
 use crate::cloud_session::{
-    best_effort_remote_logout, cloud_session_coordinator, get_cloud_config_impl,
-    get_cloud_status_impl, load_cloud_config_file_for_sign_out, merge_supabase_sign_out_result,
-    save_cloud_config_impl, supabase_sign_in_impl, supabase_sign_up_impl, AuthRequest, CloudConfig,
+    get_cloud_config_impl, get_cloud_status_impl, save_cloud_config_impl, supabase_sign_in_impl,
+    supabase_sign_up_impl, AuthRequest, CloudConfig,
 };
 use crate::cloud_stats::{
-    get_cached_stats_query_impl, get_cloud_entity_dashboard_impl, get_cloud_usage_details_impl,
+    get_cached_stats_query_impl, get_entity_dashboard_for_scope, get_usage_details_for_scope,
 };
 use crate::cloud_sync::{background_sync_to_supabase_impl, sync_to_supabase_impl};
 use crate::device_identity::local_machine_id;
@@ -23,18 +22,15 @@ use crate::pricing::{
 };
 use crate::quota::claude_setup;
 use crate::scanner;
+use crate::settings;
 use crate::usage::{
     export_db_csv_impl, export_usage_csv_impl, get_db_info_impl, get_local_behavior_analysis_impl,
-    get_local_entity_dashboard_impl, get_usage_details_impl, EntityDashboardQuery, LocalStatsQuery,
-    StatsScope, UsageDetailsQuery,
+    EntityDashboardQuery, LocalStatsQuery, UsageDetailsQuery,
 };
 use crate::wallpaper_update::{cleanup_history_files_strict, perform_wallpaper_update};
-use crate::{cache, ledger_scan};
+use crate::{account_sign_out, ledger_maintenance, ledger_scan};
 
 pub mod alert_webhooks;
-pub mod gateway_request_log;
-mod maintenance;
-pub(crate) use maintenance::*;
 
 #[cfg(target_os = "windows")]
 static EVENT_LOCKSCREEN_REFRESH_PENDING: AtomicBool = AtomicBool::new(false);
@@ -135,7 +131,7 @@ pub fn restore_claude_statusline_setup(
 pub fn get_settings(
     state: tauri::State<'_, Arc<AppContext>>,
 ) -> Result<crate::settings::AppSettings, String> {
-    get_settings_impl(state.inner())
+    Ok(settings::load_settings(state.inner()))
 }
 
 #[tauri::command]
@@ -176,7 +172,7 @@ pub async fn save_settings(
     settings: crate::settings::AppSettings,
 ) -> Result<Value, String> {
     let (previous, settings) =
-        persist_general_settings_change(state.inner(), settings_state.inner(), settings)?;
+        settings::persist_general_settings_change(state.inner(), settings_state.inner(), settings)?;
     crate::quota::clear_disabled_provider_data(state.app_data_dir(), &settings);
 
     let settings = settings::load_settings(state.inner());
@@ -190,24 +186,24 @@ pub async fn save_settings(
     }
 
     #[cfg(target_os = "macos")]
-    let wallpaper_changed = wallpaper_settings_changed(&previous, &settings);
+    let wallpaper_changed = settings.wallpaper_changed_from(&previous);
     #[cfg(target_os = "macos")]
     let wallpaper_warning = if wallpaper_changed {
         let app_ctx = state.inner().clone();
         let app_handle_for_wallpaper = app_handle.clone();
         let settings_for_wallpaper = settings.clone();
         match tauri::async_runtime::spawn_blocking(move || {
-            if should_show_dynamic_wallpaper(&settings_for_wallpaper) {
-                crate::macos_wallpaper_window::show_wallpaper_window(&app_handle_for_wallpaper)
-            } else {
-                crate::macos_wallpaper_window::hide_wallpaper_window(&app_handle_for_wallpaper)?;
-                if settings_for_wallpaper.wallpaper_automation_authorized()
-                    && settings_for_wallpaper.wallpaper_desktop_enabled
-                {
-                    perform_wallpaper_update(&app_ctx, "desktop")?;
-                }
-                Ok(())
+            crate::macos_wallpaper_window::apply_settings(
+                &app_handle_for_wallpaper,
+                &settings_for_wallpaper,
+            )?;
+            if !settings_for_wallpaper.shows_dynamic_wallpaper()
+                && settings_for_wallpaper.wallpaper_automation_authorized()
+                && settings_for_wallpaper.wallpaper_desktop_enabled
+            {
+                perform_wallpaper_update(&app_ctx, "desktop")?;
             }
+            Ok(())
         })
         .await
         {
@@ -233,39 +229,6 @@ pub async fn save_settings(
         "quotaCleanupPending": false,
         "wallpaperWarning": wallpaper_warning
     }))
-}
-
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn should_show_dynamic_wallpaper(settings: &AppSettings) -> bool {
-    settings.wallpaper_automation_authorized()
-        && settings.wallpaper_desktop_enabled
-        && settings.wallpaper_dynamic_bg_enabled
-}
-
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn wallpaper_settings_changed(previous: &AppSettings, current: &AppSettings) -> bool {
-    previous.wallpaper_consent_version != current.wallpaper_consent_version
-        || previous.wallpaper_desktop_enabled != current.wallpaper_desktop_enabled
-        || previous.wallpaper_dynamic_bg_enabled != current.wallpaper_dynamic_bg_enabled
-        || previous.wallpaper_use_cloud != current.wallpaper_use_cloud
-        || previous.wallpaper_device_filter != current.wallpaper_device_filter
-}
-
-pub(crate) fn persist_general_settings_change(
-    app: &AppContext,
-    settings_state: &Arc<Mutex<crate::settings::AppSettings>>,
-    incoming: crate::settings::AppSettings,
-) -> Result<(crate::settings::AppSettings, crate::settings::AppSettings), String> {
-    let mut guard = settings_state
-        .lock()
-        .map_err(|_| "settings state lock poisoned".to_string())?;
-    let previous = guard.clone();
-    let candidate = incoming.sanitized();
-    // The settings module serializes this whole-file RMW with the dedicated
-    // quota-sync toggle, preserving the latest authoritative opt-in.
-    let next = settings::save_general_settings_preserving_quota_sync(app, &previous, candidate)?;
-    *guard = next.clone();
-    Ok((previous, next))
 }
 
 #[tauri::command]
@@ -350,11 +313,6 @@ pub fn set_price_table_auto_update(
     crate::pricing::feed::set_auto_update(state.inner().app_data_dir(), enabled)
 }
 
-/// Starts the daily online price table check (`price_feed`).
-pub fn start_price_table_updates(app: Arc<AppContext>, handle: tauri::AppHandle) {
-    crate::pricing::feed::start_scheduler(app, handle);
-}
-
 #[tauri::command]
 pub fn dismiss_price_migration_notice(
     state: tauri::State<'_, Arc<AppContext>>,
@@ -398,15 +356,17 @@ pub async fn cleanup_db(
     before_date: String,
 ) -> Result<Value, String> {
     let app = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || cleanup_db_impl(&app, before_date))
-        .await
-        .map_err(|error| format!("cleanup_db task panicked: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        ledger_maintenance::cleanup_db_impl(&app, before_date)
+    })
+    .await
+    .map_err(|error| format!("cleanup_db task panicked: {error}"))?
 }
 
 #[tauri::command]
 pub async fn reclaim_db_space(state: tauri::State<'_, Arc<AppContext>>) -> Result<Value, String> {
     let app = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || reclaim_db_space_impl(&app))
+    tauri::async_runtime::spawn_blocking(move || ledger_maintenance::reclaim_db_space_impl(&app))
         .await
         .map_err(|error| format!("reclaim_db_space task panicked: {error}"))?
 }
@@ -437,7 +397,7 @@ pub fn detect_scan_agents() -> Vec<scanner::DetectedScanAgent> {
 #[tauri::command]
 pub async fn reset_local_sync(state: tauri::State<'_, Arc<AppContext>>) -> Result<Value, String> {
     let app = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || reset_local_sync_impl(&app))
+    tauri::async_runtime::spawn_blocking(move || ledger_maintenance::reset_local_sync_impl(&app))
         .await
         .map_err(|error| format!("reset_local_sync task panicked: {error}"))?
 }
@@ -510,26 +470,6 @@ pub async fn get_usage_details(
     get_usage_details_for_scope(app, query).await
 }
 
-/// T10.185 review P2-1/FI-1: the scope dispatch used to live inline in the
-/// `#[tauri::command]` function, which cannot be called directly from a unit
-/// test (there is no ergonomic way to construct a `tauri::State` outside a
-/// running app). Extracted so a regression — re-adding a client-side
-/// `custom` rejection ahead of the cloud dispatch — is caught by a test that
-/// calls this function directly.
-pub(crate) async fn get_usage_details_for_scope(
-    app: Arc<AppContext>,
-    query: UsageDetailsQuery,
-) -> Result<Value, String> {
-    match StatsScope::parse(query.scope.as_deref())? {
-        StatsScope::Local => {
-            tauri::async_runtime::spawn_blocking(move || get_usage_details_impl(&app, query))
-                .await
-                .map_err(|error| format!("local usage details task panicked: {error}"))?
-        }
-        StatsScope::Cloud => get_cloud_usage_details_impl(&app, query).await,
-    }
-}
-
 /// `projects` 是行为契约 v1.2 新增的可选顶层参数（项目筛选）；只发 `query` 的旧客户端
 /// 照旧得到完整区间聚合。
 #[tauri::command]
@@ -555,23 +495,6 @@ pub async fn get_entity_dashboard(
     get_entity_dashboard_for_scope(app, query).await
 }
 
-/// T10.185 review P2-1/FI-1: see `get_usage_details_for_scope` — same reason
-/// for the extraction (testability of the scope dispatch without a
-/// `tauri::State`).
-pub(crate) async fn get_entity_dashboard_for_scope(
-    app: Arc<AppContext>,
-    query: EntityDashboardQuery,
-) -> Result<Value, String> {
-    match StatsScope::parse(query.scope.as_deref())? {
-        StatsScope::Local => tauri::async_runtime::spawn_blocking(move || {
-            get_local_entity_dashboard_impl(&app, query)
-        })
-        .await
-        .map_err(|error| format!("local entity dashboard task panicked: {error}"))?,
-        StatsScope::Cloud => get_cloud_entity_dashboard_impl(&app, query).await,
-    }
-}
-
 #[tauri::command]
 pub async fn update_wallpaper(
     app_handle: tauri::AppHandle,
@@ -594,15 +517,10 @@ pub async fn update_wallpaper(
                 let settings = settings::load_settings(state.inner());
                 let app_handle_for_wallpaper = app_handle.clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    if should_show_dynamic_wallpaper(&settings) {
-                        crate::macos_wallpaper_window::show_wallpaper_window(
-                            &app_handle_for_wallpaper,
-                        )
-                    } else {
-                        crate::macos_wallpaper_window::hide_wallpaper_window(
-                            &app_handle_for_wallpaper,
-                        )
-                    }
+                    crate::macos_wallpaper_window::apply_settings(
+                        &app_handle_for_wallpaper,
+                        &settings,
+                    )
                 })
                 .await
                 .map_err(|error| format!("wallpaper window task panicked: {error}"))??;
@@ -680,53 +598,7 @@ pub async fn supabase_sign_out(
     state: tauri::State<'_, Arc<AppContext>>,
     settings_state: tauri::State<'_, Arc<Mutex<crate::settings::AppSettings>>>,
 ) -> Result<Value, String> {
-    let app = state.inner().clone();
-    let session_coordinator = cloud_session_coordinator();
-    let sign_out_attempt = match session_coordinator.begin_sign_out(&app) {
-        Ok(attempt) => attempt,
-        Err(error) => {
-            // Do not start quota cleanup, remote logout, or keyring mutation
-            // unless the crash-safe tombstone was durably installed and this
-            // caller owns the process-wide sign-out flight.
-            return Ok(merge_supabase_sign_out_result(None, false, Err(error)));
-        }
-    };
-    cache::invalidate_all(&app.db_path());
-    let captured_config = load_cloud_config_file_for_sign_out(&app).ok();
-    let drained = session_coordinator.wait_for_session_uses_to_drain().await;
-    // Stop this device's quota producer before discarding the authenticated
-    // session. Logout never deletes durable cloud quota history.
-    let (warning, quota_cleanup_pending) = crate::quota_sync::prepare_for_sign_out_with_config(
-        &app,
-        settings_state.inner(),
-        drained.then_some(()).and(captured_config.as_ref()),
-    )
-    .await;
-    // Keep the durable cross-process gate blocked until the old Supabase
-    // refresh session has been revoked. Opening the gate first would let a
-    // second process commit a new session before the captured old session is
-    // revoked. This network call is bounded and does not hold the SQLite lock.
-    best_effort_remote_logout(captured_config.as_ref()).await;
-    let local_result = if drained {
-        session_coordinator.complete_sign_out(&app, sign_out_attempt)
-    } else {
-        session_coordinator.fail_sign_out_after_drain_timeout(&app, sign_out_attempt)
-    };
-    let local_success = local_result.is_ok();
-    let finish_result =
-        session_coordinator.finish_sign_out_attempt(sign_out_attempt, local_success);
-    let local_result = local_result.and(finish_result).map(|_| {
-        json!({
-            "success": true,
-            "signedOut": true,
-            "message": "Signed out from Supabase."
-        })
-    });
-    Ok(merge_supabase_sign_out_result(
-        warning,
-        quota_cleanup_pending,
-        local_result,
-    ))
+    Ok(account_sign_out::sign_out(state.inner(), settings_state.inner()).await)
 }
 
 #[tauri::command]
@@ -779,12 +651,6 @@ pub async fn get_cached_stats(
         },
     )
     .await
-}
-
-use crate::settings::{self, AppSettings};
-
-pub fn get_settings_impl(app: &AppContext) -> Result<AppSettings, String> {
-    Ok(settings::load_settings(app))
 }
 
 fn spawn_post_scan_sync(app: &AppContext) -> bool {

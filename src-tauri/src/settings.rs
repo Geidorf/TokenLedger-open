@@ -464,6 +464,23 @@ impl AppSettings {
         self.wallpaper_consent_version >= WALLPAPER_CONSENT_VERSION
     }
 
+    /// 桌面由透明 Webview 窗口呈现，而不是写系统壁纸图片（只有 macOS 有这种窗口）。
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn shows_dynamic_wallpaper(&self) -> bool {
+        self.wallpaper_automation_authorized()
+            && self.wallpaper_desktop_enabled
+            && self.wallpaper_dynamic_bg_enabled
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn wallpaper_changed_from(&self, previous: &AppSettings) -> bool {
+        previous.wallpaper_consent_version != self.wallpaper_consent_version
+            || previous.wallpaper_desktop_enabled != self.wallpaper_desktop_enabled
+            || previous.wallpaper_dynamic_bg_enabled != self.wallpaper_dynamic_bg_enabled
+            || previous.wallpaper_use_cloud != self.wallpaper_use_cloud
+            || previous.wallpaper_device_filter != self.wallpaper_device_filter
+    }
+
     /// Legacy settings that already have every wallpaper-related switch off
     /// are safe and require no user decision. Advance only those settings to
     /// the current consent generation; any historical opt-in stays paused so
@@ -989,6 +1006,23 @@ pub(crate) fn update_desktop_widget_position(
         save_settings_file_unlocked(app, &current)?;
         Ok(current)
     })
+}
+
+/// 保存通用设置并更新运行中的那一份；返回（改前，改后）。
+pub(crate) fn persist_general_settings_change(
+    app: &AppContext,
+    settings_state: &Mutex<AppSettings>,
+    incoming: AppSettings,
+) -> Result<(AppSettings, AppSettings), String> {
+    let mut guard = settings_state
+        .lock()
+        .map_err(|_| "settings state lock poisoned".to_string())?;
+    let previous = guard.clone();
+    // The whole-file RMW below is serialized with the dedicated quota-sync
+    // toggle, preserving the latest authoritative opt-in.
+    let next = save_general_settings_preserving_quota_sync(app, &previous, incoming.sanitized())?;
+    *guard = next.clone();
+    Ok((previous, next))
 }
 
 /// Persists a general settings edit without allowing a stale managed-state

@@ -23,7 +23,6 @@ use crate::cloud_session::{
     CLOUD_SESSION_KEYRING_FAILURE_FILE, SESSION_OPERATION_SUPERSEDED, SIGN_OUT_ALREADY_IN_PROGRESS,
 };
 use crate::cloud_stats::cloud_cache_identity;
-use crate::commands::persist_general_settings_change;
 use crate::settings;
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -618,8 +617,8 @@ fn general_settings_save_preserves_the_locked_quota_sync_value() {
         .expect("persist authoritative quota sync fixture");
     let state = Arc::new(Mutex::new(latest));
     let incoming = settings::AppSettings::default();
-    let (_, saved) =
-        persist_general_settings_change(&app, &state, incoming).expect("save general settings");
+    let (_, saved) = settings::persist_general_settings_change(&app, &state, incoming)
+        .expect("save general settings");
     assert!(saved.quota_snapshot_sync_enabled);
     assert!(settings::load_settings(&app).quota_snapshot_sync_enabled);
     assert!(

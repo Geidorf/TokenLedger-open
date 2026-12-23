@@ -4,11 +4,13 @@ mod cached;
 mod queries;
 mod response;
 mod rpc;
+mod scoped;
 
 pub(crate) use cached::*;
 pub(crate) use queries::*;
 pub(crate) use response::*;
 pub(crate) use rpc::*;
+pub(crate) use scoped::*;
 
 #[cfg(test)]
 #[path = "tests/cloud_detail_cache_semantics_tests.rs"]

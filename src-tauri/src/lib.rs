@@ -18,6 +18,7 @@ use tauri::{Emitter, Manager};
 
 use app_paths::AppContext;
 
+mod account_sign_out;
 mod alert_delivery;
 mod alert_state;
 mod alert_throttle;
@@ -46,7 +47,9 @@ mod commands;
 pub(crate) mod db;
 mod device_identity;
 mod gateway;
+mod gateway_request_log;
 mod ledger_identity;
+mod ledger_maintenance;
 mod ledger_scan;
 mod local_backup;
 mod machine_report;
@@ -774,7 +777,7 @@ pub fn run() {
                 settings_state_for_setup.clone(),
                 app.handle().clone(),
             );
-            commands::start_price_table_updates(app_ctx_for_setup.clone(), app.handle().clone());
+            pricing::feed::start_scheduler(app_ctx_for_setup.clone(), app.handle().clone());
             gateway_for_setup.set_paused(gateway_paused_at_launch);
             gateway_for_setup.set_enabled(model_access_at_launch);
             gateway_for_setup.spawn_probe_loop();
@@ -795,10 +798,7 @@ pub fn run() {
                     .lock()
                     .map(|guard| guard.clone())
                     .unwrap_or_default();
-                if cfg.wallpaper_automation_authorized()
-                    && cfg.wallpaper_desktop_enabled
-                    && cfg.wallpaper_dynamic_bg_enabled
-                {
+                if cfg.shows_dynamic_wallpaper() {
                     if let Err(error) = macos_wallpaper_window::show_wallpaper_window(app.handle())
                     {
                         log::error!("dynamic wallpaper window could not be shown: {error}");
@@ -862,8 +862,8 @@ pub fn run() {
             gateway::gateway_provider_health,
             gateway::gateway_set_health_probe,
             gateway::gateway_probe_providers,
-            commands::gateway_request_log::gateway_request_log,
-            commands::gateway_request_log::gateway_request_log_export,
+            gateway_request_log::gateway_request_log,
+            gateway_request_log::gateway_request_log_export,
             gateway::content_sampling_commands::gateway_content_sampling_status,
             gateway::content_sampling_commands::gateway_set_content_sampling,
             gateway::content_sampling_commands::gateway_read_content_sample,
