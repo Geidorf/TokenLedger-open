@@ -19,8 +19,7 @@ import { PanelCard, type PanelToggleTarget, type TrayPanelStatus } from './widge
 import { failedWidgetQuota, readWidgetQuota } from './widget/quotaRead';
 import { DesktopToolbar, TrayTopBar, type WidgetActions } from './widget/WidgetChrome';
 import { toExternalSnapshot, useRoutingLive } from '../features/gateway/useRoutingLive';
-import type { PeerLiveSnapshot } from '../hooks/usePeerLive';
-import type { RoutingFeed } from '../features/gateway/types';
+import type { PeerLiveSnapshot, RoutingFeed } from '../features/gateway/types';
 import '../styles/widget.css';
 
 /**

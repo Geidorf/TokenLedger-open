@@ -892,7 +892,6 @@ export const zh = {
   'ui.metricsLoading': '正在加载指标概览',
   'ui.actionFailedRetry': '操作失败，请重试。',
   'insight.temporalTitle': '消费洞察 · 时段行为',
-  'peer.liveReadFailed': '读取外部网关实时状态失败。',
   'projectDim.statusUnknown': '项目索引状态无法识别，开关保持关闭。',
   'quota.manualBudget': '手动预算',
   // 应用外壳：顶栏/壁纸提示与各类一次性提示（App.tsx）

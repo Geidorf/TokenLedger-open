@@ -33,6 +33,16 @@ test('只被测试或 e2e 引用也算有调用方', () => {
   assert.deepEqual(unused, []);
 });
 
+test('Hook 只被测试引用不算有调用方', () => {
+  const unused = findUnusedExports({
+    'src/hooks/useOld.ts': 'export function useOld() {}\nexport function useLive() {}\nexport function parse() {}\nconst value = parse();\n',
+    'src/hooks/useOld.test.ts': "import { useOld, useLive, parse } from './useOld';\nparse();\nuseOld();\nuseLive();\n",
+    'tests/contracts.test.mjs': "import { useOld } from '../src/hooks/useOld.ts';\nuseOld();\n",
+    'src/App.tsx': "import { useLive } from './hooks/useOld';\nuseLive();\n",
+  });
+  assert.deepEqual(unused, [{ file: 'src/hooks/useOld.ts', name: 'useOld' }]);
+});
+
 test('类型与接口不参与判断：它们未被外部引用无害', () => {
   const unused = findUnusedExports({
     'src/a.ts': 'export interface Props { a: string }\nexport type Id = string;\n',

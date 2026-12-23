@@ -379,3 +379,48 @@ export interface ContentSample {
   request: string;
   response: string;
 }
+
+/** `peer_live_snapshot` 的一项：外部网关正在处理的请求（契约 peer-live-v1）。 */
+export interface PeerLiveRequest {
+  id: number;
+  agent: string;
+  /** 路由决定前为空。 */
+  model: string;
+  provider: string;
+  started: string;
+  ms: number;
+  /** `slot` 排队、`rpm` 等配额窗口、`upstream` 已发往上游；未知时为空。 */
+  phase: string;
+}
+
+/** 最近完成的一次路由的一次尝试。 */
+export interface PeerRouteAttempt {
+  provider: string;
+  /** `rejected`：未发往供应商就被拒绝（如限额）。 */
+  outcome: 'ok' | 'failed' | 'rejected';
+  /** 失败时的 HTTP 状态码。 */
+  status?: number;
+}
+
+/** 外部网关最近完成的路由，尝试按先后排列；回退时有多次尝试。 */
+export interface PeerRecentRoute {
+  id: string;
+  agent: string;
+  model: string;
+  ended: string;
+  /** 最多 16 次：前面的尝试加上最后一次，最终结果总在末尾。 */
+  attempts: PeerRouteAttempt[];
+  /** 中间省略的尝试数，没有省略时不出现。 */
+  omitted?: number;
+}
+
+export interface PeerLiveSnapshot {
+  reachable: boolean;
+  port: number;
+  requests: number;
+  waiting: number;
+  tools: number;
+  active: PeerLiveRequest[];
+  /** 最多 32 条，最新在前；外部网关没运行时也会读取。 */
+  recent: PeerRecentRoute[];
+}

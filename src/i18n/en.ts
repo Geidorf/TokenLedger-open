@@ -870,7 +870,6 @@ export const en: Record<MessageKey, string> = {
   'ui.metricsLoading': 'Loading metrics overview',
   'ui.actionFailedRetry': 'That did not work. Try again.',
   'insight.temporalTitle': 'Spending insights · Time of day',
-  'peer.liveReadFailed': 'Could not read the external gateway live status.',
   'projectDim.statusUnknown': 'The project index state could not be read, so the switch stays off.',
   'quota.manualBudget': 'Manual budget',
   'app.aria.mainContent': 'Main content',
