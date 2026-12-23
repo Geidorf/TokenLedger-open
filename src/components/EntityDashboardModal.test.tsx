@@ -743,10 +743,10 @@ describe('关闭后的焦点去向（T10.164 评审 N2，T10.179）', () => {
     document.getElementById('main-content')?.remove();
   });
 
-  it('打开它的行按钮已随列表重建脱离文档时，关闭后焦点退回主内容区，不落到 body', () => {
+  it('打开它的行按钮已随列表重建脱离文档时，关闭后焦点退回主内容区，不落到 body', async () => {
     const { main, opener } = mountOpener();
     render(<ClosableModal />);
-    expect(screen.getByRole('button', { name: '关闭专属看板' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: '关闭专属看板' })).toHaveFocus());
     // 行为页越过预设窗口后从工具行下钻：先切范围，排行列表重建，按下的行按钮脱离文档。
     opener.remove();
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -754,10 +754,10 @@ describe('关闭后的焦点去向（T10.164 评审 N2，T10.179）', () => {
     expect(main).toHaveFocus();
   });
 
-  it('打开它的元素仍在文档中时，关闭后焦点照旧回到它', () => {
+  it('打开它的元素仍在文档中时，关闭后焦点照旧回到它', async () => {
     const { opener } = mountOpener();
     render(<ClosableModal />);
-    expect(opener).not.toHaveFocus();
+    await waitFor(() => expect(opener).not.toHaveFocus());
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(opener).toHaveFocus();

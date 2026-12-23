@@ -31,7 +31,7 @@ describe('DashboardDisplayPreferencesDialog', () => {
       onSourceVisible={vi.fn()} onSourceMove={vi.fn()} />);
     const select = screen.getByRole('combobox', { name: '卡片宽度：趋势' });
     select.focus();
-    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     // 不是第一个可聚焦元素，陷阱不应把焦点绕到末尾的「完成」。
     expect(screen.getByRole('button', { name: '完成' })).not.toHaveFocus();
   });
@@ -82,6 +82,10 @@ describe('DashboardDisplayPreferencesDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
     fireEvent.click(screen.getByRole('button', { name: '确认恢复默认' }));
     expect(onReset).toHaveBeenCalledOnce();
+    // 恢复进行中两个按钮都禁用、焦点在组外：Escape 不收起确认，也不关闭弹窗。
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '恢复中…' })).toBeDisabled();
     act(() => { doneBtn.focus(); });
     await act(async () => { resolveReset(); });
     expect(doneBtn).toHaveFocus();
@@ -126,7 +130,7 @@ describe('DashboardDisplayPreferencesDialog', () => {
 
     // 3. 若焦点意外落在弹窗外（如 BODY），正向 Tab 立即收口回弹窗首控件
     act(() => { (document.activeElement as HTMLElement | null)?.blur(); });
-    fireEvent.keyDown(window, { key: 'Tab' });
+    fireEvent.keyDown(document, { key: 'Tab' });
     expect(screen.getByRole('button', { name: '关闭调整显示' })).toHaveFocus();
   });
 });

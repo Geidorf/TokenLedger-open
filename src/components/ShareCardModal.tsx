@@ -6,6 +6,8 @@ import type { CustomDateRange, DataScope, RangeKey, StatsData } from '../types';
 import type { ShareLayoutKey } from '../utils/shareSummary';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
 import { buildShareSummary, COSTS_HIDDEN_NOTE, SHARE_DATA_UNAVAILABLE } from '../utils/shareSummary';
+import { focusablesWithin } from '../utils/focusTrap';
+import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { downloadVisualDigest } from '../utils/reportExport';
 import { t } from '../i18n';
 import {
@@ -59,8 +61,26 @@ function buildSharePreviewAriaLabel({
   return `${parts.join('。')}。`;
 }
 
-export function ShareCardModal({
-  isOpen,
+/**
+ * 弹窗的 Tab 顺序：所有看得见的控件，五个布局选项各占一站。
+ *
+ * 页脚还有一份只在窄屏显示的隐私开关，桌面端由样式隐藏，不能进键盘循环。
+ */
+function visibleControls(dialog: HTMLElement): HTMLElement[] {
+  const candidates = focusablesWithin(dialog).filter((element) => {
+    const style = window.getComputedStyle(element);
+    return style.display !== 'none' && style.visibility !== 'hidden';
+  });
+  // jsdom 没有布局，所有盒子都是空的；至少有一个控件量得到盒子时才按盒子判断。
+  const rendered = candidates.filter((element) => element.getClientRects().length > 0);
+  return rendered.length > 0 ? rendered : candidates;
+}
+
+export function ShareCardModal({ isOpen, ...props }: ShareCardModalProps) {
+  return isOpen ? <ShareCardDialog {...props} /> : null;
+}
+
+function ShareCardDialog({
   onClose,
   stats,
   range,
@@ -68,7 +88,7 @@ export function ShareCardModal({
   scope,
   appVersion,
   onNotify,
-}: ShareCardModalProps) {
+}: Omit<ShareCardModalProps, 'isOpen'>) {
   const [layout, setLayout] = useState<ShareLayoutKey>('scorecard');
   const [hideCosts, setHideCosts] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -80,65 +100,14 @@ export function ShareCardModal({
   const layoutKeys = Object.keys(SHARE_LAYOUTS) as ShareLayoutKey[];
   const layoutButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const previewContainerRef = useRef<HTMLDivElement>(null);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) {
-      setCopied(false);
-      setExportAction(null);
-      setPreviewState('loading');
-      return;
-    }
-
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeButtonRef.current?.focus();
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-        return;
-      }
-      if (e.key === 'Tab') {
-        const surface = closeButtonRef.current?.closest('.share-modal-surface');
-        const candidates = Array.from(surface?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) || []).filter((element) => {
-          // The mobile footer keeps a second copy of the privacy control in
-          // the DOM so the same decision stays beside the export actions on
-          // small screens. CSS hides that copy on desktop, but hidden
-          // controls must never enter the modal's keyboard loop.
-          const style = window.getComputedStyle(element);
-          return !element.hidden
-            && style.display !== 'none'
-            && style.visibility !== 'hidden';
-        });
-        // jsdom has no layout engine, so every client rect is empty there.
-        // Only apply the geometry-based hidden check when this surface has at
-        // least one measurable rect; otherwise the semantic/CSS checks above
-        // still provide a usable keyboard loop for unit and embedded-WebView
-        // environments without layout metrics.
-        const hasLayoutMetrics = candidates.some((element) => element.getClientRects().length > 0);
-        const focusable = hasLayoutMetrics
-          ? candidates.filter((element) => element.getClientRects().length > 0)
-          : candidates;
-        if (focusable.length === 0) return;
-        const currentIndex = focusable.indexOf(document.activeElement as HTMLElement);
-        const nextIndex = e.shiftKey
-          ? (currentIndex <= 0 ? focusable.length - 1 : currentIndex - 1)
-          : (currentIndex + 1) % focusable.length;
-        e.preventDefault();
-        focusable[nextIndex].focus();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      previouslyFocused?.focus();
-    };
-  }, [isOpen, onClose]);
+  const { dialogRef, cancelRef: closeButtonRef } = useModalDialogFocus<HTMLDivElement>({
+    onEscape: onClose,
+    tabSequence: visibleControls,
+  });
 
   // Preview and export share the exact same Canvas renderer.
   useEffect(() => {
-    if (!isOpen || !previewContainerRef.current) return;
+    if (!previewContainerRef.current) return;
     let cancelled = false;
     setPreviewState('loading');
     previewContainerRef.current.innerHTML = '';
@@ -171,9 +140,7 @@ export function ShareCardModal({
     };
     void drawPreview();
     return () => { cancelled = true; };
-  }, [isOpen, stats, range, scope, layout, hideCosts, appVersion, onNotify, previewRetry]);
-
-  if (!isOpen) return null;
+  }, [stats, range, scope, layout, hideCosts, appVersion, onNotify, previewRetry]);
 
   // T10.154 D56：按当前布局写这张图实际画了哪些费用，取代原先笼统的提示；简报沿用同一开关。
   let currentSummary: ReturnType<typeof buildShareSummary> | null = null;
@@ -285,6 +252,7 @@ export function ShareCardModal({
 
   return (
     <div
+      ref={dialogRef}
       className="share-modal-backdrop"
       role="dialog"
       aria-modal="true"

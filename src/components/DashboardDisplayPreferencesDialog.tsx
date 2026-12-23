@@ -4,7 +4,9 @@ import { ArrowDown, ArrowUp, RotateCcw, SlidersHorizontal, X } from 'lucide-reac
 import { DASHBOARD_CARD_WIDTH_LABELS, type DashboardCardId, type DashboardCardWidth } from '../utils/dashboardLayout';
 import '../styles/dashboardDisplayPreferences.css';
 import { t } from '../i18n';
+import { FOCUSABLE_SELECTOR, focusablesWithin } from '../utils/focusTrap';
 import { watchOutsidePress } from '../utils/outsidePress';
+import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 
 export interface DisplayPreferenceItem {
   id: string;
@@ -61,8 +63,6 @@ function PreferenceRows({ kind, items, onVisible, onMove, onWidth }: {
   </div>;
 }
 
-const DIALOG_FOCUSABLE_SELECTOR = 'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
-
 function tryFocusElement(element: HTMLElement | null | undefined): boolean {
   if (!element || !element.isConnected) return false;
   if ('disabled' in element && Boolean((element as HTMLButtonElement).disabled)) return false;
@@ -72,51 +72,63 @@ function tryFocusElement(element: HTMLElement | null | undefined): boolean {
 
 function isPointerTargetFocusable(target: EventTarget | null, dialog: HTMLElement | null): boolean {
   if (!(target instanceof Element) || !dialog || !dialog.contains(target)) return false;
-  const focusable = target.closest(DIALOG_FOCUSABLE_SELECTOR);
+  const focusable = target.closest(FOCUSABLE_SELECTOR);
   return focusable !== null && dialog.contains(focusable);
 }
 
-export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPreferencesDialogProps) {
-  const { open, onClose, onReset } = props;
-  const [activePanel, setActivePanel] = useState<'modules' | 'sources'>('modules');
+type PreferencePanel = 'modules' | 'sources';
+
+/** 未选中的标签（tabindex=-1）由方向键到达，不占 Tab 的一站。 */
+const tabStops = (dialog: HTMLElement) => focusablesWithin(dialog).filter(element => element.tabIndex >= 0);
+
+/** 选中的标签跨开关保留；其余状态随弹窗卸载清空。 */
+export function DashboardDisplayPreferencesDialog({ open, ...props }: DashboardDisplayPreferencesDialogProps) {
+  const [activePanel, setActivePanel] = useState<PreferencePanel>('modules');
+  return open ? <PreferencesDialog {...props} activePanel={activePanel} setActivePanel={setActivePanel} /> : null;
+}
+
+function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, 'open'> & {
+  activePanel: PreferencePanel;
+  setActivePanel: (panel: PreferencePanel) => void;
+}) {
+  const { onClose, onReset, activePanel, setActivePanel } = props;
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const dialogRef = useRef<HTMLElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
   const resetTriggerRef = useRef<HTMLButtonElement>(null);
   const resetCancelRef = useRef<HTMLButtonElement>(null);
   const resetConfirmGroupRef = useRef<HTMLSpanElement>(null);
-  const confirmingResetRef = useRef(false);
   const resettingRef = useRef(false);
   const pendingResetFocusRef = useRef<'cancel' | 'trigger' | 'trigger-async' | 'restore-if-lost' | null>(null);
-  const tabRefs = useRef<Record<'modules' | 'sources', HTMLButtonElement | null>>({ modules: null, sources: null });
+  const tabRefs = useRef<Record<PreferencePanel, HTMLButtonElement | null>>({ modules: null, sources: null });
+
+  const { dialogRef, cancelRef: closeRef } = useModalDialogFocus({
+    onEscape: () => (confirmingReset ? cancelResetConfirm() : onClose()),
+    tabSequence: tabStops,
+  });
 
   const restoreFocusInDialog = useCallback(() => {
     if (tryFocusElement(resetTriggerRef.current)) return;
     if (tryFocusElement(doneRef.current)) return;
     if (tryFocusElement(closeRef.current)) return;
     tryFocusElement(dialogRef.current);
-  }, []);
+  }, [closeRef, dialogRef]);
 
   const dismissResetConfirm = useCallback((mode: 'none' | 'trigger' | 'restore-if-lost' = 'none') => {
     if (resettingRef.current) return;
     pendingResetFocusRef.current = mode === 'none' ? null : mode;
-    confirmingResetRef.current = false;
     setConfirmingReset(false);
   }, []);
 
   const cancelResetConfirm = useCallback(() => {
     if (resettingRef.current) return;
     pendingResetFocusRef.current = 'trigger';
-    confirmingResetRef.current = false;
     setConfirmingReset(false);
   }, []);
 
   const requestResetConfirm = useCallback(() => {
     if (resettingRef.current) return;
     pendingResetFocusRef.current = 'cancel';
-    confirmingResetRef.current = true;
     setConfirmingReset(true);
   }, []);
 
@@ -138,53 +150,12 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
         || (group !== null && group.contains(active))
         || (dialog !== null && active === dialog);
       pendingResetFocusRef.current = mayRestore ? 'trigger-async' : null;
-      confirmingResetRef.current = false;
-      setConfirmingReset(false);
+        setConfirmingReset(false);
     }
-  }, [onReset]);
+  }, [dialogRef, onReset]);
 
   useEffect(() => {
-    if (!open) {
-      confirmingResetRef.current = false;
-      resettingRef.current = false;
-      pendingResetFocusRef.current = null;
-      setConfirmingReset(false);
-      setResetting(false);
-      return;
-    }
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (confirmingResetRef.current) {
-          event.preventDefault();
-          event.stopPropagation();
-          cancelResetConfirm();
-          return;
-        }
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR) || []);
-      if (!focusable.length) return;
-      const index = focusable.indexOf(document.activeElement as HTMLElement);
-      if (index === -1) {
-        event.preventDefault();
-        focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
-        return;
-      }
-      if ((!event.shiftKey && index === focusable.length - 1) || (event.shiftKey && index === 0)) {
-        event.preventDefault();
-        focusable[event.shiftKey ? focusable.length - 1 : 0].focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => { window.removeEventListener('keydown', onKeyDown); previous?.focus(); };
-  }, [open, onClose, cancelResetConfirm]);
-
-  useEffect(() => {
-    if (!open || !confirmingReset) return undefined;
+    if (!confirmingReset) return undefined;
     return watchOutsidePress({
       group: () => resetConfirmGroupRef.current,
       isBusy: () => resettingRef.current,
@@ -203,7 +174,7 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
       },
       onFocus: () => dismissResetConfirm('none'),
     });
-  }, [open, confirmingReset, dismissResetConfirm]);
+  }, [confirmingReset, dialogRef, dismissResetConfirm]);
 
   useEffect(() => {
     const pending = pendingResetFocusRef.current;
@@ -237,9 +208,9 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
       restoreFocusInDialog();
     }
     return undefined;
-  }, [confirmingReset, restoreFocusInDialog]);
+  }, [confirmingReset, dialogRef, restoreFocusInDialog]);
 
-  const selectPanel = (panel: 'modules' | 'sources', focus = false) => {
+  const selectPanel = (panel: PreferencePanel, focus = false) => {
     if (focus) tabRefs.current[panel]?.focus();
     setActivePanel(panel);
   };
@@ -248,7 +219,6 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
     event.preventDefault();
     selectPanel(activePanel === 'modules' ? 'sources' : 'modules', true);
   };
-  if (!open) return null;
   const dialog = <div className="modal-overlay dashboard-preferences-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialogRef} className="modal-content dashboard-preferences-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboard-preferences-title" tabIndex={-1}>
       <header className="modal-header dashboard-preferences-header"><div><SlidersHorizontal aria-hidden="true" /><h2 id="dashboard-preferences-title">{t('displayPref.title')}</h2><p>{t('displayPref.description')}</p></div>
@@ -273,12 +243,6 @@ export function DashboardDisplayPreferencesDialog(props: DashboardDisplayPrefere
             className="dashboard-preferences-reset-confirm"
             role="group"
             aria-label={t('displayPref.resetConfirmGroup')}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape') return;
-              event.preventDefault();
-              event.stopPropagation();
-              cancelResetConfirm();
-            }}
           >
             <button
               ref={resetCancelRef}

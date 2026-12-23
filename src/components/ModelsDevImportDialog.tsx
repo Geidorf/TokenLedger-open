@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, Check, Database, RefreshCw, Search, X } from 'lucide-react';
 import type { ModelsDevCandidate, ModelsDevSearchResponse } from '../types';
-import { trapTabKey } from './anchoredPopover';
+import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { t } from '../i18n';
 import { formatLocalDateTime } from '../utils/format';
 
@@ -48,21 +48,18 @@ export function ModelsDevImportDialog({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [loadingAction, setLoadingAction] = useState<SearchAction>('initial');
   const [error, setError] = useState('');
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useRef<HTMLElement>(null);
-  const onCloseRef = useRef(onClose);
-  const savingRef = useRef(saving);
+  const { dialogRef } = useModalDialogFocus({
+    onEscape: () => { if (!saving) onClose(); },
+    // 保存中关闭按钮是禁用的，焦点改落在对话框本身。
+    initialFocus: '.modal-close:not(:disabled)',
+    resetKey: JSON.stringify([modelKey, observedModel]),
+  });
   const wasSavingRef = useRef(saving);
 
   useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    savingRef.current = saving;
     if (saving && !wasSavingRef.current) dialogRef.current?.focus();
     wasSavingRef.current = saving;
-  }, [saving]);
+  }, [saving, dialogRef]);
 
   const selected = result?.candidates[selectedIndex] || null;
   const loading = loadingAction !== null;
@@ -105,25 +102,6 @@ export function ModelsDevImportDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [observedModel]);
 
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    (closeRef.current?.disabled ? dialogRef.current : closeRef.current)?.focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (!savingRef.current) onCloseRef.current();
-        return;
-      }
-      trapTabKey(event, closeRef.current?.closest('[role="dialog"]') ?? null);
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      previous?.focus();
-    };
-  }, [modelKey, observedModel]);
-
   const confirmImport = async () => {
     if (!selected?.importable) return;
     if (await onImport(modelKey, selected)) onClose();
@@ -149,7 +127,7 @@ export function ModelsDevImportDialog({
               {t('modelsDev.subtitle.before')}<code>{observedModel}</code>{t('modelsDev.subtitle.after')}
             </p>
           </div>
-          <button ref={closeRef} className="modal-close" type="button" onClick={onClose} disabled={saving} aria-label={t('modelsDev.close')}>
+          <button className="modal-close" type="button" onClick={onClose} disabled={saving} aria-label={t('modelsDev.close')}>
             <X className="h-5 w-5" />
           </button>
         </header>

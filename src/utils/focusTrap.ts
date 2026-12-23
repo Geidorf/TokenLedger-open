@@ -28,6 +28,20 @@ export function focusablesWithin(root: Element, selector: string = FOCUSABLE_SEL
 }
 
 /**
+ * 按给定序列逐个移动焦点并首尾环绕；焦点不在序列里时从头（`Shift+Tab` 从尾）开始。
+ * `trapTabKey` 只管首尾、中间交给浏览器；这里连中间也自己走，供需要自定顺序的对话框用。
+ */
+export function stepTabKey(event: KeyboardEvent, sequence: HTMLElement[]): void {
+  if (event.key !== 'Tab' || sequence.length === 0) return;
+  const current = sequence.indexOf(document.activeElement as HTMLElement);
+  const next = event.shiftKey
+    ? (current <= 0 ? sequence.length - 1 : current - 1)
+    : (current + 1) % sequence.length;
+  event.preventDefault();
+  sequence[next].focus();
+}
+
+/**
  * 把 `Tab` / `Shift+Tab` 收在对话框内。
  *
  * 三个对话框此前各写一遍这段组装（取可聚焦元素 → 算环绕目标 → 聚焦），而**边界处理各不相同**：
