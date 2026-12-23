@@ -523,3 +523,10 @@ fn a_size_larger_than_the_work_area_still_clamps_inside_it() {
     let (x, y) = resize_anchored_to_nearest_corner(old_rect, (364.0, 388.0), tiny_area, 12.0);
     assert_eq!((x, y), (12.0, 12.0));
 }
+
+#[test]
+fn closing_the_widget_only_hides_it() {
+    assert!(should_hide_widget_window_on_close("widget"));
+    assert!(!should_hide_widget_window_on_close("main"));
+    assert!(!should_hide_widget_window_on_close("wallpaper"));
+}

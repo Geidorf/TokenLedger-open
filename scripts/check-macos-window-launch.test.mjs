@@ -292,7 +292,7 @@ test('参数切分不会把含空格路径的片段当成参数', () => {
 });
 
 test('attach 断言语义与 app 一致：--show 优先于 --minimized（对照 should_start_minimized）', () => {
-  // app 侧 `src-tauri/src/lib.rs` 的 `should_start_minimized` 是 `--show` 胜，Rust 用例
+  // app 侧 `src-tauri/src/main_window.rs` 的 `should_start_minimized` 是 `--show` 胜，Rust 用例
   // `explicit_show_wins_when_minimized_is_also_present` 锁同一口径；探针不得给出相反判定。
   assert.equal(
     attachVisibilityExpectation(`${EXPECTED_EXECUTABLE} --minimized --show`, EXPECTED_EXECUTABLE),

@@ -12,11 +12,13 @@
 // eframe dependency from the build.
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use tauri::{Emitter, Manager};
 
 use app_paths::AppContext;
+use main_window::{hide_main_window_to_tray, show_main_window_from_tray};
+use settings::AppSettings;
+use widget_window::{DesktopWidgetState, WidgetPopoverState};
 
 mod account_sign_out;
 mod alert_delivery;
@@ -53,6 +55,7 @@ mod ledger_maintenance;
 mod ledger_scan;
 mod local_backup;
 mod machine_report;
+mod main_window;
 mod models_dev;
 mod project_index;
 mod query_snapshot;
@@ -78,6 +81,7 @@ mod settings;
 mod stable_hash;
 mod startup_lock;
 mod stats_query;
+mod tray;
 // macOS 把数字写在菜单栏标题位，徽章只在 Windows / Linux 托盘上画；单测在所有平台都跑。
 #[cfg_attr(all(target_os = "macos", not(test)), allow(dead_code))]
 mod tray_badge;
@@ -89,37 +93,6 @@ mod usage_dimensions_publish;
 mod wallpaper;
 mod wallpaper_update;
 mod widget_window;
-
-struct TrayWindowState {
-    hide_generation: crate::generation::Generation,
-}
-
-impl TrayWindowState {
-    fn new() -> Self {
-        Self {
-            hide_generation: crate::generation::Generation::new(),
-        }
-    }
-
-    fn begin_hide(&self) -> u64 {
-        self.hide_generation.begin()
-    }
-
-    fn cancel_pending_hide(&self) {
-        self.hide_generation.cancel_pending();
-    }
-
-    // Only macOS defers the hide: leaving fullscreen needs an animation window
-    // before the window may disappear, so that timer has to re-check whether a
-    // later show/hide already took over. Every other platform hides
-    // synchronously and never has a pending hide to lose — but the generation
-    // arithmetic itself is platform independent, so the tests below keep
-    // exercising it everywhere (same idiom as `should_refresh_lockscreen`).
-    #[cfg(any(target_os = "macos", test))]
-    fn owns_hide(&self, generation: u64) -> bool {
-        self.hide_generation.owns(generation)
-    }
-}
 
 fn report_fatal(message: &str) {
     log::error!("{message}");
@@ -133,165 +106,6 @@ fn report_fatal(message: &str) {
         unsafe {
             MessageBoxW(None, &body, &title, MB_OK | MB_ICONERROR);
         }
-    }
-}
-
-fn hide_main_window_to_tray<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    tray_state: &Arc<TrayWindowState>,
-) {
-    let hide_generation = tray_state.begin_hide();
-    // The bump itself is what keeps a later `cancel_pending_hide` monotonic on
-    // every platform; only the macOS delayed-hide path reads the value back.
-    #[cfg(not(target_os = "macos"))]
-    let _ = hide_generation;
-    if let Some(window) = app.get_webview_window(app_windows::MAIN_LABEL) {
-        #[cfg(target_os = "macos")]
-        {
-            if window.is_fullscreen().unwrap_or(false) {
-                let app = app.clone();
-                let w = window.clone();
-                let tray_state = tray_state.clone();
-                let _ = window.set_fullscreen(false);
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(800)).await;
-                    if !tray_state.owns_hide(hide_generation) {
-                        return;
-                    }
-                    let _ = w.hide();
-                    let _ = app.set_dock_visibility(false);
-                });
-            } else {
-                let _ = window.hide();
-                let _ = app.set_dock_visibility(false);
-            }
-        }
-
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = window.hide();
-        }
-    }
-}
-
-fn show_main_window_from_tray<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    tray_state: &Arc<TrayWindowState>,
-) {
-    tray_state.cancel_pending_hide();
-    #[cfg(target_os = "macos")]
-    {
-        // Hiding the last window also leaves the accessory app hidden from
-        // macOS. Showing only the WebView is not sufficient when the user
-        // reopens the app from the Dock or launcher.
-        let _ = app.show();
-        let _ = app.set_dock_visibility(true);
-    }
-
-    if let Some(window) = app.get_webview_window(app_windows::MAIN_LABEL) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-
-        #[cfg(target_os = "macos")]
-        activate_macos_application();
-
-        #[cfg(target_os = "windows")]
-        activate_windows_window(&window);
-    }
-}
-
-#[cfg(target_os = "macos")]
-#[allow(deprecated)]
-fn activate_macos_application() {
-    use cocoa::appkit::{NSApplicationActivateIgnoringOtherApps, NSRunningApplication};
-    use cocoa::base::nil;
-
-    // Tauri's window focus call brings the NSWindow forward, but a tray-only
-    // app can still remain behind the current application. Explicitly
-    // activate the running application so clicking “显示窗口” or using
-    // --show returns the user to TokenLedger rather than leaving a visible
-    // window behind another app.
-    unsafe {
-        let application = NSRunningApplication::currentApplication(nil);
-        let _ = application.activateWithOptions_(NSApplicationActivateIgnoringOtherApps);
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn activate_windows_window<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{BringWindowToTop, SetForegroundWindow};
-
-    let Ok(native_handle) = window.hwnd() else {
-        log::debug!("unable to resolve native window handle while restoring from tray");
-        return;
-    };
-
-    // Tauri's Windows handle comes from the 0.61 Windows crate while the
-    // application uses 0.62 for its other Win32 integrations. Both are the
-    // transparent HWND pointer ABI; reconstruct only the handle wrapper so
-    // the foreground request remains isolated to the Windows build.
-    let hwnd = HWND(native_handle.0);
-    unsafe {
-        let _ = BringWindowToTop(hwnd);
-        let _ = SetForegroundWindow(hwnd);
-    }
-}
-
-fn should_start_minimized(settings_start_minimized: bool, args: &[String]) -> bool {
-    if args.iter().any(|arg| arg == "--show") {
-        return false;
-    }
-    settings_start_minimized || args.iter().any(|arg| arg == "--minimized")
-}
-
-fn should_hide_main_window_on_close(window_label: &str) -> bool {
-    window_label == app_windows::MAIN_LABEL
-}
-
-/// 挂件窗口关闭同样只隐藏：它是常驻进程里按需显示的一层，销毁后再创建会
-/// 重新加载 Webview 并丢掉用户拖到的位置。
-fn should_hide_widget_window_on_close(window_label: &str) -> bool {
-    window_label == app_windows::WIDGET_LABEL
-}
-
-#[tauri::command]
-fn focus_main_window(
-    app_handle: tauri::AppHandle,
-    tray_state: tauri::State<'_, Arc<TrayWindowState>>,
-) -> Result<(), String> {
-    let tray_state = tray_state.inner().clone();
-    let handle = app_handle.clone();
-    app_handle
-        .run_on_main_thread(move || show_main_window_from_tray(&handle, &tray_state))
-        .map_err(|error| error.to_string())
-}
-
-/// 挂件里的“设置”：拉起主窗口并让 React 切到设置页的“桌面挂件”分区（托盘挂件与
-/// 桌面小组件的开关都在那里）。
-#[tauri::command]
-fn open_main_settings(
-    app_handle: tauri::AppHandle,
-    tray_state: tauri::State<'_, Arc<TrayWindowState>>,
-    anchor: Option<String>,
-) -> Result<(), String> {
-    let anchor = main_settings_anchor(anchor.as_deref());
-    let tray_state = tray_state.inner().clone();
-    let handle = app_handle.clone();
-    app_handle
-        .run_on_main_thread(move || {
-            show_main_window_from_tray(&handle, &tray_state);
-            let _ = handle.emit("open-settings", serde_json::json!({ "anchor": anchor }));
-        })
-        .map_err(|error| error.to_string())
-}
-
-/// 挂件能跳到的设置分区是闭合集合：默认「桌面挂件」，托盘面板关网关时跳「模型接入」。
-fn main_settings_anchor(requested: Option<&str>) -> &'static str {
-    match requested {
-        Some("settings-model-access") => "settings-model-access",
-        _ => "settings-widget",
     }
 }
 
@@ -339,6 +153,39 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .max_file_size(2 * 1024 * 1024)
         .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
         .build()
+}
+
+fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    match event {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            if main_window::should_hide_main_window_on_close(window.label()) {
+                api.prevent_close();
+                hide_main_window_to_tray(window.app_handle());
+            } else if widget_window::should_hide_widget_window_on_close(window.label()) {
+                api.prevent_close();
+                widget_window::release_pin(&window.state::<Arc<WidgetPopoverState>>());
+                let _ = window.hide();
+            } else if window.label() == app_windows::DESKTOP_WIDGET_LABEL {
+                // 关掉桌面小组件窗口 = 从桌面移除：开关与托盘菜单勾选一起关闭。
+                widget_window::on_desktop_widget_closed(
+                    &window.state::<Arc<AppContext>>(),
+                    &window.state::<Arc<Mutex<AppSettings>>>(),
+                    &window.state::<Arc<DesktopWidgetState>>(),
+                );
+            }
+        }
+        tauri::WindowEvent::Moved(position)
+            if window.label() == app_windows::DESKTOP_WIDGET_LABEL =>
+        {
+            widget_window::on_desktop_widget_moved(
+                window.state::<Arc<AppContext>>().inner().clone(),
+                window.state::<Arc<Mutex<AppSettings>>>().inner().clone(),
+                &window.state::<Arc<DesktopWidgetState>>(),
+                *position,
+            );
+        }
+        _ => {}
+    }
 }
 
 pub fn run() {
@@ -399,91 +246,41 @@ pub fn run() {
     let model_access_at_launch = settings.model_access_enabled;
     let gateway_paused_at_launch = settings.gateway_paused;
     let settings_state = Arc::new(Mutex::new(settings.clone()));
-    let tray_state = Arc::new(TrayWindowState::new());
     autostart::sync_on_launch(settings.autostart_enabled);
     let launch_args: Vec<String> = std::env::args().collect();
-    let start_minimized = should_start_minimized(settings.start_minimized, &launch_args);
-
-    let app_ctx_for_setup = app_ctx.clone();
-    let settings_state_for_setup = settings_state.clone();
-    let tray_state_for_events = tray_state.clone();
-    let tray_state_for_setup = tray_state.clone();
-    let tray_state_for_single_instance = tray_state.clone();
-    let popover_state = Arc::new(widget_window::WidgetPopoverState::new());
-    let popover_state_for_events = popover_state.clone();
-    let popover_state_for_setup = popover_state.clone();
-    let desktop_state = Arc::new(widget_window::DesktopWidgetState::new());
-    let desktop_state_for_events = desktop_state.clone();
-    let desktop_state_for_setup = desktop_state.clone();
-    let desktop_state_for_run = desktop_state.clone();
-    let app_ctx_for_events = app_ctx.clone();
-    let settings_state_for_events = settings_state.clone();
-    let gateway_for_setup = gateway_state.clone();
+    let start_minimized =
+        main_window::should_start_minimized(settings.start_minimized, &launch_args);
 
     tauri::Builder::default()
         // Opening TokenLedger again from the Dock/launcher must restore the
         // tray-resident process instead of starting a second scheduler, tray
         // icon, SQLite writer, and cloud-sync loop.
-        .plugin(tauri_plugin_single_instance::init(
-            move |app, _argv, _cwd| {
-                // The plugin receives the secondary launch from its Tokio
-                // listener. Window/AppKit operations must be marshalled back
-                // to the native main thread or a hidden tray window may stay
-                // hidden even though the process is correctly reused.
-                let app_handle = app.clone();
-                let tray_state = tray_state_for_single_instance.clone();
-                if let Err(error) = app.run_on_main_thread(move || {
-                    show_main_window_from_tray(&app_handle, &tray_state);
-                    let _ = app_handle.emit(
-                        "single-instance-restore",
-                        serde_json::json!({ "source": "launcher" }),
-                    );
-                }) {
-                    log::warn!(
-                        "failed to marshal single-instance restore to the main thread: {error}"
-                    );
-                }
-            },
-        ))
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            // The plugin receives the secondary launch from its Tokio
+            // listener. Window/AppKit operations must be marshalled back
+            // to the native main thread or a hidden tray window may stay
+            // hidden even though the process is correctly reused.
+            let app_handle = app.clone();
+            if let Err(error) = app.run_on_main_thread(move || {
+                show_main_window_from_tray(&app_handle);
+                let _ = app_handle.emit(
+                    "single-instance-restore",
+                    serde_json::json!({ "source": "launcher" }),
+                );
+            }) {
+                log::warn!("failed to marshal single-instance restore to the main thread: {error}");
+            }
+        }))
         // Alerts are sent from Rust only; no webview is granted `notification:*`.
         .plugin(tauri_plugin_notification::init())
         .plugin(log_plugin())
         .manage(app_ctx.clone())
         .manage(gateway_state.clone())
         .manage(settings_state.clone())
-        .manage(tray_state)
-        .manage(popover_state)
-        .manage(desktop_state)
-        .on_window_event(move |window, event| match event {
-            tauri::WindowEvent::CloseRequested { api, .. } => {
-                if should_hide_main_window_on_close(window.label()) {
-                    api.prevent_close();
-                    hide_main_window_to_tray(window.app_handle(), &tray_state_for_events);
-                } else if should_hide_widget_window_on_close(window.label()) {
-                    api.prevent_close();
-                    widget_window::release_pin(&popover_state_for_events);
-                    let _ = window.hide();
-                } else if window.label() == app_windows::DESKTOP_WIDGET_LABEL {
-                    // 关掉桌面小组件窗口 = 从桌面移除：开关与托盘菜单勾选一起关闭。
-                    widget_window::on_desktop_widget_closed(
-                        &app_ctx_for_events,
-                        &settings_state_for_events,
-                        &desktop_state_for_events,
-                    );
-                }
-            }
-            tauri::WindowEvent::Moved(position)
-                if window.label() == app_windows::DESKTOP_WIDGET_LABEL =>
-            {
-                widget_window::on_desktop_widget_moved(
-                    app_ctx_for_events.clone(),
-                    settings_state_for_events.clone(),
-                    &desktop_state_for_events,
-                    *position,
-                );
-            }
-            _ => {}
-        })
+        .manage(main_window::TrayWindowState::new())
+        .manage(Arc::new(WidgetPopoverState::new()))
+        .manage(Arc::new(DesktopWidgetState::new()))
+        .on_window_event(on_window_event)
         .setup(move |app| {
             // Only the primary instance gets here, before the scheduler or any
             // window opens the ledger: a rebuild the user scheduled from the
@@ -506,22 +303,8 @@ pub fn run() {
             // 单实例门已经建立，启动期的账本重活也做完了。此后再启动的进程
             // 会由插件移交，不必继续占着启动锁。
             drop(startup_lock);
-            // macOS: back the transparent window (see tauri.macos.conf.json,
-            // which sets transparent + Overlay titlebar) with a native
-            // NSVisualEffect material so the chrome reads as frosted glass.
-            // Progressive enhancement — any failure is logged and ignored so a
-            // styling issue can never block startup. No-op on Windows/Linux.
             #[cfg(target_os = "macos")]
-            {
-                use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
-                if let Some(window) = app.get_webview_window(app_windows::MAIN_LABEL) {
-                    if let Err(e) =
-                        apply_vibrancy(&window, NSVisualEffectMaterial::Sidebar, None, None)
-                    {
-                        log::warn!("apply_vibrancy failed: {e}");
-                    }
-                }
-            }
+            main_window::apply_window_material(app.handle());
 
             let tray_app = app.handle().clone();
             quota::tightest::on_tightest_change(move || {
@@ -529,232 +312,31 @@ pub fn run() {
                     tray_status::refresh(ctx.inner(), &tray_app);
                 }
             });
-            // Create System Tray
-            let quit_i = tauri::menu::MenuItemBuilder::with_id("quit", "退出").build(app)?;
-            let show_i = tauri::menu::MenuItemBuilder::with_id("show", "显示窗口").build(app)?;
-            let widget_i = tauri::menu::MenuItemBuilder::with_id("widget", "显示 / 隐藏托盘挂件")
-                .build(app)?;
-            let (desktop_widget_enabled, desktop_widget_position) = settings_state_for_setup
-                .lock()
-                .map(|guard| (guard.desktop_widget_enabled, guard.desktop_widget_position))
-                .unwrap_or((false, None));
-            // 勾选项直接表达“桌面上现在有没有小组件”，和设置页开关是同一个持久化字段。
-            let desktop_i = tauri::menu::CheckMenuItemBuilder::with_id(
-                "desktop-widget",
-                "桌面小组件（长驻桌面）",
-            )
-            .checked(desktop_widget_enabled)
-            .build(app)?;
-            desktop_state_for_setup.set_menu_item(desktop_i.clone());
-            let sampling_i =
-                tauri::menu::MenuItemBuilder::with_id("content-sampling-status", "内容采样已关闭")
-                    .enabled(false)
-                    .build(app)?;
-            let stop_sampling_i = tauri::menu::MenuItemBuilder::with_id(
-                "content-sampling-stop",
-                "停止采样并删除样本",
-            )
-            .enabled(false)
-            .build(app)?;
-            let sampling_gateway = gateway_for_setup.clone();
-            let sampling_notice = sampling_i.clone();
-            let sampling_stop = stop_sampling_i.clone();
-            tauri::async_runtime::spawn(async move {
-                let mut previous = None;
-                loop {
-                    use gateway::SamplingActivity;
-                    let (activity, can_stop) = sampling_gateway.content_sampling_tray_state();
-                    if previous != Some((activity, can_stop)) {
-                        let _ = sampling_notice.set_text(match activity {
-                            SamplingActivity::Active => "正在采样请求内容",
-                            SamplingActivity::Paused => "内容采样已暂停",
-                            SamplingActivity::Off => "内容采样已关闭",
-                        });
-                        let _ = sampling_stop.set_enabled(can_stop);
-                        previous = Some((activity, can_stop));
-                    }
-                    tokio::time::sleep(Duration::from_secs(2)).await;
-                }
-            });
-            let menu_separator = tauri::menu::PredefinedMenuItem::separator(app)?;
-            let menu = tauri::menu::MenuBuilder::new(app)
-                .items(&[
-                    &show_i,
-                    &widget_i,
-                    &desktop_i,
-                    &sampling_i,
-                    &stop_sampling_i,
-                    &menu_separator,
-                    &quit_i,
-                ])
-                .build()?;
-
-            // 指向托盘 = 临时弹出挂件（不抢焦点，移开即收起）；单击托盘 = 钉住 / 收起
-            //（参考 ClaudeBar / token-monitor 的菜单栏弹窗）；Windows 双击仍然打开主窗口，
-            // 菜单“显示窗口”两端通用。
-            let tray_state_for_menu = tray_state_for_setup.clone();
-            let tray_state_for_icon = tray_state_for_setup.clone();
-            let popover_state_for_menu = popover_state_for_setup.clone();
-            let popover_state_for_icon = popover_state_for_setup.clone();
-            let settings_state_for_menu = settings_state_for_setup.clone();
-            let settings_state_for_icon = settings_state_for_setup.clone();
-            let app_ctx_for_menu = app_ctx_for_setup.clone();
-            let desktop_state_for_menu = desktop_state_for_setup.clone();
-            // macOS 菜单栏由系统给模板图标着色，随明暗菜单栏保持清晰。
-            let tray_icon = if cfg!(target_os = "macos") {
-                tauri::include_image!("icons/tray-template.png")
-            } else {
-                tauri::include_image!("icons/32x32.png")
-            };
-            let _tray = tauri::tray::TrayIconBuilder::with_id(widget_window::TRAY_ID)
-                .icon(tray_icon)
-                .icon_as_template(cfg!(target_os = "macos"))
-                .tooltip("TokenLedger · 悬停或单击查看托盘挂件 · 菜单显示窗口或退出")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(move |app, event| match event.id().as_ref() {
-                    "quit" => {
-                        let (model_access_enabled, quit_protection) = settings_state_for_menu
-                            .lock()
-                            .map(|guard| {
-                                (
-                                    guard.model_access_enabled,
-                                    guard.gateway_quit_protection.clone(),
-                                )
-                            })
-                            .unwrap_or((false, "ask".to_string()));
-                        let gateway = app.state::<Arc<gateway::Gateway>>();
-                        if model_access_enabled
-                            && quit_protection == "restore"
-                            && gateway.was_in_use()
-                        {
-                            if let Err(error) = gateway.restore_connected_agents() {
-                                log::warn!("failed to restore connected agents on quit: {error}");
-                            }
-                        }
-                        desktop_state_for_menu.mark_exiting();
-                        app.exit(0);
-                    }
-                    "show" => {
-                        show_main_window_from_tray(app, &tray_state_for_menu);
-                    }
-                    "widget" => {
-                        let _ = widget_window::toggle_on_main_thread(
-                            app,
-                            &popover_state_for_menu,
-                            None,
-                        );
-                    }
-                    "content-sampling-stop" => {
-                        use alert_delivery::{AlertNotifier, TauriNotifier};
-
-                        let gateway = app.state::<Arc<gateway::Gateway>>().inner().clone();
-                        let notifier = TauriNotifier(app.clone());
-                        std::mem::drop(tauri::async_runtime::spawn_blocking(move || {
-                            gateway.stop_content_sampling_from_tray(|error| {
-                                if notifier.notify("内容采样", &error).is_err() {
-                                    eprintln!(
-                                        "Failed to display the content sampling notification"
-                                    );
-                                }
-                            });
-                        }));
-                    }
-                    "desktop-widget" => {
-                        let enabled = settings_state_for_menu
-                            .lock()
-                            .map(|guard| guard.desktop_widget_enabled)
-                            .unwrap_or(false);
-                        if let Err(error) = widget_window::set_desktop_widget_enabled_impl(
-                            app,
-                            &app_ctx_for_menu,
-                            &settings_state_for_menu,
-                            &desktop_state_for_menu,
-                            !enabled,
-                        ) {
-                            log::warn!("desktop widget toggle failed: {error}");
-                        }
-                    }
-                    _ => {}
-                })
-                .on_tray_icon_event(move |tray, event| match event {
-                    tauri::tray::TrayIconEvent::Click {
-                        button: tauri::tray::MouseButton::Left,
-                        button_state: tauri::tray::MouseButtonState::Up,
-                        position,
-                        ..
-                    } => {
-                        let action = settings_state_for_icon
-                            .lock()
-                            .map(|guard| guard.tray_click_action.clone())
-                            .unwrap_or_else(|_| "panel".to_string());
-                        if action == "window" {
-                            let _ = widget_window::dismiss_on_main_thread(
-                                tray.app_handle(),
-                                &popover_state_for_icon,
-                            );
-                            show_main_window_from_tray(tray.app_handle(), &tray_state_for_icon);
-                        } else {
-                            let anchor = widget_window::Anchor::point(position.x, position.y);
-                            let _ = widget_window::toggle_on_main_thread(
-                                tray.app_handle(),
-                                &popover_state_for_icon,
-                                Some(anchor),
-                            );
-                        }
-                    }
-                    tauri::tray::TrayIconEvent::DoubleClick {
-                        button: tauri::tray::MouseButton::Left,
-                        ..
-                    } => {
-                        // 双击前总会先收到一次单击：把挂件收回去再开主窗口，避免两层叠着。
-                        let _ = widget_window::dismiss_on_main_thread(
-                            tray.app_handle(),
-                            &popover_state_for_icon,
-                        );
-                        show_main_window_from_tray(tray.app_handle(), &tray_state_for_icon);
-                    }
-                    tauri::tray::TrayIconEvent::Enter { position, .. } => {
-                        let (hover_enabled, dwell_ms) = settings_state_for_icon
-                            .lock()
-                            .map(|guard| {
-                                (guard.tray_hover_widget_enabled, guard.tray_hover_delay_ms)
-                            })
-                            .unwrap_or((true, settings::DEFAULT_TRAY_HOVER_DELAY_MS));
-                        if hover_enabled {
-                            let anchor = widget_window::Anchor::point(position.x, position.y);
-                            let _ = widget_window::on_tray_enter(
-                                tray.app_handle(),
-                                &popover_state_for_icon,
-                                anchor,
-                                dwell_ms,
-                            );
-                        }
-                    }
-                    tauri::tray::TrayIconEvent::Leave { .. } => {
-                        widget_window::on_tray_leave(tray.app_handle(), &popover_state_for_icon);
-                    }
-                    _ => {}
-                })
-                .build(app)?;
+            tray::install(app.handle())?;
 
             // Keep the window hidden while the native shell and tray are
             // created. Showing it only after the resolved startup mode is
             // known avoids a visible flash before a persisted minimized
             // setting takes effect; --show still intentionally wins.
             if start_minimized {
-                hide_main_window_to_tray(app.handle(), &tray_state_for_setup);
+                hide_main_window_to_tray(app.handle());
             } else {
-                show_main_window_from_tray(app.handle(), &tray_state_for_setup);
+                show_main_window_from_tray(app.handle());
             }
-            let widget_open_at_startup = settings_state_for_setup
-                .lock()
-                .map(|guard| guard.widget_open_at_startup)
-                .unwrap_or(false);
+            let (widget_open_at_startup, desktop_widget_enabled, desktop_widget_position) =
+                settings_state
+                    .lock()
+                    .map(|guard| {
+                        (
+                            guard.widget_open_at_startup,
+                            guard.desktop_widget_enabled,
+                            guard.desktop_widget_position,
+                        )
+                    })
+                    .unwrap_or((false, false, None));
             if widget_open_at_startup {
-                if let Err(error) =
-                    widget_window::show_pinned(app.handle(), &popover_state_for_setup, None)
-                {
+                let popover_state = app.state::<Arc<WidgetPopoverState>>();
+                if let Err(error) = widget_window::show_pinned(app.handle(), &popover_state, None) {
                     log::warn!("widget window could not be shown at startup: {error}");
                 }
             }
@@ -773,28 +355,25 @@ pub fn run() {
             // Background scheduler (scan, sync, wallpaper) — owned by the
             // Tauri process for its lifetime.
             background_scheduler::start_background_scheduler(
-                app_ctx_for_setup.clone(),
-                settings_state_for_setup.clone(),
+                app_ctx.clone(),
+                settings_state.clone(),
                 app.handle().clone(),
             );
-            pricing::feed::start_scheduler(app_ctx_for_setup.clone(), app.handle().clone());
-            gateway_for_setup.set_paused(gateway_paused_at_launch);
-            gateway_for_setup.set_enabled(model_access_at_launch);
-            gateway_for_setup.spawn_probe_loop();
+            pricing::feed::start_scheduler(app_ctx.clone(), app.handle().clone());
+            gateway_state.set_paused(gateway_paused_at_launch);
+            gateway_state.set_enabled(model_access_at_launch);
+            gateway_state.spawn_probe_loop();
             routing_publish::start(
-                app_ctx_for_setup.clone(),
-                settings_state_for_setup.clone(),
-                gateway_for_setup.clone(),
+                app_ctx.clone(),
+                settings_state.clone(),
+                gateway_state.clone(),
             );
-            budget::publish::start(app_ctx_for_setup.clone());
-            usage_dimensions_publish::start(
-                app_ctx_for_setup.clone(),
-                settings_state_for_setup.clone(),
-            );
+            budget::publish::start(app_ctx.clone());
+            usage_dimensions_publish::start(app_ctx.clone(), settings_state.clone());
 
             #[cfg(target_os = "macos")]
             {
-                let cfg = settings_state_for_setup
+                let cfg = settings_state
                     .lock()
                     .map(|guard| guard.clone())
                     .unwrap_or_default();
@@ -954,112 +533,22 @@ pub fn run() {
             widget_window::set_desktop_widget_enabled,
             tray_panel::tray_panel_status,
             tray_panel::tray_panel_toggle,
-            focus_main_window,
-            open_main_settings,
+            main_window::focus_main_window,
+            main_window::open_main_settings,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        // Underscore-prefixed because only the macOS arm consumes them: every
-        // other target compiles this closure with an empty body.
-        .run(move |_app, event| {
+        .run(|app, event| {
             // 退出时窗口逐个销毁：桌面小组件的 close 不能被当成用户“移除”。
             if matches!(
                 event,
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
-                desktop_state_for_run.mark_exiting();
+                app.state::<Arc<DesktopWidgetState>>().mark_exiting();
             }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
-                let tray_state = _app.state::<Arc<TrayWindowState>>();
-                show_main_window_from_tray(_app, tray_state.inner());
+                show_main_window_from_tray(app);
             }
         });
-}
-
-#[cfg(test)]
-mod window_tests {
-    use super::*;
-
-    #[test]
-    fn widgets_can_only_open_the_two_allowed_settings_sections() {
-        assert_eq!(main_settings_anchor(None), "settings-widget");
-        assert_eq!(
-            main_settings_anchor(Some("settings-model-access")),
-            "settings-model-access"
-        );
-        assert_eq!(
-            main_settings_anchor(Some("settings-cloud")),
-            "settings-widget"
-        );
-    }
-
-    #[test]
-    fn default_lockscreen_setting_matches_compiled_platform_capability() {
-        assert!(!settings::AppSettings::default().wallpaper_lockscreen_enabled);
-    }
-
-    #[test]
-    fn explicit_show_overrides_persisted_minimized_setting() {
-        let args = vec!["tokenledger".to_string(), "--show".to_string()];
-        assert!(!should_start_minimized(true, &args));
-    }
-
-    #[test]
-    fn explicit_show_wins_when_minimized_is_also_present() {
-        let args = vec![
-            "tokenledger".to_string(),
-            "--minimized".to_string(),
-            "--show".to_string(),
-        ];
-        assert!(!should_start_minimized(false, &args));
-    }
-
-    #[test]
-    fn minimized_flag_hides_window_without_persisted_setting() {
-        let args = vec!["tokenledger".to_string(), "--minimized".to_string()];
-        assert!(should_start_minimized(false, &args));
-    }
-
-    #[test]
-    fn default_launch_remains_visible_without_minimized_setting_or_flag() {
-        let args = vec!["tokenledger".to_string()];
-        assert!(!should_start_minimized(false, &args));
-    }
-
-    #[test]
-    fn only_the_main_window_close_is_routed_to_the_tray() {
-        assert!(should_hide_main_window_on_close("main"));
-        assert!(!should_hide_main_window_on_close("wallpaper"));
-        assert!(!should_hide_main_window_on_close("settings"));
-        assert!(!should_hide_main_window_on_close("widget"));
-    }
-
-    #[test]
-    fn closing_the_widget_only_hides_it() {
-        assert!(should_hide_widget_window_on_close("widget"));
-        assert!(!should_hide_widget_window_on_close("main"));
-        assert!(!should_hide_widget_window_on_close("wallpaper"));
-    }
-
-    #[test]
-    fn restoring_from_tray_invalidates_a_deferred_fullscreen_hide() {
-        let state = TrayWindowState::new();
-        let pending_hide = state.begin_hide();
-        assert!(state.owns_hide(pending_hide));
-
-        state.cancel_pending_hide();
-
-        assert!(!state.owns_hide(pending_hide));
-    }
-
-    #[test]
-    fn a_new_hide_request_supersedes_an_older_deferred_hide() {
-        let state = TrayWindowState::new();
-        let first = state.begin_hide();
-        let second = state.begin_hide();
-
-        assert!(!state.owns_hide(first));
-        assert!(state.owns_hide(second));
-    }
 }
