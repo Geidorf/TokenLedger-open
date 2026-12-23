@@ -74,7 +74,7 @@ fn scan_sync_and_notify(
                 log::info!("background scan inserted {} rows", scan.outcome.inserted);
                 stats_changed = true;
             }
-            prices_changed = !scan.discovered_price_models.is_empty();
+            prices_changed = scan.prices_changed;
         }
         Err(LedgerScanError::Ledger(error)) => {
             log::error!("background db init failed: {error}");

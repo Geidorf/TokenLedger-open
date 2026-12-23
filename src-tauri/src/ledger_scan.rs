@@ -15,6 +15,8 @@ pub(crate) struct LedgerScan {
     pub outcome: ScanOutcome,
     /// 搭上了另一处正在跑的扫描：入库、清缓存与后续动作都由那一处负责。
     pub joined_existing: bool,
+    /// 扫描前后自动估价的条目有增有减，看板上的费用需要重算。
+    pub prices_changed: bool,
     /// 这次扫描后价格表里多出来的估价条目（按名称排序）。
     pub discovered_price_models: Vec<String>,
 }
@@ -46,6 +48,7 @@ pub(crate) fn scan(app: &AppContext) -> Result<LedgerScan, LedgerScanError> {
         return Ok(LedgerScan {
             outcome: scan.outcome,
             joined_existing: true,
+            prices_changed: false,
             discovered_price_models: Vec::new(),
         });
     }
@@ -55,14 +58,14 @@ pub(crate) fn scan(app: &AppContext) -> Result<LedgerScan, LedgerScanError> {
     if scan.outcome.inserted > 0 {
         cache::invalidate_all(&db_path);
     }
-    let mut discovered_price_models: Vec<String> = auto_discovered_price_keys(app)
-        .difference(&prices_before)
-        .cloned()
-        .collect();
+    let prices_after = auto_discovered_price_keys(app);
+    let mut discovered_price_models: Vec<String> =
+        prices_after.difference(&prices_before).cloned().collect();
     discovered_price_models.sort();
     Ok(LedgerScan {
         outcome: scan.outcome,
         joined_existing: false,
+        prices_changed: prices_after != prices_before,
         discovered_price_models,
     })
 }
