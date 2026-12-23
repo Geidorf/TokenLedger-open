@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
 use serde::{Deserialize, Serialize};
 
+use super::config_file::atomic_write;
 use super::content_capture::CapturedContent;
 use super::store::{SecretReadError, SecretStore};
 
@@ -407,8 +408,7 @@ impl ContentSampling {
         let result = self.ensure_directory().and_then(|()| {
             let bytes =
                 serde_json::to_vec(&inner.configuration).map_err(|_| STORE_ERROR.to_string())?;
-            super::atomic_write(&self.state_file, &bytes, || Ok(()))
-                .map_err(|_| STORE_ERROR.to_string())
+            atomic_write(&self.state_file, &bytes, || Ok(())).map_err(|_| STORE_ERROR.to_string())
         });
         if result.is_err() {
             inner.configuration = Configuration::default();
@@ -644,7 +644,7 @@ impl ContentSampling {
             }
             return Err(error);
         }
-        super::atomic_write(&path, &digest, || Ok(())).map_err(|_| self.pause_for_key(inner))?;
+        atomic_write(&path, &digest, || Ok(())).map_err(|_| self.pause_for_key(inner))?;
         inner.verified_key_digest = Some(digest);
         Ok(())
     }
@@ -1063,7 +1063,7 @@ impl ContentSampling {
         if let Some(write) = self.sample_writer {
             return write(destination, bytes);
         }
-        super::atomic_write(destination, bytes, || {
+        atomic_write(destination, bytes, || {
             if destination.exists() {
                 Err(STORE_ERROR.to_string())
             } else {

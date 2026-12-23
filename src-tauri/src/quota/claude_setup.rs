@@ -18,11 +18,11 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::gateway::{atomic_write, line_diff, version, AgentBackupView};
+use crate::gateway::config_file::{atomic_write, line_diff, read_file, version, MAX_CONFIG_BYTES};
+use crate::gateway::AgentBackupView;
 
 pub const HELPER_FLAG: &str = "--claude-statusline";
 const STATUS_LINE_KEY: &str = "statusLine";
-const MAX_SETTINGS_BYTES: usize = 256 * 1024;
 const MAX_MANIFEST_BYTES: usize = 16 * 1024;
 const BACKUP_DIR: &str = "quota-claude-backup-v1";
 const BACKUP_FILE: &str = "settings.json.bak";
@@ -110,25 +110,6 @@ fn points_to_helper(status_line: &Value) -> bool {
         .is_some_and(is_helper_command)
 }
 
-fn read_settings(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("读取 Claude Code 配置失败：{error}")),
-    };
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err("Claude Code 配置是符号链接或不是普通文件，为安全起见不改动。".to_string());
-    }
-    if metadata.len() > MAX_SETTINGS_BYTES as u64 {
-        return Err("Claude Code 配置超过 256KB，为安全起见不改动。".to_string());
-    }
-    let bytes = fs::read(path).map_err(|error| format!("读取 Claude Code 配置失败：{error}"))?;
-    if bytes.len() > MAX_SETTINGS_BYTES {
-        return Err("Claude Code 配置超过 256KB，为安全起见不改动。".to_string());
-    }
-    Ok(Some(bytes))
-}
-
 fn parse_settings(bytes: &[u8]) -> Result<Map<String, Value>, String> {
     let text =
         std::str::from_utf8(bytes).map_err(|_| "Claude Code 配置不是 UTF-8 文本。".to_string())?;
@@ -172,7 +153,7 @@ fn render_status_line(existing: Option<&Value>, command: &str) -> Result<Value, 
 }
 
 fn plan(settings: &Path, command: &str) -> Result<Plan, String> {
-    let raw = read_settings(settings)?;
+    let raw = read_file(settings, "Claude Code")?;
     let mut doc = match raw.as_deref() {
         Some(bytes) => parse_settings(bytes)?,
         None => Map::new(),
@@ -188,7 +169,7 @@ fn plan(settings: &Path, command: &str) -> Result<Plan, String> {
         .is_some_and(|value| !points_to_helper(value));
     doc.insert(STATUS_LINE_KEY.to_string(), next.clone());
     let rendered = serialize(&doc);
-    if rendered.len() > MAX_SETTINGS_BYTES {
+    if rendered.len() > MAX_CONFIG_BYTES {
         return Err("写入后的 Claude Code 配置超过 256KB，未做改动。".to_string());
     }
     Ok(Plan {
@@ -252,7 +233,7 @@ pub fn preview(
 
 fn unchanged_since(path: &Path, expected: String) -> impl FnOnce() -> Result<(), String> + '_ {
     move || {
-        if version(read_settings(path)?.as_deref()) == expected {
+        if version(read_file(path, "Claude Code")?.as_deref()) == expected {
             Ok(())
         } else {
             Err(CHANGED_DURING_WRITE.to_string())
@@ -408,7 +389,7 @@ fn status_line_is_ours(raw: Option<&[u8]>) -> bool {
 
 pub fn backup(settings: &Path, app_data_dir: &Path) -> Option<AgentBackupView> {
     let manifest = load_manifest(app_data_dir, settings)?;
-    let raw = read_settings(settings).ok()?;
+    let raw = read_file(settings, "Claude Code").ok()?;
     Some(AgentBackupView {
         restorable_without_force: status_line_is_ours(raw.as_deref()),
         original_existed: manifest.original_existed,
@@ -424,7 +405,7 @@ pub fn restore(
     let _lock = setup_lock();
     let manifest = load_manifest(app_data_dir, settings)
         .ok_or_else(|| "没有可恢复的 Claude Code 配置备份。".to_string())?;
-    let raw = read_settings(settings)?;
+    let raw = read_file(settings, "Claude Code")?;
     let current = version(raw.as_deref());
     if !status_line_is_ours(raw.as_deref()) && !force {
         return Err(RESTORE_NEEDS_FORCE.to_string());

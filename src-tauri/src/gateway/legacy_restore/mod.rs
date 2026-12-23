@@ -8,7 +8,7 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use toml_edit::Document;
 
-use super::codex_config::{atomic_write, version};
+use super::config_file::{atomic_write, version};
 
 static GUARD: Mutex<()> = Mutex::new(());
 const APPLICATION_ID: i64 = 0x544c_4150;
