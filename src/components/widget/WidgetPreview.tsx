@@ -15,7 +15,7 @@ import { RoutingCard } from './RoutingCard';
 import { PanelCard } from './PanelCard';
 import { TrayTopBar } from './WidgetChrome';
 import '../../styles/widget.css';
-import { useT } from '../../i18n';
+import { t as translate, useLang, useT, type Lang } from '../../i18n';
 
 /**
  * 设置页「桌面挂件」每张卡里的静态预览（T10.192，方案 §7 的 P12）。复用挂件的同一套卡片与板式，
@@ -128,14 +128,14 @@ export function sampleStats(range: WidgetRange): StatsData {
 const MINUTE = 60_000;
 
 /** 与视觉稿同一组额度：按吃紧程度排好，重置时间相对“现在”。 */
-function sampleQuota(now: number): CardQuota {
+function sampleQuota(now: number, lang: Lang): CardQuota {
   const rows: Array<[string, string, string, number, CardQuotaItem['level'], number]> = [
-    ['Claude', '', '5 小时', 14, 'critical', 38],
-    ['Codex', '', '每周', 36, 'warn', 4_260],
-    ['Antigravity', 'Claude / GPT', '每周', 55, 'ok', 4_260],
-    ['Claude', '', '7 天', 59, 'ok', 4_260],
-    ['Codex', '', '5 小时', 62, 'ok', 119],
-    ['Antigravity', 'Gemini', '每周', 68, 'ok', 4_260],
+    ['Claude', '', translate('widgetCard.sample.fiveHour', undefined, lang), 14, 'critical', 38],
+    ['Codex', '', translate('widgetCard.sample.weekly', undefined, lang), 36, 'warn', 4_260],
+    ['Antigravity', 'Claude / GPT', translate('widgetCard.sample.weekly', undefined, lang), 55, 'ok', 4_260],
+    ['Claude', '', translate('widgetCard.sample.sevenDay', undefined, lang), 59, 'ok', 4_260],
+    ['Codex', '', translate('widgetCard.sample.fiveHour', undefined, lang), 62, 'ok', 119],
+    ['Antigravity', 'Gemini', translate('widgetCard.sample.weekly', undefined, lang), 68, 'ok', 4_260],
   ];
   return {
     kind: 'ready',
@@ -194,6 +194,7 @@ function usePreviewScale<T extends HTMLElement>() {
 export function WidgetPreview({ surface, config }: { surface: WidgetSurface; config: WidgetConfig }) {
   const prefersLight = usePrefersLight();
   const t = useT();
+  const lang = useLang();
   const theme: CardTheme = resolveWidgetTheme(config.theme, prefersLight);
   const [now] = useState(() => Date.now());
   const model = useMemo(() => buildCardModel({
@@ -201,18 +202,18 @@ export function WidgetPreview({ surface, config }: { surface: WidgetSurface; con
     stats: sampleStats(config.range),
     loadedAt: SAMPLE_LOADED_AT,
     failure: null,
-    quota: sampleQuota(now),
+    quota: sampleQuota(now, lang),
     theme,
-  }), [config.range, now, theme]);
+  }), [config.range, lang, now, theme]);
   // 「托盘面板」固定看今日。
   const panelModel = useMemo(() => buildCardModel({
     range: 'today',
     stats: sampleStats('today'),
     loadedAt: SAMPLE_LOADED_AT,
     failure: null,
-    quota: sampleQuota(now),
+    quota: sampleQuota(now, lang),
     theme,
-  }), [now, theme]);
+  }), [lang, now, theme]);
   const [frameRef, scale] = usePreviewScale<HTMLDivElement>();
   const size = widgetCardSize(surface, config.layout);
   const layoutLabel = WIDGET_LAYOUTS.find((item) => item.id === config.layout)?.label ?? '';

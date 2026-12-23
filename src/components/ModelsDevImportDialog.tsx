@@ -253,7 +253,7 @@ export function ModelsDevImportDialog({
                 {estimatedFields.length > 0 && (
                   <div className="models-dev-inline-warning">
                     <AlertTriangle className="h-4 w-4" />
-                    {t('modelsDev.missingFields', { fields: estimatedFields.join('、') })}
+                    {t('modelsDev.missingFields', { fields: estimatedFields.join(t('modelsDev.missingFieldSeparator')) })}
                   </div>
                 )}
                 {selected.hasTieredPricing && (

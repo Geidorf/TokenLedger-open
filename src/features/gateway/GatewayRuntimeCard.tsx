@@ -131,7 +131,7 @@ export function GatewayRuntimeCard({ enabled, onNotify }: GatewayRuntimeCardProp
         </SettingsRow>
       </SettingsGroup>
       {portInvalid && <p className="settings-error" role="alert">{t('gatewayRuntime.port.invalid')}</p>}
-      {status && <p className="settings-hint" role="status">{gatewayRuntimeStatusText(status)}</p>}
+      {status && <p className="settings-action-hint" role="status">{gatewayRuntimeStatusText(status)}</p>}
     </SettingsCard>
   );
 }

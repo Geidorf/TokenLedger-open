@@ -37,6 +37,21 @@ test.describe('英文界面', () => {
     await expect(page.getByRole('dialog', { name: '欢迎使用 TokenLedger' })).toBeVisible();
   });
 
+  test('设置目录徽章、挂件预览与壁纸来源提示都是完整的英文', async ({ page }) => {
+    await openPage(page, 'settings-widget', '?lang=en');
+    const preview = page.locator('.wl-card').first();
+    await expect(preview).toContainText('5-hour');
+    const cjk = /[\u3001\u3002\uff0c\u4e00-\u9fff]/;
+    for (const area of [page.locator('.settings-directory'), preview]) {
+      const words = await area.evaluate((root) => [root, ...root.querySelectorAll('*')].flatMap((node) => [node.getAttribute('aria-label') ?? '', node.getAttribute('title') ?? '']).concat((root as HTMLElement).innerText));
+      expect(words.filter((text) => cjk.test(text))).toEqual([]);
+    }
+    await openPage(page, 'settings-wallpaper', '?lang=en');
+    await expect(page.locator('#settings-wallpaper')).toContainText('finish the first sync first. You can use');
+    await openPage(page, 'settings-scan', '?lang=en');
+    await expect(page.locator('#settings-scan')).toContainText('Scans about every 15 minutes');
+  });
+
   test('设置 › 数据与帮助里选 English，引导卡片跟着换', async ({ page }) => {
     await page.goto('/#settings-data');
     await page.getByRole('combobox', { name: '界面语言' }).selectOption('en');
