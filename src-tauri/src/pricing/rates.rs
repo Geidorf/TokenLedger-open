@@ -154,22 +154,7 @@ pub(super) fn matching_model_price<'a>(
 }
 
 pub(super) fn tool_fallback_price_key(tool: &str) -> &'static str {
-    match tool.to_lowercase().as_str() {
-        "claude" => "claude-unknown",
-        "codex" => "codex-agent",
-        "antigravity" => "gemini-3.5-flash-agent",
-        "minimax" | "marvis" | "trae" | "opencode" | "kilo" => "minimax-model",
-        "reasonix" => "reasonix-agent",
-        "deepseek" => "deepseek",
-        "kimi" | "kimidesktop" => "kimi-k2.6",
-        "grok" => "grok-4.3",
-        "gemini" => "gemini-3.5-flash",
-        // Pi is a multi-provider harness: a discovered model can belong to any
-        // vendor, so the honest fallback is the generic default price, not a
-        // specific model from one provider.
-        "pi" => "default",
-        _ => "default",
-    }
+    scanner::catalog::ledger_tool(tool).map_or("default", |tool| tool.fallback_price)
 }
 
 fn discovered_fallback_price_key(entry: &DiscoveredModelPrice) -> &'static str {

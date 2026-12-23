@@ -3,7 +3,8 @@
 
 use super::{assert_no_canary, jsonl, write_file, Scratch};
 use crate::project_index::label::Resolution;
-use crate::project_index::sources::{Lookup, SourceContext, SourceFamily, SourceRoots, Workdir};
+use crate::project_index::sources::{Lookup, SourceContext, SourceRoots, Workdir};
+use crate::scanner::catalog::SourceFamily;
 use rusqlite::Connection;
 use serde_json::json;
 

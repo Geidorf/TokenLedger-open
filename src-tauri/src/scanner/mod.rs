@@ -1,4 +1,5 @@
 pub mod antigravity;
+pub(crate) mod catalog;
 pub mod checkpoints;
 pub mod cindy;
 pub mod claude;
