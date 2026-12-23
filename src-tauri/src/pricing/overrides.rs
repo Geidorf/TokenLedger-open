@@ -9,9 +9,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::fs::OpenOptions;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::Path;
 use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
@@ -27,6 +25,7 @@ use crate::pricing::rates::{
 };
 use crate::pricing::schedule;
 use crate::pricing::schedule::PRICE_RATE_FIELDS;
+use crate::private_app_data::write_atomic;
 
 pub(super) fn merge_price_overrides(base: &Value, overrides: &Value) -> Value {
     match (base, overrides) {
@@ -442,150 +441,18 @@ pub(super) fn record_price_overrides_digest(app_dir: &Path, digest: &str) -> Res
     )
 }
 
-/// Writes through a temporary file in the same directory, an fsync, and a
-/// rename onto `path`. The destination changes in one directory update, so a
-/// crash, a short write, or a refused rename leaves any existing price file
-/// byte for byte. There is no in-place overwrite: that fallback could truncate
-/// a good `prices.json` when the disk filled up (R-74).
+/// Replaces a price file atomically ([`write_atomic`]): a crash, a short write
+/// or a refused rename leaves the existing file byte for byte. There is no
+/// in-place overwrite, which could truncate a good `prices.json` when the disk
+/// filled up (R-74). The rename itself is also made durable where a directory
+/// can be synced.
 pub(super) fn write_price_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    persist_price_bytes(path, bytes, &PriceFilePersist::durable())
-}
-
-/// How one price-file write reaches disk. Tests narrow it to simulate a write
-/// that stops halfway or a rename the operating system refuses.
-pub(super) struct PriceFilePersist {
-    /// Stop after this many bytes of the temporary file, before the rename.
-    /// `None` writes the whole payload.
-    pub(super) interrupt_after: Option<usize>,
-    pub(super) rename: fn(&Path, &Path) -> std::io::Result<()>,
-}
-
-impl PriceFilePersist {
-    fn durable() -> Self {
-        Self {
-            interrupt_after: None,
-            rename: replace_price_file,
-        }
-    }
-}
-
-fn sibling_price_temp(path: &Path) -> PathBuf {
-    static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("prices");
-    path.with_file_name(format!(
-        ".{name}.{}.{}.tmp",
-        std::process::id(),
-        TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
-    ))
-}
-
-fn create_price_temp(path: &Path) -> std::io::Result<(PathBuf, fs::File)> {
-    let mut last_error = None;
-    for _ in 0..8 {
-        let temp = sibling_price_temp(path);
-        match OpenOptions::new().write(true).create_new(true).open(&temp) {
-            Ok(file) => return Ok((temp, file)),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                last_error = Some(error);
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    Err(last_error.unwrap_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "price temp name still taken",
-        )
-    }))
-}
-
-/// Stages `bytes` in a sibling temporary file and renames it onto `path`.
-/// Any failure deletes the temporary file and does not open `path` for writing.
-pub(super) fn persist_price_bytes(
-    path: &Path,
-    bytes: &[u8],
-    io: &PriceFilePersist,
-) -> Result<(), String> {
-    use std::io::Write as _;
-
-    let (temp, mut file) = create_price_temp(path).map_err(|error| error.to_string())?;
-    let staged = (|| -> std::io::Result<()> {
-        if let Some(limit) = io.interrupt_after {
-            let end = limit.min(bytes.len());
-            file.write_all(&bytes[..end])?;
-            file.sync_all()?;
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::Interrupted,
-                "price file write interrupted",
-            ));
-        }
-        file.write_all(bytes)?;
-        file.sync_all()
-    })();
-    // Drop the handle before the rename. Windows will not replace a file this
-    // process still has open, and the same-directory rename is the atomic step.
-    drop(file);
-    let outcome = staged.and_then(|()| (io.rename)(&temp, path));
-    if outcome.is_err() {
-        let _ = fs::remove_file(&temp);
-    }
-    outcome.map_err(|error| error.to_string())
-}
-
-/// Replaces `to` with `from` in the same directory.
-///
-/// Windows: `fs::rename`, which is the POSIX-semantics rename
-/// (`FileRenameInfoEx` + `REPLACE_IF_EXISTS`) wherever the filesystem offers it.
-/// That is exactly what a price file needs, because prices are read on every
-/// stats refresh: a reader holding the old `prices.json` open must not be able
-/// to refuse the save. A reader keeps its old bytes, the name moves on.
-///
-/// This used to be `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`, which needs
-/// *every* open handle on the target to have granted DELETE, so it fails with
-/// `ERROR_ACCESS_DENIED` (5) for as long as anything is reading the file.
-/// Measured on Windows 11 / NTFS with one reader opening the file in a loop:
-/// 165 of 200 writes refused, against 0 of 200 for `fs::rename` (see the TOKE-10
-/// hand-off comment). `cargo test` on the PR branch never saw it because that
-/// branch was verified on Linux, where the `#[cfg(windows)]` body does not
-/// compile at all.
-///
-/// Windows builds too old for a POSIX rename fall back inside std to
-/// `MoveFileExW`, so a few short retries cover the moment a reader happens to be
-/// inside its read. Nothing here may fall back to an in-place write: truncating
-/// the live file is the corruption R-74 is about.
-///
-/// The bytes are fsynced before this point; the rename itself is not
-/// write-through, so losing power in the instant after a save can leave the
-/// previous `prices.json` in place. That is a whole old file, never a torn one —
-/// the same durability the bundled `write_price_file` had on Windows before this
-/// branch. If write-through is wanted back, call `MoveFileExW` first and fall
-/// back to `fs::rename` only when it is refused.
-#[cfg(windows)]
-pub(super) fn replace_price_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    let mut last_error = None;
-    for attempt in 0..5u32 {
-        match fs::rename(from, to) {
-            Ok(()) => return Ok(()),
-            Err(error) => last_error = Some(error),
-        }
-        // A reader holds the file for microseconds; back off briefly rather than
-        // failing a user's save.
-        std::thread::sleep(std::time::Duration::from_millis(1u64 << attempt.min(3)));
-    }
-    Err(last_error.unwrap_or_else(|| std::io::Error::other("price file replace failed")))
-}
-
-#[cfg(not(windows))]
-pub(super) fn replace_price_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    fs::rename(from, to)?;
-    let parent = to
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    fs::File::open(parent)?.sync_all()
+    write_atomic(path, bytes).map_err(|error| error.to_string())?;
+    #[cfg(not(windows))]
+    fs::File::open(path.parent().unwrap_or_else(|| Path::new(".")))
+        .and_then(|dir| dir.sync_all())
+        .map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 /// Stores `overrides` in the current format and records the file's hash. An

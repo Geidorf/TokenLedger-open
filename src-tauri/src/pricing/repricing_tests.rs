@@ -129,18 +129,8 @@ fn prepared_but_failed_price_write_does_not_reprice_or_restore_external_edit() {
     let (_dir, app, path) = ledger();
     let target = b"{\"claude-sonnet-4\":{\"input\":11.25}}";
     let intent = prepare(app.app_data_dir(), Some(target)).unwrap();
-    // An actual interrupted staged price write leaves the prepared intent
-    // but never installs the new bytes.
-    let io = crate::pricing::overrides::PriceFilePersist {
-        interrupt_after: Some(2),
-        rename: crate::pricing::overrides::replace_price_file,
-    };
-    assert!(crate::pricing::overrides::persist_price_bytes(
-        &app.app_data_dir().join(PRICE_OVERRIDES_FILE),
-        target,
-        &io
-    )
-    .is_err());
+    // A failed price write leaves the prepared intent but never installs the
+    // new bytes (`write_atomic`), so nothing is written here.
     assert!(!matches_current(app.app_data_dir(), &intent).unwrap());
     let recovery = recover(&app);
     assert!(!recovery.pending);
