@@ -29,10 +29,11 @@ import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaScope, Quo
 import { summaryEffectiveTokens, toolColorMap } from '../types';
 import { formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { deriveInsightTimeContext } from '../utils/insightRules';
-import { classifyCloudFailure, customRangeSpanDays, sameCustomRange, type CloudFailureKind } from '../utils/frontendContracts';
+import { classifyCloudFailure, customRangeSpanDays, type CloudFailureKind } from '../utils/frontendContracts';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { useTheme } from '../hooks/useTheme';
+import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
 import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, useDashboardDisplayPreferences } from '../hooks/useDashboardDisplayPreferences';
 import { DASHBOARD_CARDS, DASHBOARD_CARD_IDS, type DashboardCardId } from '../utils/dashboardLayout';
 import { useDashboardLayouts } from '../hooks/useDashboardLayouts';
@@ -265,15 +266,11 @@ export function shouldShowDeviceDistribution(
 }
 
 /** 最近一次真正显示过的看板数据（T10.181：切到未缓存的范围时留着它，标成加载中）。 */
-interface DashboardFrame {
+interface DashboardFrame extends RangeFrame {
   stats: StatsData;
   activeTools: ToolStat[];
   topModels: ModelStat[];
   allModels?: ModelStat[];
-  range: RangeKey;
-  customRange: CustomDateRange | null;
-  scope: 'local' | 'cloud';
-  queryIdentity: string | undefined;
   /**
    * 排行与分布的 displayTotal 是按哪种 Token 口径算的（R-46 P3-2）。口径变了，旧帧用同一份 stats 按新口径
    * 重排后再显示（T10.200），不会拿旧口径的排行配新口径的 KPI。
@@ -400,9 +397,8 @@ export function DashboardTab({
   // T10.181：切到未缓存的范围时，useStats 把 stats 清空、开始加载。原来图表实例会全部卸载重建。
   // 现在留住刚才显示的那一帧：页头写明正在加载哪一段、下方仍是哪一段（R-46），整页标 aria-busy，
   // 刷新按钮显示「加载中…」，等新范围的数据或真正的错误到来。旧帧里的数据和范围标签一起留着，不给旧数字
-  // 配新范围的名字。只认同一口径、同一查询身份（设备、账户）下的范围变化；其中任一项变了就丢掉旧帧走骨架，
-  // 不把上一查询的数据标成当前的（R-46 P3-4）。Token 口径不在查询里：持有期间换口径，旧帧按新口径重排后
-  // 继续留着（T10.200），不丢帧、不走骨架。
+  // 配新范围的名字。什么时候留、什么时候丢见 useHeldFrame（R-46 P3-4）。Token 口径不在查询里：
+  // 持有期间换口径，旧帧按新口径重排后继续留着（T10.200），不丢帧、不走骨架。
   const currentFrame = useMemo<DashboardFrame | null>(() => (statsProp ? {
     stats: statsProp,
     activeTools: activeToolsProp,
@@ -410,32 +406,26 @@ export function DashboardTab({
     allModels: allModelsProp,
     range: rangeProp,
     customRange: customRangeProp,
-    scope,
-    queryIdentity,
     showTotalTokens,
-  } : null), [statsProp, activeToolsProp, topModelsProp, allModelsProp, rangeProp, customRangeProp, scope, queryIdentity, showTotalTokens]);
-  const [shownFrame, setShownFrame] = useState<DashboardFrame | null>(null);
-  const rangeSwitchPending = !currentFrame
-    && !statsError
-    && shownFrame !== null
-    && shownFrame.scope === scope
-    && shownFrame.queryIdentity === queryIdentity
-    && (shownFrame.range !== rangeProp || !sameCustomRange(shownFrame.customRange, customRangeProp));
-  const heldFrame = rangeSwitchPending ? shownFrame : null;
+  } : null), [statsProp, activeToolsProp, topModelsProp, allModelsProp, rangeProp, customRangeProp, showTotalTokens]);
+  const { frame: shownFrame, held: rangeSwitchPending } = useHeldFrame(currentFrame, {
+    identity: `${scope}\u001e${queryIdentity ?? ''}`,
+    failed: Boolean(statsError),
+    range: rangeProp,
+    customRange: customRangeProp,
+  });
   // 与 useStats 同一套 project* 算法：同一份旧 stats 按当前 Token 口径重排，排行、分布与 KPI 口径一致。
-  const reprojectedHeldFrame = useMemo<DashboardFrame | null>(() => {
-    if (!heldFrame || heldFrame.showTotalTokens === showTotalTokens) return heldFrame;
-    const allModels = projectAllModels(heldFrame.stats, showTotalTokens);
+  const frame = useMemo<DashboardFrame | null>(() => {
+    if (!shownFrame || shownFrame.showTotalTokens === showTotalTokens) return shownFrame;
+    const allModels = projectAllModels(shownFrame.stats, showTotalTokens);
     return {
-      ...heldFrame,
-      activeTools: projectActiveTools(heldFrame.stats, showTotalTokens),
+      ...shownFrame,
+      activeTools: projectActiveTools(shownFrame.stats, showTotalTokens),
       topModels: projectTopModels(allModels),
       allModels,
       showTotalTokens,
     };
-  }, [heldFrame, showTotalTokens]);
-  const frame = currentFrame ?? reprojectedHeldFrame;
-  if (frame !== shownFrame) setShownFrame(frame);
+  }, [shownFrame, showTotalTokens]);
   const stats = frame ? frame.stats : null;
   const activeTools = frame ? frame.activeTools : activeToolsProp;
   const topModels = frame ? frame.topModels : topModelsProp;

@@ -6,6 +6,7 @@ import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, 
 import { formatAxisTokens, formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from '../utils/format';
 import { getChartThemeTokens, getChartTooltip, getChartGrid, getChartAnimation, barSeriesStyle, type ChartThemeTokens } from '../utils/chartTheme';
 import { useTheme } from '../hooks/useTheme';
+import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
   behaviorDrillRange,
@@ -20,7 +21,6 @@ import {
 import { EChart } from './EChart';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
-import { sameCustomRange } from '../utils/frontendContracts';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { InfoTip } from './InfoTip';
@@ -98,10 +98,8 @@ function behaviorRangeSwitchLabel(range: RangeKey, customRange: CustomDateRange 
 }
 
 /** A held frame: the last result shown, and the query it answers (T10.201). */
-interface BehaviorFrame {
+interface BehaviorFrame extends RangeFrame {
   data: BehaviorAnalysisResponse;
-  range: RangeKey;
-  customRange: CustomDateRange | null;
 }
 
 const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/;
@@ -251,23 +249,15 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const sessionRankTitleId = useId();
   // T10.201（T10.181 评审待定点 7）：换范围时旧结果被清空、新结果还没到，这一拍原来落进下面的
   // 加载骨架，图表实例全部随之卸载重建。现在留住上一帧：页内说明正在加载哪一段、下方仍是哪一段
-  // 的数据，图表实例不跟着卸载（与总览 DashboardTab 的保留旧画面规则一致，R-46）。只在纯粹换了
-  // 范围、没有真正错误时留旧帧；作用域切换本来就是另一个入口（见下方 scope === 'cloud' 提前返回），
-  // 真正的加载失败仍按原规则清空并显示错误。
+  // 的数据，图表实例不跟着卸载。留与丢的规则与总览共用 useHeldFrame（R-46）。
   const currentFrame = useMemo<BehaviorFrame | null>(
     () => (dataProp ? { data: dataProp, range, customRange } : null),
     [dataProp, range, customRange],
   );
-  const [shownFrame, setShownFrame] = useState<BehaviorFrame | null>(null);
-  const rangeSwitchPending = !currentFrame
-    && !error
-    && shownFrame !== null
-    && (shownFrame.range !== range || !sameCustomRange(shownFrame.customRange, customRange));
-  const frame = currentFrame ?? (rangeSwitchPending ? shownFrame : null);
-  if (frame !== shownFrame) setShownFrame(frame);
+  const { frame, held: rangeSwitchPending } = useHeldFrame(currentFrame, { identity: scope, failed: Boolean(error), range, customRange });
   const data = frame?.data ?? null;
-  const heldRangeNotice = rangeSwitchPending && shownFrame
-    ? heldRangeNoticeCopy(behaviorRangeSwitchLabel(range, customRange), behaviorRangeSwitchLabel(shownFrame.range, shownFrame.customRange))
+  const heldRangeNotice = rangeSwitchPending && frame
+    ? heldRangeNoticeCopy(behaviorRangeSwitchLabel(range, customRange), behaviorRangeSwitchLabel(frame.range, frame.customRange))
     : '';
   // The dates this result was analysed over. Presets were resolved when it was
   // requested, so lookups and drill-downs use these, not the current preset,
