@@ -29,7 +29,11 @@ use crate::usage::{
     SummaryAccumulator,
 };
 
-pub(crate) fn initial_trends_at(range: StatsRange, now: NaiveDateTime) -> HashMap<String, Value> {
+pub(crate) fn initial_trends_at(
+    range: StatsRange,
+    now: NaiveDateTime,
+    window_start: Option<NaiveDateTime>,
+) -> HashMap<String, Value> {
     let mut trends_map = HashMap::new();
 
     match range {
@@ -40,10 +44,11 @@ pub(crate) fn initial_trends_at(range: StatsRange, now: NaiveDateTime) -> HashMa
             }
         }
         StatsRange::Week => {
-            let weekday = now.weekday().number_from_monday() as i64;
-            let monday = now - Duration::days(weekday - 1);
-            for i in 0..7 {
-                let day = monday + Duration::days(i);
+            // 周一的起始时刻之前仍是上一周：轴跟着窗口走，并多画出此刻所在的这一天。
+            let first = window_start.unwrap_or(now).date();
+            let monday = first - Duration::days(first.weekday().num_days_from_monday().into());
+            let last = now.date().max(monday + Duration::days(6));
+            for day in monday.iter_days().take_while(|day| *day <= last) {
                 let key = day.format("%Y-%m-%d").to_string();
                 trends_map.insert(key.clone(), json!({ "date": key }));
             }
@@ -309,9 +314,9 @@ pub(super) fn aggregate_rows_for_window(
     filter_start: Option<NaiveDateTime>,
     filter_end: NaiveDateTime,
 ) -> Value {
+    let mut trends_map = initial_trends_at(range, now, filter_start);
     let filter_start = filter_start.map(storage_timestamp);
     let filter_end = storage_timestamp(filter_end);
-    let mut trends_map = initial_trends_at(range, now);
     // 与 `trends_map` 同键：每个趋势桶里各工具的有效 Token。
     let mut trend_tokens: HashMap<String, HashMap<&str, i64>> = trends_map
         .keys()

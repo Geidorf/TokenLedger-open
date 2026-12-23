@@ -577,7 +577,7 @@ fn local_year_trends_use_canonical_year_month_keys() {
         .unwrap()
         .and_hms_opt(8, 0, 0)
         .unwrap();
-    let buckets = initial_trends_at(StatsRange::Year, now);
+    let buckets = initial_trends_at(StatsRange::Year, now, None);
     assert!(buckets.contains_key("2026-01"));
     assert!(buckets.contains_key("2026-12"));
     assert_eq!(
@@ -691,7 +691,7 @@ fn custom_range_trends_prefill_every_day_or_hour_and_echo_bounds() {
         .unwrap();
     let range =
         StatsRange::parse_with_bounds("custom", Some("2026-08-30"), Some("2026-09-02")).unwrap();
-    let buckets = initial_trends_at(range, now);
+    let buckets = initial_trends_at(range, now, None);
     assert_eq!(buckets.len(), 4);
     assert!(buckets.contains_key("2026-08-30"));
     assert!(buckets.contains_key("2026-09-02"));
@@ -701,7 +701,7 @@ fn custom_range_trends_prefill_every_day_or_hour_and_echo_bounds() {
     );
     let day =
         StatsRange::parse_with_bounds("custom", Some("2026-09-01"), Some("2026-09-01")).unwrap();
-    assert_eq!(initial_trends_at(day, now).len(), 24);
+    assert_eq!(initial_trends_at(day, now, None).len(), 24);
     assert_eq!(trend_key(day, "2026-09-01 08:15:00", "2026-09-01"), "08:00");
 
     let query = NormalizedStatsQuery::from_query(LocalStatsQuery {

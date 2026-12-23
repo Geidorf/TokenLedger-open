@@ -83,6 +83,21 @@ fn export_by_range_uses_the_same_window_as_the_overview() {
     assert_eq!(export(None), 3, "整本导出没有范围，不受起始时刻影响");
 }
 
+#[test]
+fn week_trend_covers_the_whole_week_before_mondays_day_start() {
+    // 2026-10-19 是周一：凌晨两点仍属于上一周。
+    let app = app_starting_at_four(
+        "day_start_week_axis",
+        &["2026-10-13 10:00:00", "2026-10-19 01:00:00"],
+    );
+    let stats = get_stats_impl_at(&app, "week".into(), at(2026, 10, 19, 2)).unwrap();
+    assert_eq!(stats["summary"]["totalTokens"], 200);
+    let trends = stats["trends"].as_array().unwrap();
+    let plotted: i64 = trends.iter().filter_map(|day| day["claude"].as_i64()).sum();
+    assert_eq!(plotted, 200, "趋势各日之和要等于合计");
+    assert_eq!(trends[0]["date"], "2026-10-12");
+}
+
 /// 契约写明行为分析的今日从零点起；是否改为跟随起始时刻是产品问题。
 #[test]
 fn behavior_analysis_keeps_the_calendar_day() {

@@ -118,7 +118,7 @@ fn aggregate_rows_for_window(
 ) -> Value {
     let filter_start = filter_start.map(storage_timestamp);
     let filter_end = storage_timestamp(filter_end);
-    let mut trends_map = initial_trends_at(range, now);
+    let mut trends_map = initial_trends_at(range, now, None);
 
     let mut summary_input = 0;
     let mut summary_output = 0;
