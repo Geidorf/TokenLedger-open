@@ -2126,22 +2126,29 @@ fn stale_balance_reasons_are_registered_for_sync() {
 // stay off the wire, so older readers keep parsing the cloud snapshot.
 #[test]
 fn native_lkg_stale_reasons_upload_as_generic_code() {
-    for reason in [
-        "claude_native_authorization_required",
-        "claude_native_cli_unavailable",
-        "claude_native_timeout",
-        "claude_native_usage_unavailable",
-        "claude_native_subscription_unavailable",
-        "claude_native_response_invalid",
-        "antigravity_native_authorization_required",
-        "antigravity_native_source_not_found",
-        "antigravity_native_port_unavailable",
-        "antigravity_native_timeout",
-        "antigravity_native_response_invalid",
-        "antigravity_codexbar_unavailable",
-        "antigravity_codexbar_timeout",
-        "antigravity_codexbar_response_invalid",
-    ] {
+    const BRIDGE: &str = "codexbar";
+    let golden: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/quota-reason-codes-v1/codes.json"
+    ))
+    .unwrap();
+    let codes = |group: &str| -> Vec<String> {
+        golden[group]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|code| code.as_str().unwrap().replace("{bridge}", BRIDGE))
+            .collect()
+    };
+    for reason in codes("cloud") {
+        assert!(reason_code_registered(&reason), "{reason}");
+        assert_eq!(cloud_reason_code(&Some(reason.clone())), Some(reason));
+    }
+    for reason in codes("localOnly") {
+        assert!(!reason_code_registered(&reason), "{reason}");
+        assert!(!local_only_stale_reason(&reason), "{reason}");
+    }
+    for reason in codes("uploadedAsGeneric") {
+        let reason = reason.as_str();
         assert!(!reason_code_registered(reason), "{reason}");
         assert_eq!(
             cloud_reason_code(&Some(reason.to_string())).as_deref(),

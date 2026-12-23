@@ -705,6 +705,28 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_matches_the_sample_android_parses() {
+        let golden: Value = serde_json::from_str(include_str!(
+            "../../fixtures/routing-snapshot-v1/response.json"
+        ))
+        .unwrap();
+        let mut feed = feed();
+        let mut exhausted = decision("req-exhausted", "2026-10-24T06:59:40Z");
+        exhausted.chosen = None;
+        exhausted.attempts[0].outcome = "skipped";
+        exhausted.attempts[0].status = None;
+        exhausted.attempts[1].outcome = "rejected";
+        exhausted.attempts[1].status = Some(400);
+        feed.decisions.push(exhausted.into());
+        let row = &golden["response"]["snapshots"][0];
+        assert_eq!(row["device"], DEVICE);
+        assert_eq!(
+            build_snapshot(DEVICE, &Ok(feed), Some(&external()), now()),
+            row["snapshot"]
+        );
+    }
+
+    #[test]
     fn old_flows_are_dropped_but_in_flight_ones_stay() {
         let later = now() + chrono::Duration::minutes(30);
         let snapshot = build_snapshot(DEVICE, &Ok(feed()), Some(&external()), later);

@@ -635,6 +635,37 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_matches_the_sample_android_parses() {
+        let golden: Value = serde_json::from_str(include_str!(
+            "../../../fixtures/budget-snapshot-v1/response.json"
+        ))
+        .unwrap();
+        let mut day = rule("day", BudgetScopeKind::All, "");
+        day.period = BudgetPeriod::Day;
+        let mut week = rule("week", BudgetScopeKind::Model, "gpt-5");
+        week.period = BudgetPeriod::Week;
+        week.metric = BudgetMetric::Tokens;
+        let month = rule("month", BudgetScopeKind::Tool, "codex");
+        let settings = BudgetSettings {
+            notify: false,
+            sync_to_phone: true,
+            rules: vec![day, week, month],
+        };
+        let statuses = vec![
+            status("day", Some(6.0), Some(12.4), BudgetLevel::Ok),
+            status("week", Some(60.0), Some(120.0), BudgetLevel::Over),
+            status("month", Some(42.5), Some(85.4), BudgetLevel::Warn),
+        ];
+        let device = device_id("user-1", "m");
+        let row = &golden["response"]["snapshots"][0];
+        assert_eq!(row["device"], device);
+        assert_eq!(
+            build_snapshot(&device, &settings, &statuses, at()),
+            row["snapshot"]
+        );
+    }
+
+    #[test]
     fn budget_ids_follow_the_definition_device_and_rule() {
         let base = rule("r1", BudgetScopeKind::Tool, "codex");
         let device = device_id("user-1", "m");

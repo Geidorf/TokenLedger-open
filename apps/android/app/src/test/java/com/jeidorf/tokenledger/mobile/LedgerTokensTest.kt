@@ -739,12 +739,7 @@ class LedgerTokensTest {
      */
     @Test
     fun chartSlotsMatchTheSharedFixture() {
-        val file = generateSequence(File("").absoluteFile) { it.parentFile }
-            .take(8)
-            .map { File(it, "fixtures/tool-chart-slots-v1/slots.json") }
-            .firstOrNull { it.isFile }
-            ?: error("找不到 fixtures/tool-chart-slots-v1/slots.json（当前目录 ${File("").absolutePath}）")
-        val fixture = JSONObject(file.readText(Charsets.UTF_8))
+        val fixture = JSONObject(sharedFixture("fixtures/tool-chart-slots-v1/slots.json"))
 
         // 注册表：名字（含大写与首尾空白）都落到同一个槽。
         val registered = fixture.getJSONObject("registered")

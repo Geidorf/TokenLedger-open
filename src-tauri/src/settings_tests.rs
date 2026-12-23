@@ -1003,3 +1003,70 @@ fn panel_shortcut_rejects_embedded_control_characters_and_overlong_values() {
     .sanitized();
     assert_eq!(non_ascii.panel_shortcut, "");
 }
+
+#[test]
+fn defaults_and_accepted_values_match_the_shared_fixture() {
+    const BRIDGE: &str = "codexbar";
+    let golden: serde_json::Value = serde_json::from_str(include_str!(
+        "../../fixtures/settings-defaults-v1/defaults.json"
+    ))
+    .unwrap();
+    let backend_only = golden["backendOnly"].as_array().unwrap();
+    let mut defaults = serde_json::to_value(AppSettings::default()).unwrap();
+    let fields = defaults.as_object_mut().unwrap();
+    for key in backend_only {
+        assert!(fields.remove(key.as_str().unwrap()).is_some(), "{key}");
+    }
+    let expected: serde_json::Map<String, serde_json::Value> = golden["defaults"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(key, value)| (key.replace("{bridge}", BRIDGE), value.clone()))
+        .collect();
+    assert_eq!(defaults, serde_json::Value::Object(expected));
+
+    let sanitized = |key: &str, value: serde_json::Value| {
+        let mut settings = serde_json::to_value(AppSettings::default()).unwrap();
+        settings[key] = value;
+        let settings: AppSettings = serde_json::from_value(settings).unwrap();
+        serde_json::to_value(settings.sanitized()).unwrap()[key].clone()
+    };
+    for (key, choices) in golden["choices"].as_object().unwrap() {
+        for choice in choices.as_array().unwrap() {
+            assert_eq!(sanitized(key, choice.clone()), *choice, "{key}");
+        }
+        assert_eq!(
+            sanitized(key, "unknown".into()),
+            golden["defaults"][key],
+            "{key}"
+        );
+    }
+    assert_eq!(
+        golden["choices"]["widget_popover_layout"],
+        serde_json::json!(WIDGET_LAYOUTS)
+    );
+    assert_eq!(
+        golden["choices"]["widget_popover_theme"],
+        serde_json::json!(WIDGET_THEMES)
+    );
+    assert_eq!(
+        golden["choices"]["widget_popover_range"],
+        serde_json::json!(WIDGET_RANGES)
+    );
+    assert_eq!(
+        golden["choices"]["tray_text_metric"],
+        serde_json::json!(TRAY_TEXT_METRICS)
+    );
+
+    for key in ["tray_hover_delay_ms", "day_rollover_hour"] {
+        let max = golden["ranges"][key]["max"].as_u64().unwrap();
+        assert_eq!(sanitized(key, max.into()), max, "{key}");
+        assert_eq!(sanitized(key, (max + 1).into()), max, "{key}");
+    }
+    let min_port = golden["ranges"]["gateway_port"]["min"].as_u64().unwrap();
+    assert_eq!(sanitized("gateway_port", min_port.into()), min_port);
+    assert_eq!(
+        sanitized("gateway_port", (min_port - 1).into()),
+        golden["defaults"]["gateway_port"]
+    );
+}

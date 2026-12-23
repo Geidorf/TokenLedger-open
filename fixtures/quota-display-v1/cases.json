@@ -1,0 +1,28 @@
+{
+  "schema": "quota-display-v1",
+  "title": "百分比额度窗口显示哪个数、画成哪一档，以及来源短名",
+  "rules": "可用 = 100 − round(已用)，半数进位，钳到 0–100；按显示出来的整数分档：低于 20 告急（critical），低于 50 偏紧（warn），其余充足（ok），都是严格小于。providerNames 是有短名的来源，其余来源用信封自带的 displayName。",
+  "consumers": ["src/utils/quotaOverview.test.ts：readQuotaWindow、quotaLevel、providerDisplayName", "src-tauri/src/quota/tightest.rs 的测试：tightest_quota、quota_badge、source_name（托盘与额度提醒）", "apps/android/app/src/test/.../QuotaWindowConsistencyTest.kt：应用、摆件、小组件与读屏", "extensions/vscode/test/view.test.js：quotaRows、statusBarModel"],
+  "providerNames": {
+    "openai-codex-local": "Codex",
+    "anthropic-claude-consumer": "Claude",
+    "google-antigravity-consumer": "Antigravity"
+  },
+  "cases": [
+    {"used": 0, "available": 100, "level": "ok"},
+    {"used": 0.4, "available": 100, "level": "ok"},
+    {"used": 0.5, "available": 99, "level": "ok"},
+    {"used": 12.34567, "available": 88, "level": "ok"},
+    {"used": 27.5, "available": 72, "level": "ok"},
+    {"used": 43, "available": 57, "level": "ok"},
+    {"used": 49.5, "available": 50, "level": "ok"},
+    {"used": 50.4, "available": 50, "level": "ok"},
+    {"used": 50.5, "available": 49, "level": "warn"},
+    {"used": 79.5, "available": 20, "level": "warn"},
+    {"used": 80.4, "available": 20, "level": "warn"},
+    {"used": 80.5, "available": 19, "level": "critical"},
+    {"used": 99.4, "available": 1, "level": "critical"},
+    {"used": 99.6, "available": 0, "level": "critical"},
+    {"used": 100, "available": 0, "level": "critical"}
+  ]
+}
