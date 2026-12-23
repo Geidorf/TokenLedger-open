@@ -65,19 +65,16 @@ impl CloudRpcContext {
             .ensure_current(&self.app)
             .map_err(|_| CloudRpcFailure::new(function_name, CloudRpcFailureKind::Superseded))?;
         let url = format!("{}/rest/v1/rpc/{function_name}", self.config.supabase_url);
-        let response = self
-            .client
-            .post(url)
-            .header("apikey", &self.config.supabase_key)
-            .header(
-                "Authorization",
-                format!("Bearer {}", self.session.access_token),
-            )
-            .header("Content-Type", "application/json")
-            .json(payload)
-            .send()
-            .await
-            .map_err(|_| CloudRpcFailure::new(function_name, CloudRpcFailureKind::Transport))?;
+        let response = crate::cloud_session::authorized(
+            self.client.post(url),
+            &self.config.supabase_key,
+            &self.session.access_token,
+        )
+        .header("Content-Type", "application/json")
+        .json(payload)
+        .send()
+        .await
+        .map_err(|_| CloudRpcFailure::new(function_name, CloudRpcFailureKind::Transport))?;
         self.session_lease
             .ensure_current(&self.app)
             .map_err(|_| CloudRpcFailure::new(function_name, CloudRpcFailureKind::Superseded))?;

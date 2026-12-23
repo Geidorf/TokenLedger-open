@@ -77,18 +77,19 @@ pub(super) async fn process_pending_cloud_purges(
     for (purge_id, tool, machine_id) in purges {
         session_lease.ensure_current(app)?;
         let url = format!("{}/rest/v1/token_logs", config.supabase_url);
-        let res = client
-            .delete(&url)
-            .query(&[
-                ("tool", format!("eq.{}", tool)),
-                ("machine_id", format!("eq.{}", machine_id)),
-            ])
-            .header("apikey", &config.supabase_key)
-            .header("Authorization", format!("Bearer {}", session.access_token))
-            .header("Prefer", "return=minimal")
-            .send()
-            .await
-            .map_err(|e| format!("Cloud purge failed: {}", e.without_url()))?;
+        let res = crate::cloud_session::authorized(
+            client.delete(&url),
+            &config.supabase_key,
+            &session.access_token,
+        )
+        .query(&[
+            ("tool", format!("eq.{}", tool)),
+            ("machine_id", format!("eq.{}", machine_id)),
+        ])
+        .header("Prefer", "return=minimal")
+        .send()
+        .await
+        .map_err(|e| format!("Cloud purge failed: {}", e.without_url()))?;
 
         session_lease.ensure_current(app)?;
 

@@ -171,16 +171,17 @@ pub(super) fn cloud_aggregate_delete_request(
     machine_id: &str,
     keys: &[String],
 ) -> reqwest::RequestBuilder {
-    client
-        .delete(format!("{}/rest/v1/token_logs", config.supabase_url))
-        .query(&[
-            ("user_id", format!("eq.{}", session.user_id)),
-            ("machine_id", format!("eq.{}", machine_id)),
-            ("unique_key", gateway_cloud::postgrest_in_filter(keys)),
-        ])
-        .header("apikey", &config.supabase_key)
-        .header("Authorization", format!("Bearer {}", session.access_token))
-        .header("Prefer", "return=minimal")
+    crate::cloud_session::authorized(
+        client.delete(format!("{}/rest/v1/token_logs", config.supabase_url)),
+        &config.supabase_key,
+        &session.access_token,
+    )
+    .query(&[
+        ("user_id", format!("eq.{}", session.user_id)),
+        ("machine_id", format!("eq.{}", machine_id)),
+        ("unique_key", gateway_cloud::postgrest_in_filter(keys)),
+    ])
+    .header("Prefer", "return=minimal")
 }
 
 pub(crate) fn codex_rebuild_pending(
@@ -364,23 +365,21 @@ async fn upload_sync_logs(
                 })
                 .collect();
 
-            let res = client
-                .post(url)
-                .header("apikey", &sync.config.supabase_key)
-                .header(
-                    "Authorization",
-                    format!("Bearer {}", sync.session.access_token),
-                )
-                .header("Content-Type", "application/json")
-                .header("Prefer", "resolution=merge-duplicates,return=minimal")
-                .header(
-                    "x-tokenledger-cache-provenance",
-                    if include_cache_provenance { "1" } else { "0" },
-                )
-                .json(&payload)
-                .send()
-                .await
-                .map_err(|e| format!("Cloud sync failed: {}", e.without_url()))?;
+            let res = crate::cloud_session::authorized(
+                client.post(url),
+                &sync.config.supabase_key,
+                &sync.session.access_token,
+            )
+            .header("Content-Type", "application/json")
+            .header("Prefer", "resolution=merge-duplicates,return=minimal")
+            .header(
+                "x-tokenledger-cache-provenance",
+                if include_cache_provenance { "1" } else { "0" },
+            )
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("Cloud sync failed: {}", e.without_url()))?;
             sync.session_lease.ensure_current(app)?;
 
             if res.status().is_success() {

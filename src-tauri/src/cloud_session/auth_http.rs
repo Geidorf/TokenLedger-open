@@ -2,11 +2,11 @@
 use std::time::Duration;
 
 use futures_util::future::{select, Either};
-use reqwest::redirect::Policy;
-use reqwest::{Client, StatusCode};
+use reqwest::StatusCode;
 use serde_json::Value;
 
 use crate::bounded_http::{read_body, BodyError};
+use crate::cloud_session::cloud_client_builder;
 
 #[derive(Clone, Copy)]
 pub(super) enum AuthOperation {
@@ -74,11 +74,8 @@ where
 {
     ensure_current()?;
     let work = async {
-        let client = Client::builder()
+        let client = cloud_client_builder(limits.attempt)
             .connect_timeout(limits.connect)
-            .timeout(limits.attempt)
-            // An auth POST contains credentials; no destination may redirect it.
-            .redirect(Policy::none())
             .build()
             .map_err(|_| "Supabase authentication client unavailable.".to_string())?;
         let mut retried = false;

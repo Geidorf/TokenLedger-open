@@ -137,11 +137,12 @@ pub(crate) async fn sync(
         .map_err(|_| "无法初始化共享用量同步。")?;
     let url = format!("{}/rest/v1/rpc/{RPC}", config.supabase_url);
     let transmit = |body: Value| {
-        let req = client
-            .post(&url)
-            .header("apikey", &config.supabase_key)
-            .bearer_auth(&session.access_token)
-            .json(&body);
+        let req = crate::cloud_session::authorized(
+            client.post(&url),
+            &config.supabase_key,
+            &session.access_token,
+        )
+        .json(&body);
         async move {
             lease.ensure_current(app)?;
             let response = req

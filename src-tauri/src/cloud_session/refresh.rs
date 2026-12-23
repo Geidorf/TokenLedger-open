@@ -114,6 +114,8 @@ async fn perform_session_refresh(
         .build()
         .map_err(|error| format!("Supabase session refresh client unavailable: {error}"))?;
     lease.ensure_current(app)?;
+    // 超时后重发同一个 refresh token 不会让用户掉线：Supabase 允许 10 秒内重复使用；更晚的话，
+    // 只要它是当前令牌的上一个，仍会拿回当前令牌。不重发反而把同一次重试拖到下次同步。
     let res = send_cloud_request_with_retry("Supabase session refresh", || {
         client
             .post(&url)

@@ -133,16 +133,16 @@ impl QuotaRpcContext {
         sent: Option<&AtomicBool>,
     ) -> Result<Value, QuotaRpcError> {
         self.ensure_session_current()?;
-        let request = self
-            .client
-            .post(format!(
+        let request = crate::cloud_session::authorized(
+            self.client.post(format!(
                 "{}/rest/v1/rpc/{function_name}",
                 self.identity.origin
-            ))
-            .header("apikey", &self.supabase_key)
-            .header("Authorization", format!("Bearer {}", self.access_token))
-            .header("Content-Type", "application/json")
-            .json(payload);
+            )),
+            &self.supabase_key,
+            &self.access_token,
+        )
+        .header("Content-Type", "application/json")
+        .json(payload);
         self.ensure_session_current()?;
         #[cfg(test)]
         if function_name == "clear_quota_snapshots_v2" {

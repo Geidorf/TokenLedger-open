@@ -1,7 +1,8 @@
-//! 云端 HTTP 的共用零件：PostgREST 失败归类、带租约检查的发送、会话刷新的重试退避。
+//! 云端 HTTP 的共用零件：客户端与身份头、PostgREST 失败归类、带租约检查的发送、会话刷新的重试退避。
 //!
 //! **请求并不都从这里出去**：登录走 `auth_http`（有自己的时限），看板查询在 `cloud_stats::rpc`，
-//! 快照发布在 `cloud_rpc`，额度同步在 `quota_sync`，同步上传在 `cloud_sync::pipeline`。这里只有：
+//! 快照发布在 `cloud_rpc`，额度同步在 `quota_sync`，同步上传在 `cloud_sync::pipeline`；
+//! 但客户端都从 [`cloud_client_builder`] 来，登录后的身份头都由 [`authorized`] 加。另外还有：
 //!
 //! - 404 + 特定消息 = 「这版云端还没部署该函数」，与「函数报错」是两件事，由调用方降级；
 //! - [`send_with_lease`]：发送前后各核对一次账号，非 2xx 折叠成 [`supabase_api_error`]，不重试；
@@ -23,6 +24,17 @@ pub(crate) fn cloud_client_builder(timeout: Duration) -> reqwest::ClientBuilder 
     reqwest::Client::builder()
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
+}
+
+/// 以登录用户的身份访问云端必须带的两个头。
+pub(crate) fn authorized(
+    request: reqwest::RequestBuilder,
+    supabase_key: &str,
+    access_token: &str,
+) -> reqwest::RequestBuilder {
+    request
+        .header("apikey", supabase_key)
+        .bearer_auth(access_token)
 }
 
 pub(crate) fn is_missing_rpc_signature(

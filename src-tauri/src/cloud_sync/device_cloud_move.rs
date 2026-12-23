@@ -17,8 +17,9 @@ use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
-use crate::cloud_session::http::send_with_lease;
-use crate::cloud_session::{CloudConfig, CloudSession, CloudSessionUseLease};
+use crate::cloud_session::{
+    authorized, send_with_lease, CloudConfig, CloudSession, CloudSessionUseLease,
+};
 use crate::cloud_sync::gateway_cloud;
 use crate::{cache, db, device_identity};
 
@@ -137,18 +138,19 @@ async fn move_one(
         let res = send_with_lease(
             app,
             session_lease,
-            client
-                .get(&url)
-                .query(&[
-                    ("select", "*".to_string()),
-                    ("user_id", owner.clone()),
-                    ("machine_id", machine.clone()),
-                    ("id", format!("gt.{after}")),
-                    ("order", "id.asc".to_string()),
-                    ("limit", PAGE_SIZE.to_string()),
-                ])
-                .header("apikey", &config.supabase_key)
-                .header("Authorization", format!("Bearer {}", session.access_token)),
+            authorized(
+                client.get(&url),
+                &config.supabase_key,
+                &session.access_token,
+            )
+            .query(&[
+                ("select", "*".to_string()),
+                ("user_id", owner.clone()),
+                ("machine_id", machine.clone()),
+                ("id", format!("gt.{after}")),
+                ("order", "id.asc".to_string()),
+                ("limit", PAGE_SIZE.to_string()),
+            ]),
         )
         .await?;
         let rows: Vec<Value> = res
@@ -183,15 +185,16 @@ async fn move_one(
             let res = send_with_lease(
                 app,
                 session_lease,
-                client
-                    .get(&url)
-                    .query(&[
-                        ("select", "unique_key,updated_at".to_string()),
-                        ("user_id", owner.clone()),
-                        ("unique_key", gateway_cloud::postgrest_in_filter(keys)),
-                    ])
-                    .header("apikey", &config.supabase_key)
-                    .header("Authorization", format!("Bearer {}", session.access_token)),
+                authorized(
+                    client.get(&url),
+                    &config.supabase_key,
+                    &session.access_token,
+                )
+                .query(&[
+                    ("select", "unique_key,updated_at".to_string()),
+                    ("user_id", owner.clone()),
+                    ("unique_key", gateway_cloud::postgrest_in_filter(keys)),
+                ]),
             )
             .await?;
             let found: Vec<Value> = res
@@ -219,13 +222,14 @@ async fn move_one(
             send_with_lease(
                 app,
                 session_lease,
-                client
-                    .post(format!("{url}?on_conflict=user_id,unique_key"))
-                    .header("apikey", &config.supabase_key)
-                    .header("Authorization", format!("Bearer {}", session.access_token))
-                    .header("Content-Type", "application/json")
-                    .header("Prefer", "resolution=merge-duplicates,return=minimal")
-                    .json(&writes),
+                authorized(
+                    client.post(format!("{url}?on_conflict=user_id,unique_key")),
+                    &config.supabase_key,
+                    &session.access_token,
+                )
+                .header("Content-Type", "application/json")
+                .header("Prefer", "resolution=merge-duplicates,return=minimal")
+                .json(&writes),
             )
             .await?;
         }
@@ -248,12 +252,13 @@ async fn move_one(
     send_with_lease(
         app,
         session_lease,
-        client
-            .delete(&url)
-            .query(&filter)
-            .header("apikey", &config.supabase_key)
-            .header("Authorization", format!("Bearer {}", session.access_token))
-            .header("Prefer", "return=minimal"),
+        authorized(
+            client.delete(&url),
+            &config.supabase_key,
+            &session.access_token,
+        )
+        .query(&filter)
+        .header("Prefer", "return=minimal"),
     )
     .await?;
     Ok(moved)

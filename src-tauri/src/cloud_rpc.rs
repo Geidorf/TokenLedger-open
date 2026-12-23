@@ -90,26 +90,25 @@ pub(crate) async fn call_rpc(
         .as_ref()
         .filter(|session| session.user_id == expected_user)
         .ok_or(RpcError::AccountChanged)?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::none())
+    let client = crate::cloud_session::cloud_client_builder(Duration::from_secs(10))
         .build()
         .map_err(|error| RpcError::Failed(error.to_string()))?;
     lease.ensure_current(app).map_err(RpcError::Failed)?;
     if !still_wanted() {
         return Err(RpcError::Cancelled);
     }
-    let response = client
-        .post(format!(
+    let response = crate::cloud_session::authorized(
+        client.post(format!(
             "{}/rest/v1/rpc/{function}",
             config.supabase_url.trim_end_matches('/')
-        ))
-        .header("apikey", &config.supabase_key)
-        .bearer_auth(&session.access_token)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|error| RpcError::Failed(format!("连接云端失败：{}", error.without_url())))?;
+        )),
+        &config.supabase_key,
+        &session.access_token,
+    )
+    .json(&body)
+    .send()
+    .await
+    .map_err(|error| RpcError::Failed(format!("连接云端失败：{}", error.without_url())))?;
     let status = response.status().as_u16();
     let bytes = read_bounded(response, SNAPSHOT_RESPONSE_BYTES).await?;
     lease.ensure_current(app).map_err(RpcError::Failed)?;
