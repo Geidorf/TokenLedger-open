@@ -17,6 +17,7 @@ import com.jeidorf.tokenledger.mobile.SupabaseHttpException
 import com.jeidorf.tokenledger.mobile.SupabaseResponseTooLargeException
 import com.jeidorf.tokenledger.mobile.isMissingRpcSignature
 import com.jeidorf.tokenledger.mobile.isQuotaCacheReadable
+import com.jeidorf.tokenledger.mobile.isTransient
 import com.jeidorf.tokenledger.mobile.nextFreshnessDeadline
 import java.io.IOException
 import java.time.Instant
@@ -262,8 +263,7 @@ internal class QuotaSyncCoordinator(
             val message = when {
                 error is IOException -> QuotaNotice.NetworkDown
                 error is SupabaseHttpException && error.status == 401 -> QuotaNotice.AuthUnavailable
-                error is SupabaseHttpException && (error.status == 408 || error.status == 429 || error.status >= 500) ->
-                    QuotaNotice.ServiceDegraded
+                error is SupabaseHttpException && error.isTransient -> QuotaNotice.ServiceDegraded
                 else -> QuotaNotice.SyncFailed
             }
             _quotaState.value = available?.copy(

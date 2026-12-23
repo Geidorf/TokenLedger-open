@@ -934,6 +934,10 @@ class SupabaseHttpException(
     displayMessage: String
 ) : IllegalStateException(displayMessage)
 
+/** 过一会儿再试可能就好的失败：超时、限流与服务端错误。 */
+internal val SupabaseHttpException.isTransient: Boolean
+    get() = status == 408 || status == 429 || status >= 500
+
 fun SupabaseHttpException.isMissingRpcSignature(functionName: String): Boolean =
     status == 404 &&
         (

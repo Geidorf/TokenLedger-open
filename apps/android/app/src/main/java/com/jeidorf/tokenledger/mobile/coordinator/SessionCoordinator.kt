@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.DashboardErrorKind
+import com.jeidorf.tokenledger.mobile.toUnexpectedUiError
 
 internal class SessionCoordinator(
     private val repository: DashboardDataSource,
@@ -65,14 +66,7 @@ internal class SessionCoordinator(
             } catch (error: Throwable) {
                 if (sessionGeneration == restoreGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
-                    onError(
-                        error.message?.takeIf(String::isNotBlank)
-                            ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
-                            ?: DashboardUiError.Local(
-                                DashboardErrorKind.Unexpected,
-                                R.string.session_error_restore_failed
-                            )
-                    )
+                    onError(error.toUnexpectedUiError(R.string.session_error_restore_failed))
                 }
                 return@launch
             }
@@ -127,14 +121,7 @@ internal class SessionCoordinator(
             } catch (error: Throwable) {
                 if (sessionGeneration == attemptGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
-                    onError(
-                        error.message?.takeIf(String::isNotBlank)
-                            ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
-                            ?: DashboardUiError.Local(
-                                DashboardErrorKind.Unexpected,
-                                R.string.session_error_sign_in_failed
-                            )
-                    )
+                    onError(error.toUnexpectedUiError(R.string.session_error_sign_in_failed))
                 }
                 return@launch
             }
@@ -147,14 +134,7 @@ internal class SessionCoordinator(
             } catch (error: Throwable) {
                 if (sessionGeneration == attemptGeneration) {
                     _sessionState.value = DashboardSessionState.SignedOut
-                    onError(
-                        error.message?.takeIf(String::isNotBlank)
-                            ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
-                            ?: DashboardUiError.Local(
-                                DashboardErrorKind.Unexpected,
-                                R.string.session_error_save_failed
-                            )
-                    )
+                    onError(error.toUnexpectedUiError(R.string.session_error_save_failed))
                 }
                 return@launch
             }

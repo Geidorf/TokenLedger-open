@@ -119,6 +119,12 @@ sealed interface DashboardUiError {
     ) : DashboardUiError
 }
 
+/** 预料外的失败：有原话就用原话，没有就用 [fallbackRes]。 */
+internal fun Throwable.toUnexpectedUiError(@StringRes fallbackRes: Int): DashboardUiError =
+    message?.takeIf(String::isNotBlank)
+        ?.let { DashboardUiError.Remote(DashboardErrorKind.Unexpected, it) }
+        ?: DashboardUiError.Local(DashboardErrorKind.Unexpected, fallbackRes)
+
 /** 错误 → 用户可见的一句。`Remote` 原样返回。 */
 fun dashboardErrorText(error: DashboardUiError, res: android.content.res.Resources): String = when (error) {
     is DashboardUiError.Local -> buildString {
