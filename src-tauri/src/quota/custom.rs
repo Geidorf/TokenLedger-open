@@ -19,10 +19,6 @@ use sha2::{Digest, Sha256};
 use crate::app_paths::AppContext;
 use crate::settings::{self, CustomQuotaEndpointConfig};
 
-// `custom_response` 是从本模块切出的「解析别人接口」那一半；外部按 `custom::*` 取用，
-// 所以在这里再导出一次，保持模块表面不变。
-pub(crate) use super::custom_response::*;
-
 use super::{remove_persisted_snapshot, QuotaCapability, QuotaProviderEnvelope, QuotaStatus};
 
 pub(crate) const PROVIDER_PREFIX: &str = "company-openapi-";
@@ -664,6 +660,9 @@ pub(crate) fn remove_disabled_last_good(
 
 #[cfg(test)]
 mod tests {
+    use super::super::custom_response::{
+        collect_custom_providers_with_reader, number_at, parse_quota_response, request_provider,
+    };
     use super::*;
     use crate::quota::QuotaScope;
     use std::fs;

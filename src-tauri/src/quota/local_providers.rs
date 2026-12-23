@@ -15,8 +15,8 @@ use super::antigravity::{
 use super::claude::{
     claude_authorization_required, claude_envelope_from_app_data, claude_native_envelope,
     claude_native_error, clear_claude_native_probe_cache, merge_claude_provider_envelopes,
-    ClaudeNativeFailure,
 };
+use super::claude_usage_text::ClaudeNativeFailure;
 use super::codex_launch::configured_codex_home;
 use super::codex_sessions::ScanFailure;
 use super::envelopes::{claude_stale_action, codex_authorization_required, codex_error};

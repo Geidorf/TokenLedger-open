@@ -14,7 +14,12 @@ use serde_json::Value;
 use crate::app_paths::AppContext;
 use crate::settings;
 
-use super::custom::*;
+use super::custom::{
+    clear_rate_limit, decode_bound_key, last_good_file_name, load_api_key_for_read,
+    lock_endpoint_mutations, provider_id, rate_limit_is_active, register_rate_limit,
+    remove_legacy_endpoint_snapshots, same_endpoint_origin, CONNECT_TIMEOUT, MAX_RESPONSE_BYTES,
+    REQUEST_TIMEOUT, RESPONSE_SCHEMA_VERIFIED, STALE_AFTER_SECONDS,
+};
 use super::types::{
     QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope, QuotaSource, QuotaStatus,
     QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
@@ -22,7 +27,7 @@ use super::types::{
 use super::{finalize_with_persisted_last_good, format_timestamp, remove_persisted_snapshot};
 use crate::settings::CustomQuotaEndpointConfig;
 
-pub(super) fn error_envelope(
+fn error_envelope(
     config: &CustomQuotaEndpointConfig,
     status: QuotaStatus,
     reason: &str,
@@ -41,7 +46,7 @@ pub(super) fn error_envelope(
     }
 }
 
-pub(super) fn value_at<'a>(root: &'a Value, path: &[&str]) -> Option<&'a Value> {
+fn value_at<'a>(root: &'a Value, path: &[&str]) -> Option<&'a Value> {
     path.iter().try_fold(root, |value, key| value.get(*key))
 }
 
@@ -76,7 +81,7 @@ pub(super) fn number_at(root: &Value, paths: &[&[&str]]) -> Result<Option<f64>, 
     Ok(selected)
 }
 
-pub(super) fn observed_at(root: &Value, fetched_at: DateTime<Utc>) -> String {
+fn observed_at(root: &Value, fetched_at: DateTime<Utc>) -> String {
     for path in [
         &["observed_at"][..],
         &["observedAt"][..],
@@ -98,7 +103,7 @@ pub(super) fn observed_at(root: &Value, fetched_at: DateTime<Utc>) -> String {
     format_timestamp(fetched_at)
 }
 
-pub(super) struct PercentWindowSpec<'a> {
+struct PercentWindowSpec<'a> {
     id: &'a str,
     label: &'a str,
     window_minutes: Option<u64>,
@@ -106,7 +111,7 @@ pub(super) struct PercentWindowSpec<'a> {
     limit_paths: &'a [&'a [&'a str]],
 }
 
-pub(super) fn percent_window(
+fn percent_window(
     root: &Value,
     provider: &str,
     observed_at: &str,
@@ -210,7 +215,7 @@ pub(super) fn parse_quota_response(
     })
 }
 
-pub(super) fn with_matching_current_config<R>(
+fn with_matching_current_config<R>(
     app: &AppContext,
     config: &CustomQuotaEndpointConfig,
     action: impl FnOnce() -> R,
@@ -224,7 +229,7 @@ pub(super) fn with_matching_current_config<R>(
         .then(action)
 }
 
-pub(super) fn capture_current_key<F>(
+fn capture_current_key<F>(
     app: &AppContext,
     expected: &CustomQuotaEndpointConfig,
     retry: bool,

@@ -352,8 +352,9 @@ pub(crate) async fn get_local_quota_providers_impl_with_retry_flag(
     .await;
     let custom_endpoints = settings.quota_custom_endpoints;
     custom::remove_disabled_last_good(app.app_data_dir(), &custom_endpoints);
-    providers
-        .extend(custom::collect_custom_providers(app, &custom_endpoints, retry_keyring_read).await);
+    providers.extend(
+        custom_response::collect_custom_providers(app, &custom_endpoints, retry_keyring_read).await,
+    );
     providers.extend(balance::collect_balance_providers(app, retry_keyring_read).await);
     let current = crate::settings::load_settings(app);
     enforce_current_authorization(
@@ -684,17 +685,19 @@ fn format_timestamp(timestamp: DateTime<Utc>) -> String {
 
 mod claude;
 mod claude_cli;
+mod claude_usage_text;
 mod custom_response;
 
 // Claude 族现在住在 `quota/claude.rs`。本模块内部（含本文件庞大的测试模块）大量引用其中的
 // 私有细节，用 glob 引入；对外只转发真正跨模块使用的入口，见下方 `pub(crate) use`。
 use claude::*;
 pub(crate) use claude::{
-    capture_fallback_cli_provider_output, claude_cli_candidate_paths,
-    claude_local_envelope_may_replace_remote, merge_claude_provider_envelopes,
-    resolve_fallback_cli_executables, sanitize_fallback_cli_identifier,
-    sanitize_fallback_cli_label, FallbackCliFailure,
+    capture_fallback_cli_provider_output, claude_local_envelope_may_replace_remote,
+    merge_claude_provider_envelopes, resolve_fallback_cli_executables,
+    sanitize_fallback_cli_identifier, sanitize_fallback_cli_label, FallbackCliFailure,
 };
+pub(crate) use claude_cli::claude_cli_candidate_paths;
+use claude_usage_text::{claude_native_failure_from_reason, ClaudeNativeFailure};
 // statusline 子命令从 `main.rs` 直接调用，因此这一项必须真正公开。
 pub use claude::run_claude_statusline_helper;
 
