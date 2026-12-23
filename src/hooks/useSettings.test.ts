@@ -337,6 +337,98 @@ describe('useSettings 设置外部更新', () => {
       expect(backend).toMatchObject({ scan_interval_secs: 60, desktop_widget_enabled: true });
     });
 
+    it.each([['还在设置页', false], ['2 秒之内离开设置页', true]])('读取超过 2 秒才回来（%s）：用这次读到的设置自动重试一次', async (_name, leave) => {
+      const { result, props } = await start();
+      holdReads = true;
+      await wait(600);
+      if (leave) act(() => { result.current.flushSettings(); });
+      await wait(2000);
+      expect(saved).toHaveLength(0);
+      await settle(0);
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({ scan_interval_secs: 60 });
+      expect(reads).toHaveLength(1);
+      expect(result.current.appSettings[scan]).toBe(60);
+      expect(errors(props.showMessage)).toHaveLength(1);
+      await wait(10_000);
+      expect(saved).toHaveLength(1);
+    });
+
+    it('迟到的读取已不是最新一次：重新读到最新设置再重试，不写回旧值', async () => {
+      const { result } = await start();
+      holdReads = true;
+      await wait(2600);
+      await trayTurnsWidgetOn();
+      await settle(0);
+      expect(saved).toHaveLength(0);
+      for (let index = 1; index < reads.length; index += 1) await settle(index);
+      expect(saved).toHaveLength(1);
+      expect(backend).toMatchObject({ scan_interval_secs: 60, desktop_widget_enabled: true });
+      expect(result.current.appSettings).toMatchObject({ scan_interval_secs: 60, desktop_widget_enabled: true });
+    });
+
+    it('上一次保存还在刷新额度时，留下的改动离开设置页照样重试，忙碌不提前放开', async () => {
+      const { result, props } = await start();
+      let quotasDone = () => {};
+      props.loadQuotas.mockImplementation(() => new Promise<void>((resolve) => { quotasDone = resolve; }));
+      act(() => { void result.current.updateSetting('quota_codex_local_enabled', !DEFAULT_SETTINGS.quota_codex_local_enabled); });
+      await wait(0);
+      expect(props.loadQuotas).toHaveBeenCalled();
+      expect(saved).toHaveLength(1);
+      const busy = () => props.setBusy.mock.lastCall![0]({ settings: true }).settings;
+
+      holdReads = true;
+      act(() => { result.current.updateSettingDebounced(scan, 90); });
+      await wait(600);
+      await act(async () => { reads[0].reject(new Error('locked')); });
+      expect(saved).toHaveLength(1);
+      expect(busy()).toBe(true);
+
+      holdReads = false;
+      await act(async () => { result.current.flushSettings(); });
+      expect(saved).toHaveLength(2);
+      expect(backend[scan]).toBe(90);
+      expect(busy()).toBe(true);
+      await act(async () => { quotasDone(); });
+      expect(busy()).toBe(false);
+    });
+
+    it('保存途中发出的读取带着旧值晚到：界面不跳回', async () => {
+      const { result } = await start();
+      let answer = () => {};
+      const passThrough = invokeMock.getMockImplementation()!;
+      invokeMock.mockImplementation((command: string, args?: { settings: AppSettings }) => {
+        if (command !== 'save_settings') return passThrough(command, args);
+        return new Promise((resolve) => { answer = () => resolve(passThrough(command, args)); });
+      });
+      await wait(600);
+      holdReads = true;
+      act(() => { void result.current.loadSettings(true); });
+      await act(async () => { answer(); });
+      expect(reads).toHaveLength(2);
+      await settle(0);
+      expect(result.current.appSettings[scan]).toBe(60);
+      await settle(1);
+      expect(result.current.appSettings[scan]).toBe(60);
+    });
+
+    it('保存前的读取被自启开关的写入作废：重新读到最新设置再提交', async () => {
+      const { result } = await start();
+      holdReads = true;
+      await wait(600);
+      const passThrough = invokeMock.getMockImplementation()!;
+      invokeMock.mockImplementation((command: string, args?: unknown) => {
+        if (command !== 'set_autostart_enabled') return passThrough(command, args);
+        backend = { ...backend, autostart_enabled: true };
+        return Promise.resolve({ ...backend });
+      });
+      await act(async () => { await result.current.updateSetting('autostart_enabled', true); });
+      await settle(0);
+      for (let index = 1; index < reads.length; index += 1) await settle(index);
+      expect(saved).toHaveLength(1);
+      expect(backend).toMatchObject({ scan_interval_secs: 60, autostart_enabled: true });
+    });
+
     it('保存前的旧读取在保存之后才返回：界面不跳回', async () => {
       const { result } = await start();
       holdReads = true;

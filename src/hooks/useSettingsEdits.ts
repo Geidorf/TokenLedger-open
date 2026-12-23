@@ -47,32 +47,45 @@ export function useSettingsEdits(props: UseSettingsEditsProps) {
   const editsRef = useRef<Partial<AppSettings>>({});
   const sendingRef = useRef<Partial<AppSettings>>({});
   const timerRef = useRef<number | null>(null);
-  const savingCount = useRef(0);
+  /** 忙碌（含保存后的连带刷新）与正在提交分开计数：刷新额度时留下的改动仍可重试。 */
+  const busyCount = useRef(0);
+  const submitCount = useRef(0);
   const saveQueue = useRef<Promise<SaveOutcome>>(Promise.resolve({ saved: true }));
   /** 读取与写入共用一个序号：晚回来的旧读取不得盖掉更新的结果。 */
   const requestSeq = useRef(0);
   const adoptedSeq = useRef(0);
+  /** 已采用、还没被任何一次提交用掉的读取；每次成功读取最多换来一次自动重试。 */
+  const unusedRead = useRef<number | null>(null);
+  const retryHeldRef = useRef<() => void>(() => {});
 
   const show = useCallback(() => {
     setAppSettings({ ...baseRef.current, ...sendingRef.current, ...editsRef.current });
   }, []);
 
-  const readSettings = useCallback(async () => {
+  /** 读一次设置；已被更新的结果取代时返回 false。 */
+  const readSettings = useCallback(async (): Promise<boolean> => {
     const seq = beginRequest(requestSeq);
     const loaded = await invoke<AppSettings>('get_settings');
-    if (seq < adoptedSeq.current) return;
+    if (seq <= adoptedSeq.current) return false;
     adoptedSeq.current = seq;
     baseRef.current = loaded;
+    unusedRead.current = seq;
     show();
+    retryHeldRef.current();
+    return true;
   }, [show]);
 
   const readSettingsInTime = useCallback(async () => {
+    const readUntilAdopted = async () => {
+      let adopted = false;
+      while (!adopted) adopted = await readSettings();
+    };
     let timer = 0;
     const timeout = new Promise<never>((_, reject) => {
       timer = window.setTimeout(() => reject(new Error(t('settingsHook.read.settingsTimeout'))), SETTINGS_READ_WAIT_MS);
     });
     try {
-      await Promise.race([readSettings(), timeout]);
+      await Promise.race([readUntilAdopted(), timeout]);
     } finally {
       window.clearTimeout(timer);
     }
@@ -88,11 +101,11 @@ export function useSettingsEdits(props: UseSettingsEditsProps) {
     }
   }, [readSettings]);
 
-  /** 采用一次写入的返回值。写入期间又发出过读取时，两边新旧分不清：先保住写入的字段，再读一次为准。 */
+  /** 采用一次写入的返回值。写入期间又发出过读取时，两边新旧分不清：先保住写入的字段，作废那些读取，再读一次为准。 */
   const adoptWritten = useCallback((seq: number, saved: AppSettings, fields: Partial<AppSettings>) => {
     const newest = requestSeq.current === seq;
     baseRef.current = newest ? saved : { ...baseRef.current, ...fields };
-    adoptedSeq.current = Math.max(adoptedSeq.current, seq);
+    adoptedSeq.current = requestSeq.current;
     show();
     if (!newest) void loadSettings(true);
   }, [loadSettings, show]);
@@ -109,16 +122,20 @@ export function useSettingsEdits(props: UseSettingsEditsProps) {
     show();
   }, [show]);
 
-  const submitEdits = useCallback(async (previous: SaveOutcome): Promise<SaveOutcome> => {
+  const submitEdits = useCallback(async (previous: SaveOutcome, retry: boolean): Promise<SaveOutcome> => {
     // 排队期间改动已被前一次保存一起带走：结果就是那一次的结果。
     if (isEmpty(editsRef.current)) return { saved: previous.saved };
     const before = baseRef.current;
+    // 自动重试直接用触发它的那次读取：再读一次的话，慢的后端会一直超时、一直重试。
+    const justRead = retry && unusedRead.current === requestSeq.current;
+    unusedRead.current = null;
     try {
-      await readSettingsInTime();
+      if (!justRead) await readSettingsInTime();
     } catch (err) {
       propsRef.current.showMessage('error', t('settingsHook.save.heldForRetry', { error: String(err) }));
       return { saved: false };
     }
+    unusedRead.current = null;
     const fields = editsRef.current;
     editsRef.current = {};
     sendingRef.current = fields;
@@ -147,20 +164,32 @@ export function useSettingsEdits(props: UseSettingsEditsProps) {
   }, []);
   useEffect(() => cancelTimer, [cancelTimer]);
 
-  const saveEdits = useCallback(async (): Promise<boolean> => {
+  const saveEdits = useCallback(async (retry = false): Promise<boolean> => {
     cancelTimer();
-    savingCount.current += 1;
+    busyCount.current += 1;
+    submitCount.current += 1;
     propsRef.current.onSavingChange(true);
     try {
-      saveQueue.current = saveQueue.current.then(submitEdits);
+      saveQueue.current = saveQueue.current.then((previous) => submitEdits(previous, retry));
       const { saved, followUp } = await saveQueue.current;
+      submitCount.current -= 1;
+      retryHeldRef.current();
       await followUp?.();
       return saved;
     } finally {
-      savingCount.current -= 1;
-      propsRef.current.onSavingChange(false);
+      busyCount.current -= 1;
+      propsRef.current.onSavingChange(busyCount.current > 0);
     }
   }, [cancelTimer, submitEdits]);
+
+  /** 有上次留下的改动，且没有定时器或提交会带走它。 */
+  const hasHeldEdits = useCallback(() => (
+    timerRef.current === null && submitCount.current === 0 && !isEmpty(editsRef.current)
+  ), []);
+
+  retryHeldRef.current = () => {
+    if (unusedRead.current !== null && hasHeldEdits()) void saveEdits(true);
+  };
 
   /** 立即保存；还没到时间的滑块改动一起提交。 */
   const saveSettings = useCallback((fields: Partial<AppSettings>): Promise<boolean> => {
@@ -178,19 +207,12 @@ export function useSettingsEdits(props: UseSettingsEditsProps) {
 
   /** 提交还没保存的改动：等着定时器的，或上次没读到设置而留下的。没有就什么都不做。 */
   const flushSettings = useCallback(() => {
-    const held = savingCount.current === 0 && !isEmpty(editsRef.current);
-    if (timerRef.current !== null || held) void saveEdits();
-  }, [saveEdits]);
-
-  /** 托盘、挂件等别处改了设置：重读；读到了就顺带重试上次留下的改动。 */
-  const reloadAfterExternalChange = useCallback(async () => {
-    if (await loadSettings(true) && timerRef.current === null) flushSettings();
-  }, [flushSettings, loadSettings]);
+    if (timerRef.current !== null || hasHeldEdits()) void saveEdits();
+  }, [hasHeldEdits, saveEdits]);
 
   return {
     appSettings,
     loadSettings,
-    reloadAfterExternalChange,
     saveSettings,
     saveSettingsLater,
     flushSettings,

@@ -45,7 +45,6 @@ export function useSettings({
   const {
     appSettings,
     loadSettings,
-    reloadAfterExternalChange,
     saveSettings,
     saveSettingsLater,
     flushSettings,
@@ -66,7 +65,7 @@ export function useSettings({
 
   // 托盘菜单勾选“桌面小组件”、关闭小组件窗口等原生入口改了设置后，
   // 设置页的开关要跟着刷新，不能停在旧值（T10.110）。
-  useNativeEvents(() => listen('settings-updated', () => void reloadAfterExternalChange()), [reloadAfterExternalChange]);
+  useNativeEvents(() => listen('settings-updated', () => void loadSettings(true)), [loadSettings]);
 
   const autostartMutationRef = useRef(false);
   const setAutostartEnabled = useCallback(async (enabled: boolean): Promise<boolean> => {
