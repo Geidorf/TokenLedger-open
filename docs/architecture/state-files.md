@@ -7,7 +7,8 @@
 ## 写入规则（所有文件共用）
 
 1. **只经 `crate::private_app_data` 读写**：路径限定在应用数据目录下，拒绝符号链接与硬链接，
-   有字节上限，写入是「临时文件 + 原子替换」。**不要直接 `fs::write` 一个状态文件。**
+   有字节上限，写入是「唯一名字的临时文件 + 原子替换」。含密钥或私人数据的用
+   `write_private_app_data_file`（`0600`），普通状态用 `write_atomic`。**不要直接 `fs::write` 一个状态文件。**
 2. **JSON 状态用 `crate::private_state`**：读不出来就用默认值（状态文件只用来避免重复提醒，
    绝不能因为读失败而让主流程失败），写不进去只记一条警告。
 3. **可能被多个进程/多个窗口同时写的文件必须配一把跨进程锁**：用
@@ -65,12 +66,12 @@
 | `usage-computer.json` | `src-tauri\src\peer_wire.rs` | 跨设备推送来的用量快照 |  |
 | `period_report_settings.json` | `src-tauri\src\period_report.rs` | 周期报告的订阅设置 |  |
 | `period_report_state.json` | `src-tauri\src\period_report.rs` | 周期报告的发送状态 |  |
-| `quota_local_state.lock.sqlite3` | `src-tauri\src\quota_sync_state\mod.rs` | 本机停止标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
-| `quota_local_stop_v1.json` | `src-tauri\src\quota_sync_state\mod.rs` | 本机已停止同步的标记（崩溃后仍需挡住重启） |  |
-| `quota_remote_cache_v2.json` | `src-tauri\src\quota_sync_state\mod.rs` | 云端额度快照的本地镜像 |  |
-| `quota_remote_clear_pending_v1.json` | `src-tauri\src\quota_sync_state\mod.rs` | 云端清除待办（25h TTL + intent id） |  |
-| `quota_remote_clear_pending_v1.lock.sqlite3` | `src-tauri\src\quota_sync_state\mod.rs` | 云端清除待办的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
-| `quota_sync_binding_v2.json` | `src-tauri\src\quota_sync_state\mod.rs` | 本机与云端 epoch/revision 的绑定 |  |
+| `quota_local_state.lock.sqlite3` | `src-tauri\src\quota_sync_state\local_state.rs` | 本机停止标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `quota_local_stop_v1.json` | `src-tauri\src\quota_sync_state\local_state.rs` | 本机已停止同步的标记（崩溃后仍需挡住重启） |  |
+| `quota_remote_cache_v2.json` | `src-tauri\src\quota_sync_state\persistence.rs` | 云端额度快照的本地镜像 |  |
+| `quota_remote_clear_pending_v1.json` | `src-tauri\src\quota_sync_state\local_state.rs` | 云端清除待办（25h TTL + intent id） |  |
+| `quota_remote_clear_pending_v1.lock.sqlite3` | `src-tauri\src\quota_sync_state\local_state.rs` | 云端清除待办的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
+| `quota_sync_binding_v2.json` | `src-tauri\src\quota_sync_state\persistence.rs` | 本机与云端 epoch/revision 的绑定 |  |
 | `quota_alert_settings.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的阈值与开关 |  |
 | `quota_alert_state.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的已发送记录 |  |
 | `quota_experimental_plans_v1.json` | `src-tauri\src\quota\balance\experimental.rs` | 实验性套餐来源的开关与风险确认 |  |
@@ -82,8 +83,6 @@
 | `quota_lkg_antigravity.json` | `src-tauri\src\quota\mod.rs` | Antigravity 额度的最后一次好观测 |  |
 | `quota_lkg_claude.json` | `src-tauri\src\quota\mod.rs` | Claude 额度的最后一次好观测 |  |
 | `quota_lkg_codex.json` | `src-tauri\src\quota\mod.rs` | Codex 额度的最后一次好观测 |  |
-| `app_settings.json` | `src-tauri\src\settings.rs` | 应用设置（唯一权威，云端账户不含令牌） |  |
-| `app_settings.lock.sqlite3` | `src-tauri\src\settings.rs` | 设置文件的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
 | `usage_anomaly_alert_state.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的已发送记录 |  |
 | `usage_anomaly_settings.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的阈值与开关 |  |
 | `usage-dimensions-publish-v1.json` | `src-tauri\src\usage_dimensions_publish\mod.rs` | 用量维度发布的本地状态 |  |
@@ -167,11 +166,14 @@
 | `tokenledger_mobile_session` | `SessionStore` | 加密会话（`session_iv` / `session_payload` / `session_generation`）与解密失败标记 | **要求重新登录** |
 | `tokenledger_dashboard_cache` | `DashboardCache` | 每个查询键一份加密快照（`snapshot_<sha256>`），最多 24 份 | 只是下次要重新拉取 |
 | `tokenledger_quota_cache` | `QuotaCache` | 额度快照（`snapshot_*`）与删除墓碑（`tombstone_*`） | 只是下次要重新拉取 |
-| `tokenledger_display` / `tokenledger_appearance` | 显示偏好 | 主题、指标模式、外观 | 回到默认值 |
-| `tokenledger_budget_alerts` | 预算提醒 | 已提醒过的水位 | 可能重复提醒一次 |
-| `tokenledger_onboarding` / `tokenledger_privacy` | 引导与隐私 | 引导进度、隐私同意 | 重新走一遍引导 |
-| `tokenledger_quick_tile` | 快捷磁贴 | 磁贴上次的选择 | 回到默认 |
-| `tokenledger_widget_config` / `tokenledger_widget_writer` / `tokenledger_widget_routing` / `tokenledger_widget_routing_live` | 小组件 | 小组件配置、写入者状态、路由快照 | 小组件显示占位 |
+| `tokenledger_display` | `MainActivity` | 待机页模式、指标口径等显示偏好 | 回到默认值 |
+| `tokenledger_appearance` | `AppearanceStore`（唯一读写处） | 外观；主应用与小组件配置页共用 | 回到默认外观，墨水屏设备仍是墨水屏外观 |
+| `tokenledger_daily_quote` | `DailyQuoteRepository` | 当天那句引文 | 重新取一句 |
+| `tokenledger_budget_alerts` | `budget/BudgetAlerts` | 已提醒过的水位 | 可能重复提醒一次 |
+| `tokenledger_onboarding` | `ui/onboarding/V2OnboardingStore` | 引导进度 | 重新走一遍引导 |
+| `tokenledger_privacy` | `PrivacyStore` | 隐藏费用与币种选择，主应用与小组件共用 | 回到默认值 |
+| `tokenledger_quick_tile` | `widget/QuickTileStore` | 磁贴上次的选择 | 回到默认 |
+| `tokenledger_widget_config` / `tokenledger_widget_writer` / `tokenledger_widget_routing` / `tokenledger_widget_routing_live` | 依次为 `widget/` 的 `WidgetConfigStore`、`WidgetRefreshWriter`、`WidgetRoutingStore`、`RoutingLiveWidgetRefresh` | 小组件配置、写入者状态、路由快照 | 小组件显示占位 |
 
 **加密与钥匙**：`AesGcmPreferenceCipher` 用 Android Keystore 里的密钥加密落盘内容，别名
 `tokenledger_dashboard_cache_key` 与 `tokenledger_quota_cache_key`；`SessionStore` 用同一套算法但

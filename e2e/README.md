@@ -77,8 +77,8 @@ npm run test:e2e:update   # 在 Linux 上运行；只重写 chromium-zh 项目�
 
 比对允许 1% 像素差异（`maxDiffPixelRatio: 0.01`），只改几处文字时更新命令会认为没变、不重写文件；这种情况先删掉对应的 PNG 再跑更新。
 
-在 PR 里说明哪些画面有意改变。不是 Linux 的机器可以把这一步交给云端工位，或从 CI 失败时上传的 `playwright-report` 里取实际截图核对。升级 `@playwright/test` 时同时重新生成基线。
+在 PR 里说明哪些画面有意改变。不是 Linux 的机器可以把这一步交给云端工位，或从 CI 失败时上传的 `playwright-report-1`、`playwright-report-2`（两片各一份）里取实际截图核对。升级 `@playwright/test` 时同时重新生成基线。
 
 ## 失败时看什么
 
-CI 失败会上传 `playwright-report`（HTML 报告）和 `test-results`（失败截图、trace）。本机用 `npx playwright show-report` 或 `npx playwright show-trace <trace.zip>` 打开。
+CI 分两片跑，失败的那一片上传 `playwright-report-<片号>`，里面有 `playwright-report/`（HTML 报告）和 `test-results/`（失败截图、trace）。本机用 `npx playwright show-report` 或 `npx playwright show-trace <trace.zip>` 打开。
