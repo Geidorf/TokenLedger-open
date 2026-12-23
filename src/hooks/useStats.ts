@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {
@@ -25,15 +25,18 @@ import {
 } from '../utils/statsProjections';
 import {
   AppSettings,
+  BusyState,
   CloudConfig,
   CloudStatus,
   CustomDateRange,
   DataScope,
+  DetailFilters,
   RangeKey,
   StatsData,
   StatsErrorAction,
   Tab,
   ShowMessage,
+  UsageDetailsResponse,
 } from '../types';
 import { t } from '../i18n';
 import { reportError } from '../utils/reportError';
@@ -44,7 +47,7 @@ export interface UseStatsProps {
   cloudStatus: CloudStatus;
   cloudStatusKnown: boolean;
   appSettings: AppSettings;
-  setCloudSetup: React.Dispatch<React.SetStateAction<{
+  setCloudSetup: Dispatch<SetStateAction<{
     capabilityVerified: boolean;
     firstSyncCompleted: boolean;
     validating: boolean;
@@ -58,13 +61,13 @@ export interface UseStatsProps {
   pricesDirty: boolean;
   activeTab: Tab;
   loadDetails: () => Promise<void>;
-  setDetailFilters: React.Dispatch<React.SetStateAction<any>>;
-  setDetails: (details: any) => void;
-  setEntitySelection: (selection: any) => void;
+  setDetailFilters: Dispatch<SetStateAction<DetailFilters>>;
+  setDetails: (details: UsageDetailsResponse | null) => void;
+  setEntitySelection: (selection: null) => void;
   showTotalTokens: boolean;
   changeTab: (tab: Tab) => void;
   setSettingsAnchor: (anchor: string | null) => void;
-  setBusy: React.Dispatch<React.SetStateAction<any>>;
+  setBusy: Dispatch<SetStateAction<BusyState>>;
   currentTimezone: () => string;
 }
 
@@ -228,7 +231,7 @@ export function useStats({
   const topModels = useMemo(() => projectTopModels(allModels), [allModels]);
 
   const triggerScan = useCallback(async () => {
-    setBusy((p: any) => ({ ...p, scan: true }));
+    setBusy((p) => ({ ...p, scan: true }));
     showMessage('info', t('statsMsg.scanning'), { transient: true });
     try {
       const res = await invoke<{ message: string }>('refresh_scan');
@@ -244,12 +247,12 @@ export function useStats({
       setStatsErrorAction('scan');
       showMessage('error', errorMessage);
     } finally {
-      setBusy((p: any) => ({ ...p, scan: false }));
+      setBusy((p) => ({ ...p, scan: false }));
     }
   }, [setBusy, showMessage]);
 
   const triggerSync = useCallback(async () => {
-    setBusy((p: any) => ({ ...p, sync: true }));
+    setBusy((p) => ({ ...p, sync: true }));
     showMessage('info', t('statsMsg.syncing'), { transient: true });
     try {
       const res = await invoke<unknown>('sync_to_supabase');
@@ -298,7 +301,7 @@ export function useStats({
       setCloudSetup((previous) => ({ ...previous, lastError: text }));
       showMessage('error', t('statsMsg.syncFailed', { message: failure.message || failure.label }));
     } finally {
-      setBusy((p: any) => ({ ...p, sync: false }));
+      setBusy((p) => ({ ...p, sync: false }));
     }
   }, [loadDbInfo, loadQuotaSyncStatus, refreshCloudStatus, setBusy, setCloudSetup, showMessage]);
 
@@ -309,7 +312,7 @@ export function useStats({
       showMessage('warning', t('statsMsg.wallpaperConsent'));
       return;
     }
-    setBusy((p: any) => ({ ...p, wallpaper: true }));
+    setBusy((p) => ({ ...p, wallpaper: true }));
     showMessage('info', t('statsMsg.rendering'), { transient: true });
     try {
       const res = await invoke<{ message: string; desktop: boolean; lockscreen: boolean; path: string }>('update_wallpaper', { target });
@@ -324,7 +327,7 @@ export function useStats({
       const { message } = reportError(err, 'stats', String(err));
       showMessage('error', t('statsMsg.wallpaperFailed', { error: message }));
     } finally {
-      setBusy((p: any) => ({ ...p, wallpaper: false }));
+      setBusy((p) => ({ ...p, wallpaper: false }));
     }
   }, [appSettings.wallpaper_consent_version, changeTab, setBusy, setSettingsAnchor, showMessage]);
 
@@ -361,7 +364,7 @@ export function useStats({
     setDataScope('cloud');
     setDeviceFilter('all_cloud');
     // 账号筛选只在本机有，切到云端时一并清掉。
-    setDetailFilters((previous: any) => ({ ...previous, machines: [], providers: [] }));
+    setDetailFilters((previous) => ({ ...previous, machines: [], providers: [] }));
   }, [applyTrustedSnapshot, changeTab, cloudStatus.authenticated, cloudStatusKnown, customRange, dataScope, deviceFilter, range, setDetailFilters, showMessage, snapshotKeyFor]);
 
   const selectLocalScope = useCallback(() => {
@@ -370,7 +373,7 @@ export function useStats({
     applyTrustedSnapshot(snapshotKeyFor('local', range, 'all_cloud', customRange));
     setDeviceFilter('all_cloud');
     setDataScope('local');
-    setDetailFilters((previous: any) => ({ ...previous, machines: [] }));
+    setDetailFilters((previous) => ({ ...previous, machines: [] }));
   }, [applyTrustedSnapshot, customRange, dataScope, deviceFilter, range, setDetailFilters, snapshotKeyFor]);
 
   const changeHeaderDevice = useCallback((value: string) => {
@@ -383,7 +386,7 @@ export function useStats({
     ));
     setDetails(null);
     setDeviceFilter(value);
-    setDetailFilters((previous: any) => ({ ...previous, machines: [] }));
+    setDetailFilters((previous) => ({ ...previous, machines: [] }));
   }, [applyTrustedSnapshot, customRange, dataScope, deviceFilter, range, setDetailFilters, setDetails, snapshotKeyFor]);
 
   const changeRange = useCallback((value: RangeKey, bounds: CustomDateRange | null = null) => {

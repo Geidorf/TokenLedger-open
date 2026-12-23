@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { readPriceTableStatus } from '../utils/priceTableStatus';
 import { isRecord } from '../utils/typeGuards';
 import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
@@ -8,6 +8,7 @@ import {
 } from '../utils/frontendContracts';
 import {
   AppSettings,
+  BusyState,
   CloudStatus,
   DbInfo,
   DEFAULT_SETTINGS,
@@ -79,7 +80,7 @@ export interface UseSettingsProps {
     firstSyncCompleted: boolean;
   };
   setSettingsAnchor: (anchor: string | null) => void;
-  setBusy: (fn: (p: any) => any) => void;
+  setBusy: Dispatch<SetStateAction<BusyState>>;
 }
 
 /** 后端 `ensure_editor_revision` 的拒收：编辑器里的表比当前默认价旧。 */
@@ -206,7 +207,7 @@ export function useSettings({
   }, [showMessage]);
 
   const saveAppSettings = useCallback(async (next: AppSettings): Promise<boolean> => {
-    setBusy((p: any) => ({ ...p, settings: true }));
+    setBusy((p) => ({ ...p, settings: true }));
     try {
       const res = await invoke<{ message: string; settings: AppSettings; quotaCleanupPending?: boolean; wallpaperWarning?: string }>('save_settings', { settings: next });
       setAppSettings(res.settings);
@@ -229,7 +230,7 @@ export function useSettings({
       await loadSettings();
       return false;
     } finally {
-      setBusy((p: any) => ({ ...p, settings: false }));
+      setBusy((p) => ({ ...p, settings: false }));
     }
   }, [appSettings.quota_antigravity_codexbar_enabled, appSettings.quota_antigravity_local_enabled, appSettings.quota_claude_codexbar_enabled, appSettings.quota_claude_enabled, appSettings.quota_claude_statusline_enabled, appSettings.quota_codex_local_enabled, loadQuotaSyncStatus, loadQuotas, loadSettings, setBusy, showMessage]);
 
@@ -246,7 +247,7 @@ export function useSettings({
   const setAutostartEnabled = useCallback(async (enabled: boolean): Promise<boolean> => {
     if (autostartMutationRef.current) return false;
     autostartMutationRef.current = true;
-    setBusy((p: any) => ({ ...p, settings: true }));
+    setBusy((p) => ({ ...p, settings: true }));
     try {
       const saved = await invoke<AppSettings>('set_autostart_enabled', { enabled });
       setAppSettings(
@@ -260,7 +261,7 @@ export function useSettings({
       return false;
     } finally {
       autostartMutationRef.current = false;
-      setBusy((p: any) => ({ ...p, settings: false }));
+      setBusy((p) => ({ ...p, settings: false }));
     }
   }, [loadSettings, setBusy, showMessage]);
 
@@ -308,7 +309,7 @@ export function useSettings({
   }, [saveAppSettings]);
 
   const savePrices = useCallback(async () => {
-    setBusy((p: any) => ({ ...p, prices: true }));
+    setBusy((p) => ({ ...p, prices: true }));
     try {
       let parsed: unknown;
       try {
@@ -334,7 +335,7 @@ export function useSettings({
       if (isStalePriceTableError(err)) setPricesLoadError(message);
       showMessage('error', message);
     } finally {
-      setBusy((p: any) => ({ ...p, prices: false }));
+      setBusy((p) => ({ ...p, prices: false }));
     }
   }, [loadPrices, loadStats, pricesText, setBusy, showMessage]);
 
@@ -351,7 +352,7 @@ export function useSettings({
       return false;
     }
 
-    setBusy((previous: any) => ({ ...previous, prices: true }));
+    setBusy((previous) => ({ ...previous, prices: true }));
     try {
       const parsed = JSON.parse(pricesText) as unknown;
       if (!isRecord(parsed)) throw new Error(t('settingsHook.price.formatInvalid'));
@@ -417,7 +418,7 @@ export function useSettings({
       showMessage('error', t('settingsHook.price.importFailed', { error: String(error) }));
       return false;
     } finally {
-      setBusy((previous: any) => ({ ...previous, prices: false }));
+      setBusy((previous) => ({ ...previous, prices: false }));
     }
   }, [confirm, loadPrices, loadStats, pricesDirty, pricesText, setBusy, showMessage]);
 
@@ -432,7 +433,7 @@ export function useSettings({
       showMessage('info', t('settingsHook.reset.cancelled'));
       return;
     }
-    setBusy((p: any) => ({ ...p, prices: true }));
+    setBusy((p) => ({ ...p, prices: true }));
     try {
       const res = await invoke<PriceSaveResult & { prices: Record<string, unknown> }>('reset_prices');
       setPricesText(JSON.stringify(res.prices, null, 2));
@@ -443,19 +444,19 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.reset.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, prices: false }));
+      setBusy((p) => ({ ...p, prices: false }));
     }
   }, [confirm, loadPrices, loadStats, setBusy, showMessage]);
 
   const exportCsv = useCallback(async () => {
-    setBusy((p: any) => ({ ...p, db: true }));
+    setBusy((p) => ({ ...p, db: true }));
     try {
       const res = await invoke<{ message: string; path: string }>('export_db_csv');
       showMessage('success', `${res.message} → ${res.path}`);
     } catch (err) {
       showMessage('error', t('settingsHook.export.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, db: false }));
+      setBusy((p) => ({ ...p, db: false }));
     }
   }, [setBusy, showMessage]);
 
@@ -470,7 +471,7 @@ export function useSettings({
       showMessage('info', t('settingsHook.syncReset.cancelled'));
       return;
     }
-    setBusy((p: any) => ({ ...p, db: true }));
+    setBusy((p) => ({ ...p, db: true }));
     try {
       const res = await invoke<{ message: string }>('reset_local_sync');
       showMessage('success', res.message);
@@ -478,7 +479,7 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.syncReset.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, db: false }));
+      setBusy((p) => ({ ...p, db: false }));
     }
   }, [confirm, loadDbInfo, setBusy, showMessage]);
 
@@ -499,7 +500,7 @@ export function useSettings({
       showMessage('info', t('settingsHook.cleanup.cancelled'));
       return;
     }
-    setBusy((p: any) => ({ ...p, db: true }));
+    setBusy((p) => ({ ...p, db: true }));
     try {
       const res = await invoke<{ message: string }>('cleanup_db', { beforeDate: cleanupDate });
       showMessage('success', res.message);
@@ -508,7 +509,7 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.cleanup.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, db: false }));
+      setBusy((p) => ({ ...p, db: false }));
     }
   }, [cleanupDate, confirm, dbInfo?.earliest, dbInfo?.latest, loadDbInfo, loadStats, setBusy, showMessage]);
 
@@ -521,7 +522,7 @@ export function useSettings({
       tone: 'primary',
     });
     if (!confirmed) return;
-    setBusy((p: any) => ({ ...p, db: true }));
+    setBusy((p) => ({ ...p, db: true }));
     try {
       const res = await invoke<{ message: string; freedBytes: number }>('reclaim_db_space');
       showMessage('success', res.message);
@@ -529,12 +530,12 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.reclaim.failed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, db: false }));
+      setBusy((p) => ({ ...p, db: false }));
     }
   }, [confirm, dbInfo?.reclaimableBytes, loadDbInfo, setBusy, showMessage]);
 
   const refreshWallpaper = useCallback(async () => {
-    setBusy((previous: any) => ({ ...previous, wallpaper: true }));
+    setBusy((previous) => ({ ...previous, wallpaper: true }));
     try {
       const result = await invoke<{ desktop: boolean; message: string }>('update_wallpaper', { target: 'desktop' });
       if (!result.desktop) throw new Error(t('settingsHook.wallpaper.notApplied'));
@@ -545,7 +546,7 @@ export function useSettings({
       setWallpaperError(message);
       showMessage('error', message);
     } finally {
-      setBusy((previous: any) => ({ ...previous, wallpaper: false }));
+      setBusy((previous) => ({ ...previous, wallpaper: false }));
     }
   }, [setBusy, showMessage]);
 
@@ -560,7 +561,7 @@ export function useSettings({
       showMessage('info', t('settingsHook.wallpaper.cleanupCancelled'));
       return;
     }
-    setBusy((p: any) => ({ ...p, settings: true }));
+    setBusy((p) => ({ ...p, settings: true }));
     try {
       const res = await invoke<{ message: string }>('cleanup_wallpaper');
       showMessage('success', res.message);
@@ -568,7 +569,7 @@ export function useSettings({
     } catch (err) {
       showMessage('error', t('settingsHook.wallpaper.cleanupFailed', { error: String(err) }));
     } finally {
-      setBusy((p: any) => ({ ...p, settings: false }));
+      setBusy((p) => ({ ...p, settings: false }));
     }
   }, [confirm, loadSettings, setBusy, showMessage]);
 

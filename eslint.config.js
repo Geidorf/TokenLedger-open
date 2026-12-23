@@ -33,6 +33,14 @@ export default tseslint.config(
     },
   },
   {
+    // Hook 之间靠回调类型对接（`setBusy`、`setDetailFilters`）。写成 any 之后，字段改名、
+    // 传错状态都编译得过，页面上才看得出来。
+    files: ['src/hooks/**/*.{ts,tsx}'],
+    ignores: ['src/hooks/**/*.test.{ts,tsx}'],
+    plugins: { '@typescript-eslint': tseslint.plugin },
+    rules: { '@typescript-eslint/no-explicit-any': 'error' },
+  },
+  {
     // 两个非 React 模块里恰好存在名字以 use 开头的普通函数：echarts/core 的
     // `use()` 注册函数，以及 Canvas 绘制里的 `useTextRole()`。规则按命名判定
     // 「这是 Hook」，在这里必然误报。关掉的是误报，不是真实约束——这两个文件
