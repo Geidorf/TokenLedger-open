@@ -14,7 +14,6 @@
 //! `replay_reported_case` reruns exactly that input.
 
 use super::antigravity::scan_antigravity_roots_checkpointed;
-use super::catalog::SCAN_TOOLS;
 use super::claude::scan_claude_dir;
 use super::codex::scan_codex_roots;
 use super::dsh::scan_dsh_root_checkpointed;
@@ -37,6 +36,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+mod catalog_rows;
 mod database_source;
 mod file_sources;
 
@@ -637,14 +637,14 @@ fn targets() -> Vec<Target> {
             write: |root, bytes| {
                 write_file(
                     &root.join(format!(
-                        "app/{ANTIGRAVITY_SESSION}/.system_generated/logs/transcript.jsonl"
+                        "brain/{ANTIGRAVITY_SESSION}/.system_generated/logs/transcript.jsonl"
                     )),
                     bytes,
                 )
             },
             scan: |root| {
                 let batch = scan_antigravity_roots_checkpointed(
-                    &[(root.join("app"), false)],
+                    &[(root.join("brain"), false)],
                     &HashMap::new(),
                 );
                 Scan {
@@ -1524,31 +1524,4 @@ fn replay_reported_case() {
         eprintln!("{}", String::from_utf8_lossy(line));
     }
     check_case(&target, &mutated).unwrap();
-}
-
-/// 清单里登记的身份与前缀要和扫描器实际写出的一致。
-#[test]
-fn scanned_rows_match_the_tool_catalog() {
-    for target in targets() {
-        let source = TempDir::new(target.name);
-        let bytes = join(&render(target.shape, &(target.seed)()), b"\n", true);
-        (target.write)(&source.0, &bytes);
-        let logs = (target.scan)(&source.0).logs;
-        assert!(!logs.is_empty(), "{}", target.name);
-        for log in logs {
-            assert!(
-                SCAN_TOOLS.iter().any(|tool| {
-                    tool.ledger.iter().any(|ledger| ledger.id == log.tool)
-                        && tool
-                            .sources
-                            .iter()
-                            .any(|source| log.unique_key.starts_with(source.prefix))
-                }),
-                "{}: {} / {}",
-                target.name,
-                log.tool,
-                log.unique_key
-            );
-        }
-    }
 }

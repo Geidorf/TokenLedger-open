@@ -58,7 +58,7 @@ const FALLBACK_FAMILIES: [(&str, &str); 10] = [
 /// 每个会写进账本的工具各自的兜底价与是否按单次请求判长上下文档，逐条写死。
 #[test]
 fn every_ledger_tool_keeps_its_fallback_price_and_tier_policy() {
-    for (tool, fallback_key, per_request) in [
+    let policies = [
         ("claude", "claude-unknown", true),
         ("codex", "codex-agent", true),
         ("opencode", "minimax-model", false),
@@ -93,7 +93,15 @@ fn every_ledger_tool_keeps_its_fallback_price_and_tier_policy() {
         ("CLAUDE", "claude-unknown", true),
         ("Kimi", "kimi-k2.6", false),
         (" codex", "default", false),
-    ] {
+    ];
+    for tool in crate::scanner::catalog::ledger_tools() {
+        assert!(
+            policies.iter().any(|(id, ..)| *id == tool.id),
+            "{} 没有写进这张表",
+            tool.id
+        );
+    }
+    for (tool, fallback_key, per_request) in policies {
         assert_eq!(tool_fallback_price_key(tool), fallback_key, "{tool:?}");
         assert_eq!(schedule::tool_uses_tiers(tool), per_request, "{tool:?}");
     }
