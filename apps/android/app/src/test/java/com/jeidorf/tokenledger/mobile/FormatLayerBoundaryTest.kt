@@ -10,7 +10,6 @@ import com.jeidorf.tokenledger.mobile.widget.formatCompactTokens as widgetCompac
 import com.jeidorf.tokenledger.mobile.widget.formatDeltaPercent
 import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
 import com.jeidorf.tokenledger.mobile.widget.widgetRemainingValue
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,13 +32,8 @@ class FormatLayerBoundaryTest {
      * `null → —` 一条只有能读到 null 的调用方才有，Long 入参没有这种状态。
      */
     private val desktopTokenCases: List<Pair<Long, String>> by lazy {
-        val file = generateSequence(File("").absoluteFile) { it.parentFile }
-            .take(8)
-            .map { File(it, "fixtures/token-format-v1/cases.json") }
-            .firstOrNull { it.isFile }
-            ?: error("找不到 fixtures/token-format-v1/cases.json（当前目录 ${File("").absolutePath}）")
         Regex(""""input":\s*(-?\d+)\s*,\s*"expected":\s*"([^"]*)"""")
-            .findAll(file.readText(Charsets.UTF_8))
+            .findAll(sharedFixture("fixtures/token-format-v1/cases.json"))
             .map { it.groupValues[1].toLong() to it.groupValues[2] }
             .toList()
     }
@@ -128,13 +122,8 @@ class FormatLayerBoundaryTest {
      * 安卓悄悄少测一条，而两边都不会报错。
      */
     private val desktopUsdCases: List<Pair<String?, String>> by lazy {
-        val file = generateSequence(File("").absoluteFile) { it.parentFile }
-            .take(8)
-            .map { File(it, "fixtures/estimated-usd-format-v1/cases.json") }
-            .firstOrNull { it.isFile }
-            ?: error("找不到 fixtures/estimated-usd-format-v1/cases.json（当前目录 ${File("").absolutePath}）")
         // input 是十进制字符串或 null（读不到）；expected 是带 ≈ 的桌面写法。
-        Regex(""""input":\s*(null|"([^"]*)")\s*,\s*"expected":\s*"([^"]*)"""").findAll(file.readText(Charsets.UTF_8))
+        Regex(""""input":\s*(null|"([^"]*)")\s*,\s*"expected":\s*"([^"]*)"""").findAll(sharedFixture("fixtures/estimated-usd-format-v1/cases.json"))
             .map { it.groupValues[2].takeIf(String::isNotEmpty) to it.groupValues[3] }
             .toList()
     }

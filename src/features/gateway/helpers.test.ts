@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import traceRegistry from '../../../fixtures/routing-trace-codes-v1/codes.json';
 import {
   codeSample,
+  DECISION_REASON_LABEL,
   DEFAULT_BASE_URL,
   diffLineClass,
   effectiveTokens,
@@ -10,6 +12,8 @@ import {
   ruleSummary,
   slugId,
   TOKEN_PLACEHOLDER,
+  TRACE_VERDICT_LABEL,
+  traceReasonLabel,
 } from './helpers';
 import { presetFor } from './presets';
 import type { ProviderView, RoutingGroup } from './types';
@@ -91,5 +95,13 @@ describe('gateway helpers', () => {
   it('按 ID 或主机名匹配预设品牌', () => {
     expect(presetFor({ id: 'x1', baseUrl: 'https://api.deepseek.com/v1' })?.id).toBe('deepseek');
     expect(presetFor({ id: 'zzz', baseUrl: 'https://relay.example.com/v1' })).toBeNull();
+  });
+});
+
+describe('routing-trace-codes-v1', () => {
+  it('网关能写出的决策原因、结论与原因码都有文案', () => {
+    expect(Object.keys(DECISION_REASON_LABEL).sort()).toEqual(Object.keys(traceRegistry.decisionReasons).sort());
+    expect(Object.keys(TRACE_VERDICT_LABEL).sort()).toEqual([...traceRegistry.verdicts].sort());
+    for (const code of traceRegistry.codes) expect(traceReasonLabel(code), code).not.toBe(code);
   });
 });

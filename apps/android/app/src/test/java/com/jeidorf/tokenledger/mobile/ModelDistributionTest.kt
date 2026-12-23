@@ -8,7 +8,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.json.JSONObject
-import java.io.File
 import org.junit.Test
 
 class ModelDistributionTest {
@@ -239,12 +238,7 @@ class ModelDistributionTest {
      */
     @Test
     fun matchesTheDesktopGoldenCases() {
-        val file = generateSequence(File("").absoluteFile) { it.parentFile }
-            .take(8)
-            .map { File(it, "fixtures/model-cost-distribution-v1/cases.json") }
-            .firstOrNull { it.isFile }
-            ?: error("找不到 fixtures/model-cost-distribution-v1/cases.json（当前目录 ${File("").absolutePath}）")
-        val cases = JSONObject(file.readText(Charsets.UTF_8)).getJSONArray("cases")
+        val cases = JSONObject(sharedFixture("fixtures/model-cost-distribution-v1/cases.json")).getJSONArray("cases")
         assertTrue("黄金用例条数 ${cases.length()}", cases.length() >= 6)
         for (index in 0 until cases.length()) {
             val item = cases.getJSONObject(index)
@@ -305,12 +299,7 @@ class ModelDistributionTest {
      */
     @Test
     fun cacheSplitMatchesTheDesktopGoldenCases() {
-        val file = generateSequence(File("").absoluteFile) { it.parentFile }
-            .take(8)
-            .map { File(it, "fixtures/model-cache-split-v1/cases.json") }
-            .firstOrNull { it.isFile }
-            ?: error("找不到 fixtures/model-cache-split-v1/cases.json（当前目录 ${File("").absolutePath}）")
-        val cases = JSONObject(file.readText(Charsets.UTF_8)).getJSONArray("cases")
+        val cases = JSONObject(sharedFixture("fixtures/model-cache-split-v1/cases.json")).getJSONArray("cases")
         assertTrue("黄金用例条数 ${cases.length()}", cases.length() >= 9)
         for (index in 0 until cases.length()) {
             val item = cases.getJSONObject(index)

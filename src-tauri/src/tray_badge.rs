@@ -216,12 +216,9 @@ mod tests {
         assert_eq!(cost_badge(Some(f64::NAN)).tone, BadgeTone::Muted);
     }
 
+    // 分档与看板共用 fixtures/quota-display-v1，见 quota/tightest.rs 的测试。
     #[test]
-    fn quota_badge_uses_the_dashboard_tiers() {
-        assert_eq!(quota_badge(Some(12)).tone, BadgeTone::Critical);
-        assert_eq!(quota_badge(Some(20)).tone, BadgeTone::Warn);
-        assert_eq!(quota_badge(Some(49)).tone, BadgeTone::Warn);
-        assert_eq!(quota_badge(Some(50)).tone, BadgeTone::Accent);
+    fn quota_badge_writes_the_percent_or_dashes() {
         assert_eq!(quota_badge(Some(37)).candidates[0], "37%");
         assert_eq!(quota_badge(None).candidates, vec!["--"]);
     }

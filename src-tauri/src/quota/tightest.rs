@@ -229,4 +229,35 @@ mod tests {
             Some(70)
         );
     }
+    #[test]
+    fn readings_tones_and_names_match_the_shared_fixture() {
+        use crate::tray_badge::{quota_badge, BadgeTone};
+        let golden: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../fixtures/quota-display-v1/cases.json"
+        ))
+        .unwrap();
+        for case in golden["cases"].as_array().unwrap() {
+            let used = case["used"].as_f64().unwrap();
+            let providers = vec![provider("p", vec![window("p", "w", used, 60)])];
+            let remaining = tightest_quota(&providers, now()).map(|item| item.remaining);
+            assert_eq!(
+                remaining.map(u64::from),
+                case["available"].as_u64(),
+                "used {used}"
+            );
+            let tone = match case["level"].as_str().unwrap() {
+                "critical" => BadgeTone::Critical,
+                "warn" => BadgeTone::Warn,
+                "ok" => BadgeTone::Accent,
+                other => panic!("unknown level {other}"),
+            };
+            assert_eq!(quota_badge(remaining).tone, tone, "used {used}");
+        }
+        for (id, name) in golden["providerNames"].as_object().unwrap() {
+            assert_eq!(
+                source_name(&provider(id, Vec::new())),
+                name.as_str().unwrap()
+            );
+        }
+    }
 }

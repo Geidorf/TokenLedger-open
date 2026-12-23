@@ -1,0 +1,24 @@
+{
+  "schema": "budget-snapshot-v1",
+  "title": "预算状态快照：桌面发布的内容，套上 get_budget_snapshots_v1 的返回外层",
+  "rules": "snapshot 由桌面发布端的测试逐字段核对，response 整段由手机解析；契约见 docs/contracts/budget-snapshot-v1.md。三种周期、三档状态与两种指标各至少出现一次。",
+  "consumers": ["src-tauri/src/budget/publish.rs 的测试：build_snapshot", "apps/android/app/src/test/.../budget/BudgetAlertPlannerTest.kt：BudgetSnapshots.parse"],
+  "response": {
+    "serverTime": "2026-10-24T07:00:05+00:00",
+    "snapshots": [
+      {
+        "device": "fcc818e7edf2a577f5ba9764bed104e7",
+        "receivedAt": "2026-10-24T07:00:02+00:00",
+        "snapshot": {
+          "v": 1,
+          "generatedAt": "2026-10-24T07:00:00.000Z",
+          "budgets": [
+            {"id": "20c4c51a4cbe1fe6", "label": "gpt-5", "period": "week", "metric": "tokens", "periodStart": "2026-10-01", "percent": 120, "level": "over"},
+            {"id": "99cc7bd6d9e52b79", "label": "Codex", "period": "month", "metric": "cost", "periodStart": "2026-10-01", "percent": 85, "level": "warn"},
+            {"id": "21e0d67542892236", "label": "全部用量", "period": "day", "metric": "cost", "periodStart": "2026-10-01", "percent": 12, "level": "ok"}
+          ]
+        }
+      }
+    ]
+  }
+}

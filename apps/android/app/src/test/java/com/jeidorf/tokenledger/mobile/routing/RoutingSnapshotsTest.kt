@@ -2,6 +2,8 @@ package com.jeidorf.tokenledger.mobile.routing
 
 import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
 import com.jeidorf.tokenledger.mobile.SupabaseHttpException
+import com.jeidorf.tokenledger.mobile.sharedFixture
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -49,6 +51,51 @@ class RoutingSnapshotsTest {
             "codex 的请求（group/coding）：openai/gpt-5 返回 429，已切换到 deepseek/deepseek-chat，已接通",
             RoutingSnapshots.describe(scene.flows.single())
         )
+    }
+
+    /** 样例由桌面发布端的测试生成并核对，手机必须把每条流逐字段读出来。 */
+    @Test
+    fun `reads every field of the snapshot the desktop publishes`() {
+        val response = JSONObject(sharedFixture("fixtures/routing-snapshot-v1/response.json")).getJSONObject("response")
+        val row = response.getJSONArray("snapshots").getJSONObject(0)
+        val written = row.getJSONObject("snapshot")
+
+        val result = RoutingSnapshots.parse(response.toString())
+        assertEquals(0, result.skipped)
+        val snapshot = result.snapshots.single()
+        assertEquals(row.getString("device"), snapshot.device)
+
+        val sources = written.getJSONArray("sources")
+        assertEquals(
+            (0 until sources.length()).map { sources.getJSONObject(it) }.map { it.getString("id") to it.getBoolean("reachable") },
+            snapshot.sources.map { it.id.wire to it.reachable }
+        )
+
+        val offset = RoutingSnapshots.parseTime(row.getString("receivedAt"))!! -
+            RoutingSnapshots.parseTime(written.getString("generatedAt"))!!
+        val flows = written.getJSONArray("flows")
+        assertEquals(flows.length(), snapshot.flows.size)
+        for ((index, flow) in snapshot.flows.withIndex()) {
+            val expected = flows.getJSONObject(index)
+            val id = expected.getString("id")
+            assertEquals(id, flow.id)
+            assertEquals(id, expected.getString("source"), flow.source.wire)
+            assertEquals(id, expected.getString("agent"), flow.agent)
+            assertEquals(id, expected.getString("via"), flow.via)
+            assertEquals(id, expected.getString("phase"), flow.phase.wire)
+            assertEquals(id, RoutingSnapshots.parseTime(expected.getString("at"))!! + offset, flow.atServerMs)
+            assertEquals(id, if (expected.has("waitingOn")) expected.getString("waitingOn") else null, flow.waitingOn)
+            val hops = expected.getJSONArray("hops")
+            assertEquals(
+                id,
+                (0 until hops.length()).map { hops.getJSONObject(it) }.map {
+                    Triple(it.getString("target"), it.getString("outcome"), if (it.has("status")) it.getInt("status") else null)
+                },
+                flow.hops.map { Triple(it.target, it.outcome.wire, it.status) }
+            )
+        }
+        assertEquals(RoutingFlowPhase.entries.toSet(), snapshot.flows.map { it.phase }.toSet())
+        assertEquals(RoutingHopOutcome.entries.toSet(), snapshot.flows.flatMap { it.hops }.map { it.outcome }.toSet())
     }
 
     @Test

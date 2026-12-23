@@ -38,6 +38,7 @@ import { getChartThemeTokens } from '../src/utils/chartTheme.ts';
 import { MetricsGridView } from '../src/components/MetricsGrid.tsx';
 import { YearHeatmap } from '../src/components/YearHeatmap.tsx';
 import {
+  FALLBACK_CLI_NAME,
   companyQuotaWindowLabel,
   isCompanyQuotaProvider,
   providerEmptyStateLabel,
@@ -7055,4 +7056,33 @@ test('路由权重的上限与未知 Agent 的兜底名在跨端必须一致', (
   const kotlinAgent = /const val UNKNOWN_AGENT = "([^"]+)"/.exec(kotlinSnapshots)?.[1];
   assert.ok(rustAgent && kotlinAgent, 'UNKNOWN_AGENT 两端都要有');
   assert.equal(rustAgent, kotlinAgent, 'UNKNOWN_AGENT 两端不一致');
+});
+
+/** 迁移按文件名顺序执行；返回最后一个匹配的迁移里的全部匹配。 */
+function lastMigrationMatches(pattern) {
+  const dir = path.join(process.cwd(), 'supabase', 'migrations');
+  return fs.readdirSync(dir)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+    .map((name) => [...readSource(path.join(dir, name)).matchAll(pattern)])
+    .findLast((matches) => matches.length > 0) ?? [];
+}
+
+const sqlLiterals = (text) => [...text.matchAll(/'([^']+)'/gu)].map((match) => match[1]);
+
+test('quota-reason-codes-v1：服务端白名单与登记表的 cloud 一组相同', () => {
+  const registry = JSON.parse(readSource(path.join(process.cwd(), 'fixtures/quota-reason-codes-v1/codes.json')));
+  const found = lastMigrationMatches(/function private\.quota_snapshot_reason_valid_v1\(p_reason text\)[\s\S]*?array\[([\s\S]*?)\]/gu);
+  assert.equal(found.length, 1);
+  assert.deepEqual(
+    sqlLiterals(found[0][1]).sort(),
+    registry.cloud.map((code) => code.replace('{bridge}', FALLBACK_CLI_NAME.toLowerCase())).sort(),
+  );
+});
+
+test('usage-dimension-providers-v1：服务端表约束与写入校验都是同一份账号名白名单', () => {
+  const { names } = JSON.parse(readSource(path.join(process.cwd(), 'fixtures/usage-dimension-providers-v1/names.json')));
+  const found = lastMigrationMatches(/provider(?:'\))? (?:not )?in \(([^)]*'anthropic'[^)]*)\)/gu);
+  assert.equal(found.length, 2);
+  for (const match of found) assert.deepEqual(sqlLiterals(match[1]).sort(), [...names].sort());
 });

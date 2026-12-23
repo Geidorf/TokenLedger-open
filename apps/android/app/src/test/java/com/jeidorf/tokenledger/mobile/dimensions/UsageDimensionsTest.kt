@@ -2,8 +2,10 @@ package com.jeidorf.tokenledger.mobile.dimensions
 
 import com.jeidorf.tokenledger.mobile.SupabaseHttpException
 import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
+import com.jeidorf.tokenledger.mobile.sharedFixture
 import com.jeidorf.tokenledger.mobile.ui.dimensions.contextSlices
 import com.jeidorf.tokenledger.mobile.ui.dimensions.formatContextBytes
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -40,6 +42,19 @@ class UsageDimensionsTest {
         assertEquals(6L, (parsed.context as DimensionPart.Ok).value.requests)
         assertEquals(false, parsed.rangeBeforeRetention)
         assertTrue(UsageDimensionsJson.parse(response(start = "2026-07-01")).rangeBeforeRetention)
+    }
+
+    /** 桌面上传、服务端校验与手机解析用同一份账号名白名单；手机少一个名字就会整份读不出。 */
+    @Test
+    fun acceptsEveryProviderTheDesktopUploads() {
+        val names = JSONObject(sharedFixture("fixtures/usage-dimension-providers-v1/names.json")).getJSONArray("names")
+        assertTrue(names.length() > 0)
+        for (index in 0 until names.length()) {
+            val name = names.getString(index)
+            val row = """{"provider":"$name","input":1,"output":1,"cached":0,"cacheWrite":0,"total":2,"requests":1,"cost":null}"""
+            val parsed = UsageDimensionsJson.parse(response(providers = """{"state":"ok","rows":[$row]}"""))
+            assertEquals(listOf(name), (parsed.providers as DimensionPart.Ok).value.map { it.provider })
+        }
     }
 
     @Test

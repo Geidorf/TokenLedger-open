@@ -11,6 +11,16 @@ const SECRET: [u8; 32] = [7u8; 32];
 
 #[test]
 fn providers_map_to_the_whitelist_and_the_rest_merge_into_other() {
+    let golden: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/usage-dimension-providers-v1/names.json"
+    ))
+    .unwrap();
+    let allowed: Vec<&str> = payload::PROVIDER_WHITELIST
+        .iter()
+        .copied()
+        .chain([OTHER_PROVIDER])
+        .collect();
+    assert_eq!(golden["names"], json!(allowed));
     assert_eq!(provider_bucket("  OpenAI "), "openai");
     assert_eq!(provider_bucket("deepseek"), "deepseek");
     assert_eq!(provider_bucket("openai-work"), OTHER_PROVIDER);
