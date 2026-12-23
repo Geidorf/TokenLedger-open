@@ -133,16 +133,14 @@ impl QuotaRpcContext {
         sent: Option<&AtomicBool>,
     ) -> Result<Value, QuotaRpcError> {
         self.ensure_session_current()?;
-        let request = crate::cloud_session::authorized(
-            self.client.post(format!(
-                "{}/rest/v1/rpc/{function_name}",
-                self.identity.origin
-            )),
+        let request = crate::cloud_session::rpc_request(
+            &self.client,
+            &self.identity.origin,
             &self.supabase_key,
             &self.access_token,
-        )
-        .header("Content-Type", "application/json")
-        .json(payload);
+            function_name,
+            payload,
+        );
         self.ensure_session_current()?;
         #[cfg(test)]
         if function_name == "clear_quota_snapshots_v2" {
@@ -185,10 +183,10 @@ impl QuotaRpcContext {
             Err(BodyError::TooLarge) => return Err(QuotaRpcError::Http(status.as_u16())),
         };
         self.ensure_session_current()?;
+        if crate::cloud_session::is_function_not_found(&bytes) {
+            return Err(QuotaRpcError::MissingRpc);
+        }
         if let Ok(error) = serde_json::from_slice::<PostgrestErrorBody>(&bytes) {
-            if error.code == "PGRST202" {
-                return Err(QuotaRpcError::MissingRpc);
-            }
             if error.details.is_none() && error.hint.is_none() {
                 let classified = match (error.code.as_str(), error.message.as_str()) {
                     ("22023", "quota_snapshot_unsupported_transport") => {
