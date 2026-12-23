@@ -12,6 +12,8 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::bounded_http::{read_body, BodyError};
+
 /// 一次云端 RPC 的失败分类。
 ///
 /// 带 `Serialize` 是因为路由同步把它直接放进对前端的载荷（camelCase 变体名）；
@@ -34,19 +36,12 @@ pub(crate) async fn read_bounded(
     response: reqwest::Response,
     max_bytes: usize,
 ) -> Result<Vec<u8>, RpcError> {
-    let mut response = response;
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| RpcError::Failed(format!("读取云端回应失败：{}", error.without_url())))?
-    {
-        if body.len() + chunk.len() > max_bytes {
-            return Err(RpcError::Failed("云端回应过大".to_string()));
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+    read_body(response, max_bytes).await.map_err(|error| {
+        RpcError::Failed(match error {
+            BodyError::Transport(error) => format!("读取云端回应失败：{}", error.without_url()),
+            BodyError::TooLarge => "云端回应过大".to_string(),
+        })
+    })
 }
 
 /// 把一次失败的 HTTP 响应解释成 [`RpcError`]。
