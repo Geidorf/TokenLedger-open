@@ -10,7 +10,7 @@
 //! 2. 把各子模块的 `pub(crate)` 项再导出，保持 `scanner::other_tools::scan_*` 这些既有路径不变
 //!    （`runner`、`project_index`、模糊测试都按这些路径调用）。
 //!
-//! 新增一个工具：新建一个文件 + 在这里加一行 `mod` 与再导出即可，不必再往一个巨型文件里追加。
+//! 新增一个工具：新建一个文件，在这里加一行 `mod` 与再导出，再到 `scanner/catalog.rs` 登记一行。
 
 mod deepseekgui;
 mod hermes;

@@ -1,5 +1,4 @@
 use super::checkpoints::*;
-use super::gemini::{gemini_counter_value, gemini_timestamp};
 use super::helpers::*;
 use super::jsonl::bounded_lines;
 use super::types::LogRecord;
@@ -93,31 +92,15 @@ pub(crate) fn scan_qwen_root(
         .collect();
     files.sort();
 
-    let mut count = 0;
-    for filepath in files {
-        let Some(before) =
-            checkpointed_file_before(&filepath, QWEN_CODE_CHECKPOINT_SOURCE_KIND, checkpoints)
-        else {
-            continue;
-        };
-        let file_logs_before = logs.len();
-        let parse_complete = qwen_parse_jsonl_file(&filepath, logs, seen);
-        count += logs.len() - file_logs_before;
-        if parse_complete {
-            finish_checkpointed_file(
-                &filepath,
-                before,
-                QWEN_CODE_CHECKPOINT_SOURCE_KIND,
-                pending_checkpoints,
-            );
-        } else {
-            log::warn!(
-                "qwen: leaving checkpoint unchanged after an incomplete read of {}",
-                filepath.display()
-            );
-        }
-    }
-    count
+    scan_checkpointed_files(
+        "qwen",
+        files,
+        QWEN_CODE_CHECKPOINT_SOURCE_KIND,
+        logs,
+        checkpoints,
+        pending_checkpoints,
+        |path, logs| qwen_parse_jsonl_file(path, logs, seen),
+    )
 }
 
 /// Malformed middle lines are skipped; a malformed last line (likely a write
@@ -188,7 +171,7 @@ fn qwen_record(record: &Value, fallback_session: &str, line_index: usize) -> Opt
     let counter = |name: &str| -> Option<i64> {
         match usage.get(name) {
             None | Some(Value::Null) => Some(0),
-            Some(value) => gemini_counter_value(value),
+            Some(value) => token_counter(value),
         }
     };
     let prompt = counter("promptTokenCount")?;
@@ -210,7 +193,7 @@ fn qwen_record(record: &Value, fallback_session: &str, line_index: usize) -> Opt
     if input <= 0 && output <= 0 && cached <= 0 {
         return None;
     }
-    let timestamp = record.get("timestamp").and_then(gemini_timestamp)?;
+    let timestamp = record.get("timestamp").and_then(strict_timestamp)?;
     let session_id = record
         .get("sessionId")
         .and_then(Value::as_str)

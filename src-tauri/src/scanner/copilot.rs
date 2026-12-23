@@ -1,5 +1,4 @@
 use super::checkpoints::*;
-use super::gemini::gemini_timestamp;
 use super::helpers::*;
 use super::jsonl::bounded_lines;
 use super::types::LogRecord;
@@ -63,31 +62,15 @@ pub(crate) fn scan_copilot_dir(
         .collect();
     files.sort();
 
-    let mut count = 0;
-    for filepath in files {
-        let Some(before) =
-            checkpointed_file_before(&filepath, COPILOT_CLI_CHECKPOINT_SOURCE_KIND, checkpoints)
-        else {
-            continue;
-        };
-        let file_logs_before = logs.len();
-        let parse_complete = copilot_parse_events_file(&filepath, logs);
-        count += logs.len() - file_logs_before;
-        if parse_complete {
-            finish_checkpointed_file(
-                &filepath,
-                before,
-                COPILOT_CLI_CHECKPOINT_SOURCE_KIND,
-                pending_checkpoints,
-            );
-        } else {
-            log::warn!(
-                "copilot: leaving checkpoint unchanged after an incomplete read of {}",
-                filepath.display()
-            );
-        }
-    }
-    count
+    scan_checkpointed_files(
+        "copilot",
+        files,
+        COPILOT_CLI_CHECKPOINT_SOURCE_KIND,
+        logs,
+        checkpoints,
+        pending_checkpoints,
+        copilot_parse_events_file,
+    )
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -185,7 +168,7 @@ fn copilot_shutdown_records(
     previous: &mut BTreeMap<String, CopilotUsage>,
     logs: &mut Vec<LogRecord>,
 ) {
-    let Some(timestamp) = event.get("timestamp").and_then(gemini_timestamp) else {
+    let Some(timestamp) = event.get("timestamp").and_then(strict_timestamp) else {
         return;
     };
     let Some(metrics) = event
