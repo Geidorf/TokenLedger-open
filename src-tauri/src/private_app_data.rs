@@ -182,7 +182,7 @@ pub(crate) fn atomic_write_private(
     file_name: &str,
     bytes: &[u8],
 ) -> Result<(), SnapshotFailure> {
-    let (target, root) = secure_snapshot_path(app_data_dir, file_name, true)?;
+    let (target, _root) = secure_snapshot_path(app_data_dir, file_name, true)?;
     if let Ok(metadata) = fs::symlink_metadata(&target) {
         if metadata.file_type().is_symlink() || !metadata.is_file() {
             return Err(SnapshotFailure::Invalid);
@@ -198,7 +198,7 @@ pub(crate) fn atomic_write_private(
         drop(file);
         atomic_replace(&temp, &target)?;
         #[cfg(unix)]
-        File::open(&root)
+        File::open(&_root)
             .and_then(|directory| directory.sync_all())
             .map_err(|_| SnapshotFailure::Invalid)?;
         Ok(())

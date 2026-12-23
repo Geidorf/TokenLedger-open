@@ -5,7 +5,8 @@
 // returns and what the local get_stats() command returns in Rust. They are
 // also what the local cache (local_stats_cache table) stores as JSON.
 
-import { aliases as chartSlotAliases, registered as chartSlotNames } from '../fixtures/tool-chart-slots-v1/slots.json';
+// 端到端测试由 Node 直接加载本文件，JSON 必须带导入属性、只用默认导入。
+import chartSlots from '../fixtures/tool-chart-slots-v1/slots.json' with { type: 'json' };
 
 export interface Summary {
   /** Effective tokens (input + output). Cache volume is reported separately. */
@@ -1098,7 +1099,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 // fixtures/tool-chart-slots-v1/slots.json: this file and the desktop wallpaper
 // (src-tauri/src/wallpaper/tool_chart.rs) read it directly, Android keeps a
 // Kotlin copy that its unit test checks against the same file.
-const TOOL_CHART_SLOT: Record<string, number> = { ...chartSlotNames, ...chartSlotAliases };
+const TOOL_CHART_SLOT: Record<string, number> = { ...chartSlots.registered, ...chartSlots.aliases };
 
 const CHART_SLOT_COUNT = 8;
 

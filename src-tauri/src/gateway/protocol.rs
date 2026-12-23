@@ -5,8 +5,21 @@
 use reqwest::{RequestBuilder, Url};
 use serde_json::Value;
 
-use super::anthropic;
 use super::store::{AuthMode, ProviderRecord, WireApi};
+
+/// 上游没指定时发送的 `anthropic-version`。
+const ANTHROPIC_VERSION: &str = "2023-06-01";
+
+/// Accepts both styles users copy from vendor docs: `https://host/anthropic`
+/// (what `ANTHROPIC_BASE_URL` takes) and `https://host/v1`.
+fn messages_url(base_url: &str) -> String {
+    let base = base_url.trim_end_matches('/');
+    if base.ends_with("/v1") {
+        format!("{base}/messages")
+    } else {
+        format!("{base}/v1/messages")
+    }
+}
 
 /// 客户端请求（以及采样到的回包）用的接口。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +47,7 @@ pub(super) fn request_url(provider: &ProviderRecord) -> Result<Url, String> {
     parse_url(&match provider.wire {
         WireApi::Responses => format!("{base}/responses"),
         WireApi::Chat => format!("{base}/chat/completions"),
-        WireApi::Anthropic => anthropic::messages_url(&provider.base_url),
+        WireApi::Anthropic => messages_url(&provider.base_url),
     })
 }
 
@@ -42,7 +55,7 @@ pub(super) fn request_url(provider: &ProviderRecord) -> Result<Url, String> {
 pub(super) fn models_url(provider: &ProviderRecord) -> Result<Url, String> {
     parse_url(&match provider.wire {
         WireApi::Anthropic => {
-            let messages = anthropic::messages_url(&provider.base_url);
+            let messages = messages_url(&provider.base_url);
             format!("{}/models", messages.trim_end_matches("/messages"))
         }
         WireApi::Chat | WireApi::Responses => {
@@ -80,7 +93,7 @@ pub(super) fn authorize(
         .iter()
         .any(|(name, _)| *name == "anthropic-version")
     {
-        request = request.header("anthropic-version", anthropic::DEFAULT_VERSION);
+        request = request.header("anthropic-version", ANTHROPIC_VERSION);
     }
     request
 }
@@ -265,6 +278,18 @@ mod tests {
     }
 
     #[test]
+    fn messages_url_accepts_both_base_styles() {
+        assert_eq!(
+            messages_url("https://api.deepseek.com/anthropic"),
+            "https://api.deepseek.com/anthropic/v1/messages"
+        );
+        assert_eq!(
+            messages_url("https://api.anthropic.com/v1/"),
+            "https://api.anthropic.com/v1/messages"
+        );
+    }
+
+    #[test]
     fn model_list_sits_next_to_the_api() {
         let url = |base, wire| models_url(&provider(base, wire)).unwrap().to_string();
         assert_eq!(
@@ -338,7 +363,7 @@ mod tests {
             );
             assert_eq!(headers(wire, AuthMode::None, &[]), [None, None, None, None]);
         }
-        let default = some(anthropic::DEFAULT_VERSION);
+        let default = some(ANTHROPIC_VERSION);
         assert_eq!(
             headers(WireApi::Anthropic, AuthMode::Key, &beta),
             [None, some("k"), default.clone(), some("b")]

@@ -59,7 +59,8 @@
 | 额度 Provider 信封与窗口校验 | `src/utils/contracts/quota.ts` | 契约 `quota-provider-v1` |
 | 预算规则与状态 | `src/utils/contracts/budget.ts` | 纯契约；React 状态在 `src/hooks/useBudget.ts` |
 | 预算读数文案（范围名、规则标题、已用/上限、手机同步说明） | `src/utils/budgetDisplay.ts` | 设置页、概览预算卡与周期总结共用同一句话 |
-| 额度窗口的标签、金额、重置时间、分组、速度预测 | `src/utils/quotaDisplay.ts` | 组件只负责画 |
+| 额度窗口的标签、金额、重置时间、分组、速度预测 | `src/utils/quotaDisplay.ts` | 组件只负责画；原因码转文字也只在这里 |
+| 内置额度来源的名称、顺序、设置键、可用动作 | `src/utils/quotaProviders.ts` | 与 Rust `quota/local_providers.rs` 对应，漏一项编译不过 |
 | 额度**设置页**的视图模型（来源五态、探测结果、余额/实验套餐卡片） | `src/utils/quotaSourceView.ts` | 状态映射与文案口径在这里，`QuotaSection.tsx` 只渲染 |
 | 用量子页身份与 Tab 映射 | `src/utils/usageNavigation.ts` | 正向映射、反查、标签同源派生 |
 | 明细筛选契约 | `src/types.ts`（`DetailFilters`、`EMPTY_DETAIL_FILTERS`） | |
@@ -113,7 +114,7 @@
 | 共享口径 | `ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`stable_hash.rs`（FNV-1a、SHA-256 与字节转十六进制：行 id、内容指纹、设备与版本标识）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
 | 共享机制 | `private_app_data.rs`（应用数据文件：路径安全、有界读取、两种原子写，见下）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥，四把锁共用）、`startup_lock.rs`（打开账本前的启动串行锁，避免升级期间第二次启动直接报数据库被占用）、`cloud_rpc.rs`（云端 RPC 的错误类型、有界读、失败归类）、`alert_throttle.rs`（告警一小时窗口与 `retain`）、`alert_state.rs`（三类提醒共用的去重状态与「一轮评估」骨架）、`alert_delivery.rs`（三类提醒共用的投递：系统通知出口与投递策略，通知失败只记日志、webhook 照常转发）、`alert_webhook/`（把提醒发到聊天平台：签名、有界读取、限流）、`app_windows.rs`（窗口标签与「只允许主窗口调用」的唯一判据）、`budget/publish.rs` / `routing_publish.rs`（本机 → 云端的两种小快照发布，各自一份契约）、`peer_wire.rs`（对端网关在磁盘与线上的名字：它是协议，只能有一处拼）、`poisoned_lock.rs`（锁中毒时取里面的数据继续：解毒语义只写一份）、`generation.rs`（延迟动作的世代号：begin 自增并返回、cancel_pending 让已排期的动作失效、owns 比较）、`bounded_http.rs`（带大小上限的 HTTP 响应体读取：先看 Content-Length、再在流式读取里累计，两道检查缺一不可）、`background_thread.rs`（后台线程让出前台）、`app_events.rs`（发给所有窗口的「某类数据变了」）、`blocking_task.rs`（在阻塞线程池跑同步代码并把 JoinError 映射成调用方给的说法） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040/166/177/179） |
 | 外部目录 | `models_dev.rs`（按需拉取模型价格目录，带缓存与超时；只在用户显式搜索时联网） | 外部事实源，失败不得影响本地统计 |
-| 平台适配 | `autostart/`、`autostart.rs`（登录启动的登记与可回滚设置）、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
+| 平台适配 | `autostart/`、`autostart.rs`（登录启动的登记与可回滚设置）、`main_window.rs`（主窗口显示、隐藏、启动方式与 macOS 材质）、`tray.rs`（托盘图标与菜单，只公开 `install`）、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
 
 **约定（机器与评审共用）**：接受 `home` / 路径参数的函数不得暗中读取环境变量；需要本机
 环境时由生产入口显式取（`cindy_env_app_data_dirs()`），否则测试在装了真实客户端的机器上
@@ -177,6 +178,9 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 | `quota_sync/` | 额度快照的上传、拉取与显示合并 |
 | `wallpaper_update/` | 取数、渲染、设置桌面与锁屏、清理旧图（画面本身在 `wallpaper/`） |
 | `background_scheduler.rs` | 什么时候做上面这些事；怎么做都在各自模块里 |
+| `account_sign_out.rs` | 退出登录跨多个模块的先后顺序：停额度同步、吊销远端会话、最后清本机会话 |
+| `ledger_maintenance.rs` | 本机数据库的维护：按日期清理、回收空间、清除本地同步状态 |
+| `gateway_request_log.rs` | 网关请求日志页的查询 |
 | `tray_status.rs` | 托盘文字跟随今日统计，顺带复查预算与异常 |
 
 ### 要加一个 X，改哪些文件
