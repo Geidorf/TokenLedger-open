@@ -397,11 +397,7 @@ fn save_settings(app_data_dir: &Path, settings: &AlertWebhookSettings) -> Result
 }
 
 fn load_state(app_data_dir: &Path) -> DeliveryState {
-    crate::private_app_data::read_private_app_data_file(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    crate::private_state::load_json(app_data_dir, STATE_FILE, MAX_STATE_BYTES)
 }
 
 fn record_result(app_data_dir: &Path, id: &str, result: DeliveryResult) {
@@ -417,18 +413,7 @@ fn record_result(app_data_dir: &Path, id: &str, result: DeliveryResult) {
     if settings.endpoints.iter().any(|endpoint| endpoint.id == id) {
         state.results.insert(id.to_string(), result);
     }
-    match serde_json::to_vec(&state) {
-        Ok(bytes) => {
-            if let Err(error) = crate::private_app_data::write_private_app_data_file(
-                app_data_dir,
-                STATE_FILE,
-                &bytes,
-            ) {
-                log::warn!("alert webhook state not saved: {error}");
-            }
-        }
-        Err(error) => log::warn!("alert webhook state not serialized: {error}"),
-    }
+    crate::private_state::save_json(app_data_dir, STATE_FILE, &state, "alert webhook state");
 }
 
 pub(crate) fn view(app_data_dir: &Path, sources: SourceSwitches) -> AlertWebhookView {
