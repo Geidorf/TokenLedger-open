@@ -116,6 +116,7 @@ export function useSettings({
   const settingsDebounceTimer = useRef<number | null>(null);
   const pendingSettingsRef = useRef<AppSettings | null>(null);
   const pendingSettingsBaseRef = useRef<AppSettings | null>(null);
+  const settingsReadRef = useRef<Promise<AppSettings> | null>(null);
   /** 编辑器载入价格表时默认价格表的修订号；保存时交给后端核对，防止把旧默认价当成自定义价格。 */
   const pricesRevisionRef = useRef<number | null>(null);
   const pricesRequestId = useRef(0);
@@ -128,20 +129,32 @@ export function useSettings({
     });
   }, []);
 
-  const loadSettings = useCallback(async (silent = false, preservePending = false): Promise<boolean> => {
+  /**
+   * 采用后端给出的整份设置。还没保存的滑块改动叠在上面，并以这份设置为新的起点：
+   * 随后保存的是整份对象，不换起点就会把别处（托盘、自启开关）刚改的值写回旧值。
+   */
+  const applyLoadedSettings = useCallback((loaded: AppSettings) => {
+    const next = mergePendingSettings(loaded, pendingSettingsRef.current, pendingSettingsBaseRef.current);
+    if (pendingSettingsRef.current) {
+      pendingSettingsRef.current = next;
+      pendingSettingsBaseRef.current = loaded;
+    }
+    setAppSettings(next);
+  }, []);
+
+  const loadSettings = useCallback(async (silent = false): Promise<boolean> => {
+    const read = invoke<AppSettings>('get_settings');
+    settingsReadRef.current = read;
     try {
-      const loaded = await invoke<AppSettings>('get_settings');
-      setAppSettings(
-        preservePending
-          ? mergePendingSettings(loaded, pendingSettingsRef.current, pendingSettingsBaseRef.current)
-          : loaded,
-      );
+      applyLoadedSettings(await read);
       return true;
     } catch (err) {
       if (!silent) showMessage('error', t('settingsHook.read.settingsFailed', { error: String(err) }));
       return false;
+    } finally {
+      if (settingsReadRef.current === read) settingsReadRef.current = null;
     }
-  }, [showMessage]);
+  }, [applyLoadedSettings, showMessage]);
 
   const loadPrices = useCallback(async () => {
     const requestId = beginRequest(pricesRequestId);
@@ -205,7 +218,7 @@ export function useSettings({
     setBusy((p) => ({ ...p, settings: true }));
     try {
       const res = await invoke<{ message: string; settings: AppSettings; quotaCleanupPending?: boolean; wallpaperWarning?: string }>('save_settings', { settings: next });
-      setAppSettings(res.settings);
+      applyLoadedSettings(res.settings);
       setWallpaperError(res.wallpaperWarning || '');
       showMessage(res.wallpaperWarning ? 'warning' : res.quotaCleanupPending ? 'info' : 'success', res.wallpaperWarning || res.message);
       if (
@@ -227,7 +240,7 @@ export function useSettings({
     } finally {
       setBusy((p) => ({ ...p, settings: false }));
     }
-  }, [appSettings.quota_antigravity_codexbar_enabled, appSettings.quota_antigravity_local_enabled, appSettings.quota_claude_codexbar_enabled, appSettings.quota_claude_enabled, appSettings.quota_claude_statusline_enabled, appSettings.quota_codex_local_enabled, loadQuotaSyncStatus, loadQuotas, loadSettings, setBusy, showMessage]);
+  }, [applyLoadedSettings, appSettings.quota_antigravity_codexbar_enabled, appSettings.quota_antigravity_local_enabled, appSettings.quota_claude_codexbar_enabled, appSettings.quota_claude_enabled, appSettings.quota_claude_statusline_enabled, appSettings.quota_codex_local_enabled, loadQuotaSyncStatus, loadQuotas, loadSettings, setBusy, showMessage]);
 
   const clearPendingSettings = useCallback(() => {
     if (settingsDebounceTimer.current !== null) {
@@ -245,20 +258,18 @@ export function useSettings({
     setBusy((p) => ({ ...p, settings: true }));
     try {
       const saved = await invoke<AppSettings>('set_autostart_enabled', { enabled });
-      setAppSettings(
-        mergePendingSettings(saved, pendingSettingsRef.current, pendingSettingsBaseRef.current),
-      );
+      applyLoadedSettings(saved);
       showMessage('success', enabled ? t('settingsHook.autostart.on') : t('settingsHook.autostart.off'));
       return true;
     } catch (err) {
       showMessage('error', t('settingsHook.autostart.failed', { error: String(err) }));
-      await loadSettings(true, true);
+      await loadSettings(true);
       return false;
     } finally {
       autostartMutationRef.current = false;
       setBusy((p) => ({ ...p, settings: false }));
     }
-  }, [loadSettings, setBusy, showMessage]);
+  }, [applyLoadedSettings, loadSettings, setBusy, showMessage]);
 
   const updateSetting = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     if (key === 'autostart_enabled') {
@@ -278,6 +289,17 @@ export function useSettings({
     return saveAppSettings(next);
   }, [appSettings, clearPendingSettings, cloudSetup.capabilityVerified, cloudSetup.firstSyncCompleted, cloudStatus.authenticated, saveAppSettings, setAutostartEnabled, showMessage]);
 
+  const savePendingSettings = useCallback(() => {
+    // 正在重读设置：等它回来、把改动叠到新设置上再保存。
+    if (settingsReadRef.current) {
+      void settingsReadRef.current.catch(() => undefined).then(savePendingSettings);
+      return;
+    }
+    const pending = pendingSettingsRef.current;
+    pendingSettingsRef.current = null;
+    if (pending) void saveAppSettings(pending);
+  }, [saveAppSettings]);
+
   const updateSettingDebounced = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     const next = { ...appSettings, [key]: value };
     setAppSettings(next);
@@ -288,20 +310,16 @@ export function useSettings({
     if (settingsDebounceTimer.current !== null) window.clearTimeout(settingsDebounceTimer.current);
     settingsDebounceTimer.current = window.setTimeout(() => {
       settingsDebounceTimer.current = null;
-      const pending = pendingSettingsRef.current;
-      pendingSettingsRef.current = null;
-      if (pending) void saveAppSettings(pending);
+      savePendingSettings();
     }, 600);
-  }, [appSettings, saveAppSettings]);
+  }, [appSettings, savePendingSettings]);
 
   const flushSettingsDebounced = useCallback(() => {
     if (settingsDebounceTimer.current === null) return;
     window.clearTimeout(settingsDebounceTimer.current);
     settingsDebounceTimer.current = null;
-    const pending = pendingSettingsRef.current;
-    pendingSettingsRef.current = null;
-    if (pending) void saveAppSettings(pending);
-  }, [saveAppSettings]);
+    savePendingSettings();
+  }, [savePendingSettings]);
 
   const savePrices = useCallback(async () => {
     setBusy((p) => ({ ...p, prices: true }));

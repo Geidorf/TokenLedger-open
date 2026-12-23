@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { DEFAULT_SETTINGS, type ModelsDevCandidate } from '../types';
+import { DEFAULT_SETTINGS, type AppSettings, type ModelsDevCandidate } from '../types';
 import { useSettings } from './useSettings';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -417,5 +417,73 @@ describe('useSettings 设置外部更新', () => {
     await act(async () => {});
     unmount();
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  describe('滑块还没保存时，托盘改了另一项设置', () => {
+    let saved: AppSettings[];
+    let backend: AppSettings;
+
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      saved = [];
+      backend = { ...DEFAULT_SETTINGS, scan_interval_secs: 300, start_minimized: false };
+      const { listen } = await import('@tauri-apps/api/event');
+      (listen as unknown as Mock).mockImplementation(async (event: string, handler: () => void) => {
+        handlers[event] = handler;
+        return () => {};
+      });
+      invokeMock.mockImplementation(async (command: string, args?: { settings: AppSettings }) => {
+        if (command === 'get_settings') return { ...backend };
+        if (command === 'save_settings') {
+          saved.push(args!.settings);
+          backend = args!.settings;
+          return { message: '设置已保存', settings: backend };
+        }
+        return undefined;
+      });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('滑块不跳回，600 毫秒后只保存滑块那一项，托盘的改动留住', async () => {
+      const { result } = renderSettings();
+      await act(async () => { await result.current.loadSettings(true); });
+      act(() => result.current.updateSettingDebounced('scan_interval_secs', 60));
+
+      backend = { ...backend, start_minimized: true };
+      await act(async () => { handlers['settings-updated'](); });
+      expect(result.current.appSettings).toMatchObject({ scan_interval_secs: 60, start_minimized: true });
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({ scan_interval_secs: 60, start_minimized: true });
+    });
+
+    it('定时器在重读返回之前到点：等读到新设置再保存', async () => {
+      const { result } = renderSettings();
+      await act(async () => { await result.current.loadSettings(true); });
+      act(() => result.current.updateSettingDebounced('scan_interval_secs', 60));
+
+      let release = () => {};
+      const toggled = { ...backend, start_minimized: true };
+      invokeMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(toggled); }));
+      await act(async () => {
+        handlers['settings-updated']();
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      expect(saved).toHaveLength(0);
+      await act(async () => { release(); });
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({ scan_interval_secs: 60, start_minimized: true });
+    });
+
+    it('自启开关保存成功后，随后保存的滑块不会把它改回去', async () => {
+      const { result } = renderSettings();
+      await act(async () => { await result.current.loadSettings(true); });
+      act(() => result.current.updateSettingDebounced('scan_interval_secs', 60));
+      invokeMock.mockResolvedValueOnce({ ...backend, autostart_enabled: true });
+      await act(async () => { await result.current.updateSetting('autostart_enabled', true); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(saved[0]).toMatchObject({ scan_interval_secs: 60, autostart_enabled: true });
+    });
   });
 });
