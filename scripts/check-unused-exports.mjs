@@ -1,5 +1,5 @@
 // 「模块公开面」门禁，四条规则：
-//   1. 导出的函数/常量必须有人 import（否则是多余的公开面）；
+//   1. 导出的函数/常量必须有产品代码 import（否则是多余的公开面）；只有测试在用的见 TEST_ONLY_EXPORTS；
 //   2. 组件一律具名导出；`export default` 只留给被整块动态加载或默认导入的模块；
 //   3. `src/utils/**` 里的导出函数名不得在 `src/utils/` 之外再导出一份
 //      （否则同一个能力有两处实现，改一处不会影响另一处）。
@@ -15,8 +15,7 @@
 // 想保留一个暂无外部调用方的导出，就该有理由（例如它是给扩展用的公开 API）；没有理由就去掉
 // `export`，需要时再加。
 //
-// **扫描必须包含 `tests/` 与 `e2e/`**：契约测试住 `tests/`、Playwright 用例住 `e2e/`，
-// 两者都是真实调用方。只看 `src/` 会误报十几个。
+// **扫描必须包含 `tests/` 与 `e2e/`**：本文件里用着、又为测试导出的名字，要靠它们才算有外部调用方。
 //
 // 只检查值（函数、常量、类、枚举、转手的导出），不检查类型/接口：类型未被外部引用无害，去掉 `export`
 // 反而让 props 更难被测试或调用方引用。
@@ -195,14 +194,20 @@ function mentionedHere(source, name) {
   return count > 1;
 }
 
+/** 只有测试在用、但确实要留的导出。产品用上了、或导出没了，就从这里删掉。 */
+export const TEST_ONLY_EXPORTS = [
+  { file: 'src/components/anchoredPopover.ts', name: 'focusablesWithin', reason: '转手 utils/focusTrap 的同名函数；测试改成直接引那边后删掉这处转手' },
+  { file: 'src/components/brand/brandIcons.ts', name: 'availableBrandIconIds', reason: '产品按名字取图标，只有「登记的图标与资产文件逐个对应」这条检查要列出全部' },
+];
+
 /**
  * 找出没有外部调用方的导出值（函数、常量、类、枚举与转手的导出）。
  *
- * `src/hooks/**` 更严：产品代码（含本文件的其他地方）都没用到、只有测试在引用的也算没人用——
- * 产品不再调用的 Hook 会被自己的测试一直养着。本文件里还用着、为测试才导出的不报。
+ * 产品代码（含本文件的其他地方）都没用到、只有测试在引用的也算没人用（`testOnly: true`）：
+ * 产品不再调用的函数会被自己的测试一直养着。本文件里还用着、为测试才导出的不报。
  *
  * @param {Record<string, string>} sources 相对路径 → 文本
- * @returns {{file: string, name: string}[]}
+ * @returns {{file: string, name: string, testOnly?: true}[]}
  */
 export function findUnusedExports(sources, modules = readModules(sources)) {
   const files = [...modules.keys()];
@@ -211,12 +216,22 @@ export function findUnusedExports(sources, modules = readModules(sources)) {
   return files.filter((file) => file.startsWith('src/') && !isTestCode(file)).flatMap((file) => {
     const { source, exports, forwards } = modules.get(file);
     const forwardedValues = [...forwards].filter(([, { typeOnly, file: from, name }]) => !typeOnly && modules.get(from).exports.includes(name));
-    return [...exports, ...forwardedValues.map(([name]) => name)].filter((name) => {
-      if (name === 'default') return false;
+    return [...exports, ...forwardedValues.map(([name]) => name)].flatMap((name) => {
       const key = `${file}\0${name}`;
-      return !used.has(key) || (file.startsWith('src/hooks/') && !usedByProduct.has(key) && !mentionedHere(source, name));
-    }).map((name) => ({ file, name }));
+      if (name === 'default' || usedByProduct.has(key)) return [];
+      if (!used.has(key)) return [{ file, name }];
+      return mentionedHere(source, name) ? [] : [{ file, name, testOnly: true }];
+    });
   });
+}
+
+/** 按 `TEST_ONLY_EXPORTS` 放行，并报出名单里已经不成立的条目。 */
+export function applyTestOnlyList(unused, allowed = TEST_ONLY_EXPORTS) {
+  const same = (left) => (right) => left.file === right.file && left.name === right.name;
+  return {
+    unused: unused.filter((item) => !(item.testOnly && allowed.some(same(item)))),
+    stale: allowed.filter((item) => !unused.some((found) => found.testOnly && same(item)(found))),
+  };
 }
 
 /**
@@ -303,19 +318,24 @@ function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const sources = readSources(root);
   const modules = readModules(sources);
-  const unused = findUnusedExports(sources, modules);
+  const { unused, stale } = applyTestOnlyList(findUnusedExports(sources, modules));
   const unusedDefaults = findUnusedDefaultExports(sources, modules);
   const duplicated = findDuplicatedUtilExports(sources);
   const stylesheets = Object.fromEntries(['src/index.css', ...fs.readdirSync(path.join(root, 'src/styles')).map((name) => `src/styles/${name}`)]
     .filter((file) => file.endsWith('.css'))
     .map((file) => [file, fs.readFileSync(path.join(root, file), 'utf8')]));
   const unusedClasses = findUnusedClasses(stylesheets, sources);
-  if (!unused.length && !unusedDefaults.length && !unusedClasses.length && !duplicated.length) {
+  if (!unused.length && !stale.length && !unusedDefaults.length && !unusedClasses.length && !duplicated.length) {
     console.log('模块公开面判据通过：每个导出的函数/常量都有外部调用方，默认导出只用于整块加载，utils 的导出名没有第二份实现，样式类都有组件在用。');
     return 0;
   }
-  for (const { file, name } of unused) {
-    console.error(`${file}: 导出的 ${name} 没有外部调用方`);
+  for (const { file, name, testOnly } of unused) {
+    console.error(testOnly
+      ? `${file}: 导出的 ${name} 只有测试在用；连同它的测试一起删掉，或改为通过产品真正调用的函数来测。非留不可才写进 TEST_ONLY_EXPORTS`
+      : `${file}: 导出的 ${name} 没有外部调用方；去掉 \`export\`（本文件内的使用不受影响），没人用就整个删掉`);
+  }
+  for (const { file, name } of stale) {
+    console.error(`${file}: ${name} 已经不是「只有测试在用」，从 TEST_ONLY_EXPORTS 里删掉`);
   }
   for (const file of unusedDefaults) {
     console.error(`${file}: 默认导出没人用，删掉它，只留具名导出`);
@@ -327,10 +347,7 @@ function main() {
     console.error(`${name}: ${canonical} 已有实现，但 ${duplicates.join(', ')} 又导出了一份`);
   }
   if (unused.length) {
-    console.error(
-      `多余导出判据失败：${unused.length} 个。`
-      + '去掉 `export`（本文件内的使用不受影响）；确实要给外部用的，请先有调用方。',
-    );
+    console.error(`多余导出判据失败：${unused.length} 个。`);
   }
   if (duplicated.length) {
     console.error(

@@ -91,6 +91,8 @@ test('an added mention fails, points to --range and lists the files with most hi
   assert.equal(warning, undefined);
   assert.match(summary, /总数从 5 升到 6，多了 1 处/u);
   assert.match(summary, /--range origin\/main\.\.HEAD/u);
+  // `--range` 放行的多一处调用不能走进死胡同：说明可以改高基线，并给出要改成的数。
+  assert.match(summary, /sensitive-terms-baseline\.json 的 total 改成 6，并在提交消息里写明原因/u);
   assert.equal(files, '命中最多的文件：b.md（5）、a.md（1）');
   assert.deepEqual(rest, []);
 });

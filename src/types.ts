@@ -1273,9 +1273,6 @@ export const PALETTE_LIGHT: readonly string[] = [
   '#02689d',
 ];
 
-// Dark rank palette under its historical name (kept for backward compatibility).
-export const PALETTE = PALETTE_DARK;
-
 export function getPalette(theme?: 'light' | 'dark'): readonly string[] {
   const effectiveTheme = theme
     ?? (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');

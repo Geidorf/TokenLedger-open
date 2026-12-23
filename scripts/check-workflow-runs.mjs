@@ -20,6 +20,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** 写着 `run:` 的两处：工作流，和它们共用的自定义 action。 */
+export const RUN_DIRECTORIES = ['.github/workflows', '.github/actions'];
+
 const BLOCK_SCALAR = /^[|>][+-]?[0-9]*$/;
 
 function indentOf(line) {
@@ -59,15 +62,15 @@ export function findFoldedRuns(text) {
 }
 
 /**
- * 检查一个目录下全部 `.yml`/`.yaml` 工作流。
+ * 检查一个目录下（含子目录）全部 `.yml`/`.yaml`。
  *
- * @param {string} directory 工作流目录
+ * @param {string} directory 工作流目录或自定义 action 目录
  * @returns {{file: string, line: number, folded: string[]}[]}
  */
 export function checkWorkflowRuns(directory) {
   if (!fs.existsSync(directory)) return [];
   const problems = [];
-  for (const name of fs.readdirSync(directory).sort()) {
+  for (const name of fs.readdirSync(directory, { recursive: true, encoding: 'utf8' }).sort()) {
     if (!/\.ya?ml$/u.test(name)) continue;
     const file = path.join(directory, name);
     for (const hit of findFoldedRuns(fs.readFileSync(file, 'utf8'))) {
@@ -79,8 +82,7 @@ export function checkWorkflowRuns(directory) {
 
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const directory = path.join(root, '.github', 'workflows');
-  const problems = checkWorkflowRuns(directory);
+  const problems = RUN_DIRECTORIES.flatMap((directory) => checkWorkflowRuns(path.join(root, directory)));
   if (!problems.length) {
     console.log('工作流 run 写法门禁通过：没有裸多行 run 值。');
     return 0;

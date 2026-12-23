@@ -1,6 +1,6 @@
 // `#[tauri::command]` 声明与 `generate_handler!` 注册必须一一对应。
 //
-// 起因（backlog (D)）：`get_usage_details_for_scope` 带着 `#[tauri::command]`，却不在注册表里。
+// 起因：`get_usage_details_for_scope` 带着 `#[tauri::command]`，却不在注册表里。
 // 它是从命令函数里抽出来给单测直接调用的（收 `Arc<AppContext>` 而不是 `tauri::State`），属性是
 // 从原位置**残留下来**的。`#[tauri::command]` 会展开出 `__cmd__xxx` 胶水，没人用的那份就是纯粹的
 // 噪音，而读代码的人会以为它是 IPC 入口——**属性在说谎**。

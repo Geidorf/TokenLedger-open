@@ -55,7 +55,7 @@
 | `archive-tasks.mjs` | docs/TASKS.md 归档器（T10.211）。 | 手工执行 |
 | `archive-tasks.test.mjs` | `archive-tasks.mjs` 的判据测试 | `npm run test:release-security` |
 | `branch-audit.mjs` | 无头分支只读审计器（runbook：docs/runbooks/branch-hygiene.md） | `npm run branch:audit`、被 branch-audit.test.mjs 引用 |
-| `branch-audit.test.mjs` | `branch-audit.mjs` 的判据测试 | 手工执行 |
+| `branch-audit.test.mjs` | `branch-audit.mjs` 的判据测试；要近两分钟，且核对只在内部仓库的 runbook，所以不进门禁清单 | 手工执行 |
 | `build-guide-site.mjs` | 把 docs/guide/ 整理成 GitHub Pages 用的 Jekyll 源目录（只发布用户手册，不发布 docs/ 其余内容）。 | CI 工作流、被 build-guide-site.test.mjs 引用 |
 | `build-guide-site.test.mjs` | build-guide-site 的链接重写判据测试 | 由 run-checks.mjs 执行（web 分组）、CI 工作流 |
 | `bundle-budget.mjs` | 包体预算的判据库（分组上限、余量计算）；CLI 包装是 check-bundle-budget.mjs | CI 工作流、被 check-bundle-budget.mjs、tests/frontend-contracts.test.mjs 引用 |

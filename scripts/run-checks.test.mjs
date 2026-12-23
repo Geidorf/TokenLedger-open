@@ -24,32 +24,58 @@ test('清单里的 npm 脚本与 Node 脚本都真的存在，步骤名不重复
   assert.equal(new Set(checks.map(({ label }) => label)).size, checks.length);
 });
 
-test('关键门禁一条都不能从清单里消失', () => {
-  // CI、本机与发布门禁读同一份清单，误删一行会让三处同时失守。
-  const { scripts } = JSON.parse(read('package.json'));
-  const steps = checks.map(({ group, args = [], env = {}, run }) => {
-    const command = args[0] === 'run' ? scripts[args[1]] : args.join(' ');
-    return [group, run ? run.name : command, env.TZ].filter(Boolean).join(' | ');
-  });
-  for (const expected of [
-    'docs | --test scripts/check-sensitive-terms.test.mjs',
-    'web | node scripts/check-path-length.mjs',
-    'web | node scripts/check-architecture.mjs',
-    'web | node --test scripts/check-architecture.test.mjs',
-    'web | node scripts/check-sensitive-terms.mjs --tree-ratchet docs/architecture/sensitive-terms-baseline.json',
-    'web | --test scripts/run-checks.test.mjs',
-    'web | tsc --noEmit',
-    'web | eslint src --report-unused-disable-directives --max-warnings 0',
-    'web | node scripts/run-frontend-tests.mjs',
-    'web | node scripts/run-frontend-tests.mjs | Asia/Kathmandu',
-    'web | vitest run',
-    'web | vitest run | Pacific/Kiritimati',
-    'web | vite build',
-    'supabase | runSupabaseRegressionGate',
-    'rust | cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings',
-    'rust | cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1',
-    'rust | cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1 | Asia/Kathmandu',
-  ]) assert.ok(steps.includes(expected), `清单里缺少：${expected}`);
+/** 清单里每一步真正执行的命令：分组 | 命令 | 时区。 */
+const steps = checks.map(({ group, args = [], env = {}, run }) => {
+  const command = args[0] === 'run' ? JSON.parse(read('package.json')).scripts[args[1]] : args.join(' ');
+  return [group, run ? run.name : command, env.TZ].filter(Boolean).join(' | ');
+});
+
+/** 不进清单的脚本测试，每条写明原因。 */
+const TESTS_OUTSIDE_THE_LIST = {
+  'branch-audit.test.mjs': '要近两分钟，其中四条核对只在内部仓库的 runbook；改 branch-audit.mjs 时手工跑',
+};
+
+test('每个脚本测试都在 docs 或 web 分组里跑，例外要写明原因', () => {
+  const listed = new Set(steps.filter((step) => /^(?:docs|web) /u.test(step)).flatMap((step) => step.match(/[\w.-]+\.test\.mjs/gu) ?? []));
+  const files = fs.readdirSync(new URL('.', import.meta.url)).filter((name) => name.endsWith('.test.mjs'));
+  assert.deepEqual(files.filter((name) => !listed.has(name)), Object.keys(TESTS_OUTSIDE_THE_LIST),
+    '左边多出来的测试没有人跑：加进 run-checks.mjs 的 checks；右边多出来的已经在跑或已删除，从例外里去掉');
+});
+
+/** 其余步骤逐条钉住，顺序不论。CI、本机与发布门禁读同一份清单，误删一行会让三处同时失守。 */
+const PINNED_STEPS = [
+  'docs | scripts/check-docs.mjs',
+  'web | node scripts/check-version.mjs',
+  'web | node scripts/check-path-length.mjs',
+  'web | node scripts/check-architecture.mjs',
+  'web | node scripts/check-workflow-runs.mjs',
+  'web | node scripts/check-hardcoded-copy.mjs',
+  'web | node scripts/check-unused-exports.mjs',
+  'web | node scripts/check-sensitive-terms.mjs --tree-ratchet docs/architecture/sensitive-terms-baseline.json',
+  'web | node scripts/check-effective-tokens.mjs',
+  'web | node scripts/check-tauri-commands.mjs',
+  'web | node scripts/generate-app-icons.mjs --check',
+  'web | node scripts/check-widget-preview-assets.mjs',
+  'web | tsc --noEmit',
+  'web | tsc -p e2e --noEmit',
+  'web | eslint src --report-unused-disable-directives --max-warnings 0',
+  'web | node scripts/run-frontend-tests.mjs',
+  'web | vitest run',
+  'web | vite build',
+  'web | scripts/check-bundle-budget.mjs',
+  'web | vitest run | Pacific/Kiritimati',
+  'web | node scripts/run-frontend-tests.mjs | Asia/Kathmandu',
+  'supabase | runSupabaseRegressionGate',
+  'rust | cargo fmt --manifest-path src-tauri/Cargo.toml --check',
+  'rust | cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings',
+  'rust | cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1',
+  'rust | cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1 | Asia/Kathmandu',
+  'repo | diff --check',
+  'repo | diff --cached --check',
+];
+
+test('门禁一条都不能从清单里悄悄消失', () => {
+  assert.deepEqual(steps.filter((step) => !step.includes('.test.mjs')).sort(), [...PINNED_STEPS].sort(), '新增或有意删除门禁时，同步 PINNED_STEPS');
 });
 
 test('CI 与发布门禁跑的是这份清单，不需要外部环境的分组一个不漏', () => {

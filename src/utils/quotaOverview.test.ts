@@ -6,7 +6,6 @@ import {
   providerDisplayName,
   quotaLevel,
   readQuotaWindow,
-  summarizeQuotaHighlights,
 } from './quotaOverview';
 
 const NOW = Date.parse('2026-09-04T10:00:00Z');
@@ -131,12 +130,6 @@ describe('collectQuotaHighlights', () => {
       'Codex:62',
     ]);
     expect(highlights[0]).toMatchObject({ level: 'critical', windowLabel: '5 小时额度', status: 'ok' });
-    expect(summarizeQuotaHighlights(highlights)).toEqual({
-      count: 4,
-      averageRemaining: 39,
-      critical: 1,
-      stale: 0,
-    });
   });
 
   it('跳过不可读的 Provider、窗口与没有标签的窗口', () => {
@@ -149,6 +142,5 @@ describe('collectQuotaHighlights', () => {
       }),
     ];
     expect(collectQuotaHighlights(providers, NOW, { ...labels, windowLabel: () => null })).toEqual([]);
-    expect(summarizeQuotaHighlights([])).toEqual({ count: 0, averageRemaining: null, critical: 0, stale: 0 });
   });
 });

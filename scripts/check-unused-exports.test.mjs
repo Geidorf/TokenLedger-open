@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  findDuplicatedUtilExports, findUnusedClasses, findUnusedDefaultExports, findUnusedExports,
+  applyTestOnlyList, findDuplicatedUtilExports, findUnusedClasses, findUnusedDefaultExports, findUnusedExports,
 } from './check-unused-exports.mjs';
 
 // 判据是零容忍：收干净之后，模块的公开面就等于它真正对外提供的东西。
@@ -24,23 +24,36 @@ test('被别的文件 import 的导出函数不算多余', () => {
   assert.deepEqual(unused, []);
 });
 
-test('只被测试或 e2e 引用也算有调用方', () => {
+test('本文件里用着、只被测试或 e2e 引用的也算有调用方', () => {
   const unused = findUnusedExports({
-    'src/a.ts': 'export const LIMIT = 3;\n',
+    'src/a.ts': 'export const LIMIT = 3;\nexport const over = (n) => n > LIMIT;\n',
+    'src/b.ts': "import { over } from './a';\nover(1);\n",
     'tests/frontend-contracts.test.mjs': "import { LIMIT } from '../src/a.ts';\nLIMIT;\n",
     'e2e/flow.spec.ts': "import { LIMIT } from '../src/a.ts';\nLIMIT;\n",
   });
   assert.deepEqual(unused, []);
 });
 
-test('Hook 只被测试引用不算有调用方', () => {
+test('产品没用、只被测试引用的不算有调用方，哪个目录都一样', () => {
   const unused = findUnusedExports({
     'src/hooks/useOld.ts': 'export function useOld() {}\nexport function useLive() {}\nexport function parse() {}\nconst value = parse();\n',
     'src/hooks/useOld.test.ts': "import { useOld, useLive, parse } from './useOld';\nparse();\nuseOld();\nuseLive();\n",
     'tests/contracts.test.mjs': "import { useOld } from '../src/hooks/useOld.ts';\nuseOld();\n",
     'src/App.tsx': "import { useLive } from './hooks/useOld';\nuseLive();\n",
+    'src/utils/a.ts': 'export const dead = () => 1;\n',
+    'src/utils/a.test.ts': "import { dead } from './a';\ndead();\n",
   });
-  assert.deepEqual(unused, [{ file: 'src/hooks/useOld.ts', name: 'useOld' }]);
+  assert.deepEqual(unused, [
+    { file: 'src/hooks/useOld.ts', name: 'useOld', testOnly: true },
+    { file: 'src/utils/a.ts', name: 'dead', testOnly: true },
+  ]);
+});
+
+test('登记过的只放行「只有测试在用」，条目不成立就要求删掉', () => {
+  const entry = { file: 'src/a.ts', name: 'dead' };
+  assert.deepEqual(applyTestOnlyList([{ ...entry, testOnly: true }], [entry]), { unused: [], stale: [] });
+  assert.deepEqual(applyTestOnlyList([entry], [entry]), { unused: [entry], stale: [entry] });
+  assert.deepEqual(applyTestOnlyList([], [entry]), { unused: [], stale: [entry] });
 });
 
 test('类型与接口不参与判断：它们未被外部引用无害', () => {

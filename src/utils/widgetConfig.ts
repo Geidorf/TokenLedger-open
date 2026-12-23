@@ -110,8 +110,6 @@ function parseFrom<T extends string>(
   return options.some((option) => option.id === value) ? (value as T) : fallback;
 }
 
-export const parseWidgetLayout = (value: unknown): WidgetLayout =>
-  parseFrom(WIDGET_LAYOUTS, value, DEFAULT_WIDGET_CONFIG.layout);
 export const parseWidgetThemeMode = (value: unknown): WidgetThemeMode =>
   parseFrom(WIDGET_THEMES, value, DEFAULT_WIDGET_CONFIG.theme);
 export const parseWidgetRange = (value: unknown): WidgetRange =>

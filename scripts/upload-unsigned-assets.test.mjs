@@ -64,6 +64,11 @@ test('没有文件、通配符没匹配到时失败', options, () => {
   assert.deepEqual(uploads, []);
 });
 
+test('Windows 检出也保持 LF，否则 bash 跑不起来', () => {
+  const { stdout } = spawnSync('git', ['check-attr', 'eol', 'scripts/upload-unsigned-assets.sh'], { cwd: root, encoding: 'utf8' });
+  assert.match(stdout, /eol: lf/u);
+});
+
 test('只有这个脚本往 release 挂未签名产物，三个工作流都用它', () => {
   for (const name of ['unsigned-macos-dmg.yml', 'unsigned-windows-installer.yml', 'unsigned-linux-packages.yml']) {
     const workflow = fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8');

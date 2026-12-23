@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { checkWorkflowRuns, findFoldedRuns } from './check-workflow-runs.mjs';
+import { RUN_DIRECTORIES, checkWorkflowRuns, findFoldedRuns } from './check-workflow-runs.mjs';
 
 // 这个判据的存在理由：`run:` 的裸多行值会被 YAML 折叠成一条命令，于是后续
 // 命令全部变成前一条的**参数**——YAML 合法、CI 通过、结论说谎。ci.yml 里真的
@@ -62,24 +62,26 @@ test('空 run 值不报（那是另一类错误，交给 YAML 消费方）', () 
   assert.deepEqual(findFoldedRuns('steps:\n  - run:\n      shell: bash\n'), []);
 });
 
-test('按目录扫描只读 .yml/.yaml，并按文件名排序', () => {
+test('按目录扫描只读 .yml/.yaml（含子目录），并按文件名排序', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-runs-'));
   try {
     fs.writeFileSync(path.join(root, 'b.yml'), 'steps:\n  - run: a\n      b\n');
     fs.writeFileSync(path.join(root, 'a.yaml'), 'steps:\n  - run: a\n      b\n');
     fs.writeFileSync(path.join(root, 'notes.md'), 'steps:\n  - run: a\n      b\n');
-    const problems = checkWorkflowRuns(root);
-    assert.equal(problems.length, 2);
+    fs.mkdirSync(path.join(root, 'setup'));
+    fs.writeFileSync(path.join(root, 'setup', 'action.yml'), 'runs:\n  steps:\n    - run: a\n        b\n');
     assert.deepEqual(
-      problems.map((problem) => path.basename(problem.file)),
-      ['a.yaml', 'b.yml'],
+      checkWorkflowRuns(root).map((problem) => path.relative(root, problem.file).replaceAll('\\', '/')),
+      ['a.yaml', 'b.yml', 'setup/action.yml'],
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('仓库里的工作流当前全部合规', () => {
-  const directory = path.join(process.cwd(), '.github', 'workflows');
-  assert.deepEqual(checkWorkflowRuns(directory), []);
+test('仓库里的工作流与自定义 action 当前全部合规', () => {
+  for (const directory of RUN_DIRECTORIES) {
+    assert.ok(fs.existsSync(path.join(process.cwd(), directory)), directory);
+    assert.deepEqual(checkWorkflowRuns(path.join(process.cwd(), directory)), []);
+  }
 });

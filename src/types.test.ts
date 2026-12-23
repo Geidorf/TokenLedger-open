@@ -6,7 +6,6 @@ import {
   colorsForToolsInView,
   effectiveTokens,
   getPalette,
-  PALETTE,
   PALETTE_DARK,
   PALETTE_LIGHT,
   summaryEffectiveTokens,
@@ -512,7 +511,6 @@ describe('types / color palette', () => {
   it('getPalette returns theme-specific palettes', () => {
     expect(getPalette('dark')).toEqual(PALETTE_DARK);
     expect(getPalette('light')).toEqual(PALETTE_LIGHT);
-    expect(PALETTE).toEqual(PALETTE_DARK);
   });
 });
 
