@@ -82,6 +82,12 @@ fn family_is_decided_by_unique_key_prefix() {
         ("antigravity_x", SourceFamily::Antigravity),
         ("marvis_tencent_x", SourceFamily::MarvisTencent),
         ("trae_x", SourceFamily::Trae),
+        ("qwen_x", SourceFamily::Unknown),
+        ("copilot_x", SourceFamily::Unknown),
+        ("cline_x", SourceFamily::Unknown),
+        ("roo_x", SourceFamily::Unknown),
+        ("kilocode_x", SourceFamily::Unknown),
+        ("goose_x", SourceFamily::Unknown),
         ("tencent_marvis_x", SourceFamily::Unknown),
         ("", SourceFamily::Unknown),
     ] {

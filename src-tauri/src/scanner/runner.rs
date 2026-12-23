@@ -498,20 +498,27 @@ pub fn run_scan_with_options(db_path: &Path, options: &ScanOptions) -> Result<Sc
 /// Read-only non-intrusive probe of common local agent data/config directories.
 /// Never spawns subprocesses or reads credential contents.
 pub fn detect_local_agents() -> Vec<DetectedScanAgent> {
-    let home = get_home_dir();
-    let config_home = xdg_config_home();
+    detect_local_agents_in(&get_home_dir(), &xdg_config_home(), &xdg_data_home())
+}
+
+pub(crate) fn detect_local_agents_in(
+    home: &Path,
+    config_home: &Path,
+    data_home: &Path,
+) -> Vec<DetectedScanAgent> {
     let candidates: [(&str, &str, bool); 24] = [
         ("claude", "Claude Code", home.join(".claude").exists()),
         ("codex", "Codex", home.join(".codex").exists()),
         (
             "opencode",
             "OpenCode",
-            config_home.join("opencode").exists() || opencode_like_db_path("opencode").exists(),
+            config_home.join("opencode").exists()
+                || data_home.join("opencode/opencode.db").exists(),
         ),
         (
             "kilo",
             "Kilo",
-            config_home.join("kilo").exists() || opencode_like_db_path("kilo").exists(),
+            config_home.join("kilo").exists() || data_home.join("kilo/kilo.db").exists(),
         ),
         (
             "antigravity",

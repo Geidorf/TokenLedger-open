@@ -237,3 +237,70 @@ fn pending_same_numeric_prices_do_not_require_identical_json_serialization() {
     );
     assert_eq!(state(&path).0, Some(1.0));
 }
+
+/// 重算会把整个工具的 `cost_usd` 置空：名单里多一个会自带账单的工具，就会抹掉它报的金额。
+#[test]
+fn repricing_clears_exactly_the_estimated_tools() {
+    const ESTIMATED: [&str; 16] = [
+        "claude",
+        "codex",
+        "trae",
+        "zcode",
+        "gemini",
+        "antigravity",
+        "grok",
+        "kimi",
+        "kimidesktop",
+        "pi",
+        "dsh",
+        "deepseek",
+        "marvis",
+        "minimax",
+        "qwen",
+        "copilot",
+    ];
+    const KEPT: [&str; 17] = [
+        "opencode",
+        "kilo",
+        "reasonix",
+        "hermes",
+        "workbuddy",
+        "qclaw",
+        "cline",
+        "roo",
+        "kilocode",
+        "goose",
+        "deepseekgui",
+        "tencent-marvis",
+        "mavis",
+        "Claude",
+        "openai",
+        "cursor",
+        "",
+    ];
+    let (_dir, app, path) = ledger();
+    let conn = db::get_connection(&path).unwrap();
+    conn.execute("DELETE FROM token_logs", []).unwrap();
+    for tool in ESTIMATED.iter().chain(&KEPT) {
+        conn.execute(
+            "INSERT INTO token_logs(tool,model,input_tokens,output_tokens,timestamp,session_id,unique_key,machine_id,cost_usd,sync_status)
+             VALUES(?1,'m',1,1,'2026-10-05 10:00:00','s',?1,'anonymous',1.0,1)",
+            [tool],
+        )
+        .unwrap();
+    }
+    let intent = prepare(app.app_data_dir(), None).unwrap();
+    assert_eq!(reprice_once(&app, &intent).unwrap(), ESTIMATED.len());
+    for (tools, expected) in [(&ESTIMATED[..], (None, 0)), (&KEPT[..], (Some(1.0), 1))] {
+        for tool in tools {
+            let row: (Option<f64>, i64) = conn
+                .query_row(
+                    "SELECT cost_usd,sync_status FROM token_logs WHERE unique_key=?1",
+                    [tool],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(row, expected, "{tool}");
+        }
+    }
+}

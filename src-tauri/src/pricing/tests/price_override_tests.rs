@@ -20,11 +20,11 @@ use crate::pricing::{
     price_migration_notice, price_number_in, price_numbers_equal, price_overrides_digest,
     price_overrides_from_edit, price_values_equal, read_price_migration_notice_record,
     recorded_price_overrides_digest, replace_price_file, reset_prices_impl, save_prices_impl,
-    store_price_overrides, tool_fallback_price_key, write_price_file, DiscoveredModelPrice,
-    PriceFilePersist, PriceMigrationChange, PriceMigrationClearedModel, PriceMigrationNotSaved,
-    PriceSource, PRICE_MIGRATION_NOTICE_FILE, PRICE_MIGRATION_NOTICE_FORMAT, PRICE_OVERRIDES_FILE,
-    PRICE_OVERRIDES_STATE_FILE, PRICE_RATE_FIELDS, PRICE_RESET_WAITS_FOR_BACKUP,
-    PRICE_SAVE_WAITS_FOR_BACKUP,
+    schedule, store_price_overrides, tool_fallback_price_key, write_price_file,
+    DiscoveredModelPrice, PriceFilePersist, PriceMigrationChange, PriceMigrationClearedModel,
+    PriceMigrationNotSaved, PriceSource, PRICE_MIGRATION_NOTICE_FILE,
+    PRICE_MIGRATION_NOTICE_FORMAT, PRICE_OVERRIDES_FILE, PRICE_OVERRIDES_STATE_FILE,
+    PRICE_RATE_FIELDS, PRICE_RESET_WAITS_FOR_BACKUP, PRICE_SAVE_WAITS_FOR_BACKUP,
 };
 use crate::{cache, db};
 
@@ -43,6 +43,50 @@ const FALLBACK_FAMILIES: [(&str, &str); 10] = [
     ("gemini", "gemini-3.5-flash"),
     ("pi", "default"),
 ];
+
+/// 每个会写进账本的工具各自的兜底价与是否按单次请求判长上下文档，逐条写死。
+#[test]
+fn every_ledger_tool_keeps_its_fallback_price_and_tier_policy() {
+    for (tool, fallback_key, per_request) in [
+        ("claude", "claude-unknown", true),
+        ("codex", "codex-agent", true),
+        ("opencode", "minimax-model", false),
+        ("kilo", "minimax-model", false),
+        ("antigravity", "gemini-3.5-flash-agent", false),
+        ("minimax", "minimax-model", false),
+        ("marvis", "minimax-model", false),
+        ("workbuddy", "default", false),
+        ("qclaw", "default", false),
+        ("hermes", "default", false),
+        ("reasonix", "reasonix-agent", false),
+        ("trae", "minimax-model", false),
+        ("deepseek", "deepseek", false),
+        ("dsh", "default", false),
+        ("grok", "grok-4.3", true),
+        ("gemini", "gemini-3.5-flash", true),
+        ("zcode", "default", false),
+        ("kimi", "kimi-k2.6", false),
+        ("kimidesktop", "kimi-k2.6", false),
+        ("pi", "default", false),
+        ("qwen", "default", false),
+        ("copilot", "default", false),
+        ("cline", "default", false),
+        ("roo", "default", false),
+        ("kilocode", "default", false),
+        ("goose", "default", false),
+        ("deepseekgui", "default", false),
+        ("tencent-marvis", "default", false),
+        ("mavis", "default", false),
+        ("cursor", "default", false),
+        ("", "default", false),
+        ("CLAUDE", "claude-unknown", true),
+        ("Kimi", "kimi-k2.6", false),
+        (" codex", "default", false),
+    ] {
+        assert_eq!(tool_fallback_price_key(tool), fallback_key, "{tool:?}");
+        assert_eq!(schedule::tool_uses_tiers(tool), per_request, "{tool:?}");
+    }
+}
 
 fn test_app(label: &str) -> AppContext {
     let path = std::env::temp_dir().join(format!(
