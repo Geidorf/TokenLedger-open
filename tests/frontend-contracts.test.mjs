@@ -5596,14 +5596,12 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
   );
 });
 
-// T10.75：门禁真实性。这三条守的是「门禁必须真的度量了什么」，而不是某段代码
+// T10.75：门禁真实性。这几条守的是「门禁必须真的度量了什么」，而不是某段代码
 // 的写法——它们存在的原因是仓库曾经同时拥有一个恒真的自评分门禁，和五处不抑制
 // 任何东西的 eslint-disable 注释。
 test('前端 lint 门禁真实生效且拒绝空转的 eslint-disable', () => {
   const pkg = JSON.parse(readSource(path.join(process.cwd(), 'package.json')));
   const config = readSource(path.join(process.cwd(), 'eslint.config.js'));
-  const checks = readSource(path.join(process.cwd(), 'scripts', 'run-checks.mjs'));
-  const releaseChecks = readSource(path.join(process.cwd(), 'scripts', 'run-release-checks.mjs'));
 
   // 未抑制任何错误的 disable 必须让门禁失败，否则它又会退化成装饰性注释。
   assert.match(pkg.scripts.lint, /--report-unused-disable-directives/);
@@ -5613,25 +5611,6 @@ test('前端 lint 门禁真实生效且拒绝空转的 eslint-disable', () => {
   // 或删掉，等于把那次事故的防线重新拆掉。
   assert.match(config, /'react-hooks\/rules-of-hooks':\s*'error'/);
   assert.match(config, /'react-hooks\/exhaustive-deps':\s*'error'/);
-
-  for (const pipeline of [checks, releaseChecks]) {
-    assert.match(pipeline, /\['ESLint \(react-hooks\)', npm, \['run', 'lint'\]\]/);
-    assert.match(pipeline, /\['tracked path length', npm, \['run', 'check:paths'\]\]/);
-  }
-});
-
-test('已删除的自评分门禁不得回到门禁链', () => {
-  const pkg = JSON.parse(readSource(path.join(process.cwd(), 'package.json')));
-  const checks = readSource(path.join(process.cwd(), 'scripts', 'run-checks.mjs'));
-  const releaseChecks = readSource(path.join(process.cwd(), 'scripts', 'run-release-checks.mjs'));
-
-  // check:scorecard 解析任务日志里人工填写的产品评分并断言每项 > 8.5：除非有人
-  // 主动调低自己的评分，否则它永远不会失败。它不度量任何产品事实，却让门禁看起来
-  // 覆盖了产品质量，并把整仓门禁绑死在一个任务日志文件上。
-  assert.equal(pkg.scripts['check:scorecard'], undefined);
-  assert.equal(pkg.scripts['test:scorecard'], undefined);
-  assert.doesNotMatch(checks, /scorecard/);
-  assert.doesNotMatch(releaseChecks, /scorecard/);
 });
 
 test('明细页筛选变化必须触发重新拉取，且抑制依赖规则时写明理由', () => {

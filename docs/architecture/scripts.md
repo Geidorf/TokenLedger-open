@@ -33,8 +33,8 @@
 
 ## 只在本地跑的门禁
 
-下面这些 `npm run check:*` 不进 CI，理由写在这里；没写理由的门禁必须出现在
-`.github/workflows/**` 里（由 `check-architecture` 核对，注释不算接入）。
+下面这些 `npm run check:*` 不进 CI，理由写在这里；没写理由的门禁必须在 `scripts/run-checks.mjs`
+的清单里且所在分组被工作流调用，或由 `.github/workflows/**` 直接调用（由 `check-architecture` 核对，注释不算接入）。
 
 <!-- local-only-gates:start -->
 - `check:gates` — 按改动范围推导必跑门禁，需要传入 base 范围或证据文件，按需手工执行
@@ -60,7 +60,7 @@
 | `build-guide-site.test.mjs` | build-guide-site 的链接重写判据测试 | CI 工作流 |
 | `bundle-budget.mjs` | 包体预算的判据库（分组上限、余量计算）；CLI 包装是 check-bundle-budget.mjs | CI 工作流、被 check-bundle-budget.mjs、tests/frontend-contracts.test.mjs 引用 |
 | `check-android-kotlin.mjs` | 本机 Gradle 跑不了任何真实 task（Windows 上的 AF_UNIX/NIO 全局故障，见 | `npm run android:check:offline` |
-| `check-architecture.mjs` | 架构判据：分层方向、原型/mock 泄漏、依赖环、**Rust 顶层模块不得成环且不得反向依赖 `commands` 与 `lib.rs`**、**安卓 `ui/` 子包不得成环**、未锚定切片、环境变量与持久化文件清单漂移、脚本索引、判据测试覆盖、门禁接入 CI、架构地图分层表、**ADR 索引完整与引用落地**、**当前事实类文档里的路径必须存在**、**当前事实类文档里同级标题不得重复**、**跨端格式化黄金用例必须存在且三端都在读**、**Supabase 迁移编号必须唯一且格式正确**、**安卓资源键在同语言内必须唯一**、**设计文档里必须写「当前 schema 版本」且等于代码里的最大版本**、**每个顶层 Rust 模块都必须进架构地图**、**安卓加密信封只允许白名单两处**、**每份契约都必须被引用**、**每条判据的测试必须构造违规样本**、**安卓偏好文件必须登记**、**本地门禁覆盖 CI 里不需外部环境的每一步**、**required-gates 点名的门禁必须存在**、**文档里点名的 npm 脚本必须存在**、**`cargo test` 必须带 `-- --test-threads=1`**、**工具链版本在 README、`engines`、CI 与 `rust-toolchain.toml` 四处必须一致**、**安卓字符串的占位符必须跨语言一致且不得是 Kotlin 插值**、**给用户看的错误文案不得直接 `String(cause)`**、**安卓系统栏图标深浅只允许在 `LedgerMaterialTheme.kt` 一处设置**、**后端线协议类型（备份清单 / 接入结果 / 恢复结果）只允许定义一份 struct**、**安卓可能收到的 quota 原因码必须在 Kotlin 映射表里**、**契约注册表的每个码必须在前端映射表里（零缺口）**、**每个注册的命令必须有 devMock（handler/ACL 由 tests/tauri-command-acl.test.mjs 守）** | `npm run check:architecture`、被 check-architecture.test.mjs 引用 |
+| `check-architecture.mjs` | 架构判据：分层方向、原型/mock 泄漏、依赖环、**Rust 顶层模块不得成环且不得反向依赖 `commands` 与 `lib.rs`**、**安卓 `ui/` 子包不得成环**、未锚定切片、环境变量与持久化文件清单漂移、脚本索引、判据测试覆盖、门禁接入 CI、架构地图分层表、**ADR 索引完整与引用落地**、**当前事实类文档里的路径必须存在**、**当前事实类文档里同级标题不得重复**、**跨端格式化黄金用例必须存在且三端都在读**、**Supabase 迁移编号必须唯一且格式正确**、**安卓资源键在同语言内必须唯一**、**设计文档里必须写「当前 schema 版本」且等于代码里的最大版本**、**每个顶层 Rust 模块都必须进架构地图**、**安卓加密信封只允许白名单两处**、**每份契约都必须被引用**、**每条判据的测试必须构造违规样本**、**安卓偏好文件必须登记**、**required-gates 点名的门禁必须存在**、**文档里点名的 npm 脚本必须存在**、**`cargo test` 必须带 `-- --test-threads=1`**、**工具链版本在 README、`engines`、CI 与 `rust-toolchain.toml` 四处必须一致**、**安卓字符串的占位符必须跨语言一致且不得是 Kotlin 插值**、**给用户看的错误文案不得直接 `String(cause)`**、**安卓系统栏图标深浅只允许在 `LedgerMaterialTheme.kt` 一处设置**、**后端线协议类型（备份清单 / 接入结果 / 恢复结果）只允许定义一份 struct**、**安卓可能收到的 quota 原因码必须在 Kotlin 映射表里**、**契约注册表的每个码必须在前端映射表里（零缺口）**、**每个注册的命令必须有 devMock（handler/ACL 由 tests/tauri-command-acl.test.mjs 守）** | `npm run check:architecture`、被 check-architecture.test.mjs 引用 |
 | `check-workflow-runs.mjs` | 工作流写法判据：`run:` 不得是裸多行值（YAML 会把它折叠成一条命令，让后续门禁变成参数） | `npm run check:workflows` |
 | `check-workflow-runs.test.mjs` | 上面那条判据的测试 | `npm run test:workflows` |
 | `check-hardcoded-copy.mjs` | 文案门禁三条规则：硬编码文案棘轮（**两个表面各一份基线**——桌面 `hardcoded-copy-baseline.json`、安卓 `android-copy-baseline.json`）、模块级表不得直接调 `t()`、不得自己拼 locale 三元组 | `npm run check:copy` |
@@ -115,11 +115,11 @@
 | `release-manifest.test.mjs` | `release-manifest.mjs` 的判据测试 | `npm run test:release-manifest` |
 | `run-android-gradle.mjs` | Android Gradle 门禁的统一入口（固定 JDK/SDK 环境） | `npm run android:build:debug`、`npm run android:gradle`、`npm run android:screenshot`、`npm run android:screenshot:update`、`npm run android:lint`、`npm run android:apk`、`npm run android:test`、`npm run android:verify`、CI 工作流 |
 | `run-build-all-local.mjs` | 本机全量构建，不发布 | `npm run build:local`、被 tests/frontend-contracts.test.mjs 引用 |
-| `run-checks.mjs` | 全量门禁编排（`npm run check`） | `npm run check`、被 run-checks.test.mjs 引用 |
-| `run-checks.test.mjs` | run-checks 的 SQL 容器选择判据测试 | 手工执行 |
+| `run-checks.mjs` | **唯一的门禁清单**与执行器：`npm run check` 跑全部分组，CI 用 `--group docs`、`--group web`，发布门禁导入同一份 | `npm run check`、CI 工作流、被 run-release-checks.mjs、check-architecture.mjs、run-checks.test.mjs 引用 |
+| `run-checks.test.mjs` | 门禁清单（分组、脚本存在、CI 与发布门禁接入）与 SQL 容器选择的测试 | 由 run-checks.mjs 执行（web 分组） |
 | `run-frontend-tests.mjs` | 前端契约测试打包与执行 | `npm run test:frontend` |
-| `run-release-checks.mjs` | 发布门禁编排 | `npm run check:release` |
-| `run-scan-scale-gate.mjs` | 扫描规模门禁（大账本下的耗时与内存） | 手工执行 |
+| `run-release-checks.mjs` | 发布门禁：`run-checks.mjs` 的清单加扫描规模、Android 与 Supabase 严格门禁 | `npm run check:release` |
+| `run-scan-scale-gate.mjs` | 扫描规模门禁（大账本下的耗时与内存） | 被 run-release-checks.mjs 执行 |
 | `run-supabase-release-gate.mjs` | 发布前 Supabase 迁移与 RLS 门禁 | `npm run supabase:verify:release` |
 | `run-supabase-release-gate.test.mjs` | `run-supabase-release-gate.mjs` 的判据测试 | `npm run test:release-security` |
 | `supabase-client-key.mjs` | 从 Supabase 配置解出客户端可用的 anon key（只解码，不外发） | 被 check-public-rc-readiness.mjs、supabase-client-key.test.mjs 引用 |

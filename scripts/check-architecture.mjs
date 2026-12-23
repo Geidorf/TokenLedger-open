@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checks } from './run-checks.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -778,21 +779,6 @@ const ANDROID_PREFS_PATTERNS = [
   /PREFS_NAME = "([a-z_]+)"/gu,
   /PREFS = "([a-z_]+)"/gu,
 ];
-
-/**
- * CI 里跑的每一步 `npm run X`，本地 `npm run check` 也必须跑——除非它需要外部环境。
- *
- * 起因：`typecheck:e2e` 只在 CI 里跑。于是「本地全量门禁全绿、CI 红」是可能的，而且真的发生了
- * ——一次类型搬迁之后，`e2e/budget.spec.ts` 仍在旧路径 import，本地什么都没报。
- *
- * 需要外部环境的步骤显式列在下面并写明原因。**新加一个 CI 步骤时，这个判据会先红**，
- * 逼人决定「本地也跑」还是「写进豁免表并说明为什么」。
- */
-const CI_ONLY_STEPS = new Map([
-  ['build', 'Tauri release 构建，需要完整桌面工具链'],
-  ['supabase:verify:release', '需要本地 Supabase 容器'],
-  ['test:e2e', '需要 Playwright 浏览器与系统依赖'],
-]);
 
 /**
  * `check-required-gates.mjs` 里点名的每个门禁，必须真的存在。
@@ -1577,37 +1563,6 @@ export function findRequiredGateDrift(root = ROOT, readFile = (file) => fs.readF
     kind: 'required-gate-missing',
     signature: 'gates:required',
     detail: `check-required-gates 点名了不存在的门禁：${missing.join('\u3001')}（改名后引用会静默失效）`,
-  }];
-}
-
-export function findGateParityDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  let ci;
-  let local;
-  try {
-    ci = readFile(path.join(root, '.github', 'workflows', 'ci.yml'));
-    local = readFile(path.join(root, 'scripts', 'run-checks.mjs'));
-  } catch {
-    return [];
-  }
-  // 先剥掉 YAML 注释：注释里写「本地 `npm run check` 里跑」不是一步，而它会把 `check` 变成假阳性
-  // （ADR-ARCH-144 的老教训：判据的输入必须是会被执行的东西）。
-  const executable = ci
-    .split(String.fromCharCode(10))
-    .map((line) => line.replace(/(^|\s)#.*$/u, ''))
-    .join(String.fromCharCode(10));
-  const ciSteps = new Set();
-  for (const match of executable.matchAll(/npm run ([\w:.-]+)/gu)) ciSteps.add(match[1]);
-  const localSteps = new Set(
-    [...local.matchAll(/\['[^']*',\s*npm,\s*\['run',\s*'([^']+)'/gu)].map((match) => match[1]),
-  );
-  const missing = [...ciSteps]
-    .filter((step) => !localSteps.has(step) && !CI_ONLY_STEPS.has(step))
-    .sort();
-  if (missing.length === 0) return [];
-  return [{
-    kind: 'gate-parity-missing',
-    signature: 'gate:ci-vs-local',
-    detail: `CI 跑、本地 npm run check 不跑的步骤：${missing.join('\u3001')}（要么加进 run-checks，要么写进 CI_ONLY_STEPS 并说明原因）`,
   }];
 }
 
@@ -3037,8 +2992,9 @@ export function findMemoWithoutLanguageSubscription(
  * 一个 `--no-verify` 或一台没配 hooks 的机器就绕过了。判据自己的测试尤其危险：判据坏掉时
  * 不会让任何产品测试变红，只有它自己的测试能发现。
  *
- * 范围：`package.json` 里调用 `scripts/check-*.mjs`（含 `.test.mjs`）的脚本。要么出现在
- * 工作流里，要么在脚本索引的「本地专用门禁」区块里写明理由。
+ * 范围：`package.json` 里调用 `scripts/check-*.mjs`（含 `.test.mjs`）的脚本。要么工作流直接调用，
+ * 要么在 `run-checks.mjs` 的清单里、且所在分组被工作流用 `--group` 调用，
+ * 要么在脚本索引的「本地专用门禁」区块里写明理由。
  *
  * **注释不算接入**：CI 里真有一条「写法本身由 `npm run check:workflows` 守住」的注释，
  * 而那个步骤当时并不存在。判据只看真正会被跑的命令行。
@@ -3047,6 +3003,7 @@ export function findUnwiredGates(
   root = ROOT,
   readFile = (file) => fs.readFileSync(file, 'utf8'),
   readdir = fs.readdirSync,
+  gateList = checks,
 ) {
   let pkgText;
   try {
@@ -3074,6 +3031,11 @@ export function findUnwiredGates(
     .split('\n')
     .map((line) => line.replace(/(^|\s)#.*$/u, ''))
     .join('\n');
+  const invokedGroups = new Set(
+    [...executable.matchAll(/run-checks\.mjs((?:\s+--group\s+[\w-]+)+)/gu)]
+      .flatMap((match) => match[1].split('--group').map((group) => group.trim()).filter(Boolean)),
+  );
+  const listed = new Set(gateList.filter((gate) => invokedGroups.has(gate.group)).flatMap((gate) => gate.args ?? []));
 
   let documented = new Set();
   try {
@@ -3095,10 +3057,10 @@ export function findUnwiredGates(
   const gateNames = new Set(gates.map(([name]) => name));
   const drift = [];
   for (const [name, command] of gates) {
-    if (documented.has(name)) continue;
+    if (documented.has(name) || listed.has(name)) continue;
     const file = (String(command).match(/scripts\/check-[\w.-]+\.mjs/u) || [])[0];
     if (executable.includes(name)) continue;
-    if (file && executable.includes(file)) continue;
+    if (file && (executable.includes(file) || listed.has(file))) continue;
     drift.push({
       kind: 'gate-not-in-ci',
       signature: name,
@@ -3141,7 +3103,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const contractDrift = findUnreferencedContracts(root);
   const judgeFixtureDrift = findJudgeWithoutViolationFixture(root);
   const androidStateDrift = findAndroidStateDrift(root);
-  const gateParityDrift = findGateParityDrift(root);
   const requiredGateDrift = findRequiredGateDrift(root);
   const docScriptDrift = findDocScriptDrift(root);
   const cargoTestDrift = findCargoTestInvocationDrift(root);
@@ -3219,7 +3180,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...contractDrift,
     ...judgeFixtureDrift,
     ...androidStateDrift,
-    ...gateParityDrift,
     ...requiredGateDrift,
     ...docScriptDrift,
     ...cargoTestDrift,

@@ -53,6 +53,7 @@
 | 公开仓库红线的存量 | `npm run check:sensitive`；基线在 `sensitive-terms-baseline.json` |
 | 有没有多余导出、死样式类 | `npm run check:exports` |
 | 有效 Token 的加法有没有写到 `src/types.ts` 以外 | `npm run check:tokens` |
+| 门禁有哪些步骤、各属哪个分组 | `node scripts/run-checks.mjs --list` |
 | 最大的源文件 | `git ls-files 'src/**' 'src-tauri/src/**' 'apps/android/**/*.kt' \| xargs wc -l \| sort -n \| tail` |
 | 结构决策有多少条 | `grep -c '^## ADR-ARCH-' docs/architecture/decisions.md` |
 

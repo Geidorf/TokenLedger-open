@@ -280,4 +280,4 @@ node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹�
 | 文档与代码同源 | 架构地图分层表、`DESIGN.md` 的 schema 版本、顶层模块清单、ADR 索引与引用、当前事实类文档的路径与相对链接、文档里点名的 npm 脚本、工具链版本四处一致 |
 | 契约 | 每份契约都必须被代码或文档引用 |
 | 安卓 | 加密信封只允许白名单两处、偏好文件必须登记、资源必须被引用、只走 RPC 不得直连表 |
-| 门禁自身 | 判据脚本必须有测试、测试必须跑在 PR 主路径、CI 与本地 `npm run check` 步骤对齐、`cargo test` 必须串行 |
+| 门禁自身 | 判据脚本必须有测试、测试必须跑在 PR 主路径、CI、本机与发布门禁共用 `scripts/run-checks.mjs` 一份清单、`cargo test` 必须串行 |
