@@ -5380,28 +5380,81 @@ test('动效时长与曲线只来自 tokens.css，没有字面值、别名或兜
   assert.deepEqual([...defined].filter(name => !usedTokens.has(name)), [], '没有人用的动效令牌要删掉');
 });
 
-test('组件源码不写字面时长与曲线', () => {
+const MOTION_CLASS_RULES = [
+  [/(?<![\w-])(?:duration|delay)-(?:\d+|\[(?!var\(--motion-)[^\]]+\])(?![\w-])/gu, '删掉它（默认时长就是 --motion-pop），或写 duration-[var(--motion-*)] / delay-[var(--motion-*)]'],
+  [/(?<![\w-])(?:ease-(?:in|out|in-out|linear|\[(?!var\(--ease-)[^\]]+\])|transition-all)(?![\w-])/gu, '曲线写 ease-[var(--ease-*)]；transition-all 换成具体属性，如 transition-colors'],
+  [/(?:(?<![\w-])animate-\[|\[(?:transition|animation)[a-z-]*:)[^\]]*?(?:\d+m?s(?![a-z])|cubic-bezier\(|(?<![a-z-])ease(?:-in|-out|-in-out)?(?![a-z-]))[^\]]*\]/gu,
+    '在样式表里写一个类，时长与曲线用 var(--motion-*) / var(--ease-*)，关键帧放 motion.css'],
+];
+const MOTION_SCRIPT_RULES = [
+  [/cubic-bezier\([^)]*\)/gu, '样式里用 var(--ease-*)'],
+  // 三元与模板字符串里的取值也算，所以一直看到语句结束。
+  [/\b(?:transition|animation)[A-Za-z]*\s*[:=](?!=)[^;]{0,200}?(?:(?<![\w.-])\d*\.?\d+m?s\b|(?<![\w-])ease(?:-in|-out|-in-out)?(?![\w-]))/gu,
+    '内联样式用 var(--motion-*) / var(--ease-*)'],
+  [/\b(?:transition|animation)(?:Duration|Delay|DurationUpdate)\s*:[^,;}]*?(?<![\w.-])[\d.]+/gu, '画布与图表用 src/utils/motion.ts 的 MOTION_*，内联样式用 var(--motion-*)'],
+];
+
+/** 源码里写死的时长与曲线，每条带「该改成什么」。样式表只看 @apply，其余声明由上面那条测试看。 */
+function motionLiterals(source, isCss) {
+  const code = isCss
+    ? [...source.matchAll(/@apply[^;}]*/gu)].map(([text]) => text).join('\n')
+    : source.replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gmu, '');
+  return [...MOTION_CLASS_RULES, ...(isCss ? [] : MOTION_SCRIPT_RULES)]
+    .flatMap(([pattern, use]) => [...code.matchAll(pattern)].map(([text]) => `${text.trim().replace(/\s+/gu, ' ')} → ${use}`));
+}
+
+test('组件源码与 @apply 不写字面时长与曲线', () => {
   // 画布与 rAF 读不到 CSS 令牌，它们的毫秒数集中在 src/utils/motion.ts 的 MOTION_*。
-  const patterns = [
-    /cubic-bezier\([^)]*\)/gu,
-    /\b(?:transitionDuration|transitionDelay|animationDuration|animationDurationUpdate|animationDelay)\s*:\s*['"`]?[\d.][^,}\n]*/gu,
-    /\b(?:transition|animation)\s*[:=]\s*['"`][^'"`\n]*?\d+m?s\b[^'"`\n]*/gu,
-    /(?<=['"`\s])(?:[a-z-]+:)*(?:duration|delay)-(?:\d+|\[[^\]]+\])(?=['"`\s])/gu,
-    /(?<=['"`\s])(?:[a-z-]+:)*(?:ease-(?:in|out|in-out|linear|\[[^\]]+\])|transition-all)(?=['"`\s])/gu,
-  ];
-  const offenders = motionSources(/\.tsx?$/u).flatMap(({ file, source }) => {
-    const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu, '');
-    return patterns.flatMap(pattern => [...code.matchAll(pattern)].map(match => `${file}: ${match[0].trim()}`));
-  });
-  assert.deepEqual(offenders, []);
+  assert.deepEqual(motionSources(/\.(?:css|tsx?)$/u)
+    .flatMap(({ file, source }) => motionLiterals(source, file.endsWith('.css')).map((text) => `${file}: ${text}`)), []);
 });
+
+test('动效判据自测：各种写法都拦得住，令牌、注释与无关的词不误报', () => {
+  for (const source of [
+    "className=\"animate-[x_200ms_linear]\"",
+    "className={busy ? 'hover:[transition:opacity_160ms]' : ''}",
+    'className={`card duration-150 ${tone}`}',
+    "className='data-[open]:delay-75!'",
+    'className="ease-in-out"',
+    'className="transition-all"',
+    "style={{ transition: fast ? 'opacity 90ms' : 'none' }}",
+    'el.style.transition = `opacity ${ms}ms ease-out`;',
+    'el.style.transition = `transform ${fast ? "90ms" : "120ms"}`;',
+    'const option = { animationDuration: fast ? 90 : 200 };',
+    "const curve = 'cubic-bezier(0, 0, 1, 1)';",
+  ]) assert.ok(motionLiterals(source, false).length > 0, `没拦住：${source}`);
+  for (const source of [
+    'className="transition-colors duration-[var(--motion-hover)] ease-[var(--ease-out-quart)] animate-spin"',
+    'className="[transition:opacity_var(--motion-hover)_var(--ease-out-quart)]"',
+    "el.style.transition = 'transform var(--motion-indicator) var(--ease-out-expo)'; const label = '5s';",
+    'const option = { animationDuration: MOTION_CHART_ENTER_MS, animation: !reduceMotion };',
+    "run(); // 旧写法 transition: 'opacity 160ms'",
+    "const url = 'https://example.com/a'; /* duration-150 */",
+  ]) assert.deepEqual(motionLiterals(source, false), [], `误报：${source}`);
+  assert.equal(motionLiterals('.a { @apply px-2 duration-150; }', true).length, 1);
+  assert.deepEqual(motionLiterals('.a { @apply px-2 transition-colors; }', true), []);
+
+  assert.deepEqual(keyframeTimings('tl-a var(--motion-pop) var(--ease-out-quart)'), keyframeTimings('tl-a var(--motion-pop) var(--ease-out-quart) calc(var(--motion-stagger) * 2) forwards'));
+  assert.notDeepEqual(keyframeTimings('tl-a var(--motion-pop) var(--ease-out-quart)'), keyframeTimings('tl-a var(--motion-hover) var(--ease-out-quart)'));
+  assert.deepEqual(keyframeTimings('tl-a var(--motion-pop) linear, tl-b 1s').map(({ name }) => name), ['tl-a', 'tl-b']);
+});
+
+/** `animation` 简写里每个关键帧的时长与曲线。延迟、填充方式与次数各处可以不同，不算进去。 */
+function keyframeTimings(value) {
+  return value.split(/,(?![^(]*\))/u).map((part) => {
+    const [name, ...rest] = part.trim().split(/\s+(?![^(]*\))/u);
+    const duration = rest.find((token) => /^(?:var\(--motion-|calc\(|[\d.]+m?s$)/u.test(token));
+    const curve = rest.find((token) => /^(?:var\(--ease-|linear$|ease|cubic-bezier\(|steps\()/u.test(token));
+    return { name, timing: [duration, curve].filter(Boolean).join(' ') };
+  });
+}
 
 test('关键帧集中在 motion.css，同一个关键帧只配一种时长与曲线', () => {
   const sheets = motionSources(/\.css$/u);
   const definitions = new Map();
   for (const { file, source } of sheets) {
     for (const { name } of cssBlocks(source, /@keyframes ([\w-]+)/gu)) {
-      assert.ok(!definitions.has(name), `关键帧 ${name} 定义了两次：${definitions.get(name)} 与 ${file}`);
+      assert.ok(!definitions.has(name), `关键帧 ${name} 定义了两次：${definitions.get(name)} 与 ${file}；留 ${MOTION_KEYFRAMES_FILE} 里那一份`);
       definitions.set(name, file);
       const exempt = MOTION_LITERAL_EXCEPTIONS.some(entry => entry.file === file && entry.keyframes === name);
       assert.ok(file === MOTION_KEYFRAMES_FILE || exempt, `关键帧 ${name} 写在 ${file}，应放进 ${MOTION_KEYFRAMES_FILE}`);
@@ -5413,21 +5466,24 @@ test('关键帧集中在 motion.css，同一个关键帧只配一种时长与曲
     for (const [, name, value] of source.matchAll(/--(animate-[\w-]+)\s*:\s*([^;{}]+)/gu)) declarations.push({ property: name, value: value.trim() });
     for (const { property, value } of declarations) {
       if (!/^anima(?:tion|tion-name|te-[\w-]+)$/u.test(property) || value.startsWith('none')) continue;
-      const [name, ...timing] = value.replace(/ (?:backwards|both|infinite)\b/gu, '').split(' ');
-      if (name === 'spin') continue; // 由框架主题提供
-      assert.ok(definitions.has(name), `${file} 用了没有定义的关键帧 ${name}`);
-      timings.set(name, (timings.get(name) ?? new Set()).add(timing.join(' ')));
+      for (const { name, timing } of keyframeTimings(value)) {
+        if (name === 'spin') continue; // 由框架主题提供
+        assert.ok(definitions.has(name), `${file} 用了没有定义的关键帧 ${name}；在 ${MOTION_KEYFRAMES_FILE} 里定义，或改用那里已有的`);
+        const known = timings.get(name) ?? new Map();
+        timings.set(name, timing ? known.set(timing, file) : known);
+      }
     }
   }
   assert.deepEqual([...definitions.keys()].filter(name => !timings.has(name)), [], '没有人用的关键帧要删掉');
-  assert.deepEqual([...timings].filter(([, values]) => values.size > 1).map(([name, values]) => `${name}: ${[...values].join(' | ')}`), []);
+  assert.deepEqual([...timings].filter(([, values]) => values.size > 1).map(([name, values]) => `${name}: ${[...values].map(([timing, file]) => `${timing}（${file}）`).join(' | ')}`), [],
+    '同一个关键帧要用同一种时长与曲线：改成一致，或另起一个关键帧');
 });
 
 test('减弱动效由总规则统一处理，组件不各写一份', () => {
   const offenders = motionSources(/\.css$/u).flatMap(({ file, source }) => (file === 'src/index.css' ? [] : cssBlocks(source, /@media \(prefers-reduced-motion:\s*reduce\)/gu)
     .filter(({ text }) => motionDeclarations(text).length > 0)
     .map(({ text }) => `${file}: ${text.replace(/\s+/gu, ' ')}`)));
-  assert.deepEqual(offenders, []);
+  assert.deepEqual(offenders, [], '删掉这一段：src/index.css 最后的总规则已经把所有过渡与动画关掉');
 });
 
 test('system high-contrast mode keeps surfaces, states, inputs and focus visible', () => {
