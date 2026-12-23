@@ -578,11 +578,7 @@ async fn fetch_bundle(
 }
 
 pub(crate) fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
-    if window.label() == "main" {
-        Ok(())
-    } else {
-        Err("外部网关同步只允许主窗口调用。".to_string())
-    }
+    crate::app_windows::require_main(window.label(), "外部网关同步只允许主窗口调用。")
 }
 
 pub(crate) fn secrets() -> crate::gateway::KeyringSecrets {

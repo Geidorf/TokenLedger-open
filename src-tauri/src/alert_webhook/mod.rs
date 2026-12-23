@@ -231,7 +231,7 @@ pub(crate) trait CredentialStore: Send + Sync {
 /// Keychain-backed store with a process cache, so an unsigned build does
 /// not ask for keychain access on every alert.
 #[derive(Default)]
-struct KeyringStore {
+pub(crate) struct KeyringStore {
     cache: Mutex<HashMap<String, StoredCredential>>,
 }
 
@@ -284,7 +284,7 @@ impl CredentialStore for KeyringStore {
     }
 }
 
-fn keyring_store() -> &'static KeyringStore {
+pub(crate) fn keyring_store() -> &'static KeyringStore {
     KEYRING_STORE.get_or_init(KeyringStore::default)
 }
 
@@ -292,7 +292,7 @@ fn keyring_store() -> &'static KeyringStore {
 // Settings
 // ---------------------------------------------------------------------------
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_ID_CHARS
         && id
@@ -432,17 +432,7 @@ fn record_result(app_data_dir: &Path, id: &str, result: DeliveryResult) {
     }
 }
 
-fn source_switches(app_data_dir: &Path) -> SourceSwitches {
-    let period_report = crate::period_report::load_settings(app_data_dir);
-    SourceSwitches {
-        budget: crate::budget::load_settings(app_data_dir).notify,
-        quota: crate::quota::alerts::load_settings(app_data_dir).enabled,
-        anomaly: crate::usage_anomaly::load_settings(app_data_dir).notify,
-        period_report: Some(period_report.weekly || period_report.monthly),
-    }
-}
-
-fn view(app_data_dir: &Path) -> AlertWebhookView {
+pub(crate) fn view(app_data_dir: &Path, sources: SourceSwitches) -> AlertWebhookView {
     let settings = load_settings(app_data_dir);
     let mut state = load_state(app_data_dir);
     AlertWebhookView {
@@ -458,7 +448,7 @@ fn view(app_data_dir: &Path) -> AlertWebhookView {
                 }
             })
             .collect(),
-        sources: source_switches(app_data_dir),
+        sources,
         max_endpoints: MAX_ENDPOINTS,
     }
 }
@@ -593,7 +583,7 @@ pub(crate) fn remove_endpoint(
     store.delete(id)
 }
 
-fn set_enabled(app_data_dir: &Path, enabled: bool) -> Result<(), String> {
+pub(crate) fn set_enabled(app_data_dir: &Path, enabled: bool) -> Result<(), String> {
     let _guard = poisoned_lock::lock(&SETTINGS_LOCK);
     let mut settings = load_settings(app_data_dir);
     settings.enabled = enabled;
@@ -855,61 +845,6 @@ fn test_message() -> MessageText {
 // ---------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------
-
-#[tauri::command]
-pub async fn get_alert_webhooks(
-    app_state: tauri::State<'_, std::sync::Arc<AppContext>>,
-) -> Result<AlertWebhookView, String> {
-    let app = app_state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || view(app.app_data_dir()))
-        .await
-        .map_err(|error| format!("get_alert_webhooks task panicked: {error}"))
-}
-
-#[tauri::command]
-pub async fn set_alert_webhooks_enabled(
-    app_state: tauri::State<'_, std::sync::Arc<AppContext>>,
-    enabled: bool,
-) -> Result<AlertWebhookView, String> {
-    let app = app_state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        set_enabled(app.app_data_dir(), enabled)?;
-        Ok(view(app.app_data_dir()))
-    })
-    .await
-    .map_err(|error| format!("set_alert_webhooks_enabled task panicked: {error}"))?
-}
-
-#[tauri::command]
-pub async fn save_alert_webhook(
-    app_state: tauri::State<'_, std::sync::Arc<AppContext>>,
-    input: EndpointInput,
-) -> Result<AlertWebhookView, String> {
-    let app = app_state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        upsert_endpoint(app.app_data_dir(), keyring_store(), input)?;
-        Ok(view(app.app_data_dir()))
-    })
-    .await
-    .map_err(|error| format!("save_alert_webhook task panicked: {error}"))?
-}
-
-#[tauri::command]
-pub async fn delete_alert_webhook(
-    app_state: tauri::State<'_, std::sync::Arc<AppContext>>,
-    id: String,
-) -> Result<AlertWebhookView, String> {
-    if !valid_id(&id) {
-        return Err("Webhook 配置 ID 无效。".to_string());
-    }
-    let app = app_state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        remove_endpoint(app.app_data_dir(), keyring_store(), &id)?;
-        Ok(view(app.app_data_dir()))
-    })
-    .await
-    .map_err(|error| format!("delete_alert_webhook task panicked: {error}"))?
-}
 
 /// Sends a fixed sample message to one endpoint, whatever its switches, so
 /// the address can be checked before turning forwarding on.

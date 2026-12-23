@@ -31,14 +31,13 @@ use tauri::menu::CheckMenuItem;
 use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 use crate::app_paths::AppContext;
+use crate::app_windows::{DESKTOP_WIDGET_LABEL, WIDGET_LABEL};
 use crate::commands;
+use crate::quota::tightest::TightestQuota;
 use crate::settings::{self, AppSettings};
 #[cfg(not(target_os = "macos"))]
 use crate::tray_badge;
-use crate::tray_panel::TightestQuota;
 
-pub const WIDGET_LABEL: &str = "widget";
-pub const DESKTOP_WIDGET_LABEL: &str = "desktop-widget";
 pub const TRAY_ID: &str = "main";
 /// 与 `src/components/widget/cardModel.ts` 的 `WIDGET_CARD_WIDTH`/`TRAY_BAR_EXTRA`
 /// （T10.192，方案 §6.4）逐字同步：宽度恒定，托盘挂件比桌面小组件多一段顶栏（U-13）。
@@ -1200,7 +1199,7 @@ pub fn refresh_tray_status(
     };
     let (tokens, cost) = summary_numbers(&stats);
     let (tooltip, cost_title) = tray_status_text(tokens, cost);
-    let quota = crate::tray_panel::current_tightest_quota();
+    let quota = crate::quota::tightest::current_tightest_quota();
     let mut tooltip = tray_tooltip(&tooltip, quota.as_ref());
     if let Some(line) = budget_line {
         tooltip = format!("{tooltip}\n{line}");

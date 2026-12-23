@@ -1386,7 +1386,7 @@ impl ReasonixIndex {
                     continue;
                 };
                 let position = index.entries.len();
-                let root_id = crate::scanner::reasonix_root_session_id(&id);
+                let root_id = crate::ledger_identity::reasonix_root_session_id(&id);
                 index.families.entry(root_id).or_default().push(position);
                 index.by_dir.entry(root.clone()).or_default().push(position);
                 index.entries.push(ReasonixEntry {

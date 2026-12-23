@@ -4213,7 +4213,6 @@ test('cloud status and remote quota reads require an explicit user check', () =>
   // 扫整个 commands 目录：这个模块正在按域拆分（ADR-ARCH-107）。
   const commands = readCommandSources();
   const quota = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
-  const native = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'lib.rs'));
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
   const cloudSection = readSource(path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
   assert.doesNotMatch(app, /\.catch\(\(err\) => showMessage\('error', `读取 Supabase 配置失败: \$\{err\}`\)\);\s*void cloud\.refreshCloudStatus\(\);/);
@@ -4240,9 +4239,6 @@ test('cloud status and remote quota reads require an explicit user check', () =>
   assert.match(quota, /retrySecureStorage/);
   assert.match(quota, /'retry_quota_providers' : 'retry_local_quota_providers'/);
   assert.match(quota, /'get_quota_providers' : 'get_local_quota_providers'/);
-  assert.match(native, /quota::retry_quota_providers/);
-  assert.match(native, /quota::retry_local_quota_providers/);
-  assert.match(native, /quota::get_local_quota_providers/);
   assert.match(sidebar, /t\('shell\.cloud\.unknown'\)/);
   assert.match(sidebar, /t\('shell\.sync\.checkInSettings'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.cloud\.unknown': '本地就绪 · 云端状态待检查'[\s\S]*'shell\.sync\.checkInSettings': '请先在设置与云端检查云端状态'/);
@@ -4311,7 +4307,7 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   assert.match(nativeSource, /run_on_main_thread\(move \|\|/);
   assert.match(nativeSource, /"single-instance-restore"/);
   assert.match(nativeSource, /tauri::RunEvent::Reopen \{[\s\S]*?show_main_window_from_tray/);
-  assert.match(nativeSource, /fn should_hide_main_window_on_close\(window_label: &str\) -> bool[\s\S]*?window_label == "main"/);
+  assert.match(nativeSource, /fn should_hide_main_window_on_close\(window_label: &str\) -> bool[\s\S]*?window_label == app_windows::MAIN_LABEL/);
   assert.match(nativeSource, /CloseRequested[\s\S]*?should_hide_main_window_on_close\(window\.label\(\)\)/);
 });
 

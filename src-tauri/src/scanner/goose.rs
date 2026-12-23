@@ -1,6 +1,7 @@
 use super::checkpoints::*;
 use super::helpers::*;
 use super::types::LogRecord;
+use crate::ledger_identity::clean_model_name;
 use chrono::TimeZone;
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};

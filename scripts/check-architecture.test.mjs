@@ -126,7 +126,7 @@ test('真实仓库的 11 个跨端联合类型两端一致', () => {
 test('PhoneSyncState 在 Rust 与 TS 两端不一致必须报出来', () => {
   const root = fixture({
     // Rust 产出 5 个值；TS 只声明 4 个（少了 not-deployed）、多了 starting。
-    'src-tauri/src/budget_publish.rs': [
+    'src-tauri/src/budget/publish.rs': [
       'pub struct PhoneSyncStatus {',
       '    pub state: &\'static str,',
       '}',

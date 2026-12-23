@@ -202,9 +202,7 @@ fn set_status_for(mask: Mask, update: impl Fn(&mut DimensionStatus)) {
 pub fn usage_dimensions_publish_status(
     window: tauri::WebviewWindow,
 ) -> Result<UsageDimensionsStatus, String> {
-    if window.label() != "main" {
-        return Err("用量维度同步状态只允许主窗口读取。".to_string());
-    }
+    crate::app_windows::require_main(window.label(), "用量维度同步状态只允许主窗口读取。")?;
     Ok(poisoned_lock::lock(status_cell()).clone())
 }
 

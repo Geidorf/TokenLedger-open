@@ -825,7 +825,7 @@ fn run_schema_upgrades(conn: &Connection) -> Result<()> {
 
         let mut cleaned_count = 0;
         for (id, raw_model) in rows {
-            let cleaned = crate::scanner::clean_model_name(&raw_model);
+            let cleaned = crate::ledger_identity::clean_model_name(&raw_model);
             if cleaned != raw_model {
                 conn.execute(
                     "UPDATE token_logs SET model = ?1, sync_status = 0 WHERE id = ?2",
@@ -846,7 +846,7 @@ fn run_schema_upgrades(conn: &Connection) -> Result<()> {
             .collect::<Result<Vec<_>, _>>()?;
 
         for (tool, raw_model) in rows_dm {
-            let cleaned = crate::scanner::clean_model_name(&raw_model);
+            let cleaned = crate::ledger_identity::clean_model_name(&raw_model);
             let cleaned_key = cleaned.to_ascii_lowercase();
             conn.execute(
                 "DELETE FROM discovered_models WHERE tool = ?1 AND (model = ?2 OR model_key = ?3)",
@@ -1308,7 +1308,7 @@ fn fold_reasonix_recovery_state(conn: &Connection) -> Result<usize> {
         };
         let root_key = format!(
             "reasonix_{}",
-            crate::scanner::reasonix_root_session_id(session_id)
+            crate::ledger_identity::reasonix_root_session_id(session_id)
         );
         if root_key != unique_key {
             fork_keys.push(unique_key);

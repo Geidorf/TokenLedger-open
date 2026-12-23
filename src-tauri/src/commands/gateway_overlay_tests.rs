@@ -418,13 +418,13 @@ fn published_snapshot_keeps_both_ledgers_available_offline() {
     assert!(providers
         .values()
         .all(|provider| provider == "fixture-account"));
-    let usage = crate::cli::args::UsageArgs {
-        range: crate::cli::args::RangeArg::Named("all".into()),
-        by: Some(crate::cli::args::UsageGroup::Account),
+    let usage = crate::machine_report::UsageArgs {
+        range: crate::machine_report::RangeArg::Named("all".into()),
+        by: Some(crate::machine_report::UsageGroup::Account),
         tools: Vec::new(),
         models: Vec::new(),
     };
-    let result = crate::cli::usage_json(&app, &usage).unwrap();
+    let result = crate::machine_report::usage_json(&app, &usage).unwrap();
     assert_eq!(result["summary"]["totalTokens"], 332);
     assert_eq!(result["breakdown"]["rows"][0]["id"], "fixture-account");
     assert!(!db_path.exists());

@@ -115,22 +115,6 @@ pub(crate) fn parse_timestamp(ts_val: &Value) -> Option<String> {
     }
 }
 
-/// Normalizes a raw model identifier by trimming whitespace and stripping provider or proxy
-/// prefixes (e.g., "minimax-cn-anthropic/MiniMax-M3" -> "MiniMax-M3",
-/// "BC_CLAUD/deepseek-v4-flash" -> "deepseek-v4-flash", "models/gemini-1.5-pro" -> "gemini-1.5-pro").
-pub fn clean_model_name(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return trimmed.to_string();
-    }
-    trimmed
-        .rsplit('/')
-        .map(str::trim)
-        .find(|s| !s.is_empty())
-        .unwrap_or(trimmed)
-        .to_string()
-}
-
 pub(crate) fn to_int(v: &Value) -> i64 {
     v.as_i64()
         .or_else(|| v.as_f64().map(|f| f as i64))

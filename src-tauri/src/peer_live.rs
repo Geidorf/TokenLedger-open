@@ -340,9 +340,7 @@ pub async fn peer_live_snapshot(
     window: tauri::WebviewWindow,
     port: Option<u16>,
 ) -> Result<LiveSnapshot, String> {
-    if window.label() != "main" {
-        return Err("外部网关实时状态只允许主窗口读取。".to_string());
-    }
+    crate::app_windows::require_main(window.label(), "外部网关实时状态只允许主窗口读取。")?;
     let port = port.unwrap_or(DEFAULT_PORT);
     if port == 0 {
         return Err("端口无效。".to_string());

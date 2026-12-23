@@ -837,11 +837,7 @@ pub(crate) fn resolve_enabled_provider(
 }
 
 fn ensure_main_label(label: &str) -> Result<(), String> {
-    if label == "main" {
-        Ok(())
-    } else {
-        Err("网关设置只允许主窗口调用。".to_string())
-    }
+    crate::app_windows::require_main(label, "网关设置只允许主窗口调用。")
 }
 
 fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
@@ -850,12 +846,7 @@ fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
 
 /// The routing feed is the one gateway read the widget windows may make.
 fn ensure_routing_feed_label(label: &str) -> Result<(), String> {
-    match label {
-        "main"
-        | crate::widget_window::WIDGET_LABEL
-        | crate::widget_window::DESKTOP_WIDGET_LABEL => Ok(()),
-        _ => Err("实时路由只允许主窗口与挂件读取。".to_string()),
-    }
+    crate::app_windows::require_main_or_widget(label, "实时路由只允许主窗口与挂件读取。")
 }
 
 /// The full local token, only for an explicit 「复制」 click in the main

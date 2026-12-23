@@ -543,6 +543,7 @@
 - [ADR-ARCH-559](#adr-arch-559) 按维护者拍板整套删除未接线成本档案（任务池 (W2)）
 - [ADR-ARCH-560](#adr-arch-560) 安卓 12 个桌面本机 quota 原因码统一映射至「额度来源暂不可用」，第 44 条判据基线收紧至 0（任务池 (V)）
 - [ADR-ARCH-561](#adr-arch-561) 进程回收用例使用测试专用超时，消除满负载门禁偶发红灯（任务池 (Y)）
+- [ADR-ARCH-562](#adr-arch-562) 删掉重复编译二十个模块的影子测试包，把七处互相回调的小环拆开
 
 ---
 
@@ -13313,3 +13314,28 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 **决定**：保持生产代码 `src-tauri/src/quota/mod.rs` 中的 `APP_SERVER_TIMEOUT = Duration::from_secs(3)` 语义完全不变；在 `src-tauri/src/quota/tests/coordinator.rs` 新增测试专用常量 `APP_SERVER_PROCESS_CLEANUP_TEST_TIMEOUT = Duration::from_secs(15)`（远小于 fake 脚本的 `sleep 30`），用于该用例及其紧邻的进程树回收用例 `quota_app_server_kills_wrapper_descendants_that_hold_stdout_open`。
 
 **验证**：`lint:rust:fmt`、`lint:rust:clippy`、`test:rust`（`--test-threads=1`）全量通过。
+---
+
+## ADR-ARCH-562 删掉重复编译二十个模块的影子测试包，把七处互相回调的小环拆开
+
+**背景**：`src-tauri/src` 顶层有 15 个模块互相依赖成一个大环（另有扫描与数据库、命令行与 MCP 两个小环）。前面各轮门禁守住了前端分层、文案、契约，却没有一条看 Rust 模块之间的方向，于是领域模块随手 `use crate::commands::…`，改一处要重读整环。`tests/quota_parser.rs` 又用 `#[path]` 把约 20 个生产模块在另一个 crate 里重新编译一遍，生产代码为迁就它写了双份模块清单、`*_for_test` 出口与额外的 `allow`。
+
+**考虑过的做法**：
+1. 只登记现有的环、规定不许新增：成本最低，但把最难改的部分永久留下。
+2. 每条反向边加一个 trait 或启动时注册的回调：方向变直了，但行为要到运行时才看得出来，漏注册时静默失效。
+3. 把被多方需要的概念搬到它真正的归属模块，调用方直接依赖它。
+
+**决定**：选第 3 种；只有「额度变了要刷新托盘」是真正的通知关系，才用一个监听登记。
+- 影子测试包删除；它独有的 17 条额度契约用例迁到 `quota/tests/codex_envelope_contract.rs`，其余本来就是库内用例的第二遍。
+- `alert_delivery.rs` 拥有系统通知出口（此前在 `quota::alerts`，预算、异常、报表都得依赖额度模块才能弹通知）；四种提醒各写一遍的 `DeliverableAlert` 实现删除。
+- `ledger_identity.rs`：模型名清洗与会话根编号，扫描、数据库、项目索引共用。
+- `machine_report.rs`：命令行 `--json` 与 MCP 输出的同一份 JSON；`mcp` 不再依赖 `cli`。
+- `quota/tightest.rs`：最紧额度归额度模块，托盘只是订阅者。
+- `app_windows.rs`：窗口标签与「只允许主窗口调用」收成一份（此前 7 处各写一份比较）。
+- Webhook 设置的 4 条命令归 `commands/alert_webhooks.rs`；`alert_webhook` 只管发送，不再反过来读预算、异常、报表的设置。
+- 合并本机与云端额度的 2 条命令归 `quota_sync`，`quota` 不再反向依赖同步。
+- `budget_publish.rs` 只被 `budget` 使用，收成 `budget/publish.rs`。
+
+命令名、参数、返回值、权限清单与磁盘文件都没有变。
+
+**验证**：库内用例除搬家改名外一条不少；改动前后失败的都是同样 2 条（在云端容器里以 root 运行才失败，未改动的代码上同样失败）。

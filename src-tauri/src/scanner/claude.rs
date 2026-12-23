@@ -2,6 +2,7 @@ use super::checkpoints::*;
 use super::helpers::*;
 use super::jsonl::bounded_lines;
 use super::types::{CheckpointScanStats, LogRecord};
+use crate::ledger_identity::clean_model_name;
 use rusqlite::Result;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};

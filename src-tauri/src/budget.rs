@@ -19,9 +19,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
 
-use crate::alert_delivery::PlannedAlert;
+use crate::alert_delivery::{AlertNotifier, PlannedAlert};
 use crate::app_paths::AppContext;
-use crate::quota::alerts::AlertNotifier;
+
+pub(crate) mod publish;
 
 const SETTINGS_FILE: &str = "budget_settings.json";
 const STATE_FILE: &str = "budget_alert_state.json";
@@ -198,7 +199,7 @@ pub struct BudgetStatusReport {
     pub statuses: Vec<BudgetStatus>,
     /// Scope ids seen this month, offered as suggestions on the settings page.
     pub choices: BudgetChoices,
-    pub phone_sync: crate::budget_publish::PhoneSyncStatus,
+    pub phone_sync: publish::PhoneSyncStatus,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -267,7 +268,7 @@ pub async fn set_budget_settings(
     // waiting for the next scan. The saved settings do not wait for it.
     let app = app_state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || crate::refresh_tray_status(&app, &app_handle));
-    crate::budget_publish::wake();
+    publish::wake();
     Ok(settings)
 }
 
@@ -348,7 +349,7 @@ pub(crate) fn evaluate_report(app: &AppContext, settings: &BudgetSettings) -> Bu
         generated_at: now.with_timezone(&Utc).to_rfc3339(),
         statuses,
         choices: choices_from(month.as_ref()),
-        phone_sync: crate::budget_publish::status(),
+        phone_sync: publish::status(),
     }
 }
 
@@ -429,9 +430,9 @@ pub(crate) fn check_budget_alerts(app: &AppContext) -> Vec<BudgetStatus> {
         return Vec::new();
     }
     let statuses = evaluate_report(app, &settings).statuses;
-    crate::budget_publish::hand_over(&settings, &statuses);
+    publish::hand_over(&settings, &statuses);
     if settings.notify {
-        if let Some(notifier) = crate::quota::alerts::notifier() {
+        if let Some(notifier) = crate::alert_delivery::notifier() {
             run_alerts(
                 app.app_data_dir(),
                 &settings,
@@ -1174,7 +1175,7 @@ mod tests {
         save_settings(&dir, &settings).unwrap();
         assert_eq!(load_settings(&dir), settings);
         let statuses = statuses_for(&[budget], &[10.5], "2026-10-24");
-        let recorder = crate::quota::alerts::test_support::RecordingNotifier::default();
+        let recorder = crate::alert_delivery::test_support::RecordingNotifier::default();
         let now = at("2026-10-24T08:00:00Z");
         assert_eq!(
             run_alerts(&dir, &settings, &statuses, now, &recorder).len(),

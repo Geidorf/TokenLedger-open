@@ -18,8 +18,8 @@ use serde_json::Value;
 use std::path::Path;
 use std::sync::Mutex;
 
+use crate::alert_delivery::AlertNotifier;
 use crate::app_paths::AppContext;
-use crate::quota::alerts::AlertNotifier;
 
 const SETTINGS_FILE: &str = "period_report_settings.json";
 const STATE_FILE: &str = "period_report_state.json";
@@ -301,7 +301,7 @@ pub(crate) fn check_due(app: &AppContext, app_handle: &tauri::AppHandle) {
     let due = run_due(
         app_data_dir,
         Local::now().naive_local(),
-        crate::quota::alerts::notifier(),
+        crate::alert_delivery::notifier(),
         |start, end| local_tokens(app, start, end),
         |title, body| {
             crate::alert_webhook::forward(
@@ -408,7 +408,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         write_json(&dir, SETTINGS_FILE, &BOTH).unwrap();
-        let recorder = crate::quota::alerts::test_support::RecordingNotifier::default();
+        let recorder = crate::alert_delivery::test_support::RecordingNotifier::default();
         let now = at("2026-11-02 09:30");
         let tokens = |start: NaiveDate, _end: NaiveDate| {
             Some(
@@ -472,7 +472,7 @@ mod tests {
             monthly: false,
         };
 
-        let failing = crate::quota::alerts::test_support::FailingNotifier;
+        let failing = crate::alert_delivery::test_support::FailingNotifier;
         let cases: [(&str, Option<&dyn AlertNotifier>); 2] =
             [("missing", None), ("failed", Some(&failing))];
         for (name, notifier) in cases {

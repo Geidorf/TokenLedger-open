@@ -18,6 +18,7 @@ use super::types::{
     AntigravityRecordProvenance, AntigravityUsageProvenance, CheckpointScanStats,
     CoordinatedScanOutcome, DetectedScanAgent, LogRecord, ScanOptions, ScanOutcome,
 };
+use crate::ledger_identity::clean_model_name;
 use crate::poisoned_lock;
 use chrono::Local;
 use rusqlite::{params, OptionalExtension, Result};

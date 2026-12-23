@@ -3,6 +3,7 @@
 use super::super::checkpoints::*;
 use super::super::helpers::*;
 use super::super::types::LogRecord;
+use crate::ledger_identity::clean_model_name;
 use rusqlite::{params, Connection, OpenFlags, Result};
 use serde_json::Value;
 use std::collections::VecDeque;

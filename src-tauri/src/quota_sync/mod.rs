@@ -880,8 +880,7 @@ fn retain_publishable_local_providers(
     local
 }
 
-#[cfg(not(test))]
-pub(crate) fn merge_remote_providers_for_display(
+fn merge_remote_providers_for_display(
     app: &AppContext,
     local: Vec<QuotaProviderEnvelope>,
 ) -> Vec<QuotaProviderEnvelope> {
@@ -911,6 +910,38 @@ pub(crate) fn merge_remote_providers_for_display(
     merge_provider_sets(local, remote)
 }
 
+/// Return all first-release consumer quota providers.
+///
+/// The authorization gate is read only from the persisted Rust settings
+/// state. The IPC caller cannot bypass it with an invoke argument.
+#[tauri::command]
+pub async fn get_quota_providers(
+    app_state: tauri::State<'_, Arc<AppContext>>,
+) -> Result<Vec<QuotaProviderEnvelope>, String> {
+    Ok(local_and_remote_providers(app_state.inner().as_ref(), false).await)
+}
+
+/// Retry quota reads after an explicit user action. Automatic refreshes use
+/// the non-retrying command so a locked system credential store cannot keep
+/// reopening authorization prompts.
+#[tauri::command]
+pub async fn retry_quota_providers(
+    app_state: tauri::State<'_, Arc<AppContext>>,
+) -> Result<Vec<QuotaProviderEnvelope>, String> {
+    Ok(local_and_remote_providers(app_state.inner().as_ref(), true).await)
+}
+
+async fn local_and_remote_providers(
+    app: &AppContext,
+    retry_keyring_read: bool,
+) -> Vec<QuotaProviderEnvelope> {
+    let local =
+        quota::get_local_quota_providers_impl_with_retry_flag(app, retry_keyring_read).await;
+    let merged = merge_remote_providers_for_display(app, local);
+    quota::alerts::check_quota_alerts(app, &merged);
+    merged
+}
+
 fn binding_matches(binding: &QuotaSyncBinding, identity: &CloudIdentity) -> bool {
     binding.transport_version == TRANSPORT_VERSION
         && binding.supabase_origin == identity.origin
@@ -937,7 +968,6 @@ struct StopPreparation {
     local_cleanup_pending: bool,
 }
 
-#[cfg(not(test))]
 fn cloud_identity_from_config(config: &commands::CloudConfig) -> Option<CloudIdentity> {
     let session = config.session.as_ref()?;
     normalize_pending_identity(&CloudIdentity {

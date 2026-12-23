@@ -4,6 +4,7 @@
 //! 且 `super::super::` 仍指向 `scanner`（与拆分前的层级深度一致）。
 
 use super::*;
+use crate::ledger_identity::{clean_model_name, reasonix_root_session_id};
 use std::fs;
 
 fn write_json(path: &Path, value: &serde_json::Value) {

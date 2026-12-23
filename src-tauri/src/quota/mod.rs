@@ -98,27 +98,7 @@ pub mod balance;
 pub mod claude_setup;
 pub mod custom;
 pub mod detect;
-
-/// Return all first-release consumer quota providers.
-///
-/// The authorization gate is read only from the persisted Rust settings
-/// state. The IPC caller cannot bypass it with an invoke argument.
-#[tauri::command]
-pub async fn get_quota_providers(
-    app_state: tauri::State<'_, Arc<crate::app_paths::AppContext>>,
-) -> Result<Vec<QuotaProviderEnvelope>, String> {
-    Ok(get_quota_providers_impl(app_state.inner().as_ref()).await)
-}
-
-/// Retry quota reads after an explicit user action. Automatic refreshes use
-/// the non-retrying command so a locked system credential store cannot keep
-/// reopening authorization prompts.
-#[tauri::command]
-pub async fn retry_quota_providers(
-    app_state: tauri::State<'_, Arc<crate::app_paths::AppContext>>,
-) -> Result<Vec<QuotaProviderEnvelope>, String> {
-    Ok(get_quota_providers_impl_with_retry(app_state.inner().as_ref()).await)
-}
+pub(crate) mod tightest;
 
 /// Return only local quota observations without resolving the cloud session.
 ///
@@ -138,35 +118,6 @@ pub async fn retry_local_quota_providers(
     app_state: tauri::State<'_, Arc<crate::app_paths::AppContext>>,
 ) -> Result<Vec<QuotaProviderEnvelope>, String> {
     Ok(get_local_quota_providers_impl_with_retry(app_state.inner().as_ref()).await)
-}
-
-pub(crate) async fn get_quota_providers_impl(
-    app: &crate::app_paths::AppContext,
-) -> Vec<QuotaProviderEnvelope> {
-    get_quota_providers_impl_with_retry_flag(app, false).await
-}
-
-async fn get_quota_providers_impl_with_retry(
-    app: &crate::app_paths::AppContext,
-) -> Vec<QuotaProviderEnvelope> {
-    get_quota_providers_impl_with_retry_flag(app, true).await
-}
-
-async fn get_quota_providers_impl_with_retry_flag(
-    app: &crate::app_paths::AppContext,
-    retry_keyring_read: bool,
-) -> Vec<QuotaProviderEnvelope> {
-    let local = get_local_quota_providers_impl_with_retry_flag(app, retry_keyring_read).await;
-    #[cfg(not(test))]
-    {
-        let merged = crate::quota_sync::merge_remote_providers_for_display(app, local);
-        alerts::check_quota_alerts(app, &merged);
-        merged
-    }
-    #[cfg(test)]
-    {
-        local
-    }
 }
 
 /// Read saved observations using the current local authorization.
@@ -469,9 +420,7 @@ pub(crate) async fn get_local_quota_providers_impl_with_retry_flag(
         });
     }
     alerts::check_quota_alerts(app, &providers);
-    // 托盘数字的最紧额度缓存；`tests/quota_parser.rs` 单独编译本模块，那里没有托盘。
-    #[cfg(not(test))]
-    crate::tray_panel::record_local_quota(&providers);
+    tightest::record_local_quota(&providers);
     providers
 }
 
@@ -998,59 +947,6 @@ mod persisted_envelope;
 use persisted_envelope::*;
 
 mod codex_sessions;
-
-#[cfg(test)]
-#[allow(dead_code)]
-pub fn codex_envelope_from_root_for_test(
-    root: &Path,
-    fetched_at: DateTime<Utc>,
-) -> QuotaProviderEnvelope {
-    codex_envelope_from_root_at_for_test(root, fetched_at, fetched_at)
-}
-
-#[cfg(test)]
-#[allow(dead_code)]
-pub fn codex_envelope_from_root_at_for_test(
-    root: &Path,
-    scan_started_at: DateTime<Utc>,
-    fetched_at: DateTime<Utc>,
-) -> QuotaProviderEnvelope {
-    match scan_latest_rate_limit_event(root, scan_started_at, DEFAULT_SCAN_LIMITS) {
-        Ok(event) => codex_envelope_from_event(event, fetched_at),
-        Err(failure) => codex_error(failure.reason_code()),
-    }
-}
-
-#[cfg(test)]
-#[allow(dead_code)]
-pub fn codex_envelope_with_scan_limits_for_test(
-    root: &Path,
-    scan_started_at: DateTime<Utc>,
-    max_session_files: usize,
-    max_directory_entries: usize,
-    max_total_read_bytes: usize,
-) -> QuotaProviderEnvelope {
-    let limits = ScanLimits {
-        max_session_files,
-        max_directory_entries,
-        max_total_read_bytes,
-        ..DEFAULT_SCAN_LIMITS
-    };
-    match scan_latest_rate_limit_event(root, scan_started_at, limits) {
-        Ok(event) => codex_envelope_from_event(event, scan_started_at),
-        Err(failure) => codex_error(failure.reason_code()),
-    }
-}
-
-#[cfg(test)]
-#[allow(dead_code)]
-pub fn disabled_provider_envelopes_for_test() -> Vec<QuotaProviderEnvelope> {
-    vec![
-        codex_authorization_required(),
-        claude_unsupported(),
-        antigravity_authorization_required(),
-    ]
-}
 
 // Codex 会话扫描族现在住在 `quota/codex_sessions.rs`；本文件与其测试模块大量引用其中细节。
 #[allow(unused_imports)]

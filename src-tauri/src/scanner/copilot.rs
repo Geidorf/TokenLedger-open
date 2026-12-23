@@ -3,6 +3,7 @@ use super::gemini::gemini_timestamp;
 use super::helpers::*;
 use super::jsonl::bounded_lines;
 use super::types::LogRecord;
+use crate::ledger_identity::clean_model_name;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};

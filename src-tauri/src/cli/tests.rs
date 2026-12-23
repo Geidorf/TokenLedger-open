@@ -1,10 +1,14 @@
+use crate::machine_report::{
+    budget_json, gateway_json, stats_query, status_json, usage_json, GatewayArgs, RangeArg,
+    UsageArgs, UsageGroup, SCHEMA_VERSION,
+};
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use chrono::{Duration, Local};
 use serde_json::{json, Value};
 
-use super::args::{parse, Command, GatewayArgs, Invocation, RangeArg, UsageArgs, UsageGroup};
+use super::args::{parse, Command, Invocation};
 use super::*;
 use crate::db;
 
@@ -291,6 +295,9 @@ fn table_aligns_wide_characters() {
     let widths: Vec<usize> = text.lines().map(render::display_width).collect();
     assert_eq!(widths[0], widths[2]);
     assert_eq!(widths[2], widths[3]);
-    assert_eq!(render::fmt_tokens(&json!(1_234_567)), "1.23M");
-    assert_eq!(render::fmt_cost(&Value::Null), "—");
+    assert_eq!(
+        crate::machine_report::fmt_tokens(&json!(1_234_567)),
+        "1.23M"
+    );
+    assert_eq!(crate::machine_report::fmt_cost(&Value::Null), "—");
 }

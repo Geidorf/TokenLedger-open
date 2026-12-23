@@ -113,7 +113,6 @@ pub(super) fn save_remote_cache(app: &AppContext, cache: &RemoteQuotaCache) -> R
     )
 }
 
-#[cfg(not(test))]
 pub(super) fn load_remote_cache(app: &AppContext) -> Result<Option<RemoteQuotaCache>, String> {
     let bytes = match crate::private_app_data::read_private_app_data_file(
         app.app_data_dir(),

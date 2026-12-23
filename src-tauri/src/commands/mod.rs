@@ -3763,7 +3763,7 @@ fn evaluate_model_match(raw_model: &str, key: &str) -> Option<MatchQuality> {
         return Some(MatchQuality::Exact);
     }
 
-    let stripped_raw = crate::scanner::clean_model_name(&clean_raw).to_ascii_lowercase();
+    let stripped_raw = crate::ledger_identity::clean_model_name(&clean_raw).to_ascii_lowercase();
     if stripped_raw != clean_raw && stripped_raw == clean_key {
         return Some(MatchQuality::PathStripped);
     }
@@ -4173,6 +4173,7 @@ const MAX_CUSTOM_RANGE_DAYS: i64 = 731;
 const CUSTOM_RANGE_CLOUD_UNSUPPORTED: &str =
     "云端汇总暂不支持自定义日期范围；请切换到“本地机器”或选择预设范围。";
 
+pub mod alert_webhooks;
 pub(crate) mod anomaly_rows;
 mod cloud_http;
 mod cloud_session_store;

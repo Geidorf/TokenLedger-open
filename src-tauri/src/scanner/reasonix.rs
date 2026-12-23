@@ -1,6 +1,7 @@
 use super::helpers::*;
 use super::jsonl::{read_text_capped, MAX_SIDECAR_BYTES};
 use super::types::LogRecord;
+use crate::ledger_identity::{clean_model_name, reasonix_root_session_id};
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone};
 use regex::Regex;
 use serde_json::Value;
@@ -217,35 +218,6 @@ pub(crate) fn reasonix_read_meta_sidecar(filepath: &Path) -> ReasonixSessionMeta
         created: utc_field("created_at"),
         updated: utc_field("updated_at"),
     }
-}
-
-/// Collapses a ReasoniX crash-recovery fork id back to the session it forked
-/// from.
-///
-/// A recovered session is written as a brand-new file whose telemetry
-/// *inherits the parent's cumulative counters*, and whose id appends
-/// `[-<hex>]…-recovery-<hex>` to the parent id (each further recovery appends
-/// another segment, so a family forms a chain). Keying those files by their
-/// own id made every ancestor's tokens land in the ledger again — measured at
-/// roughly +50% on a real Windows profile, with three byte-identical rows for
-/// one 2026-06-16 session. Every member therefore reports under the root id
-/// and `scan_reasonix_from` keeps only the family's high-water mark.
-pub(crate) fn reasonix_root_session_id(session_id: &str) -> String {
-    const MARKER: &str = "-recovery-";
-    let Some(marker_at) = session_id.find(MARKER) else {
-        return session_id.to_string();
-    };
-    let mut root = &session_id[..marker_at];
-    // Strip the per-fork hashes ReasoniX splices in ahead of the marker.
-    while let Some(dash_at) = root.rfind('-') {
-        let segment = &root[dash_at + 1..];
-        if segment.len() == 12 && segment.chars().all(|c| c.is_ascii_hexdigit()) {
-            root = &root[..dash_at];
-        } else {
-            break;
-        }
-    }
-    root.to_string()
 }
 
 pub(crate) fn scan_reasonix_from(

@@ -1127,11 +1127,7 @@ fn secrets() -> crate::gateway::KeyringSecrets {
 }
 
 fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
-    if window.label() == "main" {
-        Ok(())
-    } else {
-        Err("备份与恢复只允许主窗口调用。".to_string())
-    }
+    crate::app_windows::require_main(window.label(), "备份与恢复只允许主窗口调用。")
 }
 
 async fn blocking<T: Send + 'static>(

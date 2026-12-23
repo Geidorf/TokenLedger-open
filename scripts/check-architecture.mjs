@@ -733,7 +733,7 @@ export function findTestCountDrift(root = ROOT, readFile = (file) => fs.readFile
  * 架构地图必须提到 `src-tauri/src/` 的每一个顶层模块。
  *
  * 这张图存在的意义是「下一个人知道有哪些模块可以直接用」。实测它漏了 **10 个**真实模块
- * （`usage_anomaly`、`period_report`、`budget_publish`、`routing_publish`、`peer_live`、
+ * （`usage_anomaly`、`period_report`、`budget::publish`、`routing_publish`、`peer_live`、
  * `query_snapshot`、`models_dev`、`project_index`、`autostart`、`peer_wire`）——建了共享模块却不
  * 登记，等于让它退回成某个人脑子里的知识。
  *
@@ -2040,7 +2040,7 @@ export function findCommandRegistryDrift(
 /**
  * `PhoneSyncState` 的取值必须在 Rust 与 TS 两端一致。
  *
- * 为什么需要机器守（ADR-ARCH-522）：Rust 侧 `budget_publish.rs` 给
+ * 为什么需要机器守（ADR-ARCH-522）：Rust 侧 `budget/publish.rs` 给
  * `PhoneSyncStatus.state` 赋值，TS 侧 `src/utils/contracts/budget.ts` 声明
  * `PhoneSyncState` 联合类型、`budgetDisplay.phoneSyncHint` 用 `switch` 消费。
  * **新增一个 state 而另一端没跟时**，前端会落到 `default` 分支显示「pending」——
@@ -2049,7 +2049,7 @@ export function findCommandRegistryDrift(
  * 与 ADR-ARCH-503 的 quota 原因码判据同型（那条守的是「云端 ∩ 契约 − Kotlin 映射」）。
  * 这条更简单：两侧各读一遍取并集，要求相等。
  */
-export const PHONE_SYNC_RUST_FILE = 'src-tauri/src/budget_publish.rs';
+export const PHONE_SYNC_RUST_FILE = 'src-tauri/src/budget/publish.rs';
 export const PHONE_SYNC_TS_FILE = 'src/utils/contracts/budget.ts';
 
 export function rustPhoneSyncStates(text) {
@@ -2084,14 +2084,14 @@ export function findPhoneSyncStateDrift(root = ROOT, readFile = (file) => fs.rea
     drift.push({
       kind: 'phone-sync-state-rust-only',
       signature: 'phone-sync-state:' + onlyRust.join(','),
-      detail: `Rust 侧 budget_publish.rs 产出的 state ${onlyRust.join(' / ')} 在 TS 的 PhoneSyncState 联合类型里没有——phoneSyncHint 会落到 default 分支，用户看到的状态说明不对。`,
+      detail: `Rust 侧 budget/publish.rs 产出的 state ${onlyRust.join(' / ')} 在 TS 的 PhoneSyncState 联合类型里没有——phoneSyncHint 会落到 default 分支，用户看到的状态说明不对。`,
     });
   }
   if (onlyTs.length > 0) {
     drift.push({
       kind: 'phone-sync-state-ts-only',
       signature: 'phone-sync-state:' + onlyTs.join(','),
-      detail: `TS 的 PhoneSyncState 声明了 ${onlyTs.join(' / ')}，但 Rust 侧 budget_publish.rs 从不产出——phoneSyncHint 里对应的分支是死代码。`,
+      detail: `TS 的 PhoneSyncState 声明了 ${onlyTs.join(' / ')}，但 Rust 侧 budget/publish.rs 从不产出——phoneSyncHint 里对应的分支是死代码。`,
     });
   }
   return drift;

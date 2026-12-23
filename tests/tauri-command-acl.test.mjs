@@ -223,9 +223,9 @@ test('restricted grants cover actual widget and wallpaper callers and actual nat
   const widgetCommands = new Set(frontendInvocations('src/components/WidgetView.tsx'));
   assert.deepEqual(sorted(widgetCommands), sorted(new Set([...surfaceCommands.widget, ...surfaceCommands['desktop-widget']])));
   assert.deepEqual(sorted(new Set(frontendInvocations('src/components/LiveWallpaperView.tsx'))), sorted(surfaceCommands.wallpaper));
-  const nativeWidget = read('src-tauri/src/widget_window.rs');
-  assert.match(nativeWidget, /pub const WIDGET_LABEL: &str = "widget";/);
-  assert.match(nativeWidget, /pub const DESKTOP_WIDGET_LABEL: &str = "desktop-widget";/);
+  const windowLabels = read('src-tauri/src/app_windows.rs');
+  assert.match(windowLabels, /pub(?:\(crate\))? const WIDGET_LABEL: &str = "widget";/);
+  assert.match(windowLabels, /pub(?:\(crate\))? const DESKTOP_WIDGET_LABEL: &str = "desktop-widget";/);
   assert.match(read('src-tauri/src/macos_wallpaper_window.rs'), /WebviewWindowBuilder::new\(\s*app_handle,\s*"wallpaper"/);
   const primaryWindow = JSON.parse(read('src-tauri/tauri.conf.json')).app.windows[0];
   assert.equal(primaryWindow.label ?? 'main', 'main');

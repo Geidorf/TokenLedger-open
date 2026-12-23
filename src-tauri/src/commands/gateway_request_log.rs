@@ -19,11 +19,7 @@ const EXPORT_FILE: &str = "tokenledger_gateway_requests.csv";
 const EXPORT_MAX_ROWS: usize = 200_000;
 
 fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
-    if window.label() == "main" {
-        Ok(())
-    } else {
-        Err("网关请求日志只允许主窗口调用。".to_string())
-    }
+    crate::app_windows::require_main(window.label(), "网关请求日志只允许主窗口调用。")
 }
 
 /// 给每次尝试和整条请求填上预估费用（美元）。未知模型走工具兜底价或 `default`，

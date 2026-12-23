@@ -1,98 +1,56 @@
-/// 同理：`quota/alerts.rs` 现在通过 `src/alert_state` 存取去重状态，这个测试 crate 也把它
-/// 原样编进来（它只依赖 `private_state` 与 serde，没有 crate 私有模块）。
-#[allow(dead_code)]
-#[path = "../src/alert_state.rs"]
-mod alert_state;
-#[allow(dead_code)]
-#[path = "../src/alert_throttle.rs"]
-mod alert_throttle;
-#[allow(dead_code)]
-#[path = "../src/app_paths.rs"]
-mod app_paths;
-#[allow(dead_code)]
-#[path = "../src/gateway/codex_config.rs"]
-mod gateway_codex_config;
-// The Codex writer now shares crash recovery and preview projection with the
-// Agent writer. Keep this standalone parser suite on the production modules.
-use gateway_codex_config as codex_config;
-#[allow(dead_code)]
-#[path = "../src/gateway/agent_config.rs"]
-mod agent_config;
-#[allow(dead_code)]
-#[path = "../src/gateway/agents/yaml.rs"]
-pub(crate) mod gateway_yaml;
-mod agents {
-    pub(crate) use crate::gateway_yaml as yaml;
-}
-#[allow(dead_code)]
-#[path = "../src/cross_process_lock.rs"]
-mod cross_process_lock;
-#[allow(dead_code)]
-#[path = "../src/gateway/store.rs"]
-mod gateway_store;
-// 锁解毒：生产模块用 crate::poisoned_lock，这里按路径编进来（与其它模块同一套登记）。
-#[allow(dead_code)]
-#[path = "../src/poisoned_lock.rs"]
-mod poisoned_lock;
-#[allow(dead_code)]
-#[path = "../src/private_app_data.rs"]
-mod private_app_data;
-#[allow(dead_code)]
-#[path = "../src/private_state.rs"]
-mod private_state;
-#[allow(dead_code)]
-#[path = "../src/quota/mod.rs"]
-mod quota;
-#[allow(dead_code)]
-#[path = "../src/redact.rs"]
-mod redact;
-#[allow(dead_code)]
-#[path = "../src/settings.rs"]
-mod settings;
-mod gateway {
-    // 备份清单现在只有 `agent_config` 一份定义（ADR-ARCH-496），
-    // 这里跟着补一个导出，不再在测试里重定义一份。
-    pub(crate) use crate::agent_config::AgentBackupView;
-    pub(crate) use crate::gateway_codex_config::{atomic_write, line_diff, version};
-    pub(crate) use crate::gateway_store::{load_providers_readonly, read_provider_key};
-    pub use crate::gateway_store::{KeyringSecrets, ProviderRecord};
-}
-/// Quota alerts forward to webhooks; this test crate never sends, so the
-/// forwarder is a no-op stand-in for `src/alert_webhook`.
-#[allow(dead_code)]
-mod alert_webhook {
-    // 生产里的 `AlertKind` 是 `Copy`（`deliver_alerts` 每条提醒都要用它）；替身跟着保持一致。
-    #[derive(Clone, Copy)]
-    pub(crate) enum AlertKind {
-        Quota,
-    }
-    pub(crate) fn forward(
-        _app_data_dir: &std::path::Path,
-        _kind: AlertKind,
-        _title: &str,
-        _body: &str,
-        _cost: Option<&str>,
-    ) {
-    }
-}
+//! 会话文件 → Codex 额度信封的解析契约：截断行、超限、时钟偏移、符号链接与停用来源。
+//!
+//! 只经「给一个 Codex home，得到一份信封」这条路径断言，不触碰扫描器内部。
 
-/// 额度提醒的投递走 `src/alert_delivery`（三类提醒共用，ADR-ARCH-532）。这个测试 crate
-/// 从不发送：`src/alert_webhook` 是空替身，桌面通知也走 `RecordingNotifier`，所以生产文件
-/// 可以原样编进来——这样 `PlannedAlert` 只有一份定义，替身不会随字段变化漂移。
-#[allow(dead_code)]
-#[path = "../src/alert_delivery.rs"]
-mod alert_delivery;
+use super::*;
 use chrono::{DateTime, Utc};
-use quota::{
-    codex_envelope_from_root_at_for_test, codex_envelope_from_root_for_test,
-    codex_envelope_with_scan_limits_for_test, disabled_provider_envelopes_for_test,
-    QuotaActionKind, QuotaStatus, QuotaUnit, QuotaWindowStatus,
-};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+fn codex_envelope_from_root(root: &Path, fetched_at: DateTime<Utc>) -> QuotaProviderEnvelope {
+    codex_envelope_from_root_at(root, fetched_at, fetched_at)
+}
+
+fn codex_envelope_from_root_at(
+    root: &Path,
+    scan_started_at: DateTime<Utc>,
+    fetched_at: DateTime<Utc>,
+) -> QuotaProviderEnvelope {
+    match scan_latest_rate_limit_event(root, scan_started_at, DEFAULT_SCAN_LIMITS) {
+        Ok(event) => codex_envelope_from_event(event, fetched_at),
+        Err(failure) => codex_error(failure.reason_code()),
+    }
+}
+
+fn codex_envelope_with_scan_limits(
+    root: &Path,
+    scan_started_at: DateTime<Utc>,
+    max_session_files: usize,
+    max_directory_entries: usize,
+    max_total_read_bytes: usize,
+) -> QuotaProviderEnvelope {
+    let limits = ScanLimits {
+        max_session_files,
+        max_directory_entries,
+        max_total_read_bytes,
+        ..DEFAULT_SCAN_LIMITS
+    };
+    match scan_latest_rate_limit_event(root, scan_started_at, limits) {
+        Ok(event) => codex_envelope_from_event(event, scan_started_at),
+        Err(failure) => codex_error(failure.reason_code()),
+    }
+}
+
+fn disabled_provider_envelopes() -> Vec<QuotaProviderEnvelope> {
+    vec![
+        codex_authorization_required(),
+        claude_unsupported(),
+        antigravity_authorization_required(),
+    ]
+}
 
 static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -168,7 +126,7 @@ fn write_session(root: &Path, name: &str, lines: &[String]) {
     fs::write(path, format!("{}\n", lines.join("\n"))).expect("write synthetic session");
 }
 
-fn primary_used(envelope: &quota::QuotaProviderEnvelope) -> f64 {
+fn primary_used(envelope: &QuotaProviderEnvelope) -> f64 {
     envelope
         .windows
         .iter()
@@ -192,7 +150,7 @@ fn serializes_two_normalized_windows_in_camel_case() {
         )],
     );
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:25:00Z"));
     assert_eq!(envelope.status, QuotaStatus::Ok);
     assert_eq!(envelope.windows.len(), 2);
     assert_eq!(envelope.windows[0].unit, QuotaUnit::Percent);
@@ -226,7 +184,7 @@ fn keeps_only_primary_when_secondary_is_null() {
         )],
     );
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:25:00Z"));
     assert_eq!(envelope.status, QuotaStatus::Ok);
     assert_eq!(envelope.windows.len(), 1);
     assert_eq!(envelope.windows[0].window_id, "primary");
@@ -248,7 +206,7 @@ fn old_observation_stays_stale_even_after_reset_time() {
         )],
     );
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:30:01Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:30:01Z"));
     assert_eq!(envelope.status, QuotaStatus::Stale);
     assert_eq!(envelope.windows[0].status, QuotaWindowStatus::Stale);
     assert_eq!(envelope.windows[0].used, Some(80.0));
@@ -279,7 +237,7 @@ fn skips_malformed_huge_and_unknown_content_without_leaking_source_text() {
         ],
     );
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:25:00Z"));
     assert_eq!(envelope.status, QuotaStatus::Ok);
     assert_eq!(envelope.windows[0].used, Some(33.0));
     assert_eq!(envelope.windows[0].window_minutes, None);
@@ -320,7 +278,7 @@ fn does_not_scan_past_the_bounded_file_tail() {
         .join("rollout-bounded-tail.jsonl");
     fs::write(path, format!("{old_event}\n{filler}")).expect("write oversized synthetic session");
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:25:00Z"));
     assert_eq!(envelope.status, QuotaStatus::Error);
     assert!(envelope.windows.is_empty());
     assert_eq!(envelope.reason_code.as_deref(), Some("source_not_found"));
@@ -349,7 +307,7 @@ fn rejects_out_of_range_percent_and_selects_latest_legal_event() {
         ],
     );
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:25:00Z"));
     assert_eq!(primary_used(&envelope), 42.0);
     assert_eq!(envelope.windows[0].observed_at, "2026-07-15T00:10:00.000Z");
 }
@@ -379,7 +337,7 @@ fn newest_valid_event_wins_across_files() {
         )],
     );
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:25:00Z"));
     assert_eq!(primary_used(&envelope), 55.0);
     assert_eq!(
         envelope.windows[0].account_label.as_deref(),
@@ -410,7 +368,7 @@ fn rejects_far_future_events_and_uses_completion_time_for_fetched_at() {
         ],
     );
 
-    let envelope = codex_envelope_from_root_at_for_test(
+    let envelope = codex_envelope_from_root_at(
         &root,
         timestamp("2026-07-15T00:25:00Z"),
         timestamp("2026-07-15T00:25:02Z"),
@@ -440,7 +398,7 @@ fn accepts_an_event_within_the_small_future_clock_skew() {
         )],
     );
 
-    let envelope = codex_envelope_from_root_at_for_test(
+    let envelope = codex_envelope_from_root_at(
         &root,
         timestamp("2026-07-15T00:25:00Z"),
         timestamp("2026-07-15T00:25:01Z"),
@@ -475,7 +433,7 @@ fn file_limit_selects_the_newest_complete_candidate_set() {
         )],
     );
 
-    let envelope = codex_envelope_with_scan_limits_for_test(
+    let envelope = codex_envelope_with_scan_limits(
         &root,
         timestamp("2026-07-15T00:25:00Z"),
         1,
@@ -507,15 +465,14 @@ fn reports_truncated_when_directory_or_total_read_limits_prevent_completeness() 
     let scan_started_at = timestamp("2026-07-15T00:25:00Z");
 
     let directory_limited =
-        codex_envelope_with_scan_limits_for_test(&root, scan_started_at, 64, 1, 16 * 1024 * 1024);
+        codex_envelope_with_scan_limits(&root, scan_started_at, 64, 1, 16 * 1024 * 1024);
     assert_eq!(directory_limited.status, QuotaStatus::Error);
     assert_eq!(
         directory_limited.reason_code.as_deref(),
         Some("source_scan_truncated")
     );
 
-    let byte_limited =
-        codex_envelope_with_scan_limits_for_test(&root, scan_started_at, 64, 4_096, 1);
+    let byte_limited = codex_envelope_with_scan_limits(&root, scan_started_at, 64, 4_096, 1);
     assert_eq!(byte_limited.status, QuotaStatus::Error);
     assert_eq!(
         byte_limited.reason_code.as_deref(),
@@ -538,7 +495,7 @@ fn null_windows_degrade_to_schema_error_without_zero_values() {
         )],
     );
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:25:00Z"));
     assert_eq!(envelope.status, QuotaStatus::Error);
     assert!(envelope.windows.is_empty());
     assert_eq!(
@@ -551,7 +508,7 @@ fn null_windows_degrade_to_schema_error_without_zero_values() {
 fn missing_root_returns_sanitized_source_not_found() {
     let directory = TestDirectory::new("missing-root");
     let missing = directory.path.join("PRIVATE_MISSING_ROOT");
-    let envelope = codex_envelope_from_root_for_test(&missing, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&missing, timestamp("2026-07-15T00:25:00Z"));
 
     assert_eq!(envelope.status, QuotaStatus::Error);
     assert!(envelope.windows.is_empty());
@@ -582,7 +539,7 @@ fn rejects_sessions_symlink_that_escapes_codex_home() {
     .expect("write outside fixture");
     symlink(&outside, root.join("sessions")).expect("create sessions symlink");
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:25:00Z"));
     assert_eq!(envelope.status, QuotaStatus::Error);
     assert!(envelope.windows.is_empty());
     assert_eq!(envelope.reason_code.as_deref(), Some("source_not_found"));
@@ -624,7 +581,7 @@ fn ignores_symlinked_session_files() {
         )],
     );
 
-    let envelope = codex_envelope_from_root_for_test(&root, timestamp("2026-07-15T00:25:00Z"));
+    let envelope = codex_envelope_from_root(&root, timestamp("2026-07-15T00:25:00Z"));
     assert_eq!(envelope.status, QuotaStatus::Ok);
     assert_eq!(primary_used(&envelope), 27.0);
     assert_eq!(
@@ -638,7 +595,7 @@ fn ignores_symlinked_session_files() {
 
 #[test]
 fn disabled_providers_return_honest_actions_without_windows() {
-    let providers = disabled_provider_envelopes_for_test();
+    let providers = disabled_provider_envelopes();
 
     assert_eq!(providers.len(), 3);
     let codex = &providers[0];
@@ -680,21 +637,21 @@ fn disabled_providers_return_honest_actions_without_windows() {
 #[test]
 fn legacy_settings_default_local_quota_authorization_to_false() {
     let mut serialized =
-        serde_json::to_value(settings::AppSettings::default()).expect("serialize settings");
+        serde_json::to_value(crate::settings::AppSettings::default()).expect("serialize settings");
     serialized
         .as_object_mut()
         .expect("settings object")
         .remove("quota_codex_local_enabled");
 
-    let restored: settings::AppSettings =
+    let restored: crate::settings::AppSettings =
         serde_json::from_value(serialized).expect("deserialize legacy settings");
     assert!(!restored.quota_codex_local_enabled);
 
-    let enabled = settings::AppSettings {
+    let enabled = crate::settings::AppSettings {
         quota_codex_local_enabled: true,
-        ..settings::AppSettings::default()
+        ..crate::settings::AppSettings::default()
     };
-    let round_trip: settings::AppSettings =
+    let round_trip: crate::settings::AppSettings =
         serde_json::from_value(serde_json::to_value(enabled).expect("serialize enabled settings"))
             .expect("deserialize enabled settings");
     assert!(round_trip.quota_codex_local_enabled);

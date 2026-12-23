@@ -1,7 +1,7 @@
 //! `tokenledger-cli mcp`：本机 MCP 服务（stdio），给 Claude Code、Codex 等 Agent 查自己的用量。
 //!
 //! - 传输只用标准输入输出：一行一条 JSON-RPC 2.0 消息，不监听任何端口；日志只写标准错误。
-//! - 工具全部只读，数字一律取自命令行工具同一套实现（`crate::cli`），命令行与看板同口径，
+//! - 工具全部只读，数字一律取自命令行工具同一套实现（`crate::machine_report`），命令行与看板同口径，
 //!   这里不另算一遍。
 //! - 不输出密钥、订阅凭据、请求或回复正文、上游地址、额度来源的账号标签与会话 ID。
 //! - 不扫描、不写账本、不推云端：数据由桌面端（或 `tokenledger-cli scan`）负责更新。
@@ -13,7 +13,7 @@ use std::io::{BufRead, Write};
 use serde_json::{json, Map, Value};
 
 use crate::app_paths::AppContext;
-use crate::cli::args::{GatewayArgs, RangeArg, UsageArgs, UsageGroup};
+use crate::machine_report::{GatewayArgs, RangeArg, UsageArgs, UsageGroup};
 
 /// 支持的 MCP 协议版本，新的在前；客户端要的版本不在其中时回最新的。
 const PROTOCOL_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -82,8 +82,8 @@ pub(crate) struct Sources {
 impl Default for Sources {
     fn default() -> Self {
         Self {
-            quota: crate::cli::quota_json,
-            probe_gateway: crate::cli::probe_gateway,
+            quota: crate::machine_report::quota_json,
+            probe_gateway: crate::machine_report::probe_gateway,
             anomalies: anomalies_report,
         }
     }
@@ -186,7 +186,7 @@ impl<'a> Server<'a> {
             "get_status" => self.status(arguments),
             "get_usage" => self.usage(arguments),
             "get_quota" => Ok(quota_view(&(self.sources.quota)(self.app))),
-            "get_budget" => crate::cli::budget_json(self.app),
+            "get_budget" => crate::machine_report::budget_json(self.app),
             "get_gateway" => self.gateway(arguments),
             "get_anomalies" => (self.sources.anomalies)(self.app),
             _ => return Err((INVALID_PARAMS, format!("unknown tool: {name}"))),
@@ -204,7 +204,7 @@ impl<'a> Server<'a> {
     fn status(&self, arguments: &Map<String, Value>) -> Result<Value, String> {
         let include_quota = optional_bool(arguments, "includeQuota")?.unwrap_or(true);
         let quota = include_quota.then(|| (self.sources.quota)(self.app));
-        crate::cli::status_from(self.app, quota.as_ref())
+        crate::machine_report::status_from(self.app, quota.as_ref())
     }
 
     fn usage(&self, arguments: &Map<String, Value>) -> Result<Value, String> {
@@ -249,7 +249,7 @@ impl<'a> Server<'a> {
             tools: string_list(arguments, "agents")?,
             models: string_list(arguments, "models")?,
         };
-        crate::cli::usage_json(self.app, &usage)
+        crate::machine_report::usage_json(self.app, &usage)
     }
 
     fn gateway(&self, arguments: &Map<String, Value>) -> Result<Value, String> {
@@ -262,7 +262,7 @@ impl<'a> Server<'a> {
                     format!("`limit` must be an integer from 1 to {GATEWAY_LIMIT_MAX}")
                 })?,
         };
-        crate::cli::gateway_json(
+        crate::machine_report::gateway_json(
             self.app,
             &GatewayArgs {
                 limit: limit as usize,
@@ -293,10 +293,11 @@ impl<'a> Server<'a> {
             "threshold must be a number from 1 to 90".to_string(),
         ))?;
         let quota = (self.sources.quota)(self.app);
-        let mut status =
-            crate::cli::status_from(self.app, Some(&quota)).map_err(|error| (-32603, error))?;
+        let mut status = crate::machine_report::status_from(self.app, Some(&quota))
+            .map_err(|error| (-32603, error))?;
         // 摘要里只留用得最多的那条预算；节制要看级别最重的那条（各预算提醒线可以不同）。
-        let budget = crate::cli::budget_json(self.app).map_err(|error| (-32603, error))?;
+        let budget =
+            crate::machine_report::budget_json(self.app).map_err(|error| (-32603, error))?;
         status["budget"] = most_pressing_budget(&budget);
         let text = pace_text(&status, &status["quota"], threshold);
         Ok(json!({
@@ -537,7 +538,7 @@ pub(crate) fn quota_view(quota: &Value) -> Value {
                             out.insert(key.to_string(), value.clone());
                         }
                     }
-                    if let Some(percent) = crate::cli::window_remaining_percent(window) {
+                    if let Some(percent) = crate::machine_report::window_remaining_percent(window) {
                         out.insert("remainingPercent".to_string(), json!(percent));
                     }
                     Value::Object(out)
@@ -556,10 +557,10 @@ pub(crate) fn quota_view(quota: &Value) -> Value {
         })
         .collect();
     json!({
-        "schemaVersion": crate::cli::SCHEMA_VERSION,
+        "schemaVersion": crate::machine_report::SCHEMA_VERSION,
         "command": "quota",
         "providers": providers,
-        "tightest": crate::cli::tightest_quota_window(quota),
+        "tightest": crate::machine_report::tightest_quota_window(quota),
         "message": quota.get("message"),
     })
 }
@@ -592,7 +593,7 @@ pub(crate) fn anomalies_view(mut report: Value) -> Value {
             }
         }
     }
-    report["schemaVersion"] = json!(crate::cli::SCHEMA_VERSION);
+    report["schemaVersion"] = json!(crate::machine_report::SCHEMA_VERSION);
     report["command"] = json!("anomalies");
     report
 }

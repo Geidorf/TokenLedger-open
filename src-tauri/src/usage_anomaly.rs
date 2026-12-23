@@ -24,7 +24,7 @@
 //! most three per hour. Their text carries a rule, a time and a ratio, never
 //! an amount, path or session id.
 
-use crate::alert_delivery::PlannedAlert;
+use crate::alert_delivery::{AlertNotifier, PlannedAlert};
 use crate::poisoned_lock;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Timelike, Utc};
 use serde::{Deserialize, Serialize};
@@ -33,7 +33,6 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use crate::app_paths::AppContext;
-use crate::quota::alerts::AlertNotifier;
 
 const SETTINGS_FILE: &str = "usage_anomaly_settings.json";
 const STATE_FILE: &str = "usage_anomaly_alert_state.json";
@@ -354,7 +353,7 @@ pub(crate) fn check_anomaly_alerts(app: &AppContext) {
         }
         *last = Some(now);
     }
-    let Some(notifier) = crate::quota::alerts::notifier() else {
+    let Some(notifier) = crate::alert_delivery::notifier() else {
         return;
     };
     match evaluate_local(app, Local::now()) {

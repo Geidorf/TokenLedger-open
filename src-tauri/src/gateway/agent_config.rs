@@ -1114,8 +1114,7 @@ mod tests {
 
     #[test]
     fn hard_process_exit_recovers_apply_restore_and_force() {
-        // This module is also included by quota_parser; libtest names omit
-        // the crate prefix, so derive the child's path from this test target.
+        // libtest names omit the crate prefix.
         let child_test = format!(
             "{}::transaction_process_crash_child",
             module_path!().split_once("::").unwrap().1

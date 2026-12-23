@@ -221,7 +221,7 @@ fn usage_matches_cli_numbers_and_breakdown() {
     assert_eq!(rows[0]["id"], json!("codex"));
     assert_eq!(rows[0]["totalTokens"], json!(1200));
 
-    let cli = crate::cli::usage_json(
+    let cli = crate::machine_report::usage_json(
         &app,
         &UsageArgs {
             range: RangeArg::Named("today".into()),

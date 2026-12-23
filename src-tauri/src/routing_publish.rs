@@ -47,9 +47,7 @@ const GROUP_PREFIX: &str = "group/";
 pub fn routing_publish_status(
     window: tauri::WebviewWindow,
 ) -> Result<RoutingPublishStatus, String> {
-    if window.label() != "main" {
-        return Err("实时路由同步状态只允许主窗口读取。".to_string());
-    }
+    crate::app_windows::require_main(window.label(), "实时路由同步状态只允许主窗口读取。")?;
     Ok(poisoned_lock::lock(status_cell()).clone())
 }
 

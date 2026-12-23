@@ -2,6 +2,7 @@ use super::checkpoints::*;
 use super::helpers::*;
 use super::jsonl::{bounded_lines, read_text_capped, MAX_JSON_DOCUMENT_BYTES};
 use super::types::LogRecord;
+use crate::ledger_identity::clean_model_name;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;

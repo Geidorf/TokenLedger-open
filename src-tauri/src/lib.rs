@@ -25,11 +25,11 @@ mod alert_state;
 mod alert_throttle;
 mod alert_webhook;
 mod app_paths;
+mod app_windows;
 mod autostart;
 mod blocking_task;
 mod bounded_http;
 mod budget;
-mod budget_publish;
 mod cache;
 mod cli;
 mod cloud_rpc;
@@ -42,7 +42,9 @@ mod commands;
 mod db;
 mod device_identity;
 mod gateway;
+mod ledger_identity;
 mod local_backup;
+mod machine_report;
 mod models_dev;
 mod project_index;
 mod query_snapshot;
@@ -503,7 +505,7 @@ fn hide_main_window_to_tray<R: tauri::Runtime>(
     // every platform; only the macOS delayed-hide path reads the value back.
     #[cfg(not(target_os = "macos"))]
     let _ = hide_generation;
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window(app_windows::MAIN_LABEL) {
         #[cfg(target_os = "macos")]
         {
             if window.is_fullscreen().unwrap_or(false) {
@@ -546,7 +548,7 @@ fn show_main_window_from_tray<R: tauri::Runtime>(
         let _ = app.set_dock_visibility(true);
     }
 
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window(app_windows::MAIN_LABEL) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -605,13 +607,13 @@ fn should_start_minimized(settings_start_minimized: bool, args: &[String]) -> bo
 }
 
 fn should_hide_main_window_on_close(window_label: &str) -> bool {
-    window_label == "main"
+    window_label == app_windows::MAIN_LABEL
 }
 
 /// 挂件窗口关闭同样只隐藏：它是常驻进程里按需显示的一层，销毁后再创建会
 /// 重新加载 Webview 并丢掉用户拖到的位置。
 fn should_hide_widget_window_on_close(window_label: &str) -> bool {
-    window_label == widget_window::WIDGET_LABEL
+    window_label == app_windows::WIDGET_LABEL
 }
 
 #[tauri::command]
@@ -821,7 +823,7 @@ pub fn run() {
                     api.prevent_close();
                     widget_window::release_pin(&popover_state_for_events);
                     let _ = window.hide();
-                } else if window.label() == widget_window::DESKTOP_WIDGET_LABEL {
+                } else if window.label() == app_windows::DESKTOP_WIDGET_LABEL {
                     // 关掉桌面小组件窗口 = 从桌面移除：开关与托盘菜单勾选一起关闭。
                     widget_window::on_desktop_widget_closed(
                         &app_ctx_for_events,
@@ -831,7 +833,7 @@ pub fn run() {
                 }
             }
             tauri::WindowEvent::Moved(position)
-                if window.label() == widget_window::DESKTOP_WIDGET_LABEL =>
+                if window.label() == app_windows::DESKTOP_WIDGET_LABEL =>
             {
                 widget_window::on_desktop_widget_moved(
                     app_ctx_for_events.clone(),
@@ -872,7 +874,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
-                if let Some(window) = app.get_webview_window("main") {
+                if let Some(window) = app.get_webview_window(app_windows::MAIN_LABEL) {
                     if let Err(e) =
                         apply_vibrancy(&window, NSVisualEffectMaterial::Sidebar, None, None)
                     {
@@ -881,7 +883,12 @@ pub fn run() {
                 }
             }
 
-            tray_panel::install_tray_refresher(app.handle().clone());
+            let tray_app = app.handle().clone();
+            quota::tightest::on_tightest_change(move || {
+                if let Some(ctx) = tray_app.try_state::<Arc<AppContext>>() {
+                    refresh_tray_status(ctx.inner(), &tray_app);
+                }
+            });
             // Create System Tray
             let quit_i = tauri::menu::MenuItemBuilder::with_id("quit", "退出").build(app)?;
             let show_i = tauri::menu::MenuItemBuilder::with_id("show", "显示窗口").build(app)?;
@@ -999,7 +1006,7 @@ pub fn run() {
                         );
                     }
                     "content-sampling-stop" => {
-                        use quota::alerts::{AlertNotifier, TauriNotifier};
+                        use alert_delivery::{AlertNotifier, TauriNotifier};
 
                         let gateway = app.state::<Arc<gateway::Gateway>>().inner().clone();
                         let notifier = TauriNotifier(app.clone());
@@ -1119,7 +1126,7 @@ pub fn run() {
                 }
             }
 
-            quota::alerts::install_notifier(Box::new(quota::alerts::TauriNotifier(
+            alert_delivery::install_notifier(Box::new(alert_delivery::TauriNotifier(
                 app.handle().clone(),
             )));
 
@@ -1139,7 +1146,7 @@ pub fn run() {
                 settings_state_for_setup.clone(),
                 gateway_for_setup.clone(),
             );
-            budget_publish::start(app_ctx_for_setup.clone());
+            budget::publish::start(app_ctx_for_setup.clone());
             usage_dimensions_publish::start(
                 app_ctx_for_setup.clone(),
                 settings_state_for_setup.clone(),
@@ -1241,9 +1248,9 @@ pub fn run() {
             commands::set_quota_experimental_plan,
             commands::get_settings,
             commands::save_settings,
-            quota::get_quota_providers,
+            quota_sync::get_quota_providers,
             quota::get_local_quota_providers,
-            quota::retry_quota_providers,
+            quota_sync::retry_quota_providers,
             quota::retry_local_quota_providers,
             quota::custom::list_custom_quota_endpoints,
             quota::custom::upsert_custom_quota_endpoint,
@@ -1260,10 +1267,10 @@ pub fn run() {
             usage_anomaly::get_usage_anomalies,
             usage_anomaly::get_usage_anomaly_settings,
             usage_anomaly::set_usage_anomaly_settings,
-            alert_webhook::get_alert_webhooks,
-            alert_webhook::set_alert_webhooks_enabled,
-            alert_webhook::save_alert_webhook,
-            alert_webhook::delete_alert_webhook,
+            commands::alert_webhooks::get_alert_webhooks,
+            commands::alert_webhooks::set_alert_webhooks_enabled,
+            commands::alert_webhooks::save_alert_webhook,
+            commands::alert_webhooks::delete_alert_webhook,
             alert_webhook::test_alert_webhook,
             quota_sync::get_quota_snapshot_sync_status,
             quota_sync::set_quota_snapshot_sync_enabled,

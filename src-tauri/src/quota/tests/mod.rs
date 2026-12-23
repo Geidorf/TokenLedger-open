@@ -23,4 +23,5 @@ use std::sync::atomic::Ordering as AtomicOrdering;
 use std::thread;
 
 mod claude_statusline_chain;
+mod codex_envelope_contract;
 mod coordinator;
