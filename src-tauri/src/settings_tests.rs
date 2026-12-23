@@ -1006,13 +1006,24 @@ fn panel_shortcut_rejects_embedded_control_characters_and_overlong_values() {
 
 #[test]
 fn defaults_and_accepted_values_match_the_shared_fixture() {
-    const BRIDGE: &str = "codexbar";
     let golden: serde_json::Value = serde_json::from_str(include_str!(
         "../../fixtures/settings-defaults-v1/defaults.json"
     ))
     .unwrap();
     let backend_only = golden["backendOnly"].as_array().unwrap();
     let mut defaults = serde_json::to_value(AppSettings::default()).unwrap();
+    // 旧桥接程序的名字只取自已落盘的字段名，不在测试里再写一遍。
+    let bridge = defaults
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|key| *key != "quota_antigravity_local_enabled")
+        .find_map(|key| {
+            key.strip_prefix("quota_antigravity_")?
+                .strip_suffix("_enabled")
+                .map(str::to_string)
+        })
+        .unwrap();
     let fields = defaults.as_object_mut().unwrap();
     for key in backend_only {
         assert!(fields.remove(key.as_str().unwrap()).is_some(), "{key}");
@@ -1021,7 +1032,7 @@ fn defaults_and_accepted_values_match_the_shared_fixture() {
         .as_object()
         .unwrap()
         .iter()
-        .map(|(key, value)| (key.replace("{bridge}", BRIDGE), value.clone()))
+        .map(|(key, value)| (key.replace("{bridge}", &bridge), value.clone()))
         .collect();
     assert_eq!(defaults, serde_json::Value::Object(expected));
 

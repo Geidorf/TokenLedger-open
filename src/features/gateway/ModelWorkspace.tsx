@@ -56,7 +56,7 @@ export function ModelWorkspaceHeader({ page, onOpenGateway, refreshKey }: { page
   );
 }
 
-export function ModelWorkspaceContent({ page, onPage, onNotify, onConfirm, onChanged }: {
+function ModelWorkspaceContent({ page, onPage, onNotify, onConfirm, onChanged }: {
   page: ModelTab;
   onPage: (page: ModelTab) => void;
   onNotify: GatewayNotify;

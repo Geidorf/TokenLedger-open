@@ -2,7 +2,7 @@ import { act, cleanup, render, renderHook, waitFor } from '@testing-library/reac
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { LiveWallpaperView } from './components/LiveWallpaperView';
-import { WidgetView } from './components/WidgetView';
+import WidgetView from './components/WidgetView';
 import { useCloud } from './hooks/useCloud';
 import { usePeriodReport } from './hooks/usePeriodReport';
 import { useStats, type UseStatsProps } from './hooks/useStats';

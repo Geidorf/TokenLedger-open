@@ -2112,9 +2112,8 @@ export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSyn
  * 或父模块转发拿到的名字会追到真正定义它的文件，所以转发藏不住依赖。
  */
 export const KNOWN_RUST_SUBMODULE_CYCLES = [
-  // quota 这两组与 usage 的前两组一直都在，只是经 mod.rs 转发或 use super::* 引用，追到定义处才看得见。
-  // quota 的拆法：信封的构造从 envelopes 分出去，「last-good 落盘」不再自己判断 provider 类别；ScanFailure 与归一化窗口单独成文件。
-  ['quota::antigravity', 'quota::balance', 'quota::claude', 'quota::custom', 'quota::envelopes', 'quota::local_providers', 'quota::persisted_envelope'],
+  // quota 这组与 usage 的两组一直都在，只是经 mod.rs 转发或 use super::* 引用，追到定义处才看得见。
+  ['quota::balance', 'quota::custom', 'quota::local_providers', 'quota::persisted_envelope'],
   ['quota::codex_app_server', 'quota::codex_launch', 'quota::codex_sessions'],
   // usage 的拆法：StatsRange 与 midnight 归 day_start；SummaryAccumulator 与行的筛选条件归 stats_rows，stats 只调用它。
   ['usage::day_start', 'usage::stats_model'],
@@ -2435,7 +2434,7 @@ export const PLACEMENT_RULES = [
   {
     // cloud_board.rs 还在自己拼请求头，改成共用请求头后从这里删掉。
     id: 'rust-cloud-apikey', scope: RUST_CLOUD, pattern: /"apikey"/gu,
-    allowed: ['http', 'auth_http', 'refresh'].map((name) => `${RUST}cloud_session/${name}.rs`).concat(`${RUST}wallpaper_update/cloud_board.rs`),
+    allowed: ['http', 'auth_http', 'refresh'].map((name) => `${RUST}cloud_session/${name}.rs`),
     use: '带密钥的云端请求用 cloud_session/http.rs 组装请求头',
   },
   {

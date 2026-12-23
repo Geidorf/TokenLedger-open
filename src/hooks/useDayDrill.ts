@@ -54,7 +54,7 @@ export interface DayDrillUnavailable {
  * future scope that genuinely cannot express a day has one place to report
  * that from; it always returns null today.
  */
-export function dayDrillUnavailable(_scope: DataScope): DayDrillUnavailable | null {
+function dayDrillUnavailable(_scope: DataScope): DayDrillUnavailable | null {
   return null;
 }
 
