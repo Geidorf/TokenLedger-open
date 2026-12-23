@@ -1070,9 +1070,9 @@ fn missing_signature_with_custom_range_keeps_the_range_message_for_dashboard() {
     fs::remove_dir_all(root).unwrap();
 }
 
-/// v2 直接汇总明细行，服务端的 `stale` 说的是物化视图，成功的 v2 响应不能带着它往下走。
+/// v2 直接汇总明细行，服务端的 `stale` 与 `lastRefreshedAt` 说的是物化视图，成功的 v2 响应不能带着它们往下走。
 #[test]
-fn successful_v2_dashboard_is_never_marked_stale() {
+fn successful_v2_dashboard_drops_the_materialized_view_freshness() {
     let root = temp_root("cloud-v2-live-aggregate");
     let app = AppContext::for_test(root.clone());
     let context = synthetic_cloud_rpc_context(&app);
@@ -1082,7 +1082,7 @@ fn successful_v2_dashboard_is_never_marked_stale() {
         .build()
         .unwrap();
     let response = json!({
-        "meta": { "stale": true, "lastRefreshedAt": "2026-07-13T00:00:00Z", "query": query.request_json() }
+        "meta": { "stale": true, "lastRefreshedAt": "2026-07-13T00:00:00Z", "generatedAt": "2026-07-14T08:00:00Z", "query": query.request_json() }
     });
 
     let (dashboard, used_v2) = rt
@@ -1094,9 +1094,10 @@ fn successful_v2_dashboard_is_never_marked_stale() {
         .unwrap();
     assert!(used_v2);
     assert_eq!(dashboard["meta"]["stale"], json!(false));
+    assert_eq!(dashboard["meta"]["lastRefreshedAt"], Value::Null);
     assert_eq!(
-        dashboard["meta"]["lastRefreshedAt"],
-        json!("2026-07-13T00:00:00Z")
+        dashboard["meta"]["generatedAt"],
+        json!("2026-07-14T08:00:00Z")
     );
     fs::remove_dir_all(root).unwrap();
 }
