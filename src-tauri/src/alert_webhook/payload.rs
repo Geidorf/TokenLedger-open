@@ -196,10 +196,6 @@ fn base64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 /// Feishu custom bot: the key is `timestamp + "\n" + secret`, the message is
 /// empty, the result is Base64.
 pub(crate) fn feishu_sign(timestamp_seconds: i64, secret: &str) -> String {
@@ -223,7 +219,7 @@ pub(crate) fn dingtalk_sign(timestamp_ms: i64, secret: &str) -> String {
 pub(crate) fn generic_sign(timestamp_seconds: i64, body: &str, secret: &str) -> String {
     format!(
         "sha256={}",
-        hex(&hmac_sha256(
+        crate::stable_hash::hex(&hmac_sha256(
             secret.as_bytes(),
             format!("{timestamp_seconds}.{body}").as_bytes()
         ))

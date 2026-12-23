@@ -6,6 +6,8 @@ use reqwest::redirect::Policy;
 use reqwest::{Client, StatusCode};
 use serde_json::Value;
 
+use crate::bounded_http::{read_body, BodyError};
+
 #[derive(Clone, Copy)]
 pub(super) enum AuthOperation {
     SignIn,
@@ -111,7 +113,14 @@ where
         } else {
             limits.error_bytes
         };
-        let bytes = read_bounded(response, cap).await?;
+        let bytes = read_body(response, cap).await.map_err(|error| {
+            match error {
+                BodyError::Transport(error) if error.is_timeout() => TIMEOUT,
+                BodyError::Transport(_) => INVALID_RESPONSE,
+                BodyError::TooLarge => TOO_LARGE,
+            }
+            .to_string()
+        })?;
         ensure_current()?;
         if !status.is_success() {
             // No raw body, URL, reqwest error, or credential is sent to UI/logs.
@@ -137,33 +146,6 @@ where
     // Cancellation wins over even an error response that just finished reading.
     ensure_current()?;
     result
-}
-
-pub(crate) async fn read_bounded(
-    mut response: reqwest::Response,
-    cap: usize,
-) -> Result<Vec<u8>, String> {
-    if response
-        .content_length()
-        .is_some_and(|length| length > cap as u64)
-    {
-        return Err(TOO_LARGE.to_string());
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|error| {
-        if error.is_timeout() {
-            TIMEOUT
-        } else {
-            INVALID_RESPONSE
-        }
-        .to_string()
-    })? {
-        if chunk.len() > cap.saturating_sub(bytes.len()) {
-            return Err(TOO_LARGE.to_string());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
 }
 
 fn safe_status_error(status: StatusCode) -> String {

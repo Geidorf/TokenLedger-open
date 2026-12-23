@@ -20,16 +20,6 @@ pub(super) struct DetailCursor {
     id: i64,
 }
 
-pub(crate) fn encode_hex(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut output = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        output.push(HEX[(byte >> 4) as usize] as char);
-        output.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    output
-}
-
 fn decode_hex(value: &str) -> Result<Vec<u8>, String> {
     if !value.len().is_multiple_of(2) {
         return Err("detail cursor has invalid hex length".to_string());
@@ -61,7 +51,7 @@ pub(super) fn encode_detail_cursor(
     format!(
         "v2.{}.{}.{}",
         query.fingerprint(entity),
-        encode_hex(row.timestamp.as_bytes()),
+        crate::stable_hash::hex(row.timestamp.as_bytes()),
         row.id
     )
 }

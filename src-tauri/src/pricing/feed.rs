@@ -24,6 +24,7 @@ use crate::app_paths::AppContext;
 use crate::pricing::{
     default_prices, lock_price_overrides, schedule, PRICE_OVERRIDES_FILE, PRICE_RATE_FIELDS,
 };
+use crate::stable_hash::sha256_hex;
 use crate::{cache, poisoned_lock};
 
 const FEED_PRICES_URL: &str =
@@ -156,14 +157,6 @@ fn validate_meta(meta: &TableMeta) -> Result<(), String> {
     Ok(())
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
@@ -173,13 +166,11 @@ fn write_json_atomically<T: Serialize>(path: &Path, value: &T) -> Result<(), Str
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let bytes = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
-    let mut temp = PathBuf::from(path);
-    temp.set_extension("json.tmp");
-    fs::write(&temp, bytes).map_err(|error| error.to_string())?;
-    let renamed = fs::rename(&temp, path).map_err(|error| error.to_string());
+    let written =
+        crate::private_app_data::write_atomic(path, &bytes).map_err(|error| error.to_string());
     // 本进程写的文件可能与上次读取同一修改时间、同一长度，直接作废缓存。
     *poisoned_lock::lock(&USABLE_FEED_CACHE) = None;
-    renamed
+    written
 }
 
 fn read_state(app_dir: &Path) -> FeedState {

@@ -7,6 +7,7 @@ mod agent_config;
 mod agents;
 mod anthropic;
 mod codex_config;
+pub(crate) mod config_file;
 mod content_capture;
 mod content_sampling;
 pub(crate) mod content_sampling_commands;
@@ -35,7 +36,6 @@ pub use agent_config::{
     AgentApplyResult, AgentBackupView, AgentInspection, AgentPreview, AgentRestoreResult,
 };
 use agent_config::{AgentConfig, AgentTarget};
-pub(crate) use codex_config::{atomic_write, line_diff, version};
 pub use codex_config::{CodexConfig, CodexInspection};
 pub(crate) use content_sampling::SamplingActivity;
 #[cfg(test)]

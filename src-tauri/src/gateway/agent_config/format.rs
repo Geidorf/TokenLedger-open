@@ -9,7 +9,6 @@
 //!
 //! 上一层的「受管键」逻辑（`agent_config.rs`）只用这里的访问器，不碰任何格式细节。
 
-use std::fs;
 use std::path::Path;
 
 use super::super::agents::yaml::YamlDoc;
@@ -17,29 +16,6 @@ use super::jsonc;
 use super::Render;
 use serde_json::{Map, Value};
 use toml_edit::{Document, Item, Table};
-
-use super::MAX_CONFIG_BYTES;
-
-pub(super) fn read_file(path: &Path, name: &str) -> Result<Option<Vec<u8>>, String> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("读取 {name} 配置失败：{error}")),
-    };
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err(format!(
-            "{name} 配置是符号链接或不是普通文件，为安全起见不改动。"
-        ));
-    }
-    if metadata.len() > MAX_CONFIG_BYTES as u64 {
-        return Err(format!("{name} 配置超过 256KB，为安全起见不改动。"));
-    }
-    let bytes = fs::read(path).map_err(|error| format!("读取 {name} 配置失败：{error}"))?;
-    if bytes.len() > MAX_CONFIG_BYTES {
-        return Err(format!("{name} 配置超过 256KB，为安全起见不改动。"));
-    }
-    Ok(Some(bytes))
-}
 
 /// A dotenv file (`.env`, `foo.env`) is read as `KEY → string` and rewritten
 /// line by line, so comments, blank lines and other keys stay as they were.

@@ -17,10 +17,10 @@ use std::sync::{Mutex, OnceLock};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use crate::gateway::RoutingFeed;
 use crate::peer_live::LiveSnapshot;
+use crate::stable_hash::sha256_hex_prefix;
 
 use super::{
     FLOW_WINDOW_SECS, GROUP_PREFIX, MAX_FLOWS, MAX_HOPS, MAX_SNAPSHOT_BYTES, UNKNOWN_AGENT,
@@ -36,7 +36,7 @@ pub struct RoutingPublishStatus {
     pub error: Option<String>,
 }
 
-pub(crate) fn status_cell() -> &'static Mutex<RoutingPublishStatus> {
+pub(super) fn status_cell() -> &'static Mutex<RoutingPublishStatus> {
     static STATUS: OnceLock<Mutex<RoutingPublishStatus>> = OnceLock::new();
     STATUS.get_or_init(|| {
         Mutex::new(RoutingPublishStatus {
@@ -46,41 +46,28 @@ pub(crate) fn status_cell() -> &'static Mutex<RoutingPublishStatus> {
     })
 }
 
-pub(crate) fn set_status(update: impl FnOnce(&mut RoutingPublishStatus)) {
+pub(super) fn set_status(update: impl FnOnce(&mut RoutingPublishStatus)) {
     let mut guard = poisoned_lock::lock(status_cell());
     update(&mut guard);
 }
 
-pub(crate) fn hex_prefix(input: &str, chars: usize) -> String {
-    let digest = Sha256::digest(input.as_bytes());
-    let mut out = String::with_capacity(chars);
-    for byte in digest.iter() {
-        if out.len() >= chars {
-            break;
-        }
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out.truncate(chars);
-    out
-}
-
 /// Contract §3.1: the machine name only leaves this computer hashed.
-pub fn device_id(user_id: &str, machine: &str) -> String {
-    hex_prefix(
-        &format!("tokenledger-routing-device-v1\n{user_id}\n{machine}"),
-        32,
-    )
-}
-
-/// Contract §3.2.
-pub(crate) fn flow_id(device: &str, source: &str, raw: &str) -> String {
-    hex_prefix(
-        &format!("tokenledger-routing-flow-v1\n{device}\n{source}\n{raw}"),
+pub(crate) fn device_id(user_id: &str, machine: &str) -> String {
+    sha256_hex_prefix(
+        format!("tokenledger-routing-device-v1\n{user_id}\n{machine}").as_bytes(),
         16,
     )
 }
 
-pub(crate) fn clip(value: &str, max: usize) -> String {
+/// Contract §3.2.
+pub(super) fn flow_id(device: &str, source: &str, raw: &str) -> String {
+    sha256_hex_prefix(
+        format!("tokenledger-routing-flow-v1\n{device}\n{source}\n{raw}").as_bytes(),
+        8,
+    )
+}
+
+fn clip(value: &str, max: usize) -> String {
     let trimmed = value.trim();
     if trimmed.chars().count() <= max {
         return trimmed.to_string();
@@ -88,24 +75,24 @@ pub(crate) fn clip(value: &str, max: usize) -> String {
     trimmed.chars().take(max).collect()
 }
 
-pub(crate) fn agent_name(value: Option<&str>) -> String {
+fn agent_name(value: Option<&str>) -> String {
     match value.map(str::trim) {
         Some(name) if !name.is_empty() => clip(name, 64),
         _ => UNKNOWN_AGENT.to_string(),
     }
 }
 
-pub(crate) fn parse_time(value: &str) -> Option<DateTime<Utc>> {
+pub(super) fn parse_time(value: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(value)
         .ok()
         .map(|time| time.with_timezone(&Utc))
 }
 
-pub(crate) fn stamp(time: DateTime<Utc>) -> String {
+pub(super) fn stamp(time: DateTime<Utc>) -> String {
     time.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
-pub(crate) fn hop_outcome(outcome: &str) -> &'static str {
+fn hop_outcome(outcome: &str) -> &'static str {
     match outcome {
         "ok" => "ok",
         "rejected" => "rejected",
@@ -115,14 +102,14 @@ pub(crate) fn hop_outcome(outcome: &str) -> &'static str {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Hop {
+struct Hop {
     target: String,
     outcome: &'static str,
     status: Option<u16>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Flow {
+struct Flow {
     id: String,
     source: &'static str,
     agent: String,
@@ -168,7 +155,7 @@ impl Flow {
     }
 }
 
-pub(crate) fn hop(target: &str, outcome: &'static str, status: Option<u16>) -> Option<Hop> {
+fn hop(target: &str, outcome: &'static str, status: Option<u16>) -> Option<Hop> {
     let target = clip(target, 128);
     (!target.is_empty()).then_some(Hop {
         target,
@@ -177,7 +164,7 @@ pub(crate) fn hop(target: &str, outcome: &'static str, status: Option<u16>) -> O
     })
 }
 
-pub(crate) fn flows_from_gateway(feed: &RoutingFeed, device: &str) -> Vec<Flow> {
+fn flows_from_gateway(feed: &RoutingFeed, device: &str) -> Vec<Flow> {
     let mut agent_by_request: HashMap<&str, &str> = HashMap::new();
     for record in &feed.requests {
         let key = record
@@ -241,7 +228,7 @@ pub(crate) fn flows_from_gateway(feed: &RoutingFeed, device: &str) -> Vec<Flow> 
     flows
 }
 
-pub(crate) fn via_or_external(model: &str) -> String {
+fn via_or_external(model: &str) -> String {
     let model = clip(model, 128);
     if model.is_empty() {
         "外部网关".to_string()
@@ -250,11 +237,7 @@ pub(crate) fn via_or_external(model: &str) -> String {
     }
 }
 
-pub(crate) fn flows_from_external(
-    live: &LiveSnapshot,
-    device: &str,
-    now: DateTime<Utc>,
-) -> Vec<Flow> {
+fn flows_from_external(live: &LiveSnapshot, device: &str, now: DateTime<Utc>) -> Vec<Flow> {
     let active: Vec<_> = if live.reachable {
         live.active.iter().collect()
     } else {
@@ -327,10 +310,10 @@ pub(crate) fn flows_from_external(
 }
 
 /// The gateway read: its feed, or why it could not be read.
-pub type FeedRead = Result<RoutingFeed, String>;
+pub(super) type FeedRead = Result<RoutingFeed, String>;
 
 /// Builds the contract §3 snapshot. Pure, so the redaction rules are testable.
-pub fn build_snapshot(
+pub(super) fn build_snapshot(
     device: &str,
     feed: &FeedRead,
     external: Option<&LiveSnapshot>,

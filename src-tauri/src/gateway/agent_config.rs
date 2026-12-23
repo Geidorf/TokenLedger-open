@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 use toml_edit::Document;
 
 use super::agents::yaml::YamlDoc;
-use super::codex_config::{line_diff, version};
+use super::config_file::{line_diff, read_file, version, MAX_CONFIG_BYTES};
 
 #[path = "agent_config/jsonc.rs"]
 pub(crate) mod jsonc;
@@ -33,7 +33,6 @@ use transaction::Change;
 
 pub const PROVIDER_ID: &str = "tokenledger";
 pub const PROVIDER_NAME: &str = "TokenLedger 网关";
-const MAX_CONFIG_BYTES: usize = 256 * 1024;
 const BACKUP_ROOT: &str = "agent-backup-v1";
 const MANIFEST_FILE: &str = "manifest.json";
 

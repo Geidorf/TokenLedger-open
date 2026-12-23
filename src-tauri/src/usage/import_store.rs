@@ -8,7 +8,6 @@
 //! 而读的那一侧读不到——表现为"导入成功但列表里没有"，不报错。
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const STORE_DIR: &str = "imports";
@@ -33,11 +32,6 @@ pub(super) fn write_atomic(path: &Path, body: &[u8], label: &str) -> Result<(), 
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("创建导入目录失败：{error}"))?;
     }
-    let tmp = path.with_extension("tmp");
-    let mut file = fs::File::create(&tmp).map_err(|error| format!("写入{label}失败：{error}"))?;
-    file.write_all(body)
-        .and_then(|_| file.sync_all())
-        .map_err(|error| format!("写入{label}失败：{error}"))?;
-    drop(file);
-    fs::rename(&tmp, path).map_err(|error| format!("写入{label}失败：{error}"))
+    crate::private_app_data::write_atomic(path, body)
+        .map_err(|error| format!("写入{label}失败：{error}"))
 }

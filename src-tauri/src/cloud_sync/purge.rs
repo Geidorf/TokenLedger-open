@@ -89,7 +89,7 @@ pub(super) async fn process_pending_cloud_purges(
             .header("Prefer", "return=minimal")
             .send()
             .await
-            .map_err(|e| format!("Cloud purge failed: {}", e))?;
+            .map_err(|e| format!("Cloud purge failed: {}", e.without_url()))?;
 
         session_lease.ensure_current(app)?;
 

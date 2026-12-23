@@ -6,27 +6,22 @@
 //! Only the local gateway token is written; provider keys never leave the
 //! keychain.
 
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::agent_config::transaction::{self, Change};
 use super::agent_config::{
     AgentApplyResult, AgentBackupView, AgentPreview, AgentRestoreResult, AgentTarget,
 };
+use super::config_file::{line_diff, read_file, version, MAX_CONFIG_BYTES};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use toml_edit::{Document, Item, Table};
 
 pub const PROVIDER_ID: &str = "tokenledger";
 const PROVIDER_NAME: &str = "TokenLedger 网关";
-const MAX_CONFIG_BYTES: usize = 256 * 1024;
 const BACKUP_DIR: &str = "codex-backup-v1";
 const BACKUP_FILE: &str = "config.toml";
 const MANIFEST_FILE: &str = "manifest.json";
-const MISSING: &str = "missing";
-const DIFF_CONTEXT: usize = 2;
-const MAX_DIFF_LINES: usize = 4000;
 
 pub struct CodexConfig {
     path: PathBuf,
@@ -58,16 +53,6 @@ struct Manifest {
     created_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     applied_owned: Option<String>,
-}
-
-pub(crate) fn version(bytes: Option<&[u8]>) -> String {
-    match bytes {
-        Some(bytes) => Sha256::digest(bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect(),
-        None => MISSING.to_string(),
-    }
 }
 
 fn parse(bytes: &[u8]) -> Result<Document, String> {
@@ -240,200 +225,6 @@ fn profile_warnings(document: &Document) -> (Option<String>, Vec<String>) {
     (Some(profile), vec![warning])
 }
 
-pub(super) fn mask(text: &str, token: &str) -> String {
-    if token.is_empty() {
-        return text.to_string();
-    }
-    let suffix: String = token
-        .chars()
-        .rev()
-        .take(4)
-        .collect::<String>()
-        .chars()
-        .rev()
-        .collect();
-    let replacement = if token.chars().count() >= 8 {
-        format!("tl-…{suffix}")
-    } else {
-        "[已隐藏]".into()
-    };
-    text.replace(token, &replacement)
-}
-
-/// A unified-style line diff ("- " removed, "+ " added, "  " context) with
-/// hunks separated by "…".
-pub(crate) fn line_diff(before: &str, after: &str) -> String {
-    let old: Vec<&str> = before.lines().collect();
-    let new: Vec<&str> = after.lines().collect();
-    let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
-    let suffix = old[prefix..]
-        .iter()
-        .rev()
-        .zip(new[prefix..].iter().rev())
-        .take_while(|(a, b)| a == b)
-        .count();
-    let (old_mid, new_mid) = (
-        &old[prefix..old.len() - suffix],
-        &new[prefix..new.len() - suffix],
-    );
-    let mut ops: Vec<(char, &str)> = old[..prefix].iter().map(|line| (' ', *line)).collect();
-    if old_mid.len() * new_mid.len() > MAX_DIFF_LINES * MAX_DIFF_LINES / 4 {
-        ops.extend(old_mid.iter().map(|line| ('-', *line)));
-        ops.extend(new_mid.iter().map(|line| ('+', *line)));
-    } else {
-        let mut lcs = vec![vec![0u32; new_mid.len() + 1]; old_mid.len() + 1];
-        for i in (0..old_mid.len()).rev() {
-            for j in (0..new_mid.len()).rev() {
-                lcs[i][j] = if old_mid[i] == new_mid[j] {
-                    lcs[i + 1][j + 1] + 1
-                } else {
-                    lcs[i + 1][j].max(lcs[i][j + 1])
-                };
-            }
-        }
-        let (mut i, mut j) = (0, 0);
-        while i < old_mid.len() || j < new_mid.len() {
-            if i < old_mid.len() && j < new_mid.len() && old_mid[i] == new_mid[j] {
-                ops.push((' ', old_mid[i]));
-                i += 1;
-                j += 1;
-            } else if j < new_mid.len() && (i == old_mid.len() || lcs[i][j + 1] >= lcs[i + 1][j]) {
-                ops.push(('+', new_mid[j]));
-                j += 1;
-            } else {
-                ops.push(('-', old_mid[i]));
-                i += 1;
-            }
-        }
-    }
-    ops.extend(old[old.len() - suffix..].iter().map(|line| (' ', *line)));
-
-    let changed: Vec<usize> = (0..ops.len())
-        .filter(|&index| ops[index].0 != ' ')
-        .collect();
-    let mut out = Vec::new();
-    let mut last_shown: Option<usize> = None;
-    for (index, (kind, line)) in ops.iter().enumerate() {
-        let near = changed
-            .iter()
-            .any(|&at| index + DIFF_CONTEXT >= at && index <= at + DIFF_CONTEXT);
-        if !near {
-            continue;
-        }
-        if last_shown.is_some_and(|last| index > last + 1) {
-            out.push("…".to_string());
-        }
-        out.push(format!("{kind} {line}"));
-        last_shown = Some(index);
-    }
-    out.join("\n")
-}
-
-fn read_config(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("读取 Codex 配置失败：{error}")),
-    };
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err("Codex 配置是符号链接或不是普通文件，为安全起见不改动。".to_string());
-    }
-    if metadata.len() > MAX_CONFIG_BYTES as u64 {
-        return Err("Codex 配置超过 256KB，为安全起见不改动。".to_string());
-    }
-    let bytes = fs::read(path).map_err(|error| format!("读取 Codex 配置失败：{error}"))?;
-    if bytes.len() > MAX_CONFIG_BYTES {
-        return Err("Codex 配置超过 256KB，为安全起见不改动。".to_string());
-    }
-    Ok(Some(bytes))
-}
-
-fn random_suffix() -> String {
-    let mut raw = [0u8; 6];
-    let _ = getrandom::fill(&mut raw);
-    raw.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-pub(crate) fn sync_dir(dir: &Path) -> Result<(), String> {
-    #[cfg(unix)]
-    {
-        fs::File::open(dir)
-            .and_then(|handle| handle.sync_all())
-            .map_err(|error| format!("同步配置目录失败：{error}"))?;
-    }
-    #[cfg(not(unix))]
-    let _ = dir;
-    Ok(())
-}
-
-/// Persist newly created directory entries as well as their contents.
-pub(crate) fn create_dir_durable(dir: &Path) -> Result<(), String> {
-    let mut missing = Vec::new();
-    let mut cursor = dir;
-    while !cursor.exists() {
-        missing.push(cursor.to_path_buf());
-        cursor = cursor.parent().ok_or("配置目录缺少父路径")?;
-    }
-    fs::create_dir_all(dir).map_err(|e| format!("创建配置目录失败：{e}"))?;
-    for created in missing.iter().rev() {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(created, fs::Permissions::from_mode(0o700))
-                .map_err(|e| format!("保护配置目录失败：{e}"))?;
-        }
-        sync_dir(created)?;
-        if let Some(parent) = created.parent() {
-            sync_dir(parent)?;
-        }
-    }
-    Ok(())
-}
-
-/// Writes through a sibling temp file and renames over the target. `guard`
-/// runs right before the rename so callers can detect a concurrent writer.
-pub(crate) fn atomic_write(
-    path: &Path,
-    bytes: &[u8],
-    guard: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
-    let dir = path
-        .parent()
-        .ok_or_else(|| "配置路径缺少父目录。".to_string())?;
-    create_dir_durable(dir)?;
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let tmp = dir.join(format!(".{name}.tokenledger-{}.tmp", random_suffix()));
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let mode = fs::metadata(path)
-            .map(|meta| meta.permissions().mode() & 0o777)
-            .unwrap_or(0o600);
-        options.mode(mode);
-    }
-    let result = (|| {
-        let mut file = options
-            .open(&tmp)
-            .map_err(|error| format!("写入临时文件失败：{error}"))?;
-        file.write_all(bytes)
-            .and_then(|_| file.sync_all())
-            .map_err(|error| format!("写入临时文件失败：{error}"))?;
-        guard()?;
-        fs::rename(&tmp, path).map_err(|error| format!("替换配置文件失败：{error}"))
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&tmp);
-    } else {
-        sync_dir(dir)?;
-    }
-    result
-}
-
 impl CodexConfig {
     pub fn new(path: PathBuf, gateway_dir: &Path) -> Self {
         Self {
@@ -508,7 +299,7 @@ impl CodexConfig {
     pub fn inspect(&self, base_url: &str) -> Result<CodexInspection, String> {
         let _lock = transaction::lock();
         self.recover()?;
-        let before = read_config(&self.path)?;
+        let before = read_file(&self.path, "Codex")?;
         let current = version(before.as_deref());
         let document = parse(before.as_deref().unwrap_or_default())?;
         let (active_profile, warnings) = profile_warnings(&document);
@@ -535,7 +326,7 @@ impl CodexConfig {
     pub fn preview(&self, target: &AgentTarget<'_>) -> Result<AgentPreview, String> {
         let _lock = transaction::lock();
         self.recover()?;
-        let before = read_config(&self.path)?;
+        let before = read_file(&self.path, "Codex")?;
         let before_bytes = before.as_deref().unwrap_or_default();
         let rendered = render(before_bytes, target)?;
         let changed = before.as_deref() != Some(rendered.as_slice());
@@ -598,7 +389,7 @@ impl CodexConfig {
     ) -> Result<AgentApplyResult, String> {
         let _lock = transaction::lock();
         self.recover()?;
-        let before = read_config(&self.path)?;
+        let before = read_file(&self.path, "Codex")?;
         let current = version(before.as_deref());
         if expected_version.is_some_and(|expected| expected != current) {
             return Err("Codex 配置在预览后被修改过，请重新预览。".to_string());
@@ -684,7 +475,7 @@ impl CodexConfig {
         let manifest = self
             .load_manifest()
             .ok_or_else(|| "没有可恢复的 Codex 配置备份。".to_string())?;
-        let before = read_config(&self.path)?;
+        let before = read_file(&self.path, "Codex")?;
         let current = version(before.as_deref());
         if !force
             && !is_owned(
@@ -871,7 +662,7 @@ mod tests {
         let (dir, config) = setup("first");
         let preview = config.preview(&target("openai/gpt-5.5")).unwrap();
         assert!(preview.changed);
-        assert_eq!(preview.before_version, MISSING);
+        assert_eq!(preview.before_version, super::super::config_file::MISSING);
         assert!(!preview.diff.contains(TOKEN), "token must be masked");
         assert!(preview.diff.contains("tl-…abcd"));
 

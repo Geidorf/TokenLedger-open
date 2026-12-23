@@ -61,15 +61,7 @@ fn session_keys_are_32_hex_stable_and_keyed() {
     assert_ne!(key, session_key(&SECRET, "claude", "sess-1"));
     assert_ne!(key, session_key(&[8u8; 32], "codex", "sess-1"));
     // Known answer: HMAC-SHA256(key = 32 × 0x07, "codex\nsess-1"), first 16 bytes.
-    let full = ring::hmac::sign(
-        &ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &SECRET),
-        b"codex\nsess-1",
-    );
-    let expected: String = full.as_ref()[..16]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    assert_eq!(key, expected);
+    assert_eq!(key, "a4974143ba568957f96651875c6211bc");
 }
 
 #[test]

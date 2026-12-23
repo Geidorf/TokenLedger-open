@@ -84,11 +84,7 @@ struct Envelope {
 }
 
 fn header(envelope: &Envelope) -> Vec<u8> {
-    let salt: String = envelope
-        .salt
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let salt = crate::stable_hash::hex(&envelope.salt);
     format!(
         "{}/{}/{}/{}/{salt}",
         envelope.format, envelope.version, envelope.kdf, envelope.iterations

@@ -1,3 +1,4 @@
+use crate::bounded_http::{read_body, BodyError};
 use crate::poisoned_lock;
 use std::convert::Infallible;
 use std::pin::Pin;
@@ -328,7 +329,7 @@ fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
 fn random_id() -> String {
     let mut raw = [0u8; 8];
     let _ = getrandom::fill(&mut raw);
-    raw.iter().map(|byte| format!("{byte:02x}")).collect()
+    crate::stable_hash::hex(&raw)
 }
 
 async fn handle(
@@ -1391,24 +1392,15 @@ async fn read_upstream_body(
     max_bytes: usize,
     started: Instant,
 ) -> Result<Bytes, String> {
-    if response
-        .content_length()
-        .is_some_and(|len| len > max_bytes as u64)
-    {
-        return Err(format!("上游响应超过 {max_bytes} 字节限制。"));
-    }
     let deadline = tokio::time::Instant::from_std(started + WHOLE_RESPONSE_TIMEOUT);
     tokio::time::timeout_at(deadline, async move {
-        let mut collected = Vec::new();
-        let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|error| error.without_url().to_string())?;
-            if chunk.len() > max_bytes.saturating_sub(collected.len()) {
-                return Err(format!("上游响应超过 {max_bytes} 字节限制。"));
-            }
-            collected.extend_from_slice(&chunk);
-        }
-        Ok(Bytes::from(collected))
+        read_body(response, max_bytes)
+            .await
+            .map(Bytes::from)
+            .map_err(|error| match error {
+                BodyError::Transport(error) => error.without_url().to_string(),
+                BodyError::TooLarge => format!("上游响应超过 {max_bytes} 字节限制。"),
+            })
     })
     .await
     .unwrap_or_else(|_| Err("上游非流式请求超过 300 秒总时限。".into()))

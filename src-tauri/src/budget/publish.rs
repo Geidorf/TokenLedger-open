@@ -18,9 +18,10 @@ use tokio::sync::Notify;
 
 use crate::app_paths::AppContext;
 use crate::budget::{BudgetLevel, BudgetMetric, BudgetPeriod, BudgetSettings, BudgetStatus};
+use crate::cloud_rpc::{call_rpc, stored_user, RpcError};
 use crate::cloud_snapshot::Published;
 use crate::poisoned_lock;
-use crate::routing_publish::{call_rpc, hex_prefix, stored_user, RpcError};
+use crate::stable_hash::sha256_hex_prefix;
 
 /// Fallback cadence; budget checks and settings saves wake the loop sooner.
 const TICK: Duration = Duration::from_secs(5 * 60);
@@ -86,22 +87,23 @@ pub(crate) fn hand_over(settings: &BudgetSettings, statuses: &[BudgetStatus]) {
 
 /// Contract §3.1: salted per account, the machine name only leaves hashed.
 pub fn device_id(user_id: &str, machine: &str) -> String {
-    hex_prefix(
-        &format!("tokenledger-budget-device-v1\n{user_id}\n{machine}"),
-        32,
+    sha256_hex_prefix(
+        format!("tokenledger-budget-device-v1\n{user_id}\n{machine}").as_bytes(),
+        16,
     )
 }
 
 /// Contract §3.2: stable while the budget keeps its definition; editing the
 /// period, metric, scope or limit gives a new id, like a new desktop budget.
 fn budget_id(device: &str, rule: &crate::budget::BudgetRule) -> String {
-    hex_prefix(
-        &format!(
+    sha256_hex_prefix(
+        format!(
             "tokenledger-budget-rule-v1\n{device}\n{}\n{}",
             rule.id,
             crate::budget::rule_definition(rule)
-        ),
-        16,
+        )
+        .as_bytes(),
+        8,
     )
 }
 
@@ -179,6 +181,11 @@ pub(crate) fn build_snapshot(
     }
 }
 
+/// The server errors this publisher may show as they are; anything else reads `HTTP {status}`.
+fn known_error(message: &str) -> bool {
+    message.starts_with("budget_snapshot_")
+}
+
 /// Everything a pass touches outside its own state, so the pass order can be
 /// tested without a cloud session or an app data directory.
 trait PublishIo {
@@ -253,7 +260,7 @@ impl PublishIo for AppIo {
         // switch must still be where this pass found it.
         let dir = self.app.app_data_dir().to_path_buf();
         let still = move || crate::budget::load_settings(&dir).sync_to_phone == switch_on;
-        call_rpc(&self.app, user, function, body, &still).await
+        call_rpc(&self.app, user, function, body, &still, known_error).await
     }
 
     fn set_status(&self, update: impl FnOnce(&mut PhoneSyncStatus)) {
@@ -641,7 +648,8 @@ mod tests {
             device_id("user-1", "m"),
             crate::routing_publish::device_id("user-1", "m")
         );
-        assert_eq!(device.len(), 32);
+        // 设备 ID 落在云端，换算法等于多出一台设备。
+        assert_eq!(device, "fcc818e7edf2a577f5ba9764bed104e7");
     }
 
     #[test]

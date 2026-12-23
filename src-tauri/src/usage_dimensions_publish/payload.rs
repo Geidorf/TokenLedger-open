@@ -50,10 +50,7 @@ pub fn provider_bucket(raw: &str) -> &'static str {
 pub fn session_key(secret: &[u8; 32], tool: &str, session_id: &str) -> String {
     let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret);
     let tag = ring::hmac::sign(&key, format!("{tool}\n{session_id}").as_bytes());
-    tag.as_ref()[..16]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::stable_hash::hex(&tag.as_ref()[..16])
 }
 
 /// Local wall clock `YYYY-MM-DD HH:MM[:SS]` (or with `T`) → `HH:MM`.

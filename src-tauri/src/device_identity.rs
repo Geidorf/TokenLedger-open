@@ -52,8 +52,7 @@ pub fn is_valid(id: &str) -> bool {
 fn generate() -> Result<String, String> {
     let mut raw = [0u8; ID_HEX_LEN / 2];
     getrandom::fill(&mut raw).map_err(|error| format!("生成设备 ID 失败：{error}"))?;
-    let hex: String = raw.iter().map(|byte| format!("{byte:02x}")).collect();
-    Ok(format!("{ID_PREFIX}{hex}"))
+    Ok(format!("{ID_PREFIX}{}", crate::stable_hash::hex(&raw)))
 }
 
 fn read_valid(path: &Path) -> Option<String> {

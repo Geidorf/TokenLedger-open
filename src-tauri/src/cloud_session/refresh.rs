@@ -148,7 +148,7 @@ async fn perform_session_refresh(
         return Err(supabase_api_error(status, body));
     }
 
-    let body: Value = res.json().await.map_err(|e| e.to_string())?;
+    let body: Value = res.json().await.map_err(|e| e.without_url().to_string())?;
     lease.ensure_current(app)?;
     let refreshed = parse_auth_session(&body)
         .ok_or_else(|| "Invalid Supabase refresh response.".to_string())?;

@@ -1686,7 +1686,7 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
   for (const [label, kind] of [['connect', 'offline'], ['timeout', 'offline'], ['network', 'offline'], ['other', 'service']]) {
     assert.ok(rust.includes(`=> "${label}",`), `CloudSendErrorKind 不再有 ${label}`);
     cases.push([
-      `Supabase session refresh failed [${label}]: error sending request for url (https://example.supabase.co/auth/v1/token?grant_type=refresh_token)`,
+      `Supabase session refresh failed [${label}]: error sending request`,
       kind,
     ]);
   }

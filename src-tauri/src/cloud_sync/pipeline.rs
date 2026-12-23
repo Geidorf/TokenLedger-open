@@ -380,7 +380,7 @@ async fn upload_sync_logs(
                 .json(&payload)
                 .send()
                 .await
-                .map_err(|e| format!("Cloud sync failed: {}", e))?;
+                .map_err(|e| format!("Cloud sync failed: {}", e.without_url()))?;
             sync.session_lease.ensure_current(app)?;
 
             if res.status().is_success() {

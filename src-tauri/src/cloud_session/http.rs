@@ -1,11 +1,12 @@
-//! 云端 HTTP 的公共管道：重试退避、失败归类、PostgREST 能力探测与错误文案。
+//! 云端 HTTP 的共用零件：PostgREST 失败归类、带租约检查的发送、会话刷新的重试退避。
 //!
-//! 所有与 Supabase 的请求都从这里出去，因此**重试与退避只有一份**：
+//! **请求并不都从这里出去**：登录走 `auth_http`（有自己的时限），看板查询在 `cloud_stats::rpc`，
+//! 快照发布在 `cloud_rpc`，额度同步在 `quota_sync`，同步上传在 `cloud_sync::pipeline`。这里只有：
 //!
-//! - 只有「连接层失败」与「可重试状态码」才退避重试，业务错误立即返回；
-//! - 404 + 特定消息 = 「这版云端还没部署该函数」，与「函数报错」是两件事，
-//!   归到 `MissingSignature` 让调用方降级而不是把错误抛给界面；
-//! - 错误文案统一在这里生成，避免同一个失败在三个命令里说成三句话。
+//! - 404 + 特定消息 = 「这版云端还没部署该函数」，与「函数报错」是两件事，由调用方降级；
+//! - [`send_with_lease`]：发送前后各核对一次账号，非 2xx 折叠成 [`supabase_api_error`]，不重试；
+//! - [`send_cloud_request_with_retry`]：只有会话刷新在用，只对网络层失败退避重试，
+//!   收到任何 HTTP 响应都不重试。
 
 use serde_json::Value;
 
@@ -76,7 +77,7 @@ pub(crate) async fn send_with_lease(
     let response = request
         .send()
         .await
-        .map_err(|e| format!("Cloud sync failed: {e}"))?;
+        .map_err(|e| format!("Cloud sync failed: {}", e.without_url()))?;
     session_lease.ensure_current(app)?;
     if !response.status().is_success() {
         let status = response.status();
@@ -178,11 +179,13 @@ where
             Ok(response) => return Ok(response),
             Err(error) => {
                 let kind = classify_reqwest_send_error(&error);
+                // 云端地址不进日志，也不进界面。
+                let error = error.without_url();
                 if !kind.is_retryable() || attempt >= CLOUD_HTTP_MAX_RETRIES {
                     return Err(format!("{context} failed [{}]: {error}", kind.label()));
                 }
                 let backoff = cloud_http_retry_backoff(attempt);
-                eprintln!(
+                log::warn!(
                     "{context} send failed [{}] (attempt {}/{}), retrying in {}ms: {error}",
                     kind.label(),
                     attempt + 1,
@@ -193,5 +196,40 @@ where
                 attempt += 1;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    #[test]
+    fn a_failed_send_reports_no_address() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/private-project", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0_u8; 1024]);
+            let _ = stream.write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: /elsewhere\r\nContent-Length: 0\r\n\r\n",
+            );
+        });
+        // 重定向失败不重试，测试不用等退避。
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                attempt.error("refused")
+            }))
+            .build()
+            .unwrap();
+        let error =
+            tauri::async_runtime::block_on(send_cloud_request_with_retry("Refresh", || {
+                client.get(&url)
+            }))
+            .unwrap_err();
+        server.join().unwrap();
+        assert!(error.starts_with("Refresh failed [other]: "), "{error}");
+        assert!(!error.contains("127.0.0.1") && !error.contains("private-project"));
     }
 }

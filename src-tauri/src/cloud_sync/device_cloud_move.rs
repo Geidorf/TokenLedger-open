@@ -155,7 +155,7 @@ async fn move_one(
         let rows: Vec<Value> = res
             .json()
             .await
-            .map_err(|e| format!("Cloud sync failed: {e}"))?;
+            .map_err(|e| format!("Cloud sync failed: {}", e.without_url()))?;
         let Some(last_id) = rows
             .last()
             .and_then(|row| row.get("id"))
@@ -198,7 +198,7 @@ async fn move_one(
             let found: Vec<Value> = res
                 .json()
                 .await
-                .map_err(|e| format!("Cloud sync failed: {e}"))?;
+                .map_err(|e| format!("Cloud sync failed: {}", e.without_url()))?;
             for row in found {
                 if let Some(key) = row.get("unique_key").and_then(Value::as_str) {
                     // An unreadable `updated_at` counts as old.
