@@ -4,6 +4,7 @@ import { isoCalendarDayValue } from '../utils/frontendContracts';
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
 import { EMPTY_DETAIL_FILTERS } from './useUsageDetails';
 import { localized, t } from '../i18n';
+import { focusWhenMounted } from '../utils/focusWhenMounted';
 
 /**
  * 总览的“查看当日明细”（审计 P0-1）。明细搜索只匹配工具、模型、设备与会话
@@ -131,24 +132,6 @@ export function originFiltersFor(origin: DayDrillOrigin, scope: DataScope): Deta
   return origin.scope === scope ? origin.filters : { ...origin.filters, machines: [] };
 }
 
-/** 懒加载的目标页可能还没挂载；最多等 60 帧再放弃，避免焦点落回 BODY。 */
-function focusWhenMounted(resolve: () => HTMLElement | null) {
-  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
-  let attempts = 0;
-  const attempt = () => {
-    const element = resolve();
-    if (element) {
-      element.focus({ preventScroll: true });
-      return;
-    }
-    if (attempts < 60) {
-      attempts += 1;
-      window.requestAnimationFrame(attempt);
-    }
-  };
-  window.requestAnimationFrame(attempt);
-}
-
 export interface UseDayDrillProps {
   scope: DataScope;
   activeTab: Tab;
@@ -197,7 +180,7 @@ export function useDayDrill({
       ? { ...EMPTY_DETAIL_FILTERS, tools: entity.tools, models: entity.models, ...(entity.providers?.length ? { providers: entity.providers } : {}) }
       : EMPTY_DETAIL_FILTERS);
     changeTab('logs', true);
-    focusWhenMounted(() => document.getElementById('details-page-title'));
+    focusWhenMounted('details-page-title');
     return true;
   }, [active, activeTab, changeRange, changeTab, customRange, filters, range, scope, setFilters, unavailable]);
 
@@ -220,7 +203,7 @@ export function useDayDrill({
     changeTab(origin.tab);
     // The return button unmounts with the details page; keep keyboard focus
     // in the content region instead of letting it fall back to BODY.
-    focusWhenMounted(() => document.getElementById('main-content'));
+    focusWhenMounted('main-content');
   }, [active, changeRange, changeTab, scope, setFilters]);
 
   return {

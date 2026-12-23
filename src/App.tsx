@@ -54,6 +54,7 @@ import { errorMessage } from './utils/errorText';
 import { dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
 import { useNativeEvents } from './hooks/useNativeEvents';
+import { focusWhenMounted } from './utils/focusWhenMounted';
 
 const EntityDashboardModal = lazy(() => import('./components/EntityDashboardModal'));
 const SessionDetailPage = lazy(() => import('./features/sessionDetail/SessionDetailPage'));
@@ -613,13 +614,7 @@ function MainApp() {
     changeTab('logs', true);
     // The pressed row unmounts with the behavior page; move focus to the details
     // heading once the lazy page mounts so keyboard users keep their place.
-    let attempts = 0;
-    const focusDetailsHeading = () => {
-      const heading = document.getElementById('details-page-title');
-      if (heading instanceof HTMLElement) heading.focus({ preventScroll: true });
-      else if (attempts++ < 60) window.requestAnimationFrame(focusDetailsHeading);
-    };
-    window.requestAnimationFrame(focusDetailsHeading);
+    focusWhenMounted('details-page-title');
   }, [changeRange, changeTab, setDetailFilters]);
 
   // 会话排行的行打开会话详情；详情里的「在请求明细中查看」再按会话筛选明细。
