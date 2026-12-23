@@ -157,7 +157,7 @@
     border-radius: var(--radius-full);
     background: var(--color-scroll-thumb);
     background-clip: padding-box;
-    transition: background var(--dur-fast) var(--ease-spring);
+    transition: background var(--motion-hover) var(--ease-out-quart);
   }
 
   .tl-scrollbar::-webkit-scrollbar-thumb:hover,
@@ -953,7 +953,7 @@
     box-shadow: var(--shadow-toast);
     -webkit-backdrop-filter: blur(14px) saturate(140%);
     backdrop-filter: blur(14px) saturate(140%);
-    animation: toast-enter var(--motion-modal) var(--ease-out-expo) backwards;
+    animation: tl-enter-toast var(--motion-modal) var(--ease-out-expo) backwards;
   }
 
   .toast-pending {
@@ -1017,17 +1017,6 @@
 
   /* Drops in under the header once; ends on transform: none so nothing is
      held after the entrance (T10.150 motion rules). */
-  @keyframes toast-enter {
-    from {
-      opacity: 0;
-      transform: translate3d(0, -8px, 0) scale(0.98);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
   .toast-icon {
     flex: none;
   }
@@ -1078,15 +1067,8 @@
   /* 首屏一次性揭示（DESIGN §4.4，2026-09-04 修订）：只在挂载时播放，数据刷新
      不重播；backwards 只填充延迟期，动画结束后不再持有 transform，悬停位移
      照常生效。系统 reduced-motion 由全局 1ms 覆盖关闭。 */
-  @keyframes metric-rise {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
-
   .metric-card {
-    animation: metric-rise var(--motion-enter) var(--ease-out-expo) backwards;
+    animation: tl-enter-up var(--motion-enter) var(--ease-out-expo) backwards;
     animation-delay: calc(var(--stagger-index, 0) * var(--motion-stagger));
   }
 
@@ -1222,7 +1204,7 @@
     height: 100%;
     border-radius: var(--radius-full);
     background: var(--chart-1);
-    transition: width var(--motion-gentle) var(--ease-out-expo);
+    transition: width var(--motion-indicator) var(--ease-out-expo);
   }
 
   .metric-io-out {
@@ -1230,7 +1212,7 @@
     border-radius: var(--radius-full);
     background: var(--chart-3);
     opacity: 0.85;
-    transition: width var(--motion-gentle) var(--ease-out-expo);
+    transition: width var(--motion-indicator) var(--ease-out-expo);
   }
 
   .tl-brand-badge {
@@ -1306,8 +1288,6 @@
   .panel {
     min-width: 0;
     padding: var(--space-5);
-    transition: transform var(--dur-fast) var(--ease-spring),
-                box-shadow var(--dur-base) var(--ease-spring);
   }
 
   .trend-panel {
@@ -1573,7 +1553,7 @@
     min-width: 0;
     aspect-ratio: 1;
     border-radius: 4px;
-    transition: transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-fast) var(--ease-spring);
+    transition: transform var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
     border: 0;
     padding: 0;
     font: inherit;
@@ -1793,7 +1773,7 @@
     border-radius: var(--radius-full);
     background: var(--color-bg-subtle);
     padding: 3px 9px;
-    transition: background-color var(--motion-fast) var(--easing-standard), color var(--motion-fast) var(--easing-standard);
+    transition: background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart);
   }
 
   .machine-filter-label {
@@ -1984,10 +1964,6 @@
     font-size: 13px;
     font-weight: 560;
     text-decoration: none;
-    transition:
-      color var(--dur-fast) var(--ease-spring),
-      background-color var(--dur-fast) var(--ease-spring),
-      border-color var(--dur-fast) var(--ease-spring);
   }
 
   .settings-nav-link:hover {
@@ -2727,7 +2703,7 @@
     height: 15px;
     flex: none;
     color: var(--color-text-tertiary);
-    transition: transform var(--dur-base) var(--ease-spring);
+    transition: transform var(--motion-pop) var(--ease-out-quart);
   }
 
   .settings-disclosure-caret.is-expanded {
@@ -2783,8 +2759,8 @@
     text-align: left;
     cursor: pointer;
     transition:
-      border-color var(--dur-fast) var(--ease-spring),
-      background-color var(--dur-fast) var(--ease-spring);
+      border-color var(--motion-hover) var(--ease-out-quart),
+      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .settings-pricing-disclosure:hover {
@@ -2816,7 +2792,7 @@
     height: 16px;
     flex: none;
     color: var(--color-text-tertiary);
-    transition: transform var(--dur-base) var(--ease-spring);
+    transition: transform var(--motion-pop) var(--ease-out-quart);
   }
 
   .settings-pricing-disclosure svg.is-expanded {
@@ -3011,9 +2987,9 @@
     font-size: 12px;
     outline: none;
     transition:
-      border-color var(--dur-base) var(--ease-spring),
-      box-shadow var(--dur-base) var(--ease-spring),
-      background-color var(--dur-base) var(--ease-spring);
+      border-color var(--motion-hover) var(--ease-out-quart),
+      box-shadow var(--motion-hover) var(--ease-out-quart),
+      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .price-field-input:focus {
@@ -3106,7 +3082,7 @@
 
   .quadrant-disclosure-copy svg {
     flex: none;
-    transition: transform var(--dur-fast) var(--ease-spring);
+    transition: transform var(--motion-pop) var(--ease-out-quart);
   }
 
   .quadrant-content-area {
@@ -3204,7 +3180,7 @@
     border-radius: var(--radius-sm);
     background: var(--color-bg-elevated);
     box-shadow: inset 0 0 0 1px var(--color-border-faint);
-    transition: box-shadow var(--dur-fast) var(--ease-spring), transform var(--dur-fast) var(--ease-spring);
+    transition: box-shadow var(--motion-hover) var(--ease-out-quart), transform var(--motion-hover) var(--ease-out-quart);
   }
 
   .heatmap-cell[data-level='1'],
@@ -3620,7 +3596,7 @@
 
   .cache-flow-bar-fill {
     border-radius: var(--radius-full);
-    transition: width var(--motion-enter) var(--ease-out-expo);
+    transition: width var(--motion-indicator) var(--ease-out-expo);
   }
 
   .cache-flow-bar-fill.hit {
@@ -3782,7 +3758,7 @@
     );
     background-size: 200% 100%;
     border-radius: var(--radius-sm);
-    animation: tl-skeleton-shimmer var(--motion-shimmer) ease-in-out infinite;
+    animation: tl-shimmer var(--motion-shimmer) var(--ease-loop) infinite;
   }
 
   .skeleton-block {
@@ -3807,11 +3783,6 @@
   .skeleton-line-value { width: 70%; height: 22px; }
   .skeleton-line-sub   { width: 55%; height: 10px; }
   .skeleton-line-title { width: 35%; height: 16px; }
-
-  @keyframes tl-skeleton-shimmer {
-    0% { background-position: 100% 0; }
-    100% { background-position: -100% 0; }
-  }
 }
 
 /* ==========================================================================
@@ -4178,7 +4149,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: tl-enter-fade var(--motion-base) var(--ease-out-quart) backwards;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 .modal-content {
@@ -4726,7 +4697,6 @@
    the macOS Sonoma design language.
 
    - Card-like surfaces (sidebar, panels, modals) get 14px corners.
-   - Spring transitions replace the linear ones on interactive elements.
    - Translucent glass surfaces use blur+ saturate for toolbars/sidebars.
    - Numeric metrics get tabular-nums.
    ========================================================================== */
@@ -4739,18 +4709,6 @@
     border-radius: var(--radius-card);
   }
 
-  /* .nav-item and the segmented control own their motion in the shell
-     primitives above (T10.150: 160ms colour, 90ms press, sliding pill). */
-  .primary-action,
-  .secondary-action,
-  .icon-command {
-    transition: transform var(--dur-fast) var(--ease-spring),
-                background-color var(--dur-base) var(--ease-spring),
-                color var(--dur-base) var(--ease-spring),
-                border-color var(--dur-base) var(--ease-spring),
-                box-shadow var(--dur-base) var(--ease-spring);
-  }
-
   .primary-action:active:not(:disabled),
   .secondary-action:active:not(:disabled),
   .icon-command:active:not(:disabled) {
@@ -4760,9 +4718,9 @@
   /* Form controls */
   .control-select {
     border-radius: var(--radius-input);
-    transition: border-color var(--dur-base) var(--ease-spring),
-                background-color var(--dur-base) var(--ease-spring),
-                box-shadow var(--dur-base) var(--ease-spring);
+    transition: border-color var(--motion-hover) var(--ease-out-quart),
+                background-color var(--motion-hover) var(--ease-out-quart),
+                box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
   /* Numeric data */
@@ -4778,22 +4736,6 @@
   .page-title {
     font-family: var(--font-display);
     letter-spacing: var(--tracking-tight);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    transition-duration: 1ms !important;
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-  }
-
-  .skeleton-pulse {
-    animation: none !important;
-    background-position: 0 0 !important;
   }
 }
 
@@ -5514,7 +5456,7 @@
     background: var(--color-bg-input);
     padding: 0 10px;
     color: var(--color-text-primary);
-    transition: border-color var(--dur-base) var(--ease-spring), box-shadow var(--dur-base) var(--ease-spring);
+    transition: border-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
   .detail-multiselect-trigger {
@@ -6389,7 +6331,7 @@
     padding: 4px;
     color: inherit;
     text-align: left;
-    transition: background-color var(--motion-fast) var(--easing-standard), transform var(--motion-fast) var(--easing-standard);
+    transition: background-color var(--motion-hover) var(--ease-out-quart), transform var(--motion-hover) var(--ease-out-quart);
   }
   .entity-composition-button:hover {
     background: var(--color-primary-soft-bg);
@@ -8078,12 +8020,14 @@
   }
 }
 
-/* Keep the reduced-motion contract last so later component rules cannot
-   reintroduce long transitions or decorative animations. */
+/* The only reduced-motion rule for transitions and animations. It covers every
+   surface (component sheets, inline styles, dialog backdrops), so components
+   never carry their own copy. Keep it last. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     scroll-behavior: auto !important;
     transition-duration: 1ms !important;
     transition-delay: 0ms !important;

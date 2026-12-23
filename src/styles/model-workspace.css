@@ -122,10 +122,8 @@
   padding: 20px 22px;
   background: var(--color-bg-popover);
   box-shadow: var(--shadow-modal);
-  animation: mw-sheet-in var(--dur-sheet) var(--ease-out-expo) backwards;
+  animation: tl-enter-sheet var(--motion-modal) var(--ease-out-expo) backwards;
 }
-@keyframes mw-sheet-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .mw-sheet { animation: none; } }
 .mw-add-sheet { width: min(520px, 100%); }
 .mw-sheet-head { display: flex; align-items: center; gap: 12px; }
 .mw-head-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 11px; background: var(--color-primary-soft-bg); color: var(--color-primary-soft-icon); }
@@ -241,7 +239,7 @@ button.mw-chip { cursor: pointer; }
 .mw-agent-soon { display: flex; align-items: center; gap: 10px; color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 .mw-collapse { display: inline-flex; align-items: center; gap: 6px; margin: 14px 2px 8px; color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 .mw-collapse:hover { color: var(--color-text-primary); }
-.mw-collapse svg { transition: transform var(--motion-hover) var(--ease-out-quart); }
+.mw-collapse svg { transition: transform var(--motion-pop) var(--ease-out-quart); }
 .mw-collapse .is-closed { transform: rotate(-90deg); }
 .mw-advanced-id { display: grid; gap: 8px; }
 .mw-advanced-toggle { margin: 2px 0 0; justify-self: start; }

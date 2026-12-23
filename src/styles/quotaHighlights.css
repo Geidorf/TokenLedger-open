@@ -69,7 +69,7 @@
   height: 100%;
   border-radius: var(--radius-full);
   background: var(--color-primary);
-  transition: width var(--motion-gentle) var(--ease-out-expo);
+  transition: transform var(--motion-indicator) var(--ease-out-expo);
 }
 .quota-highlight[data-level="critical"] .quota-highlight-meter > span {
   background: var(--color-danger);

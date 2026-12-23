@@ -99,7 +99,7 @@
   height: 4px;
   border-radius: 999px;
   background: var(--shell-track);
-  transition: background-color var(--motion-enter) var(--ease-out-quart);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .onboarding-progress span.is-done {
@@ -122,7 +122,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  transition: background-color var(--motion-pop) var(--ease-out-quart);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .onboarding-step + .onboarding-step {
@@ -268,7 +268,7 @@
   border-radius: 999px;
   background: var(--color-bg-panel);
   box-shadow: var(--shadow-modal);
-  animation: tl-enter-scale var(--motion-enter) var(--ease-out-expo) backwards;
+  animation: tl-enter-scale var(--motion-modal) var(--ease-out-expo) backwards;
 }
 
 .onboarding-chip-open {
@@ -324,7 +324,7 @@
 .onboarding-ring-fill {
   stroke: var(--color-primary);
   stroke-linecap: round;
-  transition: stroke-dasharray var(--motion-enter) var(--ease-out-expo);
+  transition: stroke-dasharray var(--motion-indicator) var(--ease-out-expo);
 }
 
 /* ---- Shared empty state ------------------------------------------------- */
@@ -417,12 +417,6 @@
 @media (max-width: 560px) {
   .tl-empty-banner {
     flex-wrap: wrap;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .onboarding-chip {
-    animation: none;
   }
 }
 

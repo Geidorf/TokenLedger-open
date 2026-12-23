@@ -22,7 +22,7 @@
   background: var(--color-bg-scrim);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  animation: tl-enter-fade var(--motion-base) var(--ease-out-quart) backwards;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 .share-modal-surface {
@@ -630,7 +630,6 @@
   border-color: var(--color-border);
   border-radius: 8px;
   background: var(--color-bg-panel);
-  transition: border-color var(--motion-hover) var(--easing-standard), background-color var(--motion-hover) var(--easing-standard);
 }
 
 .share-modal-surface .share-layout-btn:hover {

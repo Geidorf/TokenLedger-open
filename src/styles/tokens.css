@@ -452,22 +452,20 @@
 
 /* ----- Motion --------------------------------------------------------- */
 :root {
-  --motion-fast: 120ms;
-  --motion-base: 150ms;
-  --motion-slow: 180ms;
-  --easing-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-fast: 120ms;
-  --dur-base: 150ms;
-  --dur-sheet: 220ms;
-  --motion-gentle: 220ms;
-  --motion-decelerate: cubic-bezier(0.0, 0.0, 0.2, 1);
-
   /* Unified motion language (aligned with Android LedgerMotion):
-     quick, decelerating, never bouncy on data.
-     press 90ms → hover 120ms → pop 150ms → indicator/enter 200ms → modal 220ms. */
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+     quick, decelerating, never bouncy on data. One kind of state change, one
+     duration and one curve; tests/frontend-contracts.test.mjs rejects literal
+     times and curves anywhere else.
+
+     press      :active scale                                     quart
+     hover      colour, border, shadow, opacity, switch thumb     quart
+     pop        menus, popovers, disclosures and their chevrons,
+                modal backdrops                                   quart
+     indicator  an element that moves or resizes: selection pill,
+                meters, rings, reordered cards                    expo
+     enter      page entrance and first reveal                    expo
+     modal      dialogs, sheets, toasts                           expo
+     shimmer / live / spin   endless loops, highlight fade-outs   loop, linear */
   --motion-press: 90ms;
   --motion-hover: 120ms;
   --motion-pop: 150ms;
@@ -477,6 +475,10 @@
   --motion-stagger: 20ms;
   --motion-shimmer: 1400ms;
   --motion-live: 1800ms;
+  --motion-spin: 1000ms;
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-loop: ease-in-out;
 }
 
 /* ==========================================================================
@@ -561,6 +563,13 @@
   --radius-2xl: 14px;
   --radius-3xl: 16px;
   --radius-pill: 100px;
+
+  /* Tailwind's own motion defaults (`transition-*`, `animate-*`) read the
+     motion tokens, so utilities cannot bring back a second timing. */
+  --default-transition-duration: var(--motion-pop);
+  --default-transition-timing-function: var(--ease-out-quart);
+  --animate-spin: spin var(--motion-spin) linear infinite;
+  --animate-pulse: tl-pulse var(--motion-live) var(--ease-loop) infinite;
 
   --spacing-12: var(--space-12);
   --spacing-16: var(--space-16);

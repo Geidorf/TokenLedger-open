@@ -227,7 +227,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--motion-hover, 140ms) var(--motion-decelerate, ease-out);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .session-detail-top button:hover { background: var(--color-bg-hover-soft); }

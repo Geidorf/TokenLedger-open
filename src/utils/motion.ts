@@ -5,6 +5,11 @@
 //   JS 层由 prefersReducedMotion() 直接短路）。
 
 export const MOTION_COUNT_UP_MS = 420;
+/** 图表画布的首次入场与数据更新时长；画布读不到 CSS 令牌，与上面的补间一样在这里定。 */
+export const MOTION_CHART_ENTER_MS = 700;
+export const MOTION_CHART_UPDATE_MS = 450;
+/** `--motion-indicator`（200ms）的位移过渡没有收到 transitionend 时，多久后兜底收尾。 */
+export const MOTION_INDICATOR_FALLBACK_MS = 260;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
@@ -13,6 +18,14 @@ export function prefersReducedMotion(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * 单段进度条填充的位移：填充始终占满轨道、由轨道裁掉左侧，比例变化只动 transform，
+ * 不触发布局，右端圆角也不会像 scaleX 那样被压扁。
+ */
+export function meterFillTransform(percent: number): string {
+  return `translateX(${Math.max(0, Math.min(100, percent)) - 100}%)`;
 }
 
 /** 标准缓出：起步快、落点稳，适合数值补间与扫入。 */

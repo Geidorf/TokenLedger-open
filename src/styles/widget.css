@@ -256,11 +256,6 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-toolbar[data-at='bottom'] { top: auto; bottom: 8px; }
 .wl-under-toolbar { transition: opacity var(--motion-hover) var(--ease-out-quart); }
 .widget-root[data-toolbar='shown'] .wl-under-toolbar { opacity: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .wl-toolbar, .wl-toolbar[data-shown='true'], .wl-under-toolbar, .wl-icon-btn, .wl-seg-btn { transition: none; }
-  .wl-qbar-track > i, .wl-toggle { transition: none; }
-}
-
 /* ── 设置页静态预览（P12）：按 §6.4 尺寸画，设置页窄时整体等比缩小。 ── */
 .wl-preview { margin: 8px 0 0; }
 .wl-preview-frame { position: relative; overflow: hidden; }
@@ -330,7 +325,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-qbar-name { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--wl-text); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .wl-qbar-value { flex: none; color: var(--wl-text); font-size: 12px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
 .wl-qbar-track { height: 6px; overflow: hidden; border-radius: 3px; background: var(--wl-track); }
-.wl-qbar-track > i { display: block; height: 100%; border-radius: 3px; background: var(--wl-ok); transition: width var(--motion-enter) var(--ease-out-expo); }
+.wl-qbar-track > i { display: block; height: 100%; border-radius: 3px; background: var(--wl-ok); transition: transform var(--motion-indicator) var(--ease-out-expo); }
 .wl-qbar[data-level='warn'] .wl-qbar-track > i { background: var(--wl-warn); }
 .wl-qbar[data-level='critical'] .wl-qbar-track > i { background: var(--wl-danger); }
 .wl-qbar[data-level='warn'] .wl-qbar-value { color: var(--wl-warn-text); }

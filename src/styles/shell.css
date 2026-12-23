@@ -136,7 +136,7 @@
   font-weight: var(--weight-regular);
   line-height: 1;
   white-space: nowrap;
-  transition: color var(--motion-slow) var(--easing-standard);
+  transition: color var(--motion-hover) var(--ease-out-quart);
 }
 
 .topbar-nav > button:hover:not([aria-current="page"]),
@@ -206,7 +206,7 @@
   inset: 8px 7px;
   border-radius: 7px;
   background: transparent;
-  transition: background-color var(--motion-hover) var(--easing-standard);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .topbar-icon-btn:hover:not(:disabled),

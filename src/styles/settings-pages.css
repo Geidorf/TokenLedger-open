@@ -51,7 +51,7 @@
   border-radius: 8px;
   background: var(--shell-track);
   pointer-events: none;
-  transition: box-shadow var(--motion-hover) var(--easing-standard);
+  transition: box-shadow var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-directory-search:focus-within {
@@ -238,7 +238,7 @@
   z-index: -1;
   inset: 6px;
   border-radius: 7px;
-  transition: background-color var(--motion-hover) var(--easing-standard);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-navigation-main .settings-input-affix:hover {
@@ -277,7 +277,7 @@
   inset: 6px 0;
   border-radius: 7px;
   pointer-events: none;
-  transition: background-color var(--motion-hover) var(--easing-standard), box-shadow var(--motion-hover) var(--easing-standard);
+  transition: background-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-navigation-main :is(.primary-inline, .secondary-inline, .ghost-inline, .danger-inline):hover:not(:disabled) {

@@ -138,12 +138,7 @@
   padding-block-start: 6px;
 }
 .settings-navigation-main > section {
-  animation: tl-enter-subtle var(--motion-enter) var(--ease-out-expo) backwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  .settings-navigation-main > section {
-    animation: none;
-  }
+  animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards;
 }
 @media (max-width: 760px) {
   .settings-navigation-page {

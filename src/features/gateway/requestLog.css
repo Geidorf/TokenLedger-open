@@ -12,13 +12,8 @@
 .mw-log-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
 .mw-log-inline-chip { margin-left: 6px; vertical-align: middle; }
 .mw-log-row.is-open > td { background: var(--color-bg-subtle); }
-.mw-log-row.is-fresh > td { animation: mw-log-fresh 1.6s ease-out; }
-@keyframes mw-log-fresh { from { background: var(--color-info-subtle); } to { background: transparent; } }
-.mw-log-live { color: var(--color-danger); animation: mw-log-pulse var(--motion-shimmer) ease-in-out infinite; }
-@keyframes mw-log-pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) {
-  .mw-log-row.is-fresh > td, .mw-log-live { animation: none; }
-}
+.mw-log-row.is-fresh > td { animation: tl-fresh var(--motion-live) var(--ease-out-quart); }
+.mw-log-live { color: var(--color-danger); animation: tl-pulse var(--motion-live) var(--ease-loop) infinite; }
 .mw-table .mw-log-detail-row > td { padding-top: 0; background: var(--color-bg-subtle); }
 .mw-log-detail {
   position: sticky; left: 0; max-width: 960px;

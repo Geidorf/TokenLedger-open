@@ -1,5 +1,5 @@
 import type { EffectiveTheme } from '../types';
-import { prefersReducedMotion } from './motion';
+import { MOTION_CHART_ENTER_MS, MOTION_CHART_UPDATE_MS, prefersReducedMotion } from './motion';
 
 /**
  * ECharts 统一主题语言（T10.86）。
@@ -173,8 +173,8 @@ export function getChartEmphasisShadow(alpha = 0.35) {
 export function getChartAnimation(reduceMotion: boolean) {
   return {
     animation: !reduceMotion,
-    animationDuration: 700,
-    animationDurationUpdate: 450,
+    animationDuration: MOTION_CHART_ENTER_MS,
+    animationDurationUpdate: MOTION_CHART_UPDATE_MS,
     animationEasing: 'cubicOut' as const,
     animationEasingUpdate: 'cubicOut' as const,
   };

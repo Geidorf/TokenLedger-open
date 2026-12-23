@@ -25,7 +25,7 @@
   border-radius: var(--radius-full);
   background: var(--color-primary);
   transform-origin: left center;
-  transition: transform var(--motion-gentle) var(--ease-out-expo);
+  transition: transform var(--motion-indicator) var(--ease-out-expo);
 }
 .budget-rule[data-level="warn"] .budget-rule-meter > span { background: var(--color-warning); }
 .budget-rule[data-level="over"] .budget-rule-meter > span { background: var(--color-danger); }
@@ -42,7 +42,4 @@
 .budget-form-fields > .settings-input {
   flex: 1 1 120px;
   min-width: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .budget-rule-meter > span { transition: none; }
 }

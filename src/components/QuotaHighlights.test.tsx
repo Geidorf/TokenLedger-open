@@ -26,8 +26,8 @@ describe('首屏额度摘要', () => {
   it('耗尽和所剩无几时不把可用比例条抬到 4%', () => {
     show([provider([windowFixture('a', 100), windowFixture('b', 99)])]);
     const meters = document.querySelectorAll('.quota-highlight-meter > span');
-    expect(meters[0]).toHaveStyle({ width: '0%' });
-    expect(meters[1]).toHaveStyle({ width: '1%' });
+    expect(meters[0]).toHaveStyle({ transform: 'translateX(-100%)' });
+    expect(meters[1]).toHaveStyle({ transform: 'translateX(-99%)' });
   });
   it('只显示最紧的三个百分比窗口，详情按钮可操作', () => {
     const onOpen = show([provider([windowFixture('a', 10), windowFixture('b', 90), windowFixture('c', 70), windowFixture('d', 50)])]);

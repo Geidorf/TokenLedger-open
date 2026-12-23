@@ -17,27 +17,11 @@
 .session-analysis-drawer[open] {
   display: flex;
   flex-direction: column;
-  animation: tl-session-enter var(--motion-modal) var(--ease-out-expo) backwards;
+  animation: tl-enter-sheet var(--motion-modal) var(--ease-out-expo) backwards;
 }
 .session-analysis-drawer::backdrop {
   background: var(--color-bg-scrim);
-  animation: tl-session-backdrop-enter var(--motion-base) var(--ease-out-quart) backwards;
-}
-
-@keyframes tl-session-enter {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes tl-session-backdrop-enter {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
 .session-analysis-header { display: flex; align-items: center; justify-content: space-between; padding: 24px 24px 16px; gap: 12px; }
 .session-analysis-eyebrow { font-size: 12px; color: var(--color-text-tertiary); }
