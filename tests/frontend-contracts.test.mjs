@@ -5354,10 +5354,7 @@ test('前端 lint 门禁真实生效且拒绝空转的 eslint-disable', () => {
 
 test('明细页筛选变化必须触发重新拉取，且抑制依赖规则时写明理由', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
-  const logsEffect = app.slice(
-    app.indexOf('const cloudDetailsCapable ='),
-    app.indexOf("if (activeTab === 'settings' && !settings.pricesDirty)"),
-  );
+  const logsEffect = between(app, 'const cloudDetailsCapable =', "if (activeTab === 'settings' && !settings.pricesDirty)");
 
   // T10.60 的用户可感知回归：筛选器显示「已选 1 项」，表格纹丝不动。根因是
   // detailFilters 不在依赖数组里。这条断言比 ESLint 更强——该 effect 因为

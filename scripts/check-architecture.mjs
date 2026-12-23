@@ -91,17 +91,8 @@ export function isSourceFile(name) {
 }
 
 /** 收集 src 下所有参与判定的源文件（不含测试与类型声明）。 */
-export function collectSourceFiles(root = ROOT, readdir = fs.readdirSync) {
-  const out = [];
-  const walk = (dir) => {
-    for (const entry of readdir(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (isSourceFile(entry.name)) out.push(full);
-    }
-  };
-  walk(path.join(root, 'src'));
-  return out;
+export function collectSourceFiles(root = ROOT) {
+  return listFiles(root, 'src', /\.tsx?$/u).filter(isSourceFile).map((file) => path.join(root, file));
 }
 
 /** 仓库内相对路径，统一正斜杠。 */
@@ -214,79 +205,31 @@ export function findDevMockLeaks(root, graph) {
   return leaks;
 }
 
-/** 依赖环：返回每个环的成员路径（升序去重，便于稳定比较）。 */
+/** 依赖环：返回每组互相依赖的成员路径（升序，便于稳定比较）。 */
 export function findCycles(root, graph) {
   return graphCycles(graph, (file) => toRepoPath(root, file));
 }
 
-/** 任意「节点 → 依赖集合」图里的环；`label` 把节点变成报告里的名字。 */
+/** 任意「节点 → 依赖集合」图里互相可达的一组组节点；`label` 把节点变成报告里的名字。 */
 function graphCycles(graph, label) {
-  const state = new Map();
+  const order = new Map();
+  const lowest = new Map();
   const stack = [];
-  const cycles = new Map();
-  const visit = (file) => {
-    state.set(file, 'active');
-    stack.push(file);
-    for (const dep of graph.get(file) ?? []) {
-      const seen = state.get(dep);
-      if (seen === 'active') {
-        const members = stack.slice(stack.indexOf(dep)).map(label).sort();
-        cycles.set(members.join(' -> '), members);
-      } else if (!seen) {
-        visit(dep);
-      }
+  const groups = [];
+  const visit = (node) => {
+    order.set(node, order.size);
+    lowest.set(node, order.get(node));
+    stack.push(node);
+    for (const dep of graph.get(node) ?? []) {
+      if (!order.has(dep)) visit(dep);
+      if (stack.includes(dep)) lowest.set(node, Math.min(lowest.get(node), lowest.get(dep)));
     }
-    stack.pop();
-    state.set(file, 'done');
+    if (lowest.get(node) !== order.get(node)) return;
+    const group = stack.splice(stack.indexOf(node));
+    if (group.length > 1) groups.push(group.map(label).sort());
   };
-  for (const file of graph.keys()) if (!state.get(file)) visit(file);
-  return [...cycles.values()];
-}
-
-
-/**
- * 测试里的「切片定位」不得用 `text.slice(text.indexOf(a), text.indexOf(b))`。
- *
- * `indexOf` 找不到返回 -1，而 `slice(-1, ...)` 会把它当成「从倒数第一个字符开始」，
- * `slice(a, -1)` 则「切到倒数第一个字符」——锚点一改名，切片就悄悄变成空串或整份文件，
- * 后面的 `includes` / `toContain` 断言照样能过。实测踩到过：一条 Android 分享海报的断言
- * 因为终点锚点缩进写错 4 个空格，实际比对的是整份文件，一年多都是假通过。
- *
- * 正确的写法是先 `indexOf` 再断言 `>= 0`（或使用测试里的 `anchorIndex` / `between` 助手）。
- */
-export const UNANCHORED_SLICE_PATTERN = /\.slice\(\s*[A-Za-z_$][\w.$]*\.indexOf\(/;
-
-export function collectTestFiles(root = ROOT, readdir = fs.readdirSync) {
-  const found = [];
-  const walk = (directory) => {
-    let entries;
-    try {
-      entries = readdir(directory, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
-      const full = path.join(directory, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (/\.test\.(mjs|ts|tsx|js)$/.test(entry.name)) found.push(full);
-    }
-  };
-  for (const relative of ['tests', 'src']) walk(path.join(root, relative));
-  return found.sort();
-}
-
-export function findUnanchoredSlices(root, files, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const offenders = [];
-  for (const file of files) {
-    const source = readFile(file).replace(/\r\n/g, '\n');
-    source.split('\n').forEach((line, index) => {
-      if (UNANCHORED_SLICE_PATTERN.test(line)) {
-        offenders.push({ from: toRepoPath(root, file), line: index + 1 });
-      }
-    });
-  }
-  return offenders;
+  for (const node of graph.keys()) if (!order.has(node)) visit(node);
+  return groups;
 }
 
 /**
@@ -632,21 +575,7 @@ function adrKnownNumbers(headings) {
 }
 
 function markdownDocs(root) {
-  const files = [];
-  const walk = (relative) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const next = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) walk(next);
-      else if (entry.name.endsWith('.md')) files.push(next);
-    }
-  };
-  walk('docs');
+  const files = listFiles(root, 'docs', /\.md$/u);
   if (fs.existsSync(path.join(root, 'README.md'))) files.push('README.md');
   return files;
 }
@@ -708,24 +637,7 @@ function currentTruthDocs(root) {
  *
  * 排除 `main.rs`（启动壳）与 `*_tests.rs`（测试外迁的落点）：它们不是「可以拿来用的模块」。
  */
-/**
- * 安卓侧的加密落盘信封只能有一处实现。
- *
- * `DashboardCache` 与 `QuotaCache` 此前各写一遍 AES-GCM 的 `encrypt` / `decrypt`（`iv.payload` 两段
- * Base64、`AAD = preferenceKey`、128 位标签）。信封是**落盘格式**：三条里任何一条在两个实现之间
- * 漂开，就会有一半缓存读不出来，而没有任何测试比对过两份实现是否一致。
- *
- * 判据只认一个客观事实：`Cipher.getInstance` 在 `apps/android/.../main` 里只允许出现在共享信封
- * 文件里。新增第二处就等于又写了一遍信封。
- */
-const ANDROID_CIPHER_FILE = 'AesGcmPreferenceCipher.kt';
 const ANDROID_MAIN = 'apps/android/app/src/main';
-
-// `SessionStore.kt` 是**有意保留**的第二处：它存的是会话令牌，信封与偏好项缓存不同——
-// 两个独立偏好键（`KEY_IV` + `KEY_PAYLOAD`）而不是一个 `iv.payload` 字符串，且不绑定 AAD。
-// 合并会改变已落盘的会话格式，需要迁移，属于数据格式决策而不是机械合并（ADR-ARCH-170 的列差异法）。
-// 这条白名单的意思不是「允许两份」，而是「这两份各有理由，第三份不行」。
-const ANDROID_CIPHER_ALLOWED = new Set([ANDROID_CIPHER_FILE, 'SessionStore.kt']);
 
 /**
  * 每份契约文档都必须被「契约之外」的东西引用。
@@ -739,21 +651,19 @@ const ANDROID_CIPHER_ALLOWED = new Set([ANDROID_CIPHER_FILE, 'SessionStore.kt'])
  */
 const CONTRACT_REFERENCE_ROOTS = ['src', 'src-tauri/src', 'tests', 'supabase', 'scripts', 'docs/architecture'];
 
-function collectTextFiles(root, relative, out) {
+/** 目录下名字匹配的文件，返回仓库相对路径；目录不存在时为空。 */
+function listFiles(root, relative, pattern) {
   let entries;
   try {
     entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
   } catch {
-    return;
+    return [];
   }
-  for (const entry of entries) {
+  return entries.flatMap((entry) => {
     const next = `${relative}/${entry.name}`;
-    if (entry.isDirectory()) {
-      collectTextFiles(root, next, out);
-      continue;
-    }
-    if (/\.(rs|ts|tsx|kt|mjs|sql|md|json)$/u.test(entry.name)) out.push(next);
-  }
+    if (entry.isDirectory()) return listFiles(root, next, pattern);
+    return pattern.test(entry.name) ? [next] : [];
+  });
 }
 
 /**
@@ -861,133 +771,9 @@ function workflowsText(root, readFile) {
  */
 const ANDROID_RESOURCE_KINDS = new Set(['drawable', 'layout', 'font', 'xml', 'mipmap', 'raw', 'anim', 'color', 'menu']);
 
-/**
- * 安卓是**只读云端看板**：它只经 Supabase 的 RPC 读，不直接读写表。
- *
- * 这条是 `architecture-map.md` §7 与 `docs/DESIGN.md` 明写的架构属性，但此前只写在文档里——
- * 谁哪天在 `SupabaseGateway` 里加一条 `/rest/v1/token_logs?...` 就直接读表了，没有任何东西会红。
- *
- * 判据只认一个客观事实：`/rest/v1/` 后面**只能是 `rpc`**。直连表的路径（含 `${...}` 拼接的）都算违规。
- */
-/**
- * 耗时有**三种精度**，各有各的读者；判据只拦「用错了那一种」，不逼它们统一。
- *
- * | 函数 | 精度 | 读者 |
- * |---|---|---|
- * | `formatLatency` | 1 秒内写毫秒，否则一位小数秒 | 明细行、会话详情（用户看） |
- * | `formatLatencyDetailed` | 10 秒内两位小数 | 网关请求日志（排查要看差别） |
- * | `formatDuration`（`SessionDetailPage` 内） | 粗到秒/分/小时 | 会话总时长（读起来要顺） |
- *
- * 统一成一套会二选一地牺牲：要么日志丢精度，要么界面变啰嗦；而「会话总时长」根本不是延迟，合并是
- * 把语义不同的东西凑形式。所以这里只断言**诊断精度不出网关页、用户精度不进网关页**。
- */
-export function findLatencyPrecisionDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const files = [];
-  const walk = (dir) => {
-    let entries = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { walk(full); continue; }
-      if (!/\.(ts|tsx)$/u.test(entry.name) || /\.test\./u.test(entry.name)) continue;
-      files.push(full);
-    }
-  };
-  walk(path.join(root, 'src'));
-
-  const drift = [];
-  for (const full of files) {
-    const relative = path.relative(root, full).replaceAll('\\', '/');
-    if (relative === 'src/utils/format.ts') continue;
-    let text;
-    try {
-      text = readFile(full);
-    } catch {
-      continue;
-    }
-    const inGateway = relative.startsWith('src/features/gateway/');
-    if (!inGateway && text.includes('formatLatencyDetailed')) {
-      drift.push({
-        kind: 'latency-precision',
-        signature: `${relative}:formatLatencyDetailed`,
-        detail: `${relative} 用了诊断精度 formatLatencyDetailed；它只属于网关请求日志（${'src/features/gateway/'}）`,
-      });
-    }
-    if (inGateway && /\bformatLatency\(/u.test(text)) {
-      drift.push({
-        kind: 'latency-precision',
-        signature: `${relative}:formatLatency`,
-        detail: `${relative} 用了用户精度 formatLatency；网关请求日志要用 formatLatencyDetailed`,
-      });
-    }
-  }
-  return drift;
-}
-
-export function findAndroidDirectTableDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const gateway = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile');
-  const offenders = [];
-  const walk = (dir) => {
-    let entries = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { walk(full); continue; }
-      if (!entry.name.endsWith('.kt')) continue;
-      let text;
-      try {
-        text = readFile(full);
-      } catch {
-        continue;
-      }
-      const relative = path.relative(root, full).replaceAll('\\', '/');
-      for (const match of text.matchAll(/"\/rest\/v1\/([^"]*)"/gu)) {
-        const rest = match[1];
-        if (rest.startsWith('rpc')) continue;
-        offenders.push(`${relative}: /rest/v1/${rest}`);
-      }
-    }
-  };
-  walk(gateway);
-  if (offenders.length === 0) return [];
-  return [{
-    kind: 'android-direct-table',
-    signature: 'android:supabase-direct-table',
-    detail: `安卓只读看板只能走 RPC，不得直连表：${offenders.slice(0, 3).join('\u3001')}`,
-  }];
-}
-
 export function findAndroidUnusedResourceDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
-  const corpus = [];
-  const collect = (dir) => {
-    let entries = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { collect(full); continue; }
-      if (!/\.(kt|xml)$/u.test(entry.name)) continue;
-      try {
-        corpus.push(readFile(full));
-      } catch {
-        continue;
-      }
-    }
-  };
-  collect(path.join(root, 'apps', 'android', 'app', 'src'));
-  const text = corpus.join(String.fromCharCode(10));
+  const text = listFiles(root, 'apps/android/app/src', /\.(kt|xml)$/u).map((file) => readFile(path.join(root, file))).join('\n');
   if (text.length === 0) return [];
 
   const drift = [];
@@ -1307,33 +1093,13 @@ export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file)
  * （`setProperty('--x', …)`、内联 `style={{ '--x': … }}`）。两种都算，因为都真的会读它。
  */
 export function findDeadDesignTokenDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const files = [];
-  const walk = (dir) => {
-    let entries = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) { walk(full); continue; }
-      if (!/\.(css|ts|tsx)$/u.test(entry.name)) continue;
-      files.push(full);
-    }
-  };
-  walk(path.join(root, 'src'));
+  const files = listFiles(root, 'src', /\.(css|ts|tsx)$/u);
   if (files.length === 0) return [];
 
   let corpus = '';
   const cssTexts = [];
   for (const full of files) {
-    let text;
-    try {
-      text = readFile(full);
-    } catch {
-      continue;
-    }
+    const text = readFile(path.join(root, full));
     corpus += `${text}${String.fromCharCode(10)}`;
     if (full.endsWith('.css')) cssTexts.push(text);
   }
@@ -1496,22 +1262,8 @@ export function findDocScriptDrift(root = ROOT, readFile = (file) => fs.readFile
   }
   const scripts = new Set(Object.keys(pkg.scripts ?? {}));
   // `docs/architecture/scripts.md` 由已有的 `findDocScriptRefs` 管，不在这里重复报。
-  const files = [...NPM_RUN_DOCS];
-  const skip = new Set(['docs/architecture/scripts.md']);
-  const walk = (relative) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const next = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) walk(next);
-      else if (entry.name.endsWith('.md') && !NPM_RUN_EXEMPT_DOCS.has(next) && !skip.has(next)) files.push(next);
-    }
-  };
-  walk('docs');
+  const skip = new Set(['docs/architecture/scripts.md', ...NPM_RUN_EXEMPT_DOCS]);
+  const files = [...NPM_RUN_DOCS, ...listFiles(root, 'docs', /\.md$/u).filter((file) => !skip.has(file))];
 
   const missing = new Map();
   for (const file of files) {
@@ -1574,32 +1326,12 @@ export function findAndroidStateDrift(root = ROOT, readFile = (file) => fs.readF
     return [];
   }
   const names = new Set();
-  const walk = (relative) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
-    } catch {
-      return;
+  for (const file of listFiles(root, ANDROID_MAIN, /\.kt$/u)) {
+    const text = readFile(path.join(root, file));
+    for (const pattern of ANDROID_PREFS_PATTERNS) {
+      for (const match of text.matchAll(pattern)) names.add(match[1]);
     }
-    for (const entry of entries) {
-      const next = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) {
-        walk(next);
-        continue;
-      }
-      if (!entry.name.endsWith('.kt')) continue;
-      let text;
-      try {
-        text = readFile(path.join(root, next));
-      } catch {
-        continue;
-      }
-      for (const pattern of ANDROID_PREFS_PATTERNS) {
-        for (const match of text.matchAll(pattern)) names.add(match[1]);
-      }
-    }
-  };
-  walk(ANDROID_MAIN);
+  }
   const missing = [...names].filter((name) => !doc.includes(name)).sort();
   if (missing.length === 0) return [];
   return [{
@@ -1907,7 +1639,6 @@ export function mockedCommands(texts) {
 export function findCommandRegistryDrift(
   root = ROOT,
   readFile = (file) => fs.readFileSync(file, 'utf8'),
-  readdir = fs.readdirSync,
 ) {
   // 只在真实应用仓库里生效。
   if (!fs.existsSync(path.join(root, COMMAND_HANDLER_FILE))) return [];
@@ -1919,31 +1650,7 @@ export function findCommandRegistryDrift(
   }
   const handler = registeredCommands(handlerText);
   // devMock 可能分散在多个文件（gateway 的在 features/gateway/devMock.ts）。
-  const mockTexts = [];
-  const walk = (directory) => {
-    let entries;
-    try {
-      entries = readdir(path.join(root, directory), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
-      const relative = `${directory}/${entry.name}`;
-      if (entry.isDirectory()) {
-        walk(relative);
-        continue;
-      }
-      if (!entry.name.endsWith('.ts') && !entry.name.endsWith('.tsx')) continue;
-      try {
-        mockTexts.push(readFile(path.join(root, relative)));
-      } catch {
-        // 读不到就跳过：缺文件本身由构建暴露。
-      }
-    }
-  };
-  walk('src');
-  const mocked = mockedCommands(mockTexts);
+  const mocked = mockedCommands(listFiles(root, 'src', /\.tsx?$/u).map((file) => readFile(path.join(root, file))));
 
   // handler↔ACL 的一致性由 tests/tauri-command-acl.test.mjs 守（那份更强），这里不重复。
   const drift = [];
@@ -2157,38 +1864,9 @@ export function tsUnionValues(sources, name) {
 
 export function findCrossEndUnionDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   if (!fs.existsSync(path.join(root, 'src-tauri', 'src'))) return [];
-  const rustSources = [];
-  const walk = (relative) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const next = relative + '/' + entry.name;
-      if (entry.isDirectory()) { walk(next); continue; }
-      if (!entry.name.endsWith('.rs')) continue;
-      try { rustSources.push(readFile(path.join(root, next))); } catch { /* 读不到就跳过 */ }
-    }
-  };
-  walk('src-tauri/src');
-  const tsSources = [];
-  const walkTs = (relative) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const next = relative + '/' + entry.name;
-      if (entry.isDirectory()) { walkTs(next); continue; }
-      if (!/\.tsx?$/u.test(entry.name)) continue;
-      try { tsSources.push(readFile(path.join(root, next))); } catch { /* 读不到就跳过 */ }
-    }
-  };
-  walkTs('src');
+  const read = (file) => readFile(path.join(root, file));
+  const rustSources = listFiles(root, 'src-tauri/src', /\.rs$/u).map(read);
+  const tsSources = listFiles(root, 'src', /\.tsx?$/u).map(read);
 
   const drift = [];
   const names = [...CROSS_END_UNION_TYPES, ...Object.keys(CROSS_END_UNION_ALIASES), ...Object.keys(CROSS_END_UNION_INLINE_FIELDS)];
@@ -2221,50 +1899,110 @@ export function findCrossEndUnionDrift(root = ROOT, readFile = (file) => fs.read
 const RUST_TEST_FILE = /(?:^|\/)(?:tests?|\w+_tests?|test_support|\w+_oracle)(?:\/|\.rs$)/u;
 const RUST_INLINE_TEST = /^#\[cfg\((?:all\()?test\b[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod \w+;|mod \w+\s*\{[\s\S]*?^\}|use [^;]*;|(?:async )?fn [\s\S]*?^\})/gmu;
 
+/** 生产代码的 Rust 文件：路径相对 `src-tauri/src`，注释、字符串与测试已去掉。 */
+function rustProductionSources(root, readFile) {
+  const source = path.join(root, 'src-tauri', 'src');
+  return collectRustFiles(root)
+    .map((file) => ({ file, relative: path.relative(source, file).split(path.sep).join('/') }))
+    .filter(({ relative }) => !relative.startsWith('..') && !RUST_TEST_FILE.test(relative))
+    .map(({ file, relative }) => ({
+      relative,
+      text: maskSource(readFile(file), 'rs', { strings: true }).replace(RUST_INLINE_TEST, ''),
+    }));
+}
+
+/** `前缀::名字` 与 `前缀::{名字, 名字::{…}}` 里紧跟前缀的那一层名字。 */
+function rustNamesAfter(text, prefix) {
+  const start = `(?<![\\w:])${prefix}`;
+  const names = [...text.matchAll(new RegExp(`${start}(\\w+)`, 'gu'))].map((match) => match[1]);
+  for (const group of text.matchAll(new RegExp(`${start}\\{([\\s\\S]*?)\\};`, 'gu'))) {
+    // 只取最外层的名字：`{a, b::{c, d}}` 里 c、d 属于 b。
+    let depth = 0;
+    let outer = '';
+    for (const char of group[1]) {
+      if (char === '{') depth += 1;
+      if (depth === 0) outer += char;
+      if (char === '}') depth -= 1;
+    }
+    names.push(...outer.split(',').map((item) => item.trim().split(/\W/u)[0]));
+  }
+  return names;
+}
+
 /** Rust 顶层模块之间的依赖图：节点是 `src-tauri/src` 下的一级模块，根文件记作 `lib`。 */
 export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const source = path.join(root, 'src-tauri', 'src');
-  const files = collectRustFiles(root)
-    .map((file) => path.relative(source, file).split(path.sep).join('/'))
-    .filter((relative) => !relative.startsWith('..'));
   const moduleOf = (relative) => {
     const name = relative.split('/')[0].replace(/\.rs$/u, '');
     return name === 'main' || name === 'bin' ? 'lib' : name;
   };
-  const modules = new Set(files.map(moduleOf));
-  const graph = new Map([...modules].map((name) => [name, new Set()]));
-  for (const relative of files) {
-    if (RUST_TEST_FILE.test(relative)) continue;
+  const files = rustProductionSources(root, readFile);
+  const graph = new Map(files.map(({ relative }) => [moduleOf(relative), new Set()]));
+  const rootSource = files.find(({ relative }) => relative === 'lib.rs')?.text ?? '';
+  for (const { relative, text } of files) {
     const from = moduleOf(relative);
-    const text = readFile(path.join(source, relative)).replace(/\/\/.*$/gmu, '').replace(RUST_INLINE_TEST, '');
-    const names = [...text.matchAll(/\bcrate::(\w+)/gu)].map((match) => match[1]);
-    for (const group of text.matchAll(/\bcrate::\{([\s\S]*?)\};/gu)) {
-      // 只取最外层的名字：`{a, b::{c, d}}` 里 c、d 不是顶层模块。
-      let depth = 0;
-      let outer = '';
-      for (const char of group[1]) {
-        if (char === '{') depth += 1;
-        if (depth === 0) outer += char;
-        if (char === '}') depth -= 1;
-      }
-      names.push(...outer.split(',').map((item) => item.trim().split(/\W/u)[0]));
-    }
-    for (const name of names) {
+    for (const name of rustNamesAfter(text, 'crate::')) {
       if (name === from) continue;
       // `crate::函数()` 是在反过来依赖根文件：根只负责组装，谁都不该依赖它。
-      if (modules.has(name)) graph.get(from).add(name);
-      else if (/^[a-z]\w*$/u.test(name) && from !== 'lib' && new RegExp(`\\bfn ${name}\\b`, 'u').test(readRootSource(source, readFile))) graph.get(from).add('lib');
+      if (graph.has(name)) graph.get(from).add(name);
+      else if (/^[a-z]\w*$/u.test(name) && from !== 'lib' && new RegExp(`\\bfn ${name}\\b`, 'u').test(rootSource)) graph.get(from).add('lib');
     }
   }
   return graph;
 }
 
-function readRootSource(source, readFile) {
-  try {
-    return readFile(path.join(source, 'lib.rs'));
-  } catch {
-    return '';
+/**
+ * 同一个顶层目录里子模块互相依赖的存量，只许减少。
+ *
+ * 目录里的兄弟文件成环比顶层成环轻，但一样会让「只改这个文件」变成「这几个一起改」。经 `use super::*`
+ * 或父模块转发拿到的名字看不出来自哪个文件，这里不猜，所以名单是下限。
+ */
+export const KNOWN_RUST_SUBMODULE_CYCLES = [
+  ['gateway::agent_config', 'gateway::agents'],
+  ['gateway::health', 'gateway::probe', 'gateway::routing', 'gateway::routing_health'],
+  ['project_index::git_probe', 'project_index::label'],
+  ['quota::claude', 'quota::envelopes', 'quota::local_providers'],
+  ['quota_sync_state::coordinator', 'quota_sync_state::stop'],
+  ['scanner::checkpoints', 'scanner::cindy', 'scanner::codex'],
+  ['session_analysis::aggregate', 'session_analysis::claude', 'session_analysis::codex', 'session_analysis::reader', 'session_analysis::resolver'],
+  ['usage::external_ledger_import', 'usage::gateway_overlay', 'usage::peer_shared'],
+];
+
+export function findRustSubmoduleCycles(
+  root = ROOT,
+  known = KNOWN_RUST_SUBMODULE_CYCLES,
+  readFile = (file) => fs.readFileSync(file, 'utf8'),
+) {
+  if (!fs.existsSync(path.join(root, 'src-tauri', 'src'))) return [];
+  const files = rustProductionSources(root, readFile)
+    .map(({ relative, text }) => ({ parts: relative.replace(/(?:\/mod)?\.rs$/u, '').split('/'), text }))
+    .filter(({ parts }) => parts.length > 1);
+  const nodeOf = (parts) => parts.slice(0, 2).join('::');
+  const graph = new Map(files.map(({ parts }) => [nodeOf(parts), new Set()]));
+  for (const { parts, text } of files) {
+    for (const prefix of [`crate::${parts[0]}::`, 'super::'.repeat(parts.length - 1)]) {
+      for (const name of rustNamesAfter(text, prefix)) {
+        const to = `${parts[0]}::${name}`;
+        if (to !== nodeOf(parts) && graph.has(to)) graph.get(nodeOf(parts)).add(to);
+      }
+    }
   }
+  const cycles = graphCycles(graph, (name) => name);
+  const drift = cycles
+    .filter((members) => !known.some((group) => members.every((name) => group.includes(name))))
+    .map((members) => ({
+      kind: 'rust-submodule-cycle',
+      signature: `rust-submodule-cycle:${members.join(' -> ')}`,
+      detail: `子模块互相依赖：${members.join('、')}；把共用的类型或函数放进其中较低的一个，或单独成文件`,
+    }));
+  for (const signature of known.map((members) => members.join(' -> '))) {
+    if (cycles.some((members) => members.join(' -> ') === signature)) continue;
+    drift.push({
+      kind: 'rust-submodule-cycle-stale',
+      signature: `rust-submodule-cycle:${signature}`,
+      detail: '这组环已经变小或消失，请同步 KNOWN_RUST_SUBMODULE_CYCLES',
+    });
+  }
+  return drift;
 }
 
 /**
@@ -2299,44 +2037,355 @@ export function findRustModuleCycles(root = ROOT, readFile = (file) => fs.readFi
   return drift;
 }
 
+const KOTLIN_BASE = 'com.jeidorf.tokenledger.mobile';
+const KOTLIN_ENTRY = 'MainActivity';
+/** 顶层声明的名字：本仓库的顶层声明都顶格写，`fun <T> Receiver.name(` 取最后一段。 */
+const KOTLIN_DECLARATION = /^(?:@[\w.]+(?:\([^)\n]*\))?\s+)*(?:(?:public|internal|private|data|sealed|enum|abstract|open|value|annotation|inline|const|suspend|operator|infix|tailrec|fun|lateinit)\s+)*(?:(?:class|object|interface|typealias)\s+(\w+)|(?:val|var|fun)\s+(?:<[^>\n]*>\s*)?(?:[\w<>?, *]+\.)*(\w+))/gmu;
+
 /**
- * 安卓 `ui/` 下的子包不得互相依赖成环（ADR-ARCH-565）。
+ * 安卓包之间的依赖图。节点是 `mobile/` 下的包，根包记作 `(root)`，`MainActivity.kt` 单独一个节点。
  *
- * 子包按页面分（`ui/quota`、`ui/sources`、`ui/me`…），两页共用的控件若留在其中一页里，另一页就得
- * 反过来依赖它，改一页会牵动另一页。共用控件放 `ui/controls`，更小的原子放 `ui/foundation`。
+ * 边来自 import 与写全名的引用，归到真正声明这个名字的那个包；同包互用不需要 import，
+ * 所以入口与根包其它文件之间按名字找。清单里登记的组件只被当成跳转目标
+ * （`X::class`、`actionStartActivity<X>`）时不算依赖：那是告诉系统打开哪一页。
  */
-export function findAndroidUiPackageCycles(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const base = `${ANDROID_MAIN}/java/com/jeidorf/tokenledger/mobile/ui`;
-  const graph = new Map();
-  const walk = (relative) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, base, relative), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    const owner = relative ? `ui/${relative}` : 'ui';
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        walk(relative ? `${relative}/${entry.name}` : entry.name);
+export function androidPackageGraph(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const base = `${ANDROID_MAIN}/java/${KOTLIN_BASE.replaceAll('.', '/')}/`;
+  const files = listFiles(root, base.slice(0, -1), /\.kt$/u).map((file) => {
+    const segments = file.slice(base.length).split('/');
+    const name = segments.pop();
+    const pkg = segments.join('.');
+    const code = maskSource(readFile(path.join(root, file)), 'kt', { strings: true });
+    return {
+      pkg,
+      node: pkg === '' && name === `${KOTLIN_ENTRY}.kt` ? KOTLIN_ENTRY : pkg || '(root)',
+      code: code.replace(/^package .*$/mu, ''),
+      names: new Set([...code.matchAll(KOTLIN_DECLARATION)].map((match) => match[1] ?? match[2])),
+    };
+  });
+  const owners = new Map();
+  for (const { pkg, node, names } of files) {
+    if (!owners.has(pkg)) owners.set(pkg, new Map());
+    for (const name of names) owners.get(pkg).set(name, node);
+  }
+  let manifest = '';
+  try {
+    manifest = readFile(path.join(root, ANDROID_MAIN, 'AndroidManifest.xml'));
+  } catch {
+    // 夹具可以没有清单：那就没有跳转目标。
+  }
+  const components = new Set([...manifest.matchAll(/android:name="\.(?:\w+\.)*(\w+)"/gu)].map((match) => match[1]));
+  const onlyLaunched = (code, name) => {
+    const body = code.replace(/^import .*$/gmu, '').replace(new RegExp(`\\b${name}::class\\b|\\bactionStartActivity<${name}>`, 'gu'), '');
+    return components.has(name) && !new RegExp(`\\b${name}\\b`, 'u').test(body);
+  };
+
+  const graph = new Map(files.map(({ node }) => [node, new Set()]));
+  const link = (from, name, to, code) => {
+    if (to !== undefined && to !== from && !onlyLaunched(code, name)) graph.get(from).add(to);
+  };
+  const reference = new RegExp(`\\b${KOTLIN_BASE.replaceAll('.', '\\.')}((?:\\.\\w+)+)(\\.\\*)?`, 'gu');
+  for (const { node, pkg, code, names } of files) {
+    for (const [, tail, star] of code.matchAll(reference)) {
+      const parts = tail.slice(1).split('.');
+      if (parts[0] === 'R' || parts[0] === 'BuildConfig') continue;
+      if (star && owners.has(parts.join('.'))) {
+        if (parts.join('.') !== node) graph.get(node).add(parts.join('.'));
         continue;
       }
-      if (!entry.name.endsWith('.kt')) continue;
-      const deps = graph.get(owner) ?? new Set();
-      graph.set(owner, deps);
-      const source = readFile(path.join(root, base, relative, entry.name));
-      for (const [, packages] of source.matchAll(/^import com\.jeidorf\.tokenledger\.mobile\.ui\.((?:[a-z]\w*\.)*)/gmu)) {
-        const dep = ['ui', ...packages.split('.').filter(Boolean)].join('/');
-        if (dep !== owner) deps.add(dep);
+      for (let depth = parts.length - 1; depth >= 0; depth -= 1) {
+        const owner = owners.get(parts.slice(0, depth).join('.'))?.get(parts[depth]);
+        if (owner === undefined) continue;
+        link(node, parts[depth], owner, code);
+        break;
       }
     }
-  };
-  walk('');
-  return graphCycles(graph, (name) => name).map((members) => ({
-    kind: 'android-ui-package-cycle',
-    signature: `android-ui-cycle:${members.join(' -> ')}`,
-    detail: `安卓界面子包互相依赖：${members.join('、')}；共用的控件放进 ui/controls 或 ui/foundation`,
+    if (pkg !== '') continue;
+    for (const name of new Set(code.match(/\b[A-Za-z_]\w*\b/gu))) {
+      if (!names.has(name)) link(node, name, owners.get('').get(name), code);
+    }
+  }
+  return graph;
+}
+
+/**
+ * 安卓包之间不得成环，根包不得依赖任何子包（ADR-ARCH-569）。
+ *
+ * 根包放契约、领域逻辑与存储，界面、小组件、壁纸、编排层都依赖它；它一旦反过来用其中任何一个，
+ * 所有包就连成一片，改一页会牵动全部。
+ */
+export function findAndroidPackageCycles(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const graph = androidPackageGraph(root, readFile);
+  const drift = [...graph.get('(root)') ?? []].map((dep) => ({
+    kind: 'android-root-dependency',
+    signature: `android-root -> ${dep}`,
+    detail: `根包反过来依赖 ${dep}：把共用的部分留在根包，或把用到它的代码搬进 ${dep}`,
   }));
+  graph.get('(root)')?.clear();
+  for (const members of graphCycles(graph, (name) => name)) {
+    drift.push({
+      kind: 'android-package-cycle',
+      signature: `android-cycle:${members.join(' -> ')}`,
+      detail: `安卓包互相依赖：${members.join('、')}；共用的控件放 ui/controls 或 ui/foundation，共用的数据与规则放根包`,
+    });
+  }
+  return drift;
+}
+
+/** 带引号的整段记号：`${…}` 里的代码要继续看，所以字符串不能只靠一条正则跳过。 */
+const STRING_QUOTES = { rs: ['"'], kt: ['"""', '"'], js: ['`', '"', "'"] };
+const CHAR_LITERAL = /'(?:\\'|\\[^'\n]+|[^'\\\n])'/y;
+const RUST_RAW_STRING = /b?r(#*)"[\s\S]*?"\1/y;
+const REGEX_LITERAL = /\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//y;
+
+/**
+ * 把注释（以及可选的字符串内容）换成等长空白：行号不变，剩下的才是「真的写了」的代码。
+ * 字符串模板 `${…}` 里的代码保留。
+ */
+export function maskSource(text, language, { strings = false } = {}) {
+  const lang = language in STRING_QUOTES ? language : 'js';
+  const quotes = STRING_QUOTES[lang];
+  let out = '';
+  let index = 0;
+  const blank = (length) => {
+    out += text.slice(index, index + length).replace(/[^\n]/gu, ' ');
+    index += length;
+  };
+  const keep = (length) => {
+    out += text.slice(index, index + length);
+    index += length;
+  };
+  const sticky = (pattern) => {
+    pattern.lastIndex = index;
+    return pattern.exec(text)?.[0].length ?? 0;
+  };
+  const content = strings ? blank : keep;
+  const string = (quote) => {
+    keep(quote.length);
+    const template = lang === 'kt' || quote === '`';
+    const oneLine = lang !== 'rs' && quote !== '"""' && quote !== '`';
+    while (index < text.length && !text.startsWith(quote, index)) {
+      if (text[index] === '\\' && quote !== '"""') content(2);
+      else if (template && text.startsWith('${', index)) {
+        keep(2);
+        code(true);
+      } else if (oneLine && text[index] === '\n') return;
+      else content(1);
+    }
+    keep(quote.length);
+  };
+  const code = (nested) => {
+    let depth = 0;
+    while (index < text.length) {
+      const char = text[index];
+      if (text.startsWith('//', index)) {
+        const end = text.indexOf('\n', index);
+        blank((end < 0 ? text.length : end) - index);
+        continue;
+      }
+      if (text.startsWith('/*', index)) {
+        const end = text.indexOf('*/', index + 2);
+        blank((end < 0 ? text.length : end + 2) - index);
+        continue;
+      }
+      if (lang === 'rs' && (char === 'r' || char === 'b') && !/\w/u.test(text[index - 1] ?? '')) {
+        const raw = sticky(RUST_RAW_STRING);
+        if (raw) { content(raw); continue; }
+      }
+      if (char === "'" && !quotes.includes("'")) {
+        const literal = sticky(CHAR_LITERAL);
+        if (literal) { content(literal); continue; }
+      }
+      if (char === '/' && quotes.includes('`') && /(?:[(,=:[!&|?{;]|=>|return)\s*$/u.test(out.slice(-12))) {
+        const regex = sticky(REGEX_LITERAL);
+        if (regex) { content(regex); continue; }
+      }
+      const quote = quotes.find((candidate) => text.startsWith(candidate, index));
+      if (quote) { string(quote); continue; }
+      if (char === '{') depth += 1;
+      if (char === '}') {
+        if (nested && depth === 0) { keep(1); return; }
+        depth -= 1;
+      }
+      keep(1);
+    }
+  };
+  code(false);
+  return out;
+}
+
+const RUST = 'src-tauri/src/';
+const KOTLIN = `${ANDROID_MAIN}/java/com/jeidorf/tokenledger/mobile/`;
+
+/**
+ * 「这种写法只许出现在这几个文件里」：一条规则一行，全部走同一个判定。
+ *
+ * - `scope`：受约束的文件（仓库相对路径）；测试文件不算，除非 `tests: true`。
+ * - `allowed`：可以这样写的文件。里面的文件不再这样写时同样报错，名单不会腐烂。
+ * - `code: true`：字符串里出现也不算，只看代码。注释永远不算。
+ * - `unless`：同一个文件里出现它就放行。
+ * - `max`：存量棘轮。总数多了报错；少了也报，提醒把上限降下来。
+ * - `use`：该改用什么。
+ */
+export const PLACEMENT_RULES = [
+  {
+    id: 'rust-byte-hex', scope: /^src-tauri\/src\//u, pattern: /:02[xX]\}/gu, allowed: [],
+    use: '字节转十六进制用 stable_hash::hex / sha256_hex：大小写与位宽进了落盘与上云的标识，只能有一份',
+  },
+  {
+    // legacy_restore 锁的是旧版程序自己的数据库文件，不是我们的状态锁。
+    id: 'rust-exclusive-lock', scope: /^src-tauri\/src\//u, pattern: /BEGIN EXCLUSIVE/gu,
+    allowed: [`${RUST}cross_process_lock.rs`, `${RUST}gateway/legacy_restore/mod.rs`],
+    use: '跨进程互斥用 cross_process_lock',
+  },
+  {
+    id: 'rust-fixed-temp-name', scope: /^src-tauri\/src\//u, pattern: /with_extension\(\s*&?(?:format!\(\s*)?"[^"]*tmp/gu, allowed: [],
+    use: '固定的临时文件名会被并行写入互相覆盖；原子写用 private_app_data::write_atomic',
+  },
+  {
+    id: 'rust-unbounded-body', scope: /^src-tauri\/src\//u, pattern: /\.chunk\(\)/gu, code: true,
+    allowed: [`${RUST}bounded_http.rs`, `${RUST}alert_webhook/mod.rs`],
+    use: '读 HTTP 响应体用 bounded_http::read_body（告警投递只读到够判断为止，是另一种语义）',
+  },
+  {
+    id: 'rust-budget-routing', scope: /^src-tauri\/src\/budget(?:\/|\.rs$)/u, pattern: /\brouting_publish\b/gu, code: true, allowed: [],
+    use: '预算与路由是两份独立的云端契约，各自算设备标识；真正共用的部分放 cloud_rpc',
+  },
+  {
+    id: 'rust-scan-tool-switch', scope: /^src-tauri\/src\/scanner\/runner\.rs$/u, pattern: /is_tool_enabled\(\s*"/gu, allowed: [],
+    use: '扫描哪些工具由 scanner/catalog.rs 的目录决定，runner 只遍历',
+  },
+  {
+    id: 'rust-pricing-tool-list', scope: /^src-tauri\/src\/pricing\//u, pattern: /tool IN \('/gu, allowed: [],
+    use: '工具名单从 scanner/catalog.rs 取，不在 SQL 里再列一遍',
+  },
+  {
+    id: 'rust-quota-provider-arm', scope: /^src-tauri\/src\//u, code: true, allowed: [],
+    pattern: /\b(?:CODEX|CLAUDE|ANTIGRAVITY)_PROVIDER_ID\s*(?:\|[^=;{}]*)?=>/gu,
+    use: '本机额度来源的差异写进 quota/local_providers.rs 的描述表，不按编号分支',
+  },
+  {
+    id: 'rust-glob-reexport-quota', scope: /^src-tauri\/src\/quota(?:_sync|_sync_state)?\//u, code: true, allowed: [],
+    pattern: /pub\(crate\) use [\w:]+::\*/gu,
+    use: '写出具体名字：通配转发看不出谁在用，也挡住未使用检查',
+  },
+  {
+    id: 'rust-glob-reexport', scope: /^src-tauri\/src\//u, code: true, allowed: [], max: 38,
+    pattern: /\bpub(?:\([^)]*\))? use [\w:]+::\*/gu,
+    use: '写出具体名字：通配转发看不出谁在用，也挡住未使用检查',
+  },
+  {
+    id: 'android-appearance-prefs', scope: /^apps\/android\/app\/src\/main\/.*\.kt$/u, pattern: /"tokenledger_appearance"/gu,
+    allowed: [`${KOTLIN}AppearanceStore.kt`],
+    use: '外观与动态取色偏好用 AppearanceStore 读写',
+  },
+  {
+    // 信封是落盘格式，两份实现漂开就有一半缓存读不出来。SessionStore 的会话信封不同（两个键、不绑 AAD），见 ADR-ARCH-205。
+    id: 'android-cipher', scope: /^apps\/android\/app\/src\/main\/.*\.kt$/u, pattern: /Cipher\.getInstance/gu, code: true,
+    allowed: [`${KOTLIN}AesGcmPreferenceCipher.kt`, `${KOTLIN}SessionStore.kt`],
+    use: '加密偏好用 AesGcmPreferenceCipher',
+  },
+  {
+    // 只拦赋值，读取不算（ADR-ARCH-443）。
+    id: 'android-system-bars', scope: /^apps\/android\/app\/src\/main\/.*\.kt$/u, code: true,
+    pattern: /isAppearanceLight(?:Status|Navigation)Bars\s*=(?!=)/gu,
+    allowed: [`${KOTLIN}ui/foundation/LedgerMaterialTheme.kt`],
+    use: '系统栏图标深浅用 SystemBarsForAppearance，与主题同批生效',
+  },
+  {
+    id: 'android-direct-table', scope: /^apps\/android\/app\/src\/main\/.*\.kt$/u, pattern: /"\/rest\/v1\/(?!rpc\b)/gu, allowed: [],
+    use: '安卓是只读看板，只走 /rest/v1/rpc，不直连表',
+  },
+  {
+    id: 'ts-reduced-motion', scope: /^src\/.*\.tsx?$/u, pattern: /prefers-reduced-motion/gu,
+    allowed: ['src/utils/motion.ts', 'src/hooks/useCountUp.ts', 'src/features/gateway/RoutingStage.tsx'],
+    use: '「减少动态效果」用 utils/motion.ts 判断',
+  },
+  {
+    // useBehaviorAnalysis 要等监听就绪再发请求；LiveWallpaperView 的窗口自己管重连；devMock 是 listen 的实现方。
+    id: 'ts-bare-listen', scope: /^src\/(?!(?:.*\/)?devMock).*\.tsx?$/u, code: true,
+    pattern: /(?<![.\w])listen\s*(?:<[^()]*>)?\(/gu, unless: /\buseNativeEvents\(/u,
+    allowed: ['src/hooks/useBehaviorAnalysis.ts', 'src/components/LiveWallpaperView.tsx'],
+    use: '订阅原生事件用 useNativeEvents：卸载早于 listen 返回时它会补上退订',
+  },
+  {
+    // String() 用在键、日志、拼接上没问题，只拦直接显示给用户的三个 setter。
+    id: 'ts-raw-error-text', scope: /^src\/.*\.tsx?$/u, pattern: /\bset(?:Error|Message|Note)\(\s*String\(/gu, code: true, allowed: [],
+    use: '用 utils/errorText 的 userFacingErrorText / errorText，否则会显示 [object Object]',
+  },
+  {
+    // 诊断精度给网关请求日志，用户精度给其余页面；两种都要，只是不能用错地方。
+    id: 'ts-latency-diagnostic', scope: /^src\/(?!features\/gateway\/).*\.tsx?$/u, pattern: /\bformatLatencyDetailed\b/gu, code: true,
+    allowed: ['src/utils/format.ts'],
+    use: '网关请求日志以外用 formatLatency',
+  },
+  {
+    id: 'ts-latency-user', scope: /^src\/features\/gateway\/.*\.tsx?$/u, pattern: /\bformatLatency\(/gu, code: true, allowed: [],
+    use: '网关请求日志用 formatLatencyDetailed，排查要看得出差别',
+  },
+  {
+    // indexOf 找不到返回 -1，slice 会把它当成「倒数第一个字符」，断言于是对着空串或整份文件假通过。
+    id: 'test-unanchored-slice', scope: /^(?:tests|src)\/.*\.test\.(?:mjs|js|tsx?)$/u, tests: true, code: true, allowed: [],
+    pattern: /\.slice\(\s*[A-Za-z_$][\w.$]*\.indexOf\(/gu,
+    use: '先断言锚点存在，用 anchorIndex / between',
+  },
+  {
+    id: 'contract-reads-tests', scope: /^tests\/frontend-contracts\.test\.mjs$/u, tests: true, allowed: [],
+    pattern: /['"`][^'"`\n]*\w\.test\.tsx?['"`]/gu,
+    use: '契约测试核产品代码；断言别的测试怎么写，等于没有测到行为',
+  },
+];
+
+const LANGUAGE_OF = /\.(rs|kt|tsx?|mjs|js)$/u;
+const PLACEMENT_ROOTS = ['src', 'src-tauri/src', 'apps/android/app/src/main', 'tests'];
+
+export function findMisplacedPatterns(
+  root = ROOT,
+  rules = PLACEMENT_RULES,
+  readFile = (file) => fs.readFileSync(file, 'utf8'),
+) {
+  const files = PLACEMENT_ROOTS.flatMap((relative) => listFiles(root, relative, LANGUAGE_OF));
+  const hits = new Map(rules.map((rule) => [rule, []]));
+  for (const file of files) {
+    const language = LANGUAGE_OF.exec(file)[1];
+    const isTest = RUST_TEST_FILE.test(file) || /\.test\.\w+$/u.test(file);
+    const applicable = rules.filter((rule) => rule.scope.test(file) && (rule.tests || !isTest));
+    if (applicable.length === 0) continue;
+    const raw = readFile(path.join(root, file)).replace(/\r\n/gu, '\n');
+    const masked = new Map();
+    for (const rule of applicable) {
+      // 原文都没有，就不必费力去掉注释再找。
+      if (raw.search(rule.pattern) < 0) continue;
+      const strings = rule.code === true;
+      if (!masked.has(strings)) {
+        const text = maskSource(raw, language, { strings });
+        masked.set(strings, language === 'rs' ? text.replace(RUST_INLINE_TEST, (block) => block.replace(/[^\n]/gu, ' ')) : text);
+      }
+      const text = masked.get(strings);
+      if (rule.unless?.test(text)) continue;
+      for (const match of text.matchAll(rule.pattern)) {
+        hits.get(rule).push({ file, line: text.slice(0, match.index).split('\n').length });
+      }
+    }
+  }
+  const drift = [];
+  for (const [rule, found] of hits) {
+    const outside = found.filter(({ file }) => !rule.allowed.includes(file));
+    if (rule.max === undefined) {
+      for (const { file, line } of outside) {
+        drift.push({ kind: rule.id, signature: `${file}:${line}`, detail: rule.use });
+      }
+    } else if (outside.length > rule.max) {
+      drift.push({ kind: rule.id, signature: `${rule.id}:${outside.length}`, detail: `存量上限 ${rule.max} 处，现在 ${outside.length} 处；${rule.use}` });
+    } else if (outside.length < rule.max && files.some((file) => rule.scope.test(file))) {
+      drift.push({ kind: rule.id, signature: `${rule.id}:${outside.length}`, detail: `存量降到 ${outside.length} 处，请把 PLACEMENT_RULES 里的 max 从 ${rule.max} 改成它` });
+    }
+    for (const file of rule.allowed) {
+      if (found.some((hit) => hit.file === file) || !fs.existsSync(path.join(root, file))) continue;
+      drift.push({ kind: rule.id, signature: `${rule.id}:${file}`, detail: '已经不再这样写，请从 allowed 里删掉' });
+    }
+  }
+  return drift;
 }
 
 export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
@@ -2422,15 +2471,14 @@ export const GOLDEN_FIXTURES = [
     // 这份 fixture 的向量不是数组而是几组命名对象，所以只核存在与非空由 casesKey 兜不住；
     // 这里给一个一定存在的键，判定退化为「文件存在 + schema 一致 + 三端都在读」。
     casesKey: 'registered',
-    // 桌面侧读它的是 tests/frontend-contracts.test.mjs（契约测试），不是 src/**。
-    surfaces: ['tests', 'src-tauri/src', 'apps/android/app/src'],
+    // 桌面 types.ts 直接读槽位表，tests/ 核哈希与顺延的结果。
+    surfaces: ['src', 'tests', 'src-tauri/src', 'apps/android/app/src'],
   },
 ];
 
 export function findGoldenFormatFixtureDrift(
   root = ROOT,
   readFile = (file) => fs.readFileSync(file, 'utf8'),
-  readdir = fs.readdirSync,
 ) {
   const drift = [];
   // 与环境变量/持久化文件判据同一条作用域规则：合成夹具（判据自测）通常没有 `fixtures/`，
@@ -2466,37 +2514,9 @@ export function findGoldenFormatFixtureDrift(
       });
     }
     for (const surface of surfaces) {
-      let mentions = false;
-      const walk = (dir) => {
-        if (mentions) return;
-        let entries;
-        try {
-          entries = readdir(dir, { withFileTypes: true });
-        } catch {
-          return;
-        }
-        for (const entry of entries) {
-          if (mentions) return;
-          const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) {
-            walk(full);
-            continue;
-          }
-          // 契约测试是 .mjs，也要认——桌面侧读工具色槽位 fixture 的正是 tests/frontend-contracts.test.mjs。
-          if (!/\.(ts|tsx|rs|kt|mjs)$/u.test(entry.name)) continue;
-          let text;
-          try {
-            text = readFile(full);
-          } catch {
-            continue;
-          }
-          // 只认**真正读它**的文件：路径字符串出现在代码里（`fixtures/<name>/cases.json`）才算，
-          // 注释里提一句名字不算——否则一句「见 xxx」的文档注释就能让判据通过，
-          // 而这一端实际早已改成内联副本。
-          if (text.includes(`fixtures/${name}/${file}`)) mentions = true;
-        }
-      };
-      walk(path.join(root, surface));
+      // 契约测试是 .mjs，也要认。只认路径字符串：注释里提一句名字，不代表这一端真的在读。
+      const mentions = listFiles(root, surface, /\.(ts|tsx|rs|kt|mjs)$/u)
+        .some((source) => readFile(path.join(root, source)).includes(`fixtures/${name}/${file}`));
       if (!mentions) {
         drift.push({
           kind: 'golden-fixture-surface',
@@ -2553,8 +2573,7 @@ export function findUnreferencedContracts(root = ROOT, readFile = (file) => fs.r
   } catch {
     return [];
   }
-  const files = [];
-  for (const relative of CONTRACT_REFERENCE_ROOTS) collectTextFiles(root, relative, files);
+  const files = CONTRACT_REFERENCE_ROOTS.flatMap((relative) => listFiles(root, relative, /\.(rs|ts|tsx|kt|mjs|sql|md|json)$/u));
   const corpus = files
     .filter((file) => !file.startsWith('docs/contracts/'))
     .map((file) => {
@@ -2578,135 +2597,6 @@ export function findUnreferencedContracts(root = ROOT, readFile = (file) => fs.r
   return drift;
 }
 
-export function findAndroidCipherDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const offenders = [];
-  const walk = (relative) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const next = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) {
-        walk(next);
-        continue;
-      }
-      if (!entry.name.endsWith('.kt') || ANDROID_CIPHER_ALLOWED.has(entry.name)) continue;
-      let text;
-      try {
-        text = readFile(path.join(root, next));
-      } catch {
-        continue;
-      }
-      if (text.includes('Cipher.getInstance')) offenders.push(next);
-    }
-  };
-  walk(ANDROID_MAIN);
-  if (offenders.length === 0) return [];
-  return [{
-    kind: 'android-cipher-duplicate',
-    signature: 'android:cipher',
-    detail: `加密信封只允许 ${[...ANDROID_CIPHER_ALLOWED].join(' / ')} 两处（各有理由），这些文件又写了一遍：${offenders.join('\u3001')}`,
-  }];
-}
-
-/**
- * 前端把 `catch` 到的值直接 `String()` 后显示给用户的写法要报出来。
- *
- * ADR-ARCH-425/426 把「catch 到的 unknown 怎么变成给用户看的话」收进 `utils/errorText.ts`，
- * 并在注释里写明「两处混淆过一次（把 `[object Object]` 显示给用户）」。
- * 但那两批是**逐处手改**的：ADR-ARCH-452 又在 `QuotaBalanceCard` /
- * `QuotaExperimentalPlansCard` / `ModelsDevImportDialog` 找到 5 处漏网。
- * 说明靠人守不住——所以立这条判据。
- *
- * 只拦「显示给用户」的那一类：`setError(String(...))`、`setMessage(String(...))`、
- * `setNote(String(...))` 这三种 setter。`String(x)` 用在日志、key、文件名上是对的，
- * 判据不该拦。
- */
-export function findRawErrorTextDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const offenders = [];
-  const walk = (relative) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const next = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) {
-        walk(next);
-        continue;
-      }
-      if (!/\.(ts|tsx)$/.test(entry.name) || /\.test\./.test(entry.name)) continue;
-      let text;
-      try {
-        text = readFile(path.join(root, next));
-      } catch {
-        continue;
-      }
-      // 只看真正会显示给用户的三个 setter。
-      const hits = text.match(/set(?:Error|Message|Note)\(\s*String\(/g) ?? [];
-      if (hits.length > 0) offenders.push(`${next}（${hits.length} 处）`);
-    }
-  };
-  walk('src');
-  if (offenders.length === 0) return [];
-  return [{
-    kind: 'raw-error-text',
-    signature: 'frontend:raw-error-text',
-    detail: `给用户看的错误文案不能直接 String(cause)：非字符串/非 Error 会显示成 [object Object] 或 null。改用 utils/errorText 的 userFacingErrorText / errorText。违规：${offenders.join('、')}`,
-  }];
-}
-/**
- * 安卓系统栏图标深浅只允许在 `LedgerMaterialTheme.kt` 一处设置。
- *
- * ADR-ARCH-443：`MainActivity` 与 `WidgetConfigureActivity` 此前各写一份逐字相同的
- * `SideEffect` 块，收成 `SystemBarsForAppearance`。这段必须与主题**同批**生效：
- * 漏掉一处，那块表面就会在深色主题下用浅色图标（或反之），而那是「看不清」级别的可见缺陷——
- * 不报错、不崩溃、没有任何单测会红。
- *
- * 判据拦的是「又手写一遍」：`isAppearanceLightStatusBars` / `isAppearanceLightNavigationBars`
- * 这两个赋值只允许出现在权威实现里。
- *
- * `LowPowerDisplayScreen.kt` 只**读取** controller，不赋值，所以不在此列——
- * 判据匹配的是赋值语句，不是 `WindowCompat` 的出现。
- */
-export function findAndroidSystemBarsDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const allowed = new Set(['LedgerMaterialTheme.kt']);
-  const offenders = [];
-  const walk = (relative) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const next = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) { walk(next); continue; }
-      if (!entry.name.endsWith('.kt') || allowed.has(entry.name)) continue;
-      let text;
-      try {
-        text = readFile(path.join(root, next));
-      } catch {
-        continue;
-      }
-      // 只匹配赋值，不匹配读取。
-      const hits = text.match(/isAppearanceLight(?:Status|Navigation)Bars\s*=/g) ?? [];
-      if (hits.length > 0) offenders.push(`${next}（${hits.length} 处）`);
-    }
-  };
-  walk(ANDROID_MAIN);
-  if (offenders.length === 0) return [];
-  return [{
-    kind: 'android-system-bars-duplicate',
-    signature: 'android:system-bars',
-    detail: `系统栏图标深浅只允许在 LedgerMaterialTheme.kt 的 SystemBarsForAppearance 里设置（ADR-ARCH-443），这些文件又手写了一遍：${offenders.join('、')}`,
-  }];
-}
 export function findMapModuleDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let map;
   let names;
@@ -2958,31 +2848,11 @@ export function findLayerDocDrift(root = ROOT, readFile = (file) => fs.readFileS
  * 判据只认三件事同时出现：`memo(`、`t('`、以及**没有** `useLang()`/`useT()`/
  * `useLangPreference()`。归一订阅的三个入口都算订阅，不规定用哪个。
  */
-export function findMemoWithoutLanguageSubscription(
-  root = ROOT,
-  readFile = (file) => fs.readFileSync(file, 'utf8'),
-  readdir = fs.readdirSync,
-) {
-  const offenders = [];
-  const walk = (dir) => {
-    for (const entry of readdir(path.join(root, dir), { withFileTypes: true })) {
-      const relative = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) { walk(relative); continue; }
-      if (!/\.tsx$/u.test(entry.name) || /\.test\.tsx$/u.test(entry.name)) continue;
-      let source;
-      try {
-        source = readFile(path.join(root, relative));
-      } catch {
-        continue;
-      }
-      if (!/memo\(/u.test(source)) continue;
-      if (!/\bt\('/u.test(source)) continue;
-      if (/useLang\(|useT\(|useLangPreference\(/u.test(source)) continue;
-      offenders.push(relative);
-    }
-  };
-  walk('src');
-  return offenders;
+export function findMemoWithoutLanguageSubscription(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  return listFiles(root, 'src', /(?<!\.test)\.tsx$/u).filter((file) => {
+    const source = readFile(path.join(root, file));
+    return /memo\(/u.test(source) && /\bt\('/u.test(source) && !/useLang\(|useT\(|useLangPreference\(/u.test(source);
+  });
 }
 
 /**
@@ -3084,7 +2954,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const devMockLeaks = findDevMockLeaks(root, graph);
   const reactInUtils = findReactInUtils(root, graph);
   const cycles = findCycles(root, graph);
-  const unanchoredSlices = findUnanchoredSlices(root, collectTestFiles(root));
+  const misplacedPatterns = findMisplacedPatterns(root);
   const environmentDrift = findEnvironmentDrift(root);
   const stateFileDrift = findStateFileDrift(root);
   const scriptDrift = findScriptDrift(root);
@@ -3097,9 +2967,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const phoneSyncStateDrift = findPhoneSyncStateDrift(root);
   const crossEndUnionDrift = findCrossEndUnionDrift(root);
   const mapModuleDrift = findMapModuleDrift(root);
-  const androidCipherDrift = findAndroidCipherDrift(root);
-  const rawErrorTextDrift = findRawErrorTextDrift(root);
-  const androidSystemBarsDrift = findAndroidSystemBarsDrift(root);
   const contractDrift = findUnreferencedContracts(root);
   const judgeFixtureDrift = findJudgeWithoutViolationFixture(root);
   const androidStateDrift = findAndroidStateDrift(root);
@@ -3108,18 +2975,17 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const cargoTestDrift = findCargoTestInvocationDrift(root);
   const toolchainDrift = findToolchainDrift(root);
   const androidResourceDrift = findAndroidUnusedResourceDrift(root);
-  const androidDirectTableDrift = findAndroidDirectTableDrift(root);
   const androidStringLocaleDrift = findAndroidStringLocaleDrift(root);
   const androidDuplicateKeyDrift = findAndroidDuplicateResourceKeys(root);
   const unmappedQuotaReasonDrift = findUnmappedQuotaReasons(root);
   const unmappedFrontendQuotaReasonDrift = findUnmappedFrontendQuotaReasons(root);
   const commandRegistryDrift = findCommandRegistryDrift(root);
   const rustModuleCycles = findRustModuleCycles(root);
-  const androidUiPackageCycles = findAndroidUiPackageCycles(root);
+  const rustSubmoduleCycles = findRustSubmoduleCycles(root);
+  const androidPackageCycles = findAndroidPackageCycles(root);
   const duplicateBackupViewDrift = findDuplicateWireProtocolStructs(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
-  const latencyPrecisionDrift = findLatencyPrecisionDrift(root);
   const goldenFixtureDrift = findGoldenFormatFixtureDrift(root);
   let migrationDrift = [];
   try {
@@ -3131,14 +2997,14 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const unwiredGates = findUnwiredGates(root);
   const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
-    ...androidSystemBarsDrift,
+    ...misplacedPatterns,
     ...unmappedQuotaReasonDrift,
     ...unmappedFrontendQuotaReasonDrift,
     ...commandRegistryDrift,
     ...rustModuleCycles,
-    ...androidUiPackageCycles,
+    ...rustSubmoduleCycles,
+    ...androidPackageCycles,
     ...duplicateBackupViewDrift,
-    ...rawErrorTextDrift,
     ...layerViolations.map((violation) => ({
       kind: 'layer',
       signature: `${violation.from} -> ${violation.to}`,
@@ -3176,7 +3042,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...phoneSyncStateDrift,
     ...crossEndUnionDrift,
     ...mapModuleDrift,
-    ...androidCipherDrift,
     ...contractDrift,
     ...judgeFixtureDrift,
     ...androidStateDrift,
@@ -3185,12 +3050,10 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...cargoTestDrift,
     ...toolchainDrift,
     ...androidResourceDrift,
-    ...androidDirectTableDrift,
     ...androidStringLocaleDrift,
     ...androidDuplicateKeyDrift,
     ...androidStringPlaceholderDrift,
     ...deadDesignTokenDrift,
-    ...latencyPrecisionDrift,
     ...goldenFixtureDrift,
     ...migrationDrift,
     ...layerDocDrift,
@@ -3199,11 +3062,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
       kind: 'memo-without-language',
       signature: file,
       detail: 'memo 组件调用了 t() 但没订阅语言——切换语言后这一块不会更新',
-    })),
-    ...unanchoredSlices.map((offender) => ({
-      kind: 'unanchored-slice',
-      signature: `${offender.from}:${offender.line}`,
-      detail: '测试定位不用 slice(indexOf(...))：锚点缺失会被 slice 吞成空串或整份文件（改用 anchorIndex/between）',
     })),
   ];
 
