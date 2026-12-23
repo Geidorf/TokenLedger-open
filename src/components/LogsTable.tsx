@@ -21,6 +21,7 @@ import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
 import { REQUESTS_CSV_MAX_ROWS } from '../utils/requestsCsv';
 import { getLang, t, useLang } from '../i18n';
+import { prefersReducedMotion } from '../utils/motion';
 
 type SessionCopyState = {
   id: string;
@@ -560,9 +561,7 @@ export function LogsTable({
     );
     table.scrollTo({
       left: nextScrollLeft,
-      behavior: typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'auto'
-        : 'smooth',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
   };
 
