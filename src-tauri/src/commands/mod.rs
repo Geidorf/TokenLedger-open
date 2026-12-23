@@ -203,7 +203,7 @@ pub async fn save_settings(
             {
                 perform_wallpaper_update(&app_ctx, "desktop")?;
             }
-            Ok(())
+            Ok::<(), String>(())
         })
         .await
         {
