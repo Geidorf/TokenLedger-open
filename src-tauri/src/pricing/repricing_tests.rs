@@ -3,9 +3,9 @@ use std::path::PathBuf;
 use serde_json::json;
 
 use super::*;
-use crate::pricing::{
-    default_prices, get_prices_impl, load_saved_prices_locked, reset_prices_impl, save_prices_impl,
-};
+use crate::pricing::editor::{get_prices_impl, reset_prices_impl, save_prices_impl};
+use crate::pricing::rates::default_prices;
+use crate::pricing::saved::load_saved_prices_locked;
 pub(super) struct TestDir(PathBuf);
 impl Drop for TestDir {
     fn drop(&mut self) {
@@ -131,11 +131,11 @@ fn prepared_but_failed_price_write_does_not_reprice_or_restore_external_edit() {
     let intent = prepare(app.app_data_dir(), Some(target)).unwrap();
     // An actual interrupted staged price write leaves the prepared intent
     // but never installs the new bytes.
-    let io = crate::pricing::PriceFilePersist {
+    let io = crate::pricing::overrides::PriceFilePersist {
         interrupt_after: Some(2),
-        rename: crate::pricing::replace_price_file,
+        rename: crate::pricing::overrides::replace_price_file,
     };
-    assert!(crate::pricing::persist_price_bytes(
+    assert!(crate::pricing::overrides::persist_price_bytes(
         &app.app_data_dir().join(PRICE_OVERRIDES_FILE),
         target,
         &io

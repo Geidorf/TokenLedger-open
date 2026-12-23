@@ -3,7 +3,8 @@ use std::sync::OnceLock;
 
 use serde_json::{Map, Value};
 
-use crate::pricing::{price_override_status, PRICE_RATE_FIELDS};
+use crate::pricing::rates::price_override_status;
+use crate::pricing::schedule::PRICE_RATE_FIELDS;
 
 /// Every value each model's rate fields had in the bundled price table of a
 /// released build, plus the table this release ships (T10.168, 2504f5d9). A

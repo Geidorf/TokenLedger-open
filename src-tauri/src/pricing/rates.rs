@@ -1,13 +1,6 @@
-use std::collections::HashSet;
-use std::fs;
+use serde_json::{json, Value};
 
-use rusqlite::Connection;
-use serde_json::{json, Map, Value};
-
-use crate::app_paths::AppContext;
-use crate::pricing::{
-    apply_price_overrides, feed, load_saved_prices, schedule, PRICE_OVERRIDES_FILE,
-};
+use crate::pricing::schedule;
 use crate::scanner;
 
 pub(super) const DEFAULT_PRICES_JSON: &str = include_str!("../../prices.json");
@@ -23,46 +16,6 @@ pub(crate) struct DiscoveredModelPrice {
     pub(crate) tools: Vec<String>,
     pub(crate) first_seen_at: String,
     pub(crate) last_seen_at: String,
-}
-
-pub(super) fn load_discovered_model_prices(app: &AppContext) -> Vec<DiscoveredModelPrice> {
-    let db_path = app.existing_db_path();
-    if !db_path.exists() {
-        return Vec::new();
-    }
-    let Ok(conn) = Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-    else {
-        return Vec::new();
-    };
-    discovered_model_prices_on(&conn)
-}
-
-fn discovered_model_prices_on(conn: &Connection) -> Vec<DiscoveredModelPrice> {
-    let Ok(mut stmt) = conn.prepare(
-        "SELECT model_key, MIN(model),
-                GROUP_CONCAT(DISTINCT tool), MIN(first_seen_at), MAX(last_seen_at)
-         FROM discovered_models
-         GROUP BY model_key
-         ORDER BY MIN(first_seen_at), model_key",
-    ) else {
-        return Vec::new();
-    };
-    let Ok(rows) = stmt.query_map([], |row| {
-        let tools: String = row.get(2)?;
-        let mut tools = tools.split(',').map(str::to_string).collect::<Vec<_>>();
-        tools.sort_unstable();
-        Ok(DiscoveredModelPrice {
-            model_key: row.get(0)?,
-            model: row.get(1)?,
-            tools,
-            first_seen_at: row.get(3)?,
-            last_seen_at: row.get(4)?,
-        })
-    }) else {
-        return Vec::new();
-    };
-
-    rows.filter_map(Result::ok).collect()
 }
 
 fn is_snapshot_suffix(suffix: &str) -> bool {
@@ -177,6 +130,10 @@ fn discovered_fallback_price_key(entry: &DiscoveredModelPrice) -> &'static str {
     }
 }
 
+pub(super) fn price_override_status(entry: &Value) -> Option<&str> {
+    entry.pointer("/_meta/status").and_then(Value::as_str)
+}
+
 pub(super) fn materialize_discovered_price(
     fallback: &Value,
     fallback_key: &str,
@@ -248,36 +205,6 @@ pub(crate) fn merge_discovered_prices(
     }
 
     prices
-}
-
-pub(crate) fn load_prices(app: &AppContext) -> Value {
-    let prices = load_saved_prices(app);
-    let discovered = load_discovered_model_prices(app);
-    merge_discovered_prices(prices, &discovered)
-}
-
-pub(crate) fn load_prices_read_only(app: &AppContext, conn: &Connection) -> Value {
-    let defaults = feed::effective_defaults(app.app_data_dir());
-    let prices = fs::read(app.app_data_dir().join(PRICE_OVERRIDES_FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Map<String, Value>>(&bytes).ok())
-        .map_or_else(
-            || defaults.clone(),
-            |overrides| apply_price_overrides(&defaults, &overrides),
-        );
-    merge_discovered_prices(prices, &discovered_model_prices_on(conn))
-}
-
-pub(crate) fn auto_discovered_price_keys(app: &AppContext) -> HashSet<String> {
-    load_prices(app)
-        .as_object()
-        .into_iter()
-        .flat_map(|prices| prices.iter())
-        .filter(|(_, config)| {
-            config.pointer("/_meta/status").and_then(Value::as_str) == Some("auto_discovered")
-        })
-        .map(|(model, _)| model.clone())
-        .collect()
 }
 
 /// Longest-substring model match against the price table, with per-tool

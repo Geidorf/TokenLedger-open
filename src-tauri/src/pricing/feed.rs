@@ -21,9 +21,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::app_paths::AppContext;
-use crate::pricing::{
-    default_prices, lock_price_overrides, schedule, PRICE_OVERRIDES_FILE, PRICE_RATE_FIELDS,
-};
+use crate::pricing::overrides::{lock_price_overrides, PRICE_OVERRIDES_FILE};
+use crate::pricing::rates::default_prices;
+use crate::pricing::schedule;
+use crate::pricing::schedule::PRICE_RATE_FIELDS;
 use crate::stable_hash::sha256_hex;
 use crate::{cache, poisoned_lock};
 
@@ -36,17 +37,17 @@ const BUNDLED_META_JSON: &str = include_str!("../../prices.meta.json");
 const FEED_FILE: &str = "prices.feed.json";
 const FEED_STATE_FILE: &str = "prices.feed-state.json";
 /// 应用能读懂的价格表格式。在线表的 schema 更高时不接受，等应用升级。
-pub(super) const SUPPORTED_SCHEMA: u64 = 2;
+const SUPPORTED_SCHEMA: u64 = 2;
 const CHECK_INTERVAL_SECONDS: i64 = 24 * 60 * 60;
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
 const SCHEDULER_TICK: Duration = Duration::from_secs(60 * 60);
-pub(crate) const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_MODELS: usize = 4000;
 const MAX_MODEL_KEY_CHARS: usize = 96;
 
 /// 价格表的版本信息（`prices.meta.json`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct TableMeta {
+struct TableMeta {
     pub schema: u64,
     /// 每次改动价格表加 1；在线表只有修订号更大时才替代内置表。
     pub revision: u64,
@@ -78,7 +79,7 @@ struct FeedState {
     last_error: Option<String>,
 }
 
-pub(crate) fn default_true() -> bool {
+fn default_true() -> bool {
     true
 }
 
@@ -102,12 +103,12 @@ pub struct PriceTableStatus {
     pub override_models: usize,
 }
 
-pub(super) fn bundled_meta() -> TableMeta {
+fn bundled_meta() -> TableMeta {
     serde_json::from_str(BUNDLED_META_JSON).expect("bundled prices.meta.json is valid")
 }
 
 /// 校验一张完整价格表（内置表与在线表同一规则）。
-pub(super) fn validate_table(prices: &Value) -> Result<(), String> {
+fn validate_table(prices: &Value) -> Result<(), String> {
     let Some(models) = prices.as_object() else {
         return Err("价格表必须是 JSON 对象".to_string());
     };
@@ -157,7 +158,7 @@ fn validate_meta(meta: &TableMeta) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
+fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
@@ -278,7 +279,7 @@ pub(crate) fn status(app_dir: &Path) -> PriceTableStatus {
 
 /// 下载结果放进本机缓存的决定。拆出来以便不联网测试。
 #[derive(Debug, PartialEq)]
-pub(crate) enum FeedDecision {
+enum FeedDecision {
     /// 修订号更新：写入缓存。
     Store,
     /// 不比现在用的新：什么都不改。
@@ -286,7 +287,7 @@ pub(crate) enum FeedDecision {
 }
 
 /// 核对下载到的一对文件。返回决定与解析后的表。
-pub(crate) fn decide(
+fn decide(
     current_revision: u64,
     meta: &TableMeta,
     prices_bytes: &[u8],
@@ -488,7 +489,7 @@ mod tests {
         // 改了 prices.json 却没更新 prices.meta.json 时这里失败：在线更新会拒绝这一对文件。
         assert_eq!(
             bundled_meta().prices_sha256.as_deref(),
-            Some(sha256_hex(crate::pricing::DEFAULT_PRICES_JSON.as_bytes()).as_str()),
+            Some(sha256_hex(crate::pricing::rates::DEFAULT_PRICES_JSON.as_bytes()).as_str()),
             "prices.meta.json 的 prices_sha256 要等于 prices.json 的 SHA-256，并把 revision 加 1"
         );
     }
@@ -585,8 +586,8 @@ mod tests {
         let app = crate::AppContext::for_test(dir.clone());
         let bundled = bundled_meta().revision;
         store(dir.as_path(), bundled + 1, table());
-        let error =
-            crate::pricing::save_prices_for_editor(&app, json!({}), Some(bundled)).unwrap_err();
+        let error = crate::pricing::editor::save_prices_for_editor(&app, json!({}), Some(bundled))
+            .unwrap_err();
         assert!(error.contains("重新读取"), "{error}");
         assert!(!dir.join(PRICE_OVERRIDES_FILE).exists());
     }

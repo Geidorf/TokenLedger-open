@@ -8,10 +8,11 @@ use serde_json::{json, Map, Value};
 
 use crate::app_paths::AppContext;
 use crate::db;
-use crate::pricing::{
+use crate::pricing::editor::{get_prices_impl, price_rate_snapshot, reset_prices_impl};
+use crate::pricing::overrides::{merge_price_overrides, price_overrides_from_edit};
+use crate::pricing::rates::{
     default_prices, estimate_cache_savings, estimate_cache_savings_parts, estimate_cost,
-    get_prices_impl, merge_discovered_prices, merge_price_overrides, price_overrides_from_edit,
-    price_rate_snapshot, reset_prices_impl, DiscoveredModelPrice,
+    merge_discovered_prices, DiscoveredModelPrice,
 };
 
 static PRICE_TEST_COUNTER: AtomicUsize = AtomicUsize::new(0);

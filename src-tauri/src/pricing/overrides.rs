@@ -16,13 +16,17 @@ use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
-use crate::app_paths::AppContext;
-use crate::pricing::{
-    feed, is_legacy_bundled_price, is_legacy_whole_table_pin, legacy_fallback_price_candidates,
-    materialize_discovered_price, price_number_in, price_values_equal, read_price_overrides,
-    repricing, schedule, tool_fallback_price_key, DiscoveredModelPrice,
+use crate::poisoned_lock;
+use crate::pricing::legacy::{
+    is_legacy_bundled_price, is_legacy_whole_table_pin, legacy_fallback_price_candidates,
+    price_number_in, price_values_equal,
 };
-use crate::{cache, poisoned_lock};
+use crate::pricing::rates::{
+    materialize_discovered_price, price_override_status, tool_fallback_price_key,
+    DiscoveredModelPrice,
+};
+use crate::pricing::schedule;
+use crate::pricing::schedule::PRICE_RATE_FIELDS;
 
 pub(super) fn merge_price_overrides(base: &Value, overrides: &Value) -> Value {
     match (base, overrides) {
@@ -61,14 +65,8 @@ pub(super) const PRICE_MIGRATION_NOTICE_FORMAT: u64 = 1;
 /// Dismissed notice ids kept; older ones are dropped first.
 pub(super) const PRICE_MIGRATION_DISMISSED_LIMIT: usize = 32;
 
-pub(super) const PRICE_RATE_FIELDS: [&str; 4] = ["input", "output", "cache_input", "cache_write"];
-
 /// Serialises every read, migration and rewrite of the override file.
 static PRICE_OVERRIDES_LOCK: Mutex<()> = Mutex::new(());
-
-pub(super) fn price_override_status(entry: &Value) -> Option<&str> {
-    entry.pointer("/_meta/status").and_then(Value::as_str)
-}
 
 /// Rows that started as an auto-discovered model. The visual editor marks an
 /// edited row `user_edited`, a models.dev import `models_dev_imported`.
@@ -630,36 +628,6 @@ pub(super) fn remove_price_overrides(app_dir: &Path) -> Result<(), String> {
 
 pub(super) fn lock_price_overrides() -> std::sync::MutexGuard<'static, ()> {
     poisoned_lock::lock(&PRICE_OVERRIDES_LOCK)
-}
-
-pub(super) fn load_saved_prices(app: &AppContext) -> Value {
-    let (prices, read) = {
-        let _guard = lock_price_overrides();
-        let recovery = repricing::recover(app);
-        if let Some(warning) = recovery.warning {
-            log::warn!("{warning}");
-        }
-        load_saved_prices_locked(app)
-    };
-    if read.stale {
-        // Stats cached with the prices from before the migration are stale
-        // (review P3-3). Dropped outside the lock: stats code loads prices.
-        cache::invalidate_all(&app.db_path());
-    }
-    prices
-}
-
-/// `load_saved_prices` for callers that already hold `PRICE_OVERRIDES_LOCK`.
-/// Also says what the read found (`PriceOverridesRead`): after a migration
-/// the caller drops cached stats once the lock is released.
-pub(super) fn load_saved_prices_locked(app: &AppContext) -> (Value, PriceOverridesRead) {
-    let defaults = feed::effective_defaults(app.app_data_dir());
-    let (overrides, read) = read_price_overrides(app.app_data_dir(), &defaults);
-    let prices = match overrides {
-        Some(overrides) => apply_price_overrides(&defaults, &overrides),
-        None => defaults,
-    };
-    (prices, read)
 }
 
 /// What a read of the override file found besides the overrides.
