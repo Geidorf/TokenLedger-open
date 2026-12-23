@@ -32,6 +32,10 @@ pub(crate) const MAX_PROVIDERS: usize = 8;
 pub(crate) const MAX_WINDOWS_PER_PROVIDER: usize = 16;
 const MAX_TIMELINE_INTEGER: u64 = i32::MAX as u64;
 
+/// Contract §2.2 rule 5 for v3 readers: a window whose `unit` this build does
+/// not recognize is dropped on its own. The envelope survives while it still
+/// satisfies the status invariants (an `ok` envelope that lost its only fresh
+/// window degrades to `stale`); otherwise it is omitted like an unsynced one.
 pub(crate) fn prune_unknown_unit_windows(value: &mut Value) {
     let Some(providers) = value.get_mut("providers").and_then(Value::as_array_mut) else {
         return;
