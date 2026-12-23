@@ -451,3 +451,49 @@ describe('首屏额度与显示偏好', () => {
     preferences([]);
   });
 });
+
+describe('看板同步与恢复入口的进行中语义', () => {
+  it('云端：同步期间主按钮与待上传横幅都显示同步中并锁定', () => {
+    const cloud = { scope: 'cloud' as const, unsyncedRecords: 3 };
+    const view = renderPopulated(cloud);
+    expect(screen.getByRole('button', { name: '同步并刷新云端看板' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '立即同步本机数据到云端' })).toBeEnabled();
+    view.unmount();
+
+    renderPopulated({ ...cloud, syncBusy: true });
+    const refresh = screen.getByRole('button', { name: '正在同步并刷新云端看板' });
+    const upload = screen.getByRole('button', { name: '正在同步本机数据到云端' });
+    for (const button of [refresh, upload]) {
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-busy', 'true');
+      expect(button).toHaveTextContent('同步中…');
+    }
+    expect(refresh.querySelector('.animate-spin')).toBeTruthy();
+  });
+
+  it('云端未验证时同步入口禁用，并关联恢复说明', () => {
+    renderPopulated({ scope: 'cloud', unsyncedRecords: 3, cloudCapabilityVerified: false });
+    const recovery = document.getElementById('cloud-sync-recovery');
+    expect(recovery).toHaveAttribute('role', 'status');
+    for (const name of ['同步并刷新云端看板', '立即同步本机数据到云端']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-describedby', 'cloud-sync-recovery');
+      expect(button).not.toHaveAttribute('aria-busy');
+    }
+  });
+
+  it('本机扫描失败后重试期间，恢复横幅与主按钮都显示扫描中', () => {
+    renderPopulated({ scanBusy: true, statsError: '扫描失败: boom', statsErrorAction: 'scan' });
+    const banner = screen.getByRole('alert');
+    expect(banner).toHaveAttribute('aria-busy', 'true');
+    expect(banner).toHaveTextContent('本地扫描失败，仍在显示最近一次可信数据');
+    const retry = within(banner).getByRole('button', { name: '正在扫描本地日志' });
+    expect(retry).toBeDisabled();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    const refresh = screen.getByRole('button', { name: '正在扫描本地日志并刷新看板' });
+    expect(refresh).toBeDisabled();
+    expect(refresh).toHaveAttribute('aria-busy', 'true');
+    expect(refresh.querySelector('.animate-spin')).toBeTruthy();
+  });
+});

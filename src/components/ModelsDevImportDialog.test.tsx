@@ -164,6 +164,7 @@ describe('ModelsDevImportDialog', () => {
     expect(screen.getByRole('button', { name: '刷新中…' })).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('button', { name: '搜索' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '刷新中…' }));
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
     expect(invoke).toHaveBeenCalledTimes(2);
     resolveRefresh?.(SEARCH_RESPONSE);
     await waitFor(() => expect(screen.getByRole('button', { name: '刷新目录' })).toBeEnabled());

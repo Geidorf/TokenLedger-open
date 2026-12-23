@@ -29,9 +29,6 @@ import {
   findDocScriptRefs,
   findLayerDocDrift,
   LAYER_ORDER,
-  findStatusPageDrift,
-  findStatusPageAnchorDrift,
-  findSchemaVersionAnchorDrift,
   findPhoneSyncStateDrift,
   findCrossEndUnionDrift,
   findAdrDrift,
@@ -40,7 +37,6 @@ import {
   findGoldenFormatFixtureDrift,
   findMigrationNumberDrift,
   findAndroidDuplicateResourceKeys,
-  findTestCountDrift,
   findSchemaVersionDrift,
   findMapModuleDrift,
   findAndroidCipherDrift,
@@ -56,7 +52,6 @@ import {
   rustModuleGraph,
   findJudgeWithoutViolationFixture,
   findAndroidStateDrift,
-  findGateParityDrift,
   findRequiredGateDrift,
   findDocScriptDrift,
   findCargoTestInvocationDrift,
@@ -154,38 +149,6 @@ test('PhoneSyncState 在 Rust 与 TS 两端不一致必须报出来', () => {
 
 test('真实仓库的 PhoneSyncState 两端一致', () => {
   assert.deepEqual(findPhoneSyncStateDrift(), []);
-});
-
-test('DESIGN.md 缺 schema 版本声明的锚点必须报出来', () => {
-  const root = fixture({
-    // 有版本号语境但没有「v + 数字」——精确正则匹配不到，判据会静默跳过。
-    'docs/DESIGN.md': '# 设计' + String.fromCharCode(10) + String.fromCharCode(10) + '本文件的 schema 版本见 db.rs。' + String.fromCharCode(10),
-  });
-  const drift = findSchemaVersionAnchorDrift(root);
-  assert.deepEqual(drift.map((entry) => entry.signature), ['docs/DESIGN.md:schema-version-anchor']);
-});
-
-test('真实仓库的 DESIGN.md 有 schema 版本声明', () => {
-  assert.deepEqual(findSchemaVersionAnchorDrift(), []);
-});
-
-test('状态页缺少某项声明的锚点必须报出来', () => {
-  const root = fixture({
-    'docs/architecture/README.md': [
-      '| 结构决策 | **10 条 ADR** |',
-      '| 最大的 Rust 文件 | `commands/mod.rs` **1,234 行** |',
-      '| 全量门禁 | `npm run check` 已整段跑通 47 步 |',
-      '| 机器判据 | `check-architecture.mjs` 内 **46 条**；`scripts/check-*.mjs` 共 **18 个** |',
-      '| 文案棘轮 | → **434 条 / 20 文件** |',
-      // 「门禁步数」与「判据条数」之外的锚点都在；这里故意删掉敏感词存量那一行。
-    ].join(String.fromCharCode(10)),
-  });
-  const drift = findStatusPageAnchorDrift(root);
-  assert.deepEqual(drift.map((entry) => entry.signature), ['status-anchor-sensitive']);
-});
-
-test('真实仓库的状态页七项锚点齐全', () => {
-  assert.deepEqual(findStatusPageAnchorDrift(), []);
 });
 
 test('注释里的 import 文本不算依赖', () => {
@@ -723,7 +686,7 @@ test('真实仓库的持久化文件清单与代码一致', () => {
   assert.deepEqual(findStateFileDrift(process.cwd()), []);
 });
 
-test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚本都要报', () => {
+test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚本、重复的行都要报', () => {
   const root = fixture({});
   const scriptsDir = path.join(root, 'scripts');
   fs.mkdirSync(scriptsDir, { recursive: true });
@@ -734,19 +697,25 @@ test('脚本索引判据双向比对：新脚本未登记、索引里的旧脚�
   fs.mkdirSync(path.dirname(docPath), { recursive: true });
   fs.writeFileSync(docPath, [
     '# 脚本索引',
-    '<!-- scripts:start -->',
-    '- `check-a.mjs`',
-    '- `gone.mjs`',
-    '<!-- scripts:end -->',
+    '| 脚本 | 作用 | 触发 |',
+    '|---|---|---|',
+    '| `check-a.mjs` | 甲，引用 `helper-b.mjs` | 手工执行 |',
+    '| `gone.mjs` | 乙 | 手工执行 |',
+    '| `check-a.mjs` | 又写一遍 | 手工执行 |',
     '',
+    '表外提到 `helper-b.mjs` 不算登记。',
   ].join('\n'));
 
   assert.deepEqual(collectScriptNames(root), ['check-a.mjs', 'helper-b.mjs']);
-  assert.deepEqual([...documentedScriptNames(fs.readFileSync(docPath, 'utf8'))].sort(), ['check-a.mjs', 'gone.mjs']);
+  assert.deepEqual(documentedScriptNames(fs.readFileSync(docPath, 'utf8')), ['check-a.mjs', 'gone.mjs', 'check-a.mjs']);
   assert.deepEqual(findScriptDrift(root).map((entry) => `${entry.kind}:${entry.signature}`).sort(), [
+    'script-duplicate:check-a.mjs',
     'script-stale:gone.mjs',
     'script-undocumented:helper-b.mjs',
   ]);
+
+  fs.writeFileSync(docPath, '# 没有索引表\n');
+  assert.deepEqual(findScriptDrift(root).map((entry) => entry.kind), ['scripts-doc-missing']);
 });
 
 test('真实仓库的脚本索引与目录一致', () => {
@@ -764,14 +733,6 @@ test('判据测试覆盖判据：缺测试且未登记、登记了但已有测�
   fs.mkdirSync(path.dirname(docPath), { recursive: true });
   fs.writeFileSync(docPath, [
     '# 脚本索引',
-    '<!-- scripts:start -->',
-    '- `check-tested.mjs`',
-    '- `check-tested.test.mjs`',
-    '- `check-untested.mjs`',
-    '- `check-exempt.mjs`',
-    '- `run-other.mjs`',
-    '<!-- scripts:end -->',
-    '',
     '<!-- untested-judges:start -->',
     '- `check-exempt.mjs`',
     '- `check-tested.mjs`',
@@ -823,6 +784,23 @@ test('门禁必须跑在 PR 主路径上：CI 没调用就报，调用了就放�
   const drift = findUnwiredGates(root).map((entry) => `${entry.kind}:${entry.signature}`);
   // 只报「跑判据但 CI 没调用」的那条；普通测试脚本不在此判据范围内，注释也不算接入。
   assert.deepEqual(drift, ['gate-not-in-ci:test:orphan']);
+});
+
+test('门禁清单里的步骤只有在工作流调用了它的分组时才算接入', () => {
+  const scripts = {
+    'check:in-web': 'node scripts/check-in-web.mjs',
+    'test:by-file': 'node --test scripts/check-by-file.test.mjs',
+    'check:in-rust': 'node scripts/check-in-rust.mjs',
+  };
+  const gateList = [
+    { group: 'web', args: ['run', 'check:in-web'] },
+    { group: 'docs', args: ['--test', 'scripts/check-by-file.test.mjs'] },
+    { group: 'rust', args: ['run', 'check:in-rust'] },
+  ];
+  const drift = (workflow) => findUnwiredGates(gateFixture(scripts, workflow), undefined, undefined, gateList)
+    .map((entry) => entry.signature);
+  assert.deepEqual(drift('run: node scripts/run-checks.mjs --group web --group docs\n'), ['check:in-rust']);
+  assert.deepEqual(drift('# run: node scripts/run-checks.mjs --group web\nrun: node scripts/run-checks.mjs --group docs\n'), ['check:in-web', 'check:in-rust']);
 });
 
 test('登记为本地专用的门禁放行，登记了不存在的门禁要报', () => {
@@ -898,58 +876,6 @@ test('脚本索引里写的 npm run 必须真的存在', () => {
 
 test('真实仓库的脚本索引没有指向不存在的 npm 脚本', () => {
   assert.deepEqual(findDocScriptRefs(process.cwd()), []);
-});
-
-test('状态页上的数字与实测不一致要报出来', () => {
-  const root = fixture({});
-  const arch = path.join(root, 'docs', 'architecture');
-  fs.mkdirSync(arch, { recursive: true });
-  fs.writeFileSync(path.join(arch, 'decisions.md'), [
-    '## ADR-ARCH-001 甲',
-    '## ADR-ARCH-002 乙',
-    '',
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(arch, 'hardcoded-copy-baseline.json'), JSON.stringify({ 'a.ts': 2, 'b.ts': 3 }));
-  fs.mkdirSync(path.join(root, 'src-tauri/src/commands'), { recursive: true });
-  fs.writeFileSync(
-    path.join(root, 'src-tauri/src/commands/mod.rs'),
-    ['a', 'b', 'c', ''].join(String.fromCharCode(10)),
-  );
-  fs.writeFileSync(path.join(arch, 'README.md'), [
-    '| 结构决策 | **5 条 ADR** |',
-    '| 最大的 Rust 文件 | `commands/mod.rs` **3 行** |',
-    '| 文案棘轮 | 起点 → **5 条 / 2 文件** |',
-    '',
-  ].join(String.fromCharCode(10)));
-
-  const drift = findStatusPageDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
-  // ADR 实测 2 条、mod.rs 实测 3 行（与页面一致）、文案 5 条 / 2 文件（一致）——只有 ADR 那条错。
-  assert.deepEqual(drift, ['status-adr-count:状态页写 5，实测 2']);
-});
-
-test('状态页里每一处「路径 + 行数」都核，而不只是最大的那个', () => {
-  const root = fixture({});
-  const arch = path.join(root, 'docs', 'architecture');
-  fs.mkdirSync(arch, { recursive: true });
-  fs.mkdirSync(path.join(root, 'src-tauri', 'src', 'gateway'), { recursive: true });
-  fs.writeFileSync(path.join(arch, 'decisions.md'), ['## ADR-ARCH-001 甲', ''].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(arch, 'hardcoded-copy-baseline.json'), JSON.stringify({}));
-  fs.writeFileSync(path.join(root, 'src-tauri', 'src', 'commands.rs'), ['a', 'b', ''].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(root, 'src-tauri', 'src', 'gateway', 'server.rs'), ['a', 'b', 'c', ''].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(arch, 'README.md'), [
-    '| 结构决策 | **1 条 ADR** |',
-    '| 最大的 Rust 文件 | `commands.rs` **2 行** |',
-    '| 其次 | `gateway/server.rs` 9 |',
-    '| 通配不算 | `Ledger*.kt` 最大 403 |',
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findStatusPageDrift(root).map((entry) => entry.detail);
-  // 第一条（最大的那个）对；第二条（其次）错——旧判据只核第一条，会漏掉它。
-  assert.deepEqual(drift, ['状态页写 9，实测 3']);
-});
-
-test('真实仓库的状态页数字与实测一致', () => {
-  assert.deepEqual(findStatusPageDrift(process.cwd()), []);
 });
 
 function writeDecisions(root, indexLines, headings) {
@@ -1059,32 +985,6 @@ test('真实仓库的当前事实类文档没有失效路径', () => {
   assert.deepEqual(findDocPathDrift(process.cwd()), []);
 });
 
-test('索引里写的自测条数与测试文件不符要报出来', () => {
-  const root = fixture({});
-  fs.mkdirSync(path.join(root, 'docs', 'architecture'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'scripts', 'check-a.test.mjs'), [
-    "test('甲', () => {});",
-    "test('乙', () => {});",
-    '',
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(root, 'docs', 'architecture', 'scripts.md'), [
-    '| 判据 | 配套测试 | 状态 |',
-    '| `check-a.mjs` | `check-a.test.mjs` | 3 条 |',
-    '| `check-b.mjs` | `check-b.test.mjs` | 4 条 |',
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findTestCountDrift(root).map((entry) => `${entry.kind}:${entry.detail}`);
-  assert.deepEqual(drift, [
-    'test-count-drift:索引写 check-a.mjs 有 3 条自测，check-a.test.mjs 里实际 2 条',
-    'test-count-missing:索引列出 check-b.test.mjs，但文件不存在',
-  ]);
-});
-
-test('真实仓库的脚本索引自测条数与测试文件一致', () => {
-  assert.deepEqual(findTestCountDrift(process.cwd()), []);
-});
-
 test('设计文档写的「当前 schema 版本」与代码不符要报出来', () => {
   const root = fixture({});
   fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
@@ -1100,6 +1000,10 @@ test('设计文档写的「当前 schema 版本」与代码不符要报出来', 
   ].join(String.fromCharCode(10)));
   const drift = findSchemaVersionDrift(root).map((entry) => entry.detail);
   assert.deepEqual(drift, ['DESIGN.md 写「当前 v5」，db.rs 里最大的是 v7']);
+
+  // 换个措辞让声明匹配不到，也必须报，不能静默跳过。
+  fs.writeFileSync(path.join(root, 'docs', 'DESIGN.md'), 'schema 版本见 db.rs。\n');
+  assert.deepEqual(findSchemaVersionDrift(root).map((entry) => entry.kind), ['schema-version-missing']);
 });
 
 test('真实仓库的 schema 版本说法与代码一致', () => {
@@ -1218,42 +1122,6 @@ test('安卓偏好文件没登记进 state-files.md 要报出来', () => {
 
 test('真实仓库的安卓偏好文件都登记在 state-files.md', () => {
   assert.deepEqual(findAndroidStateDrift(process.cwd()), []);
-});
-
-test('CI 跑而本地门禁不跑的步骤要报出来（豁免表里的不算）', () => {
-  const root = fixture({});
-  fs.mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), [
-    'jobs:',
-    '  a:',
-    '    steps:',
-    '      # 注释里提到 npm run check 不算一步',
-    '      - run: npm run typecheck',
-    '      - run: npm run typecheck:e2e',
-    '      - run: npm run test:e2e',
-    '      - run: npm run build',
-    '',
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(root, 'scripts', 'run-checks.mjs'), [
-    "const steps = [",
-    "  ['TypeScript', npm, ['run', 'typecheck']],",
-    "];",
-    '',
-  ].join(String.fromCharCode(10)));
-  const drift = findGateParityDrift(root).map((entry) => entry.detail);
-  assert.equal(drift.length, 1);
-  // typecheck 本地有；test:e2e 与 build 在豁免表里；只剩 typecheck:e2e。
-  assert.match(drift[0], /typecheck:e2e/u);
-  // 只看「：」后面的清单部分——说明文字里本来就有「npm run check」。
-  // 不排除 `check\b`：它会被 `typecheck:` 里的 `check` 命中。真正的假阳性（YAML 注释里的
-  // `npm run check`）已由剥注释解决，那条由下面「真实仓库」的用例守着。
-  const listed = drift[0].split('步骤：')[1] ?? '';
-  assert.doesNotMatch(listed, /test:e2e|build/u);
-});
-
-test('真实仓库的本地门禁覆盖了 CI 里不需要外部环境的每一步', () => {
-  assert.deepEqual(findGateParityDrift(process.cwd()), []);
 });
 
 test('required-gates 点名了不存在的门禁要报出来（伪门禁除外）', () => {

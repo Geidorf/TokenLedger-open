@@ -91,6 +91,55 @@ describe('CloudAccountSection', () => {
     view.unmount();
   });
 
+  it('注册、退出与保存配置各自显示进行中，不连带别的动作', () => {
+    const signedOut = {
+      cloudConfig: { supabase_url: 'https://project.supabase.co', supabase_key: 'publishable-key' },
+      cloudStatus: { configured: true, authenticated: false, email: '', userId: '' },
+      authForm: { email: 'user@example.com', password: 'secret' },
+      busy: busyState(),
+      onConfigChange: vi.fn(),
+      onAuthFormChange: vi.fn(),
+      onClearPassword: vi.fn(),
+      onSaveConfig: vi.fn(),
+      onSync: vi.fn(),
+      onSignIn: vi.fn(),
+      onSignUp: vi.fn(),
+      onSignOut: vi.fn(),
+      configError: '',
+      authError: '',
+      setup: { configured: true, authenticated: false, capabilityVerified: false, firstSyncCompleted: false, validating: false, lastError: '' },
+      onValidateCapability: vi.fn(),
+    };
+    const expectBusy = (name: string, text: string) => {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-busy', 'true');
+      expect(button).toHaveAttribute('title', name);
+      expect(button).toHaveTextContent(text);
+      expect(button.querySelector('.animate-spin')).toBeTruthy();
+      expect(button.closest('.settings-action-row')).toHaveAttribute('aria-busy', 'true');
+    };
+
+    const view = render(<CloudAccountSection {...signedOut} />);
+    fireEvent.click(screen.getByRole('button', { name: '注册' }));
+    view.rerender(<CloudAccountSection {...signedOut} busy={busyState(true)} />);
+    expectBusy('正在注册云端账户', '注册中…');
+    expect(screen.getByRole('button', { name: '登录' })).not.toHaveAttribute('aria-busy');
+
+    view.rerender(<CloudAccountSection {...signedOut} busy={{ ...busyState(), config: true }} />);
+    expectBusy('正在保存连接配置', '保存中…');
+
+    const signedIn = {
+      ...signedOut,
+      cloudStatus: { configured: true, authenticated: true, email: 'user@example.com', userId: 'u1' },
+      setup: { ...signedOut.setup, authenticated: true },
+    };
+    view.rerender(<CloudAccountSection {...signedIn} />);
+    fireEvent.click(screen.getByRole('button', { name: '退出云端账户' }));
+    view.rerender(<CloudAccountSection {...signedIn} busy={busyState(true)} />);
+    expectBusy('正在退出云端账户', '退出中…');
+  });
+
   it('云端同步期间锁定 Stats v2 验证入口', () => {
     const onValidateCapability = vi.fn();
     const mounted = render(

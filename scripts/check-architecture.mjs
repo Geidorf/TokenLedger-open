@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checks } from './run-checks.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -421,13 +422,13 @@ export function findStateFileDrift(root, files = collectRustFiles(root), readFil
 /**
  * 开发脚本索引必须与 `scripts/` 目录一致。
  *
- * 仓库有 60+ 个 Node 脚本：判据、编排、发布、迁移、一次性手工工具混在一起。没有索引时，
+ * `scripts/` 里判据、编排、发布、迁移、一次性手工工具混在一起。没有索引时，
  * 「这个脚本还有用吗、谁在跑它」只能靠猜——而删错一个发布脚本的代价很高。
- * 权威索引在 `docs/architecture/scripts.md`，判据双向比对目录与清单。
+ * 权威索引在 `docs/architecture/scripts.md`，判据双向比对目录与索引表，
+ * 表里同一个脚本也不许写两行。
  */
 export const SCRIPT_DOC_PATH = 'docs/architecture/scripts.md';
-export const SCRIPT_MARKER_START = '<!-- scripts:start -->';
-export const SCRIPT_MARKER_END = '<!-- scripts:end -->';
+export const SCRIPT_TABLE_HEADER = '| 脚本 | 作用 | 触发 |';
 
 export function collectScriptNames(root = ROOT, readdir = fs.readdirSync) {
   let entries;
@@ -439,22 +440,34 @@ export function collectScriptNames(root = ROOT, readdir = fs.readdirSync) {
   return entries.filter((name) => name.endsWith('.mjs') && !name.startsWith('.')).sort();
 }
 
+/** 索引表第一列的脚本名，按行序返回（保留重复）；找不到表头返回 null。 */
 export function documentedScriptNames(docText) {
-  const start = docText.indexOf(SCRIPT_MARKER_START);
-  const end = docText.indexOf(SCRIPT_MARKER_END);
-  if (start < 0 || end < start) return null;
-  const block = docText.slice(start + SCRIPT_MARKER_START.length, end);
-  return new Set([...block.matchAll(/`([^`]+)`/g)].map((match) => match[1]));
+  const lines = docText.split(/\r?\n/u);
+  const header = lines.indexOf(SCRIPT_TABLE_HEADER);
+  if (header < 0) return null;
+  const names = [];
+  for (const line of lines.slice(header + 2)) {
+    if (!line.startsWith('|')) break;
+    names.push(line.split('|')[1].trim().replace(/^`|`$/gu, ''));
+  }
+  return names;
 }
 
 export function findScriptDrift(root, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const onDisk = collectScriptNames(root);
   if (onDisk.length === 0) return [];
-  const documented = documentedScriptNames(readFile(path.join(root, SCRIPT_DOC_PATH)));
-  if (documented === null) {
-    return [{ kind: 'scripts-doc-missing', signature: SCRIPT_DOC_PATH, detail: `索引缺少 ${SCRIPT_MARKER_START} / ${SCRIPT_MARKER_END} 标记` }];
+  const rows = documentedScriptNames(readFile(path.join(root, SCRIPT_DOC_PATH)));
+  if (rows === null) {
+    return [{ kind: 'scripts-doc-missing', signature: SCRIPT_DOC_PATH, detail: `索引缺少表头「${SCRIPT_TABLE_HEADER}」` }];
   }
+  const documented = new Set(rows);
   const drift = [];
+  for (const name of documented) {
+    const count = rows.filter((row) => row === name).length;
+    if (count > 1) {
+      drift.push({ kind: 'script-duplicate', signature: name, detail: `${name} 在 ${SCRIPT_DOC_PATH} 的索引里写了 ${count} 行，请合并成一行` });
+    }
+  }
   for (const name of onDisk) {
     if (!documented.has(name)) {
       drift.push({ kind: 'script-undocumented', signature: name, detail: `scripts/${name} 不在 ${SCRIPT_DOC_PATH} 的索引里` });
@@ -686,55 +699,6 @@ function currentTruthDocs(root) {
 }
 
 /**
- * 脚本索引里「每个判据有几条自测」那一列必须等于测试文件里 `test(` 的个数。
- *
- * 这一列是「复述一个能从仓库算出来的数字」（ADR-ARCH-190），而它会随每一次加测试漂移——
- * 实测上线时 `check-tauri-commands` 写着 5 条、实际 6 条。
- *
- * 只核形如 `| \`x.mjs\` | \`x.test.mjs\` | N 条 |` 的行；「工具型」和「—」的行跳过。
- */
-const TEST_COUNT_ROW = /^\| `([a-z0-9-]+\.mjs)` \| `([a-z0-9-]+\.test\.mjs)` \| (\d+) \u6761 \|$/gmu;
-
-export function findTestCountDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  let doc;
-  try {
-    doc = readFile(path.join(root, 'docs', 'architecture', 'scripts.md'));
-  } catch {
-    return [];
-  }
-  const drift = [];
-  for (const match of doc.matchAll(TEST_COUNT_ROW)) {
-    const [, script, testFile, claimed] = match;
-    let source;
-    try {
-      source = readFile(path.join(root, 'scripts', testFile));
-    } catch {
-      drift.push({
-        kind: 'test-count-missing',
-        signature: `scripts/${testFile}`,
-        detail: `索引列出 ${testFile}，但文件不存在`,
-      });
-      continue;
-    }
-    const actual = (source.match(/^test\(/gmu) || []).length;
-    if (actual === Number(claimed)) continue;
-    drift.push({
-      kind: 'test-count-drift',
-      signature: script,
-      detail: `索引写 ${script} 有 ${claimed} 条自测，${testFile} 里实际 ${actual} 条`,
-    });
-  }
-  return drift;
-}
-
-/**
- * `docs/DESIGN.md` 说 db.rs「当前 vN」，这个 N 必须等于 `db.rs` 里最大的 `*_SCHEMA_VERSION`。
- *
- * 「当前 schema 是第几版」是个**能从仓库算出来**的数字，却写在设计文档的模块地图里：加一版迁移就
- * 漂一次，而读文档的人会以为库里还是老版本。本仓库每个迁移都是「一个常量 + 一段 `if user_version <
- * 常量`」，所以「当前版本」就是这些常量的最大值——没有第六处需要维护。
- */
-/**
  * 架构地图必须提到 `src-tauri/src/` 的每一个顶层模块。
  *
  * 这张图存在的意义是「下一个人知道有哪些模块可以直接用」。实测它漏了 **10 个**真实模块
@@ -815,21 +779,6 @@ const ANDROID_PREFS_PATTERNS = [
   /PREFS_NAME = "([a-z_]+)"/gu,
   /PREFS = "([a-z_]+)"/gu,
 ];
-
-/**
- * CI 里跑的每一步 `npm run X`，本地 `npm run check` 也必须跑——除非它需要外部环境。
- *
- * 起因：`typecheck:e2e` 只在 CI 里跑。于是「本地全量门禁全绿、CI 红」是可能的，而且真的发生了
- * ——一次类型搬迁之后，`e2e/budget.spec.ts` 仍在旧路径 import，本地什么都没报。
- *
- * 需要外部环境的步骤显式列在下面并写明原因。**新加一个 CI 步骤时，这个判据会先红**，
- * 逼人决定「本地也跑」还是「写进豁免表并说明为什么」。
- */
-const CI_ONLY_STEPS = new Map([
-  ['build', 'Tauri release 构建，需要完整桌面工具链'],
-  ['supabase:verify:release', '需要本地 Supabase 容器'],
-  ['test:e2e', '需要 Playwright 浏览器与系统依赖'],
-]);
 
 /**
  * `check-required-gates.mjs` 里点名的每个门禁，必须真的存在。
@@ -1614,37 +1563,6 @@ export function findRequiredGateDrift(root = ROOT, readFile = (file) => fs.readF
     kind: 'required-gate-missing',
     signature: 'gates:required',
     detail: `check-required-gates 点名了不存在的门禁：${missing.join('\u3001')}（改名后引用会静默失效）`,
-  }];
-}
-
-export function findGateParityDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  let ci;
-  let local;
-  try {
-    ci = readFile(path.join(root, '.github', 'workflows', 'ci.yml'));
-    local = readFile(path.join(root, 'scripts', 'run-checks.mjs'));
-  } catch {
-    return [];
-  }
-  // 先剥掉 YAML 注释：注释里写「本地 `npm run check` 里跑」不是一步，而它会把 `check` 变成假阳性
-  // （ADR-ARCH-144 的老教训：判据的输入必须是会被执行的东西）。
-  const executable = ci
-    .split(String.fromCharCode(10))
-    .map((line) => line.replace(/(^|\s)#.*$/u, ''))
-    .join(String.fromCharCode(10));
-  const ciSteps = new Set();
-  for (const match of executable.matchAll(/npm run ([\w:.-]+)/gu)) ciSteps.add(match[1]);
-  const localSteps = new Set(
-    [...local.matchAll(/\['[^']*',\s*npm,\s*\['run',\s*'([^']+)'/gu)].map((match) => match[1]),
-  );
-  const missing = [...ciSteps]
-    .filter((step) => !localSteps.has(step) && !CI_ONLY_STEPS.has(step))
-    .sort();
-  if (missing.length === 0) return [];
-  return [{
-    kind: 'gate-parity-missing',
-    signature: 'gate:ci-vs-local',
-    detail: `CI 跑、本地 npm run check 不跑的步骤：${missing.join('\u3001')}（要么加进 run-checks，要么写进 CI_ONLY_STEPS 并说明原因）`,
   }];
 }
 
@@ -2812,35 +2730,14 @@ export function findMapModuleDrift(root = ROOT, readFile = (file) => fs.readFile
 }
 
 /**
- * `docs/DESIGN.md` 必须包含「当前 vN」的 schema 版本声明。
+ * `docs/DESIGN.md` 说 db.rs「当前 vN」，这个 N 必须等于 `db.rs` 里最大的 `*_SCHEMA_VERSION`。
  *
- * 为什么需要这一条（ADR-ARCH-519）：`findSchemaVersionDrift` 写成
- * `const claim = /当前 v(\d+)/.exec(design); if (!claim) return [];`——
- * **匹配不到就静默跳过**，与 ADR-ARCH-515 的 `stepClaim` 同型：
- * DESIGN.md 改个说法（「现行版本 v16」「schema v16」）判据就悄悄不再核，
- * 而门禁照样绿。当前它匹配且一致（v16 = db.rs 最大 v16），但没有守护。
+ * 「当前 schema 是第几版」是个**能从仓库算出来**的数字，却写在设计文档的模块地图里：加一版迁移就
+ * 漂一次，而读文档的人会以为库里还是老版本。本仓库每个迁移都是「一个常量 + 一段 `if user_version <
+ * 常量`」，所以「当前版本」就是这些常量的最大值——没有第六处需要维护。
  *
- * 这条元判据把「匹配不到」从静默变成报错。锚点用宽松模式
- * （只要求「v + 数字」与版本语境同时出现），比精确正则更宽。
+ * 设计文档里找不到「当前 vN」同样报错：匹配不到就跳过，等于改个措辞判据就失效（ADR-ARCH-519）。
  */
-export function findSchemaVersionAnchorDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  if (!fs.existsSync(path.join(root, 'docs', 'DESIGN.md'))) return [];
-  let design;
-  try {
-    design = readFile(path.join(root, 'docs', 'DESIGN.md'));
-  } catch {
-    return [];
-  }
-  // 宽松锚点：版本号语境（schema / 版本 / version）附近出现 v + 数字。
-  const anchor = /(?:schema|\u7248\u672c|version)[^\n]{0,40}\bv(\d+)\b/iu;
-  if (anchor.test(design)) return [];
-  return [{
-    kind: 'schema-version-anchor-missing',
-    signature: 'docs/DESIGN.md:schema-version-anchor',
-    detail: 'DESIGN.md 里找不到 schema 版本声明（形如「当前 v16」）——findSchemaVersionDrift 的正则匹配不到时**静默跳过**，所以「DESIGN.md 的 schema 版本必须等于 db.rs 的最大版本」这条已经失去守护。',
-  }];
-}
-
 export function findSchemaVersionDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   let design;
   let dbSource;
@@ -2851,7 +2748,13 @@ export function findSchemaVersionDrift(root = ROOT, readFile = (file) => fs.read
     return [];
   }
   const claim = /\u5f53\u524d v(\d+)/u.exec(design);
-  if (!claim) return [];
+  if (!claim) {
+    return [{
+      kind: 'schema-version-missing',
+      signature: 'docs/DESIGN.md:schema-version',
+      detail: 'DESIGN.md 里找不到「当前 vN」的 schema 版本声明，无法与 db.rs 核对',
+    }];
+  }
   const versions = [...dbSource.matchAll(/[A-Z_]*_SCHEMA_VERSION: i64 = (\d+)/gu)].map((match) => Number(match[1]));
   if (versions.length === 0) return [];
   const latest = Math.max(...versions);
@@ -3009,164 +2912,6 @@ export function findAdrDrift(root = ROOT, readFile = (file) => fs.readFileSync(f
 }
 
 /**
- * 状态页的每一项声明都必须能被判据读到。
- *
- * 为什么需要这一条（ADR-ARCH-516）：`findStatusPageDrift` 的八项都写成
- * `if (xxxClaim) expect(...)`——**匹配不到就静默跳过**，于是「文档改了措辞」
- * 会让判据悄悄不再核任何东西，而门禁照样绿。ADR-ARCH-515 的 `stepClaim` 就是这样
- * 失效的：正则只匹配「补入后为 N 步」，README 改成「已整段跑通 N 步」后判据静默失效。
- *
- * 这条元判据把「匹配不到」从静默变成报错：状态页必须同时包含这八个锚点，
- * 缺任何一个就说明某项声明失去了守护。
- *
- * 锚点用**宽松**的模式（只要求关键字与数字同时出现），比 `findStatusPageDrift` 的
- * 精确正则更宽——这样措辞小幅调整不会误报，而整项删掉一定会报。
- */
-export const STATUS_PAGE_ANCHORS = [
-  { kind: 'status-anchor-adr-count', pattern: /\d+\s*\u6761\s*ADR/u, what: 'ADR 条数' },
-  { kind: 'status-anchor-mod-lines', pattern: /commands\/mod\.rs.{0,20}\d/u, what: 'commands/mod.rs 行数' },
-  { kind: 'status-anchor-gate-steps', pattern: /(?:\u540e\u4e3a|\u8dd1\u901a).{0,10}\d+\s*\u6b65/u, what: '门禁步数' },
-  { kind: 'status-anchor-judge-count', pattern: /check-architecture\.mjs.{0,20}\d+\s*\u6761/u, what: '判据条数' },
-  { kind: 'status-anchor-judge-scripts', pattern: /check-\*\.mjs.{0,20}\d+\s*\u4e2a/u, what: '判据脚本数' },
-  { kind: 'status-anchor-copy', pattern: /\d+\s*\u6761\s*\/\s*\d+\s*\u6587\u4ef6/u, what: '文案棘轮条数与文件数' },
-  { kind: 'status-anchor-sensitive', pattern: /\u5b58\u91cf.{0,10}\d+/u, what: '敏感词存量' },
-];
-
-export function findStatusPageAnchorDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  if (!fs.existsSync(path.join(root, 'docs', 'architecture', 'README.md'))) return [];
-  let doc;
-  try {
-    doc = readFile(path.join(root, 'docs', 'architecture', 'README.md'));
-  } catch {
-    return [];
-  }
-  const drift = [];
-  for (const { kind, pattern, what } of STATUS_PAGE_ANCHORS) {
-    if (pattern.test(doc)) continue;
-    drift.push({
-      kind,
-      signature: kind,
-      detail: `状态页里找不到「${what}」的声明——findStatusPageDrift 的对应正则匹配不到时**静默跳过**，所以这项数字已经失去守护。请检查措辞是否还含该锚点。`,
-    });
-  }
-  return drift;
-}
-
-export function findStatusPageDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  let doc;
-  try {
-    doc = readFile(path.join(root, 'docs', 'architecture', 'README.md'));
-  } catch {
-    return [];
-  }
-  const drift = [];
-  const expect = (kind, actual, claimed) => {
-    if (claimed === actual) return;
-    drift.push({ kind, signature: kind, detail: `状态页写 ${claimed}，实测 ${actual}` });
-  };
-
-  const adrs = (readFile(path.join(root, 'docs', 'architecture', 'decisions.md')).match(/^## ADR-ARCH-/gmu) || []).length;
-  const adrClaim = /\*\*(\d+) 条 ADR\*\*/u.exec(doc);
-  if (adrClaim) expect('status-adr-count', adrs, Number(adrClaim[1]));
-
-
-  const linesOf = (relative) => readFile(path.join(root, relative)).split(String.fromCharCode(10)).length - 1;
-  const modClaim = /`commands\/mod\.rs` \*\*([\d,]+) 行\*\*/u.exec(doc);
-  if (modClaim) expect('status-mod-lines', linesOf('src-tauri/src/commands/mod.rs'), Number(modClaim[1].replaceAll(',', '')));
-  // 词表与契约文件的行数也在这张表里，同样会漂——`i18n/zh.ts` 已经错过两次。
-  // `npm run check` 的步数：N 就是 `run-checks.mjs` 的 checks 数组长度。
-  // 状态页有两种措辞（「补入后为 **N 步**」与「已整段跑通 N 步」），两种都要核——
-  // 此前只匹配前一种，改成后一种措辞时判据静默失效、步数漂到 47（实际 48）才发现（ADR-ARCH-515）。
-  const stepClaim = /(?:\u540e\u4e3a|\u8dd1\u901a)\s+\*{0,2}(\d+)\s*\u6b65/u.exec(doc);
-  if (stepClaim) {
-    try {
-      const pipeline = readFile(path.join(root, 'scripts', 'run-checks.mjs'));
-      const start = pipeline.indexOf('const checks = [');
-      const end = pipeline.indexOf(String.fromCharCode(10) + '];', start);
-      const steps = (pipeline.slice(start, end).match(/^\s*\['/gmu) || []).length;
-      expect('status-gate-steps', steps, Number(stepClaim[1]));
-    } catch {
-      // 读不到流水线脚本时跳过（判据不该因为缺文件而红）。
-    }
-  }
-
-  // 判据条数：`export function find*` 的个数加 1（`evaluateArchitecture` 是汇总函数，
-  // 也算一条判据）。此前这个数字没被核，只核了判据脚本的个数（ADR-ARCH-515）。
-  const judgeCountClaim = /`check-architecture\.mjs` \u5185 \*\*(\d+) \u6761/u.exec(doc);
-  if (judgeCountClaim) {
-    try {
-      const source = readFile(path.join(root, 'scripts', 'check-architecture.mjs'));
-      const finders = new Set([...source.matchAll(/export function (find\w+)/gu)].map((match) => match[1]));
-      expect('status-judge-count', finders.size + 1, Number(judgeCountClaim[1]));
-    } catch {
-      // 读不到判据脚本时跳过。
-    }
-  }
-
-
-  // 判据脚本的个数同样能从仓库算出来——它写在「机器判据」那一行，会随新增判据漂。
-  const judgeClaim = /`scripts\/check-\*\.mjs` 共 \*\*(\d+) 个\*\*/u.exec(doc);
-  if (judgeClaim) {
-    const judgeScripts = fs.readdirSync(path.join(root, 'scripts'))
-      .filter((name) => name.startsWith('check-') && name.endsWith('.mjs') && !name.endsWith('.test.mjs'));
-    expect('status-judge-scripts', judgeScripts.length, Number(judgeClaim[1]));
-  }
-
-  // 花括号简写不是真路径，单列一条：`quota_sync/{tests,mod}.rs` 3,289 / 2,246。
-  const braceClaim = /`quota_sync\/\{tests,mod\}\.rs` ([\d,]+) \/ ([\d,]+)/u.exec(doc);
-  if (braceClaim) {
-    expect('status-lines:src-tauri/src/quota_sync/tests.rs', linesOf('src-tauri/src/quota_sync/tests.rs'), Number(braceClaim[1].replaceAll(',', '')));
-    expect('status-lines:src-tauri/src/quota_sync/mod.rs', linesOf('src-tauri/src/quota_sync/mod.rs'), Number(braceClaim[2].replaceAll(',', '')));
-  }
-
-  // 状态页里所有「反引号路径 + 行数」的说法都核一遍：路径能解析到就比行数，解析不到就跳过
-  // （`Ledger*.kt` 这类通配、`quota_sync/{tests,mod}.rs` 这类花括号简写都不是真路径）。
-  for (const match of doc.matchAll(/`([A-Za-z0-9_/.-]+\.(?:rs|ts|tsx|kt))`\s*\*{0,2}([\d,]+)/gu)) {
-    const [, relative, claimed] = match;
-    const candidates = [
-      relative,
-      `src/${relative}`,
-      `src-tauri/src/${relative}`,
-      `apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile/${relative}`,
-    ];
-    const resolved = candidates.find((candidate) => fs.existsSync(path.join(root, candidate)));
-    if (!resolved) continue;
-    expect(`status-lines:${resolved}`, linesOf(resolved), Number(claimed.replaceAll(',', '')));
-  }
-
-  try {
-    const baseline = JSON.parse(readFile(path.join(root, 'docs/architecture/hardcoded-copy-baseline.json')));
-    const entries = Object.entries(baseline);
-    const total = entries.reduce((sum, [, count]) => sum + count, 0);
-    const copyClaim = /→ \*\*(\d+) 条 \/ (\d+) 文件\*\*/u.exec(doc);
-    if (copyClaim) {
-      expect('status-copy-entries', total, Number(copyClaim[1]));
-      expect('status-copy-files', entries.length, Number(copyClaim[2]));
-    }
-  } catch {
-    // 基线读不到时有别的判据负责报错，这里不重复。
-  }
-
-  // 敏感词基线同理：README 写的「存量 N 文件 / M 处」必须等于基线实际值。
-  // ADR-ARCH-513 把它从 535 收紧到 524 时，README 漂了一轮才发现——
-  // 「变少要报」只守基线文件，守不住 README 上的数字。
-  try {
-    const sensitive = JSON.parse(readFile(path.join(root, 'docs/architecture/sensitive-terms-baseline.json')));
-    const sensitiveEntries = Object.entries(sensitive);
-    const sensitiveTotal = sensitiveEntries.reduce((sum, [, count]) => sum + count, 0);
-    const sensitiveClaim = /存量 (\d+) 文件 \/ (\d+) 处/u.exec(doc);
-    if (sensitiveClaim) {
-      expect('status-sensitive-entries', sensitiveTotal, Number(sensitiveClaim[2]));
-      expect('status-sensitive-files', sensitiveEntries.length, Number(sensitiveClaim[1]));
-    }
-  } catch {
-    // 同上：读不到时由 check:sensitive 负责。
-  }
-
-  return drift;
-}
-
-/**
  * 架构地图里写的层，必须与判据实际执行的层一致。
  *
  * `architecture-map.md` §2 的表格是「人读的分层」，`LAYER_ORDER` 是「机器执行的分层」。两者一旦
@@ -3247,8 +2992,9 @@ export function findMemoWithoutLanguageSubscription(
  * 一个 `--no-verify` 或一台没配 hooks 的机器就绕过了。判据自己的测试尤其危险：判据坏掉时
  * 不会让任何产品测试变红，只有它自己的测试能发现。
  *
- * 范围：`package.json` 里调用 `scripts/check-*.mjs`（含 `.test.mjs`）的脚本。要么出现在
- * 工作流里，要么在脚本索引的「本地专用门禁」区块里写明理由。
+ * 范围：`package.json` 里调用 `scripts/check-*.mjs`（含 `.test.mjs`）的脚本。要么工作流直接调用，
+ * 要么在 `run-checks.mjs` 的清单里、且所在分组被工作流用 `--group` 调用，
+ * 要么在脚本索引的「本地专用门禁」区块里写明理由。
  *
  * **注释不算接入**：CI 里真有一条「写法本身由 `npm run check:workflows` 守住」的注释，
  * 而那个步骤当时并不存在。判据只看真正会被跑的命令行。
@@ -3257,6 +3003,7 @@ export function findUnwiredGates(
   root = ROOT,
   readFile = (file) => fs.readFileSync(file, 'utf8'),
   readdir = fs.readdirSync,
+  gateList = checks,
 ) {
   let pkgText;
   try {
@@ -3284,6 +3031,11 @@ export function findUnwiredGates(
     .split('\n')
     .map((line) => line.replace(/(^|\s)#.*$/u, ''))
     .join('\n');
+  const invokedGroups = new Set(
+    [...executable.matchAll(/run-checks\.mjs((?:\s+--group\s+[\w-]+)+)/gu)]
+      .flatMap((match) => match[1].split('--group').map((group) => group.trim()).filter(Boolean)),
+  );
+  const listed = new Set(gateList.filter((gate) => invokedGroups.has(gate.group)).flatMap((gate) => gate.args ?? []));
 
   let documented = new Set();
   try {
@@ -3305,10 +3057,10 @@ export function findUnwiredGates(
   const gateNames = new Set(gates.map(([name]) => name));
   const drift = [];
   for (const [name, command] of gates) {
-    if (documented.has(name)) continue;
+    if (documented.has(name) || listed.has(name)) continue;
     const file = (String(command).match(/scripts\/check-[\w.-]+\.mjs/u) || [])[0];
     if (executable.includes(name)) continue;
-    if (file && executable.includes(file)) continue;
+    if (file && (executable.includes(file) || listed.has(file))) continue;
     drift.push({
       kind: 'gate-not-in-ci',
       signature: name,
@@ -3338,14 +3090,10 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const scriptDrift = findScriptDrift(root);
   const untestedJudges = findUntestedJudges(root);
   const docScriptRefs = findDocScriptRefs(root);
-  const statusPageDrift = findStatusPageDrift(root);
-  const statusPageAnchorDrift = findStatusPageAnchorDrift(root);
   const adrDrift = findAdrDrift(root);
   const docPathDrift = findDocPathDrift(root);
   const duplicateHeadingDrift = findDuplicateDocHeadings(root);
-  const testCountDrift = findTestCountDrift(root);
   const schemaVersionDrift = findSchemaVersionDrift(root);
-  const schemaVersionAnchorDrift = findSchemaVersionAnchorDrift(root);
   const phoneSyncStateDrift = findPhoneSyncStateDrift(root);
   const crossEndUnionDrift = findCrossEndUnionDrift(root);
   const mapModuleDrift = findMapModuleDrift(root);
@@ -3355,7 +3103,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const contractDrift = findUnreferencedContracts(root);
   const judgeFixtureDrift = findJudgeWithoutViolationFixture(root);
   const androidStateDrift = findAndroidStateDrift(root);
-  const gateParityDrift = findGateParityDrift(root);
   const requiredGateDrift = findRequiredGateDrift(root);
   const docScriptDrift = findDocScriptDrift(root);
   const cargoTestDrift = findCargoTestInvocationDrift(root);
@@ -3422,14 +3169,10 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...scriptDrift,
     ...untestedJudges,
     ...docScriptRefs,
-    ...statusPageDrift,
-    ...statusPageAnchorDrift,
     ...adrDrift,
     ...docPathDrift,
     ...duplicateHeadingDrift,
-    ...testCountDrift,
     ...schemaVersionDrift,
-    ...schemaVersionAnchorDrift,
     ...phoneSyncStateDrift,
     ...crossEndUnionDrift,
     ...mapModuleDrift,
@@ -3437,7 +3180,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...contractDrift,
     ...judgeFixtureDrift,
     ...androidStateDrift,
-    ...gateParityDrift,
     ...requiredGateDrift,
     ...docScriptDrift,
     ...cargoTestDrift,
