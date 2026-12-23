@@ -14,10 +14,10 @@ import {
   cloudSyncDisabledReason,
   cloudSyncRecoveryCopy,
   dashboardRefreshCopy,
-  rangeControlLabel,
   shouldShowDeviceDistribution,
   statsErrorRecoveryCopy,
 } from '../src/components/DashboardTab.tsx';
+import { rangeControlLabel } from '../src/utils/rangeDisplay.ts';
 import { heldRangeNoticeCopy } from '../src/utils/heldRangeNotice.ts';
 import { detailActionCopy } from '../src/components/LogsTable.tsx';
 import { findSettingsDestinations, SETTINGS_DESTINATIONS } from '../src/utils/settingsNavigation.ts';

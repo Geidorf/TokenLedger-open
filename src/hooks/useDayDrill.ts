@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, RangeKey, Tab } from '../types';
 import { isoCalendarDayValue } from '../utils/frontendContracts';
-import { formatCustomRangeLabel } from '../utils/rangeDisplay';
+import { rangeControlLabel } from '../utils/rangeDisplay';
 import { EMPTY_DETAIL_FILTERS } from './useUsageDetails';
 import { localized, t } from '../i18n';
 import { focusWhenMounted } from '../utils/focusWhenMounted';
@@ -77,16 +77,8 @@ export function isDayDrillQuery(
     && filters.search === '';
 }
 
-// 与界面其它地方共用同一批键：范围名来自 `range.*`，页面名来自 `usage.sub.*`
-// 与 `shell.nav.*`。「返回」按钮说出的名字必须和用户刚离开的那个页面一模一样。
-const RETURN_RANGE_LABELS: Record<Exclude<RangeKey, 'custom'>, string> = localized({
-  today: 'range.today',
-  week: 'range.week',
-  month: 'range.month',
-  year: 'range.year',
-  all: 'range.all',
-});
-
+// 页面名来自 `usage.sub.*` 与 `shell.nav.*`，范围名用范围控件的写法。「返回」按钮说出的名字
+// 必须和用户刚离开的那个页面一模一样。
 const ORIGIN_TAB_LABELS: Record<Tab, string> = localized({
   dashboard: 'usage.sub.overview',
   behavior: 'usage.sub.sessions',
@@ -108,13 +100,8 @@ function drillDayLabel(date: string, now: Date): string {
     : t('dayDrill.date.yearMonthDay', { year, month, day });
 }
 
-function originRangeLabel({ range, customRange }: DayDrillOrigin): string {
-  if (range !== 'custom') return RETURN_RANGE_LABELS[range];
-  return customRange ? formatCustomRangeLabel(customRange.start, customRange.end) : t('dayDrill.originalRange');
-}
-
 export function dayDrillCopy(drill: DayDrill, now: Date = new Date()): DayDrillCopy {
-  const rangeLabel = originRangeLabel(drill.origin);
+  const rangeLabel = rangeControlLabel(drill.origin.range, drill.origin.customRange, t('dayDrill.originalRange'));
   const origin = ORIGIN_TAB_LABELS[drill.origin.tab];
   return {
     day: drillDayLabel(drill.date, now),

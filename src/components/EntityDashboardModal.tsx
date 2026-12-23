@@ -3,7 +3,7 @@ import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, 
 import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type DataScope, type EntityDashboard, type EntityKind, type RangeKey, type StatsQueryContext } from '../types';
 import type { EntitySelection as HookEntitySelection } from '../hooks/useEntityDashboard';
 import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
-import { rangeDisplayName } from '../utils/rangeDisplay';
+import { rangeControlLabel } from '../utils/rangeDisplay';
 import { detailGranularityLabel } from '../utils/detailGranularity';
 import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
 import { MetricsGrid } from './MetricsGrid';
@@ -225,7 +225,7 @@ export function EntityDashboardModal({
   const compositionToggleRef = useSegmentedIndicator<HTMLDivElement>();
   const recent = data?.historyPage?.items || [];
   const granularityLabel = detailGranularityLabel(data?.historyPage);
-  const rangeLabel = range === 'custom' ? rangeDisplayName('custom', customRange) : t(range === 'today' ? 'range.today' : range === 'week' ? 'range.week' : range === 'month' ? 'range.month' : range === 'year' ? 'range.year' : 'range.all');
+  const rangeLabel = rangeControlLabel(range, customRange, t('rangeName.custom'));
   const peakCopy = useMemo(() => {
     if (!data?.peak?.bucket) return t('entity.noPeak');
     return `${data.peak.bucket} · ${formatTokens(data.peak.tokens || 0)}`;
