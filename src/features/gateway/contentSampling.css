@@ -122,7 +122,8 @@
   line-height: 1.45;
 }
 .content-sampling-dialog { max-width: 580px; }
-.content-sampling-dialog .confirm-dialog-actions { margin-top: 2px; }
+/* 页脚在单列表单里；沿用公共的第 2 列会凭空多出一列，把说明和勾选挤成左右两半。 */
+.content-sampling-dialog .confirm-dialog-actions { grid-column: auto; margin-top: 2px; }
 .mw-log-sample { grid-column: 1 / -1; padding-top: 2px; }
 .mw-log-sample-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .mw-log-sample-head h3 { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
