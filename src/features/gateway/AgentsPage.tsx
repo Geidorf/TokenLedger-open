@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Check, ChevronDown, ClipboardList, FileDiff, LoaderCircle, Plus, Search, Undo2, Waypoints } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon, GroupIcon } from '../../components/kit';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { MANUAL_AGENTS, PENDING_AGENTS, SUPPORTED_AGENTS, type AgentAdapter, type ManualAgent, type ManualField, type PendingAgent } from './agents';
 import { gatewayStatus, listProviders, listRoutingGroups, revealLocalToken } from './api';
@@ -121,7 +122,8 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
   const pickerContainerRef = useRef<HTMLDivElement>(null);
   const pickerTriggerRef = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState<{ model: string; preview: AgentPreview } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy: busyAction, run } = useBusyAction<'preview' | 'apply' | 'restore'>({ onError: (message) => onNotify('error', message) });
+  const busy = busyAction !== null;
 
   const closePicker = useCallback((reason: 'escape' | 'outside') => {
     setPickerOpen(false);
@@ -143,29 +145,17 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
 
   const pick = async (model: string) => {
     setPickerOpen(false);
-    setBusy(true);
-    try {
-      setPending({ model, preview: await agent.preview(model) });
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-    } finally {
-      setBusy(false);
-    }
+    await run('preview', async () => setPending({ model, preview: await agent.preview(model) }));
   };
 
   const apply = async () => {
     if (!pending) return;
-    setBusy(true);
-    try {
+    await run('apply', async () => {
       await agent.apply(pending.model, pending.preview.beforeVersion);
       onNotify('success', t('agents.toast.switched', { name: agent.name, model: pending.model }));
       setPending(null);
       await inspect();
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const restore = async () => {
@@ -176,16 +166,11 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
       ? { title: t('agents.restore.forceTitle', { name: agent.name }), description: t('agents.restore.forceBody'), confirmLabel: t('agents.restore.forceLabel'), tone: 'danger' }
       : { title: t('agents.restore.title', { name: agent.name }), description: t(backup.originalExisted ? 'agents.restore.body' : 'agents.restore.bodyDelete'), confirmLabel: t('agents.restore.label') });
     if (!confirmed) return;
-    setBusy(true);
-    try {
+    await run('restore', async () => {
       await agent.restore(force);
       onNotify('success', t('agents.toast.restored', { name: agent.name }));
       await inspect();
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const onGateway = Boolean(inspection?.pointsToGateway);

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { ChevronDown, ChevronRight, KeyRound, Plug, Plus, Search, Wallet } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon } from '../../components/kit';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteProvider, listProviders, setProviderKey, upsertProvider } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
@@ -312,7 +313,8 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   const [providers, setProviders] = useState<ProviderView[] | null>(null);
   const [syncedEpoch, setSyncedEpoch] = useState<number | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy: busyAction, run: runBusy } = useBusyAction<'write'>({ onError: (message) => onNotify('error', message) });
+  const busy = busyAction !== null;
   const saving = useProviderSaving();
   const mutationEpoch = useProviderMutationEpoch();
   const mounted = useRef(false);
@@ -372,25 +374,17 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
     && syncedEpoch !== null
     && syncedEpoch >= mutationEpoch;
 
-  const run = async (action: () => Promise<ProviderView[] | void>, success?: string) => {
-    setBusy(true);
-    try {
-      const next = await action();
-      if (next) commitProviders(next);
-      else {
-        bumpProviderMutationEpoch();
-        await load();
-      }
-      if (success) onNotify('success', success);
-      onChanged?.();
-      return true;
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-      return false;
-    } finally {
-      setBusy(false);
+  const run = async (action: () => Promise<ProviderView[] | void>, success?: string) => (await runBusy('write', async () => {
+    const next = await action();
+    if (next) commitProviders(next);
+    else {
+      bumpProviderMutationEpoch();
+      await load();
     }
-  };
+    if (success) onNotify('success', success);
+    onChanged?.();
+    return true;
+  })) === true;
 
   const save = async (form: FormState, existing: ProviderView | null, target: string) => {
     const targetId = existing?.id ?? form.id.trim();

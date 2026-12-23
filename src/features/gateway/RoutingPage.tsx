@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { ArrowDown, ArrowUp, Pencil, Plus, Split, Trash2 } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteRoutingGroup, listProviders, listRoutingGroups, recentRouteDecisions, routingCooldowns, upsertRoutingGroup } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
@@ -309,7 +310,8 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
   const [decisions, setDecisions] = useState<RouteDecision[]>([]);
   const [cooling, setCooling] = useState<CoolingMember[]>([]);
   const [loadError, setLoadError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy: busyAction, run } = useBusyAction<'save' | 'delete'>({ onError: (message) => onNotify('error', message) });
+  const busy = busyAction !== null;
   const [editing, setEditing] = useState<{ group: RoutingGroup; isNew: boolean } | null>(null);
   // Labels here read the current language directly; subscribing re-renders the page when it changes.
   const lang = useLang();
@@ -342,32 +344,19 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `lang` re-derives the translated section labels
   const options = useMemo(() => modelOptions(providers, groups ?? []), [providers, groups, lang]);
 
-  const save = async (group: RoutingGroup, success: string) => {
-    setBusy(true);
-    try {
-      setGroups(await upsertRoutingGroup(group));
-      onNotify('success', success);
-      return true;
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const save = async (group: RoutingGroup, success: string) => (await run('save', async () => {
+    setGroups(await upsertRoutingGroup(group));
+    onNotify('success', success);
+    return true;
+  })) === true;
 
   const remove = async (group: RoutingGroup) => {
     const confirmed = await onConfirm({ title: t('routing.delete.title', { name: group.name }), description: t('routing.delete.description', { id: group.id }), confirmLabel: t('routing.delete.confirm'), tone: 'danger' });
     if (!confirmed) return;
-    setBusy(true);
-    try {
+    await run('delete', async () => {
       setGroups(await deleteRoutingGroup(group.id));
       onNotify('success', t('routing.toast.deleted', { name: group.name }));
-    } catch (error) {
-      onNotify('error', userFacingErrorText(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const createNew = () => setEditing({

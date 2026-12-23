@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { probeProviders, providerHealth, setHealthProbe } from './api';
-import { userFacingErrorText } from '../../utils/errorText';
 import { traceReasonLabel } from './helpers';
 import type { HealthBucket, HealthReport, HealthStats, HealthStatus, ProbeResult, ProbeSettings, ProviderHealth } from './types';
 import './providerHealth.css';
@@ -48,31 +48,20 @@ const PROBE_INTERVALS = [5, 15, 30, 60, 120];
 /** Optional active probe: off by default; a click probes once even while off. */
 export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSettings | undefined; onReport: (next: HealthReport) => void; onNotify: (type: 'success' | 'error', text: string) => void }) {
   useLang();
-  const [busy, setBusy] = useState(false);
+  const { busy: busyAction, run } = useBusyAction<'save' | 'probe'>({
+    onError: (error, action) => onNotify('error', t(action === 'save' ? 'health.probe.saveFailed' : 'health.probe.failed', { error })),
+  });
+  const busy = busyAction !== null;
   const [local, setLocal] = useState<ProbeSettings | null>(null);
   const current = local ?? settings ?? { enabled: false, intervalMins: 15 };
-  const save = useCallback(async (next: ProbeSettings) => {
-    setBusy(true);
-    try {
-      setLocal(await setHealthProbe(next));
-      onReport(await providerHealth());
-    } catch (error) {
-      onNotify('error', t('health.probe.saveFailed', { error: userFacingErrorText(error) }));
-    } finally {
-      setBusy(false);
-    }
-  }, [onNotify, onReport]);
-  const probeNow = async () => {
-    setBusy(true);
-    try {
-      onReport(await probeProviders());
-      onNotify('success', t('health.probe.done'));
-    } catch (error) {
-      onNotify('error', t('health.probe.failed', { error: userFacingErrorText(error) }));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const save = (next: ProbeSettings) => run('save', async () => {
+    setLocal(await setHealthProbe(next));
+    onReport(await providerHealth());
+  });
+  const probeNow = () => run('probe', async () => {
+    onReport(await probeProviders());
+    onNotify('success', t('health.probe.done'));
+  });
   return (
     <div className="mw-probe-bar" role="group" aria-label={t('health.probe.group')}>
       <button type="button" role="switch" aria-checked={current.enabled} aria-label={t('health.probe.title')} disabled={busy} className="sf-switch" onClick={() => void save({ ...current, enabled: !current.enabled })} />
