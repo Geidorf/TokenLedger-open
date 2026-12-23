@@ -337,14 +337,6 @@ pub async fn save_settings(
         settings.quota_antigravity_codexbar_enabled,
     );
 
-    let (quota_sync_warning, quota_cleanup_pending) =
-        crate::quota_sync::handle_provider_authorization_change(
-            state.inner(),
-            settings_state.inner(),
-            &previous,
-            &settings,
-        )
-        .await;
     let settings = settings::load_settings(state.inner());
     // 桌面小组件随设置页开关即时创建/移除（T10.110）。
     crate::widget_window::sync_desktop_widget_from_settings(&app_handle, &settings);
@@ -393,9 +385,10 @@ pub async fn save_settings(
     }
 
     Ok(json!({
-        "message": quota_sync_warning.unwrap_or_else(|| "保存设置成功".to_string()),
+        "message": "保存设置成功",
         "settings": settings,
-        "quotaCleanupPending": quota_cleanup_pending,
+        // 收回来源授权只影响本机读取，不删云端快照，所以这里没有待清理的内容。
+        "quotaCleanupPending": false,
         "wallpaperWarning": wallpaper_warning
     }))
 }
@@ -426,9 +419,6 @@ pub(crate) fn persist_general_settings_change(
         .map_err(|_| "settings state lock poisoned".to_string())?;
     let previous = guard.clone();
     let candidate = incoming.sanitized();
-    // Provider authorization only controls this device's producer. Removing
-    // it must not delete another device's durable cloud snapshot.
-    crate::quota_sync::prepare_provider_authorization_change(app, &previous, &candidate)?;
     // The settings module serializes this whole-file RMW with the dedicated
     // quota-sync toggle, preserving the latest authoritative opt-in.
     let next = settings::save_general_settings_preserving_quota_sync(app, &previous, candidate)?;

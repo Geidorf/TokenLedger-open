@@ -26,25 +26,25 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    atomic_write_private, canonical_executable, claude_envelope, clear_disabled_provider_data,
-    configure_app_server_command, format_timestamp, parse_timestamp, persistence_guard,
-    read_bounded_private_file, secure_app_data_root, terminate_process_tree,
-    valid_codex_reset_time, wait_for_child_exit, CachedEnvelope, RawTimestamp, SnapshotFailure,
-    APP_SERVER_TERMINATION_TIMEOUT, CLAUDE_FALLBACK_CLI_MAX_OUTPUT_BYTES,
-    CLAUDE_FALLBACK_CLI_MAX_WINDOWS, CLAUDE_FALLBACK_CLI_READER_JOIN_TIMEOUT,
-    CLAUDE_FALLBACK_CLI_TIMEOUT, CLAUDE_FALLBACK_CLI_TOTAL_TIMEOUT,
-    CLAUDE_FIVE_HOUR_MAX_RESET_SECONDS, CLAUDE_NATIVE_CLI_TIMEOUT, CLAUDE_NATIVE_MAX_OUTPUT_BYTES,
-    CLAUDE_NATIVE_MAX_WINDOWS, CLAUDE_NATIVE_PROBE_STATE, CLAUDE_NATIVE_TOTAL_TIMEOUT,
-    CLAUDE_PROVIDER_ID, CLAUDE_SEVEN_DAY_MAX_RESET_SECONDS, CLAUDE_STATUSLINE_FILE,
-    CODEX_MAX_WINDOW_MINUTES, LAST_GOOD_RETENTION, MAX_CLAUDE_INPUT_BYTES,
-    MAX_CLAUDE_SNAPSHOT_BYTES, MAX_FUTURE_CLOCK_SKEW_SECONDS, RECENT_RESULT_REUSE,
-    STALE_AFTER_SECONDS,
+    atomic_write_private, canonical_executable, claude_envelope, configure_app_server_command,
+    format_timestamp, parse_timestamp, persistence_guard, read_bounded_private_file,
+    secure_app_data_root, terminate_process_tree, valid_codex_reset_time, wait_for_child_exit,
+    CachedEnvelope, RawTimestamp, SnapshotFailure, APP_SERVER_TERMINATION_TIMEOUT,
+    CLAUDE_FALLBACK_CLI_MAX_OUTPUT_BYTES, CLAUDE_FALLBACK_CLI_MAX_WINDOWS,
+    CLAUDE_FALLBACK_CLI_READER_JOIN_TIMEOUT, CLAUDE_FALLBACK_CLI_TIMEOUT,
+    CLAUDE_FALLBACK_CLI_TOTAL_TIMEOUT, CLAUDE_FIVE_HOUR_MAX_RESET_SECONDS,
+    CLAUDE_NATIVE_CLI_TIMEOUT, CLAUDE_NATIVE_MAX_OUTPUT_BYTES, CLAUDE_NATIVE_MAX_WINDOWS,
+    CLAUDE_NATIVE_PROBE_STATE, CLAUDE_NATIVE_TOTAL_TIMEOUT, CLAUDE_PROVIDER_ID,
+    CLAUDE_SEVEN_DAY_MAX_RESET_SECONDS, CLAUDE_STATUSLINE_FILE, CODEX_MAX_WINDOW_MINUTES,
+    LAST_GOOD_RETENTION, MAX_CLAUDE_INPUT_BYTES, MAX_CLAUDE_SNAPSHOT_BYTES,
+    MAX_FUTURE_CLOCK_SKEW_SECONDS, RECENT_RESULT_REUSE, STALE_AFTER_SECONDS,
 };
 
 // `claude_cli` 是从本模块切出的「与操作系统打交道的那一半」。测试与 `detect` 仍按
 // `claude::*` 取用，所以在这里再导出一次，保持模块表面不变。
 pub(crate) use super::claude_cli::*;
 use super::claude_setup;
+use super::local_providers::{clear_disabled, LocalQuotaSwitches};
 use super::types::{
     QuotaAction, QuotaActionKind, QuotaCapability, QuotaMode, QuotaProviderEnvelope, QuotaScope,
     QuotaSource, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
@@ -1344,13 +1344,9 @@ pub(super) fn record_claude_statusline(
 ) -> Result<String, &'static str> {
     let settings = crate::settings::load_settings(app);
     if !settings.quota_claude_statusline_enabled {
-        clear_disabled_provider_data(
+        clear_disabled(
             app.app_data_dir(),
-            settings.quota_codex_local_enabled,
-            false,
-            settings.quota_claude_codexbar_enabled,
-            settings.quota_antigravity_local_enabled,
-            settings.quota_antigravity_codexbar_enabled,
+            &LocalQuotaSwitches::from_settings(&settings),
         );
         return Ok("Claude quota disabled".to_string());
     }
@@ -1361,13 +1357,9 @@ pub(super) fn record_claude_statusline(
         .map_err(|_| "claude_statusline_snapshot_not_updated")?;
     let current = crate::settings::load_settings(app);
     if !current.quota_claude_statusline_enabled {
-        clear_disabled_provider_data(
+        clear_disabled(
             app.app_data_dir(),
-            current.quota_codex_local_enabled,
-            false,
-            current.quota_claude_codexbar_enabled,
-            current.quota_antigravity_local_enabled,
-            current.quota_antigravity_codexbar_enabled,
+            &LocalQuotaSwitches::from_settings(&current),
         );
         return Ok("Claude quota disabled".to_string());
     }

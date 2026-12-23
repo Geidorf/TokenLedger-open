@@ -2846,8 +2846,11 @@ fn provider_revocation_preserves_cloud_binding_without_delete_intent() {
         ..AppSettings::default()
     };
 
-    prepare_provider_authorization_change(&app, &previous, &current)
+    settings::save_settings_file(&app, &previous).expect("save authorized settings");
+    let managed = Arc::new(Mutex::new(previous));
+    let (_, saved) = crate::commands::persist_general_settings_change(&app, &managed, current)
         .expect("provider revocation is local-only");
+    assert!(!saved.quota_codex_local_enabled);
     let restarted = QuotaSyncCoordinator::default();
     assert!(!has_remote_clear_pending_at(&app, &restarted, Utc::now()));
     assert_eq!(load_binding(&app), Some(test_binding(&identity, 12)));

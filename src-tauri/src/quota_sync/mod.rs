@@ -833,12 +833,6 @@ pub(crate) async fn prepare_for_sign_out_with_config(
     )
 }
 
-fn provider_authorization_revoked(previous: &AppSettings, current: &AppSettings) -> bool {
-    (previous.quota_codex_local_enabled && !current.quota_codex_local_enabled)
-        || (claude_provider_enabled(previous) && !claude_provider_enabled(current))
-        || (antigravity_provider_enabled(previous) && !antigravity_provider_enabled(current))
-}
-
 /// 清空云端要在「登录没变」的围栏里提交，围栏只有发请求的这一侧才有。
 impl QuotaSyncCoordinator {
     fn commit_clear_stop(
@@ -949,29 +943,6 @@ impl QuotaSyncCoordinator {
             Ok(())
         })
     }
-}
-
-/// Provider authorization is local producer state. Revocation never implies
-/// deletion of the durable cloud snapshot.
-pub(crate) fn prepare_provider_authorization_change(
-    _app: &AppContext,
-    previous: &AppSettings,
-    current: &AppSettings,
-) -> Result<(), String> {
-    let _ = provider_authorization_revoked(previous, current);
-    Ok(())
-}
-
-pub(crate) async fn handle_provider_authorization_change(
-    _app: &AppContext,
-    _settings_state: &Arc<Mutex<AppSettings>>,
-    previous: &AppSettings,
-    current: &AppSettings,
-) -> (Option<String>, bool) {
-    let _ = provider_authorization_revoked(previous, current);
-    // Local authorization controls only this device's producer. It does not
-    // imply consent to erase another device's durable cloud snapshot.
-    (None, false)
 }
 
 async fn enable_sync(

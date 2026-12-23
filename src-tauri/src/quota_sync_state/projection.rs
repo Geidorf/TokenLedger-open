@@ -242,15 +242,13 @@ pub(crate) fn provider_is_authorized(
     settings: &AppSettings,
     enabled_balances: &HashSet<String>,
 ) -> bool {
-    match provider_id {
-        quota::CODEX_PROVIDER_ID => settings.quota_codex_local_enabled,
-        quota::CLAUDE_PROVIDER_ID => claude_provider_enabled(settings),
-        quota::ANTIGRAVITY_PROVIDER_ID => antigravity_provider_enabled(settings),
-        _ if quota::balance::is_balance_provider_id(provider_id) => {
-            enabled_balances.contains(provider_id)
-        }
-        _ => quota::custom::is_sync_enabled_provider(provider_id, &settings.quota_custom_endpoints),
+    if let Some(enabled) = quota::local_provider_enabled(provider_id, settings) {
+        return enabled;
     }
+    if quota::balance::is_balance_provider_id(provider_id) {
+        return enabled_balances.contains(provider_id);
+    }
+    quota::custom::is_sync_enabled_provider(provider_id, &settings.quota_custom_endpoints)
 }
 
 pub(crate) fn build_projection(
@@ -406,12 +404,4 @@ pub(crate) fn build_upsert_entries(
         return Err(QuotaRpcError::PayloadTooLarge);
     }
     Ok(entries)
-}
-
-pub(crate) fn claude_provider_enabled(settings: &AppSettings) -> bool {
-    settings.quota_claude_statusline_enabled || settings.quota_claude_codexbar_enabled
-}
-
-pub(crate) fn antigravity_provider_enabled(settings: &AppSettings) -> bool {
-    settings.quota_antigravity_local_enabled
 }

@@ -25,3 +25,4 @@ use std::thread;
 mod claude_statusline_chain;
 mod codex_envelope_contract;
 mod coordinator;
+mod local_providers;

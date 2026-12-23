@@ -384,11 +384,9 @@ fn notification_text(
 }
 
 pub(crate) fn source_name(provider: &QuotaProviderEnvelope) -> String {
-    match provider.provider_id.as_str() {
-        super::CODEX_PROVIDER_ID => "Codex".to_string(),
-        super::CLAUDE_PROVIDER_ID => "Claude".to_string(),
-        super::ANTIGRAVITY_PROVIDER_ID => "Antigravity".to_string(),
-        _ => crate::redact::notification_label(&provider.display_name)
+    match super::local_provider(&provider.provider_id) {
+        Some(local) => local.short_name.to_string(),
+        None => crate::redact::notification_label(&provider.display_name)
             .unwrap_or_else(|| "额度来源".to_string()),
     }
 }
