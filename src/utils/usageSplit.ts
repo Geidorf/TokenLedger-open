@@ -1,5 +1,5 @@
 import type { StatsData } from '../types';
-import { effectiveTokenTotal, effectiveTokens } from '../types';
+import { cacheHitRate, effectiveTokenTotal, effectiveTokens } from '../types';
 import { splitModelCacheRead } from './modelDistribution';
 import { localized } from '../i18n';
 
@@ -61,12 +61,6 @@ export const SPLIT_METRICS: { id: SplitMetric; readonly label: string }[] = (['t
   .map((id) => ({ id, get label() { return SPLIT_METRIC_LABELS[id]; } }));
 
 const ALL_METRICS: SplitMetric[] = ['tokens', 'requests', 'cost'];
-
-export function cacheHitRate(input: number | undefined, cacheRead: number | undefined): number | null {
-  if (typeof cacheRead !== 'number' || !Number.isFinite(cacheRead)) return null;
-  const denominator = (input || 0) + cacheRead;
-  return denominator > 0 ? cacheRead / denominator : null;
-}
 
 /**
  * 输出速度（tok/s）：输出 Token ÷ 整次请求耗时。耗时只有网关记录带（含首字等待），

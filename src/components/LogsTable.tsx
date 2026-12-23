@@ -3,11 +3,11 @@ import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter,
 import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKind, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
-import { colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
+import { cacheHitRate, colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
 import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
 import { formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
-import { cacheHitRate, outputTokensPerSecond } from '../utils/usageSplit';
+import { outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeDisplayName } from '../utils/rangeDisplay';
 import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';

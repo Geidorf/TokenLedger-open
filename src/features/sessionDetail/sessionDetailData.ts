@@ -1,8 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
-import { effectiveTokenTotal, type BehaviorAnalysisResponse, type LogHistoryItem, type UsageDetailsEnvelope } from '../../types';
+import { cacheHitRate, effectiveTokenTotal, type BehaviorAnalysisResponse, type LogHistoryItem, type UsageDetailsEnvelope } from '../../types';
 import { isUnavailableEnvelope, normalizeStatsQuery } from '../../utils/frontendContracts';
 import { resolveCacheBreakdown } from '../../utils/cacheDisplay';
-import { cacheHitRate } from '../../utils/usageSplit';
 import { contextComposition, CONTEXT_SEGMENTS, type ContextSegmentKey } from '../../utils/contextComposition';
 import { isKnownCost } from '../../utils/format';
 import type { SessionDetailRef } from './sessionDetailRoute';

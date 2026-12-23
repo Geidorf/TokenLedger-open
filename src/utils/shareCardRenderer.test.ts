@@ -201,7 +201,6 @@ describe('shareCardRenderer scene contract', () => {
     };
     const summary = buildShareCardScene({ stats: combinedOnly, range: 'week', scope: 'local', layout: 'scorecard' }).summary;
     expect(summary.cachedTokens).toBe(1_200_000);
-    expect(summary.cacheReusePercent).toBeNull();
     expect(summary.cacheNetSavedUsd).toBeNull();
   });
 

@@ -37,7 +37,6 @@ export interface ShareSummary {
   cachedTokens: number;
   cacheReadTokens: number | null;
   cacheWriteTokens: number | null;
-  cacheReusePercent: number | null;
   totalRequests: number;
   averageTokensPerRequest: number | null;
   activeDays: number | null;
@@ -439,10 +438,6 @@ export function buildShareSummary({ stats, range, scope, hideCosts = true }: Bui
   const cache = resolveCacheBreakdown(stats.summary);
   const cacheReadTokens = cache.kind === 'split' ? cache.read : null;
   const cacheWriteTokens = cache.kind === 'split' ? cache.write : null;
-  const cacheReuseBase = inputTokens + (cacheReadTokens ?? 0);
-  const cacheReusePercent = cache.kind === 'split' && cacheReuseBase > 0
-    ? Math.round(((cacheReadTokens ?? 0) / cacheReuseBase) * 1000) / 10
-    : null;
   const totalRequests = requireTokenCount(stats.summary.totalRequests);
   const averageTokensPerRequest = totalRequests > 0 ? Math.round(effectiveTokens / totalRequests) : null;
   const matchingComparison = EXPECTED_COMPARISON[range] === stats.comparison?.window.kind ? stats.comparison : null;
@@ -500,7 +495,6 @@ export function buildShareSummary({ stats, range, scope, hideCosts = true }: Bui
     cachedTokens,
     cacheReadTokens,
     cacheWriteTokens,
-    cacheReusePercent,
     totalRequests,
     averageTokensPerRequest,
     activeDays,

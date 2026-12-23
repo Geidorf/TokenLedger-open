@@ -1,4 +1,4 @@
-import { effectiveTokenTotal, type ModelStat } from '../types';
+import { cacheHitRate, effectiveTokenTotal, type ModelStat } from '../types';
 import { t } from '../i18n';
 
 /**
@@ -25,6 +25,12 @@ export function splitModelCacheRead(model: Pick<ModelStat, 'cached' | 'cacheRead
     return { cacheRead: explicitRead as number, cacheWrite: cacheWrite as number };
   }
   return { cacheRead: null, cacheWrite: null };
+}
+
+/** 复用率写成百分比，保留一位小数。 */
+function reuseRatePercent(input: number | undefined, cacheRead: number): number | null {
+  const rate = cacheHitRate(input, cacheRead);
+  return rate === null ? null : Math.round(rate * 1000) / 10;
 }
 
 export type ModelCacheSegmentKind = 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'cacheCombined';
@@ -61,9 +67,7 @@ export function modelCacheBreakdown(model: Pick<ModelStat, 'input' | 'output' | 
     segments.push({ kind: 'cacheCombined', label: t('tokenSplit.cacheCombined'), tokens: cached });
   }
 
-  const reusePercent = hasSplit && input + (cacheRead as number) > 0
-    ? Math.round(((cacheRead as number) / (input + (cacheRead as number))) * 1000) / 10
-    : null;
+  const reusePercent = hasSplit ? reuseRatePercent(input, cacheRead) : null;
 
   return {
     segments,
@@ -99,9 +103,7 @@ export function modelCostDistribution(models: ModelStat[], summaryTotalCost?: nu
         ? model.cost
         : null;
       const { cacheRead } = splitModelCacheRead(model);
-      const cacheReusePercent = cacheRead !== null && inputKnown && (model.input as number) + cacheRead > 0
-        ? Math.round((cacheRead / ((model.input as number) + cacheRead)) * 1000) / 10
-        : null;
+      const cacheReusePercent = cacheRead !== null && inputKnown ? reuseRatePercent(model.input, cacheRead) : null;
       return {
         model,
         cost,
