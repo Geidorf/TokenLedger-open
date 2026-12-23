@@ -641,7 +641,7 @@ function listFiles(root, relative, pattern) {
   }
   return entries.flatMap((entry) => {
     const next = `${relative}/${entry.name}`;
-    if (entry.isDirectory()) return listFiles(root, next, pattern);
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : listFiles(root, next, pattern);
     return pattern.test(entry.name) ? [next] : [];
   });
 }
@@ -2363,6 +2363,7 @@ export function maskSource(text, language, { strings = false } = {}) {
 
 const RUST = 'src-tauri/src/';
 const KOTLIN = `${ANDROID_MAIN}/java/com/jeidorf/tokenledger/mobile/`;
+const RUST_CLOUD = /^src-tauri\/src\/(?:cloud_|quota_sync\/|usage_dimensions_publish\/|routing_publish|budget\/publish\.rs|wallpaper_update\/)/u;
 
 /**
  * 「这种写法只许出现在这几个文件里」：一条规则一行，全部走同一个判定。
@@ -2420,6 +2421,68 @@ export const PLACEMENT_RULES = [
     id: 'rust-glob-reexport', scope: /^src-tauri\/src\//u, code: true, allowed: [], max: 21,
     pattern: /\bpub(?:\([^)]*\))? use [\w:]+::\*/gu,
     use: '写出具体名字：通配转发看不出谁在用，也挡住未使用检查',
+  },
+  {
+    // HTTP 客户端的超时、不跟随重定向、密钥头只有一份：重定向会把密钥带到别的主机。
+    id: 'rust-cloud-client', scope: RUST_CLOUD, pattern: /reqwest::Client::(?:builder|new)\(/gu, code: true,
+    allowed: [`${RUST}cloud_session/http.rs`],
+    use: '云端请求用 cloud_session/http.rs 的客户端',
+  },
+  {
+    // cloud_board.rs 还在自己拼请求头，改成共用请求头后从这里删掉。
+    id: 'rust-cloud-apikey', scope: RUST_CLOUD, pattern: /"apikey"/gu,
+    allowed: ['http', 'auth_http', 'refresh'].map((name) => `${RUST}cloud_session/${name}.rs`).concat(`${RUST}wallpaper_update/cloud_board.rs`),
+    use: '带密钥的云端请求用 cloud_session/http.rs 组装请求头',
+  },
+  {
+    id: 'rust-day-rollover', scope: /^src-tauri\/src\//u, pattern: /\bday_rollover_hour\b/gu, code: true,
+    allowed: [`${RUST}settings.rs`, `${RUST}usage/day_start.rs`, `${RUST}cloud_stats/cached.rs`],
+    use: '「一天从几点开始」用 usage/day_start.rs 的 DayStart，不直接读设置',
+  },
+  {
+    id: 'rust-wallpaper-ledger', scope: /^src-tauri\/src\/wallpaper(?:_update)?\//u, pattern: /\bFROM\s+token_logs\b/giu, allowed: [],
+    use: '壁纸与看板读同一份统计查询，不自己写 SQL',
+  },
+  {
+    id: 'rust-week-start', scope: /^src-tauri\/src\/(?:usage\/|budget)/u, pattern: /\bnum_days_from_monday\b/gu, code: true,
+    allowed: [`${RUST}usage/day_start.rs`, `${RUST}usage/stats_rows.rs`],
+    use: '自然周的起点用 usage/day_start.rs',
+  },
+  {
+    id: 'rust-ignored-random', scope: /^src-tauri\/src\//u, pattern: /\blet _ = getrandom\b/gu, code: true, allowed: [],
+    use: '随机数取失败必须报错：忽略它会得到全零的盐或编号',
+  },
+  {
+    id: 'rust-gateway-bearer', scope: /^src-tauri\/src\/gateway\//u, pattern: /\bbearer_auth\(/gu, code: true,
+    allowed: [`${RUST}gateway/protocol.rs`],
+    use: '上游认证头由 gateway/protocol.rs 按协议加',
+  },
+  {
+    id: 'rust-gateway-sse-limit', scope: /^src-tauri\/src\/gateway\//u, pattern: /\bconst MAX_SSE_/gu, code: true,
+    allowed: [`${RUST}gateway/sse.rs`],
+    use: '流式解析与大小上限用 gateway/sse.rs',
+  },
+  {
+    id: 'rust-commands-storage', scope: /^src-tauri\/src\/commands\//u, pattern: /\brusqlite\b|\bconn\.|\bquota_\w+_enabled\b/gu, code: true, allowed: [],
+    use: '命令层只收参数、调领域模块；查库与额度开关放进拥有它的模块',
+  },
+  {
+    id: 'rust-lib-tray', scope: /^src-tauri\/src\/lib\.rs$/u, pattern: /\b(?:TrayIconBuilder|MenuItemBuilder|TrayIconEvent)\b/gu, code: true, allowed: [],
+    use: '根文件只装配；托盘图标与菜单在 tray.rs',
+  },
+  {
+    id: 'ts-quota-provider-id', scope: /^src\/.*\.tsx?$/u, pattern: /['"`](?:openai-codex-local|anthropic-claude-consumer|google-antigravity-consumer)['"`]/gu,
+    allowed: ['src/utils/quotaProviders.ts', 'src/devMockTauri.ts', 'src/components/settings/QuotaSection.tsx'],
+    use: '内置额度来源从 utils/quotaProviders.ts 的表里取',
+  },
+  {
+    id: 'ts-company-quota-prefix', scope: /^src\/.*\.tsx?$/u, pattern: /company-openapi-/gu,
+    allowed: ['src/utils/quotaProviders.ts', 'src/devMockTauri.ts'],
+    use: '公司额度来源的编号用 utils/quotaProviders.ts 判断',
+  },
+  {
+    id: 'ts-legacy-switch', scope: /^src\/.*\.(?:tsx?|css)$/u, pattern: /\bmw-switch\b/gu, allowed: [],
+    use: '开关用共享组件；这是已删除的旧样式',
   },
   {
     id: 'android-appearance-prefs', scope: /^apps\/android\/app\/src\/main\/.*\.kt$/u, pattern: /"tokenledger_appearance"/gu,
@@ -2483,7 +2546,7 @@ export const PLACEMENT_RULES = [
   },
 ];
 
-const LANGUAGE_OF = /\.(rs|kt|tsx?|mjs|js)$/u;
+const LANGUAGE_OF = /\.(rs|kt|tsx?|mjs|js|css)$/u;
 const PLACEMENT_ROOTS = ['src', 'src-tauri/src', 'apps/android/app/src/main', 'tests'];
 
 export function findMisplacedPatterns(
@@ -2562,8 +2625,7 @@ export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) 
 /**
  * 跨端「黄金用例」fixture 必须存在、且声明的每一端都在读。
  *
- * 三份 fixture 是**多端共用**的唯一真相：`token-format-v1` / `estimated-usd-format-v1`（前端、Rust 托盘、
- * 安卓三方的格式化口径）、`tool-display-names-v1`（看板、挂件、静态壁纸三处的工具显示名）。
+ * 下表每份 fixture 都是**多端共用**的唯一真相（数字格式、显示名、配色槽位、原因码、默认值、云端快照样本）。
  * 这条不变量全靠「每一端都去读那一个文件」成立，而**此前没有任何判据守它**——文件被删、被改名、
  * 或某一端悄悄改成内联副本，都不会立刻红，只会在下一次有人跑那一端的测试时才发现口径已经分叉。
  *
@@ -2572,8 +2634,8 @@ export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) 
  * 2. 该 fixture 声明的**每一端**都至少有一个文件真的读它（内联副本会让那一端从这里消失）；
  * 3. 用例不是空的（`cases` / `names` / `slots`——按这份 fixture 自己的字段名）。
  *
- * `consumers` 字段是给人看的说明，**不参与判定**：它记的是「谁该读」，而这条判据守的是
- * 「谁真的在读」——两者不一致本身就是需要人看一眼的信号，但不该由机器按声明去判对错。
+ * `consumers` 字段写明「谁该读」。它横跨两端以上的 fixture 必须登记在下表，写到的每一端也都要登记，
+ * 否则新加一份共用样本却忘了登记，上面三件事就都不会核。
  */
 export const GOLDEN_FIXTURES = [
   {
@@ -2581,13 +2643,13 @@ export const GOLDEN_FIXTURES = [
     file: 'cases.json',
     // 用例字段名：格式化类叫 `cases`，名字表叫 `names`，槽位表叫 `slots`。
     casesKey: 'cases',
-    surfaces: ['src', 'src-tauri/src', 'apps/android/app/src'],
+    surfaces: ['src', 'src-tauri/src', 'apps/android/app/src', 'extensions/vscode'],
   },
   {
     name: 'estimated-usd-format-v1',
     file: 'cases.json',
     casesKey: 'cases',
-    surfaces: ['src', 'src-tauri/src', 'apps/android/app/src'],
+    surfaces: ['src', 'src-tauri/src', 'apps/android/app/src', 'extensions/vscode'],
   },
   {
     // 工具显示名：看板与挂件（前端）+ 静态壁纸（Rust）。安卓不画工具名，不参与。
@@ -2621,7 +2683,19 @@ export const GOLDEN_FIXTURES = [
     // 桌面 types.ts 直接读槽位表，tests/ 核哈希与顺延的结果。
     surfaces: ['src', 'tests', 'src-tauri/src', 'apps/android/app/src'],
   },
+  { name: 'quota-display-v1', file: 'cases.json', casesKey: 'cases', surfaces: ['src', 'src-tauri/src', 'apps/android/app/src', 'extensions/vscode'] },
+  { name: 'quota-reason-codes-v1', file: 'codes.json', casesKey: 'cloud', surfaces: ['src', 'tests', 'src-tauri/src', 'apps/android/app/src'] },
+  { name: 'routing-trace-codes-v1', file: 'codes.json', casesKey: 'codes', surfaces: ['src', 'src-tauri/src'] },
+  { name: 'settings-defaults-v1', file: 'defaults.json', casesKey: 'defaults', surfaces: ['src', 'src-tauri/src'] },
+  // 发布方写、读取方解析：同一份样本由两端各自核对。
+  { name: 'routing-snapshot-v1', file: 'response.json', casesKey: 'response', surfaces: ['src-tauri/src', 'apps/android/app/src'] },
+  { name: 'budget-snapshot-v1', file: 'response.json', casesKey: 'response', surfaces: ['src-tauri/src', 'apps/android/app/src'] },
+  { name: 'usage-dimension-providers-v1', file: 'names.json', casesKey: 'names', surfaces: ['tests', 'src-tauri/src', 'apps/android/app/src'] },
 ];
+
+/** 一条 `consumers` 说明（`路径：断言了什么`）属于哪一端。 */
+const FIXTURE_SURFACES = [...new Set(GOLDEN_FIXTURES.flatMap(({ surfaces }) => surfaces))];
+const consumerSurface = (consumer) => FIXTURE_SURFACES.find((surface) => consumer.startsWith(`${surface}/`));
 
 export function findGoldenFormatFixtureDrift(
   root = ROOT,
@@ -2662,7 +2736,7 @@ export function findGoldenFormatFixtureDrift(
     }
     for (const surface of surfaces) {
       // 契约测试是 .mjs，也要认。只认路径字符串：注释里提一句名字，不代表这一端真的在读。
-      const mentions = listFiles(root, surface, /\.(ts|tsx|rs|kt|mjs)$/u)
+      const mentions = listFiles(root, surface, /\.(ts|tsx|rs|kt|mjs|js)$/u)
         .some((source) => readFile(path.join(root, source)).includes(`fixtures/${name}/${file}`));
       if (!mentions) {
         drift.push({
@@ -2672,6 +2746,25 @@ export function findGoldenFormatFixtureDrift(
         });
       }
     }
+  }
+  for (const relative of listFiles(root, 'fixtures', /\.json$/u)) {
+    let consumers;
+    try {
+      consumers = JSON.parse(readFile(path.join(root, relative))).consumers;
+    } catch {
+      continue; // 登记过的坏文件上面已经报了。
+    }
+    if (!Array.isArray(consumers)) continue;
+    const declared = new Set(consumers.map(consumerSurface).filter(Boolean));
+    if (declared.size < 2) continue;
+    const row = GOLDEN_FIXTURES.find(({ name, file }) => relative === `fixtures/${name}/${file}`);
+    const missing = [...declared].filter((surface) => !row?.surfaces.includes(surface));
+    if (missing.length === 0) continue;
+    drift.push({
+      kind: 'golden-fixture-unregistered',
+      signature: `golden-fixture:${relative}`,
+      detail: `${relative} 的 consumers 写了 ${missing.join('、')}，但 GOLDEN_FIXTURES 没登记；没登记就没人核那一端还在不在读`,
+    });
   }
   return drift;
 }
