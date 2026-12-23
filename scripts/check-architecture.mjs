@@ -147,27 +147,6 @@ export function findLayerViolations(root, graph) {
 }
 
 /**
- * `src/utils/**` 只放纯逻辑：React hook 一律住 `src/hooks/`。
- *
- * 这条规则是在把 `useTheme`、`useDashboardLayouts`、`useDashboardDisplayPreferences`
- * 从 `utils/` 迁到 `hooks/` 之后才立起来的——之前三个 hook 住在 utils 里，规则无法成立。
- */
-export const REACT_PACKAGES = new Set(['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime']);
-
-const EXTERNAL_IMPORT_PATTERN = /(?:from\s+|import\(\s*)['"]([^'"]+)['"]/g;
-
-export function findReactInUtils(root, graph, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  const offenders = [];
-  for (const file of graph.keys()) {
-    const from = toRepoPath(root, file);
-    if (layerOf(from) !== 'utils') continue;
-    const requests = [...stripComments(readFile(file)).matchAll(EXTERNAL_IMPORT_PATTERN)].map((match) => match[1]);
-    if (requests.some((request) => REACT_PACKAGES.has(request))) offenders.push({ from });
-  }
-  return offenders;
-}
-
-/**
  * 开发 mock 只能在 DEV 且非 Tauri 环境加载，因此只允许 main.tsx 与 devMock 系列互相引用。
  */
 export const DEV_MOCK_PATTERN = /(^|\/)devMock[A-Za-z0-9]*\.tsx?$/;
@@ -1319,52 +1298,6 @@ export function findAndroidStateDrift(root = ROOT, readFile = (file) => fs.readF
     signature: 'android:state-files',
     detail: `这些安卓偏好文件没登记进 state-files.md：${missing.join('\u3001')}`,
   }];
-}
-
-/**
- * 后端线协议类型只能有一份 struct 定义。
- *
- * 网关接管 Agent 配置时对外返回三组线协议类型：备份清单、接入结果、恢复结果。
- * 它们曾经在后端各被定义两到三份，而前端一直只认一份
- * （`gateway_codex_apply` 返回的就是 `AgentApplyResult`）。ADR-ARCH-496/497 收拢后各只剩一份。
- *
- * 为什么需要机器守：这类重复的后果是「静默的」——后端加一个字段只改了其中一份，
- * 漏改的那个面板就少一个字段；而字段全是可选语义（缺了只是不展示），
- * 编译不红、测试不红、只有人看面板时才发现。人工复审抓不住。
- *
- * 判定：任何 Rust 文件里出现「这三个字段同时在一个 struct 体里」就报违规。
- * 三个字段同时出现的概率极低，而且它们本身就是这个线协议的识别指纹，所以不需要维护名字白名单。
- */
-// 三组线协议字段指纹：备份清单（ADR-ARCH-496）、接入结果与恢复结果（ADR-ARCH-497）。
-// 它们都是后端曾经定义过两到三份、而前端只认一份的类型。
-export const WIRE_PROTOCOL_FIELDS = [
-  ['created_at', 'original_existed', 'restorable_without_force'],
-  ['backup_created', 'changed', 'config_path', 'version'],
-  ['config_path', 'removed', 'version'],
-];
-export const WIRE_PROTOCOL_AUTHORITY = 'src-tauri/src/gateway/agent_config.rs';
-
-export function findDuplicateWireProtocolStructs(root = ROOT, files = collectRustFiles(root), readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  if (files.length === 0 && !fs.existsSync(path.join(root, 'src-tauri'))) return [];
-  const drift = [];
-  for (const file of files) {
-    const source = readFile(file);
-    // 只看 struct 体：从 `struct X {` 到第一个配平的 `}` 为止。
-    for (const match of source.matchAll(/(?:pub(?:\(crate\))?\s+)?struct\s+(\w+)\s*\{([^}]*)\}/gu)) {
-      const [, name, body] = match;
-      const relative = path.relative(root, file).split(path.sep).join('/');
-      // 权威定义本身不是违规；要拦的是第二份。
-      if (relative === WIRE_PROTOCOL_AUTHORITY) continue;
-      const matched = WIRE_PROTOCOL_FIELDS.find((group) => group.every((field) => new RegExp(`\\b${field}\\s*:`, 'u').test(body)));
-      if (!matched) continue;
-      drift.push({
-        kind: 'duplicate-wire-protocol-struct',
-        signature: `rust-wire-protocol:${relative}#${name}`,
-        detail: `${name} 重新定义了线协议类型（${matched.join(' / ')}）；权威定义在 gateway/agent_config.rs（ADR-ARCH-496/497），前端也只认这一份。字段全是可选语义，漏改一处不会让编译或测试变红。`,
-      });
-    }
-  }
-  return drift;
 }
 
 /**
@@ -2548,10 +2481,103 @@ export const PLACEMENT_RULES = [
     pattern: /['"`][^'"`\n]*\w\.test\.tsx?['"`]/gu,
     use: '契约测试核产品代码；断言别的测试怎么写，等于没有测到行为',
   },
+  {
+    id: 'rust-short-number', scope: /^src-tauri\/src\//u, pattern: /(?:"|\})[KMB]"/gu,
+    allowed: [`${RUST}number_format.rs`, `${RUST}machine_report.rs`],
+    use: '带 K / M / B 的数字用 number_format；machine_report 是给机器读的另一种写法',
+  },
+  {
+    id: 'rust-cloud-rpc-wire', scope: /^src-tauri\/src\//u, pattern: /\bPGRST202\b|\brest\/v1\/rpc\//gu,
+    allowed: [`${RUST}cloud_session/http.rs`],
+    use: '云端函数的地址与「还没部署」的判断用 cloud_session/http.rs',
+  },
+  {
+    id: 'rust-cache-provenance', scope: /^src-tauri\/src\//u, pattern: /"x-tokenledger-cache-provenance"/gu,
+    allowed: [`${RUST}cloud_sync/gateway_cloud.rs`],
+    use: '上传缓存来源用 CACHE_PROVENANCE_HEADER，漏了它云端会把「不知道」当成 0',
+  },
+  {
+    // 字段指纹：备份清单、接入结果、恢复结果（ADR-ARCH-496/497）。字段都可缺省，多一份定义漏改时编译与测试都不红。
+    id: 'rust-agent-wire-struct', scope: /^src-tauri\/src\//u, code: true, allowed: [`${RUST}gateway/agent_config.rs`],
+    pattern: new RegExp(`\\bstruct\\s+\\w+\\s*\\{(?:${[
+      ['created_at', 'original_existed', 'restorable_without_force'],
+      ['backup_created', 'changed', 'config_path', 'version'],
+      ['config_path', 'removed', 'version'],
+    ].map((fields) => fields.map((field) => `(?=[^}]*\\b${field}\\s*:)`).join('')).join('|')})`, 'gu'),
+    use: '接管 Agent 的返回类型用 gateway/agent_config.rs 的那一份，前端也只认它',
+  },
+  {
+    id: 'ts-react-in-utils', scope: /^src\/utils\/.*\.tsx?$/u, allowed: [],
+    pattern: /(?:from\s+|import\(\s*)['"]react(?:-dom|\/jsx-(?:dev-)?runtime)?['"]/gu,
+    use: 'src/utils 只放纯逻辑，React hook 住 src/hooks',
+  },
+  {
+    // memo 挡住父组件的重渲染，里面的 t() 就停在旧语言。
+    id: 'ts-memo-language', scope: /^src\/.*\.tsx$/u, allowed: [], unless: /\buse(?:Lang|T|LangPreference)\(/u,
+    pattern: /(?<![\s\S])(?=[\s\S]*\bmemo\()(?=[\s\S]*\bt\(')/gu,
+    use: 'memo 组件调用了 t() 就要自己订阅语言（useLang / useT），否则切换语言后这一块不更新',
+  },
+  {
+    id: 'ts-stats-read', scope: /^src\/(?!devMock).*\.tsx?$/u, pattern: /['"`]get_cached_stats['"`]/gu,
+    allowed: ['src/utils/readStats.ts'],
+    use: '读统计用 utils/readStats.ts：请求形状、解析与回显核对只在那里',
+  },
+  {
+    id: 'ts-settings-save', scope: /^src\/(?!devMock).*\.tsx?$/u, pattern: /['"`]save_settings['"`]/gu,
+    allowed: ['src/hooks/useSettingsEdits.ts'],
+    use: '保存设置用 useSettingsEdits：整份提交旧快照会盖掉别处刚改的开关',
+  },
+  {
+    id: 'ts-prices-updated', scope: /^src\/(?!devMock).*\.tsx?$/u, pattern: /['"`]prices-updated['"`]/gu,
+    allowed: ['src/hooks/usePriceEditor.ts', 'src/components/settings/PriceTableStatusRow.tsx', 'src/components/WidgetView.tsx'],
+    use: '价格表更新由 usePriceEditor 与状态行接住，再加一处就会重复读取',
+  },
+  {
+    id: 'ts-own-busy', scope: /^src\/(?:features\/gateway|components\/settings)\//u, pattern: /\bsetBusy\(/gu, code: true, allowed: [],
+    use: '忙碌态、防重复点击与报错用 useBusyAction',
+  },
+  {
+    id: 'ts-own-interval', scope: /^src\/(?:features\/gateway|components\/settings)\//u, pattern: /\bsetInterval\(/gu, code: true,
+    allowed: ['src/features/gateway/RoutingStage.tsx', 'src/components/settings/QuotaSection.tsx'],
+    use: '定时读取用 useVisiblePoll，走表用 useNowTick：窗口看不见时要停',
+  },
+  {
+    id: 'ts-auth-mode', scope: /^src\/.*\.tsx?$/u, pattern: /'key'\s*\|\s*'none'|'none'\s*\|\s*'key'/gu,
+    allowed: ['src/features/gateway/types.ts'],
+    use: '供应商鉴权方式用 features/gateway/types.ts 的 AuthMode，它与后端逐值对照',
+  },
+  {
+    id: 'ts-modal-keydown', scope: /^src\/.*\.tsx$/u, allowed: [],
+    pattern: /\b(?:document|window)\.addEventListener\(\s*'keydown'(?=[\s\S]*\baria-modal="true")|\baria-modal="true"(?=[\s\S]*\b(?:document|window)\.addEventListener\(\s*'keydown')/gu,
+    use: '弹窗的 Escape、Tab 环绕与焦点恢复用 useModalDialogFocus 或 ModalDialogShell',
+  },
+  {
+    // 挂件的两处只取「今日 / 本周 / 本月」的短名，没有自定义范围。
+    id: 'ts-range-label', scope: /^src\/(?!i18n\/).*\.tsx?$/u, pattern: /'(?:range|rangeName)\.(?:today|week|month|year|all)'/gu,
+    allowed: ['src/utils/rangeDisplay.ts', 'src/components/RangeControls.tsx', 'src/utils/widgetConfig.ts', 'src/components/widget/WidgetPreview.tsx'],
+    use: '范围名用 utils/rangeDisplay.ts 的 rangeDisplayName / rangeControlLabel',
+  },
+  {
+    // 挂件窗口没有 main，配图脚本只能自己开；另两份要验证带特定参数的首次加载。
+    id: 'e2e-own-goto', scope: /^e2e\/.*\.ts$/u, pattern: /\bpage\.goto\(/gu, code: true,
+    allowed: ['fixtures', 'guide-screenshots.spec', 'english.spec', 'onboarding.spec'].map((name) => `e2e/${name}.ts`),
+    use: '打开页面用 fixtures.ts 的 openPage，它会等主区域渲染完',
+  },
+  {
+    id: 'e2e-page-overflow', scope: /^e2e\/.*\.ts$/u, pattern: /\bdocumentElement\.scrollWidth\b/gu, code: true,
+    allowed: ['e2e/fixtures.ts'],
+    use: '整页横向溢出用 expectNoHorizontalOverflow',
+  },
+  {
+    // 0 毫秒只是让出一轮事件循环，不算等待。
+    id: 'test-real-sleep', scope: /^(?:tests|src)\/.*\.test\.(?:mjs|js|tsx?)$/u, tests: true, code: true, allowed: [],
+    pattern: /\bsetTimeout\(\s*\w+\s*,\s*[1-9]/gu,
+    use: '等条件用 waitFor，推时间用假时钟：真实等待在满载时会偶发红',
+  },
 ];
 
 const LANGUAGE_OF = /\.(rs|kt|tsx?|mjs|js|css)$/u;
-const PLACEMENT_ROOTS = ['src', 'src-tauri/src', 'apps/android/app/src/main', 'tests'];
+const PLACEMENT_ROOTS = ['src', 'src-tauri/src', 'apps/android/app/src/main', 'tests', 'e2e'];
 
 export function findMisplacedPatterns(
   root = ROOT,
@@ -3083,23 +3109,6 @@ export function findLayerDocDrift(root = ROOT, readFile = (file) => fs.readFileS
 }
 
 /**
- * `memo` 组件是否自带语言订阅。
- *
- * `memo` 的作用正是「props 没变就不重渲染」，于是父组件因语言变化重渲染时，它被挡在外面。
- * 组件里又调模块级 `t()` 取文案，结果就是：切到英文后这一块仍是中文，而且看起来像
- * 「翻译没生效」，很难查。`UsageRhythmPanel` 就踩过。
- *
- * 判据只认三件事同时出现：`memo(`、`t('`、以及**没有** `useLang()`/`useT()`/
- * `useLangPreference()`。归一订阅的三个入口都算订阅，不规定用哪个。
- */
-export function findMemoWithoutLanguageSubscription(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
-  return listFiles(root, 'src', /(?<!\.test)\.tsx$/u).filter((file) => {
-    const source = readFile(path.join(root, file));
-    return /memo\(/u.test(source) && /\bt\('/u.test(source) && !/useLang\(|useT\(|useLangPreference\(/u.test(source);
-  });
-}
-
-/**
  * 门禁是否跑在 PR 主路径上。
  *
  * ADR-ARCH-142/143 的教训：一条门禁如果不在 CI 里跑，就等于不存在——本机能过、CI 不管，
@@ -3195,7 +3204,6 @@ export function findUnwiredGates(
 export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exemptions = KNOWN_EXEMPTIONS) {
   const layerViolations = findLayerViolations(root, graph);
   const devMockLeaks = findDevMockLeaks(root, graph);
-  const reactInUtils = findReactInUtils(root, graph);
   const cycles = findCycles(root, graph);
   const misplacedPatterns = findMisplacedPatterns(root);
   const environmentDrift = findEnvironmentDrift(root);
@@ -3226,7 +3234,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const rustModuleCycles = findRustModuleCycles(root);
   const rustSubmoduleCycles = findRustSubmoduleCycles(root);
   const androidPackageCycles = findAndroidPackageCycles(root);
-  const duplicateBackupViewDrift = findDuplicateWireProtocolStructs(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const goldenFixtureDrift = findGoldenFormatFixtureDrift(root);
@@ -3238,7 +3245,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   }
   const layerDocDrift = findLayerDocDrift(root);
   const unwiredGates = findUnwiredGates(root);
-  const memoWithoutLanguage = findMemoWithoutLanguageSubscription(root);
   const all = [
     ...misplacedPatterns,
     ...unmappedQuotaReasonDrift,
@@ -3247,7 +3253,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...rustModuleCycles,
     ...rustSubmoduleCycles,
     ...androidPackageCycles,
-    ...duplicateBackupViewDrift,
     ...layerViolations.map((violation) => ({
       kind: 'layer',
       signature: `${violation.from} -> ${violation.to}`,
@@ -3257,11 +3262,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
       kind: 'dev-mock-leak',
       signature: `${leak.from} -> ${leak.to}`,
       detail: '开发 mock 只能在 main.tsx 的 DEV 分支加载',
-    })),
-    ...reactInUtils.map((offender) => ({
-      kind: 'react-in-utils',
-      signature: `${offender.from} -> react`,
-      detail: 'src/utils 只放纯逻辑，React hook 住 src/hooks',
     })),
     ...cycles.map((members) => ({
       kind: 'cycle',
@@ -3296,11 +3296,6 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...migrationDrift,
     ...layerDocDrift,
     ...unwiredGates,
-    ...memoWithoutLanguage.map((file) => ({
-      kind: 'memo-without-language',
-      signature: file,
-      detail: 'memo 组件调用了 t() 但没订阅语言——切换语言后这一块不会更新',
-    })),
   ];
 
   const exempt = new Map(exemptions.map((entry) => [entry.signature, entry]));
@@ -3332,13 +3327,11 @@ if (isMainModule) {
     console.log(JSON.stringify({ violations: result.violations, staleExemptions: result.staleExemptions }, null, 2));
   } else if (result.violations.length === 0 && result.staleExemptions.length === 0) {
     const edges = [...result.graph.values()].reduce((total, deps) => total + deps.size, 0);
-    // 文案要如实反映核了多少：evaluateArchitecture 汇总 47 条判据，
-    // 而下面这句只列举了 8 项——读日志的人会以为门禁只核这 8 项（ADR-ARCH-518）。
-    // 列举的 8 项保留（它们是最容易出问题的），但要说明「等 N 条判据全部零违规」。
+    // 文案要如实反映核了多少（ADR-ARCH-518）：独立判据加上放置规则。
     const judgeCount = [...new Set(
       [...fs.readFileSync(path.join(ROOT, 'scripts', 'check-architecture.mjs'), 'utf8').matchAll(/export function (find\w+)/gu)].map((match) => match[1]),
-    )].length + 1;
-    console.log(`架构分层门禁通过：${judgeCount} 条判据全部零违规；${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件、脚本索引、判据测试覆盖、PR 主路径接入与 memo 组件的语言订阅均与代码一致。`);
+    )].length;
+    console.log(`架构分层门禁通过：${judgeCount} 条判据与 ${PLACEMENT_RULES.length} 条放置规则全部零违规；${result.graph.size} 个模块、${edges} 条内部依赖，无跨层反向依赖、无依赖环；测试定位 0 处未锚定切片；环境变量、持久化文件、脚本索引、判据测试覆盖与 PR 主路径接入均与代码一致。`);
   } else {
     console.error('架构分层门禁失败：');
     console.error(formatReport(result));

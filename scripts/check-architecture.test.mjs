@@ -40,7 +40,6 @@ import {
   findSchemaVersionDrift,
   findMapModuleDrift,
   findUnreferencedContracts,
-  findDuplicateWireProtocolStructs,
   findUnmappedQuotaReasons,
   findUnmappedFrontendQuotaReasons,
   findCommandRegistryDrift,
@@ -61,7 +60,6 @@ import {
   findAndroidStringLocaleDrift,
   findAndroidStringPlaceholderDrift,
   findDeadDesignTokenDrift,
-  findMemoWithoutLanguageSubscription,
   findUnwiredGates,
   findUntestedJudges,
   findStateFileDrift,
@@ -69,7 +67,6 @@ import {
   findCycles,
   findDevMockLeaks,
   findLayerViolations,
-  findReactInUtils,
   layerOf,
   resolveLocalImports,
   stripComments,
@@ -194,17 +191,6 @@ test('契约层与 i18n 不得反向依赖实现层', () => {
   const signatures = findLayerViolations(root, graphOf(root)).map((violation) => `${violation.from} -> ${violation.to}`);
   assert.ok(signatures.includes('src/types.ts -> src/utils/helper.ts'));
   assert.ok(signatures.includes('src/i18n/index.ts -> src/utils/format.ts'));
-});
-
-test('utils 里不得出现 React hook：hook 一律住 src/hooks', () => {
-  const root = fixture({
-    'src/utils/themeStore.ts': "import { useState } from 'react';\nexport const useThing = () => useState(0);\n",
-    'src/utils/pure.ts': "import { format } from './format';\nexport const value = format;\n",
-    'src/utils/format.ts': "export const format = (value: string) => value;\n",
-    'src/hooks/useThing.ts': "import { useState } from 'react';\nexport const useThing = () => useState(0);\n",
-  });
-  const offenders = findReactInUtils(root, graphOf(root));
-  assert.deepEqual(offenders.map((offender) => offender.from), ['src/utils/themeStore.ts']);
 });
 
 test('开发 mock 只能被 main.tsx 加载', () => {
@@ -474,52 +460,6 @@ test('环境变量清单缺少标记直接报错，而不是静默通过', () =>
   assert.equal(drift[0].kind, 'env-doc-missing');
 });
 
-test('线协议类型的第二份 struct 必须报出来，权威定义不报', () => {
-  const root = fixture({
-    'src-tauri/src/gateway/agent_config.rs': `pub struct AgentBackupView {
-    pub created_at: String,
-    pub original_existed: bool,
-    pub restorable_without_force: bool,
-}
-`,
-    // 备份清单的第二份。
-    'src-tauri/src/backup_copy.rs': `pub struct SecondBackupView {
-    pub created_at: String,
-    pub original_existed: bool,
-    pub restorable_without_force: bool,
-}
-`,
-    // 接入结果的第二份（四个字段）。
-    'src-tauri/src/apply_copy.rs': `pub struct SecondApplyResult {
-    pub config_path: String,
-    pub changed: bool,
-    pub version: String,
-    pub backup_created: bool,
-}
-`,
-    // 恢复结果的第二份（三个字段）。
-    'src-tauri/src/restore_copy.rs': `pub struct SecondRestoreResult {
-    pub config_path: String,
-    pub removed: bool,
-    pub version: String,
-}
-`,
-    // 字段不全的 struct 不是这三组指纹，不该被误报。
-    'src-tauri/src/unrelated.rs': `pub struct Unrelated {
-    pub created_at: String,
-    pub original_existed: bool,
-    pub other: u8,
-}
-`,
-  });
-  const drift = findDuplicateWireProtocolStructs(root);
-  assert.deepEqual(drift.map((entry) => entry.signature).sort(), [
-    'rust-wire-protocol:src-tauri/src/apply_copy.rs#SecondApplyResult',
-    'rust-wire-protocol:src-tauri/src/backup_copy.rs#SecondBackupView',
-    'rust-wire-protocol:src-tauri/src/restore_copy.rs#SecondRestoreResult',
-  ]);
-});
-
 test('新增云端原因码而 Kotlin 映射表没跟必须报出来（基线为 0）', () => {
   const root = fixture({
     'docs/contracts/quota-provider-v1.md': [
@@ -722,10 +662,6 @@ test('真实仓库里云端原因码都有 Kotlin 映射（零缺口）', () => 
   assert.deepEqual(findUnmappedQuotaReasons(), []);
 });
 
-test('真实仓库里三组线协议类型各只有一份定义', () => {
-  assert.deepEqual(findDuplicateWireProtocolStructs(), []);
-});
-
 test('真实仓库的环境变量清单与代码一致', () => {
   assert.deepEqual(findEnvironmentDrift(process.cwd()), []);
 });
@@ -925,30 +861,6 @@ test('索引缺登记区时判据要报，不能静默放行', () => {
 
 test('真实仓库的门禁都在 PR 主路径上或登记为本地专用', () => {
   assert.deepEqual(findUnwiredGates(process.cwd()), []);
-});
-
-test('memo 组件调 t() 却没有语言订阅会被报出来', () => {
-  const root = fixture({});
-  const dir = path.join(root, 'src', 'components');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'Bad.tsx'), [
-    "import { memo } from 'react';",
-    "import { t } from '../../i18n';",
-    "export const Bad = memo(function Bad() { return <b>{t('a')}</b>; });",
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(dir, 'Good.tsx'), [
-    "import { memo } from 'react';",
-    "const Good = memo(function Good() { const translate = useT(); return <b>{translate('a')}</b>; });",
-  ].join(String.fromCharCode(10)));
-  fs.writeFileSync(path.join(dir, 'Plain.tsx'), [
-    "export function Plain() { return <b>{t('a')}</b>; }",
-  ].join(String.fromCharCode(10)));
-
-  assert.deepEqual(findMemoWithoutLanguageSubscription(root), ['src/components/Bad.tsx']);
-});
-
-test('真实仓库里没有「memo 加 t() 却不订阅语言」的组件', () => {
-  assert.deepEqual(findMemoWithoutLanguageSubscription(process.cwd()), []);
 });
 
 test('脚本索引里写的 npm run 必须真的存在', () => {
@@ -1697,6 +1609,23 @@ const PLACEMENT_SAMPLES = {
   'ts-latency-user': { bad: ['src/features/gateway/Log.tsx', 'formatLatency(ms)'], good: ['src/a.tsx', 'formatLatency(ms)'] },
   'test-unanchored-slice': { bad: ['tests/a.test.mjs', 'const b = html.slice(\n  html.indexOf("x"), 9);'], good: ['tests/a.test.mjs', 'const b = html.slice(anchored, anchored + 10);'] },
   'contract-reads-tests': { bad: ['tests/frontend-contracts.test.mjs', 'read("src/hooks/useStats.test.ts")'], good: ['tests/frontend-contracts.test.mjs', "names.filter((name) => !name.endsWith('.test.ts')) // useStats.test.ts"] },
+  'rust-short-number': { bad: [`${RS}/widget_window.rs`, 'format!("{:.1}K", n / 1e3)'], good: [`${RS}/widget_window.rs`, 'number_format::tokens(n) // "1.2K"'] },
+  'rust-cloud-rpc-wire': { bad: [`${RS}/cloud_rpc.rs`, 'if code == "PGRST202" {}'], good: [`${RS}/cloud_rpc.rs`, '/// PGRST202\nhttp::is_function_not_found(body)'] },
+  'rust-cache-provenance': { bad: [`${RS}/cloud_sync/pipeline.rs`, '.header("x-tokenledger-cache-provenance", v)'], good: [`${RS}/cloud_sync/pipeline.rs`, '.header(CACHE_PROVENANCE_HEADER, v)'] },
+  'rust-agent-wire-struct': { bad: [`${RS}/gateway/copy.rs`, 'pub struct View {\n    pub restorable_without_force: bool,\n    pub created_at: String,\n    pub original_existed: bool,\n}'], good: [`${RS}/gateway/copy.rs`, 'struct View {\n    created_at: String,\n    original_existed: bool,\n}'] },
+  'ts-react-in-utils': { bad: ['src/utils/a.ts', "import { useState } from 'react';"], good: ['src/hooks/useA.ts', "import { useState } from 'react';"] },
+  'ts-memo-language': { bad: ['src/a.tsx', "const A = memo(function A() { return <b>{t('a')}</b>; });"], good: ['src/a.tsx', "const A = memo(function A() { useLang(); return <b>{t('a')}</b>; });"] },
+  'ts-stats-read': { bad: ['src/hooks/useA.ts', "invoke('get_cached_stats', {})"], good: ['src/devMockE2e.ts', "case 'get_cached_stats':"] },
+  'ts-settings-save': { bad: ['src/a.tsx', "invoke<Result>('save_settings', { settings })"], good: ['src/a.tsx', 'edits.submit(patch) // `save_settings`'] },
+  'ts-prices-updated': { bad: ['src/hooks/useSettings.ts', "useNativeEvents(() => listen('prices-updated', reload), []);"], good: ['src/hooks/usePriceEditor.ts', "useNativeEvents(() => listen('prices-updated', reload), []);"] },
+  'ts-own-busy': { bad: ['src/components/settings/A.tsx', 'setBusy(true)'], good: ['src/hooks/useBusyAction.ts', 'setBusy(action)'] },
+  'ts-own-interval': { bad: ['src/features/gateway/A.tsx', 'window.setInterval(read, 5_000)'], good: ['src/hooks/useVisiblePoll.ts', 'window.setInterval(tick, ms)'] },
+  'ts-auth-mode': { bad: ['src/features/gateway/A.tsx', "let mode: 'key' | 'none';"], good: ['src/features/gateway/A.tsx', "let mode: AuthMode = 'key';"] },
+  'ts-modal-keydown': { bad: ['src/a.tsx', "document.addEventListener('keydown', close);\nreturn <div role=\"dialog\" aria-modal=\"true\" />;"], good: ['src/a.tsx', "document.addEventListener('keydown', close);\nreturn <div role=\"menu\" />;"] },
+  'ts-range-label': { bad: ['src/a.tsx', "t('range.week')"], good: ['src/a.tsx', "rangeControlLabel(range, custom, t('rangeName.custom'))"] },
+  'e2e-own-goto': { bad: ['e2e/a.spec.ts', "await page.goto('/#usage');"], good: ['e2e/a.spec.ts', "await openPage(page, 'usage');"] },
+  'e2e-page-overflow': { bad: ['e2e/a.spec.ts', 'document.documentElement.scrollWidth'], good: ['e2e/a.spec.ts', 'card.evaluate((element) => element.scrollWidth)'] },
+  'test-real-sleep': { bad: ['tests/a.test.mjs', 'new Promise((resolve) => setTimeout(resolve, 15))'], good: ['tests/a.test.mjs', 'new Promise((resolve) => setTimeout(resolve, 0))'] },
 };
 
 test('只许出现在指定文件里的写法：每条规则都能拦下违规、放过合法写法', () => {
