@@ -698,11 +698,7 @@ export function QuotaSection(props: QuotaSectionProps) {
               wideControl
             >
               <div className="settings-inline-actions">
-                {[
-                  ['openai-codex-local', 'Codex'],
-                  ['anthropic-claude-consumer', 'Claude'],
-                  ['google-antigravity-consumer', 'Antigravity'],
-                ].map(([providerId, displayName]) => {
+                {LOCAL_QUOTA_PROVIDERS.map(({ id: providerId, name: displayName }) => {
                   const cloudDeleteBusy = quotaSnapshotProviderBusy(providerId);
                   return (
                     <button

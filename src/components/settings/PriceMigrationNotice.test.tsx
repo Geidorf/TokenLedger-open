@@ -242,11 +242,11 @@ describe('PriceMigrationNotice', () => {
       </PriceMigrationNoticeOpenContext.Provider>,
     );
 
-    await screen.findByRole('region', { name: TITLE }, { timeout: 3000 });
-    await waitFor(() => expect(last()).toBe(true), { timeout: 3000 });
+    await screen.findByRole('region', { name: TITLE });
+    await waitFor(() => expect(last()).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: '知道了，不再提示' }));
-    await waitFor(() => expect(screen.queryByRole('region', { name: TITLE })).not.toBeInTheDocument(), { timeout: 3000 });
-    await waitFor(() => expect(last()).toBe(false), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByRole('region', { name: TITLE })).not.toBeInTheDocument());
+    await waitFor(() => expect(last()).toBe(false));
 
     // Nothing to show: never reported as open; leaving the page reports closed.
     reports.length = 0;
@@ -257,10 +257,10 @@ describe('PriceMigrationNotice', () => {
         <PriceMigrationNotice />
       </PriceMigrationNoticeOpenContext.Provider>,
     );
-    await waitFor(() => expect(noticeCalls('get_price_migration_notice')).toBe(2), { timeout: 3000 });
+    await waitFor(() => expect(noticeCalls('get_price_migration_notice')).toBe(2));
     expect(reports).not.toContain(true);
     next.unmount();
-    await waitFor(() => expect(last()).toBe(false), { timeout: 3000 });
+    await waitFor(() => expect(last()).toBe(false));
   });
 });
 

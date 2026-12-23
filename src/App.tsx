@@ -937,7 +937,6 @@ function MainApp() {
         )}
         {shareCardOpen && statsHook.stats && (
           <ShareCardModal
-            isOpen={shareCardOpen}
             onClose={() => setShareCardOpen(false)}
             stats={statsHook.stats}
             range={statsHook.range}

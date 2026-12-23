@@ -145,15 +145,15 @@ describe("SettingsTab", () => {
     render(<SettingsTab {...props} />);
 
     // Seen from the default section, before the price section is opened.
-    const pricing = await screen.findByRole("button", { name: /^模型价格.*已整理$/ }, { timeout: 5000 });
+    const pricing = await screen.findByRole("button", { name: /^模型价格.*已整理$/ });
     const badge = pricing.querySelector(".settings-nav-status");
     expect(badge).toHaveTextContent("已整理");
     expect(badge).toHaveClass("settings-nav-status-attention");
 
     fireEvent.click(pricing);
-    fireEvent.click(await screen.findByRole("button", { name: "知道了，不再提示" }, { timeout: 5000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "知道了，不再提示" }));
 
-    expect(await screen.findByRole("button", { name: /^模型价格.*已加载$/ }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^模型价格.*已加载$/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^模型价格.*已整理$/ })).not.toBeInTheDocument();
     expect(invoke).toHaveBeenCalledWith("dismiss_price_migration_notice", { id: PRICE_NOTICE.id });
   });

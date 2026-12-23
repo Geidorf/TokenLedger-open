@@ -29,11 +29,6 @@ export interface UseSettingsProps {
   setBusy: Dispatch<SetStateAction<BusyState>>;
 }
 
-/** 后端 `ensure_editor_revision` 的拒收：编辑器里的表比当前默认价旧。 */
-export function isStalePriceTableError(error: unknown) {
-  return String(error).includes('编辑框里还是第');
-}
-
 export function useSettings({
   showMessage,
   confirm,

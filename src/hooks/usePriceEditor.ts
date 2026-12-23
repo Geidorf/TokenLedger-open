@@ -8,7 +8,6 @@ import { readPriceTableStatus } from '../utils/priceTableStatus';
 import { t } from '../i18n';
 import { useBusyTask, type BusyTaskProps } from './useBusyTask';
 import { useNativeEvents } from './useNativeEvents';
-import { isStalePriceTableError } from './useSettings';
 
 interface PriceSaveResult {
   message: string;
@@ -19,6 +18,11 @@ interface PriceSaveResult {
 
 interface UsePriceEditorProps extends BusyTaskProps {
   loadStats: () => Promise<void>;
+}
+
+/** 后端 `ensure_editor_revision` 的拒收：编辑器里的表比当前默认价旧。 */
+function isStalePriceTableError(error: unknown) {
+  return String(error).includes('编辑框里还是第');
 }
 
 /** 设置页的价格表编辑器：读表、改表、从 models.dev 导入、恢复默认。 */

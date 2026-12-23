@@ -21,7 +21,6 @@ import {
 } from '../utils/shareCardRenderer';
 
 interface ShareCardModalProps {
-  isOpen: boolean;
   onClose: () => void;
   stats: StatsData;
   range: RangeKey;
@@ -76,11 +75,7 @@ function visibleControls(dialog: HTMLElement): HTMLElement[] {
   return rendered.length > 0 ? rendered : candidates;
 }
 
-export function ShareCardModal({ isOpen, ...props }: ShareCardModalProps) {
-  return isOpen ? <ShareCardDialog {...props} /> : null;
-}
-
-function ShareCardDialog({
+export function ShareCardModal({
   onClose,
   stats,
   range,
@@ -88,7 +83,7 @@ function ShareCardDialog({
   scope,
   appVersion,
   onNotify,
-}: Omit<ShareCardModalProps, 'isOpen'>) {
+}: ShareCardModalProps) {
   const [layout, setLayout] = useState<ShareLayoutKey>('scorecard');
   const [hideCosts, setHideCosts] = useState(true);
   const [copied, setCopied] = useState(false);
