@@ -280,6 +280,15 @@ test('Rust 引用换任何写法都认得：super 按真实深度、self、分�
     '// super::commands\nconst A: &str = "crate::commands";',
     'use other::commands;\nfn f() { value.commands(); }',
   ]) assert.deepEqual(deps('pricing/mod.rs', source), [], source);
+  // 借根文件的 use 转一道，依赖的是真正定义它的模块；根文件引进来的外部名字不算。
+  const viaLib = { 'src-tauri/src/lib.rs': `${lib}use usage::Rows;\n`, 'src-tauri/src/usage/mod.rs': 'pub struct Rows;' };
+  assert.deepEqual(deps('pricing/mod.rs', 'fn f(rows: crate::Rows) { crate::fmt::x(); }', viaLib), ['usage']);
+  assert.deepEqual(deps('usage/mod.rs', 'pub struct Rows;\nfn f(rows: crate::Rows) {}', { 'src-tauri/src/lib.rs': viaLib['src-tauri/src/lib.rs'] }), []);
+  // 名字看不出是测试的文件，父模块声明成 #[cfg(test)] 就算；它下面的目录与 #[path] 也跟着算。
+  const helper = 'use crate::commands;';
+  const testFiles = { 'src-tauri/src/pricing/helper.rs': 'mod deep;\n' + helper, 'src-tauri/src/pricing/helper/deep.rs': helper, 'src-tauri/src/pricing/other/dry.rs': helper };
+  assert.deepEqual(deps('pricing/mod.rs', '#[cfg(test)]\nmod helper;\n#[cfg(all(test, unix))]\n#[path = "other/dry.rs"]\npub(crate) mod dry;\n', testFiles), []);
+  assert.deepEqual(deps('pricing/mod.rs', '// #[cfg(test)]\nmod helper;\n', testFiles), ['commands']);
   // 测试条目后面的生产代码还要继续看。
   assert.deepEqual(deps('pricing/mod.rs', '#[cfg(test)]\nuse crate::usage::{a, b};\nfn f(#[cfg(test)] x: u8) { crate::commands::helper(); }'), ['commands']);
   assert.deepEqual(
@@ -1503,6 +1512,20 @@ test('跨端黄金用例缺失、schema 不符、内容为空或某一端不再�
     run({ 'fixtures/routing-trace-codes-v1/codes.json': JSON.stringify({ schema: 'routing-trace-codes-v1', codes: [1], consumers: ['src/a.ts：a', 'extensions/vscode/b.js：b'] }) }),
     ['golden-fixture-unregistered golden-fixture:fixtures/routing-trace-codes-v1/codes.json'],
   );
+
+  // 注释里写了路径不算在读。
+  const vscode = reader['extensions/vscode'];
+  assert.equal(run({ [vscode]: `// ${base[vscode]}` }).length, run({}, vscode).length);
+
+  // 没写 consumers 却有两端在读：要报；契约文档认领了、或只有一端在读则不必。
+  const undeclared = {
+    'fixtures/loose-v1/cases.json': '{}',
+    'src/a.test.ts': "import a from '../fixtures/loose-v1/cases.json';",
+    'tests/a.test.mjs': "path.join(root, 'fixtures', 'loose-v1', name);",
+  };
+  assert.deepEqual(run(undeclared), ['golden-fixture-undeclared golden-fixture:loose-v1']);
+  assert.deepEqual(run({ ...undeclared, 'docs/contracts/loose.md': '样本在 `fixtures/loose-v1/`' }), []);
+  assert.deepEqual(run({ ...undeclared, 'tests/a.test.mjs': '// fixtures/loose-v1/cases.json' }), []);
 });
 
 test('真实仓库的跨端黄金用例存在且每一端都在读', () => {
@@ -1578,14 +1601,15 @@ const KT = 'apps/android/app/src/main/java/com/jeidorf/tokenledger/mobile';
 const PLACEMENT_SAMPLES = {
   'rust-byte-hex': { bad: [`${RS}/a.rs`, 'write!(out, "{byte:02x}")'], good: [`${RS}/a.rs`, 'hex(bytes) // {:02x}'] },
   'rust-exclusive-lock': { bad: [`${RS}/a.rs`, 'c.execute("BEGIN EXCLUSIVE")'], good: [`${RS}/cross_process_lock.rs`, 'c.execute("BEGIN EXCLUSIVE")'] },
-  'rust-fixed-temp-name': { bad: [`${RS}/a.rs`, 'path.with_extension("json.tmp")'], good: [`${RS}/a.rs`, 'path.with_extension("json")'] },
+  'rust-fixed-temp-name': { bad: [`${RS}/a.rs`, 'path.with_extension("json.tmp")'], good: [`${RS}/a.rs`, 'path.with_extension("json");\ndir.join("tmp");\ndir.join(format!("{name}.tmp"));'], also: ['dir.join("x.json.tmp")', 'path.with_file_name("x.tmp")'] },
   'rust-unbounded-body': { bad: [`${RS}/a.rs`, 'while let Some(c) = response\n    .chunk().await {}'], good: [`${RS}/bounded_http.rs`, 'response.chunk().await'] },
+  'rust-unbounded-read': { bad: [`${RS}/a.rs`, 'let body: Value = response\n    .json()\n    .await?;'], good: [`${RS}/a.rs`, 'id.bytes().all(ok);\n#[cfg(test)]\nmod tests { async fn f() { r.text().await; } }'], also: ['r.bytes().await', 'r.json::<Vec<Row>>().await'] },
   'rust-budget-routing': { bad: [`${RS}/budget/publish.rs`, 'crate::routing_publish::device_id()'], good: [`${RS}/budget/publish.rs`, '#[cfg(test)]\nmod tests {\n    use crate::routing_publish::device_id;\n}'] },
   'rust-scan-tool-switch': { bad: [`${RS}/scanner/runner.rs`, 'if is_tool_enabled("codex") {}'], good: [`${RS}/scanner/runner.rs`, 'if is_tool_enabled(tool.id) {}'] },
   'rust-pricing-tool-list': { bad: [`${RS}/pricing/feed.rs`, '"WHERE tool IN (\'codex\')"'], good: [`${RS}/pricing/feed.rs`, 'format!("WHERE tool IN ({list})")'] },
   'rust-quota-provider-arm': { bad: [`${RS}/quota/mod.rs`, 'match id { CODEX_PROVIDER_ID | CLAUDE_PROVIDER_ID => 1, _ => 2 }'], good: [`${RS}/quota/mod.rs`, 'provider_id: CODEX_PROVIDER_ID,'] },
-  'rust-glob-reexport': { bad: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::*;'], good: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::run;'] },
-  'rust-cloud-client': { bad: [`${RS}/quota_sync/upload.rs`, 'reqwest::Client::new()'], good: [`${RS}/pricing/feed.rs`, 'reqwest::Client::builder()'] },
+  'rust-glob-reexport': { bad: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::*;'], good: [`${RS}/quota_sync/mod.rs`, 'pub(crate) use upload::run;\nuse upload::*;'], also: ['pub use upload::{run, *};'] },
+  'rust-cloud-client': { bad: [`${RS}/quota_sync/upload.rs`, 'reqwest::Client::new()'], good: [`${RS}/pricing/feed.rs`, 'reqwest::Client::builder()'], also: ['use reqwest::Client;\nfn f() { Client::new(); }'] },
   'rust-cloud-apikey': { bad: [`${RS}/budget/publish.rs`, '.header("apikey", key)'], good: [`${RS}/gateway/agent_config/preview.rs`, '["apikey"]'] },
   'rust-day-rollover': { bad: [`${RS}/budget.rs`, 'let hour = load_settings(app).day_rollover_hour;'], good: [`${RS}/budget.rs`, 'DayStart::from_hour(cfg.day_rollover_hour);\nmod x {\n    #[cfg(test)]\n    fn t() { AppSettings { day_rollover_hour: 4 } }\n}'] },
   'rust-wallpaper-ledger': { bad: [`${RS}/wallpaper_update/local_board.rs`, '"SELECT 1 from\n  token_logs"'], good: [`${RS}/usage/stats.rs`, '"SELECT 1 FROM token_logs"'] },
@@ -1603,8 +1627,10 @@ const PLACEMENT_SAMPLES = {
   'android-system-bars': { bad: [`${KT}/MainActivity.kt`, 'c.isAppearanceLightStatusBars = light'], good: [`${KT}/MainActivity.kt`, 'if (c.isAppearanceLightStatusBars == light) {}'] },
   'android-direct-table': { bad: [`${KT}/Gateway.kt`, '"/rest/v1/token_logs?select=*"'], good: [`${KT}/Gateway.kt`, '"/rest/v1/rpc/get_dashboard_stats_v2"'] },
   'ts-reduced-motion': { bad: ['src/a.ts', 'matchMedia("(prefers-reduced-motion: reduce)")'], good: ['src/utils/motion.ts', 'matchMedia("(prefers-reduced-motion: reduce)")'] },
-  'ts-bare-listen': { bad: ['src/a.ts', 'void listen<string>("x", run);'], good: ['src/a.ts', 'useNativeEvents(() => listen("x", run), []);\nserver.listen(1);'] },
-  'ts-raw-error-text': { bad: ['src/a.tsx', 'setError(String(cause))'], good: ['src/a.tsx', 'const key = String(raw)'] },
+  'ts-bare-listen': { bad: ['src/a.ts', 'return listen<string>("x", run);'], good: ['src/a.ts', 'useNativeEvents(() => listen("x", run), []);\nserver.listen(1);'] },
+  'ts-detached-listen': { bad: ['src/a.ts', "useNativeEvents(() => listen('x', run), []);\nvoid listen<string>('y', run);"], good: ['src/a.ts', "useNativeEvents(() => listen('x', run), []);\nuseNativeEvents(() => { if (on) return listen('y', run); return on ? listen('z', run) : undefined; }, []);"], also: ["useNativeEvents(a);\nconst off = listen('y', run);", "useNativeEvents(a);\nlisten('y', run).then(keep);", "useNativeEvents(a);\nconst off = await listen('y', run);"] },
+  'ts-raw-error-text': { bad: ['src/a.tsx', 'setError(String(cause))'], good: ['src/a.tsx', 'const key = String(raw); setName(String(raw));'], also: ['setSetupError(String(cause))'] },
+  'ts-cjk-separator': { bad: ['src/a.tsx', "names.join('、')"], good: ['src/i18n/zh.ts', "names.join('、')"] },
   'ts-latency-diagnostic': { bad: ['src/a.tsx', 'formatLatencyDetailed(ms)'], good: ['src/features/gateway/Log.tsx', 'formatLatencyDetailed(ms)'] },
   'ts-latency-user': { bad: ['src/features/gateway/Log.tsx', 'formatLatency(ms)'], good: ['src/a.tsx', 'formatLatency(ms)'] },
   'test-unanchored-slice': { bad: ['tests/a.test.mjs', 'const b = html.slice(\n  html.indexOf("x"), 9);'], good: ['tests/a.test.mjs', 'const b = html.slice(anchored, anchored + 10);'] },
@@ -1629,14 +1655,12 @@ const PLACEMENT_SAMPLES = {
 };
 
 test('只许出现在指定文件里的写法：每条规则都能拦下违规、放过合法写法', () => {
-  assert.deepEqual(
-    Object.keys(PLACEMENT_SAMPLES).sort(),
-    PLACEMENT_RULES.filter((rule) => rule.max === undefined).map((rule) => rule.id).sort(),
-  );
-  const rules = PLACEMENT_RULES.filter((rule) => rule.max === undefined);
-  for (const [id, { bad, good }] of Object.entries(PLACEMENT_SAMPLES)) {
+  assert.deepEqual(Object.keys(PLACEMENT_SAMPLES).sort(), PLACEMENT_RULES.map((rule) => rule.id).sort());
+  // 棘轮规则在这里也按零容忍核，看的是写法认不认得。
+  const rules = PLACEMENT_RULES.map((rule) => ({ ...rule, max: undefined }));
+  for (const [id, { bad, good, also = [] }] of Object.entries(PLACEMENT_SAMPLES)) {
     const kinds = ([file, source]) => findMisplacedPatterns(fixture({ [file]: source }), rules).map((entry) => entry.kind);
-    assert.deepEqual(kinds(bad), [id], `${id} 没拦下违规`);
+    for (const source of [bad[1], ...also]) assert.deepEqual(kinds([bad[0], source]), [id], `${id} 没拦下违规：${source}`);
     assert.deepEqual(kinds(good), [], `${id} 误报`);
   }
 });
@@ -1650,7 +1674,7 @@ test('只许出现在指定文件里的写法：按行定位，测试文件不�
   });
   assert.deepEqual(findMisplacedPatterns(root, [rule]).map((entry) => entry.signature), ['src/a.ts:2', 'demo:src/owner.ts']);
   const ratchet = (max) => findMisplacedPatterns(root, [{ ...rule, allowed: [], max }]).map((entry) => entry.detail);
-  assert.match(ratchet(0)[0], /存量上限 0 处，现在 1 处/u);
+  assert.match(ratchet(0)[0], /存量上限 0 处，现在 1 处；.*src\/a\.ts:2$/u);
   assert.deepEqual(ratchet(1), []);
   assert.match(ratchet(2)[0], /改成它/u);
 });

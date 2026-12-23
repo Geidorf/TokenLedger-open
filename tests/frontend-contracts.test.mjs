@@ -2477,7 +2477,7 @@ test('dashboard runtime decoder rejects malformed required fields before renderi
 });
 
 test('quota percentages fail closed instead of clamping invalid provider values', () => {
-  assert.deepEqual(validateQuotaWindowValues({ unit: 'percent', used: 42 }), { kind: 'percent', used: 42 });
+  assert.deepEqual(validateQuotaWindowValues({ unit: 'percent', used: 42 }), { kind: 'percent', used: 42, limit: 100, remaining: 58 });
   assert.equal(validateQuotaWindowValues({ unit: 'percent', used: 106 }), null);
   assert.equal(validateQuotaWindowValues({ unit: 'percent', used: -2 }), null);
   assert.equal(validateQuotaWindowValues({ unit: 'percent', used: Number.NaN }), null);

@@ -1810,7 +1810,27 @@ export function findCrossEndUnionDrift(root = ROOT, readFile = (file) => fs.read
 
 /** 测试代码不算依赖：它可以随意引用被测模块。 */
 const RUST_TEST_FILE = /(?:^|\/)(?:tests?|\w+_tests?|test_support|\w+_oracle)(?:\/|\.rs$)/u;
+const RUST_TEST_MODULE = /^[ \t]*#\[cfg\((?:all\()?\s*test\b[^\]]*\]\s*(?:#\[(?:path\s*=\s*"(?<path>[^"]+)"|[^\]]*)\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(?<name>\w+)\s*;/gmu;
 const RUST_TEST_ATTRIBUTE = /#\[cfg\((?:all\()?\s*test\b[^\]]*\]/gu;
+
+/**
+ * 「是不是测试文件」的判断函数，参数是相对 `src-tauri/src` 的路径。文件名看不出来的，
+ * 看父模块里的声明：`#[cfg(test)] mod helper;` 指向的文件与它下面的目录都算。
+ */
+function rustTestFiles(root, readFile) {
+  const source = path.join(root, 'src-tauri', 'src');
+  const declared = [];
+  for (const file of collectRustFiles(root)) {
+    const relative = toRepoPath(source, file);
+    const directory = /(?:^|\/)(?:mod|lib|main)\.rs$/u.test(relative) ? path.posix.dirname(relative) : relative.replace(/\.rs$/u, '');
+    for (const { groups } of readFile(file).matchAll(RUST_TEST_MODULE)) {
+      const target = groups.path ? path.posix.join(path.posix.dirname(relative), groups.path) : `${path.posix.join(directory, groups.name)}.rs`;
+      declared.push(target, target.replace(/(?:\/mod)?\.rs$/u, '/'));
+    }
+  }
+  return (relative) => RUST_TEST_FILE.test(relative)
+    || declared.some((target) => (target.endsWith('/') ? relative.startsWith(target) : relative === target));
+}
 
 /** 从 `open` 处的左括号走到配对的右括号之后；没配上就到文末。 */
 function closeBracket(text, open) {
@@ -1855,9 +1875,10 @@ function blankRustTests(text, code = text) {
 /** 生产代码的 Rust 文件：路径相对 `src-tauri/src`，注释、字符串与测试已去掉；`raw` 只去了注释。 */
 function rustProductionSources(root, readFile) {
   const source = path.join(root, 'src-tauri', 'src');
+  const isTestFile = rustTestFiles(root, readFile);
   return collectRustFiles(root)
     .map((file) => ({ file, relative: path.relative(source, file).split(path.sep).join('/') }))
-    .filter(({ relative }) => !relative.startsWith('..') && !RUST_TEST_FILE.test(relative))
+    .filter(({ relative }) => !relative.startsWith('..') && !isTestFile(relative))
     .map(({ file, relative }) => {
       const original = readFile(file);
       const code = maskSource(original, 'rs', { strings: true });
@@ -2028,11 +2049,13 @@ export function rustModuleGraph(root = ROOT, readFile = (file) => fs.readFileSyn
   const graph = new Map(files.map(({ module }) => [module[0] ?? 'lib', new Set()]));
   for (const { module, refs } of files) {
     const from = module[0] ?? 'lib';
-    for (const { target: [name] } of refs) {
+    for (const { target: [name], owner: [origin] } of refs) {
       if (name === from) continue;
       if (graph.has(name)) graph.get(from).add(name);
       // `crate::函数()` 是在反过来依赖根文件：根只负责组装，谁都不该依赖它。
       else if (from !== 'lib' && lib.items.has(name)) graph.get(from).add('lib');
+      // `crate::AppSettings` 只是借根文件的 `use settings::AppSettings` 转一道，依赖的其实是 settings。
+      else if (origin !== from && graph.has(origin)) graph.get(from).add(origin);
     }
   }
   return graph;
@@ -2316,13 +2339,20 @@ export const PLACEMENT_RULES = [
     use: '跨进程互斥用 cross_process_lock',
   },
   {
-    id: 'rust-fixed-temp-name', scope: /^src-tauri\/src\//u, pattern: /with_extension\(\s*&?(?:format!\(\s*)?"[^"]*tmp/gu, allowed: [],
+    id: 'rust-fixed-temp-name', scope: /^src-tauri\/src\//u, allowed: [],
+    pattern: /with_extension\(\s*&?(?:format!\(\s*)?"[^"]*tmp|\b(?:join|with_file_name)\(\s*"[^"{]*\.tmp"/gu,
     use: '固定的临时文件名会被并行写入互相覆盖；原子写用 private_app_data::write_atomic',
   },
   {
     id: 'rust-unbounded-body', scope: /^src-tauri\/src\//u, pattern: /\.chunk\(\)/gu, code: true,
     allowed: [`${RUST}bounded_http.rs`, `${RUST}alert_webhook/mod.rs`],
     use: '读 HTTP 响应体用 bounded_http::read_body（告警投递只读到够判断为止，是另一种语义）',
+  },
+  {
+    // 存量都在云端请求里，响应来自用户自己的项目；改成有上限的读法后把 max 一起降下来。
+    id: 'rust-unbounded-read', scope: /^src-tauri\/src\//u, code: true, allowed: [], max: 9,
+    pattern: /\.(?:text|json|bytes)(?:::<[^()]*>)?\(\)\s*\.await/gu,
+    use: '读 HTTP 响应体用 bounded_http::read_body，再自己解析：对端回多大就占多少内存',
   },
   {
     id: 'rust-budget-routing', scope: /^src-tauri\/src\/budget(?:\/|\.rs$)/u, pattern: /\brouting_publish\b/gu, code: true, allowed: [],
@@ -2343,12 +2373,12 @@ export const PLACEMENT_RULES = [
   },
   {
     id: 'rust-glob-reexport', scope: /^src-tauri\/src\//u, code: true, allowed: [],
-    pattern: /\bpub(?:\([^)]*\))? use [\w:]+::\*/gu,
+    pattern: /\bpub(?:\([^)]*\))?\s+use\s[^;]*\*/gu,
     use: '写出具体名字：通配转发看不出谁在用，也挡住未使用检查',
   },
   {
     // HTTP 客户端的超时、不跟随重定向、密钥头只有一份：重定向会把密钥带到别的主机。
-    id: 'rust-cloud-client', scope: RUST_CLOUD, pattern: /reqwest::Client::(?:builder|new)\(/gu, code: true,
+    id: 'rust-cloud-client', scope: RUST_CLOUD, pattern: /(?<!\w)Client::(?:builder|new)\(/gu, code: true,
     allowed: [`${RUST}cloud_session/http.rs`],
     use: '云端请求用 cloud_session/http.rs 的客户端',
   },
@@ -2444,9 +2474,23 @@ export const PLACEMENT_RULES = [
     use: '订阅原生事件用 useNativeEvents：卸载早于 listen 返回时它会补上退订',
   },
   {
-    // String() 用在键、日志、拼接上没问题，只拦直接显示给用户的三个 setter。
-    id: 'ts-raw-error-text', scope: /^src\/.*\.tsx?$/u, pattern: /\bset(?:Error|Message|Note)\(\s*String\(/gu, code: true, allowed: [],
+    // 文件里别处用了 useNativeEvents 也拦：这几种写法都没有把 listen 的结果交回去，退订只能自己管。
+    id: 'ts-detached-listen', scope: /^src\/(?!(?:.*\/)?devMock).*\.tsx?$/u, code: true,
+    pattern: /(?:\b(?:void|await)\s+|[;{}]\s*|=\s*)listen\s*(?:<[^()]*>)?\(/gu,
+    allowed: ['src/hooks/useBehaviorAnalysis.ts', 'src/components/LiveWallpaperView.tsx'],
+    use: '写成 useNativeEvents(() => listen(…), [])，由它退订',
+  },
+  {
+    // String() 用在键、日志、拼接上没问题，只拦直接显示给用户的 setter。
+    id: 'ts-raw-error-text', scope: /^src\/.*\.tsx?$/u, pattern: /\bset\w*(?:Error|Message|Note)\(\s*String\(/gu, code: true,
+    allowed: ['src/hooks/useQuotaCustomEndpoints.ts', 'src/hooks/useQuotaClaudeStatusline.ts', 'src/components/settings/PriceMigrationNotice.tsx'],
     use: '用 utils/errorText 的 userFacingErrorText / errorText，否则会显示 [object Object]',
+  },
+  {
+    // 导出的报告固定用中文写，不跟界面语言走。
+    id: 'ts-cjk-separator', scope: /^src\/(?!i18n\/).*\.tsx?$/u, pattern: /\.join\(\s*['"`][、，；]['"`]\s*\)/gu,
+    allowed: ['src/utils/reportExport.ts'],
+    use: '分隔符走词表（如 shareCard.listSeparator）：英文界面不该出现中文标点',
   },
   {
     // 诊断精度给网关请求日志，用户精度给其余页面；两种都要，只是不能用错地方。
@@ -2574,9 +2618,10 @@ export function findMisplacedPatterns(
 ) {
   const files = PLACEMENT_ROOTS.flatMap((relative) => listFiles(root, relative, LANGUAGE_OF));
   const hits = new Map(rules.map((rule) => [rule, []]));
+  const isRustTest = rustTestFiles(root, readFile);
   for (const file of files) {
     const language = LANGUAGE_OF.exec(file)[1];
-    const isTest = RUST_TEST_FILE.test(file) || /\.test\.\w+$/u.test(file);
+    const isTest = (file.startsWith(RUST) ? isRustTest(file.slice(RUST.length)) : RUST_TEST_FILE.test(file)) || /\.test\.\w+$/u.test(file);
     const applicable = rules.filter((rule) => rule.scope.test(file) && (rule.tests || !isTest));
     if (applicable.length === 0) continue;
     const raw = readFile(path.join(root, file)).replace(/\r\n/gu, '\n');
@@ -2604,7 +2649,7 @@ export function findMisplacedPatterns(
         drift.push({ kind: rule.id, signature: `${file}:${line}`, detail: rule.use });
       }
     } else if (outside.length > rule.max) {
-      drift.push({ kind: rule.id, signature: `${rule.id}:${outside.length}`, detail: `存量上限 ${rule.max} 处，现在 ${outside.length} 处；${rule.use}` });
+      drift.push({ kind: rule.id, signature: `${rule.id}:${outside.length}`, detail: `存量上限 ${rule.max} 处，现在 ${outside.length} 处；${rule.use}。全部位置：${outside.map(({ file, line }) => `${file}:${line}`).join('、')}` });
     } else if (outside.length < rule.max && files.some((file) => rule.scope.test(file))) {
       drift.push({ kind: rule.id, signature: `${rule.id}:${outside.length}`, detail: `存量降到 ${outside.length} 处，请把 PLACEMENT_RULES 里的 max 从 ${rule.max} 改成它` });
     }
@@ -2653,7 +2698,8 @@ export function findJudgeWithoutViolationFixture(root = ROOT, readFile = (file) 
  * 3. 用例不是空的（`cases` / `names` / `slots`——按这份 fixture 自己的字段名）。
  *
  * `consumers` 字段写明「谁该读」。它横跨两端以上的 fixture 必须登记在下表，写到的每一端也都要登记，
- * 否则新加一份共用样本却忘了登记，上面三件事就都不会核。
+ * 否则新加一份共用样本却忘了登记，上面三件事就都不会核。连 `consumers` 也没写、却有两端以上在读的
+ * 目录同样要报；某份契约（`docs/contracts/**`）写明归它管的除外——那些样本就是报文本身，加不了字段。
  */
 export const GOLDEN_FIXTURES = [
   {
@@ -2713,6 +2759,24 @@ export const GOLDEN_FIXTURES = [
 
 /** 一条 `consumers` 说明（`路径：断言了什么`）属于哪一端。 */
 const FIXTURE_SURFACES = [...new Set(GOLDEN_FIXTURES.flatMap(({ surfaces }) => surfaces))];
+const FIXTURE_PATH = /\bfixtures(?:\/|['"`]\s*,\s*['"`])([\w.-]+)(?:\/|['"`]\s*,\s*['"`]?)([\w.-]+)?/gu;
+
+/** 每一端真的在读哪些样本：`端 → Set(目录, 目录/文件)`。注释里提到路径不算在读。 */
+function fixtureReads(root, readFile) {
+  return new Map(FIXTURE_SURFACES.map((surface) => {
+    const read = new Set();
+    // 契约测试是 .mjs，也要认。
+    for (const file of listFiles(root, surface, /\.(ts|tsx|rs|kt|mjs|js)$/u)) {
+      const raw = readFile(path.join(root, file));
+      if (!raw.includes('fixtures')) continue;
+      for (const [, name, entry] of maskSource(raw, file.split('.').pop()).matchAll(FIXTURE_PATH)) {
+        read.add(name);
+        if (entry) read.add(`${name}/${entry}`);
+      }
+    }
+    return [surface, read];
+  }));
+}
 const consumerSurface = (consumer) => FIXTURE_SURFACES.find((surface) => consumer.startsWith(`${surface}/`));
 
 export function findGoldenFormatFixtureDrift(
@@ -2723,6 +2787,7 @@ export function findGoldenFormatFixtureDrift(
   // 与环境变量/持久化文件判据同一条作用域规则：合成夹具（判据自测）通常没有 `fixtures/`，
   // 不该被这条判据牵连。但只要有 `fixtures/` 就照判——违规样本测试靠的就是这个。
   if (!fs.existsSync(path.join(root, 'fixtures'))) return [];
+  const reads = fixtureReads(root, readFile);
   for (const { name, file, casesKey, surfaces } of GOLDEN_FIXTURES) {
     const relative = `fixtures/${name}/${file}`;
     let parsed;
@@ -2753,18 +2818,16 @@ export function findGoldenFormatFixtureDrift(
       });
     }
     for (const surface of surfaces) {
-      // 契约测试是 .mjs，也要认。只认路径字符串：注释里提一句名字，不代表这一端真的在读。
-      const mentions = listFiles(root, surface, /\.(ts|tsx|rs|kt|mjs|js)$/u)
-        .some((source) => readFile(path.join(root, source)).includes(`fixtures/${name}/${file}`));
-      if (!mentions) {
+      if (!reads.get(surface).has(`${name}/${file}`)) {
         drift.push({
           kind: 'golden-fixture-surface',
           signature: `golden-fixture:${name}:${surface}`,
-          detail: `${surface} 里没有任何文件提到 ${name}；这一端可能改用了内联副本，跨端口径会分叉`,
+          detail: `${surface} 里没有任何文件在读 ${relative}（注释里提到不算）；这一端可能改用了内联副本，跨端口径会分叉`,
         });
       }
     }
   }
+  const withConsumers = new Set(GOLDEN_FIXTURES.map(({ name }) => name));
   for (const relative of listFiles(root, 'fixtures', /\.json$/u)) {
     let consumers;
     try {
@@ -2773,6 +2836,7 @@ export function findGoldenFormatFixtureDrift(
       continue; // 登记过的坏文件上面已经报了。
     }
     if (!Array.isArray(consumers)) continue;
+    withConsumers.add(relative.split('/')[1]);
     const declared = new Set(consumers.map(consumerSurface).filter(Boolean));
     if (declared.size < 2) continue;
     const row = GOLDEN_FIXTURES.find(({ name, file }) => relative === `fixtures/${name}/${file}`);
@@ -2782,6 +2846,16 @@ export function findGoldenFormatFixtureDrift(
       kind: 'golden-fixture-unregistered',
       signature: `golden-fixture:${relative}`,
       detail: `${relative} 的 consumers 写了 ${missing.join('、')}，但 GOLDEN_FIXTURES 没登记；没登记就没人核那一端还在不在读`,
+    });
+  }
+  const contracts = listFiles(root, 'docs/contracts', /\.md$/u).map((file) => readFile(path.join(root, file))).join('\n');
+  for (const { name } of fs.readdirSync(path.join(root, 'fixtures'), { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
+    const readers = FIXTURE_SURFACES.filter((surface) => reads.get(surface).has(name));
+    if (readers.length < 2 || withConsumers.has(name) || contracts.includes(`fixtures/${name}/`)) continue;
+    drift.push({
+      kind: 'golden-fixture-undeclared',
+      signature: `golden-fixture:${name}`,
+      detail: `${readers.join('、')} 都在读 fixtures/${name}，却没写谁该读：给样本加 consumers 并登记进 GOLDEN_FIXTURES；样本就是报文本身的，在它的契约文档里写明目录`,
     });
   }
   return drift;
