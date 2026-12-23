@@ -127,6 +127,7 @@
 | `supabase-client-key.test.mjs` | Supabase 客户端密钥解码的判据测试 | `npm run test:release-security` |
 | `tracked-files.mjs` | 已跟踪文件快照与指纹（供「门禁未改动仓库」校验） | 被 run-checks.mjs、run-release-checks.mjs、tracked-files.test.mjs 引用 |
 | `tracked-files.test.mjs` | `tracked-files.mjs` 的判据测试 | `npm run test:tracked-files` |
+| `upload-unsigned-assets.test.mjs` | `upload-unsigned-assets.sh`（三个 unsigned-* 工作流共用，只往 pre-release 挂未签名产物）的测试，用桩 gh | 由 run-checks.mjs 执行（web 分组） |
 | `verify-android-upgrade-artifacts.mjs` | Android 升级产物（签名、R8、版本）校验 | `npm run android:verify-upgrade-artifacts`、CI 工作流、被 verify-android-upgrade-artifacts.test.mjs 引用 |
 | `verify-android-upgrade-artifacts.test.mjs` | Android 升级产物校验的判据测试 | `npm run test:release-security` |
 | `verify-release-artifact-clean.mjs` | 扫描构建产物，确认不含发布前禁止外泄的字符串。 | CI 工作流 |

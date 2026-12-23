@@ -193,6 +193,7 @@ export const checks = [
   npmStep('web', 'release artifact scan tests', 'test:release-artifact'),
   npmStep('web', 'release manifest tests', 'test:release-manifest'),
   npmStep('web', 'release security tests', 'test:release-security'),
+  nodeStep('web', 'unsigned asset upload tests', '--test', 'scripts/upload-unsigned-assets.test.mjs'),
   npmStep('web', 'TypeScript', 'typecheck'),
   // e2e 规格也 import 应用代码：组件签名一变，只有这一步会红。
   npmStep('web', 'e2e TypeScript', 'typecheck:e2e'),
