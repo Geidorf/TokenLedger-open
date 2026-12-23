@@ -3,18 +3,13 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { regressionCommand, supabaseRegressions } from './supabase-regressions.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const migrationsDir = path.join(root, 'supabase', 'migrations');
-const fixturePath = path.join(root, 'fixtures', 'quota-provider-v1', 'transport-v2.json');
 const expectedCliVersion = '2.109.1';
 let supabaseInvocation;
 let isolation;
-
-function compactFixture(name) {
-  const file = path.join(root, 'fixtures', 'quota-provider-v1', name);
-  return JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8')));
-}
 
 function fail(message) {
   console.error(`Supabase release gate failed: ${message}`);
@@ -200,15 +195,6 @@ function verifyContainer(target, expectedId) {
   return info.Id;
 }
 
-function psql(container, { file, args = [], label }) {
-  const sql = fs.readFileSync(path.join(root, file), 'utf8');
-  run(
-    'docker',
-    ['exec', '-i', container, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', ...args],
-    { input: sql, label },
-  );
-}
-
 function resolveSupabaseInvocation() {
   const direct = spawnSync('supabase', ['--version'], {
     cwd: root,
@@ -303,74 +289,10 @@ if (JSON.stringify(applied) !== JSON.stringify(migrations)) {
   );
 }
 
-psql(container, {
-  file: 'supabase/tests/stats_v2_regression.sql',
-  label: 'Stats v1/v2, RLS, contract and EXPLAIN regression',
-});
-psql(container, {
-  file: 'supabase/tests/custom_date_range_regression.sql',
-  label: 'Custom range boundaries, DST, year-crossing and dailyCosts regression',
-});
-psql(container, {
-  file: 'supabase/tests/entity_machine_token_components_regression.sql',
-  label: 'Entity and machine token components, unknown versus zero regression',
-});
-psql(container, {
-  file: 'supabase/tests/quota_snapshot_v2_regression.sql',
-  args: ['-v', `transport_v2_fixture=${JSON.stringify(JSON.parse(fs.readFileSync(fixturePath, 'utf8')))}`],
-  label: 'Quota v1/v2 compatibility and RLS regression',
-});
-psql(container, {
-  file: 'supabase/tests/quota_snapshot_v3_regression.sql',
-  args: [
-    '-v', `transport_v3_fixture=${compactFixture('transport-v3.json')}`,
-    '-v', `currency_fixture=${compactFixture('currency-v1.json')}`,
-  ],
-  label: 'Quota transport v3 currency gating, v2 projection and RLS regression',
-});
-psql(container, {
-  file: 'supabase/tests/quota_recovery_regression.sql',
-  args: ['-v', `capacity_fixture=${compactFixture('transport-capacity-v1.json')}`],
-  label: 'Quota observation truth, owner-bound clear metadata and recovery regression',
-});
-psql(container, {
-  file: 'supabase/tests/quota_snapshot_capacity_regression.sql',
-  args: ['-v', `capacity_fixture=${compactFixture('transport-capacity-v1.json')}`],
-  label: 'Quota active capacity, tombstone revival and atomic rollback regression',
-});
-psql(container, {
-  file: 'supabase/tests/quota_balance_reason_regression.sql',
-  args: ['-v', `balance_fixture=${compactFixture('balance-v1.json')}`],
-  label: 'Quota balance reason codes, v2 projection and RLS regression',
-});
-psql(container, {
-  file: 'supabase/tests/gateway_aggregate_provenance_regression.sql',
-  label: 'Gateway-merged aggregate provenance, RLS and delete refresh regression',
-});
-psql(container, {
-  file: 'supabase/tests/shared_usage_cloud_regression.sql',
-  label: 'Shared usage relay, takeover and account isolation regression',
-});
-psql(container, {
-  file: 'supabase/tests/routing_snapshot_regression.sql',
-  label: 'Live routing snapshot relay, validation, capacity and RLS regression',
-});
-psql(container, {
-  file: 'supabase/tests/budget_snapshot_regression.sql',
-  label: 'Budget status snapshot relay, validation, capacity and RLS regression',
-});
-psql(container, {
-  file: 'supabase/tests/cloud_heatmap_metrics_activity_rhythm_regression.sql',
-  label: 'Cloud heatmap record counts/costs and activity rhythm RPC, filters and grants regression',
-});
-psql(container, {
-  file: 'supabase/tests/usage_dimensions_cloud_regression.sql',
-  label: 'Cloud usage dimensions (sessions, providers, context) sync, retention, reads and RLS regression',
-});
-psql(container, {
-  file: 'supabase/tests/release_readiness_regression.sql',
-  label: 'Release security, signature compatibility and EXPLAIN regression',
-});
+for (const regression of supabaseRegressions) {
+  const { args, input } = regressionCommand(root, container, regression);
+  run('docker', args, { input, label: regression.label });
+}
 
 runSupabase(
   ['db', 'lint', '--local', '--schema', 'public,private', '--level', 'warning', '--fail-on', 'warning'],

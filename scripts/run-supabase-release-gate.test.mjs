@@ -5,22 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { exemptRegressions, supabaseRegressions } from './supabase-regressions.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const gate = path.join(root, 'scripts/run-supabase-release-gate.mjs');
 const project = 'tokenledger-t10308-sql-test';
 const originalId = 'a'.repeat(64);
 const recreatedId = 'b'.repeat(64);
-const sqlNames = [
-  'stats_v2_regression.sql', 'custom_date_range_regression.sql',
-  'entity_machine_token_components_regression.sql', 'quota_snapshot_v2_regression.sql',
-  'quota_snapshot_v3_regression.sql', 'quota_recovery_regression.sql',
-  'quota_snapshot_capacity_regression.sql', 'quota_balance_reason_regression.sql',
-  'gateway_aggregate_provenance_regression.sql', 'shared_usage_cloud_regression.sql', 'routing_snapshot_regression.sql',
-  'budget_snapshot_regression.sql',
-  'cloud_heatmap_metrics_activity_rhythm_regression.sql', 'usage_dimensions_cloud_regression.sql',
-  'release_readiness_regression.sql',
-];
+const sqlNames = supabaseRegressions.map(({ file }) => file);
 const sql = new Map(sqlNames.map(name => [name, fs.readFileSync(path.join(root, 'supabase/tests', name), 'utf8')]));
 const configText = `project_id = "${project}"
 [api]
@@ -159,6 +151,14 @@ function assertRejectedBeforeReset(options) {
   assert.equal(trace.some(({ args }) => args.includes('exec')), false);
   assert.doesNotMatch(result.stdout, /Supabase release gate passed/);
 }
+
+test('每份数据库回归要么登记执行，要么写明豁免原因', () => {
+  const listed = [...sqlNames, ...Object.keys(exemptRegressions)];
+  assert.deepEqual(listed.toSorted(), fs.readdirSync(path.join(root, 'supabase/tests')).filter((name) => name.endsWith('.sql')).sort());
+  for (const reason of Object.values(exemptRegressions)) assert.ok(reason);
+  // 豁免的那份必须真的会整份跳过；哪天它又能跑了，就该登记执行。
+  assert.match(fs.readFileSync(path.join(root, 'supabase/tests/quota_snapshot_regression.sql'), 'utf8'), /^\\if :quota_v2_active\n.*\n\\quit$/mu);
+});
 
 test('explicit verified isolation always resets, rebinds recreated ID, executes all SQL and strict lint', () => {
   const { result, trace, workdir } = simulateGate();

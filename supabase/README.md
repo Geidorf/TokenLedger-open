@@ -259,7 +259,7 @@
 - `tests/quota_snapshot_regression.sql`：v6 历史语义回归；检测到 transport v2 时主动跳过，不作为当前数据库门禁。
 - `tests/quota_snapshot_v2_regression.sql`：验证持久保留、A/B 缺项不互删、来源时间 latest-wins、同时间接收裁决、墓碑/epoch、RLS/RPC 与旧数据读取。
 - `tests/quota_snapshot_v3_regression.sql`：验证 v3 货币读写、v2/v1 投影省略与写拒绝、非法货币窗口、删除墓碑、双用户隔离、权限与 `EXPLAIN`。
-- `tests/quota_balance_reason_regression.sql`：验证余额原因码的 v3 写入、未登记原因拒绝、v2 投影省略、函数权限与 RLS（只在 `supabase:verify:release` 中执行）。
+- `tests/quota_balance_reason_regression.sql`：验证余额原因码的 v3 写入、未登记原因拒绝、v2 投影省略、函数权限与 RLS。
 - `tests/release_readiness_regression.sql`：验证 RC 所需的 RLS、权限、Advisor 修复、兼容签名和执行计划。
 - `tests/gateway_aggregate_provenance_regression.sql`：网关合并聚合的来源列、旧客户端兼容、RLS、RPC 合计与删除标脏。
 - `tests/shared_usage_cloud_regression.sql`：代传去重、原机接管、历史保留和跨账号隔离。
@@ -296,7 +296,7 @@ npm run supabase:verify:release
 
 多人共用 Docker 时同样使用上述显式隔离入口，禁止自动探测任一 `supabase_db_` 数据库。历史 T10.118b 的一次性 PostgreSQL 替代环境不等于本入口完整 Supabase fresh replay；替代验证须单独记录。容器名、完整 ID、资源上限、实际计划与响应字节数记录在任务日志，验证结束后只处理本任务资源。SQL运行及advisors未执行时应写待验证，不能用静态检查代替。
 
-`supabase:verify:release` 会再次执行专用项目 fresh `db reset`，核对本地 migration history 与仓库全部迁移逐条一致，再完整运行十组 SQL：统计、日期边界、实体/机器 Token 分量、额度 v2/v3、清空恢复、活跃容量、余额原因码、网关来源与发布权限，以及严格 schema lint。以下仅展示单项排查方式，不能代替完整发布门禁；`GATE_DB_ID` 应取重建后已核验的专用完整 ID：
+`supabase:verify:release` 会再次执行专用项目 fresh `db reset`，核对本地 migration history 与仓库全部迁移逐条一致，再完整运行 `scripts/supabase-regressions.mjs` 登记的全部回归 SQL，以及严格 schema lint。以下仅展示单项排查方式，不能代替完整发布门禁；`GATE_DB_ID` 应取重建后已核验的专用完整 ID：
 
 ```bash
 docker exec -i "$GATE_DB_ID" psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
@@ -328,7 +328,7 @@ npx --offline --no supabase@2.109.1 --workdir "$TOKENLEDGER_SUPABASE_GATE_WORKDI
 
 ### 自动化门禁（T7.2）
 
-`npm run check`（`scripts/run-checks.mjs`）新增「Supabase SQL regression」步骤：通过 `docker ps` 检测名称以 `supabase_db_` 开头的本地容器。可用 `SUPABASE_TEST_CONTAINER=容器名 npm run check` 显式绑定隔离测试库；指定库未运行、Docker 无法确认指定库或发现多个候选却未指定时直接失败，绝不回退到另一个库。只有单个候选时才自动选择，命中则对上面四条回归 SQL（`stats_v2_regression.sql`、`custom_date_range_regression.sql`、`quota_snapshot_v2_regression.sql`、`quota_snapshot_v3_regression.sql`）依次执行 `psql -v ON_ERROR_STOP=1`，任一失败即整条 `check` 失败；未检测到本地容器（含 docker 不可用）时只打印黄色 `SKIP` 警告并放行，**不能替代本文档描述的手工回归**——契约类改动合入前仍必须按上方命令手工跑一遍。`quota_snapshot_regression.sql`（v6 历史语义回归）不在自动化门禁范围内，原因同上文：它检测到 transport v2 时会主动跳过，且不在本节命令列表内。
+`npm run check`（`scripts/run-checks.mjs`）新增「Supabase SQL regression」步骤：通过 `docker ps` 检测名称以 `supabase_db_` 开头的本地容器。可用 `SUPABASE_TEST_CONTAINER=容器名 npm run check` 显式绑定隔离测试库；指定库未运行、Docker 无法确认指定库或发现多个候选却未指定时直接失败，绝不回退到另一个库。只有单个候选时才自动选择，命中则对 `scripts/supabase-regressions.mjs` 清单里的全部回归 SQL（与 `supabase:verify:release` 同一份）依次执行 `psql -v ON_ERROR_STOP=1`，任一失败即整条 `check` 失败；未检测到本地容器（含 docker 不可用）时只打印黄色 `SKIP` 警告并放行，**不能替代本文档描述的手工回归**——契约类改动合入前仍必须按上方命令手工跑一遍。`quota_snapshot_regression.sql`（v6 历史语义回归）不在自动化门禁范围内，原因同上文：它检测到 transport v2 时会主动跳过，在清单里登记为豁免。
 
 `npm run check:release` 使用独立的严格编排器，覆盖文档、前端、扫描规模、Rust fmt/test/`clippy -D warnings`、Android unit/Lint/截图/Debug/无签名 R8 与本节完整 Supabase fresh replay。与开发期 `npm run check` 不同，发布门禁缺少 Docker、固定版本 CLI 或数据库容器时直接失败，不允许跳过。`npm run release:bump` 本身不做前置检查链，仍只负责协调员显式版本提升。
 
