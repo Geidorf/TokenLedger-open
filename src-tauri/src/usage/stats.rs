@@ -455,7 +455,16 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 }
 
 pub fn get_stats_impl(app: &AppContext, range: String) -> Result<Value, String> {
-    get_local_stats_v2_impl(
+    get_stats_impl_at(app, range, Local::now())
+}
+
+/// 同 `get_stats_impl`，时刻由调用方给：同一次计算里的周期与读数必须取自同一刻。
+pub(crate) fn get_stats_impl_at(
+    app: &AppContext,
+    range: String,
+    now: DateTime<Local>,
+) -> Result<Value, String> {
+    get_local_stats_v2_impl_at(
         app,
         LocalStatsQuery {
             range,
@@ -463,5 +472,6 @@ pub fn get_stats_impl(app: &AppContext, range: String) -> Result<Value, String> 
             token_mode: Some("effective".to_string()),
             ..Default::default()
         },
+        now,
     )
 }

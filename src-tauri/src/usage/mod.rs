@@ -43,6 +43,9 @@ mod behavior_analysis_tests;
 #[path = "tests/cache_savings_tests.rs"]
 mod cache_savings_tests;
 #[cfg(test)]
+#[path = "tests/day_start_tests.rs"]
+mod day_start_tests;
+#[cfg(test)]
 #[path = "tests/details_summary_matches_overview_tests.rs"]
 mod details_summary_matches_overview_tests;
 #[cfg(test)]

@@ -349,7 +349,7 @@ pub(super) fn get_usage_details_normalized_at(
         .map(|value| decode_detail_cursor(value, &query, entity))
         .transpose()?;
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
+    let bounds = query_bounds(query.range, zoned_now, DayStart::from_settings(app))?;
     let db_path = app.db_path();
     db::init_db(&db_path).map_err(|e| e.to_string())?;
     let prices = load_prices(app);
