@@ -1541,6 +1541,7 @@ function mockQuotaSourceScenario(): MockQuotaSourceScenario {
 const MOCK_DEDICATED_SETTINGS: readonly DedicatedSettingKey[] = [
   'scan_policy_version', 'autostart_enabled', 'background_scan_paused', 'background_sync_paused',
   'quota_custom_endpoints', 'quota_snapshot_sync_enabled', 'model_access_enabled', 'model_access_version',
+  'gateway_port', 'gateway_paused', 'desktop_widget_position',
 ];
 
 function normalizeMockClaudeToggles(settings: AppSettings): AppSettings {

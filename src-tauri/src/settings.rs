@@ -1017,7 +1017,7 @@ pub(crate) fn update_desktop_widget_position(
 
 /// 通用保存不接受的字段：各有专用命令或只由后端维护，交上来就报错。
 /// `AppSettings` 的其余字段都能经通用保存修改；新增字段要在测试里归类。
-const DEDICATED_SETTING_KEYS: [&str; 9] = [
+const DEDICATED_SETTING_KEYS: [&str; 12] = [
     "scan_policy_version",
     "autostart_enabled",
     "background_scan_paused",
@@ -1026,6 +1026,9 @@ const DEDICATED_SETTING_KEYS: [&str; 9] = [
     "quota_snapshot_sync_enabled",
     "model_access_enabled",
     "model_access_version",
+    "gateway_port",
+    "gateway_paused",
+    "desktop_widget_position",
     "widget_panel_version",
 ];
 

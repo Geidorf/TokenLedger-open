@@ -113,7 +113,6 @@ const GENERAL_SETTING_KEYS: &[&str] = &[
     "usage_dimension_sessions_enabled",
     "usage_dimension_providers_enabled",
     "usage_dimension_context_enabled",
-    "desktop_widget_position",
     "widget_popover_layout",
     "widget_popover_theme",
     "widget_popover_range",
@@ -146,9 +145,7 @@ const GENERAL_SETTING_KEYS: &[&str] = &[
     "scan_auto_enable_new_agents",
     "peer_data_dir",
     "peer_auto_import_enabled",
-    "gateway_port",
     "gateway_quit_protection",
-    "gateway_paused",
 ];
 
 #[test]

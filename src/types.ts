@@ -716,7 +716,10 @@ export type DedicatedSettingKey =
   | 'quota_custom_endpoints'
   | 'quota_snapshot_sync_enabled'
   | 'model_access_enabled'
-  | 'model_access_version';
+  | 'model_access_version'
+  | 'gateway_port'
+  | 'gateway_paused'
+  | 'desktop_widget_position';
 
 export type GeneralSettingKey = Exclude<keyof AppSettings, DedicatedSettingKey>;
 
