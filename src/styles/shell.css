@@ -417,3 +417,218 @@
 
   :root[data-platform='macos'] .topbar-brand { padding-left: 72px; }
 }
+
+/* ----- 一级分段随「模型接入」出现与消失（评审 I1） ------------------------
+   总开关关着时顶栏没有分段：品牌名不必再给它让位，任何宽度都写全。分段出现用入场动效，
+   消失由 useExitTransition 留副本淡出；两侧列等宽，中间列从无到有不推动品牌与右侧动作。 */
+.app-topbar .topbar-nav {
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
+}
+
+@media (max-width: 860px) {
+  .app-topbar[data-nav='none'] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .app-topbar[data-nav='none'] .topbar-title {
+    display: block;
+  }
+}
+
+@media (max-width: 540px) {
+  :root .app-topbar[data-nav='none'],
+  :root[data-platform='macos'] .app-topbar[data-nav='none'] {
+    grid-template-areas: "brand actions";
+    grid-template-rows: minmax(44px, auto);
+  }
+}
+
+/* 设置页头的「回到用量」：只在顶栏没有一级分段时出现。44px 点击区，画出来的是一枚安静的文字按钮。 */
+.app-shell .app-header .toolbar-back {
+  display: inline-flex;
+  min-height: 44px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 0 10px 0 6px;
+  color: var(--shell-control-fg);
+  font-size: var(--type-control);
+  white-space: nowrap;
+  transition: color var(--motion-hover) var(--ease-out-quart);
+}
+
+.app-shell .app-header .toolbar-back:hover {
+  color: var(--color-text-primary);
+}
+
+.app-shell .app-header .toolbar-back:focus-visible {
+  outline-offset: -6px;
+}
+
+/* ----- 页头放不下一行时：数据范围与主题收进一枚按钮（评审 V3） --------------
+   1080px 以下页头原来折成两行（子页分段一行、数据范围 + 主题又一行），两行都固定在顶部；
+   窗口下限 640×520 时可视内容不到一半。这里让用量页头始终只占一行：子页分段与新鲜度留在行内，
+   「数据范围 + 主题」原样挪进按钮下方的浮层（同一组控件，不另画一份）。
+   浮层用可见性过渡而不是条件渲染：宽窗口里它就是页头右侧那组控件，不能卸载；
+   出现与收起各走一次 --motion-pop，减少动态效果由全局规则压到 1ms。 */
+.app-shell .app-header .header-view-toggle {
+  display: none;
+}
+
+@media (max-width: 1080px) {
+  .app-shell .app-header[data-surface='usage'] {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    padding-block: 0;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .toolbar-brand {
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-view-toggle {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: var(--shell-control-fg);
+    transition: color var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-view-toggle::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 7px;
+    border-radius: var(--radius-button);
+    background: transparent;
+    transition: background-color var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-view-toggle:hover,
+  .app-shell .app-header[data-surface='usage'] .header-view-toggle[aria-expanded='true'] {
+    color: var(--color-text-primary);
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-view-toggle:hover::after,
+  .app-shell .app-header[data-surface='usage'] .header-view-toggle[aria-expanded='true']::after {
+    background: var(--shell-hover);
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-view-toggle:focus-visible {
+    outline-offset: -6px;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls-shell {
+    position: absolute;
+    top: calc(100% - 4px);
+    right: var(--space-4);
+    z-index: var(--z-popover);
+    width: max-content;
+    min-width: 0;
+    max-width: calc(100vw - 2 * var(--space-4));
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-popover);
+    box-shadow: var(--shadow-float);
+    padding: 6px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate3d(0, -4px, 0) scale(0.97);
+    transform-origin: top right;
+    transition:
+      opacity var(--motion-pop) var(--ease-out-quart),
+      transform var(--motion-pop) var(--ease-out-quart),
+      visibility 0s linear var(--motion-pop);
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls-shell[data-open] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition:
+      opacity var(--motion-pop) var(--ease-out-quart),
+      transform var(--motion-pop) var(--ease-out-quart),
+      visibility 0s linear 0s;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 0;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 2px;
+    margin: 0;
+    overflow: visible;
+    padding: 0;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls > .theme-menu {
+    margin-left: 0;
+  }
+
+  /* 浮层里主题这一行把名字写出来：单独一个图标在菜单里不成一项。 */
+  .app-shell .app-header[data-surface='usage'] .header-controls .theme-toggle {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls .theme-toggle > span {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls-scroll-cue {
+    display: none;
+  }
+}
+
+/* 601–1080px：新鲜度留在分段同一行，放不下时截断（完整内容在 title 里），不再折到第二行。
+   更窄的手机宽度仍按原规则换行：那里分段自己就要占满一行。 */
+@media (min-width: 601px) and (max-width: 1080px) {
+  .app-shell .app-header[data-surface='usage'] .toolbar-brand {
+    flex-wrap: nowrap;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .usage-subnav {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .toolbar-health {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .toolbar-health-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

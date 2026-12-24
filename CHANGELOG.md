@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The top bar now shows the Usage / Agents / Providers / Gateway / Routing switcher only while Model access is on; with it off the app is a single usage workspace and the switcher is not drawn. Opening an Agents, Providers, Gateway or Routing link while Model access is off lands on Settings › Model access with a short notice, and the settings header gains a "Usage" back button.
+- Between 601 and 1080 px wide, the usage page header stays on one row: Local / Cloud scope and the theme switch move into a "Data scope and theme" menu, which leaves more than half of a 640×520 window for content. The records table shows a right-edge fade and a "more columns" button while columns are hidden to the right.
+- One entry per action on the dashboard: cards are shown, hidden, resized and reordered only in "Edit layout" (the separate "Adjust display" dialog is reduced to quota-source visibility and order, opened from the edit bar); the page-level "Refresh scan" / "Sync" button is gone because the top-bar scan and sync buttons run the same actions; the share-card button lives only in the page toolbar.
+- Sessions now uses the same time-range control as Overview and Records (Today, Last 3 days, This week, This month, This year, All, Custom). Reports keep their own week / month period picker because a report always covers one whole calendar period.
 - Online price table updates now come from a separate release channel (the repository's `prices` branch) that maintainers publish to by hand, instead of from every change merged into `main`. Until a table has been published there, the app keeps using its built-in table without showing an error.
 - When the local gateway is already handling its maximum of 8 requests, the `503` it returns now carries `Retry-After: 1`, so clients and SDKs that honour it retry on their own. The gateway status also reports how many requests are in progress and the limit.
 - The desktop crate's package metadata now states the MIT licence, the project as author and the repository address instead of template placeholders.

@@ -43,6 +43,7 @@ const CUSTOM_RANGE_PRESETS: ReadonlyArray<CustomRangePreset> = [
       return { start: day, end: day };
     },
   },
+  { id: 'last-3-days', get label() { return t('range.preset.last3'); }, resolve: (today) => ({ start: localDateKey(shiftDays(today, -2)), end: localDateKey(today) }) },
   { id: 'last-7-days', get label() { return t('range.preset.last7'); }, resolve: (today) => ({ start: localDateKey(shiftDays(today, -6)), end: localDateKey(today) }) },
   { id: 'last-30-days', get label() { return t('range.preset.last30'); }, resolve: (today) => ({ start: localDateKey(shiftDays(today, -29)), end: localDateKey(today) }) },
   {
@@ -105,7 +106,7 @@ interface RangeControlProps {
   now?: () => Date;
 }
 
-/** 全局统计时间范围：五个预设 + 「自定义」日期弹层。顶栏（活动明细）与用量工具行共用。 */
+/** 全局统计时间范围：五个预设 + 「自定义」日期弹层。概览、明细与会话三个子页共用这一个控件（评审 I6）。 */
 export function RangeControl({ range, customRange = null, onRangeChange, now = defaultNow }: RangeControlProps) {
   useLang();
   const [customMenuOpen, setCustomMenuOpen] = useState(false);

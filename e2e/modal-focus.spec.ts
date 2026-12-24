@@ -29,8 +29,12 @@ const CASES: DialogCase[] = [
     overlay: '.share-modal-backdrop', surface: '.share-modal-surface',
   },
   {
-    name: '显示偏好', hash: 'dashboard', close: '关闭调整显示',
-    opener: async (page) => page.getByRole('button', { name: '调整显示' }),
+    name: '额度来源显示', hash: 'dashboard', close: '关闭额度来源显示',
+    // 入口在「编辑布局」的工具条里（卡片管理只留编辑布局一个入口）。
+    opener: async (page) => {
+      await page.getByRole('button', { name: '编辑布局' }).click();
+      return page.getByRole('button', { name: '额度来源…' });
+    },
     overlay: '.modal-overlay', surface: '.dashboard-preferences-dialog',
   },
   {

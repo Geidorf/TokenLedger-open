@@ -22,6 +22,11 @@ export interface E2eHarness {
   overrides?: Record<string, E2eIpcOverride>;
   calls?: E2eIpcCall[];
   emit?: (event: string, payload?: unknown) => Promise<void>;
+  /**
+   * 装上 mock 时把「模型接入」总开关置为这个值（内置默认关闭）。顶栏的 Agent、供应商、网关、路由
+   * 只在打开时出现，直接打开这些页面的用例靠它把开关预先打开；之后在页面里切换照常生效。
+   */
+  modelAccess?: boolean;
 }
 
 declare global {
@@ -38,6 +43,11 @@ function harness(): E2eHarness | undefined {
 export function attachE2eHarness() {
   const current = harness();
   if (current) current.emit = (event, payload) => emit(event, payload);
+}
+
+/** 装上 mock 时读一次：用例要求的「模型接入」初始值；没有要求时返回 undefined。 */
+export function e2eInitialModelAccess(): boolean | undefined {
+  return harness()?.modelAccess;
 }
 
 /** 记录一次调用；命中覆盖时返回 `{ hit: true, value }`，`error` 覆盖直接抛出。 */

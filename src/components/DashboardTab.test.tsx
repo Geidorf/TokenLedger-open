@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DashboardTab } from './DashboardTab';
@@ -297,7 +297,8 @@ describe('DashboardTab', () => {
     expect(within(diagnostics).getByText('Antigravity')).toBeInTheDocument();
     expect(diagnostics.querySelector('code')).toBeNull();
     expect(diagnostics).not.toHaveTextContent('~/');
-    expect(screen.getByRole('button', { name: '调整显示' })).toBeInTheDocument();
+    // 空看板没有卡片可调，也就没有「调整显示」这类入口（评审 I6）。
+    expect(screen.queryByRole('button', { name: '调整显示' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '配置额度与来源' }));
     expect(onOpenQuotaSettings).toHaveBeenCalledTimes(1);
@@ -345,35 +346,6 @@ describe('DashboardTab', () => {
     expect(screen.queryByRole('region', { name: '本地日志扫描诊断与支持的工具' })).not.toBeInTheDocument();
   });
 
-  it('opens display controls in an empty dashboard and restores focus on Escape', async () => {
-    render(<DashboardTab stats={EMPTY_STATS} statsLoading={false} statsError="" statsErrorAction={null}
-      scanBusy={false} syncBusy={false} activeTools={[]} topModels={[]} showTotalTokens={false} scope="local" range="today"
-      cloudAuthenticated cloudCapabilityVerified quotaProviders={[]} quotaLoading={false} quotaError=""
-      quotaSyncStatus={{ enabled: false, state: 'disabled' }} onQuotaSyncNow={vi.fn()} unsyncedRecords={0}
-      onScan={vi.fn()} onSync={vi.fn()} onOpenCloudSettings={vi.fn()} onRetryStats={vi.fn()} onRelogin={vi.fn()}
-      onViewLocal={vi.fn()} onRefreshQuotas={vi.fn()} onOpenQuotaSettings={vi.fn()} onQuotaNotify={vi.fn()} refreshCompletedAt="" />);
-    const launcher = screen.getByRole('button', { name: '调整显示' });
-    launcher.focus();
-    fireEvent.click(launcher);
-    expect(screen.getByRole('dialog', { name: '调整显示' })).toBeInTheDocument();
-    const moveTrendUp = screen.getByRole('button', { name: '上移卡片：趋势' });
-    moveTrendUp.focus();
-    fireEvent.click(moveTrendUp);
-    expect(moveTrendUp).toHaveFocus();
-    fireEvent.click(screen.getByRole('switch', { name: '隐藏卡片：额度详情' }));
-    expect(screen.getByRole('switch', { name: '显示卡片：额度详情' })).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('combobox', { name: '卡片宽度：趋势' }), { target: { value: 'half' } });
-    expect(screen.getByRole('combobox', { name: '卡片宽度：趋势' })).toHaveValue('half');
-    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '确认恢复默认' }));
-    });
-    await waitFor(() => expect(screen.getByRole('switch', { name: '隐藏卡片：额度详情' })).toBeInTheDocument());
-    expect(screen.getByRole('combobox', { name: '卡片宽度：趋势' })).toHaveValue('full');
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: '调整显示' })).not.toBeInTheDocument();
-    expect(launcher).toHaveFocus();
-  });
 });
 
 
@@ -423,6 +395,24 @@ describe('首屏额度与显示偏好', () => {
     fireEvent.click(within(summary).getByRole('button'));
     expect(onOpenAllowances).toHaveBeenCalledOnce();
   });
+  it('卡片管理只有「编辑布局」一个入口；额度来源显示从编辑布局的工具条打开，Esc 关闭后焦点回到入口（评审 I6）', () => {
+    renderPopulated({quotaProviders:[quota]});
+    preferences([]);
+    expect(screen.queryByRole('button', { name: '调整显示' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '额度来源…' })).not.toBeInTheDocument();
+    // 扫描与同步的入口在窗口顶栏，概览页不再有第二个。
+    expect(screen.queryByRole('button', { name: /刷新扫描|刷新并扫描本地日志/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '编辑布局' }));
+    const launcher = screen.getByRole('button', { name: '额度来源…' });
+    launcher.focus();
+    fireEvent.click(launcher);
+    const dialog = screen.getByRole('dialog', { name: '额度来源显示' });
+    expect(within(dialog).getByRole('switch', { name: '至少保留一个来源可见：Codex · 订阅' })).toBeDisabled();
+    expect(within(dialog).queryByRole('tablist')).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '额度来源显示' })).not.toBeInTheDocument();
+    expect(launcher).toHaveFocus();
+  });
   it('来源隐藏也对摘要生效', () => {
     const other = {...quota, providerId:'anthropic-claude-consumer', windows:quota.windows.map(w=>({...w,providerId:'anthropic-claude-consumer'}))};
     renderPopulated({quotaProviders:[quota, other]});
@@ -435,37 +425,31 @@ describe('首屏额度与显示偏好', () => {
 });
 
 describe('看板同步与恢复入口的进行中语义', () => {
-  it('云端：同步期间主按钮与待上传横幅都显示同步中并锁定', () => {
+  it('云端：同步期间待上传横幅显示同步中并锁定；页内没有第二个同步入口（在窗口顶栏，评审 I6）', () => {
     const cloud = { scope: 'cloud' as const, unsyncedRecords: 3 };
     const view = renderPopulated(cloud);
-    expect(screen.getByRole('button', { name: '同步并刷新云端看板' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '同步并刷新云端看板' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '立即同步本机数据到云端' })).toBeEnabled();
     view.unmount();
 
     renderPopulated({ ...cloud, syncBusy: true });
-    const refresh = screen.getByRole('button', { name: '正在同步并刷新云端看板' });
     const upload = screen.getByRole('button', { name: '正在同步本机数据到云端' });
-    for (const button of [refresh, upload]) {
-      expect(button).toBeDisabled();
-      expect(button).toHaveAttribute('aria-busy', 'true');
-      expect(button).toHaveTextContent('同步中…');
-    }
-    expect(refresh.querySelector('.animate-spin')).toBeTruthy();
+    expect(upload).toBeDisabled();
+    expect(upload).toHaveAttribute('aria-busy', 'true');
+    expect(upload).toHaveTextContent('同步中…');
   });
 
   it('云端未验证时同步入口禁用，并关联恢复说明', () => {
     renderPopulated({ scope: 'cloud', unsyncedRecords: 3, cloudCapabilityVerified: false });
     const recovery = document.getElementById('cloud-sync-recovery');
     expect(recovery).toHaveAttribute('role', 'status');
-    for (const name of ['同步并刷新云端看板', '立即同步本机数据到云端']) {
-      const button = screen.getByRole('button', { name });
-      expect(button).toBeDisabled();
-      expect(button).toHaveAttribute('aria-describedby', 'cloud-sync-recovery');
-      expect(button).not.toHaveAttribute('aria-busy');
-    }
+    const button = screen.getByRole('button', { name: '立即同步本机数据到云端' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-describedby', 'cloud-sync-recovery');
+    expect(button).not.toHaveAttribute('aria-busy');
   });
 
-  it('本机扫描失败后重试期间，恢复横幅与主按钮都显示扫描中', () => {
+  it('本机扫描失败后重试期间，恢复横幅显示扫描中', () => {
     renderPopulated({ scanBusy: true, statsError: '扫描失败: boom', statsErrorAction: 'scan' });
     const banner = screen.getByRole('alert');
     expect(banner).toHaveAttribute('aria-busy', 'true');
@@ -473,10 +457,6 @@ describe('看板同步与恢复入口的进行中语义', () => {
     const retry = within(banner).getByRole('button', { name: '正在扫描本地日志' });
     expect(retry).toBeDisabled();
     expect(retry).toHaveAttribute('aria-busy', 'true');
-    const refresh = screen.getByRole('button', { name: '正在扫描本地日志并刷新看板' });
-    expect(refresh).toBeDisabled();
-    expect(refresh).toHaveAttribute('aria-busy', 'true');
-    expect(refresh.querySelector('.animate-spin')).toBeTruthy();
   });
 
   it('云端视图在日切不为 0 时原位说明「云端按 0 点分天」，只在今日与本周出现（评审 P4-A）', () => {

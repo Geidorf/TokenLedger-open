@@ -93,8 +93,25 @@ export const test = base.extend<{ ipc: IpcFixture; guard: void }>({
 
 export { expect };
 
-/** 打开某个 hash 页面并等主区域渲染完成；`query` 如 `?lang=en`。 */
-export async function openPage(page: Page, hash: string, query = '') {
+const MODEL_PAGE_HASHES = ['agents', 'providers', 'gateway', 'gatewaylog', 'routing'];
+
+/**
+ * 让之后的每次整页加载都以「模型接入」打开（或关闭）的状态起步。dev mock 的设置只存在内存里，
+ * 一次整页加载就回到默认的关闭，所以要在页面脚本运行前写进接缝。
+ */
+export async function presetModelAccess(page: Page, enabled: boolean) {
+  await page.addInitScript((value) => { (window.__TOKENLEDGER_E2E__ ??= {}).modelAccess = value; }, enabled);
+}
+
+/**
+ * 打开某个 hash 页面并等主区域渲染完成；`query` 如 `?lang=en`。
+ *
+ * Agent、供应商、网关、路由四页只在「模型接入」打开时存在（关闭时落到设置的模型接入分区），
+ * 所以直接打开它们时先把总开关预置为打开；要看关闭时的落点传 `{ modelAccess: false }`。
+ */
+export async function openPage(page: Page, hash: string, query = '', options: { modelAccess?: boolean } = {}) {
+  if (options.modelAccess !== undefined) await presetModelAccess(page, options.modelAccess);
+  else if (MODEL_PAGE_HASHES.includes(hash)) await presetModelAccess(page, true);
   await page.goto(`/${query}#${hash}`);
   await expect(page.locator('main').first()).toBeVisible();
 }
@@ -106,12 +123,10 @@ export async function openWidget(page: Page) {
 }
 
 /**
- * 打开「模型接入」总开关（内置网关默认关闭）。
+ * 在设置里亲手打开「模型接入」总开关（内置网关默认关闭），并等顶栏的一级分段出现。
  *
- * 入口常驻、页面可达，但页面内容依赖网关真的在运行；要断言「已启用」的行为就得先打开它。
- *
- * 必须用站点内的 hash 导航而不是 `page.goto`：dev mock 的设置只存在内存里，
- * 一次整页加载就会回到默认值。
+ * 之后要用站点内的 hash 导航而不是 `page.goto`：dev mock 的设置只存在内存里，
+ * 一次整页加载就会回到默认值（需要跨加载保持时用 `presetModelAccess`）。
  */
 export async function enableModelAccess(page: Page) {
   await openPage(page, 'settings-model-access');

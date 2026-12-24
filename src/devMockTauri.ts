@@ -44,7 +44,7 @@ import type { EntityKind } from './types';
 import { handleGatewayMock, resetGatewayMockToFresh } from './features/gateway/devMock';
 import { mockWallpaperPreview } from './devMockWallpaperPreview';
 import { SESSION_DETAIL_FIXTURE_ID, sessionDetailFixtureRows } from './devMockSessionDetail';
-import { attachE2eHarness, resolveE2eOverride } from './devMockE2e';
+import { attachE2eHarness, resolveE2eOverride, e2eInitialModelAccess } from './devMockE2e';
 import type { BudgetRule, BudgetSettings } from './utils/contracts/budget';
 
 const MOCK_BACKUP_DIR = '~/Documents/TokenLedger Backups';
@@ -2102,6 +2102,8 @@ export function installDevMockTauri() {
     mockSettings = { ...mockSettings, model_access_enabled: fresh === 'gateway', routing_publish_enabled: false };
     resetGatewayMockToFresh();
   }
+  const initialModelAccess = e2eInitialModelAccess();
+  if (initialModelAccess !== undefined) mockSettings = { ...mockSettings, model_access_enabled: initialModelAccess };
   resetMockProjectDimension();
   resetMockAlertWebhooks();
   attachE2eHarness();

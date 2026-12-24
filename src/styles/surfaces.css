@@ -499,3 +499,88 @@
     background: ButtonText;
   }
 }
+
+/* ----- 明细表：右侧还有列时说出来（评审 V3） --------------------------------
+   桌面窄窗口里表格比面板宽，右侧几列原来被直接切掉，看不出可以横向滚动。两处提示：
+   右缘渐隐（贴在吸附的「展开」列左侧，滚到头就淡出），以及表头的「横向查看更多字段」
+   按钮——它原来只在 600px 以下的手机版式里显示。 */
+.app-shell .log-table-shell::after {
+  content: "";
+  position: absolute;
+  z-index: calc(var(--z-raised) + 1);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  background: linear-gradient(90deg, transparent, var(--color-bg-panel));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-hover) var(--ease-out-quart);
+}
+
+.app-shell .log-table-shell[data-more-columns]::after {
+  opacity: 1;
+}
+
+@media (max-width: 1100px) {
+  /* 「展开」列吸附在右缘：渐隐改由它自己向左画出，宽度随那一列走，不用猜它有多宽。 */
+  .app-shell .log-table-shell::after {
+    display: none;
+  }
+
+  .app-shell .log-table th:last-child::before,
+  .app-shell .log-table td:last-child::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 100%;
+    bottom: 0;
+    width: 36px;
+    background: linear-gradient(90deg, transparent, var(--color-bg-panel));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .app-shell .log-table th:last-child::before {
+    background: linear-gradient(90deg, transparent, var(--color-table-head-bg));
+  }
+
+  .app-shell .log-table-shell[data-more-columns] .log-table th:last-child::before,
+  .app-shell .log-table-shell[data-more-columns] .log-table td:last-child::before {
+    opacity: 1;
+  }
+}
+
+@media (min-width: 601px) {
+  .app-shell .log-table-scroll-cue.is-visible {
+    display: inline-flex;
+    min-height: 44px;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    border-radius: var(--radius-button);
+    background: transparent;
+    padding: 0 8px;
+    color: var(--color-text-tertiary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+    cursor: pointer;
+    animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
+    transition: color var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .app-shell .log-table-scroll-cue.is-visible:hover {
+    color: var(--color-text-primary);
+  }
+}
+
+@media (forced-colors: active) {
+  .app-shell .log-table-shell::after,
+  .app-shell .log-table th:last-child::before,
+  .app-shell .log-table td:last-child::before {
+    display: none;
+  }
+}

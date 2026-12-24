@@ -13,7 +13,6 @@ import { isCloudComparisonBaselineUnverified } from '../src/utils/comparisonBase
 import {
   cloudSyncDisabledReason,
   cloudSyncRecoveryCopy,
-  dashboardRefreshCopy,
   shouldShowDeviceDistribution,
   statsErrorRecoveryCopy,
 } from '../src/components/DashboardTab.tsx';
@@ -245,25 +244,6 @@ test('云端同步禁用原因按登录、能力验证和进行中状态收敛',
   assert.equal(
     cloudSyncDisabledReason({ authenticated: true, capabilityVerified: true, busy: false }),
     null,
-  );
-});
-
-test('看板刷新入口根据本地或云端动作暴露准确的进行中文案', () => {
-  assert.deepEqual(
-    dashboardRefreshCopy({ scope: 'local', statsLoading: false, scanBusy: true, syncBusy: false }),
-    { busy: true, label: '扫描中…', ariaLabel: '正在扫描本地日志并刷新看板' },
-  );
-  assert.deepEqual(
-    dashboardRefreshCopy({ scope: 'cloud', statsLoading: false, scanBusy: false, syncBusy: true }),
-    { busy: true, label: '同步中…', ariaLabel: '正在同步并刷新云端看板' },
-  );
-  assert.deepEqual(
-    dashboardRefreshCopy({ scope: 'cloud', statsLoading: true, scanBusy: false, syncBusy: false }),
-    { busy: true, label: '加载中…', ariaLabel: '正在加载云端看板' },
-  );
-  assert.deepEqual(
-    dashboardRefreshCopy({ scope: 'local', statsLoading: false, scanBusy: false, syncBusy: false }),
-    { busy: false, label: '刷新扫描', ariaLabel: '刷新并扫描本地日志' },
   );
 });
 
@@ -3670,9 +3650,10 @@ test('top bar segments and icon actions preserve a 44px target (GLB-03)', () => 
   assert.match(shell, /--seg-inset-y: 8px;/);
   assert.match(shell, /\.topbar-icon-btn::after,\n\.topbar-text-btn::after \{[^}]*inset: 8px 7px;/);
   assert.match(sidebar, /role="group" aria-label=\{t\('shell\.tools'\)\}/);
-  assert.match(sidebar, /aria-label=\{t\('shell\.shareCard'\)\}[\s\S]*title=\{t\('shell\.shareCard'\)\}/);
+  // 战报卡片只留页面工具条一个入口（评审 I6），顶栏不再放。
+  assert.doesNotMatch(sidebar, /shareCard/i);
   assert.match(sidebar, /aria-label=\{wallpaperBusy \? t\('shell\.wallpaper\.desktopBusy'\) : t\('shell\.wallpaper\.desktopAction'\)\}/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.tools': '快捷工具与战报'[\s\S]*'shell\.shareCard': '生成数据战报卡片'/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.tools': '快捷工具'/);
   assert.match(sidebar, /aria-label=\{wallpaperBusy \? t\('shell\.wallpaper\.lockscreenBusy'\) : t\('shell\.wallpaper\.lockscreenAction'\)\}/);
   assert.match(sidebar, /className="topbar-status-label" aria-hidden="true"/);
   assert.match(sidebar, /title=\{cloudStatusLabel\}/);

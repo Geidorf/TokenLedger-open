@@ -1,8 +1,10 @@
 import { expect, openPage, test } from './fixtures';
 
-test('刷新扫描发出 refresh_scan 并提示结果', async ({ page, ipc }) => {
+test('顶栏的扫描发出 refresh_scan 并提示结果；概览页内没有第二个扫描入口', async ({ page, ipc }) => {
   await openPage(page, 'dashboard');
-  await page.locator('main').getByRole('button', { name: '刷新并扫描本地日志' }).click();
+  await expect(page.locator('main').getByText('有效 Token').first()).toBeVisible();
+  await expect(page.locator('#main-content').getByRole('button', { name: /刷新扫描|刷新并扫描本地日志/ })).toHaveCount(0);
+  await page.getByRole('button', { name: '扫描本地日志', exact: true }).click();
   await expect(page.getByText('扫描完成，已发现 6 条新记录')).toBeVisible();
   expect(await ipc.calls('refresh_scan')).toHaveLength(1);
 });

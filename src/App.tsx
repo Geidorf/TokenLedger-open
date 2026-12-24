@@ -107,6 +107,9 @@ function MainApp() {
 
   // Tab & Scroll state
   const [activeTab, setActiveTab] = useState<Tab>(() => initialTabFromLocation());
+  // 最近看的用量子页：设置页的「回到用量」回到这里，而不是一律回概览。
+  const lastUsageTabRef = useRef<Tab>('dashboard');
+  if (isUsageTab(activeTab)) lastUsageTabRef.current = activeTab;
   const contentRef = useRef<HTMLElement>(null);
   const tabScrollPositions = useRef<Record<Tab, number>>({ dashboard: 0, logs: 0, behavior: 0, allowances: 0, reports: 0, settings: 0, agents: 0, providers: 0, gateway: 0, gatewaylog: 0, routing: 0 });
   const [gatewayRefreshKey, setGatewayRefreshKey] = useState(0);
@@ -533,8 +536,18 @@ function MainApp() {
   const localLedgerEmpty = localRecordCount === 0;
   // 模型接入总开关（U-112）；undefined 表示设置还没读到，不据此跳页。
   const modelAccessEnabled = settings.appSettings.model_access_enabled;
-  // 一级入口常驻：这四个页面始终可进入，页内自己说明「模型接入已关闭」。
-  // 曾经在总开关关闭时把 tab 重定向回概览，导致深链失效、也让这些功能无法被发现。
+  // 总开关关着时这四页没有可看的内容，顶栏也不给入口（评审 I1）。旧 hash、深链、引导与别处的
+  // changeTab 仍可能把 activeTab 指到它们：统一在这里改落到设置的「模型接入」分区并说一句原因，
+  // 那里有开关本身，打开后四页立刻可进。设置还没读到（undefined）时不下结论，先画骨架。
+  const modelTabBlocked = isModelTab(activeTab) && modelAccessEnabled !== true;
+  useEffect(() => {
+    if (!isModelTab(activeTab) || modelAccessEnabled !== false) return;
+    if (directTabFromHash(window.location.hash) === activeTab) {
+      window.history.replaceState(null, '', '#settings-model-access');
+    }
+    openSettings('settings-model-access');
+    showMessage('info', t('app.info.modelAccessOff'));
+  }, [activeTab, modelAccessEnabled, openSettings, showMessage]);
   const { noteSavedFields } = settings;
   const handleModelAccessChanged = useCallback((next: AppSettings) => {
     noteSavedFields({
@@ -567,12 +580,12 @@ function MainApp() {
         onSync={triggerCloudSync}
         onCheckCloudStatus={checkCloudStatusAndOpenSettings}
         onWallpaper={statsHook.triggerWallpaper}
-        onOpenShareCard={handleOpenShareCard}
         wallpaperBusy={busy.wallpaper}
         appVersion={appVersion}
+        modelAccessEnabled={modelAccessEnabled}
       />
       <main className="app-main">
-        {isModelTab(activeTab) ? (
+        {modelTabBlocked ? null : isModelTab(activeTab) ? (
           <Suspense fallback={null}>
             <ModelWorkspaceHeader page={activeTab} onOpenGateway={() => changeTab('gateway')} refreshKey={gatewayRefreshKey} />
           </Suspense>
@@ -589,6 +602,7 @@ function MainApp() {
           themeMode={theme.mode}
           onThemeChange={theme.set}
           onTabChange={changeTab}
+          onBackToUsage={modelAccessEnabled === true ? undefined : () => changeTab(lastUsageTabRef.current)}
           dataStatus={{
             loading: statsHook.statsLoading || busy.scan || busy.sync,
             stale: Boolean(statsHook.stats?.meta?.stale),
@@ -773,7 +787,8 @@ function MainApp() {
               )}
             />
           )}
-          {isModelTab(activeTab) && (
+          {modelTabBlocked && <LoadingSkeleton className="h-64" />}
+          {isModelTab(activeTab) && !modelTabBlocked && (
             <Suspense fallback={<LoadingSkeleton className="h-64" />}>
               <ModelWorkspaceContent
                 page={activeTab}
