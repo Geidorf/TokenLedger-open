@@ -122,6 +122,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2CoveringPage
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ListRow
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageMove
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageTurn
@@ -1323,13 +1324,15 @@ internal fun LazyListScope.v2InsightsItems(
                 }
             } else {
                 items(details, key = { "${it.timestamp}|${it.id}" }, contentType = { "detail" }) { detail ->
-                    V2DetailRow(
-                        palette,
-                        detail,
-                        tokenDisplayMode,
-                        granularity = stats.detailsPage?.granularity ?: "hour",
-                        onFilterSession = { onSearchChange(it) }
-                    )
+                    V2ListRow(palette) {
+                        V2DetailRow(
+                            palette,
+                            detail,
+                            tokenDisplayMode,
+                            granularity = stats.detailsPage?.granularity ?: "hour",
+                            onFilterSession = { onSearchChange(it) }
+                        )
+                    }
                 }
                 if (stats.detailsPage?.hasMore == true && state.paginationError == null) {
                     item(key = "insights-detail-more", contentType = "action") {

@@ -35,6 +35,7 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2SourceTile
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
@@ -151,7 +152,9 @@ private fun V2CloudSessionsContent(palette: MobileV2Palette, sessions: CloudSess
     HorizontalDivider(color = palette.divider)
     val shown = sessions.rows.take(SESSIONS_SHOWN)
     val maximum = shown.maxOfOrNull { it.tokens }?.coerceAtLeast(1L) ?: 1L
-    shown.forEach { session -> V2CloudSessionRow(palette, session, session.tokens.toFloat() / maximum) }
+    V2RankedRows(palette, shown, identity = { it.id }) { _, session ->
+        V2CloudSessionRow(palette, session, session.tokens.toFloat() / maximum)
+    }
     val hidden = sessions.sessionCount - shown.size
     val notes = buildList {
         if (hidden > 0) add(stringResource(R.string.dimensions_sessions_hidden, v2FormatNumber(hidden)))
@@ -257,7 +260,7 @@ private fun V2CloudProvidersContent(
         )
     }
     val maximum = providers.maxOfOrNull { it.total }?.coerceAtLeast(1L) ?: 1L
-    providers.forEach { provider ->
+    V2RankedRows(palette, providers, identity = { it.provider }) { _, provider ->
         V2CloudProviderRow(palette, provider, provider.total.toFloat() / maximum)
     }
     Spacer(Modifier.height(LedgerSpace.xs))

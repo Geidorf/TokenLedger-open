@@ -65,9 +65,12 @@ internal class V2PageMotion(private val readShown: () -> Float, private val read
 /** 最近一次换页往哪边走。换页那一刻定下，途中重组不再变。 */
 internal open class V2PageTurn<T>(var page: T, var move: V2PageMove = V2PageMove.Across)
 
-/** 这一页从哪来、往哪去。来的方向进场时就定了，去的方向在开始离开的那一刻定，途中不再变。 */
+/**
+ * 这一页从哪来、往哪去。来的方向进场时就定了，去的方向在开始离开的那一刻定，途中不再变。
+ * 刚走完又马上回来的一页是重新挂上的，从「已离开」起步，那时按来的方向算。
+ */
 private class V2PagePath(val from: Offset) {
-    var to: Offset = Offset.Zero
+    var to: Offset = from
     var leaving: Boolean = false
 }
 

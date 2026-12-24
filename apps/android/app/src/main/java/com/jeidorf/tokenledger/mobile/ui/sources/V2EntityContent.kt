@@ -82,7 +82,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ListRow
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
@@ -248,13 +250,15 @@ internal fun V2EntityContent(
                     key = { "entity-detail-${it.timestamp}|${it.id}" },
                     contentType = { "detail" }
                 ) { detail ->
-                    V2DetailRow(
-                        palette,
-                        detail,
-                        tokenDisplayMode,
-                        granularity = entity.historyPage.granularity,
-                        onFilterSession = onSearchChange?.let { fn -> { fn(it) } }
-                    )
+                    V2ListRow(palette) {
+                        V2DetailRow(
+                            palette,
+                            detail,
+                            tokenDisplayMode,
+                            granularity = entity.historyPage.granularity,
+                            onFilterSession = onSearchChange?.let { fn -> { fn(it) } }
+                        )
+                    }
                 }
                 when {
                     state.showingCachedData && entity.historyPage.hasMore -> item(
@@ -467,7 +471,7 @@ internal fun V2EntityContextCard(
         V2EntityContextRow(palette, res.getString(R.string.entity_peak_time), entity.peak.bucket?.let { v2ShortDateTime(it, res) } ?: "—")
         V2EntityContextRow(palette, res.getString(R.string.entity_first_seen), v2ShortDateTime(entity.activity.firstSeenAt, res))
         V2EntityContextRow(palette, res.getString(R.string.entity_last_seen), v2ShortDateTime(entity.activity.lastSeenAt, res))
-        visibleMachines.forEach { machine ->
+        V2RankedRows(palette, visibleMachines, identity = { it.value }) { _, machine ->
             val machineTokens = v2CompositionTokens(machine, tokenDisplayMode)
             V2EntityMachineRow(
                 palette = palette,
@@ -530,23 +534,21 @@ internal fun V2EntityModelsCard(
     val modelMaximum = visibleModels.mapNotNull { v2CompositionTokens(it, tokenDisplayMode) }.maxOrNull() ?: 0L
     V2Card(palette) {
         Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            visibleModels.forEach { model ->
-                val modelTokens = v2CompositionTokens(model, tokenDisplayMode)
-                V2SourceRow(
-                    palette = palette,
-                    color = palette.violet,
-                    label = model.value,
-                    value = modelTokens?.let(::v2FormatTokens) ?: res.getString(R.string.common_unavailable),
-                    note = res.getString(R.string.entity_records, v2FormatNumber(model.requests)),
-                    barFraction = modelTokens?.let { normalizedDataBarFraction(it, modelMaximum) } ?: 0f,
-                    onClick = { onOpenModel(model.value) },
-                    accessibilityValue = modelTokens?.let {
-                        res.getString(R.string.sources_tokens_accessibility, formatInteger(it), tokenDisplayMode.renderLabel(res))
-                    } ?: res.getString(R.string.entity_tokens_unavailable),
-                    accessibilityNote = res.getString(R.string.entity_records, formatInteger(model.requests))
-                )
-            }
+        V2RankedRows(palette, visibleModels, identity = { it.value }, spacing = LedgerSpace.xs) { _, model ->
+            val modelTokens = v2CompositionTokens(model, tokenDisplayMode)
+            V2SourceRow(
+                palette = palette,
+                color = palette.violet,
+                label = model.value,
+                value = modelTokens?.let(::v2FormatTokens) ?: res.getString(R.string.common_unavailable),
+                note = res.getString(R.string.entity_records, v2FormatNumber(model.requests)),
+                barFraction = modelTokens?.let { normalizedDataBarFraction(it, modelMaximum) } ?: 0f,
+                onClick = { onOpenModel(model.value) },
+                accessibilityValue = modelTokens?.let {
+                    res.getString(R.string.sources_tokens_accessibility, formatInteger(it), tokenDisplayMode.renderLabel(res))
+                } ?: res.getString(R.string.entity_tokens_unavailable),
+                accessibilityNote = res.getString(R.string.entity_records, formatInteger(model.requests))
+            )
         }
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -155,8 +156,11 @@ internal fun V2ProviderCard(
             }
         }
         presentation.windows.forEachIndexed { index, window ->
-            if (index > 0) HorizontalDivider(color = palette.divider)
-            V2ProviderWindowRow(palette, provider, window)
+            // 窗口按自己的标识认身份：少了一个时，剩下的条不会从别的窗口的长度滑过来。
+            key(window.window.stableKey) {
+                if (index > 0) HorizontalDivider(color = palette.divider)
+                V2ProviderWindowRow(palette, provider, window)
+            }
         }
         val reasonOnCard = provider.windows.isEmpty() || (provider.status != QuotaProviderStatus.Ok &&
             provider.reasonCode !in setOf(null, "observation_stale", "reset_elapsed"))

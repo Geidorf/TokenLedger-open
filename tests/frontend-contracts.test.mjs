@@ -5901,6 +5901,23 @@ test('安卓换页只有一套写法：离开的一页点不到、不换内容�
   assert.doesNotMatch(androidUiDeclaration('RowScope.V2DockItem'), /v2DockSelectedFill|\.background\(/u);
 });
 
+test('安卓排名次的行按身份认：换了名次从原处滑过去，条不会从别人的长度滑过来', () => {
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  const count = (pattern) => (androidUi.match(pattern) ?? []).length;
+  // 数据条画在行底、随读数滑动；行若按位置复用，条就会从上一个占这行的人的长度滑过来，说的是假话。
+  for (const name of [
+    'V2ToolDistributionCard', 'V2UsageSplitCard', 'V2EntityContextCard', 'V2EntityModelsCard', 'V2RhythmRanking',
+    'V2CloudSessionsContent', 'V2CloudProvidersContent', 'V2RoutingRecent', 'V2QuotaSummaryCard',
+  ]) {
+    assert.match(androidUiDeclaration(name), /V2RankedRows\(palette, [\s\S]*?identity = \{/u, `${name} 的行没有按身份认`);
+  }
+  assert.match(androidUiDeclaration('V2RankedRows'), /key\(identity\(item\)\)/u);
+  // 请求明细在长列表里：同一件事交给列表自己做，写法只有一处；关掉动画时整个不挂，不然每一行都会空一帧。
+  assert.equal(count(/\.animateItem\(/gu), 1, '长列表的行应使用 V2ListRow');
+  assert.match(androidUiDeclaration('LazyItemScope.V2ListRow'), /if \(!ledgerMotionEnabled\(palette\.isEInk\)\) Modifier else Modifier\.animateItem\(/u);
+  assert.equal(count(/V2ListRow\(palette\) \{\s*V2DetailRow\(/gu), 2);
+});
+
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */
 function wcagLuminance(argb) {
   const channel = (hex) => {

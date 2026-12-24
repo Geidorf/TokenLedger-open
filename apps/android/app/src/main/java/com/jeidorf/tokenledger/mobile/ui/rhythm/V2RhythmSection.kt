@@ -32,6 +32,7 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2SourceTile
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
@@ -291,7 +292,7 @@ private fun V2RhythmRanking(
         Text(res.getString(R.string.rhythm_ranking_by, title), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
         Text(res.getString(R.string.rhythm_ranking_count, rows.size, title), color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.padding(bottom = LedgerSpace.sm))
         HorizontalDivider(color = palette.divider)
-        shown.forEach { (name, tokens) ->
+        V2RankedRows(palette, shown, identity = { it.first }) { _, (name, tokens) ->
             val color = if (agent) {
                 listOf(palette.blue, palette.green, palette.amber, palette.violet)[stableToolColorIndex(name)]
             } else {

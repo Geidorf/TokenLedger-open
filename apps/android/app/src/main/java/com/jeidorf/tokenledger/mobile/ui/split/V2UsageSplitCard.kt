@@ -48,6 +48,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2DisclosureToggle
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Segment
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentedToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
@@ -217,8 +218,8 @@ internal fun V2UsageSplitCard(
                         }
                     )
                 }
-                // 行按「哪个维度的谁」认身份：换指标时同一个人的条从原来的长度滑过去，换了人直接就位。
-                rows.take(SPLIT_COLLAPSED_ROWS).forEach { row -> key(dimension, row.name) { splitRow(row) } }
+                // 行按「哪个维度的谁」认身份：换指标是同一批人重新排名次，换维度是另一批人。
+                V2RankedRows(palette, rows.take(SPLIT_COLLAPSED_ROWS), identity = { dimension to it.name }) { _, row -> splitRow(row) }
                 if (rows.isEmpty()) {
                     Text(
                         stringResource(R.string.split_empty),
@@ -230,7 +231,7 @@ internal fun V2UsageSplitCard(
                 // 换维度是换了一张表：展开状态各记各的，新表直接以收起的样子出现，不把旧表「收」给人看。
                 if (rows.size > SPLIT_COLLAPSED_ROWS) key(dimension) {
                     V2Disclosure(palette, expanded) {
-                        rows.drop(SPLIT_COLLAPSED_ROWS).forEach { row -> key(row.name) { splitRow(row) } }
+                        V2RankedRows(palette, rows.drop(SPLIT_COLLAPSED_ROWS), identity = { it.name }) { _, row -> splitRow(row) }
                     }
                     V2DisclosureToggle(
                         palette = palette,

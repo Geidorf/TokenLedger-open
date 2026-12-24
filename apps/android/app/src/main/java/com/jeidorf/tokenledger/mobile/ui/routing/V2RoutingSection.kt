@@ -39,6 +39,7 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingScene
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalOpenFirstRunGuide
 import android.content.res.Resources
@@ -309,9 +310,12 @@ private fun V2RoutingRecent(palette: MobileV2Palette, flows: List<RoutingFlow>, 
             style = LedgerType.titleS,
             modifier = Modifier.semantics { heading() }
         )
-        flows.forEachIndexed { index, flow ->
-            if (index > 0) HorizontalDivider(color = palette.divider)
-            V2RoutingRecentRow(palette, flow, now)
+        // 新的一条从最上面进来，已经在看的那几条往下让位，看得出是同一条。
+        V2RankedRows(palette, flows, identity = { it.id }) { index, flow ->
+            Column {
+                if (index > 0) HorizontalDivider(color = palette.divider)
+                V2RoutingRecentRow(palette, flow, now)
+            }
         }
     }
 }

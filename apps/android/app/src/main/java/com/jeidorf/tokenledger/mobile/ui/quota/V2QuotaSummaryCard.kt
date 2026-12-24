@@ -44,6 +44,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import androidx.compose.ui.res.stringResource
@@ -89,14 +90,16 @@ internal fun V2QuotaSummaryCard(
                         fontSize = LedgerFont.label
                     )
                 } else {
-                    windows.forEachIndexed { index, (provider, window) ->
-                        if (index > 0) HorizontalDivider(color = palette.divider)
-                        V2QuotaSummaryRow(
-                            palette = palette,
-                            provider = provider,
-                            window = window,
-                            forceStale = quota.showingCachedData
-                        )
+                    V2RankedRows(palette, windows, identity = { (provider, _) -> provider.stableKey }) { index, (provider, window) ->
+                        Column {
+                            if (index > 0) HorizontalDivider(color = palette.divider)
+                            V2QuotaSummaryRow(
+                                palette = palette,
+                                provider = provider,
+                                window = window,
+                                forceStale = quota.showingCachedData
+                            )
+                        }
                     }
                 }
             }

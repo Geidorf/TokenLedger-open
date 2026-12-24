@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -252,7 +253,8 @@ internal fun V2QuotaHistoryGroup(
         V2Disclosure(palette, expanded) {
             Column(Modifier.padding(top = LedgerSpace.md), verticalArrangement = Arrangement.spacedBy(LedgerSpace.md)) {
                 providers.forEach { provider ->
-                    V2ProviderCard(palette, provider, available, initiallyExpanded = false)
+                    // 按来源认身份：名单多了或少了一个，人展开的那张还是展开的那张。
+                    key(provider.stableKey) { V2ProviderCard(palette, provider, available, initiallyExpanded = false) }
                 }
             }
         }
