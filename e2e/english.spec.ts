@@ -19,7 +19,15 @@ test.describe('英文界面', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     const reading = page.getByRole('status', { name: 'Reading local logs' });
     await expect(reading.getByRole('heading', { name: 'Reading local logs…' })).toBeVisible();
-    expect(await reading.innerText()).not.toMatch(/[\u3001\u3002\uff0c\u4e00-\u9fff]/);
+    // 面板里的语言入口两种语言都用各自的名字（「中文」/ English），不算漏翻；其余文字不能有中文。
+    const language = reading.getByRole('group', { name: 'Language' });
+    await expect(language.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+    const readingText = await reading.evaluate((root) => {
+      const copy = root.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.first-use-language').forEach((node) => node.remove());
+      return copy.textContent ?? '';
+    });
+    expect(readingText).not.toMatch(/[\u3001\u3002\uff0c\u4e00-\u9fff]/);
     await expect(page.getByRole('dialog')).toBeHidden();
     await expectNoHorizontalOverflow(page);
 

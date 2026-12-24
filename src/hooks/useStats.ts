@@ -151,10 +151,16 @@ export function useStats({
     if (tab !== 'dashboard' && shownOnPage[tab] !== true) showMessage('error', message);
   }, [showMessage]);
 
+  // 一次要提示的读取还没出结果，就被一次静默重读（订阅就绪后的对账、窗口回到前台）顶掉时，
+  // 「失败要提示」这件事不能跟着丢：记在这里，由最终生效的那次读取代为提示；任何一次生效的读取
+  // 出了结果（成功或失败）就清掉。否则冷启动直达会话、额度页且统计读不出来时，页面上什么都不说。
+  const pendingErrorNotice = useRef(false);
+
   const loadStats = useCallback(async ({ notifyOnError = true }: LoadStatsOptions = {}) => {
     setClaimedStatsQueryKey(statsQueryKey);
     const bounds = range === 'custom' ? customRange : null;
     if (range === 'custom' && !bounds) return;
+    if (notifyOnError) pendingErrorNotice.current = true;
     const requestId = beginRequest(statsRequestId);
     const statsKey = snapshotKeyFor(
       dataScope,
@@ -180,6 +186,7 @@ export function useStats({
         { check: 'ifPresent', mismatch: t('statsMsg.mismatch') },
       );
       if (!isCurrentRequest(statsRequestId, requestId)) return;
+      pendingErrorNotice.current = false;
       setStats((previous) => (sameStatsSnapshot(previous, res) ? previous : res));
       if (statsKey) lastTrustedStats.current.set(statsKey, res);
       if (dataScope === 'cloud' && isStatsV2Capable(res)) {
@@ -201,7 +208,9 @@ export function useStats({
       setStatsError(errorMessage);
       setStatsErrorAction('load');
       const trusted = statsKey ? lastTrustedStats.current.get(statsKey) || null : null;
-      if (notifyOnError) notifyStatsError(errorMessage, { logs: dataScope === 'cloud' && !trusted, reports: dataScope === 'local' });
+      const shouldNotify = notifyOnError || pendingErrorNotice.current;
+      pendingErrorNotice.current = false;
+      if (shouldNotify) notifyStatsError(errorMessage, { logs: dataScope === 'cloud' && !trusted, reports: dataScope === 'local' });
       setStats(trusted);
       setDeviceList(trusted?.machines || []);
       if (dataScope === 'cloud') {

@@ -180,6 +180,28 @@ describe('useStats 失败与后台重试', () => {
     unmount();
   });
 
+  it('要提示的读取被静默重读顶掉时，失败仍然提示一次，之后的静默失败不再提示', async () => {
+    const showMessage = vi.fn();
+    const props = statsPropsFixture({ showMessage, activeTab: 'behavior' });
+    const { result, unmount } = renderHook(() => useStats(props));
+    await waitFor(() => expect(result.current.statsErrorAction).toBe('load'));
+    showMessage.mockClear();
+
+    // 主动读取还没出结果，紧跟着来一次静默重读：生效的是后一次，但提示不能丢。
+    await act(async () => {
+      const first = result.current.loadStats();
+      const second = result.current.loadStats({ notifyOnError: false });
+      await Promise.all([first, second]);
+    });
+    expect(showMessage).toHaveBeenCalledExactlyOnceWith('error', result.current.statsError);
+
+    // 没有悬着的主动读取时，静默重读失败照旧不提示。
+    showMessage.mockClear();
+    await act(async () => { await result.current.loadStats({ notifyOnError: false }); });
+    expect(showMessage).not.toHaveBeenCalled();
+    unmount();
+  });
+
   it('本机报告页自己会画同一次读取失败，人在那里时不弹；会话、额度与本机明细页看不到，仍然弹（评审 I9 延伸）', async () => {
     const showMessage = vi.fn();
     let activeTab: UseStatsProps['activeTab'] = 'reports';
