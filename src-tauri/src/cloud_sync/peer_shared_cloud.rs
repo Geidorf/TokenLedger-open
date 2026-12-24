@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::cloud_sync::gateway_cloud::Aggregate;
+use crate::cloud_sync::gateway_cloud::{self, Aggregate};
 use crate::peer_sync;
 use crate::pricing::estimate_cost_at;
 use crate::usage::peer_shared;
@@ -26,21 +26,18 @@ pub(super) fn aggregates(
     local_source: Option<&str>,
     prices: &Value,
 ) -> BTreeMap<String, Vec<Aggregate>> {
-    let mut seen = BTreeSet::new();
-    let mut groups = BTreeMap::new();
-    for call in calls {
-        if Some(call.computer.as_str()) == local_source
-            || !valid_source(&call.computer)
-            || chrono::NaiveDateTime::parse_from_str(&call.source_hour, "%Y-%m-%d %H:%M:%S")
-                .ok()
-                .is_none_or(|time| {
+    let uploadable = calls.iter().filter(|call| {
+        Some(call.computer.as_str()) != local_source
+            && valid_source(&call.computer)
+            && chrono::NaiveDateTime::parse_from_str(&call.source_hour, "%Y-%m-%d %H:%M:%S")
+                .is_ok_and(|time| {
                     use chrono::Timelike;
-                    time.minute() != 0 || time.second() != 0
+                    time.minute() == 0 && time.second() == 0
                 })
-            || !seen.insert((call.computer.as_str(), call.key.as_str()))
-        {
-            continue;
-        }
+    });
+    let distinct = peer_shared::distinct_calls(uploadable);
+    let mut groups = BTreeMap::new();
+    for call in &distinct {
         let agent = call.agent.to_ascii_lowercase();
         let tool = crate::usage::overlay_row::tool_for_agent(Some(&agent));
         let entry = groups
@@ -66,6 +63,11 @@ pub(super) fn aggregates(
             .saturating_add(call.cache_read)
             .saturating_add(call.cache_write);
         entry.cache_write_tokens = entry.cache_write_tokens.saturating_add(call.cache_write);
+        entry.cache_write_known &= crate::usage::cache_split_is_proven(
+            call.cache_read.saturating_add(call.cache_write),
+            call.cache_write,
+            call.cache_write_known.then_some(true),
+        );
         entry.requests += 1;
         entry.gateway_requests += 1;
         entry.cost_usd += estimate_cost_at(
@@ -91,8 +93,24 @@ pub(super) fn payload(row: &Aggregate) -> Value {
         "tool": row.tool, "model": row.model, "timestamp": row.hour,
         "input_tokens": row.input_tokens, "output_tokens": row.output_tokens,
         "cached_tokens": row.cached_tokens, "cache_write_tokens": row.cache_write_tokens,
+        "cache_write_known": row.cache_write_known,
         "cost_usd": row.cost_usd, "requests": row.requests,
     })
+}
+
+/// 每一行都带 `cache_write_known`，云端只在同时看到来源请求头时才收下它。
+/// 还没升级的云端会忽略这个字段和请求头，照旧写入。
+fn upload_request(
+    client: &reqwest::Client,
+    url: &str,
+    key: &str,
+    access_token: &str,
+    body: &Value,
+) -> reqwest::RequestBuilder {
+    crate::cloud_session::rpc_request(client, url, key, access_token, RPC, body).header(
+        gateway_cloud::CACHE_PROVENANCE_HEADER,
+        gateway_cloud::cache_provenance(true),
+    )
 }
 
 #[derive(Default)]
@@ -136,12 +154,11 @@ pub(super) async fn sync(
         .build()
         .map_err(|_| "无法初始化共享用量同步。")?;
     let transmit = |body: Value| {
-        let req = crate::cloud_session::rpc_request(
+        let req = upload_request(
             &client,
             &config.supabase_url,
             &config.supabase_key,
             &session.access_token,
-            RPC,
             &body,
         );
         async move {
@@ -259,5 +276,62 @@ mod tests {
         for field in ["session_id", "provider", "rid", "user_id", "key"] {
             assert!(wire.get(field).is_none());
         }
+    }
+
+    #[test]
+    fn cache_write_is_known_only_when_every_call_in_the_hour_stated_it() {
+        let call = |rid: &str, cache_read: i64, cache_write: Option<i64>| {
+            let mut value = json!({
+                "t": "2026-11-18T04:27:00+00:00", "rid": rid, "agent": "claude-code",
+                "model": "example", "in": 12, "out": 3, "cache_read": cache_read
+            });
+            if let Some(tokens) = cache_write {
+                value["cache_write"] = json!(tokens);
+            }
+            peer_shared::parse_call("ab", &value).unwrap()
+        };
+        let known = |calls: &[peer_shared::SharedCall]| {
+            payload(&aggregates(calls, None, &json!({}))["ab"][0])["cache_write_known"].clone()
+        };
+        let stated_zero = call("one", 7, Some(0));
+        let missing = call("two", 7, None);
+        assert_eq!(known(std::slice::from_ref(&stated_zero)), true);
+        assert_eq!(known(&[call("three", 0, None)]), true);
+        assert_eq!(known(std::slice::from_ref(&missing)), false);
+        assert_eq!(known(&[stated_zero.clone(), missing]), false);
+
+        // 同一调用的两份记录：谁先到都一样，且只计一次。
+        let unstated = call("one", 7, None);
+        for copies in [
+            [stated_zero.clone(), unstated.clone()],
+            [unstated, stated_zero.clone()],
+        ] {
+            let row = payload(&aggregates(&copies, None, &json!({}))["ab"][0]);
+            assert_eq!(row["cache_write_known"], true);
+            assert_eq!(row["requests"], 1);
+            assert_eq!(row["cached_tokens"], 7);
+        }
+
+        let mut stored = serde_json::to_value(stated_zero).unwrap();
+        stored.as_object_mut().unwrap().remove("cache_write_known");
+        let kept_by_an_older_version = serde_json::from_value(stored).unwrap();
+        assert_eq!(known(&[kept_by_an_older_version]), false);
+    }
+
+    #[test]
+    fn uploads_carry_the_cache_provenance_header() {
+        let request = upload_request(
+            &reqwest::Client::new(),
+            "https://example.invalid",
+            "key",
+            "token",
+            &json!({"p_rows": []}),
+        )
+        .build()
+        .unwrap();
+        assert_eq!(
+            request.headers()[gateway_cloud::CACHE_PROVENANCE_HEADER],
+            "1"
+        );
     }
 }

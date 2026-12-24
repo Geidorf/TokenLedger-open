@@ -6,7 +6,7 @@
 
 - `effectiveTokens = inputTokens + outputTokens`。
 - `cachedTokens = cacheReadTokens + cacheWriteTokens`（旧数据无法拆分时仅保证 combined）。
-- 小时上传携带可空的 `cache_write_known`。明确已知的写入量为零或正数，明确未知的写入量为 SQL `NULL`。旧上传缺少来源标记时，正缓存合计与零写入的组合仍按未知处理。聚合范围内任一行的拆分未知时，只返回缓存合计。
+- 小时上传携带可空的 `cache_write_known`。明确已知的写入量为零或正数，直传时明确未知的写入量为 SQL `NULL`；代传其他电脑的用量时写入量始终是数字，为已写明部分之和，标记为假时不能拿它反推读取量（隐藏这种小时的拆分需要云端已部署 `20261224021500`，更早的云端会忽略标记、按旧规则推断）。旧上传缺少来源标记时，正缓存合计与零写入的组合仍按未知处理。聚合范围内任一行的拆分未知时，只返回缓存合计。
 - 已同步的历史小时保留原有来源证据，重新上传后才可补齐新标记。旧客户端覆盖写入量可能沿用旧值时，云端按未知处理，避免把上一份记录的写入量用于新数据。
 - 所有当前期与上一期数据使用相同的时区、设备、工具、模型、文本搜索和 Token 模式。
 - 不可得字段应缺失/null，并通过 capability/status 表达；不得填 0 伪装成已知。
@@ -357,7 +357,7 @@ v2 响应保持 additive：新读者必须继续接受旧云端的 singular-only
 {
   "contractVersion": 2,
   "generatedAt": "2026-07-14T09:30:00+08:00",
-  "lastRefreshedAt": "2026-07-14T09:29:40+08:00",
+  "lastRefreshedAt": null,
   "timezone": "Asia/Shanghai",
   "range": "today",
   "machine": null,
@@ -372,6 +372,8 @@ v2 响应保持 additive：新读者必须继续接受旧云端的 singular-only
   }
 }
 ```
+
+v2 直接读明细表，`stale` 恒为 `false`，`lastRefreshedAt` 为 `null`，界面改用 `generatedAt`。未执行 `20261224021500` 迁移的云端仍会返回物化视图的刷新状态，客户端读入时归一（ADR-ARCH-576）。
 
 v1 无 `meta.contractVersion` 时，客户端按 `1` 处理并关闭依赖 v2 的入口或本地降级计算。
 

@@ -9,7 +9,8 @@
 //! computer. They are another computer's calls: they never replace a row
 //! scanned here. Cloud sync publishes their hourly totals separately.
 
-use std::collections::BTreeSet;
+use std::borrow::Cow;
+use std::collections::btree_map::{BTreeMap, Entry};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -45,6 +46,10 @@ pub(crate) struct SharedCall {
     pub out: i64,
     pub cache_read: i64,
     pub cache_write: i64,
+    /// Whether the source stated `cache_write`; false for calls kept by a
+    /// version that did not record it.
+    #[serde(default)]
+    pub cache_write_known: bool,
     pub ms: i64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub session: String,
@@ -93,6 +98,7 @@ pub(crate) fn parse_call(computer: &str, value: &serde_json::Value) -> Option<Sh
         out: record.out,
         cache_read: record.cache_read,
         cache_write: record.cache_write,
+        cache_write_known: crate::peer_wire::reports_cache_write(value),
         ms: record.ms.max(0),
         session: record.session.trim().to_string(),
     })
@@ -113,19 +119,39 @@ pub(super) fn write_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
     write_atomic_named(path, body, "共享用量")
 }
 
+/// Each call once, in first-seen order. The same call can arrive both with and
+/// without its cache write stated; stating it once is enough, whichever came first.
+pub(crate) fn distinct_calls<'a>(
+    calls: impl IntoIterator<Item = &'a SharedCall>,
+) -> Vec<Cow<'a, SharedCall>> {
+    let mut positions = BTreeMap::new();
+    let mut distinct: Vec<Cow<'a, SharedCall>> = Vec::new();
+    for call in calls {
+        match positions.entry((call.computer.as_str(), call.key.as_str())) {
+            Entry::Vacant(entry) => {
+                entry.insert(distinct.len());
+                distinct.push(Cow::Borrowed(call));
+            }
+            Entry::Occupied(entry) => {
+                let kept = &mut distinct[*entry.get()];
+                if call.cache_write_known && !kept.cache_write_known {
+                    kept.to_mut().cache_write_known = true;
+                }
+            }
+        }
+    }
+    distinct
+}
+
 /// Replaces the kept shared usage with `calls` (each counted once).
 pub(crate) fn write_store(
     db_path: &Path,
     calls: &[SharedCall],
     computers: Vec<SharedComputer>,
 ) -> Result<SharedMeta, String> {
-    let mut seen = BTreeSet::new();
     let mut body = Vec::new();
-    for call in calls {
-        if !seen.insert((call.computer.as_str(), call.key.as_str())) {
-            continue;
-        }
-        serde_json::to_writer(&mut body, call).map_err(|error| error.to_string())?;
+    for call in distinct_calls(calls) {
+        serde_json::to_writer(&mut body, call.as_ref()).map_err(|error| error.to_string())?;
         body.push(b'\n');
     }
     write_atomic(&store_path(db_path), &body)?;
@@ -206,6 +232,7 @@ pub(super) fn call_to_row(
         output_tokens: call.out,
         cached_tokens: call.cache_read.saturating_add(call.cache_write),
         cache_write_tokens: call.cache_write,
+        cache_write_known: call.cache_write_known.then_some(true),
         machine_id: Some(machine_id(&call.computer)),
         latency_ms: call.ms,
         context: None,

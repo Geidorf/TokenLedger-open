@@ -103,6 +103,7 @@ pub(super) fn map_record(
         output_tokens: to_i64(record.output),
         cached_tokens: to_i64(record.cache_read.saturating_add(record.cache_write)),
         cache_write_tokens: to_i64(record.cache_write),
+        cache_write_known: None,
         machine_id: None,
         latency_ms: to_i64(record.latency_ms),
         context: record.context,
@@ -500,7 +501,7 @@ fn install_overlay_with_identity(
              cached_tokens INTEGER NOT NULL, cache_write_tokens INTEGER NOT NULL,
              timestamp TEXT NOT NULL, session_id TEXT NOT NULL, cost_usd REAL,
              machine_id TEXT NOT NULL, provider TEXT NOT NULL, source TEXT NOT NULL,
-             latency_ms INTEGER NOT NULL, context TEXT);
+             latency_ms INTEGER NOT NULL, context TEXT, cache_write_known INTEGER);
          CREATE TEMP TABLE gw_superseded (id INTEGER PRIMARY KEY);
          CREATE TEMP VIEW token_logs AS
              SELECT id, tool, model, input_tokens, output_tokens, cached_tokens,
@@ -509,11 +510,11 @@ fn install_overlay_with_identity(
               WHERE id NOT IN (SELECT id FROM temp.gw_superseded)
              UNION ALL
              SELECT id, tool, model, input_tokens, output_tokens, cached_tokens,
-                    cache_write_tokens, timestamp, session_id, cost_usd, machine_id, NULL AS cache_write_known, 'reported' AS usage_provenance
+                    cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, 'reported' AS usage_provenance
                FROM temp.gw_rows;",
     )?;
     let mut insert_row = conn.prepare(
-        "INSERT OR IGNORE INTO temp.gw_rows VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10, ?11, ?12, ?13, ?14)",
+        "INSERT OR IGNORE INTO temp.gw_rows VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10, ?11, ?12, ?13, ?14, ?15)",
     )?;
     for row in gateway.iter().filter(|row| !held.contains(&row.id)) {
         insert_row.execute(params![
@@ -533,6 +534,7 @@ fn install_overlay_with_identity(
             row.context
                 .as_ref()
                 .and_then(|context| serde_json::to_string(context).ok()),
+            row.cache_write_known,
         ])?;
     }
     let mut insert_superseded = conn.prepare("INSERT INTO temp.gw_superseded VALUES (?1)")?;
@@ -584,15 +586,24 @@ pub(super) fn open_query_connection(
     let dir = db_path.parent().ok_or("统计快照目录不可用。")?;
     let (conn, freshness, gateway) = crate::query_snapshot::open(dir)?;
     if gateway {
-        conn.execute_batch(
+        // 旧版写的快照没有这一列：照旧推断，等下次刷新重写，不让用户先读不到数据。
+        let cache_write_known = if conn
+            .prepare("SELECT cache_write_known FROM main.gateway_rows LIMIT 0")
+            .is_ok()
+        {
+            "cache_write_known"
+        } else {
+            "NULL"
+        };
+        conn.execute_batch(&format!(
             "CREATE TEMP VIEW token_logs AS
                 SELECT id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,
                        timestamp,session_id,cost_usd,machine_id,cache_write_known,usage_provenance
                   FROM main.token_logs WHERE id NOT IN (SELECT id FROM main.gateway_superseded)
                 UNION ALL
                 SELECT id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,
-                       timestamp,session_id,cost_usd,machine_id,NULL,'reported' FROM main.gateway_rows;",
-        ).map_err(|error| error.to_string())?;
+                       timestamp,session_id,cost_usd,machine_id,{cache_write_known},'reported' FROM main.gateway_rows;"
+        )).map_err(|error| error.to_string())?;
     }
     Ok((conn, freshness, gateway))
 }
