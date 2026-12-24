@@ -665,7 +665,7 @@ export const zh = {
   'widgetSection.quotaSource.aria': '{surface}额度来源',
   'widgetSection.quotaSource.all': '全部来源（自动挑最紧的）',
   'widgetSection.quotaSource.unreadable': '{provider}（当前读不到）',
-  // 设置 › 扫描与启动（ScanStartupSection）
+  // 设置 › 通用（ScanStartupSection；分区原名「扫描与启动」）
   'scanStartup.autostart.unknownStatus': '系统返回了无法识别的登录自启状态。',
   'scanStartup.autostart.missingState': '系统没有返回登录自启的启用状态。',
   'scanStartup.autostart.readFailed': '读取系统登录自启状态失败：{error}',

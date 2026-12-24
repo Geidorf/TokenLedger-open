@@ -10,7 +10,7 @@ import '../styles/scanInventory.css';
 /** 一个工具最多直接列出几处位置；编辑器插件一类的工具会登记十几处。 */
 const MAX_PATHS_PER_TOOL = 4;
 
-/** 「添加额外目录」去的地方：设置页「扫描与启动」分区，额外的 Codex 目录在那里填。 */
+/** 「添加额外目录」去的地方：设置页「通用」分区（锚点 settings-scan），额外的 Codex 目录在那里填。 */
 function openScanSettings() {
   window.location.hash = 'settings-scan';
 }
@@ -38,7 +38,7 @@ export interface ScanInventoryPanelProps {
   ariaLabel: string;
   /** 只用来在一次扫描结束后重读清单；扫描按钮在页面上，这里不放第二枚。 */
   scanBusy: boolean;
-  /** 默认跳到设置页「扫描与启动」。 */
+  /** 默认跳到设置页「通用」。 */
   onAddDirectory?: () => void;
   /** 接在两个动作后面的其他入口（新手引导、设置等）。 */
   extraActions?: ReactNode;
