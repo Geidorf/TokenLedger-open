@@ -61,25 +61,6 @@
 .quota-highlight-meter {
   grid-column: 1 / -1;
   height: 4px;
-  border-radius: var(--radius-full);
-  background: var(--color-bg-hover-strong);
-  overflow: hidden;
-}
-.quota-highlight-meter > span {
-  display: block;
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--color-primary);
-  transition: transform var(--motion-indicator) var(--ease-out-expo);
-}
-.quota-highlight[data-level="critical"] .quota-highlight-meter > span {
-  background: var(--color-danger);
-}
-.quota-highlight[data-level="warn"] .quota-highlight-meter > span {
-  background: var(--color-warning);
-}
-.quota-highlight[data-level="stale"] .quota-highlight-meter > span {
-  background: var(--color-text-tertiary);
 }
 .quota-highlight-reset { grid-column: 1 / -1; }
 @media (max-width: 760px) { .quota-highlights-items { grid-template-columns: 1fr; } }

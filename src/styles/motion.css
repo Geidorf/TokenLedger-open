@@ -113,13 +113,10 @@
   }
 }
 
-/* Progress bars and data bars grow from their origin (set transform-origin). */
+/* A data bar fills up to its reading, which its own inline transform holds. */
 @keyframes tl-grow-x {
   from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: none;
+    transform: translateX(-100%);
   }
 }
 
@@ -365,6 +362,45 @@
     animation-delay: var(--motion-hover);
   }
 
+  /* One reading as one bar (src/components/Meter.tsx). The fill is always as wide
+     as the track and slides under it, so a new reading moves without layout and
+     the round end keeps its shape. Callers give the height and the place. */
+  .tl-meter {
+    display: block;
+    overflow: hidden;
+    /* Without its own stacking context the round corners stop clipping a moving
+       fill in Safari 15. */
+    isolation: isolate;
+    border-radius: var(--radius-full);
+    background: var(--color-bg-hover-strong);
+  }
+
+  .tl-meter > i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-primary);
+    transition: transform var(--motion-indicator) var(--ease-out-expo);
+  }
+
+  .tl-meter[data-level="warn"] > i {
+    background: var(--color-warning);
+  }
+
+  .tl-meter:is([data-level="critical"], [data-level="over"]) > i {
+    background: var(--color-danger);
+  }
+
+  .tl-meter:is([data-level="stale"], [data-level="unavailable"]) > i {
+    background: var(--color-text-tertiary);
+  }
+
+  /* The two places whose bars are the page's main reading fill up once, with it. */
+  .quota-progress > i,
+  .model-cost-meter > i {
+    animation: tl-grow-x var(--motion-enter) var(--ease-out-expo) backwards;
+  }
+
   .tl-live-dot {
     animation: tl-pulse-ring var(--motion-live) var(--ease-out-quart) infinite;
   }
@@ -476,7 +512,7 @@ tr.tl-drawer.tl-drawer > td {
    neither the remount nor rows mounted into the kept content replay the reveal
    (T10.150 QA F7). Unlayered, so it also wins over the unlayered bar rules in
    index.css. */
-.content-stack[data-entrance="settled"] :is(.metric-card, .quota-progress > span, .model-cost-meter-fill) {
+.content-stack[data-entrance="settled"] :is(.metric-card, .quota-progress > i, .model-cost-meter > i) {
   animation: none;
 }
 
@@ -488,6 +524,12 @@ tr.tl-drawer.tl-drawer > td {
 }
 
 @media (forced-colors: active) {
+  /* The track's own shade maps to the colour of the fill here. */
+  .tl-meter {
+    outline: 1px solid CanvasText;
+    background: Canvas;
+  }
+
   .tl-row:hover:not(:disabled) {
     outline: 1px solid Highlight;
     outline-offset: -1px;

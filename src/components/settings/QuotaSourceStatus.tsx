@@ -8,6 +8,7 @@ import { type QuotaSourceCardState, type QuotaSourceCardView } from '../../utils
 import { quotaLevel } from '../../utils/quotaOverview';
 import { QuotaSourceStatusShell } from './QuotaSourceStatusShell';
 import { ActionLabel } from '../ActionLabel';
+import { Meter } from '../Meter';
 
 const SOURCE_STATE_TONES: Record<QuotaSourceCardState, 'pending' | 'waiting' | 'ready' | 'blocked'> = {
   'not-installed': 'pending',
@@ -64,17 +65,16 @@ export function QuotaSourceStatus({ name, view, installUrl, read }: {
                 <span>{window.label}</span>
                 <b>{t('qs.remaining', { pct: window.remaining })}</b>
               </div>
-              <div
+              <Meter
+                percent={window.remaining}
+                level={quotaLevel(window.remaining)}
                 className="quota-source-meter"
-                data-level={quotaLevel(window.remaining)}
                 role="progressbar"
                 aria-label={t('qs.remainingAria', { name, window: window.label })}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={window.remaining}
-              >
-                <span style={{ width: `${window.remaining}%` }} />
-              </div>
+              />
               {window.resetLabel && <small>{window.resetLabel}</small>}
             </li>
           ))}

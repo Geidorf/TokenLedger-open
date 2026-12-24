@@ -250,8 +250,8 @@ describe('EntityDashboardModal model ID copy action', () => {
     // T10.154 D41–D42：未知写「不可得」，说明换成统一叫法。工具 id 用显示名（TOKE-12）。
     expect(rows[2]).toHaveTextContent(/^Unknown不可得 · 100 · 1 次$/);
     expect(rows[2]).not.toHaveTextContent('≈$0.00');
-    expect(rows[1].querySelector('.entity-composition-bar span')).toHaveStyle({ width: '0%' });
-    expect(rows[2].querySelector('.entity-composition-bar span')).toHaveStyle({ width: '0%' });
+    expect(rows[1].querySelector('.entity-composition-bar > i')).toHaveStyle({ transform: 'translateX(-100%)' });
+    expect(rows[2].querySelector('.entity-composition-bar > i')).toHaveStyle({ transform: 'translateX(-100%)' });
     expect(card).toHaveTextContent('占比只按已知费用计算；不可得的项保留在列表中。');
     expect(card).not.toHaveTextContent(/金额/);
   });

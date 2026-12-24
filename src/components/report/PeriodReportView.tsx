@@ -5,6 +5,7 @@ import type { DataScope, QuotaProviderEnvelope } from '../../types';
 import { selectedZoneDay } from '../../hooks/useBehaviorAnalysis';
 import { useAwaited } from '../../hooks/useAwaited';
 import { useHeldFrame } from '../../hooks/useHeldFrame';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { usePeriodReport, usePeriodReportSettings } from '../../hooks/usePeriodReport';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { BUDGET_METRIC_LABELS } from '../../utils/contracts/budget';
@@ -33,6 +34,7 @@ import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
 import { Disclosure, DisclosureChevron } from '../Disclosure';
 import { ActionLabel, IconSwap, SpinIcon } from '../ActionLabel';
 import { InfoTip } from '../InfoTip';
+import { Meter } from '../Meter';
 import { Switch } from '../Switch';
 import { ReportDays } from './ReportDays';
 import '../../styles/periodReport.css';
@@ -82,18 +84,20 @@ const BUDGET_LEVEL_KEYS = {
 } as const;
 
 function Breakdown({ title, rows, hideCosts, empty }: { title: string; rows: ReportBreakdownRow[] | null; hideCosts: boolean; empty: string }) {
+  const list = useRef<HTMLOListElement>(null);
+  useMovedItems(list, rows?.map((row) => row.id).join() ?? '');
   return (
     <section className="panel report-card report-breakdown" aria-label={title}>
       <header className="report-card-header"><h2>{title}</h2></header>
       {!rows || rows.length === 0 ? <p className="report-empty">{empty}</p> : (
-        <ol className="report-rank">
+        <ol ref={list} className="report-rank">
           {rows.map((row) => (
             <li key={row.id}>
               <div className="report-rank-line">
                 <span className="report-rank-name" title={row.name}>{row.name}</span>
                 <span className="report-rank-value">{row.tokens === null ? t('periodReport.unavailable') : formatTokens(row.tokens)}</span>
               </div>
-              <div className="report-rank-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (row.share ?? 0) * 100)}%` }} /></div>
+              <Meter percent={(row.share ?? 0) * 100} className="report-rank-bar" aria-hidden="true" />
               <div className="report-rank-meta">
                 <span>{percent(row.share, 0)} · {t('periodReport.recordCount', { count: formatNum(row.requests) })} · {cost(row.cost, hideCosts)}</span>
                 {row.delta.kind !== 'unavailable' && <DeltaBadge delta={row.delta} />}
@@ -370,12 +374,12 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               {budgets.length > 0 && (
                 <ul className="report-meters">
                   {budgets.map((budget) => (
-                    <li key={budget.id} data-level={budget.level}>
+                    <li key={budget.id}>
                       <div className="report-rank-line">
                         <span className="report-rank-name">{budgetScopeName(budget.rule)} · {BUDGET_METRIC_LABELS[budget.rule.metric]}</span>
                         <span className="report-rank-value">{budget.percent === null ? t('periodReport.unavailable') : budgetPercentText(budget, hideCosts)}</span>
                       </div>
-                      {!(hideCosts && budget.rule.metric === 'cost') && <div className="report-rank-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, budget.percent ?? 0)}%` }} /></div>}
+                      {!(hideCosts && budget.rule.metric === 'cost') && <Meter percent={budget.percent ?? 0} level={budget.level} className="report-rank-bar" aria-hidden="true" />}
                       <div className="report-rank-meta">
                         <span>{budget.rule.metric === 'cost' ? `${cost(budget.used, hideCosts)} / ${cost(budget.rule.limit, hideCosts)}` : `${formatTokens(budget.used)} / ${formatTokens(budget.rule.limit)}`}</span>
                         <span>{t(BUDGET_LEVEL_KEYS[budget.level])}</span>
@@ -387,12 +391,12 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               {report.quotas.length > 0 && (
                 <ul className="report-meters report-quotas">
                   {report.quotas.slice(0, 6).map((quota) => (
-                    <li key={quota.key} data-level={quota.stale ? 'stale' : quota.level}>
+                    <li key={quota.key}>
                       <div className="report-rank-line">
                         <span className="report-rank-name">{quota.provider} · {quota.window}</span>
                         <span className="report-rank-value">{quota.stale ? t('periodReport.quotas.stale') : ''}{t('periodReport.quotas.remaining', { percent: quota.remaining })}</span>
                       </div>
-                      <div className="report-rank-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, quota.remaining)}%` }} /></div>
+                      <Meter percent={quota.remaining} level={quota.stale ? 'stale' : quota.level} className="report-rank-bar" aria-hidden="true" />
                     </li>
                   ))}
                 </ul>

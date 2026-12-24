@@ -35,6 +35,7 @@ import { AlertWebhookCard } from './AlertWebhookCard';
 import '../../styles/budget.css';
 import { localized, t, useLang } from '../../i18n';
 import { Disclosure, DisclosureList, DisclosureNote } from '../Disclosure';
+import { Meter } from '../Meter';
 
 interface Draft {
   id: string | null;
@@ -194,7 +195,6 @@ export function BudgetSection() {
               return (
                 <div className="budget-rule" data-level={level} data-enabled={rule.enabled}>
                   <SettingsRow label={title} hint={budgetReading(rule, status)} icon={Wallet}>
-                    {rule.enabled && status && <strong className="budget-rule-level">{LEVEL_LABELS[status.level]}</strong>}
                     <DeletableRowActions
                       id={rule.id}
                       deletion={deleteConfirm}
@@ -205,6 +205,7 @@ export function BudgetSection() {
                         return save({ ...settings, rules: settings.rules.filter((item) => item.id !== rule.id) });
                       }}
                     >
+                      {rule.enabled && status && <strong className="budget-rule-level">{LEVEL_LABELS[status.level]}</strong>}
                       <button
                         ref={deleteConfirm.bindRowFocus(rule.id)}
                         type="button"
@@ -226,16 +227,16 @@ export function BudgetSection() {
                       </button>
                     </DeletableRowActions>
                   </SettingsRow>
-                  <div
+                  <Meter
+                    percent={percent}
+                    level={level}
                     className="budget-meter"
                     role="meter"
                     aria-label={t('budget.meterAria', { title })}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round(percent)}
-                  >
-                    <span style={{ transform: `scaleX(${percent / 100})` }} />
-                  </div>
+                  />
                 </div>
               );
             }}

@@ -15,6 +15,7 @@ let rearrange: (change: () => void) => void;
 function List({ items, note = '', heads = false }: { items: string[]; note?: string; heads?: boolean }) {
   const ref = useRef<HTMLUListElement>(null);
   rearrange = useMovedItems(ref, items.join() + (heads ? '|heads' : ''), { anchorOf: (item) => item.querySelector('.body'), resized });
+  if (items.length === 0) return null;
   return <ul ref={ref} data-heads={heads || undefined}>{items.map((item) => <li key={item} data-item={item}><p className="body">{item}{note}</p></li>)}</ul>;
 }
 
@@ -55,6 +56,20 @@ describe('useMovedItems', () => {
 
     view.rerender(<List items={['丁', '甲', '丙']} />);
     expect(moves()).toEqual({ 甲: 'translate(0px, -100px)', 丁: 'opacity 0' });
+  });
+
+  it('新来的正好顶了离开的那一格，就地换上，不先空一下', () => {
+    animations.install();
+    const view = render(<List items={['甲', '乙', '丙']} />);
+    view.rerender(<List items={['甲', '丁', '丙']} />);
+    expect(moves()).toEqual({});
+  });
+
+  it('整列这一刻才出现，不各自淡入，归外面那一层管', () => {
+    animations.install();
+    const view = render(<List items={[]} />);
+    view.rerender(<List items={['甲', '乙']} />);
+    expect(animations.all()).toHaveLength(0);
   });
 
   it('没滑完又换一次，从眼前的位置接着走，旧的那段取消', () => {

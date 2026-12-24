@@ -39,7 +39,8 @@ export function motionTiming(
  * 不触发布局，右端圆角也不会像 scaleX 那样被压扁。
  */
 export function meterFillTransform(percent: number): string {
-  return `translateX(${Math.max(0, Math.min(100, percent)) - 100}%)`;
+  // 算不出来的读数（NaN）写进样式会被整条忽略，看上去就成了满格；按 0 画。
+  return `translateX(${Math.max(0, Math.min(100, percent || 0)) - 100}%)`;
 }
 
 /** 标准缓出：起步快、落点稳，适合数值补间与扫入。 */

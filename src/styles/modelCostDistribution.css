@@ -4,7 +4,7 @@
  * `.model-cache-*` 选择器，只由 `ModelCostDistributionPanel.tsx` 渲染，不参与全局层叠竞争，
  * 因此由该组件自己 import——面板要出现，样式就随之加载，读代码时也不必再去全局样式表里找。
  *
- * 迁移时保持了块内规则的原顺序；动画关键帧 `tl-grow-x` 仍在 `src/styles/motion.css`。
+ * 迁移时保持了块内规则的原顺序；数据条的长相与入场是共用的 `.tl-meter`，在 `src/styles/motion.css`。
  * 唯一仍留在 `index.css` 的 `.model-cost-*` 规则是触控下限那一条：`.model-cost-row-btn`
  * 与十几个不相关控件同列在 `min-block-size: 44px` 的选择器组里，那是全局无障碍不变量，
  * 按类拆开会让「44px 清单」不再集中可审。
@@ -57,7 +57,8 @@
   background: transparent;
 }
 
-.model-cost-list {
+.model-cost-list,
+.model-cost-rows {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -71,18 +72,12 @@
 }
 
 .model-cost-item + .model-cost-item,
-.model-cost-more-rows > .model-cost-item {
+.model-cost-more-rows .model-cost-item {
   border-top: 1px solid var(--color-border-row);
 }
 
-.model-cost-more-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
 /* 「展开全部」带出来的行随展开一起出现，条不再各自长一遍。 */
-.model-cost-more-rows .model-cost-meter-fill {
+.model-cost-more-rows .model-cost-meter > i {
   animation: none;
 }
 
@@ -138,23 +133,10 @@
 }
 
 .model-cost-meter {
-  position: relative;
   flex: 1 1 120px;
   min-width: 60px;
   height: 6px;
   border-radius: var(--radius-full);
-  background: var(--color-bg-elevated-2);
-  overflow: hidden;
-}
-
-.model-cost-meter-fill {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  border-radius: var(--radius-full);
-  background: var(--color-primary);
-  transform-origin: left;
-  animation: tl-grow-x var(--motion-enter) var(--ease-out-expo) backwards;
 }
 
 .model-cost-meter.is-zero {
@@ -162,10 +144,13 @@
   background: transparent;
 }
 
+/* 金额与复用率各占一列定宽：每一行的轨道都收在同一处，长短才能互相比。 */
 .model-cost-amount {
   display: grid;
   flex: none;
   gap: 1px;
+  min-width: 72px;
+  text-align: right;
   font-size: 13px;
   font-weight: var(--weight-title);
   font-variant-numeric: tabular-nums;
@@ -207,11 +192,11 @@
 /* U-102：复用率是数据，不再画成胶囊。 */
 .model-cost-badge {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  min-width: 72px;
+  text-align: right;
   font-size: 11px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-tertiary);
 }
 
@@ -284,34 +269,17 @@
 }
 
 .model-cache-segment-meter {
-  position: relative;
   flex: 1;
   min-width: 60px;
   height: 5px;
-  border-radius: var(--radius-full);
-  background: var(--color-bg-elevated-2);
-  overflow: hidden;
 }
 
-.model-cache-segment-fill {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  border-radius: var(--radius-full);
-}
-
-.model-cache-segment-fill.kind-cacheRead {
+.model-cache-segment-meter.kind-cacheRead > i {
   background: var(--color-success);
 }
 
-.model-cache-segment-fill.kind-cacheWrite {
+.model-cache-segment-meter.kind-cacheWrite > i {
   background: color-mix(in oklab, var(--color-success) 60%, var(--color-bg-elevated-2));
-}
-
-.model-cache-segment-fill.kind-input,
-.model-cache-segment-fill.kind-output,
-.model-cache-segment-fill.kind-cacheCombined {
-  background: var(--color-primary);
 }
 
 .model-cache-segment-tokens {
@@ -376,6 +344,7 @@
   .model-cost-badge {
     grid-area: badge;
     min-width: 0;
+    text-align: left;
     overflow: visible;
     white-space: normal;
     line-height: 1.35;

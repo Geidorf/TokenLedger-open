@@ -1,4 +1,5 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import type { BehaviorAnalysisResponse, BehaviorProject, BehaviorProjectKind } from '../../types';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
 import {
@@ -9,6 +10,7 @@ import {
 } from '../../utils/projectDimension';
 import { BEHAVIOR_UNATTRIBUTED_FILTER_KEY } from '../../utils/contracts/behaviorProjects';
 import { InfoTip } from '../InfoTip';
+import { Meter } from '../Meter';
 import { t, useLang } from '../../i18n';
 
 type Collecting = Extract<BehaviorAnalysisResponse['meta']['projectDimension'], { state: 'indexing' | 'ready' | 'failed' }>;
@@ -57,6 +59,8 @@ export function BehaviorProjectPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data.projects, data.sessions, hideNames, lang],
   );
+  const list = useRef<HTMLOListElement>(null);
+  useMovedItems(list, (data.projects ?? []).map((project) => project.key).join());
 
   if (!dimension) return null;
 
@@ -136,7 +140,7 @@ export function BehaviorProjectPanel({
       {data.summary.requests === 0 ? (
         <p className="behavior-rank-empty">{t('projectPanel.empty')}</p>
       ) : (
-        <ol className="behavior-rank-list" role="list" aria-labelledby={titleId}>
+        <ol ref={list} className="behavior-rank-list" role="list" aria-labelledby={titleId}>
           {visible.map((project, index) => (
             <ProjectRow
               key={hideNames ? `row-${index}` : project.key}
@@ -202,7 +206,7 @@ function ProjectRow({
         <span className="behavior-rank-meta">
           {share} · {t('projectPanel.sessions', { count: formatNum(project.sessionCount) })}{tool ? ` · ${tool}` : ''} · {t('projectPanel.cost', { cost: formatEstimatedUsd(project.cost) })}
         </span>
-        <span className="behavior-project-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.round((project.share ?? 0) * 100))}%` }} /></span>
+        <Meter percent={(project.share ?? 0) * 100} className="behavior-project-meter" aria-hidden="true" />
       </button>
     </li>
   );

@@ -13,11 +13,14 @@ import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
 import { useAwaited } from '../hooks/useAwaited';
 import { useHeldFrame } from '../hooks/useHeldFrame';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { getLang, t, useLang } from '../i18n';
 import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparability';
 import { ActionLabel, IconSwap } from './ActionLabel';
+import { DisclosureNote } from './Disclosure';
+import { Meter } from './Meter';
 
 /**
  * 只取 `useEntityDashboard` 的 `EntitySelection` 里本组件真正读到的三个字段。
@@ -96,42 +99,36 @@ function CompositionList({ title, icon: Icon, items, metric, onSelect, labelFor 
     : measure(right) - measure(left));
   const total = sorted.reduce((sum, item) => sum + measure(item), 0);
   const max = Math.max(metric === 'cost' ? 0.01 : 1, ...sorted.map(measure));
+  const rows = sorted.slice(0, 8);
+  const list = useRef<HTMLDivElement>(null);
+  useMovedItems(list, rows.map((item) => item.value).join());
   return (
     <section className="entity-composition-card" data-metric={metric}>
       <div className="entity-section-title">
         <Icon className="h-4 w-4" />
         {title}
       </div>
-      {metric === 'cost' && items.some((item) => readableCost(item.cost) === null) && (
-        <p className="entity-empty-copy">{t('entity.unknownCostNote')}</p>
-      )}
+      <DisclosureNote className="entity-empty-copy">
+        {metric === 'cost' && items.some((item) => readableCost(item.cost) === null) && t('entity.unknownCostNote')}
+      </DisclosureNote>
       {items.length === 0 ? (
         <p className="entity-empty-copy">{t('entity.noComposition')}</p>
       ) : (
-        <div className="entity-composition-list">
-          {sorted.slice(0, 8).map((item) => (
-            onSelect ? (
-            <button className="entity-composition-row entity-composition-button tl-row" type="button" key={item.value} onClick={() => onSelect(item)}>
-              <div>
-                <strong className="entity-composition-value" title={item.value}>{labelFor(item.value)}</strong>
-                <span>{describeCompositionItem(item, metric, total)}</span>
-              </div>
-              <div className="entity-composition-bar" aria-hidden="true">
-                <span style={{ width: `${Math.max(0, measure(item) / max * 100)}%` }} />
-              </div>
-            </button>
-            ) : (
-              <div className="entity-composition-row" key={item.value}>
+        <div ref={list} className="entity-composition-list">
+          {rows.map((item) => {
+            const row = (
+              <>
                 <div>
                   <strong className="entity-composition-value" title={item.value}>{labelFor(item.value)}</strong>
                   <span>{describeCompositionItem(item, metric, total)}</span>
                 </div>
-                <div className="entity-composition-bar" aria-hidden="true">
-                  <span style={{ width: `${Math.max(0, measure(item) / max * 100)}%` }} />
-                </div>
-              </div>
-            )
-          ))}
+                <Meter percent={(measure(item) / max) * 100} className="entity-composition-bar" aria-hidden="true" />
+              </>
+            );
+            return onSelect
+              ? <button className="entity-composition-row entity-composition-button tl-row" type="button" key={item.value} onClick={() => onSelect(item)}>{row}</button>
+              : <div className="entity-composition-row" key={item.value}>{row}</div>;
+          })}
         </div>
       )}
     </section>

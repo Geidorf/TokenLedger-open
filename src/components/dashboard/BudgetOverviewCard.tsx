@@ -5,9 +5,9 @@ import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
 import type { BudgetRule, BudgetStatus } from '../../utils/contracts/budget';
 import { useT } from '../../i18n';
 import { budgetReading, budgetRuleTitle } from '../../utils/budgetDisplay';
-import { meterFillTransform } from '../../utils/motion';
 import { ActionLabel } from '../ActionLabel';
 import { Disclosure } from '../Disclosure';
+import { Meter } from '../Meter';
 import '../../styles/budget.css';
 
 interface Reading {
@@ -76,26 +76,25 @@ export function BudgetOverviewCard({ scope, onOpenSettings }: { scope: 'local' |
                 : reading ? budgetReading(rule, undefined)
                   : unavailable ? budgetReading(rule, status)
                   : status ? t('budget.overview.invalidStatus') : t('budget.overview.missingStatus');
+              const level = available ? status.level : 'unavailable';
               const levelText = available ? t(`budget.level.${status.level}`)
                 : reading ? t('budget.overview.loading') : t('budget.level.unavailable');
               return (
-                <li key={rule.id} className="budget-overview-rule" data-level={available ? status.level : 'unavailable'}>
+                <li key={rule.id} className="budget-overview-rule" data-level={level}>
                   <div className="budget-overview-rule-head">
                     <span className="budget-overview-rule-title">{title}</span>
                     <strong className={`budget-overview-level${settle}`}>{levelText}</strong>
                   </div>
                   <span className={`budget-overview-reading${settle}`}>{readingText}</span>
                   {available || reading ? (
-                    <div className="budget-meter" {...(available ? {
+                    <Meter percent={capped} level={level} className="budget-meter" {...(available ? {
                       role: 'meter',
                       'aria-label': t('budget.meterAria', { title }),
                       'aria-valuemin': 0,
                       'aria-valuemax': 100,
                       'aria-valuenow': capped,
                       'aria-valuetext': `${readingText} · ${levelText}`,
-                    } : { 'aria-hidden': true })}>
-                      <span style={{ transform: meterFillTransform(capped) }} />
-                    </div>
+                    } : { 'aria-hidden': true })} />
                   ) : (
                     <div className="budget-overview-unknown" aria-hidden="true" />
                   )}

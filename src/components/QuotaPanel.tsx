@@ -32,6 +32,7 @@ import {
 } from '../utils/quotaDisplay';
 import { Disclosure, DisclosureChevron, DisclosureDetails, DisclosureNote } from './Disclosure';
 import { EmptyState } from './EmptyState';
+import { Meter } from './Meter';
 import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
 import { t, useLang } from '../i18n';
@@ -90,12 +91,10 @@ function WindowCard({ window, now, sharedStatus, providerCapability }: {
       {used !== null ? (
         <>
           <div className="quota-value-row"><b>{remainingDisplay}%</b></div>
-          <div className="quota-progress" data-level={quotaLevel(remainingDisplay ?? 0)}
+          <Meter percent={100 - used} level={quotaLevel(remainingDisplay ?? 0)} className="quota-progress"
             role="progressbar" aria-label={t('quota.meterAria', { label: windowLabel })} aria-valuemin={0} aria-valuemax={100}
             aria-valuenow={remainingDisplay ?? undefined}
-            aria-valuetext={remainingDisplay === null ? undefined : t('quota.meterText', { n: remainingDisplay })}>
-            <span style={{ width: `${100 - used}%` }} />
-          </div>
+            aria-valuetext={remainingDisplay === null ? undefined : t('quota.meterText', { n: remainingDisplay })} />
         </>
       ) : hasAbsoluteValue ? (
         <div className="quota-absolute-value"><strong>{absoluteHeadline}</strong></div>

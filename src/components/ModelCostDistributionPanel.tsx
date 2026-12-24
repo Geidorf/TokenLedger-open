@@ -1,11 +1,13 @@
 import { Banknote, LayoutDashboard } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { useMovedItems } from '../hooks/useMovedItems';
 import type { ModelStat } from '../types';
 import { formatCacheReuse, formatEstimatedUsd, formatTokens } from '../utils/format';
 import { modelCacheBreakdown, modelCostDistribution, type ModelCostRow } from '../utils/modelDistribution';
 import { ActionLabel } from './ActionLabel';
 import { Disclosure, DisclosureChevron } from './Disclosure';
 import { InfoTip } from './InfoTip';
+import { Meter } from './Meter';
 import '../styles/overviewDrill.css';
 import '../styles/modelCostDistribution.css';
 import { localized, t, useLang } from '../i18n';
@@ -90,6 +92,13 @@ const SEGMENT_LABELS = localized<'input' | 'output' | 'cacheRead' | 'cacheWrite'
   cacheCombined: 'modelCost.cacheTotal',
 });
 
+/** 名次变了，每一行带着自己的条走到新位置。 */
+function ModelCostRows({ rows, children }: { rows: ModelCostRow[]; children: (row: ModelCostRow, index: number) => ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  useMovedItems(list, rows.map((row) => row.model.name).join());
+  return <div ref={list} className="model-cost-rows">{rows.map(children)}</div>;
+}
+
 /** 模型费用分布报表（REQ-DRILL-04）：全部模型按预估费用降序，默认前 8 行，下钻展示单模型命中缓存消耗分布。 */
 export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: ModelCostDistributionPanelProps) {
   useLang();
@@ -131,12 +140,11 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
             {costState === 'unavailable' ? (
               <span className="model-cost-meter is-unavailable" aria-hidden="true" />
             ) : (
-              <span className={`model-cost-meter${costState === 'zero' ? ' is-zero' : ''}`} aria-hidden="true">
-                <i
-                  className="model-cost-meter-fill"
-                  style={{ width: `${row.cost !== null && maxCost > 0 ? (row.cost / maxCost) * 100 : 0}%` }}
-                />
-              </span>
+              <Meter
+                percent={row.cost !== null && maxCost > 0 ? (row.cost / maxCost) * 100 : 0}
+                className={`model-cost-meter${costState === 'zero' ? ' is-zero' : ''}`}
+                aria-hidden="true"
+              />
             )}
 
             <span
@@ -194,14 +202,11 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
             {breakdown.segments.map((segment) => (
               <div key={segment.kind} className="model-cache-segment-row">
                 <span className="model-cache-segment-label">{SEGMENT_LABELS[segment.kind]}</span>
-                <span className="model-cache-segment-meter" aria-hidden="true">
-                  <i
-                    className={`model-cache-segment-fill kind-${segment.kind}`}
-                    style={{
-                      width: `${breakdown.totalTokens > 0 ? (segment.tokens / breakdown.totalTokens) * 100 : 0}%`,
-                    }}
-                  />
-                </span>
+                <Meter
+                  percent={breakdown.totalTokens > 0 ? (segment.tokens / breakdown.totalTokens) * 100 : 0}
+                  className={`model-cache-segment-meter kind-${segment.kind}`}
+                  aria-hidden="true"
+                />
                 <strong className="model-cache-segment-tokens">
                   {formatTokens(segment.tokens)}
                 </strong>
@@ -236,10 +241,10 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
         className="model-cost-list"
         aria-label={t('modelCost.listAria')}
       >
-        {rows.slice(0, MODEL_COST_DEFAULT_ROWS).map(renderRow)}
+        <ModelCostRows rows={rows.slice(0, MODEL_COST_DEFAULT_ROWS)}>{renderRow}</ModelCostRows>
         {collapsible && (
           <Disclosure open={showAllRows} className="model-cost-more-rows">
-            {() => hiddenRows.map((row, index) => renderRow(row, MODEL_COST_DEFAULT_ROWS + index))}
+            {() => <ModelCostRows rows={hiddenRows}>{(row, index) => renderRow(row, MODEL_COST_DEFAULT_ROWS + index)}</ModelCostRows>}
           </Disclosure>
         )}
       </div>

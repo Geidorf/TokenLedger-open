@@ -3101,7 +3101,7 @@ test('quota dashboard is a continuous provider list without legacy hero, rings, 
   assert.match(source, /summaryProps=\{\{ 'aria-label': t\(/);
   assert.match(source, /t\('quota\.details\.sr'\)/);
   assert.match(source, /aria-label=\{t\('quota\.meterAria', \{ label: windowLabel \}\)\}/);
-  assert.match(source, /<span style=\{\{ width: `\$\{100 - used\}%` \}\} \/>/);
+  assert.match(source, /<Meter percent=\{100 - used\} level=\{quotaLevel\(/);
   assert.match(css, /\.quota-dashboard \{[\s\S]{0,360}display: grid;[\s\S]{0,360}grid-template-columns: 1fr;/);
   assert.match(css, /\.quota-provider \{/);
   assert.match(css, /\.quota-window-list \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
@@ -3784,7 +3784,7 @@ test('entity composition lists keep long identity values readable across viewpor
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-composition-row strong\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*min-width:\s*0;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*line-height:\s*1\.3;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.entity-composition-row strong\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;[\s\S]*-webkit-line-clamp:\s*unset;/);
-  assert.equal((entityModal.match(/className="entity-composition-value" title=\{item\.value\}/g) || []).length, 2);
+  assert.match(entityModal, /className="entity-composition-value" title=\{item\.value\}/);
 });
 
 test('pricing and models.dev identity surfaces keep long model values distinguishable', () => {
@@ -4235,7 +4235,7 @@ test('模型费用面板的样式只住在它自己的文件里', () => {
   // 组件自己引入样式表：去掉这行 import，面板会带着无样式的 DOM 渲染出来，而单测仍然通过。
   assert.match(component, /import '\.\.\/styles\/modelCostDistribution\.css';/);
   assert.match(panelStyles, /\.model-cost-panel \{/);
-  assert.match(panelStyles, /\.model-cache-segment-fill \{/);
+  assert.match(panelStyles, /\.model-cache-segment-meter \{/);
   // 断点内的规则也要跟着特性走，否则“这条规则的样式在哪”会一半在这里一半在全局表里。
   assert.match(panelStyles, /@media \(min-width: 601px\) \{[\s\S]*\.model-cost-name \{/);
   assert.match(panelStyles, /@media \(max-width: 600px\) \{[\s\S]*\.model-cost-drilldown-btn \{/);
@@ -5445,6 +5445,18 @@ test('减弱动效由总规则统一处理，组件不各写一份', () => {
     .filter(({ text }) => motionDeclarations(text).length > 0)
     .map(({ text }) => `${file}: ${text.replace(/\s+/gu, ' ')}`)));
   assert.deepEqual(offenders, [], '删掉这一段：src/index.css 最后的总规则已经把所有过渡与动画关掉');
+});
+
+test('一个读数一条横条走同一个 Meter，不靠改宽度', () => {
+  // 几段拼成一条的只能改宽度，不算；拆分面板那一条还没换过来。
+  const segmented = ['src/components/CacheFlowPanel.tsx', 'src/components/MetricsGrid.tsx', 'src/components/usage/UsageSplitPanel.tsx', 'src/features/gateway/RequestLogPage.tsx'];
+  const offenders = motionSources(/\.tsx$/u)
+    .filter(({ file, source }) => !segmented.includes(file) && /style=\{\{ width: `[^`]*%` \}\}/u.test(source))
+    .map(({ file }) => file);
+  assert.deepEqual(offenders, [], '横条用 src/components/Meter.tsx：改宽度每一帧都要重新排版，换读数时还会一帧跳过去');
+  // 高对比配色里轨道与填充的底色令牌是同一个系统色，轨道要另画，否则每一条看上去都是满的。
+  const [forced] = cssBlocks(readSource(path.join(process.cwd(), 'src', 'styles', 'motion.css')), /@media \(forced-colors: active\)/gu);
+  assert.match(forced.text, /\.tl-meter \{\s*outline: 1px solid CanvasText;\s*background: Canvas;/);
 });
 
 test('system high-contrast mode keeps surfaces, states, inputs and focus visible', () => {

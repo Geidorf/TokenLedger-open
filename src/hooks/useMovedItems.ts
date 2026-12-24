@@ -3,12 +3,15 @@ import { motionTiming } from '../utils/motion';
 
 const onScreen = (rect: DOMRect) => rect.bottom > 0 && rect.top < window.innerHeight;
 
+const samePlace = (a: DOMRect, b: DOMRect) => (['left', 'top', 'width', 'height'] as const).every((side) => Math.abs(a[side] - b[side]) < 1);
+
 /**
  * 同一批东西换了排列（重排、改宽、显隐、进出编辑）时，留下来的各自从原处滑到新位置、新来的就地淡入，不是一帧跳过去。
  *
  * - `arrangement` 变了才动。起点取改动前那一刻屏幕上的位置，滚动过、上一次还没滑完都算在内，
  *   所以连着换几次也不会先跳一下；
  * - 排版一步到位，只用 transform 追上去；前后都在屏幕外的不动，减少动态效果时直接到位；
+ * - 新来的正好顶了离开的那一项的位置（名次固定的几格换了人），就地换上，不先空一下；
  * - 项里多了或少了一截时，用 `anchorOf` 指出该对齐哪一部分（例如卡片上方多了工具条，对齐卡片正文）；
  * - 项自己变了大小时，排版同样一步到位，`resized` 可以让边框一类的装饰从原来的大小跟过来。
  *
@@ -39,7 +42,8 @@ export function useMovedItems(
 
   if (shown.current !== arrangement) {
     shown.current = arrangement;
-    before.current = measure();
+    // 整列这一刻才出现的，没有原处可言，怎么来归它外面那一层管。
+    before.current = container.current && measure();
   }
 
   const play = useCallback((from: Map<Element, DOMRect>) => {
@@ -49,6 +53,7 @@ export function useMovedItems(
     const timing = motionTiming('--motion-indicator', '--ease-out-expo');
     if (!timing) return;
     // 先全部量完再播，中途不来回触发排版。
+    const left = [...from].filter(([part]) => !part.isConnected).map(([, rect]) => rect);
     const plays: Array<[Element, Keyframe[]]> = [];
     const sizes: Array<[Element, DOMRect, DOMRect]> = [];
     for (const item of container.current?.children ?? []) {
@@ -58,7 +63,7 @@ export function useMovedItems(
       const now = part.getBoundingClientRect();
       if (now.width === 0 && now.height === 0) continue;
       if (!was || (was.width === 0 && was.height === 0)) {
-        if (onScreen(now)) plays.push([item, [{ opacity: 0 }, {}]]);
+        if (onScreen(now) && !left.some((was) => samePlace(was, now))) plays.push([item, [{ opacity: 0 }, {}]]);
         continue;
       }
       if (resized) sizes.push([item, from.get(item)!, item.getBoundingClientRect()]);

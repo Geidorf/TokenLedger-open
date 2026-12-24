@@ -153,14 +153,14 @@ describe('ModelCostDistributionPanel (audit P0-2)', () => {
     const rowOf = (name: string) => screen.getByText(name).closest('.model-cost-row-btn') as HTMLElement;
     const unknown = rowOf('mystery');
     expect(unknown.querySelector('.model-cost-meter')).toHaveClass('is-unavailable');
-    expect(unknown.querySelector('.model-cost-meter-fill')).toBeNull();
+    expect(unknown.querySelector('.model-cost-meter > i')).toBeNull();
     expect(unknown.querySelector('.model-cost-rank')).toHaveTextContent('—');
     expect(unknown.querySelector('.model-cost-amount')).toHaveTextContent('不可得');
     // Known rows keep their bar and a contiguous cost rank.
     const known = rowOf('gemini-pro');
     expect(known.querySelector('.model-cost-rank')).toHaveTextContent('3');
     expect(known.querySelector('.model-cost-meter')).not.toHaveClass('is-unavailable');
-    expect((known.querySelector('.model-cost-meter-fill') as HTMLElement).style.width).toBe('37.5%');
+    expect(known.querySelector('.model-cost-meter > i')).toHaveStyle({ transform: 'translateX(-62.5%)' });
   });
 
   it('uses the T10.154 names: 模型费用分布, ≈$ row amounts and 预估费用 in the drawer (D26–D30)', () => {

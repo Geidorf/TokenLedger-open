@@ -101,13 +101,8 @@
 .report-rank-line { display: flex; justify-content: space-between; gap: 12px; font-size: var(--type-body); }
 .report-rank-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); font-weight: 550; }
 .report-rank-value { flex-shrink: 0; overflow-wrap: anywhere; max-width: 60%; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-.report-rank-bar { height: 4px; margin-top: 5px; border-radius: 2px; background: var(--color-bg-elevated-2, var(--color-bg-subtle)); overflow: hidden; }
-.report-rank-bar i { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
+.report-rank-bar { height: 4px; margin-top: 5px; }
 .report-rank-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 4px; color: var(--color-text-faint); font-size: var(--font-size-xs); }
-.report-meters li[data-level="warn"] .report-rank-bar i { background: var(--color-warning-text); }
-.report-meters li[data-level="over"] .report-rank-bar i,
-.report-meters li[data-level="critical"] .report-rank-bar i { background: var(--color-text-danger); }
-.report-meters li[data-level="stale"] .report-rank-bar i { background: var(--color-text-faint); }
 .report-quotas { padding-top: 10px; border-top: 1px solid var(--color-border-faint); }
 
 .report-sessions li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
