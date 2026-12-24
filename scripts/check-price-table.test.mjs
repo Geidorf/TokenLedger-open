@@ -43,19 +43,26 @@ test('已有型号任一单价变动超过 5 倍即失败，涨跌都算，刚�
   assert.match(check({ input: 0, output: 10, cache_input: 0.2, cache_write: 2.5 })[0], /从 0 变为非 0 或相反/u);
 });
 
-test('新增型号不算；删掉的型号按落到的兜底价比', () => {
+test('新增型号不算；删型号必须逐个登记，登记后不再按 default 比', () => {
   const base = pair(table(), 4);
   assert.deepEqual(checkPriceTable({ current: pair(table({ fresh: { input: 900, output: 9000 } }), 5), base }), []);
-  // m 的四项单价落到 default 的 1 / 3 / 0.1 / 1.25，都在 5 倍以内。
+  // m 落到 default 的价都在 5 倍以内，但客户端实际可能落到所属工具的兜底键而不是 default，
+  // 判据不推断落点：没登记就失败。
   const { m: _removed, ...withoutM } = table();
-  assert.deepEqual(checkPriceTable({ current: pair(withoutM, 5), base }), []);
-  // 把 default 改得离谱：default 自己超限，被删的 m 落到它上面也超限；缓存价按输入价推导，一并算。
-  const cheapDefault = checkPriceTable({ current: pair({ default: { input: 0.1, output: 3 } }, 5), base });
+  const unregistered = checkPriceTable({ current: pair(withoutM, 5), base });
+  assert.equal(unregistered.length, 1);
+  assert.match(unregistered[0], /^m 被从价格表里删掉了/u);
+  assert.match(unregistered[0], /removedModels 登记/u);
+  const removedModels = [{ model: 'm', reason: '记录改按 default 计价，价差在上限内' }];
+  assert.deepEqual(checkPriceTable({ current: pair(withoutM, 5), base, removedModels }), []);
+  // 登记只放行被删的那个型号；default 自己改得离谱照样失败。
+  const cheapDefault = checkPriceTable({ current: pair({ default: { input: 0.1, output: 3 } }, 5), base, removedModels });
   assert.deepEqual(
     cheapDefault.map((problem) => /^(\S+) 的 (\w+)/u.exec(problem).slice(1, 3).join('.')).sort(),
-    ['default.cache_input', 'default.cache_write', 'default.input', 'm.cache_input', 'm.cache_write', 'm.input'],
+    ['default.cache_input', 'default.cache_write', 'default.input'],
   );
-  assert.match(cheapDefault.find((problem) => problem.startsWith('m ')), /型号被删，落到 default 兜底价/u);
+  assert.deepEqual(exemptionProblems({ exemptions: [], removedModels: [{ model: 'm' }] }).length, 1);
+  assert.deepEqual(exemptionProblems({ exemptions: [], removedModels: 'm' }).length, 1);
 });
 
 test('JS 这份计价规则与 Rust 用同一批样例对照', () => {

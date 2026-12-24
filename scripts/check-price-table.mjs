@@ -215,6 +215,11 @@ export function exemptionProblems(registry) {
     if (!isRate(item?.from) || !isRate(item?.to)) problems.push(`豁免项的 from / to 必须是这次变动前后的数值：${where}`);
     if (typeof item?.reason !== 'string' || item.reason.trim().length < 10) problems.push(`豁免项缺少说明（reason，写官方价格页出处）：${where}`);
   }
+  if (registry.removedModels !== undefined && !Array.isArray(registry.removedModels)) problems.push(`${EXEMPTIONS_FILE} 的 removedModels 必须是数组`);
+  for (const item of Array.isArray(registry.removedModels) ? registry.removedModels : []) {
+    if (typeof item?.model !== 'string' || !item.model) problems.push('removedModels 里有一项缺少 model');
+    if (typeof item?.reason !== 'string' || item.reason.trim().length < 10) problems.push(`removedModels 的 ${item?.model ?? '?'} 缺少说明（reason，写它的记录落到哪个条目）`);
+  }
   return problems;
 }
 
@@ -225,7 +230,7 @@ export const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('h
  * （第一次发布，调用方显式确认过）。给了基准，基准自己就必须读得出来：修订号有效、价格表可解析、
  * 摘要与表相符，否则算问题。返回问题列表（空 = 通过）。
  */
-export function checkPriceTable({ current, base, exemptions = [], limit = MAX_PRICE_RATIO, requireNewerRevision = false }) {
+export function checkPriceTable({ current, base, exemptions = [], removedModels = [], limit = MAX_PRICE_RATIO, requireNewerRevision = false }) {
   const problems = [];
   let prices;
   try {
@@ -275,8 +280,20 @@ export function checkPriceTable({ current, base, exemptions = [], limit = MAX_PR
       if (untilMs(segment) === null) problems.push(`${model} 的 history 里有一段的 until 不是 RFC 3339 时间（${JSON.stringify(segment?.until)}）：客户端会忽略这一段`);
     }
   }
+  // 被删的型号实际落到哪个价，取决于客户端的型号匹配与各工具自己的兜底键（不一定是 default），
+  // 这里不复制那套规则：删型号一律要逐个登记，登记时自己核对过落点。
+  const registeredRemovals = new Set(removedModels.map((item) => item?.model));
+  for (const model of Object.keys(basePrices)) {
+    if (Object.hasOwn(prices, model) || registeredRemovals.has(model)) continue;
+    problems.push(
+      `${model} 被从价格表里删掉了：它的记录会改按别的条目计价（别的型号键、所属工具的兜底键或 default），判据不推断落点。\n`
+      + `    删错了就加回去；确实要删时，核对它的记录会落到哪个条目、价差多少，再在 ${EXEMPTIONS_FILE} 的 removedModels 登记 `
+      + `{"model": "${model}", "reason": "…落到哪个条目、为什么可以…"}`,
+    );
+  }
   for (const jump of findJumps(basePrices, prices, limit)) {
     if (isExempt(jump, exemptions)) continue;
+    if (jump.removed && registeredRemovals.has(jump.model)) continue;
     const times = Number.isFinite(jump.ratio) ? `${jump.ratio.toFixed(2)} 倍` : '从 0 变为非 0 或相反';
     problems.push(
       `${jump.model} 的 ${jump.field}${jump.where ? `（${jump.where}）` : ''} 实际生效的单价从 ${jump.from} 变成 ${jump.to}`
@@ -374,7 +391,7 @@ if (isMainModule) {
       baseLabel = ref;
     }
     problems.push(...checkPriceTable({
-      current, base, exemptions: registry.exemptions ?? [], requireNewerRevision: options.publish,
+      current, base, exemptions: registry.exemptions ?? [], removedModels: registry.removedModels ?? [], requireNewerRevision: options.publish,
     }));
     if (problems.length > 0) {
       console.error(`价格表判据未通过（${problems.length} 项，基准：${baseLabel}）：\n`);
