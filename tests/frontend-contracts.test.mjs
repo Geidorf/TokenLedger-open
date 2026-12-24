@@ -4375,7 +4375,7 @@ test('quota backend reason codes have localized user-facing copy', () => {
   assert.doesNotMatch(source, /请先在 Claude 中确认额度页可用/);
 });
 
-test('Claude enhanced quota prefers the bounded in-process PTY and keeps CodexBar as fallback', () => {
+test('Claude enhanced quota prefers the bounded in-process PTY and keeps the third-party CLI as fallback', () => {
   // 这条契约横跨协调器（命令入口、缓存失效）与 Claude 族模块（PTY 探测、兜底 CLI）。
   // ADR-ARCH-041/098 把后者继续拆成 quota/claude.rs 与 quota/claude_cli.rs，所以这里读整个
   // quota 目录而不是一份清单。
@@ -4405,7 +4405,7 @@ test('Claude enhanced quota prefers the bounded in-process PTY and keeps CodexBa
   assert.match(settings, /不读钥匙串、Cookie 或 OAuth Token/);
 });
 
-test('Antigravity quota is native-first on every desktop and restricts CodexBar to local CLI fallback', () => {
+test('Antigravity quota is native-first on every desktop and restricts the third-party CLI to local CLI fallback', () => {
   const backend = readSource(
     path.join(process.cwd(), 'src-tauri', 'src', 'quota', 'antigravity.rs'));
   const settings = readQuotaSectionWithCopy();

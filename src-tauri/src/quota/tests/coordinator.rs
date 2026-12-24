@@ -864,7 +864,7 @@ fn quota_claude_helper_persists_only_whitelisted_normalized_fields() {
 }
 
 #[test]
-fn quota_codexbar_bridge_accepts_bounded_claude_windows_and_discards_identity() {
+fn quota_fallback_cli_bridge_accepts_bounded_claude_windows_and_discards_identity() {
     let fetched_at = DateTime::<Utc>::from_timestamp(1_900_000_000, 0).expect("test fetched time");
     let payload = serde_json::json!([{
         "provider": "claude",
@@ -895,7 +895,7 @@ fn quota_codexbar_bridge_accepts_bounded_claude_windows_and_discards_identity() 
     }]);
 
     let envelope = parse_fallback_cli_claude_output(payload.to_string().as_bytes(), fetched_at)
-        .expect("parse normalized CodexBar Claude output");
+        .expect("parse normalized fallback CLI Claude output");
     assert_eq!(envelope.status, QuotaStatus::Ok);
     assert_eq!(envelope.capability, QuotaCapability::Experimental);
     assert_eq!(envelope.windows.len(), 3);
@@ -911,7 +911,7 @@ fn quota_codexbar_bridge_accepts_bounded_claude_windows_and_discards_identity() 
 }
 
 #[test]
-fn quota_codexbar_bridge_rejects_unbounded_or_non_claude_payloads() {
+fn quota_fallback_cli_bridge_rejects_unbounded_or_non_claude_payloads() {
     let fetched_at = DateTime::<Utc>::from_timestamp(1_900_000_000, 0).expect("test fetched time");
     for payload in [
         serde_json::json!([{"provider": "codex", "usage": {}}]),
@@ -938,11 +938,11 @@ fn quota_codexbar_bridge_rejects_unbounded_or_non_claude_payloads() {
 
 #[cfg(unix)]
 #[test]
-fn quota_codexbar_bridge_runs_only_the_fixed_claude_json_command() {
+fn quota_fallback_cli_bridge_runs_only_the_fixed_claude_json_command() {
     use std::os::unix::fs::PermissionsExt;
 
-    let directory = TestAppData::new("claude-codexbar-command");
-    let program = directory.path.join("fake-codexbar");
+    let directory = TestAppData::new("claude-fallback-cli-command");
+    let program = directory.path.join("fake-fallback-cli");
     fs::write(
         &program,
         concat!(
@@ -952,16 +952,16 @@ fn quota_codexbar_bridge_runs_only_the_fixed_claude_json_command() {
             "printf '[]'\n",
         ),
     )
-    .expect("write fake CodexBar CLI");
+    .expect("write fake fallback CLI");
     let mut permissions = fs::metadata(&program)
-        .expect("fake CodexBar metadata")
+        .expect("fake fallback CLI metadata")
         .permissions();
     permissions.set_mode(0o700);
-    fs::set_permissions(&program, permissions).expect("mark fake CodexBar executable");
+    fs::set_permissions(&program, permissions).expect("mark fake fallback CLI executable");
 
     let output =
         capture_fallback_cli_claude_output(&program, &directory.path, CLAUDE_FALLBACK_CLI_TIMEOUT)
-            .expect("capture fixed CodexBar command");
+            .expect("capture fixed fallback CLI command");
     assert_eq!(output, b"[]");
 }
 
@@ -1069,11 +1069,11 @@ fn quota_claude_native_real_cli_capture_diagnostic() {
 }
 
 #[test]
-#[ignore = "requires an installed, user-authorized CodexBar Claude source"]
-fn quota_codexbar_real_account_bridge_returns_normalized_windows() {
-    let directory = TestAppData::new("claude-codexbar-real-account");
+#[ignore = "requires an installed, user-authorized fallback CLI Claude source"]
+fn quota_fallback_cli_real_account_bridge_returns_normalized_windows() {
+    let directory = TestAppData::new("claude-fallback-cli-real-account");
     let envelope = claude_fallback_cli_envelope(&directory.path, Utc::now())
-        .expect("read real Claude quota through CodexBar");
+        .expect("read real Claude quota through fallback CLI");
     assert_eq!(envelope.provider_id, CLAUDE_PROVIDER_ID);
     assert!(matches!(
         envelope.status,
@@ -1175,14 +1175,14 @@ fn quota_claude_native_cli_truncated_redraw_does_not_borrow_next_window_value() 
 }
 
 #[test]
-fn quota_claude_role_arbitration_prefers_codexbar_week_over_native_hundred_percent() {
+fn quota_claude_role_arbitration_prefers_fallback_cli_week_over_native_hundred_percent() {
     let fetched_at = DateTime::<Utc>::from_timestamp(1_900_000_000, 0).expect("test fetched time");
     let native = parse_claude_cli_usage(
         b"Current session\n100% left\nCurrent week (all models)\n100% left\n",
         fetched_at,
     )
     .expect("native");
-    let codexbar = parse_fallback_cli_claude_output(
+    let fallback_cli = parse_fallback_cli_claude_output(
         serde_json::json!({
             "provider": "claude",
             "source": "web",
@@ -1196,9 +1196,9 @@ fn quota_claude_role_arbitration_prefers_codexbar_week_over_native_hundred_perce
         .as_bytes(),
         fetched_at,
     )
-    .expect("codexbar");
+    .expect("fallback cli");
 
-    let merged = merge_claude_provider_envelopes(&[native.clone(), codexbar]).expect("merged");
+    let merged = merge_claude_provider_envelopes(&[native.clone(), fallback_cli]).expect("merged");
     let weekly = merged
         .windows
         .iter()
@@ -1207,15 +1207,18 @@ fn quota_claude_role_arbitration_prefers_codexbar_week_over_native_hundred_perce
     assert_eq!(weekly.window_id, "codexbar-secondary");
     assert_eq!(weekly.used, Some(38.0));
     assert_eq!(weekly.remaining, Some(62.0));
+    // 内置窗口完整时结果仍可能来自备用命令行，成功提示要照实说。
+    assert!(CLAUDE_QUOTA_ENABLED_MESSAGE.contains("补齐或核对"));
+    assert!(!CLAUDE_QUOTA_ENABLED_MESSAGE.contains("失败"));
 }
 
 #[test]
-fn quota_claude_role_arbitration_fills_missing_native_week_from_codexbar() {
+fn quota_claude_role_arbitration_fills_missing_native_week_from_fallback_cli() {
     let fetched_at = DateTime::<Utc>::from_timestamp(1_900_000_000, 0).expect("test fetched time");
     let native =
         parse_claude_cli_usage(b"Current session\n100% left\n", fetched_at).expect("native");
     assert!(!claude_envelope_has_complete_core_roles(&native));
-    let codexbar = parse_fallback_cli_claude_output(
+    let fallback_cli = parse_fallback_cli_claude_output(
         serde_json::json!({
             "provider": "claude",
             "source": "web",
@@ -1228,9 +1231,9 @@ fn quota_claude_role_arbitration_fills_missing_native_week_from_codexbar() {
         .as_bytes(),
         fetched_at,
     )
-    .expect("codexbar");
+    .expect("fallback cli");
 
-    let merged = merge_claude_provider_envelopes(&[native, codexbar]).expect("merged");
+    let merged = merge_claude_provider_envelopes(&[native, fallback_cli]).expect("merged");
     assert!(claude_envelope_has_complete_core_roles(&merged));
     assert_eq!(
         merged
@@ -1288,7 +1291,7 @@ fn quota_claude_role_arbitration_prefers_statusline_for_each_shared_role() {
 }
 
 #[test]
-fn quota_claude_role_arbitration_prefers_fresh_codexbar_over_stale_statusline() {
+fn quota_claude_role_arbitration_prefers_fresh_fallback_cli_over_stale_statusline() {
     let fetched_at = DateTime::<Utc>::from_timestamp(1_900_000_000, 0).expect("test fetched time");
     let stale_observed_at = fetched_at - chrono::Duration::days(10);
     let statusline_snapshot = ClaudeStatuslineSnapshot {
@@ -1309,7 +1312,7 @@ fn quota_claude_role_arbitration_prefers_fresh_codexbar_over_stale_statusline() 
     };
     let stale_statusline = claude_envelope_from_snapshot(statusline_snapshot, fetched_at);
     assert_eq!(stale_statusline.status, QuotaStatus::Stale);
-    let fresh_codexbar = parse_fallback_cli_claude_output(
+    let fresh_fallback_cli = parse_fallback_cli_claude_output(
         serde_json::json!({
             "provider": "claude",
             "source": "web",
@@ -1323,9 +1326,9 @@ fn quota_claude_role_arbitration_prefers_fresh_codexbar_over_stale_statusline() 
         .as_bytes(),
         fetched_at,
     )
-    .expect("fresh codexbar");
+    .expect("fresh fallback cli");
 
-    let merged = merge_claude_provider_envelopes(&[stale_statusline, fresh_codexbar])
+    let merged = merge_claude_provider_envelopes(&[stale_statusline, fresh_fallback_cli])
         .expect("merged fresh observations");
     assert_eq!(merged.windows.len(), 2);
     assert_eq!(merged.windows[0].window_id, "codexbar-primary");
@@ -1337,7 +1340,7 @@ fn quota_claude_role_arbitration_prefers_fresh_codexbar_over_stale_statusline() 
 #[test]
 fn quota_claude_role_arbitration_normalizes_historical_all_models_week() {
     let fetched_at = DateTime::<Utc>::from_timestamp(1_900_000_000, 0).expect("test fetched time");
-    let mut codexbar = parse_fallback_cli_claude_output(
+    let mut fallback_cli = parse_fallback_cli_claude_output(
         serde_json::json!({
             "provider": "claude",
             "source": "web",
@@ -1351,11 +1354,11 @@ fn quota_claude_role_arbitration_normalizes_historical_all_models_week() {
         .as_bytes(),
         fetched_at,
     )
-    .expect("codexbar");
-    codexbar.windows[1].window_id = "codexbar-claude-weekly-scoped-ll-models".to_string();
-    codexbar.windows[1].window_label = "ll models only".to_string();
+    .expect("fallback cli");
+    fallback_cli.windows[1].window_id = "codexbar-claude-weekly-scoped-ll-models".to_string();
+    fallback_cli.windows[1].window_label = "ll models only".to_string();
 
-    let merged = merge_claude_provider_envelopes(&[codexbar]).expect("merged historical week");
+    let merged = merge_claude_provider_envelopes(&[fallback_cli]).expect("merged historical week");
     assert_eq!(merged.windows.len(), 2);
     assert_eq!(merged.windows[1].window_id, "codexbar-secondary");
     assert_eq!(merged.windows[1].window_label, "Secondary window");
@@ -1393,7 +1396,7 @@ fn quota_stale_only_observation_does_not_refresh_last_good_timestamp() {
         .as_bytes(),
         fetched_at,
     )
-    .expect("fresh codexbar");
+    .expect("fresh fallback cli");
     assert!(is_direct_source_observation(&fresh));
 }
 
@@ -1508,7 +1511,7 @@ fn quota_claude_native_cli_fails_closed_for_unavailable_or_invalid_usage() {
 
 #[cfg(unix)]
 #[test]
-fn quota_claude_native_pty_sends_usage_after_startup_without_running_codexbar() {
+fn quota_claude_native_pty_sends_usage_after_startup_without_running_fallback_cli() {
     use std::os::unix::fs::PermissionsExt;
 
     let directory = TestAppData::new("claude-native-pty");
@@ -1540,7 +1543,7 @@ fn quota_claude_native_pty_sends_usage_after_startup_without_running_codexbar() 
 }
 
 #[test]
-fn quota_codexbar_last_good_failure_keeps_the_codexbar_settings_action() {
+fn quota_fallback_cli_last_good_failure_keeps_the_fallback_cli_settings_action() {
     let fetched_at = DateTime::<Utc>::from_timestamp(1_900_000_000, 0).expect("test fetched time");
     let payload = serde_json::json!({
         "provider": "claude",
@@ -1555,7 +1558,7 @@ fn quota_codexbar_last_good_failure_keeps_the_codexbar_settings_action() {
         }
     });
     let live = parse_fallback_cli_claude_output(payload.to_string().as_bytes(), fetched_at)
-        .expect("parse CodexBar Claude output");
+        .expect("parse fallback CLI Claude output");
 
     let reason_code = "claude_codexbar_timeout";
     let stale = stale_from_last_good(
