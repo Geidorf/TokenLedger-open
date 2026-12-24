@@ -1,13 +1,12 @@
 //! 扫描工具清单：每个被扫描的工具一行，写下不止一处要用的事实。
 //!
-//! 扫描调度、「已安装工具」检测、历史费用重算名单、工具兜底价、长上下文分档和项目索引的
+//! 扫描调度、历史费用重算名单、工具兜底价、长上下文分档和项目索引的
 //! 记录前缀都从这里取。新增一个本机工具：写好扫描函数，在 [`SCAN_TOOLS`] 加一行，再把显示名
 //! 与图表色登记到 `fixtures/`。`scanner/tests/catalog.rs` 核对清单本身是否登记齐全；
 //! `scanner/fuzz_tests/catalog_rows.rs` 拿假数据跑每个登记的扫描入口，核对账本身份、记录前缀与
 //! 占位名是否真是它写出的；兜底价与分档在 `pricing/tests/price_override_tests.rs` 逐个写死。
 
 use std::collections::HashMap;
-use std::path::Path;
 
 use super::antigravity::ANTIGRAVITY_CHECKPOINT_SOURCE_KIND;
 use super::checkpoints::SourceCursorMap;
@@ -34,11 +33,8 @@ use super::types::LogRecord;
 use crate::db::{ScanCheckpoint, ScanSourceCursor};
 
 pub(crate) struct ScanTool {
-    /// 设置里的扫描开关与「已安装工具」列表用的 id，不一定等于账本里的工具名。
+    /// 设置里的扫描开关用的 id，不一定等于账本里的工具名。
     pub(crate) id: &'static str,
-    pub(crate) label: &'static str,
-    /// 任一路径存在就算装了这个工具。
-    pub(crate) detect: &'static [DetectPath],
     /// 这个扫描器会写进 `token_logs.tool` 的身份。
     pub(crate) ledger: &'static [LedgerTool],
     /// 这个扫描器写出的 `unique_key` 前缀。
@@ -46,25 +42,6 @@ pub(crate) struct ScanTool {
     /// 来源没给型号时扫描器写的占位名，不进待定价型号列表。
     pub(crate) placeholder_models: &'static [&'static str],
     pub(crate) flow: ScanFlow,
-}
-
-pub(crate) enum DetectPath {
-    Home(&'static str),
-    /// `$XDG_CONFIG_HOME`，缺省 `~/.config`。
-    Config(&'static str),
-    /// `$XDG_DATA_HOME`，缺省 `~/.local/share`。
-    Data(&'static str),
-}
-
-impl DetectPath {
-    pub(crate) fn exists(&self, home: &Path, config_home: &Path, data_home: &Path) -> bool {
-        match self {
-            Self::Home(path) => home.join(path),
-            Self::Config(path) => config_home.join(path),
-            Self::Data(path) => data_home.join(path),
-        }
-        .exists()
-    }
 }
 
 /// 账本里的一个工具身份。
@@ -186,12 +163,10 @@ const KILO: LedgerTool = may_report_cost("kilo", "minimax-model");
 const HERMES: LedgerTool = may_report_cost("hermes", "default");
 const HERMES_ROWS: RecordSource = source("hermes_", SourceFamily::Hermes);
 
-/// 次序就是扫描次序（同一 `unique_key` 先到先得），也是检测列表的展示次序。
+/// 次序就是扫描次序（同一 `unique_key` 先到先得）。
 pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     ScanTool {
         id: "claude",
-        label: "Claude Code",
-        detect: &[DetectPath::Home(".claude")],
         ledger: &[estimated("claude", "claude-unknown").per_request()],
         sources: &[source("claude_", SourceFamily::Claude)],
         placeholder_models: &["claude-unknown"],
@@ -199,8 +174,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "codex",
-        label: "Codex",
-        detect: &[DetectPath::Home(".codex")],
         ledger: &[estimated("codex", "codex-agent").per_request()],
         sources: &[source("codex_", SourceFamily::Codex)],
         placeholder_models: &["codex-agent"],
@@ -208,11 +181,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "opencode",
-        label: "OpenCode",
-        detect: &[
-            DetectPath::Config("opencode"),
-            DetectPath::Data("opencode/opencode.db"),
-        ],
         ledger: &[OPENCODE],
         sources: &[source("opencode_", SourceFamily::OpenCode)],
         placeholder_models: &[],
@@ -220,8 +188,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "kilo",
-        label: "Kilo",
-        detect: &[DetectPath::Config("kilo"), DetectPath::Data("kilo/kilo.db")],
         ledger: &[KILO],
         sources: &[source("kilo_", SourceFamily::Kilo)],
         placeholder_models: &[],
@@ -229,8 +195,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "antigravity",
-        label: "Antigravity",
-        detect: &[DetectPath::Home(".gemini/antigravity")],
         ledger: &[estimated("antigravity", "gemini-3.5-flash-agent")],
         sources: &[source("antigravity_", SourceFamily::Antigravity)],
         placeholder_models: &["antigravity-unknown", "gemini-3.5-flash-agent"],
@@ -238,8 +202,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "minimax",
-        label: "MiniMax",
-        detect: &[DetectPath::Home(".minimax"), DetectPath::Home(".mavis")],
         // 来源报的 0 视为没报，账本里的金额全部来自估算。
         ledger: &[estimated("minimax", "minimax-model"), OPENCODE, KILO],
         sources: &[source("mavis_", SourceFamily::MiniMax)],
@@ -248,8 +210,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "tencent-marvis",
-        label: "Tencent Marvis",
-        detect: &[DetectPath::Home(".marvis")],
         ledger: &[estimated("marvis", "minimax-model")],
         sources: &[source("marvis_tencent_", SourceFamily::MarvisTencent)],
         placeholder_models: &[],
@@ -257,8 +217,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "workbuddy",
-        label: "WorkBuddy",
-        detect: &[DetectPath::Home(".workbuddy")],
         ledger: &[may_report_cost("workbuddy", "default")],
         // 查找取第一个匹配的前缀，长的在前。
         sources: &[
@@ -270,8 +228,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "qclaw",
-        label: "QClaw",
-        detect: &[DetectPath::Home(".qclaw")],
         ledger: &[may_report_cost("qclaw", "default"), HERMES],
         sources: &[source("qclaw_jsonl_", SourceFamily::Qclaw), HERMES_ROWS],
         placeholder_models: &[],
@@ -279,8 +235,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "hermes",
-        label: "Hermes",
-        detect: &[DetectPath::Home(".hermes")],
         ledger: &[HERMES],
         sources: &[HERMES_ROWS],
         placeholder_models: &["hermes-agent"],
@@ -288,8 +242,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "reasonix",
-        label: "Reasonix",
-        detect: &[DetectPath::Home(".reasonix")],
         ledger: &[may_report_cost("reasonix", "reasonix-agent")],
         sources: &[source("reasonix_", SourceFamily::Reasonix)],
         placeholder_models: &["reasonix-agent"],
@@ -297,8 +249,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "trae",
-        label: "Trae",
-        detect: &[DetectPath::Home(".trae")],
         ledger: &[estimated("trae", "minimax-model")],
         sources: &[source("trae_", SourceFamily::Trae)],
         placeholder_models: &[],
@@ -306,8 +256,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "deepseekgui",
-        label: "DeepSeek GUI",
-        detect: &[DetectPath::Home(".deepseekgui")],
         ledger: &[estimated("deepseek", "deepseek")],
         sources: &[source("deepseekgui_", SourceFamily::DeepSeekGui)],
         placeholder_models: &[],
@@ -315,8 +263,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "dsh",
-        label: "DSH",
-        detect: &[DetectPath::Home(".dsh")],
         ledger: &[estimated("dsh", "default")],
         sources: &[source("dsh_", SourceFamily::Dsh)],
         placeholder_models: &[],
@@ -324,8 +270,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "grok",
-        label: "Grok",
-        detect: &[DetectPath::Home(".grok")],
         ledger: &[estimated("grok", "grok-4.3").per_request()],
         sources: &[source("grok_", SourceFamily::Grok)],
         placeholder_models: &["grok-unknown"],
@@ -333,8 +277,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "gemini",
-        label: "Gemini CLI",
-        detect: &[DetectPath::Home(".gemini")],
         ledger: &[estimated("gemini", "gemini-3.5-flash").per_request()],
         sources: &[source("gemini_cli_", SourceFamily::Gemini)],
         placeholder_models: &["gemini-unknown"],
@@ -342,8 +284,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "zcode",
-        label: "ZCode",
-        detect: &[DetectPath::Home(".zcode")],
         ledger: &[estimated("zcode", "default")],
         sources: &[source("zcode_", SourceFamily::Zcode)],
         placeholder_models: &[],
@@ -351,8 +291,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "kimi",
-        label: "Kimi CLI",
-        detect: &[DetectPath::Home(".kimi")],
         ledger: &[estimated("kimi", "kimi-k2.6")],
         sources: &[source("kimi_", SourceFamily::Kimi)],
         placeholder_models: &["kimi-unknown"],
@@ -360,8 +298,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "kimidesktop",
-        label: "Kimi Desktop",
-        detect: &[DetectPath::Home(".kimidesktop")],
         ledger: &[estimated("kimidesktop", "kimi-k2.6")],
         sources: &[source("kimidesktop_", SourceFamily::KimiDesktop)],
         placeholder_models: &["kimi-unknown"],
@@ -369,8 +305,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "pi",
-        label: "Pi",
-        detect: &[DetectPath::Home(".pi")],
         // Pi is a multi-provider harness: a discovered model can belong to any
         // vendor, so the honest fallback is the generic default price, not a
         // specific model from one provider.
@@ -381,8 +315,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "qwen",
-        label: "Qwen Code",
-        detect: &[DetectPath::Home(".qwen")],
         ledger: &[estimated("qwen", "default")],
         sources: &[source("qwen_", SourceFamily::Unknown)],
         placeholder_models: &["qwen-unknown"],
@@ -390,8 +322,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "copilot",
-        label: "Copilot CLI",
-        detect: &[DetectPath::Home(".copilot")],
         ledger: &[estimated("copilot", "default")],
         sources: &[source("copilot_", SourceFamily::Unknown)],
         placeholder_models: &["copilot-unknown"],
@@ -399,8 +329,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "cline",
-        label: "Cline",
-        detect: &[DetectPath::Home(".cline")],
         ledger: &[
             may_report_cost("cline", "default"),
             may_report_cost("roo", "default"),
@@ -416,11 +344,6 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     },
     ScanTool {
         id: "goose",
-        label: "Goose",
-        detect: &[
-            DetectPath::Config("goose"),
-            DetectPath::Home(".config/goose"),
-        ],
         ledger: &[may_report_cost("goose", "default")],
         sources: &[source("goose_", SourceFamily::Unknown)],
         placeholder_models: &["goose-unknown"],

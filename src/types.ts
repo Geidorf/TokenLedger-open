@@ -716,12 +716,6 @@ export type GeneralSettingKey = Exclude<keyof AppSettings, DedicatedSettingKey>;
 /** 交给 `save_settings` 的内容：只有用户改过的字段。 */
 export type SettingsChanges = Partial<Pick<AppSettings, GeneralSettingKey>>;
 
-export interface DetectedScanAgent {
-  id: string;
-  label: string;
-  detected: boolean;
-}
-
 export interface DbInfo {
   path: string;
   totalRecords: number;

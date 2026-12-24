@@ -28,7 +28,6 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 
-pub use runner::detect_local_agents;
 pub(crate) use runner::model_discovery_key;
 pub use runner::run_scan_singleflight;
-pub use types::{DetectedScanAgent, ScanOptions, ScanOutcome};
+pub use types::{ScanOptions, ScanOutcome};

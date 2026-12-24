@@ -1,81 +1,42 @@
-//! 工具清单的黄金值：设置开关、检测、扫描顺序与占位模型名。
+//! 工具清单的黄金值：设置开关、扫描顺序与占位模型名。
 //!
 //! 这里逐条写死，不从清单推导：改动清单里的任何一项都必须同时改这里，才算有意为之。
 
 use super::super::catalog::{ledger_tools, record_sources, SourceFamily, SCAN_TOOLS};
 use super::*;
 
-/// `(设置开关 id, 检测页名称, 任一存在即视为已安装的路径)`，次序即扫描与展示次序。
-/// 路径前缀 `~`、`$config`、`$data` 分别是用户目录、XDG 配置目录、XDG 数据目录。
-const DETECTION: &[(&str, &str, &[&str])] = &[
-    ("claude", "Claude Code", &["~/.claude"]),
-    ("codex", "Codex", &["~/.codex"]),
-    (
-        "opencode",
-        "OpenCode",
-        &["$config/opencode", "$data/opencode/opencode.db"],
-    ),
-    ("kilo", "Kilo", &["$config/kilo", "$data/kilo/kilo.db"]),
-    ("antigravity", "Antigravity", &["~/.gemini/antigravity"]),
-    ("minimax", "MiniMax", &["~/.minimax", "~/.mavis"]),
-    ("tencent-marvis", "Tencent Marvis", &["~/.marvis"]),
-    ("workbuddy", "WorkBuddy", &["~/.workbuddy"]),
-    ("qclaw", "QClaw", &["~/.qclaw"]),
-    ("hermes", "Hermes", &["~/.hermes"]),
-    ("reasonix", "Reasonix", &["~/.reasonix"]),
-    ("trae", "Trae", &["~/.trae"]),
-    ("deepseekgui", "DeepSeek GUI", &["~/.deepseekgui"]),
-    ("dsh", "DSH", &["~/.dsh"]),
-    ("grok", "Grok", &["~/.grok"]),
-    ("gemini", "Gemini CLI", &["~/.gemini"]),
-    ("zcode", "ZCode", &["~/.zcode"]),
-    ("kimi", "Kimi CLI", &["~/.kimi"]),
-    ("kimidesktop", "Kimi Desktop", &["~/.kimidesktop"]),
-    ("pi", "Pi", &["~/.pi"]),
-    ("qwen", "Qwen Code", &["~/.qwen"]),
-    ("copilot", "Copilot CLI", &["~/.copilot"]),
-    ("cline", "Cline", &["~/.cline"]),
-    ("goose", "Goose", &["$config/goose", "~/.config/goose"]),
+/// 设置开关 id，次序即扫描次序。
+const SCAN_ORDER: &[&str] = &[
+    "claude",
+    "codex",
+    "opencode",
+    "kilo",
+    "antigravity",
+    "minimax",
+    "tencent-marvis",
+    "workbuddy",
+    "qclaw",
+    "hermes",
+    "reasonix",
+    "trae",
+    "deepseekgui",
+    "dsh",
+    "grok",
+    "gemini",
+    "zcode",
+    "kimi",
+    "kimidesktop",
+    "pi",
+    "qwen",
+    "copilot",
+    "cline",
+    "goose",
 ];
 
 #[test]
-fn detection_lists_every_tool_in_order_and_probes_only_its_own_paths() {
-    for (id, _, paths) in DETECTION {
-        for path in *paths {
-            let root = temp_root("detect");
-            let (home, config, data) = (root.join("h"), root.join("c"), root.join("d"));
-            fs::create_dir_all(
-                path.replace('~', &home.to_string_lossy())
-                    .replace("$config", &config.to_string_lossy())
-                    .replace("$data", &data.to_string_lossy()),
-            )
-            .unwrap();
-            let agents = detect_local_agents_in(&home, &config, &data);
-            assert_eq!(
-                agents
-                    .iter()
-                    .map(|agent| (agent.id.as_str(), agent.label.as_str()))
-                    .collect::<Vec<_>>(),
-                DETECTION
-                    .iter()
-                    .map(|(id, label, _)| (*id, *label))
-                    .collect::<Vec<_>>()
-            );
-            let detected: Vec<&str> = agents
-                .iter()
-                .filter(|agent| agent.detected)
-                .map(|agent| agent.id.as_str())
-                .collect();
-            // Antigravity 的目录在 Gemini 目录之下，两者会一起亮。
-            let expected: &[&str] = if *id == "antigravity" {
-                &["antigravity", "gemini"]
-            } else {
-                &[id]
-            };
-            assert_eq!(detected, expected, "{path}");
-            let _ = fs::remove_dir_all(root);
-        }
-    }
+fn tools_are_scanned_in_a_fixed_order() {
+    let ids: Vec<&str> = SCAN_TOOLS.iter().map(|tool| tool.id).collect();
+    assert_eq!(ids, SCAN_ORDER);
 }
 
 #[test]
@@ -203,7 +164,6 @@ fn record_prefixes_map_to_their_source_family() {
 fn every_tool_declares_its_identities_and_repeated_ones_agree() {
     let mut seen = HashMap::new();
     for tool in SCAN_TOOLS {
-        assert!(!tool.detect.is_empty(), "{} 没有检测路径", tool.id);
         assert!(!tool.ledger.is_empty(), "{} 没有账本身份", tool.id);
         assert!(!tool.sources.is_empty(), "{} 没有记录前缀", tool.id);
         for ledger in tool.ledger {
