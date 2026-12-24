@@ -357,7 +357,7 @@ v2 响应保持 additive：新读者必须继续接受旧云端的 singular-only
 {
   "contractVersion": 2,
   "generatedAt": "2026-07-14T09:30:00+08:00",
-  "lastRefreshedAt": "2026-07-14T09:29:40+08:00",
+  "lastRefreshedAt": null,
   "timezone": "Asia/Shanghai",
   "range": "today",
   "machine": null,
@@ -372,6 +372,8 @@ v2 响应保持 additive：新读者必须继续接受旧云端的 singular-only
   }
 }
 ```
+
+v2 直接读明细表，`stale` 恒为 `false`，`lastRefreshedAt` 为 `null`，界面改用 `generatedAt`。未执行 `20261224021500` 迁移的云端仍会返回物化视图的刷新状态，客户端读入时归一（ADR-ARCH-576）。
 
 v1 无 `meta.contractVersion` 时，客户端按 `1` 处理并关闭依赖 v2 的入口或本地降级计算。
 

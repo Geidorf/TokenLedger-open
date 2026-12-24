@@ -40,6 +40,55 @@
 | `20261118020000_shared_usage_day_takeover` | WebDAV 共享用量按源设备自然日整日接管去重 |
 | `20261124090000_preserve_cache_write_provenance_v2` | 保留缓存写入来源（旧客户端覆盖时清除无法证明的拆分） |
 | `20261221150617_quota_fallback_cli_reason_codes` | 额度快照原因码白名单追加兜底 CLI 新码（历史码保留，可重复执行） |
+| `20261224021500_direct_takeover_index_and_freshness` | 直传接管用上索引；代传可带 `cache_write_known`；v2 看板不再报物化视图的刷新状态 |
+
+## 2026-12-24 直传接管用上索引、代传缓存写入来源、v2 看板刷新状态（direct-takeover-index-and-freshness）
+
+**线上尚未部署，执行前须由所有者单独同意。** 迁移 `migrations/20261224021500_direct_takeover_index_and_freshness.sql` 只替换三个函数体，签名、权限、表与已有的行都不变：
+
+- `prefer_direct_usage_v1()`：按当天首尾的时间戳区间删代传行，能走 `(user_id, machine_id, timestamp)` 索引。本地 2 万行代传数据，每写 500 行从 2.2 秒降到 0.07 秒，删掉的行与旧写法相同。
+- `sync_shared_usage_v1(...)`：多认一个可选的 `cache_write_known`，写进 `token_logs` 同名列。不带它的旧客户端仍得到 null。先部署迁移，再发会带这个字段的客户端。
+- `get_dashboard_stats_v2` 的底层函数：不再读 `sync_state`，`meta.stale` 固定为 `false`，`meta.lastRefreshedAt` 为 `null`；其余字段逐个相等。
+- 回归：`shared_usage_cloud_regression.sql`（月末、跨年、当天首尾；来源字段带与不带）与 `stats_v2_regression.sql`。
+
+回滚不丢数据：重新执行 `20261118020000_shared_usage_day_takeover.sql`，再执行下面这段恢复看板函数。恢复后与部署前逐字相同，之后可以重新执行本迁移：
+
+```sql
+do $rollback$
+declare
+  definition text := pg_catalog.pg_get_functiondef('private.get_dashboard_stats_v2_base_v5(uuid,jsonb)'::regprocedure);
+  seam record;
+begin
+  for seam in
+    select * from (values
+      (1, $old$  v_meta jsonb;
+begin
+$old$, $new$  v_dirty_generation bigint;
+  v_refreshed_generation bigint;
+  v_last_refreshed_at timestamptz;
+  v_meta jsonb;
+begin
+$new$),
+      (2, $old$  v_meta := pg_catalog.jsonb_build_object(
+$old$, $new$  select dirty_generation, refreshed_generation, last_refreshed_at
+    into v_dirty_generation, v_refreshed_generation, v_last_refreshed_at
+  from public.sync_state where id = 1;
+
+  v_meta := pg_catalog.jsonb_build_object(
+$new$),
+      (3, $old$'lastRefreshedAt', null,$old$, $new$'lastRefreshedAt', v_last_refreshed_at,$new$),
+      (4, $old$'stale', false,$old$, $new$'stale', coalesce(v_dirty_generation > v_refreshed_generation, true),$new$)
+    ) as s(step, old_text, new_text) order by step
+  loop
+    if pg_catalog.strpos(definition, seam.old_text) = 0 then
+      raise exception 'dashboard freshness rollback seam % changed', seam.step;
+    end if;
+    definition := pg_catalog.replace(definition, seam.old_text, seam.new_text);
+  end loop;
+  execute definition;
+end;
+$rollback$;
+```
 
 ## 2026-12-21 额度快照原因码白名单追加兜底 CLI 新码（quota-fallback-cli-reason-codes）
 
