@@ -11,6 +11,7 @@ pub mod gemini;
 pub mod goose;
 pub mod grok;
 pub mod helpers;
+pub(crate) mod inventory;
 pub(crate) mod jsonl;
 pub mod kimi;
 pub mod minimax;

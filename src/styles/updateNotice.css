@@ -1,0 +1,69 @@
+/* 顶栏右侧的新版本提示：一枚小胶囊，不抢焦点、不挡内容，可以关掉。 */
+.update-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 2px 0 4px;
+  border: 1px solid var(--color-primary-soft-border);
+  border-radius: 999px;
+  background: var(--color-primary-soft-bg);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.update-notice-link,
+.update-notice-close {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  border-radius: 999px;
+}
+
+.update-notice-link {
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px;
+  font: inherit;
+  text-decoration: none;
+}
+
+.update-notice-link:hover {
+  text-decoration: underline;
+}
+
+.update-notice-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  flex: none;
+}
+
+.update-notice-close {
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--color-text-tertiary);
+}
+
+.update-notice-close:hover {
+  color: var(--color-text-primary);
+}
+
+.update-notice-link:focus-visible,
+.update-notice-close:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.update-check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

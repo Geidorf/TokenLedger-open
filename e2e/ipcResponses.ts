@@ -11,6 +11,8 @@ import type {
   CoolingMember, GatewayStatus, LedgerRecord, PeerLiveSnapshot, RequestLogPage, RouteDecision, RoutingGroup,
 } from '../src/features/gateway/types';
 import type { BudgetSettings, BudgetStatusReport } from '../src/utils/contracts/budget';
+import type { ScanInventoryTool } from '../src/types/scanInventory';
+import type { UpdateCheckStatus } from '../src/types/updateCheck';
 
 /**
  * 用例会覆盖或读取内置回包的命令，对应前端解析它时用的类型。
@@ -33,7 +35,9 @@ export interface IpcResponses {
   get_cloud_status: CloudStatus;
   get_local_behavior_analysis: BehaviorAnalysisResponse;
   get_local_quota_providers: QuotaProviderEnvelope[];
+  get_scan_inventory: ScanInventoryTool[];
   get_settings: AppSettings;
+  get_update_check_status: UpdateCheckStatus;
   get_usage_details: UsageDetailsResponse;
   local_backup_apply: LocalBackupApplyResult;
   peer_live_snapshot: PeerLiveSnapshot;

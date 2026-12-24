@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VS Code status bar extension (`extensions/vscode/`): shows today's estimated cost or the tightest quota window's remaining percentage, with a hover card and details panel for quota bars, today's per-agent split, budgets and gateway health. All figures come from the local `tokenledger-cli`; the extension reads no credentials and makes no network requests. Packaged as a .vsix by a dependency-free script; not published to the marketplace.
 - Settings cards open their target page directly, and an overview line reports a quota read that is still waiting for the first observation.
 - Model price table schema 2: dated price history so a price change only affects records after it takes effect, long-context tiers for GPT-5.6/GPT-6, Gemini Pro, Grok and MiniMax-M3 on per-request tools, and a daily online update from this repository with the bundled table as the offline fallback. Settings and the estimated-cost help show which table is in use, its revision and verification date.
+- New-version notice on desktop: about 90 seconds after start, and then at most once every 24 hours, the app reads this repository's public release list on GitHub and compares version numbers (pre-releases included). A newer version shows a small dismissible notice that opens the release page; nothing is downloaded or installed. The request carries only the app version. "Check for new versions" in Settings turns it off, after which no request is sent; "Don't remind me about this version" can be undone there.
+- A system file and folder picker for path fields ("Browse…"), opened from the main window only; the text field still accepts a typed path. Adds the official `tauri-plugin-dialog` on the Rust side with no dialog permission granted to any window.
 
 ### Changed
 
@@ -50,9 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Choosing "Cloud total" while signed out no longer jumps to another page. The app reads the sign-in state itself and explains in place, next to the button, with a shortcut to Settings › Cloud account.
 - Dialogs, toasts and popovers now fade out when they close instead of vanishing; with "reduce motion" on they still close instantly. Number count-ups and chart updates are shorter (220 ms, chart entrance 360 ms).
 - The usage sub-page formerly labelled "Requests" is now "Records", and its wording says "records" throughout. A line under the summary explains how "Matching rows" relates to "Records".
-- The cache ratio is called "Cache reuse" everywhere (records, sessions, anomalies, exports) instead of mixing "cache hit" and "cache reuse".
+- The cache ratio is called "Cache reuse" everywhere (records, sessions, anomalies, exports, the usage-anomaly system notification and webhook text, and the MCP tool description) instead of mixing "cache hit" and "cache reuse". Machine-readable ids such as the anomaly kind `cacheHitDrop` and `--json` field names are unchanged.
 - Agent names in the usage split, its heatmap title and the records table use the same display names as the rest of the app (for example "Codex" rather than "codex").
-- The first-run empty state lists the supported tools by name instead of example folder paths.
+- The empty overview now shows which supported tools were found on this computer and the folders the scanner actually reads for them (home folder shortened to `~`). When nothing is found it lists where the scan looks for every supported tool, with "Scan again" and "Add another folder". The locations come from the scanner itself rather than a hand-written list.
 - Scan and wallpaper refresh intervals are picked from minute presets instead of typed in seconds; a previously saved value that matches no preset stays as "Custom" until changed.
 - Start of day: the settings note and a line on the cloud view state that cloud totals and the phone always split days at midnight.
 - Single-bar charts on the Sessions page use the primary colour.

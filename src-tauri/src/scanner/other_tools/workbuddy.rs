@@ -130,12 +130,34 @@ fn parse_workbuddy_usage(usage: &Value) -> Option<(i64, i64, i64, i64, Option<f6
 
 pub(crate) const WORKBUDDY_PROJECT_CHECKPOINT_SOURCE_KIND: &str = "workbuddy-project-jsonl-v1";
 
+fn workbuddy_projects_dir() -> PathBuf {
+    get_home_dir().join(".workbuddy/projects")
+}
+
+fn workbuddy_agent_logs_dir() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        get_home_dir().join("Library/Application Support/WorkBuddy/logs")
+    } else if cfg!(target_os = "windows") {
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| get_home_dir().join("AppData/Roaming"))
+            .join("WorkBuddy/logs")
+    } else {
+        xdg_data_home().join("WorkBuddy/logs")
+    }
+}
+
+/// 先读项目会话；那里没有来源文件时才读客户端日志。
+pub(crate) fn workbuddy_locations() -> Vec<PathBuf> {
+    vec![workbuddy_projects_dir(), workbuddy_agent_logs_dir()]
+}
+
 pub(crate) fn scan_workbuddy_project_logs(
     logs: &mut Vec<LogRecord>,
     checkpoints: &HashMap<String, crate::db::ScanCheckpoint>,
     pending_checkpoints: &mut Vec<crate::db::ScanCheckpoint>,
 ) -> (usize, bool) {
-    let path = get_home_dir().join(".workbuddy/projects");
+    let path = workbuddy_projects_dir();
     if !path.exists() {
         return (0, false);
     }
@@ -259,16 +281,7 @@ pub(crate) fn scan_workbuddy_project_logs(
 }
 
 pub(crate) fn scan_workbuddy_agent_logs(logs: &mut Vec<LogRecord>) -> usize {
-    let path = if cfg!(target_os = "macos") {
-        get_home_dir().join("Library/Application Support/WorkBuddy/logs")
-    } else if cfg!(target_os = "windows") {
-        std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| get_home_dir().join("AppData/Roaming"))
-            .join("WorkBuddy/logs")
-    } else {
-        xdg_data_home().join("WorkBuddy/logs")
-    };
+    let path = workbuddy_agent_logs_dir();
 
     if !path.exists() {
         return 0;

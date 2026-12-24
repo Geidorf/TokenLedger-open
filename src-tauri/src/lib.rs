@@ -59,6 +59,7 @@ mod machine_report;
 mod main_window;
 mod models_dev;
 mod number_format;
+mod path_picker;
 mod project_index;
 mod query_snapshot;
 mod quota;
@@ -89,6 +90,7 @@ mod tray;
 mod tray_badge;
 mod tray_panel;
 mod tray_status;
+mod update_check;
 mod usage;
 mod usage_anomaly;
 mod usage_dimensions_publish;
@@ -275,6 +277,8 @@ pub fn run() {
         }))
         // Alerts are sent from Rust only; no webview is granted `notification:*`.
         .plugin(tauri_plugin_notification::init())
+        // 文件选择框只由 `path_picker::pick_local_path` 在 Rust 侧弹出；capabilities 里不给任何窗口 dialog:*。
+        .plugin(tauri_plugin_dialog::init())
         .plugin(log_plugin())
         .manage(app_ctx.clone())
         .manage(gateway_state.clone())
@@ -362,6 +366,7 @@ pub fn run() {
                 app.handle().clone(),
             );
             pricing::feed::start_scheduler(app_ctx.clone(), app.handle().clone());
+            update_check::start_scheduler(app_ctx.clone(), app.handle().clone());
             gateway_state.set_paused(gateway_paused_at_launch);
             gateway_state.set_enabled(model_access_at_launch);
             gateway_state.spawn_probe_loop();
@@ -503,12 +508,18 @@ pub fn run() {
             commands::check_price_table_update,
             commands::set_price_table_auto_update,
             models_dev::search_models_dev_prices,
+            path_picker::pick_local_path,
+            update_check::get_update_check_status,
+            update_check::set_update_check_enabled,
+            update_check::check_app_update_now,
+            update_check::open_update_release_page,
             commands::get_db_info,
             commands::export_db_csv,
             commands::export_usage_csv,
             commands::cleanup_db,
             commands::reset_local_sync,
             commands::refresh_scan,
+            commands::scan_inventory::get_scan_inventory,
             commands::get_usage_details,
             commands::get_local_behavior_analysis,
             project_index::get_project_dimension_status,

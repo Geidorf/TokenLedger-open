@@ -160,10 +160,18 @@ pub(crate) struct MinimaxDatabaseSource {
     pub(crate) kind: MinimaxDatabaseKind,
 }
 
+/// 会去找的三个库：v2 运行库，以及旧库的两个名字（`~/.minimax` 在前）。
+pub(crate) fn minimax_database_candidates(home_dir: &Path) -> [PathBuf; 3] {
+    [
+        home_dir.join(".minimax/v2/sqlite/runtime-state.sqlite"),
+        home_dir.join(".minimax/sqlite.db"),
+        home_dir.join(".mavis/sqlite.db"),
+    ]
+}
+
 pub(crate) fn minimax_database_sources(home_dir: &Path) -> Vec<MinimaxDatabaseSource> {
     let mut sources = Vec::with_capacity(2);
-
-    let runtime_v2 = home_dir.join(".minimax/v2/sqlite/runtime-state.sqlite");
+    let [runtime_v2, minimax_legacy, mavis_legacy] = minimax_database_candidates(home_dir);
     if runtime_v2.is_file() {
         sources.push(MinimaxDatabaseSource {
             path: runtime_v2,
@@ -174,8 +182,6 @@ pub(crate) fn minimax_database_sources(home_dir: &Path) -> Vec<MinimaxDatabaseSo
     // MiniMaxCode used both names for the same legacy store. Prefer the
     // current ~/.minimax alias, but never scan both aliases in one pass: on
     // migrated installations they can be identical copies of the same DB.
-    let minimax_legacy = home_dir.join(".minimax/sqlite.db");
-    let mavis_legacy = home_dir.join(".mavis/sqlite.db");
     let legacy_path = if minimax_legacy.is_file() {
         Some(minimax_legacy)
     } else if mavis_legacy.is_file() {

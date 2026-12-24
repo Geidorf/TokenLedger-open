@@ -25,11 +25,13 @@ pub(crate) use deepseekgui::{
     deepseekgui_threads_dir, scan_deepseekgui, DEEPSEEKGUI_CHECKPOINT_SOURCE_KIND,
 };
 pub(crate) use hermes::{hermes_state_db_path, scan_hermes};
-pub(crate) use marvis::scan_tencent_marvis;
+pub(crate) use marvis::{scan_tencent_marvis, tencent_marvis_user_dir};
 pub(crate) use opencode::{extract_model_from_settings_change, scan_opencode_like};
-pub(crate) use qclaw::scan_qclaw;
-pub(crate) use trae::{scan_trae, TRAE_CHECKPOINT_SOURCE_KIND};
-pub(crate) use workbuddy::{scan_workbuddy, WORKBUDDY_PROJECT_CHECKPOINT_SOURCE_KIND};
+pub(crate) use qclaw::{qclaw_locations, scan_qclaw};
+pub(crate) use trae::{scan_trae, trae_locations, TRAE_CHECKPOINT_SOURCE_KIND};
+pub(crate) use workbuddy::{
+    scan_workbuddy, workbuddy_locations, WORKBUDDY_PROJECT_CHECKPOINT_SOURCE_KIND,
+};
 pub(crate) use zcode::{scan_zcode, zcode_db_path};
 
 #[cfg(test)]

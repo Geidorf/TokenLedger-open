@@ -31,7 +31,8 @@ import { deriveInsightTimeContext } from '../utils/insightRules';
 import { classifyCloudFailure, type CloudFailureKind } from '../utils/frontendContracts';
 import { showsYearHeatmap } from '../utils/heatmapWindow';
 import { rangeControlLabel } from '../utils/rangeDisplay';
-import { registeredToolDisplayNames, toolDisplayName } from '../utils/toolDisplayName';
+import { toolDisplayName } from '../utils/toolDisplayName';
+import { ScanInventoryPanel } from './ScanInventoryPanel';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { useTheme } from '../hooks/useTheme';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
@@ -715,35 +716,28 @@ export function DashboardTab({
           </button>
 
           {scope === 'local' && (
-            <div className="zero-data-diagnostics" role="region" aria-label={t('dashboard.empty.diagAria')}>
-              <div className="zero-data-diagnostics-head">
-                <FolderSearch className="h-4 w-4 text-primary" />
-                <span>{t('dashboard.empty.defaultDirs')}</span>
-              </div>
-              {/* 只列工具名，不写目录：各工具的日志位置随系统与安装方式变，事实在后端的扫描清单里，
-                  前端再抄一份就会和扫描器对不上（评审 I8）。名字取自三端共用的显示名表。 */}
-              <ul className="zero-data-paths-grid">
-                {registeredToolDisplayNames().map((name) => (
-                  <li className="zero-data-path-chip" key={name}><strong>{name}</strong></li>
-                ))}
-              </ul>
-              <p className="zero-data-diagnostics-tips">
-                {t('dashboard.empty.stillEmpty')}
-              </p>
-              <div className="zero-data-diagnostics-actions">
-                <button className="secondary-inline" type="button" onClick={requestOpenOnboarding}>
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {t('dashboard.empty.onboarding')}
-                </button>
-                <button className="ghost-inline" type="button" onClick={onOpenQuotaSettings}>
-                  <Settings className="h-3.5 w-3.5" />
-                  {t('dashboard.empty.quotaSources')}
-                </button>
-                <button className="ghost-inline" type="button" onClick={onOpenCloudSettings}>
-                  {t('dashboard.empty.settings')}
-                </button>
-              </div>
-            </div>
+            // 位置由后端的扫描清单给出（`get_scan_inventory`），前端不写任何目录；读不到清单时
+            // 这个组件退回只列受支持的工具名（评审 I8）。
+            <ScanInventoryPanel
+              ariaLabel={t('dashboard.empty.diagAria')}
+              scanBusy={scanBusy}
+              onScan={onScan}
+              extraActions={(
+                <>
+                  <button className="ghost-inline" type="button" onClick={requestOpenOnboarding}>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {t('dashboard.empty.onboarding')}
+                  </button>
+                  <button className="ghost-inline" type="button" onClick={onOpenQuotaSettings}>
+                    <Settings className="h-3.5 w-3.5" />
+                    {t('dashboard.empty.quotaSources')}
+                  </button>
+                  <button className="ghost-inline" type="button" onClick={onOpenCloudSettings}>
+                    {t('dashboard.empty.settings')}
+                  </button>
+                </>
+              )}
+            />
           )}
         </section>
         )}

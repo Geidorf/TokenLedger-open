@@ -1,0 +1,85 @@
+/* 概览空状态里的扫描清单：本机找到的工具与位置、没找到时会去哪里找。 */
+.scan-inventory-list {
+  display: grid;
+  gap: 6px;
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scan-inventory-tool {
+  display: grid;
+  grid-template-columns: minmax(96px, 148px) minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.scan-inventory-tool strong {
+  color: var(--color-text-primary);
+}
+
+.scan-inventory-tool-off {
+  margin-left: 6px;
+  color: var(--color-text-tertiary);
+  font-weight: 400;
+}
+
+.scan-inventory-paths {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+}
+
+.scan-inventory-paths code {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
+.scan-inventory-more {
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+}
+
+.scan-inventory-all {
+  margin-top: var(--space-2);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.scan-inventory-all > summary {
+  cursor: pointer;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scan-inventory-all > summary::before {
+  content: '▸';
+  color: var(--color-text-tertiary);
+}
+
+.scan-inventory-all[open] > summary::before {
+  content: '▾';
+}
+
+.scan-inventory-all > summary::-webkit-details-marker {
+  display: none;
+}
+
+.scan-inventory-all > summary:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 560px) {
+  .scan-inventory-tool {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

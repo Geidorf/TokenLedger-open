@@ -128,9 +128,9 @@ function validatePolicy(policy) {
   }
 }
 
-test('all 146 registered commands have generated permissions and exact per-window grants', () => {
+test('all 152 registered commands have generated permissions and exact per-window grants', () => {
   const policy = productionPolicy();
-  assert.equal(policy.registered.length, 146, 'review the surface matrix when adding or removing an application command');
+  assert.equal(policy.registered.length, 152, 'review the surface matrix when adding or removing an application command');
   validatePolicy(policy);
 });
 
@@ -166,6 +166,23 @@ test('quota alerts notify from Rust only: no webview holds notification plugin p
   for (const command of ['get_quota_alert_settings', 'set_quota_alert_settings']) {
     assert.ok(main.has(allow(command)), `${command} must remain callable from main`);
   }
+});
+
+test('file dialogs open from Rust only: no webview holds dialog or fs plugin permissions', () => {
+  const policy = productionPolicy();
+  assert.match(read('src-tauri/src/lib.rs'), /\.plugin\(tauri_plugin_dialog::init\(\)\)/);
+  for (const capability of policy.capabilities) {
+    for (const permission of capability.permissions) {
+      assert.ok(!/^(dialog|fs):/u.test(permission), `${capability.identifier} must not grant ${permission}`);
+    }
+  }
+  assert.ok(grants(policy, 'main').has(allow('pick_local_path')), 'the main window opens the picker through the app command');
+  for (const label of ['widget', 'desktop-widget', 'wallpaper']) {
+    assert.ok(!grants(policy, label).has(allow('pick_local_path')), `${label} must not open file dialogs`);
+  }
+  // 前端不装插件的 JS 包：选择框只能经应用自己的命令打开。
+  const dependencies = JSON.parse(read('package.json')).dependencies ?? {};
+  assert.equal(dependencies['@tauri-apps/plugin-dialog'], undefined);
 });
 
 test('retired API profile commands are neither registered nor granted', () => {
