@@ -43,6 +43,19 @@ test('已有型号任一单价变动超过 5 倍即失败，涨跌都算，刚�
   assert.match(check({ input: 0, output: 10, cache_input: 0.2, cache_write: 2.5 })[0], /从 0 变为非 0 或相反/u);
 });
 
+test('规整后重复或带首尾空白的型号键不收：客户端会挑其中一个来用，逐键比价看不出来', () => {
+  const hundredfold = { input: 200, output: 1000, cache_input: 20, cache_write: 250 };
+  const spaced = checkPriceTable({ current: pair(table({ 'm ': hundredfold }), 5), base: pair(table(), 4) });
+  assert.equal(spaced.length, 2);
+  assert.match(spaced[0], /带首尾空白/u);
+  assert.match(spaced[1], /同一个型号/u);
+  const cased = checkPriceTable({ current: pair(table({ M: hundredfold }), 5), base: pair(table(), 4) });
+  assert.equal(cased.length, 1);
+  assert.match(cased[0], /同一个型号/u);
+  // 没有基准（首次发布）时同样要查。
+  assert.equal(checkPriceTable({ current: pair(table({ M: hundredfold }), 1), base: null }).length, 1);
+});
+
 test('新增型号不算；删型号必须逐个登记，登记后不再按 default 比', () => {
   const base = pair(table(), 4);
   assert.deepEqual(checkPriceTable({ current: pair(table({ fresh: { input: 900, output: 9000 } }), 5), base }), []);

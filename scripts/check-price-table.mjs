@@ -251,6 +251,18 @@ export function checkPriceTable({ current, base, exemptions = [], removedModels 
     problems.push(`${META_FILE} 的 prices_sha256 与 ${PRICES_FILE} 不符（应为 ${digest}）；改了价格表要同时更新摘要并把 revision 加 1`);
   }
   // 当前表自身的写法检查不依赖基准：首次发布（没有基准）时也要查。
+  // 客户端匹配型号前会去掉首尾空白并转小写（rates.rs 的 evaluate_model_match），规整后相同的两个键
+  // 里它会挑一个来用；判据按字面键逐个比，看不出实际生效的是哪个。所以规整后重复的键、带首尾空白的键都不收。
+  const normalizedKeys = new Map();
+  for (const model of Object.keys(prices)) {
+    const normalized = model.trim().toLowerCase();
+    if (model !== model.trim()) problems.push(`型号键 ${JSON.stringify(model)} 带首尾空白：客户端会把它当成 ${JSON.stringify(model.trim())}，去掉空白再提交`);
+    if (normalizedKeys.has(normalized)) {
+      problems.push(`型号键 ${JSON.stringify(normalizedKeys.get(normalized))} 与 ${JSON.stringify(model)} 在客户端看来是同一个型号（忽略大小写与首尾空白）：只能留一个`);
+    } else {
+      normalizedKeys.set(normalized, model);
+    }
+  }
   for (const [model, entry] of Object.entries(prices)) {
     for (const segment of historyOf(entry)) {
       if (untilMs(segment) === null) problems.push(`${model} 的 history 里有一段的 until 不是 RFC 3339 时间，或秒的小数超过三位（${JSON.stringify(segment?.until)}）：发布检查只比到毫秒`);
