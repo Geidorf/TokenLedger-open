@@ -216,6 +216,56 @@ class FormatLayerBoundaryTest {
     }
 
     @Test
+    fun recordCarryAndSummaryShareTheSameTwoDecimalOutput() {
+        // 单条记录进位到 1 与普通金额走同一个两位小数出口：写法逐字相同，千分位也相同。
+        for (currency in CurrencyUnit.entries) {
+            assertEquals(
+                formatCurrencyAmount(1.0, currency),
+                formatCurrencyAmount(0.99995, currency, CostPrecision.Record)
+            )
+            assertEquals(
+                formatCurrencyMagnitudeOrNull(1.0, currency),
+                formatCurrencyMagnitudeOrNull(0.999999, currency, CostPrecision.Record)
+            )
+            for (value in listOf(1.0, 1.005, 999.995, 1_234.5, 128_640.34, 1e6)) {
+                assertEquals(
+                    "$currency $value",
+                    formatCurrencyAmount(value, currency),
+                    formatCurrencyAmount(value, currency, CostPrecision.Record)
+                )
+            }
+        }
+        assertEquals("≈¥1.00", formatCurrencyAmount(0.99995, CurrencyUnit.CNY, CostPrecision.Record))
+        assertEquals("≈$1,234.50", formatCurrencyAmount(1_234.5, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("≈¥128,640.34", formatCurrencyAmount(128_640.34, CurrencyUnit.CNY, CostPrecision.Record))
+        // 进位只发生在 4 位舍入达到 1 时；不到 1 的仍是 4 位，汇总精度下不足 0.01 的仍写「小于」。
+        assertEquals("≈$0.9999", formatCurrencyAmount(0.99994, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("≈$0.0050", formatCurrencyAmount(0.005, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("<$0.01", formatCurrencyAmount(0.005, CurrencyUnit.USD))
+        assertEquals("≈$1.00", formatCurrencyAmount(0.99995, CurrencyUnit.USD))
+        // 换算后进位：0.138882 美元 × 7.2 = ¥0.99995…，单条记录写 ≈¥1.00。
+        assertEquals(
+            "≈¥1.00",
+            formatCostForDisplay(0.99996 / 7.2, exchangeRate = 7.2, currency = CurrencyUnit.CNY, precision = CostPrecision.Record)
+        )
+        // 不可得与掩码不经过这个出口，两种精度下都不变。
+        for (precision in CostPrecision.entries) {
+            assertNull(formatCurrencyAmountOrNull(null, CurrencyUnit.USD, precision))
+            assertNull(formatCurrencyAmountOrNull(Double.NaN, CurrencyUnit.USD, precision))
+            assertNull(formatCurrencyAmountOrNull(-0.5, CurrencyUnit.USD, precision))
+            assertEquals("不可得", formatCostForDisplay(null, exchangeRate = 7.2, currency = CurrencyUnit.CNY, precision = precision))
+            assertEquals(
+                "¥***.*",
+                formatCostForDisplay(0.99995, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.CNY, precision = precision)
+            )
+            assertEquals(
+                "$***.*",
+                formatCostForDisplay(null, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.USD, precision = precision)
+            )
+        }
+    }
+
+    @Test
     fun signedMoneyUsesSignWithoutApproxAndKeepsTheLessThanCentRule() {
         assertEquals("+$3.20", formatSignedCurrencyAmount(3.2, CurrencyUnit.USD))
         assertEquals("−$1.05", formatSignedCurrencyAmount(-1.05, CurrencyUnit.USD))

@@ -34,9 +34,9 @@
 
 ![用量概览（深色）](../images/usage-overview-dark.png)
 
-## 请求
+## 明细
 
-![请求明细](../images/usage-requests.png)
+![明细记录](../images/usage-requests.png)
 
 列出用量明细：工具、模型、输入、输出、缓存合计、预估费用、时间、设备。一行不一定是一次调用，页面会标出当前的粒度：
 
