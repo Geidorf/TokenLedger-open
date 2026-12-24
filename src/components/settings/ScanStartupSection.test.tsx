@@ -461,6 +461,29 @@ describe("ScanStartupSection", () => {
       expect(dirs()).toHaveValue("~/a\n~/b");
     });
 
+    it("「浏览…」选中的文件夹追加成新的一行并立刻保存，结果在原位显示；文本框仍可手输", async () => {
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === "get_autostart_status") return autostartStatus({ supported: false, enabled: null });
+        if (command === "pick_local_path") return "/data/codex-home";
+        throw new Error("unknown command");
+      });
+      const onSettingChange = vi.fn().mockResolvedValue(true);
+      const view = render(<ScanStartupSection {...props} appSettings={{ ...props.appSettings, codex_extra_dirs: ["~/a"] }} onSettingChange={onSettingChange} />);
+      fireEvent.click(screen.getByRole("button", { name: "为「额外的 Codex 日志目录」选择文件夹" }));
+      await waitFor(() => expect(onSettingChange).toHaveBeenCalledExactlyOnceWith("codex_extra_dirs", ["~/a", "/data/codex-home"]));
+      expect(invokeMock).toHaveBeenCalledWith("pick_local_path", { kind: "folder" });
+      expect(dirs()).toHaveValue("~/a\n/data/codex-home");
+      expect(await screen.findByText("已保存")).toBeInTheDocument();
+      expect(dirs()).toBeEnabled();
+
+      // 存上之后再选同一个文件夹：去重后没有变化，不重复保存。
+      view.rerender(<ScanStartupSection {...props} appSettings={{ ...props.appSettings, codex_extra_dirs: ["~/a", "/data/codex-home"] }} onSettingChange={onSettingChange} />);
+      fireEvent.click(screen.getByRole("button", { name: "为「额外的 Codex 日志目录」选择文件夹" }));
+      await waitFor(() => expect(invokeMock.mock.calls.filter(([command]) => command === "pick_local_path")).toHaveLength(2));
+      await waitFor(() => expect(screen.getByRole("button", { name: "为「额外的 Codex 日志目录」选择文件夹" })).toBeEnabled());
+      expect(onSettingChange).toHaveBeenCalledTimes(1);
+    });
+
     it("目录没存上：草稿留着，原位重试", async () => {
       const onSettingChange = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
       render(<ScanStartupSection {...props} appSettings={{ ...props.appSettings, codex_extra_dirs: [] }} onSettingChange={onSettingChange} />);

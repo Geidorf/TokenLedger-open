@@ -66,7 +66,7 @@ export function mockDesktopHelperCommand(
       return { handled: true, value: mockUpdateCheck };
     case 'pick_local_path':
       // 浏览器里没有系统选择框：回一个示例路径，让「浏览…」的回填可以走查。
-      return { handled: true, value: payload.kind === 'file' ? '~/TokenLedger/backups/tokenledger-backup.tlbak' : '~/TokenLedger/backups' };
+      return { handled: true, value: payload.kind === 'file' ? '~/TokenLedger/backups/TokenLedger-20260715.tlbackup' : '~/TokenLedger/backups' };
     case 'open_update_release_page':
       return { handled: true, value: null };
     default:

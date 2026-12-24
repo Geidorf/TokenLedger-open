@@ -1800,6 +1800,7 @@ export const en: Record<MessageKey, string> = {
   'backup.quit': 'Quit TokenLedger',
   'backup.saving': 'Saving…',
   'backup.auto.heading': 'Automatic backups: write an encrypted backup to a local folder on a schedule (a synced cloud-drive folder works) and keep only the latest few.',
+  'backup.auto.dirField': 'automatic backup folder',
   'backup.auto.enabled': 'Automatic backups',
   'backup.auto.off': 'Off',
   'backup.auto.on': 'On',
@@ -4160,4 +4161,6 @@ export const en: Record<MessageKey, string> = {
   'pathPicker.browse': 'Browse…',
   'pathPicker.folderTitle': 'Pick a folder with the system dialog',
   'pathPicker.fileTitle': 'Pick a file with the system dialog',
+  'pathPicker.folderFor': 'Choose a folder for “{field}”',
+  'pathPicker.fileFor': 'Choose a file for “{field}”',
 };

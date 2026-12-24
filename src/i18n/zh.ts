@@ -1840,6 +1840,7 @@ export const zh = {
   'backup.quit': '退出 TokenLedger',
   'backup.saving': '保存中…',
   'backup.auto.heading': '自动备份：按时把加密备份写到一个本地文件夹（可以是网盘同步文件夹），只保留最近几份。',
+  'backup.auto.dirField': '自动备份的文件夹',
   'backup.auto.enabled': '自动备份',
   'backup.auto.off': '关闭',
   'backup.auto.on': '开启',
@@ -4237,6 +4238,8 @@ export const zh = {
   'pathPicker.browse': '浏览…',
   'pathPicker.folderTitle': '用系统的选择框选一个文件夹',
   'pathPicker.fileTitle': '用系统的选择框选一个文件',
+  'pathPicker.folderFor': '为「{field}」选择文件夹',
+  'pathPicker.fileFor': '为「{field}」选择文件',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof zh;

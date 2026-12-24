@@ -723,3 +723,41 @@
     outline-offset: -6px;
   }
 }
+
+/* 路径字段：文本框（照旧可手输）+ 右侧「浏览…」。表单栅格最窄一列是 220px，按钮仍在同一行；再窄才折到下一行。 */
+.app-shell .settings-navigation-main .settings-path-field {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-shell .settings-navigation-main .settings-path-field > .settings-input {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  flex: 1 1 120px;
+}
+
+.app-shell .settings-navigation-main .settings-path-field > button {
+  flex: none;
+}
+
+.app-shell .settings-navigation-main .settings-dir-list-field {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app-shell .settings-navigation-main .settings-dir-list-field > .settings-input {
+  width: 100%;
+  max-width: none;
+}
+
+.app-shell .settings-navigation-main .settings-dir-list-actions {
+  display: flex;
+  justify-content: flex-end;
+}

@@ -8,6 +8,7 @@ import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup, SettingsSubmitNote } from './SettingsPrimitives';
 import { Select } from '../Select';
+import { PathPickerButton } from '../PathPickerButton';
 
 export interface LocalBackupAutoView {
   enabled: boolean;
@@ -350,7 +351,11 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
         <div className="settings-form-grid">
           <label className="settings-field">
             <span>{t('backup.field.dir')}</span>
-            <input className="settings-input" type="text" value={dir} spellCheck={false} onChange={(e) => setDir(e.target.value)} />
+            {/* 文本框照旧可以手输；「浏览…」只是把系统选择框选中的路径填进来。 */}
+            <span className="settings-path-field">
+              <input className="settings-input" type="text" value={dir} spellCheck={false} onChange={(e) => setDir(e.target.value)} />
+              <PathPickerButton kind="folder" onPick={setDir} ariaLabel={t('pathPicker.folderFor', { field: t('backup.field.dir') })} />
+            </span>
           </label>
           <label className="settings-field">
             <span>{t('backup.field.passphrase')}</span>
@@ -385,15 +390,23 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
         <div className="settings-form-grid">
           <label className="settings-field">
             <span>{t('backup.field.file')}</span>
-            <input
-              className="settings-input"
-              type="text"
-              value={path}
-              spellCheck={false}
-              placeholder={t('backup.field.fileHint')}
-              disabled={busy === 'preview' || busy === 'apply'}
-              onChange={(e) => pickFile(e.target.value)}
-            />
+            <span className="settings-path-field">
+              <input
+                className="settings-input"
+                type="text"
+                value={path}
+                spellCheck={false}
+                placeholder={t('backup.field.fileHint')}
+                disabled={busy === 'preview' || busy === 'apply'}
+                onChange={(e) => pickFile(e.target.value)}
+              />
+              <PathPickerButton
+                kind="file"
+                onPick={pickFile}
+                disabled={busy === 'preview' || busy === 'apply'}
+                ariaLabel={t('pathPicker.fileFor', { field: t('backup.field.file') })}
+              />
+            </span>
           </label>
           <label className="settings-field">
             <span>{t('backup.field.passphrase')}</span>
@@ -528,7 +541,10 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
           </label>
           <label className="settings-field">
             <span>{t('backup.field.dir')}</span>
-            <input className="settings-input" type="text" value={autoDir} spellCheck={false} onChange={(e) => setAutoDir(e.target.value)} />
+            <span className="settings-path-field">
+              <input className="settings-input" type="text" value={autoDir} spellCheck={false} onChange={(e) => setAutoDir(e.target.value)} />
+              <PathPickerButton kind="folder" onPick={setAutoDir} ariaLabel={t('pathPicker.folderFor', { field: t('backup.auto.dirField') })} />
+            </span>
           </label>
           <label className="settings-field">
             <span>{t('backup.auto.passphrase')}</span>

@@ -1,3 +1,4 @@
+import { PathPickerButton } from "../PathPickerButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "../../i18n";
@@ -220,27 +221,42 @@ function CodexExtraDirsRow(props: ScanStartupSectionProps) {
       wideControl
       saveFeedback={save.feedbackFor("codex_extra_dirs")}
     >
-      <textarea
-        className="settings-input settings-dir-list"
-        rows={3}
-        spellCheck={false}
-        value={draft}
-        placeholder={"%APPDATA%\\Example\\codex-home\n~/example/codex-home"}
-        aria-label={t("scanStartup.codexDirs.label")}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          draftRef.current = event.target.value;
-          if (timer.current !== null) window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(commit, EXTRA_DIRS_SAVE_DELAY_MS);
-        }}
-        onFocus={() => { focused.current = true; }}
-        onBlur={() => {
-          focused.current = false;
-          commit();
-          // 没有改动时也把草稿收成规范写法（去空行、去重）。
-          if (parseExtraDirs(draftRef.current).join("\n") === savedTextRef.current) setDraft(savedTextRef.current);
-        }}
-      />
+      <div className="settings-dir-list-field">
+        <textarea
+          className="settings-input settings-dir-list"
+          rows={3}
+          spellCheck={false}
+          value={draft}
+          placeholder={"%APPDATA%\\Example\\codex-home\n~/example/codex-home"}
+          aria-label={t("scanStartup.codexDirs.label")}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            draftRef.current = event.target.value;
+            if (timer.current !== null) window.clearTimeout(timer.current);
+            timer.current = window.setTimeout(commit, EXTRA_DIRS_SAVE_DELAY_MS);
+          }}
+          onFocus={() => { focused.current = true; }}
+          onBlur={() => {
+            focused.current = false;
+            commit();
+            // 没有改动时也把草稿收成规范写法（去空行、去重）。
+            if (parseExtraDirs(draftRef.current).join("\n") === savedTextRef.current) setDraft(savedTextRef.current);
+          }}
+        />
+        {/* 选中的文件夹追加成新的一行，立刻走同一条保存路径（`commit`），结果同样显示在这一行。 */}
+        <div className="settings-dir-list-actions">
+          <PathPickerButton
+            kind="folder"
+            ariaLabel={t("pathPicker.folderFor", { field: t("scanStartup.codexDirs.label") })}
+            onPick={(picked) => {
+              const next = parseExtraDirs(`${draftRef.current}\n${picked}`).join("\n");
+              setDraft(next);
+              draftRef.current = next;
+              commit();
+            }}
+          />
+        </div>
+      </div>
     </SettingsRow>
   );
 }
