@@ -10,7 +10,7 @@ TokenLedger 是一本 AI 工具的 Token 账本：它读取你电脑上各个 AI
 
 1. [安装](01-install.md)：下载哪个包，未签名安装包在 Windows 与 macOS 上怎么放行
 2. [首次启动引导](02-first-run.md)：四步把账本跑起来
-3. [用量页面](03-usage.md)：概览、请求、会话、额度
+3. [用量页面](03-usage.md)：概览、明细、会话、额度
 4. [网关与路由组](04-gateway-routing.md)：Agent、供应商、网关、路由
 5. [预算提醒](05-budget.md)：按日、周、月设费用或 Token 预算
 6. [云端同步与手机端](06-cloud-mobile.md)：多设备汇总与 Android 看板

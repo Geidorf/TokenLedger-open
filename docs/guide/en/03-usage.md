@@ -34,9 +34,9 @@ The same page in the dark theme:
 
 ![Usage overview, dark](../images/usage-overview-dark.png)
 
-## Requests
+## Records
 
-![Requests](../images/usage-requests.png)
+![Records](../images/usage-requests.png)
 
 Usage details: tool, model, input, output, total cache, estimated cost, time and device. A row is not always one call; the page labels the current granularity:
 
