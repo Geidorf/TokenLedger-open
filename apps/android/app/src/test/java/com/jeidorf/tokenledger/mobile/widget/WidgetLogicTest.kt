@@ -433,6 +433,27 @@ class WidgetLogicTest {
     }
 
     @Test
+    fun primaryOnlyLineKeepsTheWholeNumberInsteadOfClippingIt() {
+        // 够宽：范围和数字写在一行，字号不变。
+        assertEquals(WidgetPrimaryLine("本月 987.6M", 17f), widgetPrimaryLine("本月 987.6M", "987.6M", 17f, 234f, 1f))
+        // 110dp、字号 200%：先省掉范围，再把字号降到数字放得下为止。
+        val inner = WidgetMetrics.innerWidthDp(110f)
+        val narrow = widgetPrimaryLine("本月 987.6M", "987.6M", 15f, inner, 2f)
+        assertEquals("987.6M", narrow.text)
+        assertTrue(narrow.fontSp < 15f && narrow.fontSp >= WIDGET_PRIMARY_MIN_SP)
+        assertTrue(estimateWidgetTextWidthDp(narrow.text, narrow.fontSp, 2f, bold = true) <= inner)
+        // 任何宽度与字号：选出来的那一行放得下，且数字与单位完整。
+        for (width in 110..400 step 10) for (scale in listOf(1f, 1.3f, 1.5f, 2f)) {
+            val available = WidgetMetrics.innerWidthDp(width.toFloat())
+            val line = widgetPrimaryLine("本月 987.6M", "987.6M", if (width < 180) 15f else 17f, available, scale)
+            assertTrue("$width@$scale: $line", line.text.endsWith("987.6M"))
+            assertTrue("$width@$scale: $line", estimateWidgetTextWidthDp(line.text, line.fontSp, scale, bold = true) <= available)
+        }
+        // 实在放不下也不低于最小字号、不给空串。
+        assertEquals(WidgetPrimaryLine("9,876.5M", WIDGET_PRIMARY_MIN_SP), widgetPrimaryLine("本月 9,876.5M", "9,876.5M", 15f, 10f, 2f))
+    }
+
+    @Test
     fun usageAndMessageLayoutsReflowAtTwoHundredPercentInsteadOfClipping() {
         assertEquals(WidgetUsageLayout.Split, widgetUsageLayout(250f, 58f, 1f))
         assertEquals(WidgetUsageLayout.PrimaryOnly, widgetUsageLayout(250f, 58f, 2f))

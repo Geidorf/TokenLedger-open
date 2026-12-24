@@ -94,6 +94,29 @@ internal fun widgetFittingText(
 ): String = candidates.firstOrNull { estimateWidgetTextWidthDp(it, fontSp, fontScale, bold) <= availableWidthDp }
     ?: candidates.lastOrNull().orEmpty()
 
+/** 只留主数字时写什么、用多大字。 */
+internal data class WidgetPrimaryLine(val text: String, val fontSp: Float)
+
+/**
+ * 只留主 Token 的那一行怎么写：先试「本月 987.6M」，放不下省掉时间范围只写数字，还放不下就把字号
+ * 逐级降到 [WIDGET_PRIMARY_MIN_SP]。数字与单位始终完整；省掉的范围和金额都在整卡读屏里。
+ */
+internal fun widgetPrimaryLine(
+    inline: String,
+    number: String,
+    baseFontSp: Float,
+    availableWidthDp: Float,
+    fontScale: Float
+): WidgetPrimaryLine {
+    fun fits(text: String, sp: Float) = estimateWidgetTextWidthDp(text, sp, fontScale, bold = true) <= availableWidthDp
+    if (fits(inline, baseFontSp)) return WidgetPrimaryLine(inline, baseFontSp)
+    var sp = baseFontSp
+    while (sp > WIDGET_PRIMARY_MIN_SP && !fits(number, sp)) sp -= 1f
+    return WidgetPrimaryLine(number, sp.coerceAtLeast(WIDGET_PRIMARY_MIN_SP))
+}
+
+internal const val WIDGET_PRIMARY_MIN_SP = 9f
+
 /** 先保留完整来源集再由尺寸裁决，+N 才能覆盖第四个及之后的来源。 */
 internal fun widgetLayoutProviders(providers: List<WidgetQuotaProvider>, providerId: String?): List<WidgetQuotaProvider> =
     providerId?.let { id -> providers.firstOrNull { it.id == id } }?.let(::listOf) ?: providers

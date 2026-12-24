@@ -250,6 +250,12 @@ export function checkPriceTable({ current, base, exemptions = [], removedModels 
   if (meta?.prices_sha256 !== digest) {
     problems.push(`${META_FILE} 的 prices_sha256 与 ${PRICES_FILE} 不符（应为 ${digest}）；改了价格表要同时更新摘要并把 revision 加 1`);
   }
+  // 当前表自身的写法检查不依赖基准：首次发布（没有基准）时也要查。
+  for (const [model, entry] of Object.entries(prices)) {
+    for (const segment of historyOf(entry)) {
+      if (untilMs(segment) === null) problems.push(`${model} 的 history 里有一段的 until 不是 RFC 3339 时间，或秒的小数超过三位（${JSON.stringify(segment?.until)}）：发布检查只比到毫秒`);
+    }
+  }
   if (!base) return problems;
 
   const changed = !current.pricesBytes.equals(base.pricesBytes);
@@ -277,11 +283,6 @@ export function checkPriceTable({ current, base, exemptions = [], removedModels 
   if (!isObject(basePrices) || !basePrices.default) {
     problems.push('基准修订的价格表不是带 default 兜底条目的 JSON 对象，无法比较价格变动');
     return problems;
-  }
-  for (const [model, entry] of Object.entries(prices)) {
-    for (const segment of historyOf(entry)) {
-      if (untilMs(segment) === null) problems.push(`${model} 的 history 里有一段的 until 不是 RFC 3339 时间，或秒的小数超过三位（${JSON.stringify(segment?.until)}）：发布检查只比到毫秒`);
-    }
   }
   // 被删的型号实际落到哪个价，取决于客户端的型号匹配与各工具自己的兜底键（不一定是 default），
   // 这里不复制那套规则：删型号一律要逐个登记，登记时自己核对过落点。

@@ -137,6 +137,10 @@ test('新增、移动、删除旧价段都按各时段实际生效的价比', ()
   });
   assert.equal(subMs.length, 1);
   assert.match(subMs[0], /秒的小数超过三位/u);
+  // 首次发布没有基准：当前表自身的写法照样要查。
+  const firstPublish = checkPriceTable({ current: pair(withHistory(segment('2026-12-20T00:00:00.0001Z', 300)), 1), base: null });
+  assert.equal(firstPublish.length, 1);
+  assert.match(firstPublish[0], /秒的小数超过三位/u);
   assert.equal(untilMs({ until: '2026-12-20T00:00:00.123Z' }), Date.parse('2026-12-20T00:00:00.123Z'));
 });
 

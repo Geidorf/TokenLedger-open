@@ -150,14 +150,18 @@ internal fun SingleUsageCard(
             modifier = modifier,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val tokens = formatCompactTokens(usage.effectiveTokens)
+            val line = widgetPrimaryLine(
+                inline = widgetString(R.string.widget_range_inline, widgetString(usage.range.labelRes), tokens),
+                number = tokens,
+                baseFontSp = if (WidgetMetrics.isNarrow(size.width)) 15f else 17f,
+                availableWidthDp = WidgetMetrics.innerWidthDp(size.width.value),
+                fontScale = fontScale
+            )
             WidgetText(
-                widgetString(
-                    R.string.widget_range_inline,
-                    widgetString(usage.range.labelRes),
-                    formatCompactTokens(usage.effectiveTokens)
-                ),
+                line.text,
                 colors.text,
-                if (WidgetMetrics.isNarrow(size.width)) 15.sp else 17.sp,
+                line.fontSp.sp,
                 FontWeight.Bold,
                 modifier = GlanceModifier.defaultWeight()
             )

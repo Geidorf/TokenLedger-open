@@ -168,7 +168,9 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                     splitCostWidthDp = estimateWidgetTextWidthDp(cost, 11f, scale, bold = true),
                     stackedCostWidthDp = estimateWidgetTextWidthDp(cost, 10f, scale, bold = true))) {
                     WidgetUsageLayout.PrimaryOnly -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                        Label("本月 987.6M", if(width < 180) 15 else 17, bold = true)
+                        val line = widgetPrimaryLine("本月 987.6M", "987.6M", if(width < 180) 15f else 17f,
+                            WidgetMetrics.innerWidthDp(width.toFloat()), scale)
+                        Label(line.text, line.fontSp.toInt(), bold = true)
                     }
                     WidgetUsageLayout.Split -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Label("本月有效 Token", 9, muted); Label("987.6M", 21, bold = true) }
@@ -497,6 +499,11 @@ fun LauncherRing200Screenshot() { LauncherFixture(WidgetMode.MultiRing, 200, 200
 @Preview(name = "Launcher UsageStacked200", device = "spec:width=320dp,height=120dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
 @Composable
 fun LauncherUsageStacked200Screenshot() { LauncherFixture(WidgetMode.SingleUsage, 320, 120) }
+
+@PreviewTest
+@Preview(name = "Launcher UsageNarrow200", device = "spec:width=110dp,height=100dp,dpi=160", fontScale = 2.0f, locale = "zh-rCN")
+@Composable
+fun LauncherUsageNarrow200Screenshot() { LauncherFixture(WidgetMode.SingleUsage, 110, 100) }
 
 @PreviewTest
 @Preview(name = "Launcher UsageHistoryDark", device = "spec:width=320dp,height=80dp,dpi=160", locale = "zh-rCN")

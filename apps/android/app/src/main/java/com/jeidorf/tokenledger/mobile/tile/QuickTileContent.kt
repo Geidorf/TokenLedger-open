@@ -102,6 +102,14 @@ internal fun quickTileContent(
     return noData(look)
 }
 
+/**
+ * 交给系统的 `contentDescription`。Android 11 起完整的读屏文字走 `stateDescription`，这里只给
+ * 看得见的两行，免得念两遍；更早的系统没有 `stateDescription`，就把完整的那段（含今日费用，
+ * 已按「隐藏费用」处理）放在这里，否则副行不再带的费用在这些系统上就读不到了。
+ */
+internal fun quickTileContentDescription(content: QuickTileContent, sdkInt: Int): String =
+    if (sdkInt >= 30) listOfNotNull(content.label, content.subtitle).joinToString("，") else content.stateDescription
+
 /** 最紧的窗口：先正常窗口里可用最少的，没有再看历史窗口；平手按额度条的截断优先级。 */
 internal fun tightestQuotaRow(rows: List<WidgetQuotaBarRow>): WidgetQuotaBarRow? {
     val order = compareBy<WidgetQuotaBarRow>({ it.availablePercent }, { it.rank })

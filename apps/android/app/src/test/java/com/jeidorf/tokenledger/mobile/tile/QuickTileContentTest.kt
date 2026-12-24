@@ -127,6 +127,21 @@ class QuickTileContentTest {
     }
 
     @Test
+    fun olderSystemsHearTheCostThroughTheContentDescription() {
+        val content = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = false, look = tileFixtures())
+        // Android 11 起：看得见的两行，完整的那段走 stateDescription，不念两遍。
+        assertEquals("可用 72%，Codex 每周", quickTileContentDescription(content, 30))
+        // 更早的系统没有 stateDescription：完整的那段（含今日费用）放进 contentDescription。
+        for (sdk in listOf(26, 28, 29)) {
+            assertEquals(content.stateDescription, quickTileContentDescription(content, sdk))
+            assertTrue(quickTileContentDescription(content, sdk).contains("今日预估费用 ≈¥12.50"))
+        }
+        val masked = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = true, look = tileFixtures())
+        assertTrue(quickTileContentDescription(masked, 29).endsWith("今日预估费用已隐藏"))
+        assertFalse(quickTileContentDescription(masked, 29).contains("12.50"))
+    }
+
+    @Test
     fun maskedCostNeverLeaks() {
         val content = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = true, look = tileFixtures())
         assertEquals("Codex 每周", content.subtitle)
