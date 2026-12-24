@@ -193,6 +193,8 @@ pub(super) fn normalize_details_request(
         range: query.range.clone(),
         start: query.start.clone(),
         end: query.end.clone(),
+        // 云端按日历日存取，不认这个字段。
+        by_day_start: false,
         timezone: query.timezone.clone(),
         machines: query.machines.clone(),
         machine: query.machine.clone(),

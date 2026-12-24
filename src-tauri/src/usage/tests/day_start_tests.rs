@@ -234,6 +234,48 @@ fn behavior_analysis_keeps_month_and_custom_windows_on_the_calendar() {
 }
 
 #[test]
+fn a_day_opened_from_a_chart_covers_that_user_day() {
+    let app = app_starting_at_four(
+        "day_start_drill",
+        &[
+            "2026-10-19 02:00:00",
+            "2026-10-19 12:00:00",
+            "2026-10-20 01:00:00",
+            "2026-10-20 05:00:00",
+        ],
+    );
+    let details = |by_day_start| {
+        let value = get_usage_details_impl_at(
+            &app,
+            UsageDetailsQuery {
+                scope: Some("local".into()),
+                range: "custom".into(),
+                start: Some("2026-10-19".into()),
+                end: Some("2026-10-19".into()),
+                by_day_start,
+                ..Default::default()
+            },
+            at(2026, 10, 21, 9),
+        )
+        .unwrap();
+        let mut times: Vec<String> = value["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["timestamp"].as_str().unwrap()[..16].to_string())
+            .collect();
+        times.sort();
+        (times, value["meta"]["query"]["byDayStart"].clone())
+    };
+    let (user_day, echo) = details(true);
+    assert_eq!(user_day, ["2026-10-19T12:00", "2026-10-20T01:00"]);
+    assert_eq!(echo, true);
+    let (calendar_day, echo) = details(false);
+    assert_eq!(calendar_day, ["2026-10-19T02:00", "2026-10-19T12:00"]);
+    assert!(echo.is_null());
+}
+
+#[test]
 fn day_start_inside_a_dst_change_resolves_to_one_instant() {
     let new_york: Tz = "America/New_York".parse().unwrap();
     let today = |day_start, now: DateTime<Tz>| {

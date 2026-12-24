@@ -159,6 +159,20 @@ describe('overview day drill-down (audit P0-1)', () => {
     expect(new Set(page.items.map((item) => item.tool)).size).toBeGreaterThan(1);
   });
 
+  it('reads the user day when the date was split at the day start', async () => {
+    await invoke('save_settings', { changes: { day_rollover_hour: 4 } });
+    const { result } = renderHook(() => useAppSlice('local'));
+    act(() => { result.current.drill.drillIntoDay(DRILL_DAY, undefined, true); });
+    expect(result.current.customRange).toEqual({ start: DRILL_DAY, end: DRILL_DAY, byDayStart: true });
+    const page = await loadDetails(result);
+    expect(page.items.length).toBeGreaterThan(0);
+    const from = new Date(`${DRILL_DAY}T04:00:00`).getTime();
+    expect(page.items.every((item) => {
+      const at = new Date(item.timestamp.replace(' ', 'T')).getTime();
+      return at >= from && at < from + 24 * 3_600_000;
+    })).toBe(true);
+  });
+
   it('narrows the day to the focused Agent when the drill comes from a focused calendar', () => {
     const { result } = renderHook(() => useAppSlice('local'));
     act(() => { result.current.drill.drillIntoDay(DRILL_DAY, { tools: ['codex'], models: [] }); });

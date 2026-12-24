@@ -105,9 +105,9 @@ describe('bucketLabel and drill', () => {
   });
 
   it('drills hour and day findings into that day, with the entity for surges', () => {
-    expect(findingDrill(finding({}))).toEqual({ date: '2026-10-24', tools: [], models: [] });
+    expect(findingDrill(finding({}))).toEqual({ date: '2026-10-24', tools: [], models: [], userDay: false });
     expect(findingDrill(finding({ kind: 'toolSurge', granularity: 'day', bucket: '2026-10-22', subject: 'claude' })))
-      .toEqual({ date: '2026-10-22', tools: ['claude'], models: [] });
+      .toEqual({ date: '2026-10-22', tools: ['claude'], models: [], userDay: true });
     expect(findingDrill(finding({ kind: 'gatewayErrors' }))).toBeNull();
     expect(findingDrill(finding({ kind: 'expensiveSession', granularity: 'session' }))).toBeNull();
   });

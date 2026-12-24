@@ -94,7 +94,7 @@ interface DashboardTabProps {
   refreshCompletedAt: string;
   /** 日期下钻：进入该日的单日复盘（审计 P0-1）。 */
   /** `entity` 只在热力图只看某个 Agent、模型或账号时传：单日明细同时按它筛选。 */
-  onSelectDate?: (date: string, entity?: { tools: string[]; models: string[]; providers?: string[] }) => void;
+  onSelectDate?: (date: string, entity?: { tools: string[]; models: string[]; providers?: string[] }, byDayStart?: boolean) => void;
   /** 用户设的每天起始时刻，0–6 点。 */
   dayStartHour?: number;
   /**

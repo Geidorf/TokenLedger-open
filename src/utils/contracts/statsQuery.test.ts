@@ -20,6 +20,16 @@ import {
 const base = { timezone: 'Asia/Shanghai', machines: [], tools: [], models: [], search: null, tokenMode: 'effective' };
 
 describe('normalizeStatsQuery 自定义日期区间（T10.108）', () => {
+  it('单日可以按用户的一天取，进查询键；多日与预设范围不带这个字段', () => {
+    const day = { ...base, range: 'custom', start: '2026-08-01', end: '2026-08-01' };
+    const userDay = normalizeStatsQuery({ ...day, byDayStart: true });
+    expect(userDay.byDayStart).toBe(true);
+    expect(statsQueryKey(userDay)).not.toBe(statsQueryKey(normalizeStatsQuery(day)));
+    expect(normalizeStatsQuery({ ...day, byDayStart: false })).not.toHaveProperty('byDayStart');
+    expect(normalizeStatsQuery({ ...day, end: '2026-08-02', byDayStart: true })).not.toHaveProperty('byDayStart');
+    expect(normalizeStatsQuery({ ...base, range: 'today', byDayStart: true })).not.toHaveProperty('byDayStart');
+  });
+
   it('custom 范围把闭区间两端写进 canonical 上下文与查询键', () => {
     const query = normalizeStatsQuery({ ...base, range: 'custom', start: ' 2026-08-01 ', end: '2026-08-31' });
     expect(query).toMatchObject({ range: 'custom', start: '2026-08-01', end: '2026-08-31' });
@@ -329,6 +339,8 @@ describe('sameCustomRange：范围切换是否复用屏幕上那一帧（T10.200
     expect(sameCustomRange(a, { ...a })).toBe(true);
     expect(sameCustomRange(a, b)).toBe(false);
     expect(sameCustomRange({ start: '2026-10-02', end: '2026-10-07' }, a)).toBe(false);
+    const day = { start: '2026-10-01', end: '2026-10-01' };
+    expect(sameCustomRange(day, { ...day, byDayStart: true })).toBe(false);
   });
 
   it('都没选范围时视为相同（自定义 → 预设 的切换不该保留旧帧）', () => {

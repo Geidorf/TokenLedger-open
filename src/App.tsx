@@ -739,7 +739,8 @@ function MainApp() {
                   scanBusy={busy.scan}
                   ledgerEmpty={localLedgerEmpty}
                   onSelectDate={(date) => {
-                    statsHook.changeRange('custom', { start: date, end: date });
+                    const byDayStart = settings.appSettings.day_rollover_hour > 0;
+                    statsHook.changeRange('custom', byDayStart ? { start: date, end: date, byDayStart } : { start: date, end: date });
                     usageDetails.setDetailFilters(EMPTY_DETAIL_FILTERS);
                     changeTab('logs', true);
                   }}

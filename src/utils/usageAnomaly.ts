@@ -194,12 +194,14 @@ export function describeFinding(finding: AnomalyFinding, now: Date = new Date(),
 }
 
 /** 能下钻到某天明细的异常：小时与天按日期，Agent / 模型放量带上实体筛选。 */
-export function findingDrill(finding: AnomalyFinding): { date: string; tools: string[]; models: string[] } | null {
+export function findingDrill(finding: AnomalyFinding): { date: string; tools: string[]; models: string[]; userDay: boolean } | null {
   if (finding.granularity === 'session') return null;
   const date = finding.bucket.slice(0, 10);
   if (finding.kind === 'gatewayErrors') return null;
   return {
     date,
+    // 按天的发现用的是用户的一天；按小时的，日期就是那个钟点所在的日历日。
+    userDay: finding.granularity === 'day',
     tools: finding.kind === 'toolSurge' && finding.subject ? [finding.subject] : [],
     models: finding.kind === 'modelSurge' && finding.subject ? [finding.subject] : [],
   };

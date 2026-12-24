@@ -29,6 +29,9 @@ pub struct LocalStatsQuery {
     pub start: Option<String>,
     #[serde(default)]
     pub end: Option<String>,
+    /// 单日自定义范围按用户的一天取（每天的起始时刻起 24 小时），仅本机。
+    #[serde(default)]
+    pub by_day_start: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
@@ -59,6 +62,9 @@ pub struct UsageDetailsQuery {
     pub start: Option<String>,
     #[serde(default)]
     pub end: Option<String>,
+    /// 单日自定义范围按用户的一天取（每天的起始时刻起 24 小时），仅本机。
+    #[serde(default)]
+    pub by_day_start: bool,
     #[serde(default)]
     pub cursor: Option<String>,
     #[serde(default)]
@@ -98,6 +104,9 @@ pub struct EntityDashboardQuery {
     pub start: Option<String>,
     #[serde(default)]
     pub end: Option<String>,
+    /// 单日自定义范围按用户的一天取（每天的起始时刻起 24 小时），仅本机。
+    #[serde(default)]
+    pub by_day_start: bool,
 }
 
 #[derive(Debug, Clone)]

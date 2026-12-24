@@ -44,8 +44,8 @@ const turnoverHour = (range: string, dayStartHour: number) => (range === 'month'
  * sends no synthetic bounds for them. `meta.start` / `meta.end` of the
  * response are the source of truth for the analysed dates.
  */
-export function behaviorRangeBounds(range: RangeKey, customRange: CustomDateRange | null): { start?: string; end?: string } {
-  if (range === 'custom') return customRange ? { start: customRange.start, end: customRange.end } : {};
+export function behaviorRangeBounds(range: RangeKey, customRange: CustomDateRange | null): Partial<CustomDateRange> {
+  if (range === 'custom') return customRange ? { ...customRange } : {};
   return {};
 }
 
@@ -129,7 +129,7 @@ export function useBehaviorAnalysis({
       reset({ key: 'behavior.needDateRange' });
       return;
     }
-    const queryKey = JSON.stringify([range, bounds.start ?? null, bounds.end ?? null, timezone, dayStartHour, projectFilter]);
+    const queryKey = JSON.stringify([range, bounds.start ?? null, bounds.end ?? null, bounds.byDayStart ?? false, timezone, dayStartHour, projectFilter]);
     if (dataQueryKey.current === queryKey) {
       setRefreshing(true);
     } else {
@@ -155,6 +155,7 @@ export function useBehaviorAnalysis({
           range,
           start: bounds.start ?? null,
           end: bounds.end ?? null,
+          ...(bounds.byDayStart ? { byDayStart: true } : {}),
           timezone,
           machines: [],
           tools: [],

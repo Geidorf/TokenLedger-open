@@ -59,15 +59,16 @@ describe('UsageAnomalyView', () => {
     const { onSelectDate } = renderView({ report: report([spike]) });
     const card = screen.getByRole('button', { name: /Token 突增，今天 15:00/ });
     fireEvent.click(card);
-    expect(onSelectDate).toHaveBeenCalledWith('2026-10-24', undefined);
+    expect(onSelectDate).toHaveBeenCalledWith('2026-10-24', undefined, false);
   });
 
   it('passes the model filter when a model surge is opened', () => {
     const { onSelectDate } = renderView({
       report: report([{ ...spike, id: 'm', kind: 'modelSurge', granularity: 'day', bucket: '2026-10-23', subject: 'model-b' }]),
+      dayStartHour: 4,
     });
     fireEvent.click(screen.getByRole('button', { name: /model-b 放量/ }));
-    expect(onSelectDate).toHaveBeenCalledWith('2026-10-23', { tools: [], models: ['model-b'] });
+    expect(onSelectDate).toHaveBeenCalledWith('2026-10-23', { tools: [], models: ['model-b'] }, true);
   });
 
   it('lists checks that could not run', () => {

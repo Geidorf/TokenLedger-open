@@ -276,7 +276,7 @@ Token 口径：`inputTokens = input`（网关已扣除缓存读取的净输入�
 
 同一维度内是 OR，不同维度间是 AND；空数组表示不限制该维度。云端 RPC 必须校验 `auth.uid()`，本地命令只读当前应用数据库。`meta.query` 只回显规范化后的 canonical 上下文，供 UI 判断响应、缓存和游标是否仍匹配当前选择。
 
-`range` 取值 `today | week | month | year | all | custom`。`custom`（T10.108）必须同时携带 `start` 与 `end`（本地 `YYYY-MM-DD` 闭区间，`start ≤ end`，最长 731 天）；二者是查询身份的一部分，进入 canonical 上下文、`meta.query` 回显、缓存指纹与 v2 cursor。预设范围不携带这两个字段，规范化时一律丢弃。自 T10.113 迁移 `20260905162953_android_custom_date_ranges.sql` 起，四个云端 v2 RPC 支持相同 custom 查询，Android 已接入；开始日期不得晚于所请求时区的今天，未来结束截到请求时刻，单日用小时桶，其余用日桶，同期取前方等长日期区间并按同一进度截止。custom 热力图从 start 起至有效 end 截止，预设范围仍提供全年热力图。桌面（T10.185 起）与 Android 的云端 scope 都把 `start/end` 随查询发给对应 v2 RPC。尚未部署迁移的云端若缺少 v2 签名，或以 HTTP 400、SQLSTATE `22023`、`query-v2: invalid range custom` 明确拒绝 custom，两端都显示能力不可用（桌面文案为「云端范围受限」），禁止退回预设、丢弃日期或显示 0。所有旧入口降级规则均只适用于预设范围。
+`range` 取值 `today | week | month | year | all | custom`。`custom`（T10.108）必须同时携带 `start` 与 `end`（本地 `YYYY-MM-DD` 闭区间，`start ≤ end`，最长 731 天）；二者是查询身份的一部分，进入 canonical 上下文、`meta.query` 回显、缓存指纹与 v2 cursor。预设范围不携带这两个字段，规范化时一律丢弃。本机单日（`start = end`）可另带 `byDayStart: true`：窗口是用户的那一天，从每天的起始时刻到次日同一时刻前一秒；它同样是查询身份的一部分并原样回显，只在从行为页日期或按天的异常进入明细时使用，云端与多日范围忽略它。自 T10.113 迁移 `20260905162953_android_custom_date_ranges.sql` 起，四个云端 v2 RPC 支持相同 custom 查询，Android 已接入；开始日期不得晚于所请求时区的今天，未来结束截到请求时刻，单日用小时桶，其余用日桶，同期取前方等长日期区间并按同一进度截止。custom 热力图从 start 起至有效 end 截止，预设范围仍提供全年热力图。桌面（T10.185 起）与 Android 的云端 scope 都把 `start/end` 随查询发给对应 v2 RPC。尚未部署迁移的云端若缺少 v2 签名，或以 HTTP 400、SQLSTATE `22023`、`query-v2: invalid range custom` 明确拒绝 custom，两端都显示能力不可用（桌面文案为「云端范围受限」），禁止退回预设、丢弃日期或显示 0。所有旧入口降级规则均只适用于预设范围。
 
 ### 4.1 规范化与预算
 

@@ -103,6 +103,7 @@ pub(crate) fn normalize_entity_query(
         token_mode: raw.token_mode.clone(),
         start: raw.start.clone(),
         end: raw.end.clone(),
+        by_day_start: raw.by_day_start,
     })?;
     match entity.kind {
         EntityKind::Tool if !query.tools.is_empty() => {

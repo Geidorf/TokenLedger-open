@@ -4,7 +4,7 @@
 //! 由 `append_stats_filters_with_entity` 换成存储时间绑进 `WHERE`。
 //!
 //! 有意按日历算、不受起始时刻影响的有三处，都从这里取值而不是各自写零点：
-//! - 本月、今年从 1 日零点起；自定义区间是用户点选的日历日期；
+//! - 本月、今年从 1 日零点起；自定义区间是用户点选的日历日期（从图表或异常点进的单日除外）；
 //! - 热力图与按日趋势的日期键（契约：所选时区的本地日期）；
 //! - 上传云端的按日分片：服务端按日整体替换，见传入的 [`DayStart::CALENDAR`]。
 
@@ -25,9 +25,11 @@ pub(crate) enum StatsRange {
     Year,
     All,
     /// 用户指定的本地日期闭区间（复盘报表，T10.108）；同期对比取紧邻的上一段等长区间。
+    /// `by_day_start` 只用于单日：从图表或异常提醒点进某一天时，取的是用户的那一天，不是日历日。
     Custom {
         start: NaiveDate,
         end: NaiveDate,
+        by_day_start: bool,
     },
 }
 
@@ -64,13 +66,39 @@ impl StatsRange {
                         "custom range spans {span_days} days; the maximum is {MAX_CUSTOM_RANGE_DAYS}"
                     ));
                 }
-                Ok(Self::Custom { start, end })
+                Ok(Self::Custom {
+                    start,
+                    end,
+                    by_day_start: false,
+                })
             }
             _ => Err(format!(
                 "invalid range '{}'; expected today, week, month, year, all, or custom",
                 value
             )),
         }
+    }
+
+    /// 单日自定义范围改按用户的一天取；多日范围不变，仍从零点起。
+    pub(crate) fn following_day_start(self) -> Self {
+        match self {
+            Self::Custom { start, end, .. } if start == end => Self::Custom {
+                start,
+                end,
+                by_day_start: true,
+            },
+            other => other,
+        }
+    }
+
+    pub(crate) fn follows_day_start(self) -> bool {
+        matches!(
+            self,
+            Self::Custom {
+                by_day_start: true,
+                ..
+            }
+        )
     }
 
     pub(crate) fn as_str(self) -> &'static str {
@@ -87,7 +115,7 @@ impl StatsRange {
     /// 自定义范围的本地日期闭区间；预设范围返回 None。
     pub(crate) fn custom_bounds(self) -> Option<(NaiveDate, NaiveDate)> {
         match self {
-            Self::Custom { start, end } => Some((start, end)),
+            Self::Custom { start, end, .. } => Some((start, end)),
             _ => None,
         }
     }
@@ -96,7 +124,7 @@ impl StatsRange {
     pub(crate) fn uses_hour_buckets(self) -> bool {
         match self {
             Self::Today => true,
-            Self::Custom { start, end } => start == end,
+            Self::Custom { start, end, .. } => start == end,
             _ => false,
         }
     }
@@ -173,7 +201,15 @@ impl DayStart {
             }
             StatsRange::Month => Some(first_of(now.month())),
             StatsRange::Year => Some(first_of(1)),
-            StatsRange::Custom { start, .. } => Some(midnight(start)),
+            StatsRange::Custom {
+                start,
+                by_day_start,
+                ..
+            } => Some(if by_day_start {
+                self.begins(start)
+            } else {
+                midnight(start)
+            }),
             StatsRange::All => None,
         }
     }

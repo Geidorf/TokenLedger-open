@@ -710,6 +710,7 @@ fn changing_the_day_start_neither_repeats_nor_swallows_an_alert() {
         "sent": []
     }))
     .unwrap();
+    restore_fired_local(&mut state, |at| at.naive_utc());
     let utc = |hour, minute| at(21, hour, minute).and_utc();
     let report = day_only(at(21, 2, 0), four);
     assert_eq!(day_ids(&report), ["tokenSpike:2026-10-20:"]);
@@ -735,18 +736,15 @@ fn changing_the_day_start_neither_repeats_nor_swallows_an_alert() {
 }
 
 #[test]
-fn an_alert_keeps_its_day_after_the_clocks_change() {
-    // Sent at 00:30; the clocks then go back an hour, so "local now minus elapsed" says 23:30.
-    let four = DayStart::from_hour(4);
+fn an_alert_from_an_older_file_keeps_its_day_across_a_clock_change() {
+    // Berlin, sent at 00:30 before the clocks went back: today's offset would say 23:30.
+    let berlin: chrono_tz::Tz = "Europe/Berlin".parse().unwrap();
     let mut state: AlertState = serde_json::from_value(serde_json::json!({
-        "fired": [{
-            "id": "tokenSpike:2026-10-25:", "firedAt": "2026-10-24T22:30:00Z",
-            "firedLocal": "2026-10-25T00:30:00"
-        }],
+        "fired": [{ "id": "tokenSpike:2026-10-25:", "firedAt": "2026-10-24T22:30:00Z" }],
         "sent": []
     }))
     .unwrap();
-    let now = at(25, 2, 0).and_utc();
-    follow_day_start(&mut state, four, at(25, 3, 0), now);
+    restore_fired_local(&mut state, |at| at.with_timezone(&berlin).naive_local());
+    follow_day_start(&mut state, DayStart::from_hour(4));
     assert_eq!(state.fired[0].id, "tokenSpike:2026-10-24:");
 }

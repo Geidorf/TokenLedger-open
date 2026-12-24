@@ -257,6 +257,7 @@ export interface StatsQueryContext {
   /** 仅 `range = 'custom'` 时存在的本地日期闭区间（YYYY-MM-DD，含两端）。 */
   start?: string;
   end?: string;
+  byDayStart?: true;
   /** Additive response aliases for pre-multi-filter v2 readers. */
   machine?: string | null;
   tool?: string | null;
@@ -723,6 +724,8 @@ export type RangeKey = 'today' | 'week' | 'month' | 'year' | 'all' | 'custom';
 export interface CustomDateRange {
   start: string;
   end: string;
+  /** 单日，且按用户的一天（每天的起始时刻起 24 小时）取数：从图表或异常点进某一天时用，仅本机。 */
+  byDayStart?: true;
 }
 export type DataScope = 'local' | 'cloud';
 export type StatsErrorAction = 'load' | 'scan';

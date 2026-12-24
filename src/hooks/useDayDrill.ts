@@ -124,13 +124,13 @@ export function useDayDrill({
     if (drill && !matching) setDrill(null);
   }, [drill, matching]);
 
-  /** `entity`：从只看某个 Agent、模型或账号的热力图点进来时，明细同时按它筛选，结果与格子一致。 */
-  const drillIntoDay = useCallback((date: string, entity?: DayDrillEntity) => {
+  /** `byDayStart`：这个日期是按每天的起始时刻分出来的，明细取同一个「一天」。`entity`：从只看某个 Agent、模型或账号的热力图点进来时，明细同时按它筛选，结果与格子一致。 */
+  const drillIntoDay = useCallback((date: string, entity?: DayDrillEntity, byDayStart = false) => {
     if (isoCalendarDayValue(date) === null) return false;
     // A second drill keeps the first origin, so "back" still leads home.
     const origin = active?.origin ?? { scope, tab: activeTab, range, customRange, filters };
     setDrill(entity ? { date, origin, entity } : { date, origin });
-    changeRange('custom', { start: date, end: date });
+    changeRange('custom', byDayStart ? { start: date, end: date, byDayStart: true } : { start: date, end: date });
     setFilters(entity
       ? { ...EMPTY_DETAIL_FILTERS, tools: entity.tools, models: entity.models, ...(entity.providers?.length ? { providers: entity.providers } : {}) }
       : EMPTY_DETAIL_FILTERS);

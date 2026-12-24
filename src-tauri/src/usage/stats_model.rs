@@ -110,6 +110,11 @@ impl NormalizedStatsQuery {
             query.start.as_deref(),
             query.end.as_deref(),
         )?;
+        let range = if query.by_day_start {
+            range.following_day_start()
+        } else {
+            range
+        };
         // T10.185 review P3-1: a custom range starting after "today" in the
         // request's own time zone can never be satisfied — not locally, and
         // not by any cloud server, migrated or not. Checked here (rather than
@@ -153,6 +158,9 @@ impl NormalizedStatsQuery {
         if let Some((start, end)) = self.range.custom_bounds() {
             request["start"] = json!(start.format("%Y-%m-%d").to_string());
             request["end"] = json!(end.format("%Y-%m-%d").to_string());
+        }
+        if self.range.follows_day_start() {
+            request["byDayStart"] = json!(true);
         }
         // 只在按账号筛选时出现，不按账号的回显与指纹保持原样。
         if !self.providers.is_empty() {
@@ -404,10 +412,19 @@ pub(crate) fn query_bounds(
             };
             (now, Some(window))
         }
-        StatsRange::Custom { start, end } => {
+        StatsRange::Custom {
+            start,
+            end,
+            by_day_start,
+        } => {
             // 闭区间取结束日的最后一秒；跨越“现在”的区间截到现在，沿用预设范围的
             // 进行中语义，上一区间按同一进度对齐。
-            let end_of_range = end_at(end.and_hms_opt(23, 59, 59).expect("end of day is valid"))?;
+            let next_day = if by_day_start {
+                day_start.begins(end + Duration::days(1))
+            } else {
+                midnight(end + Duration::days(1))
+            };
+            let end_of_range = end_at(next_day - Duration::seconds(1))?;
             let current_end = end_of_range.min(now);
             let span_days = (end - start).num_days() + 1;
             let bucket = if span_days == 1 {

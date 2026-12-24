@@ -399,7 +399,10 @@ pub(crate) fn run_alerts(
         STATE_FILE,
         MAX_STATE_BYTES,
         "usage anomaly alert state",
-        |state| plan_alerts(settings, state, report, local_now, now),
+        |state| {
+            restore_fired_local(state, system_local);
+            plan_alerts(settings, state, report, local_now, now)
+        },
     );
     crate::alert_delivery::deliver_alerts(
         app_data_dir,
@@ -425,7 +428,8 @@ fn mark_delivered(
         MAX_STATE_BYTES,
         "usage anomaly alert state",
         |state: &mut AlertState| {
-            follow_day_start(state, report.day_start, local_now, now);
+            restore_fired_local(state, system_local);
+            follow_day_start(state, report.day_start);
             for finding in &report.findings {
                 if !state.fired.iter().any(|entry| entry.id == finding.id) {
                     state.fired.push(FiredEntry {
@@ -442,29 +446,38 @@ fn mark_delivered(
     );
 }
 
+/// Files written before `fired_local` existed: the wall clock comes from the zone's offset at that
+/// instant, not from today's, so a clock change in between does not shift the day.
+fn restore_fired_local(state: &mut AlertState, local: impl Fn(DateTime<Utc>) -> NaiveDateTime) {
+    for entry in &mut state.fired {
+        entry
+            .fired_local
+            .get_or_insert_with(|| local(entry.fired_at));
+    }
+}
+
+fn system_local(at: DateTime<Utc>) -> NaiveDateTime {
+    at.with_timezone(&Local).naive_local()
+}
+
 /// Day findings are remembered by date. When the day start changes, an alert already sent moves to
 /// the day it was sent in under the new start: the same usage does not alert again under the other
 /// date. The other side is accepted: an alert sent after midnight but before the old start then
 /// counts for the new day, so that day does not alert a second time.
-fn follow_day_start(
-    state: &mut AlertState,
-    day_start: DayStart,
-    local_now: NaiveDateTime,
-    now: DateTime<Utc>,
-) {
+fn follow_day_start(state: &mut AlertState, day_start: DayStart) {
     for entry in &mut state.fired {
         let before = DayStart::from_hour(entry.day_start_hour);
         if before == day_start {
             continue;
         }
-        entry.day_start_hour = day_start.hour() as u8;
-        let fired_at = entry
-            .fired_local
-            .unwrap_or_else(|| local_now - (now - entry.fired_at));
+        let Some(fired_at) = entry.fired_local else {
+            continue;
+        };
         let day = |start: DayStart| format!(":{}:", start.day_of(fired_at).format("%Y-%m-%d"));
         if let Some(at) = entry.id.find(&day(before)) {
             entry.id.replace_range(at..at + 12, &day(day_start));
         }
+        entry.day_start_hour = day_start.hour() as u8;
     }
 }
 
@@ -484,7 +497,7 @@ pub(crate) fn plan_alerts(
     local_now: NaiveDateTime,
     now: DateTime<Utc>,
 ) -> Vec<PlannedAlert> {
-    follow_day_start(state, report.day_start, local_now, now);
+    follow_day_start(state, report.day_start);
     // 清理必须先于开关判断：否则关掉通知期间 fired 会一直涨，重新打开时被旧记录挡住。
     if !crate::alert_throttle::prepare_round(
         state,

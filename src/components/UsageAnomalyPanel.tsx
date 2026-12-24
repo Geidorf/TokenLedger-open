@@ -19,7 +19,7 @@ import '../styles/usageAnomaly.css';
 const VISIBLE_FINDINGS = 6;
 
 interface UsageAnomalyPanelProps {
-  onSelectDate?: (date: string, entity?: { tools: string[]; models: string[] }) => void;
+  onSelectDate?: (date: string, entity?: { tools: string[]; models: string[] }, byDayStart?: boolean) => void;
   /** 用户设的每天起始时刻，0–6 点。 */
   dayStartHour?: number;
 }
@@ -80,7 +80,7 @@ function FindingCard({ finding, now, dayStartHour, onSelectDate }: { finding: An
       aria-label={t('usageAnomaly.aria.day', aria)}
       onClick={() => onSelectDate(drill.date, drill.tools.length || drill.models.length
         ? { tools: drill.tools, models: drill.models }
-        : undefined)}
+        : undefined, drill.userDay && (dayStartHour ?? 0) > 0)}
     >
       {body}
     </button>
