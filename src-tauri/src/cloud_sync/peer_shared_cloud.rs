@@ -26,21 +26,18 @@ pub(super) fn aggregates(
     local_source: Option<&str>,
     prices: &Value,
 ) -> BTreeMap<String, Vec<Aggregate>> {
-    let mut seen = BTreeSet::new();
-    let mut groups = BTreeMap::new();
-    for call in calls {
-        if Some(call.computer.as_str()) == local_source
-            || !valid_source(&call.computer)
-            || chrono::NaiveDateTime::parse_from_str(&call.source_hour, "%Y-%m-%d %H:%M:%S")
-                .ok()
-                .is_none_or(|time| {
+    let uploadable = calls.iter().filter(|call| {
+        Some(call.computer.as_str()) != local_source
+            && valid_source(&call.computer)
+            && chrono::NaiveDateTime::parse_from_str(&call.source_hour, "%Y-%m-%d %H:%M:%S")
+                .is_ok_and(|time| {
                     use chrono::Timelike;
-                    time.minute() != 0 || time.second() != 0
+                    time.minute() == 0 && time.second() == 0
                 })
-            || !seen.insert((call.computer.as_str(), call.key.as_str()))
-        {
-            continue;
-        }
+    });
+    let distinct = peer_shared::distinct_calls(uploadable);
+    let mut groups = BTreeMap::new();
+    for call in &distinct {
         let agent = call.agent.to_ascii_lowercase();
         let tool = crate::usage::overlay_row::tool_for_agent(Some(&agent));
         let entry = groups
@@ -302,6 +299,18 @@ mod tests {
         assert_eq!(known(&[call("three", 0, None)]), true);
         assert_eq!(known(std::slice::from_ref(&missing)), false);
         assert_eq!(known(&[stated_zero.clone(), missing]), false);
+
+        // 同一调用的两份记录：谁先到都一样，且只计一次。
+        let unstated = call("one", 7, None);
+        for copies in [
+            [stated_zero.clone(), unstated.clone()],
+            [unstated, stated_zero.clone()],
+        ] {
+            let row = payload(&aggregates(&copies, None, &json!({}))["ab"][0]);
+            assert_eq!(row["cache_write_known"], true);
+            assert_eq!(row["requests"], 1);
+            assert_eq!(row["cached_tokens"], 7);
+        }
 
         let mut stored = serde_json::to_value(stated_zero).unwrap();
         stored.as_object_mut().unwrap().remove("cache_write_known");
