@@ -71,7 +71,7 @@ if (!cargoVersionPattern.test(cargoToml) || !cargoLockPattern.test(cargoLock)) {
   console.error('Error: Rust package version fields were not found.');
   process.exit(1);
 }
-for (const file of ['package-lock.json', 'src-tauri/tauri.conf.json', 'src-tauri/tauri.legacy.conf.json']) {
+for (const file of ['package-lock.json', 'src-tauri/tauri.conf.json']) {
   if (fs.existsSync(path.join(root, file))) readJson(file);
 }
 
@@ -113,14 +113,6 @@ if (fs.existsSync(path.join(root, tauriConfPath))) {
   const tauriConf = readJson(tauriConfPath);
   tauriConf.version = newVersion;
   writeJson(tauriConfPath, tauriConf);
-}
-
-// 7. Update tauri.legacy.conf.json
-const tauriLegacyConfPath = 'src-tauri/tauri.legacy.conf.json';
-if (fs.existsSync(path.join(root, tauriLegacyConfPath))) {
-  const tauriLegacyConf = readJson(tauriLegacyConfPath);
-  tauriLegacyConf.version = newVersion;
-  writeJson(tauriLegacyConfPath, tauriLegacyConf);
 }
 
 checkVersions();

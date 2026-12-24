@@ -56,7 +56,6 @@ export function evaluateVersions(root = DEFAULT_ROOT) {
     version,
   );
   expectEqual('tauri.conf.json version', readJson('src-tauri/tauri.conf.json').version, version);
-  expectEqual('tauri.legacy.conf.json version', readJson('src-tauri/tauri.legacy.conf.json').version, version);
 
   // Android 不写死版本：它必须从根 package.json 读，且产物名带版本号（否则不同版本的安装包同名）。
   const androidGradle = readText('apps/android/app/build.gradle.kts');
