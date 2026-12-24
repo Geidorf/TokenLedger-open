@@ -34,9 +34,23 @@ export interface DayDrill {
   entity?: DayDrillEntity;
 }
 
-/** 当前查询是否仍是这次下钻设下的单日范围与空筛选；任何偏离都视为用户改了条件。 */
+/**
+ * 行为页点开某天要查的范围。图上的一天按起始时刻分，明细取同一个「一天」；当前范围
+ * 本来就只有这一天时，图上是什么记录就查什么记录，沿用原范围。
+ */
+export function behaviorDayRange(
+  date: string,
+  range: RangeKey,
+  customRange: CustomDateRange | null,
+  dayStartHour: number,
+): CustomDateRange {
+  if (range === 'custom' && customRange?.start === date && customRange.end === date) return customRange;
+  return dayStartHour > 0 ? { start: date, end: date, byDayStart: true } : { start: date, end: date };
+}
+
 const sameValues = (a: string[], b: string[]) => a.length === b.length && a.every((value, index) => value === b[index]);
 
+/** 当前查询是否仍是这次下钻设下的单日范围与空筛选；任何偏离都视为用户改了条件。 */
 export function isDayDrillQuery(
   drill: DayDrill,
   range: RangeKey,

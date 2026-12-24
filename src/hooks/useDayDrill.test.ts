@@ -8,6 +8,7 @@ import { installDevMockTauri } from '../devMockTauri';
 import type { CustomDateRange, DataScope, RangeKey, StatsData, Tab, UsageDetailsResponse } from '../types';
 import {
   dayDrillCopy,
+  behaviorDayRange,
   isDayDrillQuery,
   originFiltersFor,
   useDayDrill,
@@ -319,6 +320,19 @@ describe('day drill helpers', () => {
     const target = { ...drill('month'), bounds: userDay };
     expect(isDayDrillQuery(target, 'custom', userDay, EMPTY_DETAIL_FILTERS)).toBe(true);
     expect(isDayDrillQuery(target, 'custom', calendar, EMPTY_DETAIL_FILTERS)).toBe(false);
+  });
+
+  it('opens a behavior day with the records its chart shows', () => {
+    const date = '2026-10-01';
+    const calendar = { start: date, end: date };
+    const userDay = { ...calendar, byDayStart: true as const };
+    // 当前范围只有这一天：手选的日历日与从异常进入的用户日都原样沿用。
+    expect(behaviorDayRange(date, 'custom', calendar, 4)).toEqual(calendar);
+    expect(behaviorDayRange(date, 'custom', userDay, 4)).toEqual(userDay);
+    // 从更长的范围点进来：起始时刻不是零点时取用户的那一天。
+    expect(behaviorDayRange(date, 'custom', { start: '2026-09-28', end: date }, 4)).toEqual(userDay);
+    expect(behaviorDayRange(date, 'month', null, 4)).toEqual(userDay);
+    expect(behaviorDayRange(date, 'month', null, 0)).toEqual(calendar);
   });
 
   it('names the day and the way back', () => {

@@ -52,7 +52,7 @@ import { legacySettingsRedirect } from './utils/settingsNavigation';
 import { directTabFromHash, useHashNavigation } from './hooks/useHashNavigation';
 import { openSessionDetail, useSessionDetailRoute } from './features/sessionDetail/sessionDetailRoute';
 import { errorMessage } from './utils/errorText';
-import { dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
+import { behaviorDayRange, dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
 import { useNativeEvents } from './hooks/useNativeEvents';
 import { focusWhenMounted } from './utils/focusWhenMounted';
@@ -739,8 +739,7 @@ function MainApp() {
                   scanBusy={busy.scan}
                   ledgerEmpty={localLedgerEmpty}
                   onSelectDate={(date) => {
-                    const byDayStart = settings.appSettings.day_rollover_hour > 0;
-                    statsHook.changeRange('custom', byDayStart ? { start: date, end: date, byDayStart } : { start: date, end: date });
+                    statsHook.changeRange('custom', behaviorDayRange(date, statsHook.range, statsHook.customRange, settings.appSettings.day_rollover_hour));
                     usageDetails.setDetailFilters(EMPTY_DETAIL_FILTERS);
                     changeTab('logs', true);
                   }}
