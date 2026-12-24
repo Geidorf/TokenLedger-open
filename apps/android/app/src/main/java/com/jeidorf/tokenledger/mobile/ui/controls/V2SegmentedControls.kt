@@ -1,6 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.controls
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -14,8 +13,8 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -31,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
-import com.jeidorf.tokenledger.mobile.LedgerEasing
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.LedgerType
@@ -47,7 +45,9 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentedToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.observeChoiceBounds
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2MarkerSlot
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.renderLabel
@@ -55,12 +55,44 @@ import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 
 /**
- * 用量子页签（重构方案 v2）：对齐参考设计的下划线页签——一整行文字，选中项正文色加粗，
- * 下方一条 2dp 指示线滑到选中项，整行底部一条发丝分隔线。不再是带轨道的分段胶囊。
+ * 页签条现在的画面：选中 [selected]，下划线滑到第几格（[marker]），每一格的字亮到几成（[lit]）。
  *
- * 五项等分整行宽度、永远一行；每项至少 48dp 高，文字放不下时先换成两行，不截断。
- * 语义仍是一组单选（`selectableGroup` + 每项 `selected` / `stateDescription`），角色改为 [Role.Tab]，
- * 与底部导航一致；`onBounds` 仍按 `pane-<名称>` 上报每项的位置，供几何稳定性测试使用。
+ * 每个子页的列表里各有一条页签条，新的一页刚挂上时它无从知道上一格在哪；把这份状态提到列表外面
+ * （[LocalV2InsightStripMotion]），下划线就是真的从旧的一格滑过去。
+ */
+internal data class V2InsightStripMotion(
+    val selected: InsightPane,
+    val marker: State<Float>,
+    val lit: List<State<Float>>
+)
+
+/** 没有提供、或说的不是这一格（正在离开的那一页）时，页签条自己管自己。 */
+internal val LocalV2InsightStripMotion = compositionLocalOf<V2InsightStripMotion?> { null }
+
+@Composable
+internal fun rememberV2InsightStripMotion(palette: MobileV2Palette, selected: InsightPane): V2InsightStripMotion {
+    val motion = ledgerMotionEnabled(palette.isEInk)
+    val panes = InsightPane.entries
+    return V2InsightStripMotion(
+        selected = selected,
+        marker = rememberV2MarkerSlot(palette, panes.indexOf(selected), panes.size),
+        lit = panes.map { pane ->
+            animateFloatAsState(
+                targetValue = if (pane == selected) 1f else 0f,
+                animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
+                label = "insightTabLit"
+            )
+        }
+    )
+}
+
+/**
+ * 用量子页签（重构方案 v2）：下划线页签——一整行文字，选中项正文色加粗，下方一条 2dp 指示线
+ * 滑到选中项，整行底部一条发丝分隔线。
+ *
+ * 各项等分整行宽度、永远一行；每项至少 48dp 高，文字放不下时先换成两行，不截断。
+ * 语义是一组单选（`selectableGroup` + 每项 `selected` / `stateDescription`），角色 [Role.Tab]，
+ * 与底部导航一致；`onBounds` 按 `pane-<名称>` 上报每项的位置，供几何稳定性测试使用。
  */
 @Composable
 internal fun V2InsightStrip(
@@ -71,14 +103,9 @@ internal fun V2InsightStrip(
     onBounds: ((String, List<Int>) -> Unit)? = null
 ) {
     val tokens = palette.tokens
-    val motion = ledgerMotionEnabled(tokens.isEInk)
     val panes = InsightPane.entries
-    val selectedSlot = panes.indexOf(selected).coerceAtLeast(0)
-    val indicatorSlot by animateFloatAsState(
-        targetValue = selectedSlot.toFloat(),
-        animationSpec = ledgerTween(LedgerMotion.INDICATOR_MILLIS, motion, easing = LedgerEasing.EaseOutExpo),
-        label = "insightTabIndicator"
-    )
+    val motion = LocalV2InsightStripMotion.current?.takeIf { it.selected == selected }
+        ?: rememberV2InsightStripMotion(palette, selected)
     val divider = tokens.divider
     val indicator = tokens.text
     Row(
@@ -93,24 +120,20 @@ internal fun V2InsightStrip(
                 val barHeight = INSIGHT_TAB_INDICATOR_HEIGHT.toPx()
                 drawRoundRect(
                     color = indicator,
-                    topLeft = Offset(slotWidth * indicatorSlot + (slotWidth - barWidth) / 2f, size.height - barHeight),
+                    topLeft = Offset(
+                        slotWidth * motion.marker.value + (slotWidth - barWidth) / 2f,
+                        size.height - barHeight
+                    ),
                     size = Size(barWidth, barHeight),
                     cornerRadius = CornerRadius(barHeight / 2f)
                 )
             }
     ) {
-        panes.forEach { pane ->
+        panes.forEachIndexed { index, pane ->
             val active = pane == selected
             // `semantics { }` 不是 composable 上下文（ADR-ARCH-272）。
             val selectedWord = LocalContext.current.resources.getString(R.string.common_selected)
             val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
-            val content by key(palette) {
-                animateColorAsState(
-                    targetValue = if (active) tokens.text else tokens.muted,
-                    animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-                    label = "insightTabContent"
-                )
-            }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -124,17 +147,23 @@ internal fun V2InsightStrip(
                     .padding(horizontal = LedgerSpace.xs, vertical = LedgerSpace.sm),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    stringResource(pane.labelRes),
-                    color = content,
-                    style = LedgerType.label,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2
-                )
+                V2InsightTabLabel(palette, stringResource(pane.labelRes), active, motion.lit[index])
             }
         }
     }
+}
+
+/** 单独成一个组合函数：字色渐变的那几帧只重组这一个字，不带着整行。 */
+@Composable
+private fun V2InsightTabLabel(palette: MobileV2Palette, text: String, active: Boolean, lit: State<Float>) {
+    Text(
+        text,
+        color = v2Blend(palette.tokens.muted, palette.tokens.text, lit.value),
+        style = LedgerType.label,
+        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+        textAlign = TextAlign.Center,
+        maxLines = 2
+    )
 }
 
 /** 下划线指示器：宽度对齐两字页签的文字宽度，高 2dp。 */

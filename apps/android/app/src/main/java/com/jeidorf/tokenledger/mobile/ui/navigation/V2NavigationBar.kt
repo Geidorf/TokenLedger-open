@@ -23,12 +23,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
@@ -44,6 +51,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.pressScale
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2MarkerSlot
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 
@@ -53,12 +61,12 @@ private val DockItemRadius = 11.dp
 private val DockPadding = 5.dp
 
 /**
- * 底部导航（重构方案 v2）：对齐参考设计顶部导航的分段胶囊，改成悬浮在页面上方的一整条胶囊——
- * 容器是卡片色加 1dp 发丝边，选中项填一块实底胶囊，图标与文字由弱色变正文色。
+ * 底部导航（重构方案 v2）：悬浮在页面上方的一整条胶囊——容器是卡片色加 1dp 发丝边，
+ * 选中项下面垫一块实底，换页时从旧的一格滑到新的一格，图标与文字由弱色变正文色。
  *
- * 不再用 M3 [androidx.compose.material3.NavigationBar]：它的指示器做不出整条胶囊。每一项仍是
+ * 不用 M3 [androidx.compose.material3.NavigationBar]：它的指示器做不出整条胶囊。每一项仍是
  * 带 `切换到 $label` 动作名的单选项（契约「Android dashboard top actions and navigation expose
- * explicit TalkBack actions」），48dp 以上命中区；墨水屏没有阴影，选中项靠 `selected` 实底区分。
+ * explicit TalkBack actions」），48dp 以上命中区；墨水屏没有阴影也不滑动，选中项靠 `selected` 实底区分。
  */
 @Composable
 internal fun V2NavigationBar(
@@ -69,6 +77,10 @@ internal fun V2NavigationBar(
 ) {
     val tokens = palette.tokens
     val shape = RoundedCornerShape(DockRadius)
+    val marker = rememberV2MarkerSlot(palette, destinations.indexOf(selected), destinations.size)
+    val markerFill = v2DockSelectedFill(palette)
+    // 每一格的左沿与宽度，摆放时记下、绘制时用：格宽按整像素分配，另算一遍会和格子差出半个像素。
+    val cells = remember(destinations.size) { FloatArray(destinations.size * 2) }
     Box(
         Modifier
             .fillMaxWidth()
@@ -82,20 +94,36 @@ internal fun V2NavigationBar(
                 .clip(shape)
                 .background(tokens.card)
                 .border(if (tokens.isEInk) LedgerStroke.einkCard else LedgerStroke.hairline, tokens.divider, shape)
-                .padding(DockPadding),
+                .padding(DockPadding)
+                .drawBehind {
+                    val slot = marker.value.coerceIn(0f, destinations.lastIndex.toFloat())
+                    val from = slot.toInt() * 2
+                    val to = (from + 2).coerceAtMost(cells.size - 2)
+                    val part = slot - slot.toInt()
+                    drawRoundRect(
+                        color = markerFill,
+                        topLeft = Offset(cells[from] + (cells[to] - cells[from]) * part, 0f),
+                        size = Size(cells[from + 1] + (cells[to + 1] - cells[from + 1]) * part, size.height),
+                        cornerRadius = CornerRadius(DockItemRadius.toPx())
+                    )
+                },
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            destinations.forEach { destination ->
+            destinations.forEachIndexed { index, destination ->
                 // `semantics { }` 不是 composable 上下文（ADR-ARCH-274）。
                 val switchLabel = LocalContext.current.resources.getString(
-                R.string.nav_switch_to,
-                LocalContext.current.resources.getString(destination.labelRes)
-            )
+                    R.string.nav_switch_to,
+                    LocalContext.current.resources.getString(destination.labelRes)
+                )
                 V2DockItem(
                     palette = palette,
                     destination = destination,
                     isSelected = selected == destination,
                     onClick = { onSelect(destination) },
+                    onCell = { left, width ->
+                        cells[index * 2] = left
+                        cells[index * 2 + 1] = width
+                    },
                     modifier = Modifier.semantics {
                         onClick(switchLabel, null)
                     }
@@ -121,32 +149,30 @@ private fun RowScope.V2DockItem(
     destination: MobileDestination,
     isSelected: Boolean,
     onClick: () -> Unit,
+    onCell: (left: Float, width: Float) -> Unit,
     modifier: Modifier
 ) {
     val tokens = palette.tokens
     val motion = ledgerMotionEnabled(tokens.isEInk)
     val interactionSource = remember { MutableInteractionSource() }
-    val fill by animateColorAsState(
-        if (isSelected) v2DockSelectedFill(palette) else Color.Transparent,
-        animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-        label = "dockFill"
-    )
-    val content by animateColorAsState(
-        when {
-            isSelected && tokens.isEInk -> tokens.onSelected
-            isSelected -> tokens.text
-            else -> tokens.muted
-        },
-        animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-        label = "dockContent"
-    )
+    val content by key(palette) {
+        animateColorAsState(
+            when {
+                isSelected && tokens.isEInk -> tokens.onSelected
+                isSelected -> tokens.text
+                else -> tokens.muted
+            },
+            animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
+            label = "dockContent"
+        )
+    }
     Column(
         modifier = modifier
             .weight(1f)
+            .onPlaced { onCell(it.positionInParent().x, it.size.width.toFloat()) }
             .heightIn(min = 48.dp)
             .pressScale(interactionSource, motion)
             .clip(RoundedCornerShape(DockItemRadius))
-            .background(fill)
             .semantics { selected = isSelected }
             .clickable(
                 interactionSource = interactionSource,

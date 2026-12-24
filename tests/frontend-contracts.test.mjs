@@ -5874,6 +5874,33 @@ test('安卓忙的样子只有一处判断：停用当场生效，变灰、转�
   assert.match(slot, /clearAndSetSemantics \{ \}/u, '看不见的那几句读屏还能读到');
 });
 
+test('安卓换页只有一套写法：离开的一页点不到、不换内容，选中的标记真的从旧的一格滑到新的一格', () => {
+  const root = readSource(path.join(ANDROID_MOBILE_DIR, 'MainActivity.kt'));
+  const androidUi = withoutComments(`${readAndroidDashboardUi()}\n${root}`);
+  const count = (pattern) => (androidUi.match(pattern) ?? []).length;
+  // 三处换页：整个应用（恢复会话、登录、待机全屏）、整屏（设置、专属看板）、页内（一级分区与子页）。
+  // 自带的进退场只能整页一起动，手指下的页签条会跟着闪；所以两头都传 None，由 rememberV2PageMotion 画。
+  assert.equal(count(/\bAnimatedContent\(/gu), 3);
+  assert.equal(count(/transitionSpec = \{ EnterTransition\.None togetherWith ExitTransition\.None \}/gu), 3);
+  assert.equal(count(/= rememberV2PageMotion\(/gu), 3, '换页应使用 rememberV2PageMotion');
+  assert.equal(count(/\bPredictiveBackHandler\(/gu), 1, '返回手势应使用 rememberV2PageBackHandler');
+
+  // 离开途中：读屏读不到、点不到，而且还是人刚才看到的那一页，不会先换成下一页的数再淡出。
+  const screen = androidUiDeclaration('LedgerDashboardV2Screen');
+  assert.match(screen, /val frame = rememberV2Held\([\s\S]*?keep = leaving\s*\)[\s\S]*?\.v2Leaving\(leaving\)\.v2PageLayer\(motion\)/u);
+  const content = androidUiDeclaration('V2DestinationContent');
+  assert.match(content, /val pageState = rememberV2Held\(state, keep = leaving\)/u);
+  assert.match(content, /val pageStats = rememberV2Held\(stats, keep = leaving\)/u);
+  assert.match(root, /val state = rememberV2Held\(state, keep = leaving\)[\s\S]*?\.v2Leaving\(leaving\)\.v2PageLayer\(motion\)/u);
+
+  // 每个子页各有一条页签条，下划线在哪一格由列表外面的同一份说了算，不然换页时它总是直接出现在新位置。
+  assert.match(androidUiDeclaration('V2InsightStrip'), /LocalV2InsightStripMotion\.current\?\.takeIf \{ it\.selected == selected \}/u);
+  assert.match(screen, /LocalV2InsightStripMotion provides/u);
+  // 底栏的选中底是整条上的一块，不是每格各亮各的。
+  assert.match(androidUiDeclaration('V2NavigationBar'), /rememberV2MarkerSlot\(/u);
+  assert.doesNotMatch(androidUiDeclaration('RowScope.V2DockItem'), /v2DockSelectedFill|\.background\(/u);
+});
+
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */
 function wcagLuminance(argb) {
   const channel = (hex) => {

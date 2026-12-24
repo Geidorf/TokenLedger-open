@@ -664,6 +664,7 @@ class LedgerTokensTest {
         )
         assertEquals(0.97f, LedgerMotion.PRESSED_SCALE, 0f)
         assertEquals(10.dp, LedgerMotion.ENTER_OFFSET)
+        assertEquals(24.dp, LedgerMotion.PAGE_OFFSET)
     }
 
     @Test

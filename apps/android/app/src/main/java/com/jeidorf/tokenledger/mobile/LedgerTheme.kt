@@ -208,6 +208,8 @@ internal object LedgerMotion {
     const val PRESSED_SCALE = 0.97f
     /** [EMPHASIZED_MILLIS] 页面揭示时的上移距离。 */
     val ENTER_OFFSET: Dp = 10.dp
+    /** 往里走一层、退回来时的横移距离（设置、专属看板、待机屏），返回手势最多也只让开这么多。 */
+    val PAGE_OFFSET: Dp = 24.dp
 }
 
 /** §3.9 的三条曲线；数据相关的元素不用回弹（阻尼比 < 1 的弹簧只留给底部面板这类系统手势）。 */

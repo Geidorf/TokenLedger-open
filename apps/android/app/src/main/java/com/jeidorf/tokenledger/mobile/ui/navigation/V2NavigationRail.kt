@@ -26,10 +26,10 @@ import com.jeidorf.tokenledger.mobile.R
  * 平板 / 横屏侧轨（§4.2、§7.13）：容器改 `chrome`，右侧补 1dp `divider` 发丝线（design：
  * 「容器 chrome，右侧 1dp divider」；旧版容器一直是 `palette.surface`、也没有这条线）。
  *
- * 选中态指示器颜色的取舍与 [V2NavigationBar] 同一份说明：design 要「一个胶囊滑过去」，
- * M3 `NavigationRailItemDefaults` 做不到，走 design 自己写的退路——保留标准
- * [NavigationRailItem]（读屏树、`切换到 $label` 动作名不变，契约「Android dashboard top actions
- * and navigation expose explicit TalkBack actions」钉的是这一段），只换成本应用的令牌颜色。
+ * 底栏的选中底会从旧的一格滑到新的一格（[V2NavigationBar]），M3 `NavigationRailItemDefaults` 做不到，
+ * 侧轨走设计文档写好的退路——保留标准 [NavigationRailItem]（读屏树、`切换到 $label` 动作名不变，
+ * 契约「Android dashboard top actions and navigation expose explicit TalkBack actions」钉的是这一段），
+ * 只换成本应用的令牌颜色。
  */
 @Composable
 internal fun V2NavigationRail(

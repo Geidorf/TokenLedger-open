@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -85,9 +86,12 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Arrival
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageBelow
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.hero.V2KpiGrid
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
@@ -158,17 +162,28 @@ internal fun V2EntityContent(
         // 顶栏只跟随主栏；副栏滚动不参与同一状态，避免两列表累计成一次位移。
         snapshotFlow { primaryListState.v2ScrolledUnder() }.collect { reportScrolledUnder(it) }
     }
+    val arrival = rememberV2Arrival(palette, present = stats != null)
+    // 失败后点「重试」：说明留在原处，由按钮自己说在忙。
+    val failure = key(state.query) {
+        rememberV2Held(
+            if (stats != null || state.dashboardLoading) null
+            else state.userVisibleError(res) ?: res.getString(R.string.entity_no_data_body),
+            keep = stats == null && state.dashboardLoading
+        )
+    }
     when {
-        stats == null && state.dashboardLoading -> V2LoadingState(
+        stats == null && failure == null -> V2LoadingState(
             palette = palette,
             showingCachedData = state.showingCachedData
         )
         stats == null -> V2FullState(
             palette = palette,
             title = res.getString(R.string.entity_error_title),
-            body = state.userVisibleError(res) ?: res.getString(R.string.entity_no_data_body),
+            body = failure.orEmpty(),
             action = res.getString(R.string.common_retry),
-            onAction = onRefresh
+            onAction = onRefresh,
+            busyLabel = res.getString(R.string.common_loading),
+            busy = state.dashboardLoading
         )
         !stats.capabilities.entityDashboard || entity == null -> V2FullState(
             palette = palette,
@@ -276,7 +291,8 @@ internal fun V2EntityContent(
                 arrangement = arrangement,
                 primary = { paneModifier ->
                     LazyColumn(
-                        modifier = if (split) paneModifier.testTag("wide-entity-primary") else paneModifier,
+                        modifier = (if (split) paneModifier.testTag("wide-entity-primary") else paneModifier)
+                            .v2PageBelow(arrival),
                         state = primaryListState,
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -289,7 +305,7 @@ internal fun V2EntityContent(
                 secondary = if (split) {
                     @Composable { paneModifier: Modifier ->
                         LazyColumn(
-                            modifier = paneModifier.testTag("wide-entity-secondary"),
+                            modifier = paneModifier.testTag("wide-entity-secondary").v2PageBelow(arrival),
                             state = secondaryListState,
                             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)

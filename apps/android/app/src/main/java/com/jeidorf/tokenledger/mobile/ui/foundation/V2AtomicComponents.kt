@@ -92,6 +92,7 @@ import com.jeidorf.tokenledger.mobile.dashboardLoadingAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import android.content.res.Resources
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
@@ -157,6 +158,10 @@ internal fun V2TopStatus.render(res: Resources): String = when (this) {
     V2TopStatus.Compat -> res.getString(R.string.top_status_compat)
 }
 
+/**
+ * 整页还没有内容、正在读。转圈等忙满一阵才出现（[rememberV2Overdue]）：很快就读到的页不先闪一个圈。
+ * 关掉动画时（系统设置、墨水屏）转不起来的圈什么都没说，换成一句话。
+ */
 @Composable
 internal fun V2LoadingState(
     palette: MobileV2Palette,
@@ -174,16 +179,28 @@ internal fun V2LoadingState(
             },
         contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(
-            color = palette.tokens.primary,
-            modifier = Modifier.semantics { contentDescription = description }
-        )
+        V2Reserved(palette, visible = rememberV2Overdue(active = true, atStart = false)) {
+            if (ledgerMotionEnabled(palette.isEInk)) {
+                CircularProgressIndicator(
+                    color = palette.tokens.primary,
+                    modifier = Modifier.semantics { contentDescription = description }
+                )
+            } else {
+                Text(
+                    stringResource(R.string.common_loading),
+                    style = LedgerType.body,
+                    color = palette.tokens.muted,
+                    modifier = Modifier.semantics { contentDescription = description }
+                )
+            }
+        }
     }
 }
 
 /**
  * 整页状态卡（加载失败、专属看板不可用）：`titleM` 标题 + `body` `muted` 说明 + 主按钮。
  * 主按钮按 §4.10：`primaryFill` 底、圆角 12、高 48、`label` 字，按压 `PRESS`。
+ * [busy]（点了「重试」正在重读）时卡片留在原处，按钮上换成 [busyLabel]；这是进度不是禁用，照样用主按钮的一对色。
  */
 @Composable
 internal fun V2FullState(
@@ -191,7 +208,9 @@ internal fun V2FullState(
     title: String,
     body: String,
     action: String,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    busyLabel: String = action,
+    busy: Boolean = false
 ) {
     val tokens = palette.tokens
     val interaction = remember { MutableInteractionSource() }
@@ -213,18 +232,21 @@ internal fun V2FullState(
             Spacer(Modifier.height(LedgerSpace.lg))
             Button(
                 onClick = onAction,
+                enabled = !busy,
                 interactionSource = interaction,
                 shape = RoundedCornerShape(LedgerRadius.md),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = tokens.primaryFill,
-                    contentColor = tokens.onPrimaryFill
+                    contentColor = tokens.onPrimaryFill,
+                    disabledContainerColor = tokens.primaryFill,
+                    disabledContentColor = tokens.onPrimaryFill
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = LedgerSize.button)
                     .pressScale(interaction, ledgerMotionEnabled(palette.isEInk))
             ) {
-                Text(action, style = LedgerType.label)
+                V2BusyLabel(action, busyLabel, busy, style = LedgerType.label, color = tokens.onPrimaryFill)
             }
         }
     }

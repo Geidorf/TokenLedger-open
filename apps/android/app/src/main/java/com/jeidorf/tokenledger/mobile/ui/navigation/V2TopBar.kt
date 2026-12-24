@@ -31,7 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,8 +42,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -135,22 +132,7 @@ internal fun v2EntityIdentitySlot(kind: String?, name: String): Int =
 /** 专属看板标题前的身份色点（§4.1：10dp）。 */
 private val V2_TOP_BAR_IDENTITY_DOT = 10.dp
 
-/**
- * 顶栏「内容滚到下方」的判定（§4.1），给列表不在导航壳文件里的两页（专属看板、设置）用：挂在内容
- * 外层的 nestedScroll 上，累计子级实际消耗的纵向滚动量（与 M3 pinnedScrollBehavior 同一口径），
- * 在顶部继续下拉时清零；不消耗任何滚动。今日、复盘、额度、展示直接看自己的 LazyListState，
- * 见 [v2ScrolledUnder]。
- */
-internal class V2ScrollUnderConnection(private val offset: MutableFloatState) : NestedScrollConnection {
-    val scrolledUnder: Boolean get() = offset.floatValue < -0.5f
-
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        offset.floatValue = if (consumed.y == 0f && available.y > 0f) 0f else offset.floatValue + consumed.y
-        return Offset.Zero
-    }
-}
-
-/** 列表内容是否已离开顶部（§4.1：顶栏切 `chrome` 底并出现 1dp `divider` 的条件）。 */
+/** 列表内容是否已离开顶部（§4.1：顶栏切 `chrome` 底并出现 1dp `divider` 的条件）。每一页拿自己的主列表来问。 */
 internal fun LazyListState.v2ScrolledUnder(): Boolean =
     firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
 
@@ -211,7 +193,8 @@ internal fun V2TopBar(
         animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
         label = "topBarLifted"
     )
-    val refreshShown = rememberV2Overdue(showRefreshProgress)
+    // 每一页各有一份顶栏，换页往往正赶上重新取数：一出现就在忙也先等一等，不闪一下。
+    val refreshShown = rememberV2Overdue(showRefreshProgress, atStart = false)
     // 唯一的筛选点按：常规模式挂在标题块上，纵排模式挂在独立的副标题行上（R-67 修复 P2-2）。
     // `onClickLabel` 这一格一动就让 5 张顶栏预览 `initializationError`（ADR-ARCH-354 记录了二分结果），
     // 暂时保留字面量；其余 6 条已入资源。
@@ -352,9 +335,9 @@ internal fun V2TopBar(
             // 固定槽避免 normal ↔ loading ↔ offline/error 切换改变顶栏测量高度。
             // 刷新提示只读一次：底边进度条朗读完整状态，状态槽只负责视觉提示。
             val stableStatus = statusText.takeUnless { loading }
-            // 刚开始刷新的那一瞬留着上一句，忙满一阵才换成「正在刷新」。
+            // 刚开始刷新的那一瞬留着上一句（刚换到的页没有上一句，先空着），忙满一阵才换成「正在刷新」。
             val status = rememberV2Held(
-                V2StatusLine(if (loading && !showRefreshProgress) null else statusCaption, refreshing = loading),
+                V2StatusLine(if (loading && !refreshShown) null else statusCaption, refreshing = loading),
                 keep = showRefreshProgress && !refreshShown
             )
             V2Swap(
@@ -465,7 +448,7 @@ private fun V2ActionIcon(
     modifier: Modifier = Modifier
 ) {
     val dim by animateFloatAsState(
-        targetValue = if (rememberV2Overdue(!enabled)) 1f else 0f,
+        targetValue = if (rememberV2Overdue(!enabled, atStart = false)) 1f else 0f,
         animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, ledgerMotionEnabled(palette.isEInk)),
         label = "iconDim"
     )

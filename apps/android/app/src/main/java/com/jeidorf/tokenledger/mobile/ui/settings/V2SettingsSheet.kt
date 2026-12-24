@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -19,10 +20,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +41,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ui.navigation.v2ScrolledUnder
 
 @Composable
 internal fun V2SettingsPage(
@@ -48,14 +53,21 @@ internal fun V2SettingsPage(
     onAppearanceChange: (LedgerAppearance) -> Unit,
     onForceLandscapeChange: (Boolean) -> Unit,
     onOpenLowPowerDisplay: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onScrolledUnderChange: (Boolean) -> Unit = {}
 ) {
     val twoColumns = arrangement == V2PaneArrangement.Split
+    val listState = rememberLazyListState()
+    val reportScrolledUnder by rememberUpdatedState(onScrolledUnderChange)
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.v2ScrolledUnder() }.collect { reportScrolledUnder(it) }
+    }
     V2AdaptivePanes(
         arrangement = if (twoColumns) V2PaneArrangement.Spread else arrangement,
         primary = { paneModifier ->
             LazyColumn(
                 modifier = if (twoColumns) paneModifier.testTag("wide-settings-content") else paneModifier,
+                state = listState,
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

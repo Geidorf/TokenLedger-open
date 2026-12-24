@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import com.jeidorf.tokenledger.mobile.LedgerEasing
 import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
@@ -185,6 +187,24 @@ internal fun V2IconSwap(
     }
 }
 
+/**
+ * 选中的标记（底栏的底、页签的下划线）现在在第几格：换了选择就从眼前的位置滑到新的一格。
+ * 首帧直接就位；格子自己多了少了（[slots] 变了）也直接就位，那不是人换了选择。
+ * 返回的是状态，请在绘制阶段读。
+ */
+@Composable
+internal fun rememberV2MarkerSlot(palette: MobileV2Palette, slot: Int, slots: Int): State<Float> = key(slots) {
+    animateFloatAsState(
+        targetValue = slot.coerceAtLeast(0).toFloat(),
+        animationSpec = ledgerTween(
+            LedgerMotion.INDICATOR_MILLIS,
+            ledgerMotionEnabled(palette.isEInk),
+            easing = LedgerEasing.EaseOutExpo
+        ),
+        label = "markerSlot"
+    )
+}
+
 /** 展开的箭头，写在行尾：收着朝下，打开朝上，和内容同一拍转过去。 */
 @Composable
 internal fun V2DisclosureChevron(
@@ -241,7 +261,7 @@ internal fun V2DisclosureToggle(
  * 忙的样子（变灰、转圈、换字、旧内容变淡）都等它：很快就回来的活没什么可说的，灰一下又亮只是一闪。
  * 能不能按、读屏说什么不等它，当场就变。
  *
- * 一打开就已经在忙的默认立刻为真；[atStart] 传 false 时也先等一等（开机恢复、整页第一次读取）。
+ * 一出现就已经在忙的默认立刻为真；[atStart] 传 false 时也先等一等（开机恢复、整页第一次读取、刚换到的一页的顶栏）。
  * 静态预览没有「过一会儿」，一律立刻为真。
  */
 @Composable
@@ -283,7 +303,7 @@ internal fun V2BusyLabel(
 @Composable
 internal fun rememberV2SpinAngle(palette: MobileV2Palette, spinning: Boolean): State<Float> {
     val motion = ledgerMotionEnabled(palette.isEInk)
-    val turning = rememberV2Overdue(spinning) && motion
+    val turning = rememberV2Overdue(spinning, atStart = false) && motion
     val angle = remember { Animatable(0f) }
     LaunchedEffect(turning) {
         // 停下时从眼前的角度接着走到正上方；又忙起来也从眼前的角度接着转。

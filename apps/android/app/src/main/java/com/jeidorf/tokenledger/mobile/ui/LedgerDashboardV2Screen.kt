@@ -8,9 +8,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,9 +38,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,10 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.FilterAltOff
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -72,9 +71,7 @@ import com.jeidorf.tokenledger.mobile.DashboardSection
 import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.InsightCalendarAxis
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
-import com.jeidorf.tokenledger.mobile.LedgerEasing
 import com.jeidorf.tokenledger.mobile.LedgerFont
-import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LocalSetDashboardCurrency
@@ -88,8 +85,6 @@ import com.jeidorf.tokenledger.mobile.buildInsightCalendarAxis
 import com.jeidorf.tokenledger.mobile.dashboardContentBottomPaddingDp
 import com.jeidorf.tokenledger.mobile.dashboardLayoutMode
 import com.jeidorf.tokenledger.mobile.dashboardQuerySummary
-import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
-import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.share.SharePosterSheet
 import com.jeidorf.tokenledger.mobile.ui.dimensions.DimensionsFeed
 import com.jeidorf.tokenledger.mobile.ui.dimensions.rememberDimensionsFeed
@@ -100,6 +95,7 @@ import com.jeidorf.tokenledger.mobile.ui.rhythm.v2RhythmItems
 import com.jeidorf.tokenledger.mobile.ui.adaptive.V2AdaptivePanes
 import com.jeidorf.tokenledger.mobile.ui.adaptive.V2PaneArrangement
 import com.jeidorf.tokenledger.mobile.ui.adaptive.V2PaneEyebrow
+import com.jeidorf.tokenledger.mobile.ui.adaptive.V2_SINGLE_PANE_MAX_WIDTH
 import com.jeidorf.tokenledger.mobile.ui.adaptive.v2CompanionPane
 import com.jeidorf.tokenledger.mobile.ui.adaptive.v2PaneArrangement
 import com.jeidorf.tokenledger.mobile.ui.adaptive.v2UsesTwoPane
@@ -111,25 +107,38 @@ import com.jeidorf.tokenledger.mobile.ui.routing.rememberRoutingFeed
 import com.jeidorf.tokenledger.mobile.ui.routing.v2RoutingItems
 import com.jeidorf.tokenledger.mobile.ui.calendar.V2DayReviewSummary
 import com.jeidorf.tokenledger.mobile.ui.calendar.V2InsightCalendarCard
+import com.jeidorf.tokenledger.mobile.ui.controls.LocalV2InsightStripMotion
 import com.jeidorf.tokenledger.mobile.ui.controls.V2CustomRangeDialog
 import com.jeidorf.tokenledger.mobile.ui.controls.V2FilterSheet
 import com.jeidorf.tokenledger.mobile.ui.controls.V2FilterSheetContent
 import com.jeidorf.tokenledger.mobile.ui.controls.V2GlobalRangeControl
 import com.jeidorf.tokenledger.mobile.ui.controls.V2InsightStrip
+import com.jeidorf.tokenledger.mobile.ui.controls.rememberV2InsightStripMotion
 import com.jeidorf.tokenledger.mobile.ui.details.V2DetailListHeader
 import com.jeidorf.tokenledger.mobile.ui.details.V2DetailRow
 import com.jeidorf.tokenledger.mobile.ui.details.V2DetailSearch
 import com.jeidorf.tokenledger.mobile.ui.details.detailListSummary
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2CoveringPage
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2RetainedDataHolder
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageMove
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageTurn
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
-import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStatsTracker
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Arrival
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageBackHandler
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageMotion
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2FixedEdge
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Leaving
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageBelow
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageLayer
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2SameTop
 import com.jeidorf.tokenledger.mobile.ui.hero.V2HeroCard
 import com.jeidorf.tokenledger.mobile.ui.hero.hasEmptyUsageFilter
 import com.jeidorf.tokenledger.mobile.ui.hero.render as renderUsageCaption
@@ -139,7 +148,6 @@ import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationBar
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationRail
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2NavigationSelection
-import com.jeidorf.tokenledger.mobile.ui.navigation.V2ScrollUnderConnection
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2TopBar
 import com.jeidorf.tokenledger.mobile.ui.navigation.v2EntityIdentitySlot
 import com.jeidorf.tokenledger.mobile.ui.navigation.v2ScrolledUnder
@@ -231,6 +239,7 @@ internal fun LedgerDashboardV2Screen(
     var showCustomRangeDialog by rememberSaveable { mutableStateOf(false) }
     var destinationScrolledUnder by remember { mutableStateOf(false) }
     var entityScrolledUnder by remember { mutableStateOf(false) }
+    var settingsScrolledUnder by remember { mutableStateOf(false) }
     val pageStateHolder = rememberSaveableStateHolder()
     val dataRetentionKey = (state.entity?.let { "${it.kind}:${it.id}" } ?: "dashboard-root") +
         if (state.dayReviewReturn != null) ":day:${state.query.start}" else ":global"
@@ -240,17 +249,14 @@ internal fun LedgerDashboardV2Screen(
         else -> "destinations"
     }
     LaunchedEffect(dataRetentionKey) { entityScrolledUnder = false }
-    val retainedHolder = remember(dataRetentionKey) { V2RetainedDataHolder() }
-    if (state.visibleData != null) {
-        retainedHolder.value = state.visibleData
-    } else if (!state.dashboardLoading) {
-        retainedHolder.value = null
-    }
-    val displayedData = dashboardDataForFrame(
-        visibleData = state.visibleData,
-        retainedData = retainedHolder.value,
-        dashboardLoading = state.dashboardLoading
+    // 查询先换、数据后到：屏上放哪一份由它定，上一页的数不拿来充当这一页的。
+    val shownStats = remember { V2ShownStatsTracker() }.frame(
+        page = dataRetentionKey,
+        query = state.query,
+        visible = state.visibleData,
+        loading = state.dashboardLoading
     )
+    val displayedData = shownStats.stats
     var dayReviewOriginPane by rememberSaveable { mutableStateOf(InsightPane.Calendar) }
     var dayReviewOpen by rememberSaveable { mutableStateOf(state.dayReviewReturn != null) }
     val returnFromDayReview = {
@@ -301,11 +307,24 @@ internal fun LedgerDashboardV2Screen(
         }
     }
 
-    BackHandler(enabled = showSettings || entityMode) {
-        when {
-            showSettings -> showSettings = false
-            else -> onBack()
+    val openSettings = { showSettings = true }
+    val leavePage: () -> Unit = { if (showSettings) showSettings = false else onBack() }
+    val screenPulled = rememberV2PageBackHandler(enabled = showSettings || entityMode, palette, contentStateKey, leavePage)
+    // 设置、专属看板是往里走的一层，叠了几层就有多深；整页（连同底栏、侧轨、顶栏）按深浅一起进退。
+    val screenDepth = when {
+        showSettings -> Int.MAX_VALUE
+        entityMode -> state.navigationStack.size.coerceAtLeast(1)
+        else -> 0
+    }
+    val screenTurn = remember { V2ScreenTurn(contentStateKey, screenDepth) }
+    if (screenTurn.page != contentStateKey) {
+        screenTurn.move = when {
+            screenDepth > screenTurn.depth -> V2PageMove.In
+            screenDepth < screenTurn.depth -> V2PageMove.Out
+            else -> V2PageMove.Across
         }
+        screenTurn.page = contentStateKey
+        screenTurn.depth = screenDepth
     }
 
     fun selectDestination(next: MobileDestination) {
@@ -377,7 +396,11 @@ internal fun LedgerDashboardV2Screen(
             cnyExchangeRate = PrivacyStore.getCnyExchangeRate(context)
             scope.launch { WidgetRefresher.redrawAll(context) }
         },
-        LocalOpenFirstRunGuide provides { showGuide = true }
+        LocalOpenFirstRunGuide provides { showGuide = true },
+        // 各子页的页签条读同一份。离开「用量」再回来不算换页签，下划线直接就位，不补滑一次。
+        LocalV2InsightStripMotion provides key(destination == MobileDestination.Usage) {
+            rememberV2InsightStripMotion(palette, insightPane)
+        }
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -393,193 +416,207 @@ internal fun LedgerDashboardV2Screen(
             // 独立页面用实际窗口宽度决定限宽与分栏；导航侧轨仍只看上面的 wide。
             val widePageArrangement = v2WidePageArrangement(windowWidthDp, fontScale)
             val contentBottomPadding = dashboardContentBottomPaddingDp(windowWidthDp, fontScale).dp
-            val navWidth = if (wide && !showSettings && !entityMode) 76.dp else 0.dp
-            Scaffold(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = navWidth),
-                containerColor = palette.background,
-                bottomBar = {
-                    if (!wide && !showSettings && !entityMode) {
-                        V2NavigationBar(
+            AnimatedContent(
+                targetState = contentStateKey,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+                label = "screenReveal"
+            ) { pageKey ->
+                val leaving = pageKey != contentStateKey
+                val frame = rememberV2Held(
+                    V2ScreenFrame(
+                        state = state,
+                        displayedData = displayedData,
+                        settings = showSettings,
+                        entity = entityMode,
+                        scrolledUnder = when {
+                            showSettings -> settingsScrolledUnder
+                            entityMode -> entityScrolledUnder
+                            else -> destinationScrolledUnder
+                        }
+                    ),
+                    keep = leaving
+                )
+                // 从这里往下只认这一页自己的内容：离开途中外面已经是下一页的了，退掉的要是人刚才看到的那一页。
+                @Suppress("NAME_SHADOWING") val state = frame.state
+                @Suppress("NAME_SHADOWING") val displayedData = frame.displayedData
+                @Suppress("NAME_SHADOWING") val showSettings = frame.settings
+                @Suppress("NAME_SHADOWING") val entityMode = frame.entity
+                val motion = rememberV2PageMotion(palette, screenTurn.move, leaving, screenPulled)
+                Box(Modifier.fillMaxSize().v2Leaving(leaving).v2PageLayer(motion)) {
+                    val navWidth = if (wide && !showSettings && !entityMode) 76.dp else 0.dp
+                    Scaffold(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = navWidth),
+                        containerColor = palette.background,
+                        bottomBar = {
+                            if (!wide && !showSettings && !entityMode) {
+                                V2NavigationBar(
+                                    palette = palette,
+                                    selected = destination,
+                                    onSelect = ::selectDestination,
+                                    destinations = visibleDestinations
+                                )
+                            }
+                        }
+                    ) { padding ->
+                        Column(Modifier.fillMaxSize().padding(padding)) {
+                            // 专属看板标题/面包屑：优先用看板自带的 EntityDescriptor（有 label），
+                            // 数据还没到时退回查询里的 DashboardEntity（只有 kind/id，没有 label）。
+                            val entityDescriptor = displayedData?.entityDashboard?.entity
+                            val entityKind = entityDescriptor?.kind ?: state.entity?.kind
+                            val entityName = entityDescriptor?.label ?: state.entity?.id
+                            val entityLabel = when {
+                                entityName == null -> stringResource(R.string.entity_drill_down)
+                                entityKind == DashboardEntity.TOOL -> toolDisplayName(entityName, LocalContext.current.resources)
+                                else -> entityName
+                            }
+                            val querySummary = dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources))
+                            // 用量汇总的旧帧不能被误认为路由或额度的刷新状态。
+                            val showUsageStatus = !showSettings && (entityMode || destination == MobileDestination.Usage)
+                            val usageStatus = if (showUsageStatus) {
+                                v2TopStatus(state, displayedData)?.render(LocalContext.current.resources)
+                            } else {
+                                null
+                            }
+                            val statusResources = LocalContext.current.resources
+                            V2TopBar(
+                                palette = palette,
+                                title = v2TopBarTitle(
+                                    showSettings,
+                                    entityMode,
+                                    destination,
+                                    entityLabel,
+                                    ResourceTextLookup(LocalContext.current.resources)
+                                ),
+                                subtitle = v2TopBarSubtitle(
+                                    showSettings, entityMode, destination, entityKind, entityLabel, querySummary
+                                ),
+                                compact = layoutMode == DashboardLayoutMode.Compact,
+                                loading = state.dashboardLoading,
+                                statusText = if (state.dashboardLoading && displayedData != null && usageStatus != null) {
+                                    statusResources.getString(R.string.top_status_still_previous, usageStatus)
+                                } else {
+                                    usageStatus
+                                },
+                                statusCaption = usageStatusCaption(
+                                    state,
+                                    displayedData,
+                                    usageStatus,
+                                    layoutMode == DashboardLayoutMode.Compact
+                                )?.renderUsageCaption(statusResources),
+                                showRefreshProgress = showUsageStatus && state.dashboardLoading && displayedData != null,
+                                showBack = showSettings || entityMode,
+                                onBack = leavePage,
+                                onRefresh = onRefresh,
+                                onSettings = openSettings,
+                                // 额度页只有刷新与设置（design §4.1「额度页只有刷新与设置」），不像其余
+                                // 目的地那样带分享；旧版这里没按 destination 分支，额度页其实也在分享，
+                                // 顺手把这处也修了。
+                                // 「我的」是设置与展示入口，没有可分享的统计画面（重构 R5）。
+                                // 新账户还没有任何桌面数据时没有可分享的内容。
+                                onShare = displayedData
+                                    ?.takeIf { destination == MobileDestination.Usage && desktopData != false }
+                                    ?.let { { showSharePoster = true } },
+                                filtersActive = state.hasActiveFilters,
+                                onOpenFilters = { filterSheet = V2FilterSheet.All },
+                                identityColor = if (entityMode) {
+                                    palette.tokens.chartSlot(v2EntityIdentitySlot(entityKind, entityName ?: entityLabel))
+                                } else {
+                                    null
+                                },
+                                // §4.1 scroll-under：每一页由自己的主列表报告是不是离开了顶部。
+                                scrolledUnder = frame.scrolledUnder
+                            )
+                            // 页面退出组合时保存列表状态，按实体隔离下钻前后的阅读位置。
+                            pageStateHolder.SaveableStateProvider(pageKey) {
+                                when {
+                                    showSettings -> V2SettingsPage(
+                                        palette = palette,
+                                        state = state,
+                                        appearance = appearance,
+                                        forceLandscape = forceLandscape,
+                                        arrangement = widePageArrangement,
+                                        onAppearanceChange = onAppearanceChange,
+                                        onForceLandscapeChange = onForceLandscapeChange,
+                                        onOpenLowPowerDisplay = onOpenLowPowerDisplay,
+                                        onSignOut = onSignOut,
+                                        onScrolledUnderChange = { settingsScrolledUnder = it }
+                                    )
+                                    entityMode -> V2EntityContent(
+                                        palette = palette,
+                                        state = state,
+                                        displayedStats = displayedData,
+                                        arrangement = widePageArrangement,
+                                        tokenDisplayMode = tokenDisplayMode,
+                                        onTokenDisplayModeChange = onTokenDisplayModeChange,
+                                        onFilter = { filterSheet = V2FilterSheet.All },
+                                        onOpenModel = onOpenModel,
+                                        onLoadMore = onLoadMore,
+                                        onRefresh = onRefresh,
+                                        onSearchChange = onSearchChange,
+                                        onScrolledUnderChange = { entityScrolledUnder = it }
+                                    )
+                                    else -> V2DestinationContent(
+                                        palette = palette,
+                                        destination = destination,
+                                        insightPane = insightPane,
+                                        appearance = appearance,
+                                        ambientMode = ambientMode,
+                                        tokenDisplayMode = tokenDisplayMode,
+                                        state = state,
+                                        displayedStats = displayedData,
+                                        routingFeed = routingFeed,
+                                        wide = wide,
+                                        windowWidthDp = windowWidthDp,
+                                        twoPane = twoPane,
+                                        contentBottomPadding = contentBottomPadding,
+                                        onRangeChange = onRangeChange,
+                                        onFilter = { filterSheet = V2FilterSheet.All },
+                                        onOpenInsights = ::selectInsight,
+                                        onInsightPaneChange = ::selectInsight,
+                                        onOpenQuota = { selectDestination(MobileDestination.Quota) },
+                                        onAmbientModeChange = onAmbientModeChange,
+                                        onTokenDisplayModeChange = onTokenDisplayModeChange,
+                                        onOpenLowPowerDisplay = onOpenLowPowerDisplay,
+                                        onOpenTool = onOpenTool,
+                                        onToolFilterChange = onToolChange,
+                                        onOpenModel = onOpenModel,
+                                        onSearchChange = onSearchChange,
+                                        onLoadMore = onLoadMore,
+                                        onRefresh = onRefresh,
+                                        onClearFilters = onClearFilters,
+                                        onRequestCustomRange = { showCustomRangeDialog = true },
+                                        onOpenDay = openDayReview,
+                                        onReturnFromDay = returnFromDayReview,
+                                        onOpenTrendDay = openTrendDay,
+                                        onScrolledUnderChange = { destinationScrolledUnder = it },
+                                        active = !leaving,
+                                        initialMePage = initialMePage,
+                                        meActions = V2MeActions(
+                                            forceLandscape = forceLandscape,
+                                            onAppearanceChange = onAppearanceChange,
+                                            onForceLandscapeChange = onForceLandscapeChange,
+                                            onSignOut = onSignOut
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (wide && !showSettings && !entityMode) {
+                        V2NavigationRail(
                             palette = palette,
                             selected = destination,
                             onSelect = ::selectDestination,
+                            modifier = Modifier.align(Alignment.CenterStart),
                             destinations = visibleDestinations
                         )
                     }
                 }
-            ) { padding ->
-                // §4.1 顶栏 scroll-under：目的地与专属看板按当前主列表报告；设置页在外层累计滚动量。
-                val pageScrollKey = when {
-                    showSettings -> "settings"
-                    else -> "destinations"
-                }
-                val pageScrollOffset = rememberSaveable(pageScrollKey) { mutableFloatStateOf(0f) }
-                val pageScroll = remember(pageScrollOffset) { V2ScrollUnderConnection(pageScrollOffset) }
-                val pageScrolledUnder by remember(pageScroll) { derivedStateOf { pageScroll.scrolledUnder } }
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .then(if (showSettings) Modifier.nestedScroll(pageScroll) else Modifier)
-                ) {
-                    // 专属看板标题/面包屑：优先用看板自带的 EntityDescriptor（有 label），
-                    // 数据还没到时退回查询里的 DashboardEntity（只有 kind/id，没有 label）。
-                    val entityDescriptor = displayedData?.entityDashboard?.entity
-                    val entityKind = entityDescriptor?.kind ?: state.entity?.kind
-                    val entityName = entityDescriptor?.label ?: state.entity?.id
-                    val entityLabel = when {
-                        entityName == null -> stringResource(R.string.entity_drill_down)
-                        entityKind == DashboardEntity.TOOL -> toolDisplayName(entityName, LocalContext.current.resources)
-                        else -> entityName
-                    }
-                    val querySummary = dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources))
-                    // 用量汇总的旧帧不能被误认为路由或额度的刷新状态。
-                    val showUsageStatus = !showSettings && (entityMode || destination == MobileDestination.Usage)
-                    val usageStatus = if (showUsageStatus) {
-                        v2TopStatus(state, displayedData)?.render(LocalContext.current.resources)
-                    } else {
-                        null
-                    }
-                    val statusResources = LocalContext.current.resources
-                    V2TopBar(
-                        palette = palette,
-                        title = v2TopBarTitle(
-                            showSettings,
-                            entityMode,
-                            destination,
-                            entityLabel,
-                            ResourceTextLookup(LocalContext.current.resources)
-                        ),
-                        subtitle = v2TopBarSubtitle(
-                            showSettings, entityMode, destination, entityKind, entityLabel, querySummary
-                        ),
-                        compact = layoutMode == DashboardLayoutMode.Compact,
-                        loading = state.dashboardLoading,
-                        statusText = if (state.dashboardLoading && displayedData != null && usageStatus != null) {
-                            statusResources.getString(R.string.top_status_still_previous, usageStatus)
-                        } else {
-                            usageStatus
-                        },
-                        statusCaption = usageStatusCaption(
-                            state,
-                            displayedData,
-                            usageStatus,
-                            layoutMode == DashboardLayoutMode.Compact
-                        )?.renderUsageCaption(statusResources),
-                        showRefreshProgress = showUsageStatus && state.dashboardLoading && displayedData != null,
-                        showBack = showSettings || entityMode,
-                        onBack = { if (showSettings) showSettings = false else onBack() },
-                        onRefresh = onRefresh,
-                        onSettings = { showSettings = true },
-                        // 额度页只有刷新与设置（design §4.1「额度页只有刷新与设置」），不像其余
-                        // 目的地那样带分享；旧版这里没按 destination 分支，额度页其实也在分享，
-                        // 顺手把这处也修了。
-                        // 「我的」是设置与展示入口，没有可分享的统计画面（重构 R5）。
-                        // 新账户还没有任何桌面数据时没有可分享的内容。
-                        onShare = displayedData
-                            ?.takeIf { destination == MobileDestination.Usage && desktopData != false }
-                            ?.let { { showSharePoster = true } },
-                        filtersActive = state.hasActiveFilters,
-                        onOpenFilters = { filterSheet = V2FilterSheet.All },
-                        identityColor = if (entityMode) {
-                            palette.tokens.chartSlot(v2EntityIdentitySlot(entityKind, entityName ?: entityLabel))
-                        } else {
-                            null
-                        },
-                        scrolledUnder = when {
-                            showSettings -> pageScrolledUnder
-                            entityMode -> entityScrolledUnder
-                            else -> destinationScrolledUnder
-                        }
-                    )
-                    // 页面退出组合时保存列表状态，按实体隔离下钻前后的阅读位置。
-                    pageStateHolder.SaveableStateProvider(contentStateKey) {
-                        when {
-                            showSettings -> V2SettingsPage(
-                                palette = palette,
-                                state = state,
-                                appearance = appearance,
-                                forceLandscape = forceLandscape,
-                                arrangement = widePageArrangement,
-                                onAppearanceChange = onAppearanceChange,
-                                onForceLandscapeChange = onForceLandscapeChange,
-                                onOpenLowPowerDisplay = onOpenLowPowerDisplay,
-                                onSignOut = onSignOut
-                            )
-                            entityMode -> V2EntityContent(
-                                palette = palette,
-                                state = state,
-                                displayedStats = displayedData,
-                                arrangement = widePageArrangement,
-                                tokenDisplayMode = tokenDisplayMode,
-                                onTokenDisplayModeChange = onTokenDisplayModeChange,
-                                onFilter = { filterSheet = V2FilterSheet.All },
-                                onOpenModel = onOpenModel,
-                                onLoadMore = onLoadMore,
-                                onRefresh = onRefresh,
-                                onSearchChange = onSearchChange,
-                                onScrolledUnderChange = { entityScrolledUnder = it }
-                            )
-                            else -> V2DestinationContent(
-                                palette = palette,
-                                destination = destination,
-                                insightPane = insightPane,
-                                appearance = appearance,
-                                ambientMode = ambientMode,
-                                tokenDisplayMode = tokenDisplayMode,
-                                state = state,
-                                displayedStats = displayedData,
-                                routingFeed = routingFeed,
-                                wide = wide,
-                                windowWidthDp = windowWidthDp,
-                                twoPane = twoPane,
-                                contentBottomPadding = contentBottomPadding,
-                                onRangeChange = onRangeChange,
-                                onFilter = { filterSheet = V2FilterSheet.All },
-                                onOpenInsights = ::selectInsight,
-                                onInsightPaneChange = ::selectInsight,
-                                onOpenQuota = { selectDestination(MobileDestination.Quota) },
-                                onAmbientModeChange = onAmbientModeChange,
-                                onTokenDisplayModeChange = onTokenDisplayModeChange,
-                                onOpenLowPowerDisplay = onOpenLowPowerDisplay,
-                                onOpenTool = onOpenTool,
-                                onToolFilterChange = onToolChange,
-                                onOpenModel = onOpenModel,
-                                onSearchChange = onSearchChange,
-                                onLoadMore = onLoadMore,
-                                onRefresh = onRefresh,
-                                onClearFilters = onClearFilters,
-                                onRequestCustomRange = { showCustomRangeDialog = true },
-                                onOpenDay = openDayReview,
-                                onReturnFromDay = returnFromDayReview,
-                                onOpenTrendDay = openTrendDay,
-                                onScrolledUnderChange = { destinationScrolledUnder = it },
-                                initialMePage = initialMePage,
-                                meActions = V2MeActions(
-                                    forceLandscape = forceLandscape,
-                                    onAppearanceChange = onAppearanceChange,
-                                    onForceLandscapeChange = onForceLandscapeChange,
-                                    onSignOut = onSignOut
-                                )
-                            )
-                        }
-                    }
-                }
             }
-            if (wide && !showSettings && !entityMode) {
-                V2NavigationRail(
-                    palette = palette,
-                    selected = destination,
-                    onSelect = ::selectDestination,
-                    modifier = Modifier.align(Alignment.CenterStart),
-                    destinations = visibleDestinations
-                )
-            }
-            if (showGuide) {
-                // 后注册的返回回调先拿到返回键：引导盖在看板上时，返回只关引导。
-                BackHandler { closeGuide(false) }
+            V2CoveringPage(palette, visible = showGuide) {
                 V2FirstRunGuide(
                     palette = palette,
                     state = state,
@@ -588,6 +625,8 @@ internal fun LedgerDashboardV2Screen(
                     onClose = closeGuide
                 )
             }
+            // 每次打开都重新注册，后注册的先拿到返回键：引导盖在看板上时，返回只关引导。
+            if (showGuide) BackHandler { closeGuide(false) }
         }
 
         if (filterSheet != null) {
@@ -599,7 +638,8 @@ internal fun LedgerDashboardV2Screen(
                 V2FilterSheetContent(
                     palette = palette,
                     state = state,
-                    displayedStats = displayedData,
+                    // 选项只是名单，这一页还没读到时先用手里那份的，不给一张空面板。
+                    displayedStats = displayedData ?: state.visibleData,
                     onMachineChange = onMachineChange,
                     onToolChange = onToolChange,
                     onModelChange = onModelChange,
@@ -631,6 +671,18 @@ internal fun LedgerDashboardV2Screen(
         }
     }
 }
+
+/** 一整屏正在显示的内容，离开途中定住不变。 */
+private class V2ScreenFrame(
+    val state: DashboardUiState,
+    val displayedData: StatsData?,
+    val settings: Boolean,
+    val entity: Boolean,
+    val scrolledUnder: Boolean
+)
+
+/** 最近一次整屏换页，多记一个深浅：往深处是进，往浅处是退。 */
+private class V2ScreenTurn(page: String, var depth: Int) : V2PageTurn<String>(page)
 
 @Composable
 internal fun V2DestinationContent(
@@ -667,6 +719,7 @@ internal fun V2DestinationContent(
     onReturnFromDay: () -> Unit,
     onOpenTrendDay: (String, InsightPane) -> Unit,
     onScrolledUnderChange: (Boolean) -> Unit = {},
+    active: Boolean = true,
     initialMePage: V2MePage = V2MePage.Root,
     meActions: V2MeActions = V2MeActions()
 ) {
@@ -704,8 +757,6 @@ internal fun V2DestinationContent(
     )
     val meStandbyListState = rememberSaveable(saver = LazyListState.Saver, key = "v2_scroll_me_standby") { LazyListState() }
     var mePage by rememberSaveable { mutableStateOf(initialMePage) }
-    // 双栏时待机屏常驻右栏，返回键不用先退子页。
-    BackHandler(enabled = destination == MobileDestination.Me && mePage != V2MePage.Root && !twoPane) { mePage = V2MePage.Root }
 
     val trendListState = rememberSaveable(saver = LazyListState.Saver, key = "v2_scroll_insight_trend") { LazyListState() }
     val sourcesListState = rememberSaveable(saver = LazyListState.Saver, key = "v2_scroll_insight_sources") { LazyListState() }
@@ -719,8 +770,8 @@ internal fun V2DestinationContent(
     }
     fun companionListStateFor(pane: InsightPane): LazyListState = companionListStates.getValue(pane)
 
-    fun listStateFor(dest: MobileDestination, pane: InsightPane): LazyListState = when (dest) {
-        MobileDestination.Usage -> when (pane) {
+    fun listStateFor(page: V2ContentPage): LazyListState = when (page.destination) {
+        MobileDestination.Usage -> when (page.pane) {
             InsightPane.Overview -> overviewListState
             InsightPane.Trend -> trendListState
             InsightPane.Sources -> sourcesListState
@@ -730,15 +781,47 @@ internal fun V2DestinationContent(
         }
         MobileDestination.Routing -> routingListState
         MobileDestination.Quota -> quotaListState
-        // 双栏时左栏固定是「我的」根页，待机屏的列表状态归右栏。
-        MobileDestination.Me -> if (mePage == V2MePage.Root || twoPane) widgetListState else meStandbyListState
+        MobileDestination.Me -> if (page.mePage == V2MePage.Root) widgetListState else meStandbyListState
     }
-    val revealMotion = ledgerMotionEnabled(palette.isEInk)
-    val revealDensity = LocalDensity.current
+    fun arrangementOf(page: V2ContentPage): V2PaneArrangement = v2PaneArrangement(
+        wide = v2UsesWideContentFrame(windowWidthDp, wide),
+        twoPane = twoPane,
+        destination = page.destination,
+        insightPane = page.pane
+    )
+
+    val page = V2ContentPage(
+        destination = destination,
+        pane = insightPane,
+        // 双栏时左栏固定是「我的」根页，待机屏的列表状态归右栏。
+        mePage = if (destination == MobileDestination.Me && !twoPane) mePage else V2MePage.Root
+    )
+    // 双栏时待机屏常驻右栏，返回键不用先退子页；整屏正在离开时这一层不再接返回键。
+    val pagePulled = rememberV2PageBackHandler(enabled = active && page.mePage != V2MePage.Root, palette, page) {
+        mePage = V2MePage.Root
+    }
+    val turn = remember { V2ContentTurn(page) }
+    if (turn.page != page) {
+        val from = turn.page
+        val withinUsage = from.destination == MobileDestination.Usage && page.destination == MobileDestination.Usage &&
+            arrangementOf(from) == arrangementOf(page)
+        turn.move = when {
+            from.destination != page.destination || from.mePage == page.mePage -> V2PageMove.Across
+            page.mePage == V2MePage.Root -> V2PageMove.Out
+            else -> V2PageMove.In
+        }
+        // 两页都停在顶上，页签条才在同一个位置；不然它跟着自己的列表一起换。
+        turn.stripStays = withinUsage && Snapshot.withoutReadObservation {
+            listStateFor(from).v2SameTop(listStateFor(page))
+        }
+        turn.companionStays = withinUsage && arrangementOf(page) == V2PaneArrangement.Split &&
+            from.pane.v2CompanionPane() == page.pane.v2CompanionPane()
+        turn.page = page
+    }
 
     // §4.1 顶栏 scroll-under：当前页（目的地 × 洞察页签）的列表是否已离开顶部，只在翻转时报告；
     // 没有数据、显示的是状态壳时列表不在屏上，一律算在顶部。
-    val activeListState = listStateFor(destination, insightPane)
+    val activeListState = listStateFor(page)
     // 路由页与「我的」不依赖用量统计：统计还没到或读取失败时它们照常显示自己的内容。
     val routingIndependent = destination == MobileDestination.Routing || destination == MobileDestination.Me
     val listShown = displayedStats != null || routingIndependent
@@ -748,25 +831,35 @@ internal fun V2DestinationContent(
     }
 
     val stats = displayedStats
+    val arrival = rememberV2Arrival(palette, present = listShown)
+    // 失败后点「重试」：说明留在原处，由按钮自己说在忙；换成转圈、再失败又换回来只会闪。换了查询就是另一次读取。
+    val failure = key(state.query) {
+        rememberV2Held(
+            state.userVisibleError(LocalContext.current.resources),
+            keep = stats == null && state.dashboardLoading
+        )
+    }
     when {
-        stats == null && !routingIndependent && state.dashboardLoading -> V2DestinationStateShell(
-            palette, destination, insightPane, state.query, state.dayReviewReturn != null,
+        stats == null && !routingIndependent && state.dashboardLoading && failure == null -> V2DestinationStateShell(
+            palette, destination, insightPane, arrangementOf(page), state.query, state.dayReviewReturn != null,
             onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
         ) { V2LoadingState(palette = palette, showingCachedData = state.showingCachedData) }
-        stats == null && !routingIndependent && state.error != null -> V2DestinationStateShell(
-            palette, destination, insightPane, state.query, state.dayReviewReturn != null,
+        stats == null && !routingIndependent && failure != null -> V2DestinationStateShell(
+            palette, destination, insightPane, arrangementOf(page), state.query, state.dayReviewReturn != null,
             onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
         ) {
             V2FullState(
                 palette,
                 stringResource(R.string.dashboard_unavailable),
-                state.userVisibleError(LocalContext.current.resources).orEmpty(),
+                failure,
                 stringResource(R.string.common_retry),
-                onRefresh
+                onRefresh,
+                busyLabel = stringResource(R.string.common_loading),
+                busy = state.dashboardLoading
             )
         }
         stats == null && !routingIndependent -> V2DestinationStateShell(
-            palette, destination, insightPane, state.query, state.dayReviewReturn != null,
+            palette, destination, insightPane, arrangementOf(page), state.query, state.dayReviewReturn != null,
             onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
         ) {
             if (state.hasActiveFilters) {
@@ -784,52 +877,49 @@ internal fun V2DestinationContent(
             }
         }
         else -> AnimatedContent(
-            targetState = destination to insightPane,
+            targetState = page,
             modifier = Modifier.fillMaxSize(),
-            transitionSpec = {
-                // design §5「只在挂载时揭示一次」+「EMPHASIZED（enter）420ms，位移 10dp…
-                // 切一级页、切复盘页签：新页淡入并上移 10dp，旧页 90ms 淡出」：目的地或洞察页签
-                // 任一变化都换一把新的 targetState、这棵 LazyColumn 真的重新「挂载」；仅数据刷新时
-                // destination/insightPane 不变，AnimatedContent 不重触发，原地更新数据、不播放揭示。
-                val enter = fadeIn(
-                    ledgerTween(LedgerMotion.EMPHASIZED_MILLIS, revealMotion, easing = LedgerEasing.EaseOutExpo)
-                ) + slideInVertically(
-                    ledgerTween(LedgerMotion.EMPHASIZED_MILLIS, revealMotion, easing = LedgerEasing.EaseOutExpo)
-                ) { with(revealDensity) { LedgerMotion.ENTER_OFFSET.roundToPx() } }
-                val exit = fadeOut(ledgerTween(LedgerMotion.EXIT_MILLIS, revealMotion))
-                enter togetherWith exit
-            },
+            // 进退由每一页自己画（v2PageBelow）：只有换了页才走一遍，数据刷新时页没变，原地更新。
+            transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
             label = "destinationReveal"
-        ) { (targetDestination, targetPane) ->
-            val arrangement = v2PaneArrangement(
-                wide = v2UsesWideContentFrame(windowWidthDp, wide),
-                twoPane = twoPane,
-                destination = targetDestination,
-                insightPane = targetPane
-            )
+        ) { target ->
+            val leaving = target != page
+            // 离开的一页带着自己的内容走完，不在淡出途中换成新一页的数。
+            val pageState = rememberV2Held(state, keep = leaving)
+            val pageStats = rememberV2Held(stats, keep = leaving)
+            val motion = rememberV2PageMotion(palette, turn.move, leaving, pagePulled)
+            val targetDestination = target.destination
+            val targetPane = target.pane
+            val targetList = listStateFor(target)
+            val arrangement = arrangementOf(target)
             val split = arrangement == V2PaneArrangement.Split
             val spread = arrangement == V2PaneArrangement.Spread
             val companionPane = if (split && targetDestination == MobileDestination.Usage) targetPane.v2CompanionPane() else null
+            // 右栏换了内容才跟着进退；两页配的是同一栏时它原地不动，只由新的一页画。
+            val companionMotion = Modifier
+                .v2Leaving(leaving)
+                .v2PageBelow(motion, fixedEdge = { if (turn.companionStays) Float.MAX_VALUE else 0f }, drawFixed = !leaving)
+                .v2PageBelow(arrival)
             // 右栏（伴随栏）：用量子页配一个相关子页，「我的」配待机屏子页；没有统计时用量不拆栏。
             val secondary: (@Composable (Modifier) -> Unit)? = when {
                 !split -> null
                 targetDestination == MobileDestination.Me -> @Composable { paneModifier: Modifier ->
                     LazyColumn(
-                        modifier = paneModifier,
+                        modifier = paneModifier.then(companionMotion),
                         state = meStandbyListState,
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         v2MeItems(
-                            palette, V2MePage.Standby, { mePage = it }, state, stats, appearance, ambientMode,
+                            palette, V2MePage.Standby, { mePage = it }, pageState, pageStats, appearance, ambientMode,
                             tokenDisplayMode, meActions, onAmbientModeChange, onTokenDisplayModeChange,
                             onOpenLowPowerDisplay, onRefresh, embedded = true
                         )
                     }
                 }
-                companionPane != null && stats != null -> @Composable { paneModifier: Modifier ->
+                companionPane != null && pageStats != null -> @Composable { paneModifier: Modifier ->
                     LazyColumn(
-                        modifier = paneModifier,
+                        modifier = paneModifier.then(companionMotion),
                         state = companionListStateFor(companionPane),
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -839,8 +929,8 @@ internal fun V2DestinationContent(
                         }
                         v2InsightsItems(
                             palette,
-                            state,
-                            stats,
+                            pageState,
+                            pageStats,
                             companionPane,
                             true,
                             tokenDisplayMode,
@@ -870,20 +960,27 @@ internal fun V2DestinationContent(
                 secondary = secondary,
                 primary = { paneModifier ->
                     LazyColumn(
-                        modifier = paneModifier,
-                        state = listStateFor(targetDestination, targetPane),
+                        modifier = paneModifier
+                            .v2Leaving(leaving)
+                            .v2PageBelow(
+                                motion,
+                                fixedEdge = { if (turn.stripStays) targetList.v2FixedEdge(V2_STRIP_KEYS) else 0f },
+                                drawFixed = !leaving
+                            )
+                            .v2PageBelow(arrival, fixedEdge = { targetList.v2FixedEdge(V2_HEADER_KEYS) }),
+                        state = targetList,
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         val meItems: () -> Unit = {
                             v2MeItems(
-                                palette, if (secondary != null) V2MePage.Root else mePage, { mePage = it }, state, stats,
+                                palette, target.mePage, { mePage = it }, pageState, pageStats,
                                 appearance, ambientMode, tokenDisplayMode, meActions, onAmbientModeChange,
                                 onTokenDisplayModeChange, onOpenLowPowerDisplay, onRefresh
                             )
                         }
-                        if (stats == null) {
-                            // 只有路由页与「我的」会在没有统计时走到这里；切页过渡里旧页也可能短暂落在这一支。
+                        if (pageStats == null) {
+                            // 只有路由页与「我的」会在没有统计时走到这里。
                             when (targetDestination) {
                                 MobileDestination.Routing -> v2RoutingItems(palette, routingFeed, spread)
                                 MobileDestination.Me -> meItems()
@@ -894,8 +991,8 @@ internal fun V2DestinationContent(
                         when (targetDestination) {
                             MobileDestination.Usage -> if (targetPane == InsightPane.Overview) v2OverviewItems(
                                 palette,
-                                state,
-                                stats,
+                                pageState,
+                                pageStats,
                                 tokenDisplayMode,
                                 onRangeChange,
                                 onTokenDisplayModeChange,
@@ -911,8 +1008,8 @@ internal fun V2DestinationContent(
                                 showSources = companionPane != InsightPane.Sources
                             ) else v2InsightsItems(
                                 palette,
-                                state,
-                                stats,
+                                pageState,
+                                pageStats,
                                 targetPane,
                                 wide,
                                 tokenDisplayMode,
@@ -937,9 +1034,9 @@ internal fun V2DestinationContent(
                             MobileDestination.Routing -> v2RoutingItems(palette, routingFeed, spread)
                             MobileDestination.Quota -> v2QuotaItems(
                                 palette = palette,
-                                quota = state.quota,
+                                quota = pageState.quota,
                                 onRefresh = onRefresh,
-                                dashboardLoading = state.dashboardLoading,
+                                dashboardLoading = pageState.dashboardLoading,
                                 columns = if (spread) 2 else 1
                             )
                             MobileDestination.Me -> meItems()
@@ -951,11 +1048,31 @@ internal fun V2DestinationContent(
     }
 }
 
+/** 一级页内容区里的一页。「我的」单栏时根页与待机屏是两层，双栏时待机屏常驻右栏，只有根页一层。 */
+private data class V2ContentPage(
+    val destination: MobileDestination,
+    val pane: InsightPane,
+    val mePage: V2MePage
+)
+
+/** 最近一次换页，多记两件事：页签条与右栏在两页上是不是还是同一条。 */
+private class V2ContentTurn(page: V2ContentPage) : V2PageTurn<V2ContentPage>(page) {
+    var stripStays: Boolean = false
+    var companionStays: Boolean = false
+}
+
+/** 页签条在各子页列表里的 key。 */
+private val V2_STRIP_KEYS = setOf("overview-tabs", "insights-tabs")
+
+/** 内容还没到时就已经在屏上的那几项：页签条，加上概览的范围条。 */
+private val V2_HEADER_KEYS = V2_STRIP_KEYS + "overview-range"
+
 @Composable
 internal fun V2DestinationStateShell(
     palette: MobileV2Palette,
     destination: MobileDestination,
     insightPane: InsightPane,
+    arrangement: V2PaneArrangement,
     query: DashboardQuery,
     dayReviewActive: Boolean,
     onRangeChange: (RangeKey) -> Unit,
@@ -966,18 +1083,27 @@ internal fun V2DestinationStateShell(
 ) {
     Column(Modifier.fillMaxSize()) {
         when (destination) {
-            MobileDestination.Usage -> Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-                Column {
-                    V2InsightStrip(palette, insightPane, onInsightPaneChange)
-                    if (insightPane == InsightPane.Overview) {
-                        V2GlobalRangeControl(palette, query, onRangeChange, onRequestCustomRange)
-                    }
-                    if (dayReviewActive) {
-                        TextButton(
-                            onClick = onReturnFromDay,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text(stringResource(R.string.dashboard_back_to_overview)) }
-                    }
+            // 与内容到了以后的列表同宽、同位、同间距：等的时候和等到以后，页签条与范围条一动不动。
+            MobileDestination.Usage -> Column(
+                modifier = when (arrangement) {
+                    V2PaneArrangement.Split -> Modifier.fillMaxWidth(0.5f)
+                    V2PaneArrangement.Centered -> Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .widthIn(max = V2_SINGLE_PANE_MAX_WIDTH)
+                        .fillMaxWidth()
+                    V2PaneArrangement.Full, V2PaneArrangement.Spread -> Modifier.fillMaxWidth()
+                }.padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                V2InsightStrip(palette, insightPane, onInsightPaneChange)
+                if (insightPane == InsightPane.Overview) {
+                    V2GlobalRangeControl(palette, query, onRangeChange, onRequestCustomRange)
+                }
+                if (dayReviewActive) {
+                    TextButton(
+                        onClick = onReturnFromDay,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) { Text(stringResource(R.string.dashboard_back_to_overview)) }
                 }
             }
             MobileDestination.Routing, MobileDestination.Quota, MobileDestination.Me -> Unit
