@@ -77,8 +77,8 @@ export function usePeriodReport({ scope, period, timezone, active }: {
   const reload = useCallback(async () => {
     if (!active) return;
     const id = beginRequest(requestId);
-    setSnapshot((current) => current?.key === key && !current.error ? current
-      : { key, data: current?.key === key ? current.data : null, error: '' });
+    // 重读同一期时留着已有的内容或出错说明，有了结果再换：重试不会先闪成一片空白。
+    setSnapshot((current) => current?.key === key ? current : { key, data: null, error: '' });
     try {
       const data = await loadPeriodReportData(scope, period, timezone);
       if (isCurrentRequest(requestId, id)) setSnapshot({ key, data, error: '' });

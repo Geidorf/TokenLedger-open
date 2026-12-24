@@ -260,6 +260,11 @@
     animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) var(--motion-hover) backwards;
   }
 
+  /* What the page was waiting for settles in once (src/hooks/useAwaited.ts). */
+  .tl-arrive {
+    animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards;
+  }
+
   /* The question changed and its answer is not here yet: the last answer keeps its
      place and only pales once it is late, so a quick query never blinks. */
   .tl-held {
@@ -398,6 +403,12 @@
 .share-layout-btn,
 .usage-split-pick {
   --press-scale: var(--press-scale-card);
+}
+
+/* A spinner for work nobody pressed for starts only once it has lasted. Unlayered,
+   because the utility class sets the whole animation. */
+.animate-spin[data-late] {
+  animation-delay: var(--motion-hover);
 }
 
 /* A whole row that can be pressed, next to the row's own class: the tint says it

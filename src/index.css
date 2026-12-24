@@ -1035,7 +1035,7 @@
     animation-delay: calc(var(--stagger-index, 0) * var(--motion-stagger));
   }
 
-  .metric-card.is-skeleton { animation: none; }
+  .metric-card.is-skeleton { min-height: 110px; animation: none; }
 
   .metric-card,
   .panel,
@@ -4326,10 +4326,13 @@
 }
 
 .models-dev-preview {
+  padding: 14px;
+}
+
+.models-dev-comparison {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px;
 }
 
 .models-dev-preview-heading {
@@ -5885,8 +5888,20 @@
     font-weight: 600;
   }
 
+  /* One size for every state: loading, an error and the next entity must not resize the dialog. */
   .entity-dashboard-modal {
     max-width: 1220px;
+    height: min(90vh, 92rem);
+  }
+
+  .entity-body {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+  }
+
+  .entity-dashboard-modal > :is(.details-state, .entity-loading-state) {
+    flex-grow: 1;
   }
 
   /* Long entity dashboards need an exit command at every scroll depth. Keep
@@ -6430,6 +6445,11 @@
     background-color var(--motion-hover) var(--ease-out-quart),
     width var(--motion-indicator) var(--ease-out-expo),
     transform var(--motion-indicator) var(--ease-out-expo);
+}
+
+.sf-switch[data-unplaced]::before,
+.sf-switch[data-unplaced]::after {
+  transition: none;
 }
 
 .sf-switch[aria-checked="true"]::before {

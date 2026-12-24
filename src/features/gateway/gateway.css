@@ -88,7 +88,8 @@
 .mw-rule-edit input { width: 110px; border: 1px solid var(--color-border); border-radius: var(--radius-input); padding: 5px 8px; background: var(--color-bg-input); color: var(--color-text-primary); font-size: var(--font-size-xs); }
 .mw-decision-attempts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
-.mw-agent-status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* 读到之前也占一行的高：各行先后读到时，下面的行不跟着一行行往下挪。 */
+.mw-agent-status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 22px; }
 .mw-agent-actions { display: flex; gap: 6px; align-items: center; }
 .mw-led.is-off { background: var(--color-text-tertiary); box-shadow: none; }
 .mw-led.is-danger { background: var(--color-danger-text); box-shadow: none; }
@@ -171,6 +172,11 @@
 }
 
 @media (max-width: 520px) {
+  /* 一行放不下，固定分成两行：读到状态前后一样高，「刷新」始终在右端。 */
+  .mw-gateway-stack .mw-status-bar { row-gap: 5px; }
+  .mw-gateway-stack .mw-status-bar > .mw-flex { flex-basis: 100%; }
+  .mw-gateway-stack .mw-status-bar > .mw-btn { margin-inline-start: auto; }
+
   /* The longest example/code value must not size the grid track. */
   .mw-gateway-stack .mw-connect {
     min-width: 0;

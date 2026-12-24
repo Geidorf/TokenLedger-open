@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { ModelsDevSearchResponse } from '../types';
@@ -130,6 +130,33 @@ describe('ModelsDevImportDialog', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     view.unmount();
+  });
+
+  it('再搜一次时左右两栏先留着上一次的结果，读到新的才换；第一次读取不提前说没有', async () => {
+    let release!: (value: ModelsDevSearchResponse) => void;
+    const pending = () => new Promise((resolve) => { release = resolve as typeof release; });
+    vi.mocked(invoke).mockImplementationOnce(pending);
+    render(<ModelsDevImportDialog modelKey="gpt-5" observedModel="gpt-5" tools={['codex']}
+      currentPrice={CURRENT_PRICE} pricesDirty={false} saving={false} onClose={vi.fn()} onImport={vi.fn(async () => true)} />);
+    expect(screen.getByRole('status')).toHaveTextContent('正在获取模型目录…');
+    expect(screen.queryByText('选择一个候选项后可查看价格差异。')).toBeNull();
+    expect(screen.queryByText('目录尚未获取')).toBeNull();
+    await act(async () => release(SEARCH_RESPONSE));
+    const candidate = screen.getByRole('button', { name: /OpenAI/ });
+    expect(candidate.closest('.tl-held')).not.toHaveAttribute('data-held');
+
+    vi.mocked(invoke).mockImplementationOnce(pending);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'gpt-5-mini' } });
+    fireEvent.click(screen.getByRole('button', { name: '搜索' }));
+    expect(screen.getByRole('button', { name: /OpenAI/ })).toBe(candidate);
+    expect(candidate.closest('.tl-held')).toHaveAttribute('data-held', 'true');
+    expect(screen.queryByRole('status')).toBeNull();
+
+    await act(async () => release({ ...SEARCH_RESPONSE, query: 'gpt-5-mini', candidates: [{ ...SEARCH_RESPONSE.candidates[0], providerId: 'azure', providerName: 'Azure', output: null, importable: false }] }));
+    expect(screen.queryByRole('button', { name: /OpenAI/ })).toBeNull();
+    const next = screen.getByRole('button', { name: /Azure/ });
+    expect(next.closest('.tl-held')).not.toHaveAttribute('data-held');
+    expect(next).toHaveTextContent('$1 / 未提供');
   });
 
   it('搜索和保存进行中显示动作级反馈并阻止重复触发', async () => {

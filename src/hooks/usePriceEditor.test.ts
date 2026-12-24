@@ -135,6 +135,24 @@ describe('usePriceEditor 价格表保存与导入（T10.171）', () => {
     expect(result.current.pricesLoadError).toBe('');
   });
 
+  it('重新读取期间上一次的错误先留着，读到了才撤下，不闪一下「没事了」', async () => {
+    const { result } = renderPrices();
+    invokeMock.mockImplementation(async (command: string) => { if (command === 'get_prices') throw '价格表读取失败'; return undefined; });
+    await act(async () => { await result.current.loadPrices(); });
+    const failed = result.current.pricesLoadError;
+    expect(failed).toContain('价格表读取失败');
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    invokeMock.mockImplementation(async (command: string) => { if (command === 'get_prices') { await gate; return current; } return undefined; });
+    let retry!: Promise<void>;
+    act(() => { retry = result.current.loadPrices() as Promise<void>; });
+    expect(result.current.pricesLoading).toBe(true);
+    expect(result.current.pricesLoadError).toBe(failed);
+    await act(async () => { release(); await retry; });
+    expect(result.current.pricesLoadError).toBe('');
+  });
+
   it('保存价格表整表提交，未改动的待核价行保持原标记，保存后重读后端生效价格', async () => {
     const { result } = renderPrices();
     await act(async () => { await result.current.loadPrices(); });

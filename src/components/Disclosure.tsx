@@ -9,6 +9,8 @@ interface DisclosureProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> 
   open: boolean;
   /** 挂载时就开着的也播一次展开，给「列表里新来的一项」用。 */
   appear?: boolean;
+  /** 决定开合的数据还没读到时为假：第一次读到的直接就位、淡入，不往下推开。 */
+  ready?: boolean;
   /** 放在 `<ol>`、`<ul>` 里时写 `li`。 */
   as?: 'div' | 'li';
   /** 收着时不渲染；要现算的内容传函数。 */
@@ -19,8 +21,8 @@ interface DisclosureProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> 
  * 一块会展开、收起的内容：设置里的说明、图表面板、出现又消失的提示行，都用它。
  * 只管这块内容怎么来去；开关按钮由调用方写，记得配 `aria-expanded` 与 `aria-controls`。
  */
-export function Disclosure({ open, appear, as: Tag = 'div', children, className, ...rest }: DisclosureProps) {
-  const { region, present } = useDisclosure<HTMLDivElement & HTMLLIElement>(open, appear);
+export function Disclosure({ open, appear, ready, as: Tag = 'div', children, className, ...rest }: DisclosureProps) {
+  const { region, present } = useDisclosure<HTMLDivElement & HTMLLIElement>(open, appear, ready);
   const content = useHeldContent(open, children);
   if (!present) return null;
   return (

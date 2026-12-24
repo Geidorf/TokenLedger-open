@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { motionTiming } from '../utils/motion';
 
 /**
@@ -36,13 +36,15 @@ function columnGap(element: HTMLElement): number {
  * - `present` 为假时内容不在文档里（或 `<details>` 未打开），收起播完才变假；
  * - 中途反向从当前高度继续，不会先跳到头；
  * - 只走屏幕里看得见的那一截：上千行的表格展开时，屏幕外的部分不参与每一帧；
- * - 挂载时的初始状态不播，除非 `appear`；减少动态效果时直接到终态。
+ * - 挂载时的初始状态不播，除非 `appear`；减少动态效果时直接到终态；
+ * - `ready` 为假时还在等第一次读取：读到的直接占好位置、只淡入，不当成新展开的一块往下推。
  */
-export function useDisclosure<T extends HTMLElement>(open: boolean, appear = false) {
+export function useDisclosure<T extends HTMLElement>(open: boolean, appear = false, ready = true) {
   const region = useRef<T>(null);
   const [present, setPresent] = useState(open);
   const running = useRef<Animation | null>(null);
   const shown = useRef(open && !appear);
+  const awaited = useRef(false);
   if (open && !present) setPresent(true);
 
   useLayoutEffect(() => {
@@ -65,8 +67,12 @@ export function useDisclosure<T extends HTMLElement>(open: boolean, appear = fal
       const progress = Math.min(1, height / full);
       return { height: `${height}px`, marginTop: `${-gap * (1 - progress)}px`, opacity: progress };
     };
-    element.dataset.moving = '';
-    const animation = element.animate([at(now ?? (open ? 0 : full)), at(open ? full : 0)], { ...timing, fill: 'both' });
+    const arriving = open && awaited.current;
+    if (!arriving) element.dataset.moving = '';
+    const animation = element.animate(
+      arriving ? [{ opacity: 0 }, { opacity: 1 }] : [at(now ?? (open ? 0 : full)), at(open ? full : 0)],
+      { ...timing, fill: 'both' },
+    );
     running.current = animation;
     animation.onfinish = () => {
       if (!open) {
@@ -78,6 +84,8 @@ export function useDisclosure<T extends HTMLElement>(open: boolean, appear = fal
       delete element.dataset.moving;
     };
   }, [open]);
+
+  useEffect(() => { awaited.current = !ready; }, [ready]);
 
   // 收完：内容已经离开画面，再撤掉停在 0 高的那一帧。
   useLayoutEffect(() => {

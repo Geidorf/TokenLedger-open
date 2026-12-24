@@ -16,7 +16,6 @@ import {
   SettingsCard,
   SettingsGroup,
   SettingsToggleRow,
-  useFirstEnableSignal,
 } from './SettingsPrimitives';
 
 export function QuotaLocalSourceCard({
@@ -40,7 +39,6 @@ export function QuotaLocalSourceCard({
   const { copy, enabledKey, fallbackCli, manualRead } = provider;
   const cli = { cli: FALLBACK_CLI_NAME };
   const enabled = appSettings[enabledKey];
-  const enableSignal = useFirstEnableSignal(enabled);
   // 手动读取依赖的那个开关，打开后要立即读一次，由上层一并处理。
   const change = (key: typeof enabledKey) => (checked: boolean) => (
     key === manualRead?.settingKey ? onReadingChange(provider.id, checked) : onSettingChange(key, checked)
@@ -84,7 +82,7 @@ export function QuotaLocalSourceCard({
             {advanced}
           </DisclosurePanel>
         )}
-        <DisclosurePanel ariaLabel={t(copy.boundaryAria)} openSignal={enableSignal}>
+        <DisclosurePanel ariaLabel={t(copy.boundaryAria)} openSignal={Number(enabled)}>
           {copy.boundary.map((key) => <p key={key}>{t(key, cli)}</p>)}
         </DisclosurePanel>
       </SettingsGroup>

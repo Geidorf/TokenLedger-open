@@ -57,6 +57,7 @@ export function useUsageAnomalies(enabled: boolean) {
 /** 异常提醒开关，默认关；开启后走与额度、预算提醒相同的系统通知。 */
 export function useUsageAnomalySettings(enabled: boolean) {
   const [settings, setSettings] = useState<AnomalySettings>({ notify: false });
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -67,7 +68,8 @@ export function useUsageAnomalySettings(enabled: boolean) {
       .then((value) => {
         if (active) setSettings(parseAnomalySettings(value));
       })
-      .catch((cause: unknown) => { reportError(cause, 'usage-anomaly-settings'); });
+      .catch((cause: unknown) => { reportError(cause, 'usage-anomaly-settings'); })
+      .finally(() => { if (active) setLoaded(true); });
     return () => {
       active = false;
     };
@@ -84,5 +86,5 @@ export function useUsageAnomalySettings(enabled: boolean) {
     context: 'usage-anomaly-settings',
   });
 
-  return { settings, saving, error, save };
+  return { settings, loaded, saving, error, save };
 }

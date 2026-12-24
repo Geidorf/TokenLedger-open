@@ -1,5 +1,5 @@
 import { localDateKey, userDay } from '../utils/localDate';
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { ActionLabel, SpinIcon } from './ActionLabel';
 import { Disclosure, DisclosureNote } from './Disclosure';
@@ -10,6 +10,7 @@ import { getChartThemeTokens } from '../utils/chartTheme';
 import { quickRangeBounds, quickRangeOf, type QuickRange } from '../utils/behaviorQuickRange';
 import { modelStackOption, singleBarOption } from '../utils/behaviorCharts';
 import { useTheme } from '../hooks/useTheme';
+import { useAwaited } from '../hooks/useAwaited';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
@@ -23,11 +24,13 @@ import {
   type BehaviorSessionRef,
 } from '../hooks/useBehaviorAnalysisSession';
 import { EChart } from './EChart';
+import { sameCustomRange } from '../utils/frontendContracts';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { InfoTip } from './InfoTip';
+import { lazy } from './lazy';
 import '../styles/workbuddyAnalytics.css';
 import { getLang, localized, t, useLang, type MessageKey } from '../i18n';
 
@@ -237,13 +240,16 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   // T10.201（T10.181 评审待定点 7）：换范围时旧结果被清空、新结果还没到，这一拍原来落进下面的
   // 加载骨架，图表实例全部随之卸载重建。现在留住上一帧：页内说明正在加载哪一段、下方仍是哪一段
   // 的数据，图表实例不跟着卸载。留与丢的规则与总览共用 useHeldFrame（R-46）。
+  // 换项目筛选同样先留着：刚按下的筛选就在这页里，不能跟着内容一起消失。
+  const filter = projectFilter.join('\u001f');
   const currentFrame = useMemo<BehaviorFrame | null>(
-    () => (dataProp ? { data: dataProp, range, customRange } : null),
-    [dataProp, range, customRange],
+    () => (dataProp ? { data: dataProp, range, customRange, filter } : null),
+    [dataProp, range, customRange, filter],
   );
-  const { frame, held: rangeSwitchPending } = useHeldFrame(currentFrame, { identity: scope, failed: Boolean(error), range, customRange });
+  const { frame, held } = useHeldFrame(currentFrame, { identity: scope, failed: Boolean(error), range, customRange, filter });
   const data = frame?.data ?? null;
-  const heldRangeNotice = rangeSwitchPending && frame
+  const rangeSwitchPending = held && frame !== null && (frame.range !== range || !sameCustomRange(frame.customRange, customRange));
+  const heldRangeNotice = rangeSwitchPending
     ? heldRangeNoticeCopy(behaviorRangeSwitchLabel(range, customRange), behaviorRangeSwitchLabel(frame.range, frame.customRange))
     : '';
   // The dates this result was analysed over. Presets were resolved when it was
@@ -356,7 +362,8 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const sessionCountNote = unknownSessionRecords > 0
     ? t(sessionsUnknown ? 'behavior.sessionNote.all' : 'behavior.sessionNote.more', { count: formatNum(unknownSessionRecords) })
     : sessionsUnknown ? t('behavior.sessionNote.unknown') : null;
-  const busy = loading || refreshing || rangeSwitchPending;
+  const busy = loading || refreshing || held;
+  const arrived = useAwaited(loading && !data) ? ' tl-arrive' : '';
   const receivedAt = formatReceivedAt(updatedAt);
   // Only a refresh the user asked for is announced (review F4). Background
   // refreshes after a scan or sync change the visible status text quietly, and
@@ -438,22 +445,24 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     </div>
     <div className="page-heading behavior-analysis-heading">
       {/* U-102：范围与记录数已在范围栏和指标卡里，口径行收进 ⓘ。 */}
-      <div className="behavior-heading-info">{!hasPageTitle && <h1 className="sr-only">{t('behavior.title')}</h1>}{data && <span className="behavior-applied-range">{t('behavior.applied', { start: data.meta.start, end: data.meta.end })}</span>}<InfoTip label={t('behavior.scopeInfo')}><span>{coverage}</span><span>{t('behavior.tokenDef')}</span></InfoTip>{heldRangeNotice && <p className="page-subtitle" role="status">{heldRangeNotice}</p>}</div>
+      <div className="behavior-heading-info">{!hasPageTitle && <h1 className="sr-only">{t('behavior.title')}</h1>}{data && <span className="behavior-applied-range">{t('behavior.applied', { start: data.meta.start, end: data.meta.end })}</span>}{!(loading && !data) && <InfoTip label={t('behavior.scopeInfo')}><span>{coverage}</span><span>{t('behavior.tokenDef')}</span></InfoTip>}</div>
       <div className="behavior-refresh">
         {/* Text, not only the spinner, carries the state: reduced motion stops the spin. */}
         {/* 刷新中的文字要看得见（reduced motion 下不转圈）；完成后的「更新于」与顶栏重复，只留给读屏（U-102）。 */}
         <span className="behavior-refresh-status">{refreshing ? <span className="tl-late">{t('behavior.refreshing')}</span> : !loading && receivedAt ? <time className="sr-only" dateTime={updatedAt ?? undefined}>{t('behavior.updatedAt', { time: receivedAt })}</time> : null}</span>
         <span className="sr-only" role="status">{refreshAnnouncementText(refreshAnnouncement)}</span>
+        {/* 换时间段的说明也写在这里：它旁边是空位，出现与消失都不挪动别的东西。 */}
+        <span className="behavior-held-range" role="status">{heldRangeNotice && <span className="tl-late">{heldRangeNotice}</span>}</span>
         {/* aria-disabled keeps keyboard focus on the button while it works; a
             repeated press is ignored and the shown result stays on screen. */}
-        <button className="ghost-inline behavior-refresh-button" type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><SpinIcon icon={RefreshCw} busy={busy} />{t('behavior.refresh')}</button>
+        <button className="ghost-inline behavior-refresh-button" type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><SpinIcon icon={RefreshCw} busy={busy} late={refreshAnnouncement?.kind !== 'refreshing'} />{t('behavior.refresh')}</button>
       </div>
     </div>
     <DisclosureNote className="behavior-range-note">{rangeTruncated && data && <><Info className="h-4 w-4" aria-hidden="true" /><span>{t('behavior.allTruncated', { days: formatNum(rangeDayLimit), start: data.meta.start })}</span></>}</DisclosureNote>
     {/* A failed refresh keeps the previous result on screen; say it is not the latest. */}
     {/* One text column (review F5): the banner spreads its direct children apart. */}
     <Disclosure open={Boolean(error)}>{() => <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{error && renderLocalizedText(error, t)}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}</Disclosure>
-    {loading && !data ? <div className="panel behavior-loading" role="status">{t('behavior.loading')}</div> : data && <>
+    {loading && !data ? <div className="panel behavior-loading tl-late" role="status">{t('behavior.loading')}</div> : data && <div className={`behavior-body tl-held${arrived}`} data-held={held || undefined}>
       <div className="behavior-summary-grid">{([
         [t('behavior.stat.tokens'), formatTokens(data.summary.tokens), Activity, null],
         [t('behavior.stat.records'), formatNum(data.summary.requests), Server, null],
@@ -581,7 +590,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         </div>
       </>}
       <p className="behavior-coverage-note">{t('behavior.coverageNote', { first: data.meta.firstRecordAt || t('behavior.noRecords'), last: data.meta.lastRecordAt || t('behavior.noRecords') })}<InfoTip label={t('behavior.coverageInfoLabel')}>{t('behavior.coverageInfo')}</InfoTip></p>
-    </>}
+    </div>}
     {sessionAnalysis.record && <Suspense fallback={null}><SessionAnalysisDrawer record={sessionAnalysis.record} onClose={sessionAnalysis.close} /></Suspense>}
   </section>;
 }

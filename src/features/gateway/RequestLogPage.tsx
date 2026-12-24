@@ -8,6 +8,7 @@ import { Seg } from '../../components/kit';
 import { contextComposition } from '../../utils/contextComposition';
 import { formatEstimatedUsd, formatLatencyDetailed, formatLocalDateTime, formatTokens } from '../../utils/format';
 import { t, useLang } from '../../i18n';
+import { useAwaited } from '../../hooks/useAwaited';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { exportRequestLog, requestLog } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
@@ -226,6 +227,10 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
   const [offset, setOffset] = useState(0);
   const [tail, setTail] = useState(false);
   const [page, setPage] = useState<LogPage | null>(null);
+  // 画面上这些行回答的是哪一次查询；条件换了、新结果还没到时旧行留着变淡。
+  const [shownQuery, setShownQuery] = useState<{ filters: LogFilters; offset: number } | null>(null);
+  // 自己按下的刷新马上转；尾随与换条件引起的读取等得久了才转。
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -264,6 +269,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
       ids.forEach((id) => seen.current.add(id));
       setFresh(arrived);
       setPage(next);
+      setShownQuery({ filters, offset });
       setError(null);
     } catch (reason) {
       if (mine === generation.current) setError(userFacingErrorText(reason));
@@ -280,6 +286,12 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
   useVisiblePoll(() => {
     if (!inFlight.current) void load();
   }, { intervalMs: TAIL_INTERVAL_MS, enabled: tail });
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
 
   const update = (patch: Partial<LogFilters>) => {
     setFilters((current) => ({ ...current, ...patch }));
@@ -304,6 +316,8 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
     }
   };
 
+  const held = page !== null && shownQuery !== null && (shownQuery.filters !== filters || shownQuery.offset !== offset);
+  const arrived = useAwaited(!page) ? 'tl-arrive' : '';
   const facets = page?.facets ?? { agents: [], providers: [], models: [] };
   const filtered = useMemo(() => Object.entries(filters).some(([key, value]) => key !== 'range' && value !== ''), [filters]);
   const total = page?.total ?? 0;
@@ -320,15 +334,15 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
       <div className="mw-card mw-panel">
         <div className="mw-log-toolbar" role="search" aria-label={t('requestLog.filter.aria')}>
           <Seg value={filters.range} options={RANGES} onChange={(range) => update({ range })} label={t('requestLog.filter.range')} size="sm" />
-          <select className="mw-native-select is-compact" aria-label={t('requestLog.filter.agent')} value={filters.agent} onChange={(event) => update({ agent: event.target.value })}>
+          <select className="mw-native-select is-compact mw-log-facet" aria-label={t('requestLog.filter.agent')} value={filters.agent} onChange={(event) => update({ agent: event.target.value })}>
             <option value="">{t('requestLog.filter.agentAll')}</option>
             {facets.agents.map((agent) => <option key={agent} value={agent}>{agent}</option>)}
           </select>
-          <select className="mw-native-select is-compact" aria-label={t('requestLog.filter.provider')} value={filters.provider} onChange={(event) => update({ provider: event.target.value })}>
+          <select className="mw-native-select is-compact mw-log-facet" aria-label={t('requestLog.filter.provider')} value={filters.provider} onChange={(event) => update({ provider: event.target.value })}>
             <option value="">{t('requestLog.filter.providerAll')}</option>
             {facets.providers.map((provider) => <option key={provider} value={provider}>{provider}</option>)}
           </select>
-          <select className="mw-native-select is-compact" aria-label={t('requestLog.filter.model')} value={filters.model} onChange={(event) => update({ model: event.target.value })}>
+          <select className="mw-native-select is-compact mw-log-facet is-model" aria-label={t('requestLog.filter.model')} value={filters.model} onChange={(event) => update({ model: event.target.value })}>
             <option value="">{t('requestLog.filter.modelAll')}</option>
             {facets.models.map((model) => <option key={model} value={model}>{model}</option>)}
           </select>
@@ -346,24 +360,25 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
             <button type="button" className={`mw-btn ${tail ? 'is-primary' : 'is-ghost'}`} aria-pressed={tail} onClick={toggleTail}>
               <Radio className={`h-3.5 w-3.5 ${tail ? 'mw-log-live' : ''}`} aria-hidden="true" />{tail ? t('requestLog.tail.on') : t('requestLog.tail.off')}
             </button>
-            <button type="button" className="mw-btn is-ghost" onClick={() => void load()} disabled={loading}><SpinIcon icon={RefreshCw} busy={loading} className="h-3.5 w-3.5" />{t('requestLog.refresh')}</button>
+            <button type="button" className="mw-btn is-ghost" onClick={() => void refresh()} disabled={loading}><SpinIcon icon={RefreshCw} busy={loading} late={!refreshing} className="h-3.5 w-3.5" />{t('requestLog.refresh')}</button>
             <button type="button" className="mw-btn is-ghost" onClick={() => void runExport()} disabled={exporting || total === 0}><ActionLabel icon={Download} iconClassName="h-3.5 w-3.5" now={exporting && { text: t('requestLog.exporting') }}>{t('requestLog.export')}</ActionLabel></button>
           </div>
         </div>
         <p className="mw-caption mw-log-summary" aria-live="polite">
-          {page ? <>{t('requestLog.summary.matched', { total })}{total > 0 && <>{t('requestLog.summary.showing', { from: offset + 1, to: pageEnd })}</>} · {t('requestLog.summary.retained', { count: page.retained })}{page.oldest && <>{t('requestLog.summary.oldest', { time: shortTime(page.oldest) })}</>}</> : t('requestLog.loading')}
-          <InfoTip label={t('requestLog.info.label')}>{t('requestLog.info.body')}</InfoTip>
+          {page ? <>{t('requestLog.summary.matched', { total })}{total > 0 && <>{t('requestLog.summary.showing', { from: offset + 1, to: pageEnd })}</>} · {t('requestLog.summary.retained', { count: page.retained })}{page.oldest && <>{t('requestLog.summary.oldest', { time: shortTime(page.oldest) })}</>}</> : !error && <span className="tl-late">{t('requestLog.loading')}</span>}
+          {(page || error) && <InfoTip label={t('requestLog.info.label')}>{t('requestLog.info.body')}</InfoTip>}
         </p>
         <DisclosureNote className="mw-caption is-danger" role="alert">{error}</DisclosureNote>
         <ContentSamplingPanel compact controller={contentSampling} onNotify={onNotify} />
+        <div className="tl-held" data-held={held || undefined}>
         {page && page.retained === 0 ? (
           <EmptyState variant="inset" icon={ScrollText} title={t('requestLog.empty.title')} description={t('requestLog.empty.body')} />
         ) : page && total === 0 ? (
           <EmptyState variant="inset" icon={Search} title={t('requestLog.noMatch.title')} description={filtered ? t('requestLog.noMatch.filtered') : t('requestLog.noMatch.range')}>
             {filtered && <button type="button" className="secondary-inline" onClick={() => { setSearchText(''); setFilters({ ...EMPTY_FILTERS, range: filters.range }); setOffset(0); }}>{t('requestLog.clearFilters')}</button>}
           </EmptyState>
-        ) : (
-          <div className="tl-drawer-frame"><div className="mw-table-wrap">
+        ) : page && (
+          <div className={`tl-drawer-frame ${arrived}`}><div className="mw-table-wrap">
             <table className="mw-table mw-log-table" aria-label={t('requestLog.table.aria')}>
               <thead>
                 <tr>
@@ -372,7 +387,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
                 </tr>
               </thead>
               <tbody>
-                {page?.entries.map((entry) => {
+                {page.entries.map((entry) => {
                   const expanded = open === entry.id;
                   const why = routeSummary(entry);
                   return (
@@ -412,6 +427,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
             <button type="button" className="mw-btn is-ghost" disabled={pageEnd >= total} onClick={() => { setTail(false); setOffset(offset + PAGE_SIZE); }}>{t('requestLog.page.next')}</button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

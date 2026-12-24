@@ -23,7 +23,8 @@ export function PriceTableStatusRow({ refreshKey = '' }: {
   /** 编辑器载入、保存或恢复默认后会变：出处与覆盖数随之重读。 */
   refreshKey?: string;
 }) {
-  const [status, setStatus] = useState<PriceTableStatus | null>(null);
+  /** `undefined` 是还没读到，`null` 是读取失败。 */
+  const [status, setStatus] = useState<PriceTableStatus | null>();
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [updates, setUpdates] = useState(0);
@@ -64,7 +65,16 @@ export function PriceTableStatusRow({ refreshKey = '' }: {
     }
   }, []);
 
-  if (!status) return null;
+  if (status === null) return null;
+  // 先占好这两行，读到后只把内容填进去，下面的编辑器不会被推开。
+  if (!status) {
+    return (
+      <>
+        <SettingsRow label={t('priceTable.source')} hint={'\u00a0'} icon={CloudDownload}><span /></SettingsRow>
+        <SettingsRow label={t('priceTable.autoUpdateLabel')} hint={t('priceTable.autoUpdateHint', { status: '' })} icon={RefreshCw}><span /></SettingsRow>
+      </>
+    );
+  }
   return (
     <>
       <SettingsRow label={t('priceTable.source')} hint={describePriceTableSource(status)} icon={CloudDownload}>

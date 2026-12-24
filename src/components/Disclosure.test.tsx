@@ -98,6 +98,22 @@ describe('Disclosure', () => {
     expect(live().map((animation) => animation.target.textContent)).toEqual(['新来']);
   });
 
+  it('第一次读到的内容直接占好位置、只淡入；之后再开合照常推开', () => {
+    withAnimations();
+    const view = render(<Disclosure open={false} ready={false}>原有的说明</Disclosure>);
+    view.rerender(<Disclosure open ready>原有的说明</Disclosure>);
+    const region = screen.getByText('原有的说明');
+    expect(live().map(({ frames }) => frames)).toEqual([[{ opacity: 0 }, { opacity: 1 }]]);
+    expect(region.dataset.moving).toBeUndefined();
+    finish();
+
+    view.rerender(<Disclosure open={false} ready>原有的说明</Disclosure>);
+    expect(heights(live()[0])).toEqual(['200px', '0px']);
+    finish();
+    view.rerender(<Disclosure open ready>原有的说明</Disclosure>);
+    expect(heights(live()[0])).toEqual(['0px', '200px']);
+  });
+
   it('收着时不计算内容', () => {
     const content = vi.fn(() => '现算');
     const view = render(<Disclosure open={false}>{content}</Disclosure>);

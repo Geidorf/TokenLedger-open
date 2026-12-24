@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { BehaviorAnalysisResponse, StatsData } from '../../types';
 import { setLangPreference } from '../../i18n';
 import { usePeriodReport, usePeriodReportSettings } from '../../hooks/usePeriodReport';
@@ -201,5 +201,40 @@ describe('PeriodReportView session entries', () => {
 
     act(() => setLangPreference('zh'));
     expect(screen.getByRole('heading', { name: '用量月报 · 2026年9月' })).toBeInTheDocument();
+  });
+
+  it('keeps the shown report under its own heading until the next one is ready, and does not export it meanwhile', () => {
+    const { rerender } = mockReport('local', []);
+    const ready = vi.mocked(usePeriodReport).getMockImplementation()!;
+    vi.mocked(usePeriodReport).mockReturnValue({ data: null, loading: true, error: '', reload: vi.fn() });
+
+    fireEvent.click(screen.getByRole('button', { name: '月报' }));
+    expect(screen.getByRole('heading', { name: /用量周报/ })).toBeInTheDocument();
+    expect(document.querySelector('.report-body')).toHaveAttribute('data-held', 'true');
+    for (const name of ['图片', 'HTML', 'PDF']) expect(screen.getByRole('button', { name })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'HTML' }));
+    expect(downloadPeriodReportHtml).not.toHaveBeenCalled();
+    expect(screen.getByText(/正在汇总.*的用量/)).toHaveClass('sr-only');
+
+    vi.mocked(usePeriodReport).mockImplementation(ready);
+    rerender(<PeriodReportView scope="local" timezone="Asia/Shanghai" quotaProviders={[]} onNotify={vi.fn()} today="2026-10-21" />);
+    expect(screen.getByRole('heading', { name: /用量月报/ })).toBeInTheDocument();
+    expect(document.querySelector('.report-body')).not.toHaveAttribute('data-held');
+    expect(screen.getByRole('button', { name: 'HTML' })).toBeEnabled();
+  });
+
+  it('keeps the failure in place while a retry is running', async () => {
+    let settle!: () => void;
+    const reload = vi.fn(() => new Promise<void>((resolve) => { settle = resolve; }));
+    mockReport('local', []).unmount();
+    vi.mocked(usePeriodReport).mockReturnValue({ data: null, loading: false, error: '账本正忙', reload });
+    render(<PeriodReportView scope="local" timezone="Asia/Shanghai" quotaProviders={[]} onNotify={vi.fn()} today="2026-10-21" />);
+
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button'));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(screen.getByRole('alert')).toHaveTextContent('账本正忙');
+    expect(within(screen.getByRole('alert')).getByRole('button')).toHaveAttribute('aria-busy', 'true');
+    await act(async () => settle());
+    expect(within(screen.getByRole('alert')).getByRole('button')).toBeEnabled();
   });
 });

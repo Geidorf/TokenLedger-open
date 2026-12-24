@@ -178,7 +178,7 @@ export function BudgetSection() {
         description={t('budget.list.description')}
       >
         <SettingsGroup>
-          <Disclosure open={loaded && settings.rules.length === 0}>
+          <Disclosure open={loaded && settings.rules.length === 0} ready={loaded}>
             <SettingsRow label={t('budget.empty.label')} hint={t('budget.empty.hint')} icon={Wallet}>
               <span />
             </SettingsRow>

@@ -3474,8 +3474,8 @@ test('desktop settings cards and loading states expose their information hierarc
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(primitives, /title && <h3 className="settings-card-title">\{title\}<\/h3>/);
-  assert.match(dashboard, /className="content-stack" role="status" aria-label=\{t\('dashboard\.loading\.boardAria'\)\} aria-busy="true"/);
-  assert.match(logs, /className="details-state" role="status" aria-live="polite"/);
+  assert.match(dashboard, /className="content-stack[^"]*" role="status" aria-label=\{t\('dashboard\.loading\.boardAria'\)\} aria-busy="true"/);
+  assert.match(logs, /className="details-state[^"]*" role="status" aria-live="polite"/);
   assert.match(css, /\.settings-card-title \{[\s\S]*margin: 0 0 0 4px;/);
   assert.match(css, /\.settings-nav-status \{[\s\S]*border-radius: var\(--radius-full\);/);
   assert.match(css, /\.settings-nav-status-attention \{[\s\S]*background: var\(--color-warning-subtle\);/);
@@ -3597,11 +3597,11 @@ test('保留旧画面时页头提示的范围写法与顶栏范围控件一致�
   assert.equal(rangeControlLabel('custom', { start: '2026-07-08', end: '2026-07-14' }), '7月8日—7月14日');
   assert.equal(rangeControlLabel('custom', null), '自定义');
   assert.equal(heldRangeNoticeCopy('本周', '今日'), '正在加载「本周」，下方暂为「今日」的数据');
-  // 提示行放在页头标题旁常驻的 role="status" 里（有数据与空状态两个分支都有），沿用 .page-subtitle，不加新样式。
+  // 提示行放在页头标题旁常驻的 role="status" 里（有数据与空状态两个分支都有），沿用 .page-subtitle；读取拖久了才出现。
   // T10.200：标题与提示同一行、按基线对齐（Tailwind 工具类），用页头右侧按钮已撑出的高度，出现时下方内容不再下移；
   // 空状态的说明文字留在这一行下面，位置同样不动。
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
-  assert.match(dashboard, /const heldRangeStatus = \(\n\s*<div role="status">\n\s*\{heldRangeNotice \? <p className="page-subtitle">\{heldRangeNotice\}<\/p> : null\}/);
+  assert.match(dashboard, /const heldRangeStatus = \(\n\s*<div className="dashboard-held-range" role="status">\n\s*\{heldRangeNotice \? <p className="page-subtitle tl-late">\{heldRangeNotice\}<\/p> : null\}/);
   // T10.306f：外层用量页提供可见标题；独立看板保留隐藏标题，范围提示与上下文位置不变。
   const headingWithContext = /\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}\n\s*<DashboardContextBar[\s\S]{0,400}?\/>\n\s*\{heldRangeStatus\}\n\s*<\/div>/g;
   assert.equal((dashboard.match(headingWithContext) || []).length, 2);

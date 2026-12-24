@@ -234,7 +234,7 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
           );
         })}
         <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
-        <DisclosurePanel ariaLabel={t('qs.balance.boundary')} openSignal={enabledCount}>
+        <DisclosurePanel ariaLabel={t('qs.balance.boundary')} openSignal={enabledCount} ready={sources !== null}>
           <p>{t('qs.balance.boundary1')}</p>
           <p>{t('qs.balance.boundary2')}</p>
           <p>{t('qs.balance.boundary3')}</p>

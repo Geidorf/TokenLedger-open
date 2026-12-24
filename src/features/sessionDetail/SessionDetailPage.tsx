@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Coins, Database, GitBranch, ListTree, RefreshCw, Rows3, Timer, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SpinIcon } from '../../components/ActionLabel';
 import { EChart } from '../../components/EChart';
 import { InfoTip } from '../../components/InfoTip';
+import { lazy } from '../../components/lazy';
 import { t as translate, useLang, useT, type Lang } from '../../i18n';
 import { effectiveTokenTotal } from '../../types';
 import type { SessionAnalysisRecord } from '../../types/sessionAnalysis';
@@ -12,6 +13,7 @@ import { CONTEXT_SEGMENTS } from '../../utils/contextComposition';
 import { escapeHtml } from '../../utils/frontendContracts';
 import { scrollToElement } from '../../utils/scrollToElement';
 import { formatAxisTokens, formatCacheReuse, formatEstimatedUsd, formatLatency, formatNum, formatSharePercent, formatTokens, isKnownCost } from '../../utils/format';
+import { useAwaited } from '../../hooks/useAwaited';
 import { useTheme } from '../../hooks/useTheme';
 import { contextSeries, localDay, ratioToAverage, windowTotals, requestCount, topExpensive, type PeerAverage, type SessionSummary, type TimelineEntry } from './sessionDetailData';
 import type { SessionDetailRef } from './sessionDetailRoute';
@@ -156,9 +158,12 @@ function contextOption(points: ReturnType<typeof contextSeries>, theme: ChartThe
 }
 
 function PeerPanel({ peer, summary, timeline, timezone, t }: { peer: PeerAverage | null | 'loading' | 'failed'; summary: SessionSummary; timeline: TimelineEntry[]; timezone: string; t: Translate }) {
+  const mixed = summary.tools.length > 1;
+  const waiting = !mixed && peer === 'loading';
+  const arrived = useAwaited(waiting);
   let body;
-  if (summary.tools.length > 1) body = <p className="session-detail-muted">{t('sessionDetail.peer.mixed')}</p>;
-  else if (peer === 'loading') body = <p className="session-detail-muted" role="status">{t('sessionDetail.peer.loading')}</p>;
+  if (mixed) body = <p className="session-detail-muted">{t('sessionDetail.peer.mixed')}</p>;
+  else if (peer === 'loading') body = <p className="session-detail-muted tl-late" role="status">{t('sessionDetail.peer.loading')}</p>;
   else if (peer === 'failed') body = <p className="session-detail-muted">{t('sessionDetail.peer.failed')}</p>;
   else if (!peer) body = <p className="session-detail-muted">{t('sessionDetail.peer.none')}</p>;
   else {
@@ -197,7 +202,7 @@ function PeerPanel({ peer, summary, timeline, timezone, t }: { peer: PeerAverage
   return (
     <section className="panel session-detail-card" aria-labelledby="session-detail-peer-title">
       <div className="workbuddy-card-header"><h2 id="session-detail-peer-title">{t('sessionDetail.peer.title')}<InfoTip label={t('sessionDetail.peer.title')}>{t('sessionDetail.peer.hint')}</InfoTip></h2></div>
-      {body}
+      <div className={`session-detail-peer-body${arrived ? ' tl-arrive' : ''}`} data-waiting={waiting || undefined}>{body}</div>
     </section>
   );
 }
@@ -219,7 +224,9 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
   const lang = useLang();
   const { effective } = useTheme();
   const [revision, setRevision] = useState(0);
-  const { state, timeline, summary, peer } = useSessionDetail(sessionRef, timezone, revision);
+  const { state, reading, timeline, summary, peer } = useSessionDetail(sessionRef, timezone, revision);
+  const waiting = state.status === 'loading';
+  const arrived = useAwaited(waiting) ? ' tl-arrive' : '';
   const [visible, setVisible] = useState(TIMELINE_PAGE);
   const [highlight, setHighlight] = useState<number | null>(null);
   const [turnRecord, setTurnRecord] = useState<SessionAnalysisRecord | null>(null);
@@ -258,10 +265,10 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
         <button type="button" className="ghost-inline session-detail-back" onClick={onBack}><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t('sessionDetail.back')}</button>
         <div className="session-detail-actions">
           {canAnalyzeTurns && firstRecord && (
-            <button type="button" className="ghost-inline" onClick={() => setTurnRecord({ id: firstRecord.id, sessionId: firstRecord.sessionId, tool: firstRecord.tool })}><ListTree className="h-4 w-4" aria-hidden="true" />{t('sessionDetail.action.turns')}</button>
+            <button type="button" className={`ghost-inline${arrived}`} onClick={() => setTurnRecord({ id: firstRecord.id, sessionId: firstRecord.sessionId, tool: firstRecord.tool })}><ListTree className="h-4 w-4" aria-hidden="true" />{t('sessionDetail.action.turns')}</button>
           )}
           <button type="button" className="ghost-inline" onClick={() => onOpenRequests({ sessionId: sessionRef.sessionId, tool, range: requestsRange })}><Rows3 className="h-4 w-4" aria-hidden="true" />{t('sessionDetail.action.requests')}</button>
-          <button type="button" className="ghost-inline" aria-disabled={state.status === 'loading' || undefined} onClick={() => { if (state.status !== 'loading') setRevision(value => value + 1); }}><SpinIcon icon={RefreshCw} busy={state.status === 'loading'} />{t('sessionDetail.action.refresh')}</button>
+          <button type="button" className="ghost-inline" aria-disabled={reading || undefined} onClick={() => { if (!reading) setRevision(value => value + 1); }}><SpinIcon icon={RefreshCw} busy={reading} late={waiting} />{t('sessionDetail.action.refresh')}</button>
         </div>
       </div>
 
@@ -269,8 +276,9 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
         <span className="session-detail-eyebrow">{tool ? t('sessionDetail.eyebrow', { tool }) : t('sessionDetail.eyebrowAnyTool')}</span>
         <h2 ref={headingRef} tabIndex={-1} id="session-detail-title">{t('sessionDetail.title')}</h2>
         <code className="session-detail-id" title={t('sessionDetail.idLabel')}>{sessionRef.sessionId}</code>
+        {waiting && <p className="session-detail-meta" aria-hidden="true">{'\u00a0'}</p>}
         {summary && (
-          <p className="session-detail-meta">
+          <p className={`session-detail-meta${arrived}`}>
             <span>{t('sessionDetail.span', { start: formatTime(summary.firstAt, lang), end: formatTime(summary.lastAt, lang) })}</span>
             {summary.durationMs !== null && <span>{t('sessionDetail.lasted', { duration: formatDuration(summary.durationMs, t) })}</span>}
             <span>{t('sessionDetail.models', { models: summary.models.join(t('sessionDetail.listSeparator')) })}</span>
@@ -279,14 +287,14 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
         {summary && summary.tools.length > 1 && <p className="session-detail-muted">{t('sessionDetail.toolsMixed', { tools: summary.tools.join(t('sessionDetail.listSeparator')) })}</p>}
       </header>
 
-      {state.status === 'loading' && <div className="panel session-detail-state" role="status">{t('sessionDetail.loading')}</div>}
+      {reading && <div className={waiting ? 'panel session-detail-state tl-late' : 'sr-only'} role="status">{t('sessionDetail.loading')}</div>}
       {state.status === 'failed' && <div className="panel session-detail-state" role="alert"><h3>{t('sessionDetail.failed.title')}</h3><p>{t('sessionDetail.failed.body')}</p></div>}
       {state.status === 'unavailable' && <div className="panel session-detail-state" role="status"><h3>{t('sessionDetail.unavailable.title')}</h3><p>{t('sessionDetail.unavailable.body')}</p></div>}
       {state.status === 'incomplete' && <div className="panel session-detail-state" role="status"><h3>{t('sessionDetail.incomplete.title')}</h3><p>{t('sessionDetail.incomplete.body', { id: sessionRef.sessionId })}</p></div>}
       {state.status === 'empty' && <div className="panel session-detail-state" role="status"><h3>{t('sessionDetail.empty.title')}</h3><p>{t('sessionDetail.empty.body', { id: sessionRef.sessionId })}</p></div>}
 
       {state.status === 'ready' && summary && (
-        <>
+        <div className={`session-detail-body${arrived}`} aria-busy={reading || undefined}>
           {state.result.truncated && <p className="session-detail-notice" role="status">{t('sessionDetail.truncated', { count: formatNum(summary.rows) })}</p>}
           <div className="session-detail-stats">
             <Stat icon={Coins} label={t('sessionDetail.stat.cost')} value={summary.cost !== null ? usd(summary.cost) : usd(summary.knownCost)} note={summary.unknownCostRows > 0 ? t('sessionDetail.stat.costPartial', { count: formatNum(summary.unknownCostRows) }) : null} />
@@ -383,7 +391,7 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
               <button type="button" className="ghost-inline session-detail-more" onClick={() => setVisible(value => value + TIMELINE_PAGE)}>{t('sessionDetail.timeline.more', { count: formatNum(Math.min(TIMELINE_PAGE, timeline.length - visible)) })}</button>
             )}
           </section>
-        </>
+        </div>
       )}
       {turnRecord && <Suspense fallback={null}><SessionAnalysisDrawer record={turnRecord} onClose={() => setTurnRecord(null)} /></Suspense>}
     </div>

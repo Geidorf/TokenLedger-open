@@ -2,6 +2,10 @@
 
 .session-detail {
   --behavior-accent: var(--color-primary);
+}
+
+.session-detail,
+.session-detail-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -169,6 +173,15 @@
 
 .session-detail-chart { height: 15rem; min-height: 11rem; }
 .session-detail-empty-chart { display: grid; place-items: center; min-height: 11rem; text-align: center; }
+
+.session-detail-peer-body {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+/* 平均值读到之前先占好那张表的高度，下面的卡片不会被推开。 */
+.session-detail-peer-body[data-waiting] { min-height: 185px; }
 
 .session-detail-peer {
   width: 100%;

@@ -4,6 +4,8 @@ import { RefreshCw, X } from 'lucide-react';
 import { formatNum, formatTokens, localeForLang } from '../utils/format';
 import { effectiveTokenTotal } from '../types';
 import { sessionAnalysisReason, type SessionAnalysis, type SessionAnalysisRecord, type SessionTurn } from '../types/sessionAnalysis';
+import { useAwaited } from '../hooks/useAwaited';
+import { SpinIcon } from './ActionLabel';
 import { DisclosureChevron, DisclosureDetails } from './Disclosure';
 import '../styles/sessionAnalysis.css';
 import { getLang, t, useLang } from '../i18n';
@@ -53,11 +55,15 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
   const closeButton = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const [analysis, setAnalysis] = useState<SessionAnalysis | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  // 读到的结果记着是哪条记录的：重新读取时留着这条记录上一次的内容，换了记录就不再算数。
+  const key = JSON.stringify([record.id, record.sessionId, record.tool]);
+  const [read, setRead] = useState<{ key: string; revision: number; analysis: SessionAnalysis | null } | null>(null);
   const [revision, setRevision] = useState(0);
   const [visibleTurns, setVisibleTurns] = useState(50);
+  const settled = read?.key === key ? read : null;
+  const analysis = settled?.analysis ?? null;
+  const loading = settled?.revision !== revision;
+  const arrived = useAwaited(!settled);
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -76,23 +82,20 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
   useEffect(() => {
     let current = true;
     const requestId = crypto.randomUUID();
-    setLoading(true);
-    setFailed(false);
-    setAnalysis(null);
-    setVisibleTurns(50);
+    const settle = (result: SessionAnalysis | null) => { if (current) setRead({ key, revision, analysis: result }); };
     void invoke<SessionAnalysis>('get_local_session_analysis', { recordId: record.id, requestId }).then(result => {
-      if (!current) return;
       // Unknown / stale IPC responses cannot be attributed to this selected record.
-      if (result.recordId !== record.id || !['ready', 'partial', 'unavailable'].includes(result.status)
-          || (result.status !== 'unavailable' && (result.sessionId !== record.sessionId || result.tool.toLowerCase() !== record.tool.toLowerCase() || !result.coverage.matchedRecord))) {
-        setFailed(true);
-      } else setAnalysis(result);
-    }).catch(() => { if (current) setFailed(true); }).finally(() => { if (current) setLoading(false); });
+      const foreign = result.recordId !== record.id || !['ready', 'partial', 'unavailable'].includes(result.status)
+          || (result.status !== 'unavailable' && (result.sessionId !== record.sessionId || result.tool.toLowerCase() !== record.tool.toLowerCase() || !result.coverage.matchedRecord));
+      settle(foreign ? null : result);
+    }).catch(() => settle(null));
     return () => {
       current = false;
       void invoke('cancel_local_session_analysis', { requestId }).catch(() => undefined);
     };
-  }, [record.id, record.sessionId, record.tool, revision]);
+  }, [key, record.id, record.sessionId, record.tool, revision]);
+
+  useEffect(() => { setVisibleTurns(50); }, [key]);
 
   const turns = analysis?.turns || [];
   const totals = turns.reduce((sum, turn) => ({ tokens: sum.tokens + effectiveTokenTotal(turn.inputTokens, turn.outputTokens), requests: sum.requests + turn.requestCount }), { tokens: 0, requests: 0 });
@@ -105,7 +108,9 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
     <div className="session-analysis-content" aria-busy={loading}>
       <p className="session-analysis-intro">{t('session.intro')}</p>
       <code className="session-analysis-id">{record.sessionId}</code>
-      {loading ? <div className="session-analysis-state" role="status">{t('session.loading')}</div> : failed || !ready ? <div className="session-analysis-state" role="status"><h3>{t('session.failed')}</h3><p>{sessionAnalysisReason(analysis?.reason)}</p></div> : <>
+      {loading && <div className={settled ? 'sr-only' : 'session-analysis-state tl-late'} role="status">{t('session.loading')}</div>}
+      {settled && !ready && <div className="session-analysis-state" role="status"><h3>{t('session.failed')}</h3><p>{sessionAnalysisReason(analysis?.reason)}</p></div>}
+      {ready && <div className={arrived ? 'tl-arrive' : undefined}>
         {analysis.status === 'partial' && <p className="session-analysis-notice" role="status">{t('session.partial')}{analysis.reason ? sessionAnalysisReason(analysis.reason) : ''}</p>}
         <div className="session-analysis-totals">
           <div><span>{t(analysis.status === 'partial' ? 'session.tokensConfirmed' : 'session.tokens')}</span><strong>{formatTokenCount(totals.tokens)}</strong></div>
@@ -116,8 +121,8 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
         <div className="session-analysis-turns">{turns.slice(0, visibleTurns).map(turn => <TurnRow key={turn.id} turn={turn} toolCallsKnown={analysis.coverage.toolCallsKnown} />)}</div>
         {visibleTurns < turns.length && <button className="session-analysis-more" type="button" onClick={() => setVisibleTurns(value => value + 50)}>{t('session.more', { n: Math.min(50, turns.length - visibleTurns) })}</button>}
         {analysis.unassignedUsage && <p className="session-analysis-notice">{t('session.unassigned', { requests: formatNum(analysis.unassignedUsage.requestCount), tokens: formatTokenCount(effectiveTokenTotal(analysis.unassignedUsage.inputTokens, analysis.unassignedUsage.outputTokens)), cached: formatTokenCount(analysis.unassignedUsage.cachedTokens) })}</p>}
-      </>}
+      </div>}
     </div>
-    <footer className="session-analysis-footer"><span>{ready ? t('session.readAt', { time: timeLabel(analysis.observedAt) }) : t('session.onDemand')}</span><button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw size={15} aria-hidden="true" />{t('session.reread')}</button></footer>
+    <footer className="session-analysis-footer"><span>{ready ? t('session.readAt', { time: timeLabel(analysis.observedAt) }) : t('session.onDemand')}</span><button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><SpinIcon icon={RefreshCw} busy={loading} late={!settled} />{t('session.reread')}</button></footer>
   </dialog>;
 }

@@ -7,6 +7,7 @@
   gap: 4px 12px;
   min-width: 0;
 }
+.dashboard-stack > .page-heading:empty { min-height: 44px; }
 .dashboard-stack .dashboard-refresh-status { gap: 4px; }
 .dashboard-stack .dashboard-layout-switcher { flex-wrap: wrap; max-width: 100%; }
 .dashboard-stack .dashboard-layout-switcher button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
@@ -30,6 +31,7 @@
   .dashboard-stack .dashboard-layout-visibility { margin-inline-start: auto; }
 }
 @media (max-width: 760px) {
+  .dashboard-stack > .page-heading:empty { min-height: 92px; }
   .dashboard-stack .dashboard-refresh-status { justify-content: flex-start; }
   .dashboard-stack .dashboard-refresh-status button { padding-inline: 8px; }
 }
@@ -271,6 +273,12 @@
   max-width: 100%;
 }
 .dashboard-view-actions .ghost-inline { min-height: 44px; padding-inline: 9px; }
+/* 换时间段的说明占「数据来源」旁边的空位，出现与消失都不挪动它。 */
+.dashboard-held-range { flex: 1; align-self: center; min-width: 0; }
+.dashboard-held-range .page-subtitle { margin: 0; line-height: 1.35; }
+@media (min-width: 761px) {
+  .dashboard-stack .dashboard-held-range { order: -1; text-align: end; }
+}
 .dashboard-stack .dashboard-refresh-status { width: auto; }
 .dashboard-stack .dashboard-refresh-status button { min-height: 44px; white-space: nowrap; }
 .dashboard-stack .dashboard-context-bar {

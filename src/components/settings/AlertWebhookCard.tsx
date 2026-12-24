@@ -194,7 +194,7 @@ export function AlertWebhookCard() {
         <DisclosureNote className="settings-hint alert-webhook-note" role="note">
           {silent.length > 0 && t('webhook.silentSources', { kinds: silent.map((kind) => KIND_LABELS[kind]).join(t('webhook.row.separator')) })}
         </DisclosureNote>
-        <Disclosure open={view.endpoints.length === 0 && loaded} className="settings-fold">
+        <Disclosure open={view.endpoints.length === 0 && loaded} ready={loaded} className="settings-fold">
           <SettingsRow label={t('webhook.empty.label')} hint={t('webhook.empty.hint')} icon={Send}>
             <span />
           </SettingsRow>

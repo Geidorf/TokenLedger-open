@@ -47,7 +47,7 @@ export function useProviderHealth(): Map<string, ProviderHealth> {
 const PROBE_INTERVALS = [5, 15, 30, 60, 120];
 
 /** Optional active probe: off by default; a click probes once even while off. */
-export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSettings | undefined; onReport: (next: HealthReport) => void; onNotify: (type: 'success' | 'error', text: string) => void }) {
+export function ProbeBar({ settings, ready, onReport, onNotify }: { settings: ProbeSettings | undefined; ready?: boolean; onReport: (next: HealthReport) => void; onNotify: (type: 'success' | 'error', text: string) => void }) {
   useLang();
   const { busy: busyAction, run } = useBusyAction<'save' | 'probe'>({
     onError: (error, action) => onNotify('error', t(action === 'save' ? 'health.probe.saveFailed' : 'health.probe.failed', { error })),
@@ -65,7 +65,7 @@ export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSett
   });
   return (
     <div className="mw-probe-bar" role="group" aria-label={t('health.probe.group')}>
-      <Switch aria-label={t('health.probe.title')} checked={current.enabled} saving={busy} onChange={(enabled) => void save({ ...current, enabled })} />
+      <Switch aria-label={t('health.probe.title')} checked={current.enabled} ready={ready} saving={busy} onChange={(enabled) => void save({ ...current, enabled })} />
       <span className="mw-probe-text">
         <strong>{t('health.probe.title')}</strong>
         <small>{t('health.probe.hint')}</small>

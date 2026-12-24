@@ -1,32 +1,37 @@
 import { LoaderCircle, RefreshCw, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-/** 转圈的图标。停下时把这一圈转完，不从半路弹回原位。 */
-export function SpinIcon({ icon: Icon = LoaderCircle, busy, className = 'h-4 w-4' }: { icon?: LucideIcon; busy: boolean; className?: string }) {
+/**
+ * 转圈的图标。停下时把这一圈转完，不从半路弹回原位。按下按钮马上转；不是这个按钮引起的忙
+ * （换了时间段、后台重读）传 `late`，等得久了才转，一闪就完的不转。
+ */
+export function SpinIcon({ icon: Icon = LoaderCircle, busy, late = false, className = 'h-4 w-4' }: { icon?: LucideIcon; busy: boolean; late?: boolean; className?: string }) {
   const icon = useRef<SVGSVGElement>(null);
-  const [turning, setTurning] = useState(busy);
-  if (busy && !turning) setTurning(true);
+  const [turning, setTurning] = useState<'now' | 'late' | null>(null);
+  if (busy && !turning) setTurning(late ? 'late' : 'now');
 
   useEffect(() => {
     if (!turning) return;
     const spin = icon.current?.getAnimations?.()[0];
-    const turn = Number(spin?.effect?.getComputedTiming().duration);
+    const timing = spin?.effect?.getComputedTiming();
+    const turn = Number(timing?.duration);
     if (busy) {
       // 上一次还在收尾就又忙了：接着转下去。
       spin?.effect?.updateTiming({ iterations: Infinity });
       return;
     }
-    if (!spin || !(turn > 0)) {
-      setTurning(false);
+    const turned = Number(spin?.currentTime ?? 0) - Number(timing?.delay ?? 0);
+    if (!spin || !(turn > 0) || turned < 0) {
+      setTurning(null);
       return;
     }
     let current = true;
-    spin.effect?.updateTiming({ iterations: Math.max(1, Math.ceil(Number(spin.currentTime ?? 0) / turn)) });
-    spin.finished.then(() => { if (current) setTurning(false); }, () => undefined);
+    spin.effect?.updateTiming({ iterations: Math.max(1, Math.ceil(turned / turn)) });
+    spin.finished.then(() => { if (current) setTurning(null); }, () => undefined);
     return () => { current = false; };
   }, [busy, turning]);
 
-  return <Icon ref={icon} className={turning ? `${className} animate-spin` : className} aria-hidden="true" />;
+  return <Icon ref={icon} className={turning ? `${className} animate-spin` : className} data-late={turning === 'late' || undefined} aria-hidden="true" />;
 }
 
 /**

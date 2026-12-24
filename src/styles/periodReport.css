@@ -1,5 +1,5 @@
 /* 用量 · 报告（周报 / 月报）。沿用用量页工具栏与卡片的表面、圆角与字号阶梯。 */
-.period-report { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.period-report, .report-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .report-toolbar .segmented { min-height: 36px; }
 .report-picker, .report-export-actions { display: flex; gap: 4px; align-items: center; min-width: 0; max-width: 100%; }
 .report-period-select .control-select { min-width: 220px; }

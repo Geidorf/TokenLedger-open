@@ -126,6 +126,34 @@ describe('RequestLogPage', () => {
     expect(within(screen.getByRole('table', { name: '网关请求日志' })).getAllByRole('row')).toHaveLength(2);
   });
 
+  it('换筛选时旧行变淡留在原处，读到新结果才换掉；第一次读取期间不画空表头也不下结论', async () => {
+    let release: (() => void) | undefined;
+    const pending = (query: RequestLogQuery) => new Promise<ReturnType<typeof mockRequestLog>>((resolve) => {
+      release = () => resolve(mockRequestLog(records, decisions, { ...query, since: null }));
+    });
+    vi.mocked(api.requestLog).mockImplementationOnce(pending);
+    render(<RequestLogPage />);
+    await waitFor(() => expect(release).toBeDefined());
+    expect(screen.queryByRole('table', { name: '网关请求日志' })).toBeNull();
+    expect(screen.queryByText('没有符合条件的请求')).toBeNull();
+    await act(async () => { release?.(); });
+    const table = screen.getByRole('table', { name: '网关请求日志' });
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(table.closest('.tl-held')).not.toHaveAttribute('data-held');
+
+    release = undefined;
+    vi.mocked(api.requestLog).mockImplementationOnce(pending);
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), { target: { value: 'retried' } });
+    await waitFor(() => expect(release).toBeDefined());
+    expect(screen.getByRole('table', { name: '网关请求日志' })).toBe(table);
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(table.closest('.tl-held')).toHaveAttribute('data-held', 'true');
+
+    await act(async () => { release?.(); });
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(table.closest('.tl-held')).not.toHaveAttribute('data-held');
+  });
+
   it('实时尾随按间隔重新读取，窗口隐藏时跳过', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<RequestLogPage />);

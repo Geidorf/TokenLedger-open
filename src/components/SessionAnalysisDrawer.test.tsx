@@ -59,6 +59,29 @@ describe('本机会话逐轮抽屉', () => {
     expect(document.body.textContent).not.toContain('SECRET-RAW-PATH-PROMPT');
   });
 
+  it('重新读取时留着这条记录已读到的轮次，读到新结果再换，失败才说明', async () => {
+    render(<SessionAnalysisDrawer record={record} onClose={vi.fn()} />);
+    expect(await screen.findByText('200')).toBeInTheDocument();
+
+    let settle!: { resolve: (value: SessionAnalysis) => void; reject: (reason: unknown) => void };
+    vi.mocked(invoke).mockImplementation(command => command === 'cancel_local_session_analysis' ? Promise.resolve(true) : new Promise((resolve, reject) => { settle = { resolve: resolve as typeof settle.resolve, reject }; }));
+    const again = screen.getByRole('button', { name: '重新读取' });
+    fireEvent.click(again);
+    expect(again).toBeDisabled();
+    expect(screen.getByText('200')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
+
+    await act(async () => settle.resolve({ ...response, turns: [{ ...response.turns[0], inputTokens: 10, outputTokens: 5 }] }));
+    expect(screen.getByText('15')).toBeInTheDocument();
+    expect(screen.queryByText('200')).not.toBeInTheDocument();
+    expect(again).toBeEnabled();
+
+    fireEvent.click(again);
+    await act(async () => settle.reject(new Error('boom')));
+    expect(screen.getByText('暂时无法逐轮分析')).toBeInTheDocument();
+    expect(screen.queryByText('15')).not.toBeInTheDocument();
+  });
+
   it('切换记录后取消旧请求，只让最新会话结果写回', async () => {
     let resolveOld!: (value: SessionAnalysis) => void;
     vi.mocked(invoke).mockImplementation((command, args) => {

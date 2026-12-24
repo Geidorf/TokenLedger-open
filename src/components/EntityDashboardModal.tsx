@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, DollarSign, Layers3, LoaderCircle, Monitor, PieChart, RefreshCw, TableProperties, X } from 'lucide-react';
 import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type DataScope, type EntityDashboard, type EntityKind, type RangeKey, type StatsQueryContext } from '../types';
 import type { EntitySelection as HookEntitySelection } from '../hooks/useEntityDashboard';
@@ -11,11 +11,13 @@ import { TrendPanel } from './TrendPanel';
 import { YearHeatmap } from './YearHeatmap';
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
+import { useAwaited } from '../hooks/useAwaited';
+import { useHeldFrame } from '../hooks/useHeldFrame';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { getLang, t, useLang } from '../i18n';
 import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparability';
-import { ActionLabel } from './ActionLabel';
+import { ActionLabel, IconSwap } from './ActionLabel';
 
 /**
  * 只取 `useEntityDashboard` 的 `EntitySelection` 里本组件真正读到的三个字段。
@@ -144,11 +146,11 @@ function formatDateTime(value?: string | null) {
 }
 
 export function EntityDashboardModal({
-  selection,
+  selection: asked,
   range,
   customRange = null,
   scope,
-  data,
+  data: read,
   loading,
   error,
   onClose,
@@ -158,34 +160,42 @@ export function EntityDashboardModal({
   globalCostContext = null,
 }: EntityDashboardModalProps) {
   const lang = useLang();
+  // 点进另一个对象，读到之前仍是刚才那一个：标题、面包屑与数字一起换，往下再点也从画面上这一个算起。
+  const [trail, setTrail] = useState<EntitySelection[]>([]);
+  const place = JSON.stringify([trail.length, asked.kind, asked.name, asked.tool]);
+  const answer = useMemo(
+    () => (read && !error ? { range, customRange, filter: place, selection: asked, history: trail, data: read } : null),
+    [read, error, range, customRange, place, asked, trail],
+  );
+  const { frame, held } = useHeldFrame(answer, { identity: scope, failed: Boolean(error), range, customRange, filter: place });
+  const { selection, history } = frame ?? { selection: asked, history: trail };
+  const data = frame?.data ?? null;
+  const shownPlace = frame?.filter ?? place;
+  const arrived = useAwaited(!frame && !error);
   const { dialogRef, cancelRef: closeRef } = useModalDialogFocus<HTMLDivElement>({
     onEscape: onClose,
-    resetKey: JSON.stringify([selection.kind, selection.name, selection.tool]),
+    resetKey: shownPlace,
   });
+  useLayoutEffect(() => { dialogRef.current?.scrollTo?.({ top: 0 }); }, [dialogRef, shownPlace]);
   const [modelCopyState, setModelCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
-  const [history, setHistory] = useState<EntitySelection[]>([]);
   const copyResetRef = useRef<number | null>(null);
   const titleId = `entity-dashboard-${selection.kind}-title`;
   const contextLabel = selection.kind === 'tool' ? t('entity.context.tool') : t('entity.context.model');
 
   const handleNavigate = (kind: EntityKind, name: string, tool?: string) => {
-    setHistory((prev) => [...prev, selection]);
+    setTrail([...history, selection]);
     onOpenEntity(kind, name, tool);
   };
 
-  const handleBack = () => {
-    if (history.length === 0) return;
-    const previous = history[history.length - 1];
-    setHistory((prev) => prev.slice(0, -1));
-    onOpenEntity(previous.kind, previous.name, previous.tool);
-  };
-
-  const handleBreadcrumbClick = (index: number) => {
-    if (index >= history.length) return;
+  const returnTo = (index: number) => {
     const target = history[index];
-    setHistory((prev) => prev.slice(0, index));
+    if (!target) return;
+    setTrail(history.slice(0, index));
     onOpenEntity(target.kind, target.name, target.tool);
   };
+
+  // 明细按正在打开的那一个筛选，与画面上的不是同一个时先不去。
+  const handleOpenDetails = (machine?: string) => { if (!held) onOpenDetails(machine); };
 
   useEffect(() => {
     setModelCopyState('idle');
@@ -276,7 +286,7 @@ export function EntityDashboardModal({
               <button
                 type="button"
                 className="entity-back-button secondary-inline"
-                onClick={handleBack}
+                onClick={() => returnTo(history.length - 1)}
                 aria-label={t('entity.backAria')}
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -288,7 +298,7 @@ export function EntityDashboardModal({
                     <button
                       type="button"
                       className="entity-breadcrumb-link"
-                      onClick={() => handleBreadcrumbClick(idx)}
+                      onClick={() => returnTo(idx)}
                       aria-label={t('entity.backTo', { name: visibleEntityName(item.kind, item.name) })}
                       title={t('entity.backTo', { name: visibleEntityName(item.kind, item.name) })}
                     >
@@ -304,14 +314,15 @@ export function EntityDashboardModal({
             </nav>
           )}
           <div className="entity-modal-heading">
-            <span className="entity-kind-icon">{selection.kind === 'tool' ? <Layers3 className="h-5 w-5" /> : <Activity className="h-5 w-5" />}</span>
+            <span className="entity-kind-icon"><IconSwap icon={selection.kind === 'tool' ? Layers3 : Activity} active={held} className="h-5 w-5" /></span>
             <div>
               <div className="entity-heading-line">
                 <h2 id={titleId} title={selection.name}>{visibleEntityName(selection.kind, selection.name)}</h2>
                 <span>{contextLabel}</span>
               </div>
               <p>
-                {t('entity.period', { range: rangeLabel, tool: selection.tool && selection.kind === 'model' ? `${toolDisplayName(selection.tool)} / ` : '', granularity: granularityLabel })}
+                {t('entity.period', { range: rangeLabel, tool: selection.tool && selection.kind === 'model' ? `${toolDisplayName(selection.tool)} / ` : '', granularity: '' })}
+                {data ? granularityLabel : <span className="tl-late">{granularityLabel}</span>}
               </p>
             </div>
           </div>
@@ -356,7 +367,7 @@ export function EntityDashboardModal({
                 </ActionLabel>
               </button>
             )}
-            <button className="secondary-inline" type="button" onClick={() => onOpenDetails()}>
+            <button className="secondary-inline" type="button" aria-disabled={held || undefined} onClick={() => handleOpenDetails()}>
               <TableProperties className="h-4 w-4" />
               {t('entity.openDetails')}
             </button>
@@ -382,13 +393,8 @@ export function EntityDashboardModal({
           )}
         </header>
 
-        {loading && !data ? (
-          <div className="entity-loading-state">
-            <LoaderCircle className="h-6 w-6 animate-spin" />
-            <strong>{t('entity.loading.title')}</strong>
-            <span>{t('entity.loading.body')}</span>
-          </div>
-        ) : error ? (
+        {held && <p className="sr-only" role="status">{t('entity.loading.title')}</p>}
+        {error ? (
           <div className="details-state details-state-error" role="alert">
             <strong>{t('entity.error.title')}</strong>
             <span>{renderLocalizedText(error, t)}</span>
@@ -404,7 +410,7 @@ export function EntityDashboardModal({
             </button>
           </div>
         ) : data ? (
-          <>
+          <div key={shownPlace} className={`entity-body tl-held${arrived ? ' tl-arrive' : ''}`} data-held={held || undefined}>
             <MetricsGrid summary={data.summary} showTotalTokens={false} comparison={data.comparison} meta={data.meta} range={range} scope={scope} />
 
             <div className="entity-insight-strip">
@@ -507,7 +513,7 @@ export function EntityDashboardModal({
                 icon={Monitor}
                 items={data.composition.machines || []}
                 metric={compositionMetric}
-                onSelect={(item) => onOpenDetails(item.value)}
+                onSelect={(item) => handleOpenDetails(item.value)}
               />
             </div>
 
@@ -538,8 +544,14 @@ export function EntityDashboardModal({
                 </div>
               )}
             </section>
-          </>
-        ) : null}
+          </div>
+        ) : (
+          <div className="entity-loading-state tl-late" role="status">
+            <LoaderCircle className="h-6 w-6 animate-spin" aria-hidden="true" />
+            <strong>{t('entity.loading.title')}</strong>
+            <span>{t('entity.loading.body')}</span>
+          </div>
+        )}
       </div>
     </div>
   );

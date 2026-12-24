@@ -135,6 +135,7 @@ export function PricingSection(props: PricingSectionProps) {
   }, [priceRows, priceSearch]);
   const pricesBusy = props.busy.prices;
   const hasPriceSnapshot = props.pricesText.trim().length > 0;
+  const firstRead = props.pricesLoading && !hasPriceSnapshot && !props.pricesLoadError;
   const resetPricesLabel = pricesBusy ? t('pricing.action.resetAria') : t('pricing.action.reset');
   const savePricesLabel = pricesBusy ? t('pricing.action.saveAria') : t('pricing.action.save');
 
@@ -182,30 +183,26 @@ export function PricingSection(props: PricingSectionProps) {
             aria-controls={pricingExpanded ? 'settings-pricing-editor' : undefined}
             onClick={() => setPricingExpanded((expanded) => !expanded)}
           >
-            <span>
-              <strong>{parsedPrices ? t('pricing.summary.models', { count: priceRows.length }) : t('pricing.summary.invalid')}</strong>
-              <small>
-                {pendingPriceCount > 0
-                  ? t('pricing.summary.pending', { count: pendingPriceCount })
-                  : t('pricing.summary.noPending')}
-              </small>
-            </span>
+            {firstRead ? <span><small className="tl-late" role="status">{t('pricing.load.reading')}</small></span> : (
+              <span>
+                <strong>{parsedPrices ? t('pricing.summary.models', { count: priceRows.length }) : t('pricing.summary.invalid')}</strong>
+                <small>
+                  {pendingPriceCount > 0
+                    ? t('pricing.summary.pending', { count: pendingPriceCount })
+                    : t('pricing.summary.noPending')}
+                </small>
+              </span>
+            )}
             <DisclosureChevron open={pricingExpanded} />
           </button>
         </SettingsRow>
         <PriceTableStatusRow refreshKey={props.pricesDirty ? 'dirty' : props.pricesText} />
-        <Disclosure open={Boolean(props.pricesLoadError) || props.pricesLoading}>
-          <div
-            className="settings-pricing-load-error"
-            role={props.pricesLoadError ? 'alert' : 'status'}
-            aria-live={props.pricesLoadError ? 'assertive' : 'polite'}
-          >
+        <Disclosure open={Boolean(props.pricesLoadError)}>
+          <div className="settings-pricing-load-error" role="alert">
             <div className="settings-pricing-load-error-copy">
-              <strong>{props.pricesLoading ? t('pricing.load.reading') : t('pricing.load.failed')}</strong>
-              {!props.pricesLoading && <span>{props.pricesLoadError}</span>}
-              {!props.pricesLoading && hasPriceSnapshot && (
-                <small>{t('pricing.load.failedHint')}</small>
-              )}
+              <strong>{t('pricing.load.failed')}</strong>
+              <span>{props.pricesLoadError}</span>
+              {hasPriceSnapshot && <small>{t('pricing.load.failedHint')}</small>}
             </div>
             <button
               className="secondary-inline"

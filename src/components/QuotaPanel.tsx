@@ -396,7 +396,7 @@ export function QuotaPanel({
         </div>
       ))}</Disclosure>
       {providers.length === 0 && loading ? (
-        <div className="quota-panel-loading">{t('quota.loading')}</div>
+        <div className="quota-panel-loading tl-late" role="status">{t('quota.loading')}</div>
       ) : (
         <>
           {renderableProviders.length > 0 && (
@@ -459,10 +459,11 @@ export function QuotaPanel({
             // 冷启动会有一段安静的空窗：T10.71 移除了启动时的额度同步（避免一开机
             // 就弹钥匙串），首次后台读取改由 5 分钟周期接手。在此之前面板原本什么
             // 都不显示，用户无法区分「还没读」和「没有来源」。两种情况各给一条出路。
+            // 冷启动读第一次之前也会短暂落到这里，所以等久了才说。
             <EmptyState
               variant="inset"
               icon={Gauge}
-              className="quota-panel-cold-start"
+              className="quota-panel-cold-start tl-late"
               title={t('empty.quota.title')}
               description={t('empty.quota.description')}
             >

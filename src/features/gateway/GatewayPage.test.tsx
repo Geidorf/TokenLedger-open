@@ -118,6 +118,25 @@ describe('GatewayPage', () => {
     expect(screen.getAllByText('group/coding').length).toBeGreaterThan(0);
   });
 
+  it('第一次读到之前不说「还没有可用模型」「还没有经过网关的请求」，读到确实没有才说', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(api.gatewayStatus).mockImplementation(async () => { await gate; return { paused: false, running: false, port: 3462, baseUrl: null, tokenHint: null, error: null, providerCount: 0, enabledCount: 0 }; });
+    vi.mocked(api.listProviders).mockImplementation(async () => { await gate; return []; });
+    vi.mocked(api.listRoutingGroups).mockImplementation(async () => { await gate; return []; });
+    vi.mocked(api.recentRequests).mockImplementation(async () => { await gate; return []; });
+    render(<GatewayPage onOpenRouting={vi.fn()} />);
+    expect(screen.getByText('读取网关状态…')).toHaveClass('tl-late');
+    expect(screen.queryByText('还没有可用模型')).toBeNull();
+    expect(screen.queryByText('还没有经过网关的请求')).toBeNull();
+    expect(screen.queryByText(/启用至少一个供应商后自动启动/)).toBeNull();
+
+    release();
+    expect(await screen.findByText('还没有可用模型')).toBeInTheDocument();
+    expect(screen.getByText('还没有经过网关的请求')).toBeInTheDocument();
+    expect(screen.queryByText('读取网关状态…')).toBeNull();
+  });
+
   it('网关未运行时提示自动启动条件', async () => {
     vi.mocked(api.gatewayStatus).mockResolvedValue({ paused: false, running: false, port: 3462, baseUrl: null, tokenHint: null, error: null, providerCount: 0, enabledCount: 0 });
     render(<GatewayPage onOpenRouting={vi.fn()} />);

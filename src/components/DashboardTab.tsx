@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Cloud, FolderSearch, LayoutGrid, RefreshCw, Settings, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react';
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
 import { ActionLabel } from './ActionLabel';
@@ -203,7 +203,13 @@ export function statsRecoveryActions(kind: StatsFailureKind): StatsRecoveryActio
   }
 }
 
+/** 首屏为额度的第一次读取最多等这么久，与「等久了才说正在读取」是同一条线。 */
+const QUOTA_GRACE_MS = 120;
+
 /** 范围控件（RangeControl）的无障碍名称；「选择预设范围」把焦点移到这一组的第一个预设上。 */
+/** 内容不随时间段变的卡片：换时间段时它们没有旧数据可言，不跟着变淡。 */
+const RANGE_FREE_CARDS: ReadonlySet<DashboardCardId> = new Set(['quotaHighlights', 'quota', 'anomaly', 'budget']);
+
 const RANGE_CONTROL_GROUP_SELECTOR = '[role="group"][data-range-control]';
 
 function focusRangePresets() {
@@ -436,11 +442,20 @@ export function DashboardTab({
   const range = frame ? frame.range : rangeProp;
   const customRange = frame ? frame.customRange : customRangeProp;
   const statsLoading = statsRequestLoading || rangeSwitchPending;
-  // R-46（GLB-01）：留着旧帧时，页头标题旁写明正在加载哪一段、下方仍是哪一段，写法与顶栏范围控件相同。
+  // 冷启动时统计和额度前后脚读到，额度卡晚几十毫秒才有内容会把下面的卡片整片推开。
+  // 首屏等它一下再一起出现；等够了就先画，切页签进来的（统计已在手）不等。
+  const [firstPaintDue, setFirstPaintDue] = useState(Boolean(statsProp));
+  const quotaUnread = quotaLoading && quotaProviders.length === 0;
+  if (stats && !quotaUnread && !firstPaintDue) setFirstPaintDue(true);
+  useEffect(() => {
+    if (firstPaintDue || !stats) return;
+    const timer = window.setTimeout(() => setFirstPaintDue(true), QUOTA_GRACE_MS);
+    return () => window.clearTimeout(timer);
+  }, [firstPaintDue, stats]);
+  // R-46（GLB-01）：留着旧帧时，页头写明正在加载哪一段、下方仍是哪一段，写法与顶栏范围控件相同。
   // 旧的一段取自旧帧本身，与下面各面板收到的范围是同一个值。这一行放在常驻的 role="status" 里，出现与
-  // 改写（持有期间再换范围）都会播报；到数、出错或丢帧时随持有态一起消失。它和标题同一行、按基线对齐，
-  // 用的是页头右侧按钮已经撑出的高度，出现与消失都不推动下方内容（T10.200，原来标题下另起一行下移约 6.3px）；
-  // 窄到放不下时才折到标题下方。
+  // 改写（持有期间再换范围）都会播报；到数、出错或丢帧时随持有态一起消失。它占的是「数据来源」旁边的空位，
+  // 用的是页头按钮已经撑出的高度，出现与消失都不推动别的东西（T10.200）；窄到一行放不下时在原处折成两行。
   const heldRangeNotice = rangeSwitchPending
     ? heldRangeNoticeCopy(rangeControlLabel(rangeProp, customRangeProp), rangeControlLabel(range, customRange))
     : '';
@@ -562,17 +577,19 @@ export function DashboardTab({
   />;
   const hasUnsynced = scope === 'cloud' && unsyncedRecords !== null && unsyncedRecords > 0;
   const heldRangeStatus = (
-    <div role="status">
-      {heldRangeNotice ? <p className="page-subtitle">{heldRangeNotice}</p> : null}
+    <div className="dashboard-held-range" role="status">
+      {heldRangeNotice ? <p className="page-subtitle tl-late">{heldRangeNotice}</p> : null}
     </div>
   );
 
-  if (statsLoading && !stats) {
+  if ((statsLoading && !stats) || (stats && !firstPaintDue)) {
+    // 占位与看板同一副骨架：工具行、四格指标、额度条与趋势各占平时的高度，读到后不再往下挪。
     return (
-      <div className="content-stack" role="status" aria-label={t('dashboard.loading.boardAria')} aria-busy="true">
+      <div className="content-stack dashboard-stack tl-late" role="status" aria-label={t('dashboard.loading.boardAria')} aria-busy="true">
+        <div className="page-heading" aria-hidden="true" />
         <MetricsSkeleton />
-        <LoadingSkeleton className="h-64" />
-        <LoadingSkeleton className="h-64" />
+        <LoadingSkeleton className="h-31" />
+        <LoadingSkeleton className="h-82" />
       </div>
     );
   }
@@ -884,6 +901,7 @@ export function DashboardTab({
         onVisible={dashboardLayouts.setCardVisible}
         onWidth={dashboardLayouts.setCardWidth}
         onEdit={() => setEditingLayout(true)}
+        isHeld={id => rangeSwitchPending && !RANGE_FREE_CARDS.has(id)}
         emptyNote={(id) => id === 'heatmap'
           ? t('dashboard.emptyCard.heatmap')
           : id === 'context' ? t('dashboard.emptyCard.context')
@@ -892,7 +910,7 @@ export function DashboardTab({
           switch (id) {
             case 'metrics':
               return <MetricsGrid summary={stats.summary} showTotalTokens={showTotalTokens} comparison={stats.comparison} meta={stats.meta} range={range} scope={scope}
-                onOpenTrend={!rangeSwitchPending && cardVisible('trend') ? openTrend : undefined} />;
+                onOpenTrend={cardVisible('trend') ? openTrend : undefined} />;
             case 'quotaHighlights':
               return <QuotaHighlights
                 providers={quotaProviders.filter(provider => sourceOptions.some(source => source.id === quotaSourceKey(provider) && source.visible))}
@@ -962,7 +980,7 @@ export function DashboardTab({
         }}
       />
 
-      <p className="text-xs text-faint" title={t('dashboard.updatedAt', { time: lastUpdated })}>
+      <p className="text-xs text-faint tl-held" data-held={rangeSwitchPending || undefined} title={t('dashboard.updatedAt', { time: lastUpdated })}>
         {t('dashboard.showing.lead')}{showTotalTokens ? t('dashboard.showing.total', { tokens: formatTokens(summaryEffectiveTokens(stats.summary) + stats.summary.cachedTokens) }) : t('dashboard.showing.effective', { tokens: formatTokens(summaryEffectiveTokens(stats.summary)) })} Tokens
         {showTotalTokens ? t('dashboard.showing.includingCache') : t('dashboard.showing.cache', { tokens: formatTokens(stats.summary.cachedTokens) })}
       </p>

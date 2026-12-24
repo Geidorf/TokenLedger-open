@@ -84,9 +84,8 @@ export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps)
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [dynamic, seen, refreshKey, statsVersion]);
 
-  const screen = dynamic
-    ? primaryScreenSize()
-    : image ? { width: image.screenWidth, height: image.screenHeight } : FALLBACK_SCREEN;
+  // 图还没生成时先按这块屏幕的比例占位，生成后高度不变。
+  const screen = !dynamic && image ? { width: image.screenWidth, height: image.screenHeight } : primaryScreenSize();
   const mode = t(dynamic ? 'wall.style.dynamic' : 'wall.style.static');
   const state = dynamic
     ? t('wall.preview.dynamicNote')

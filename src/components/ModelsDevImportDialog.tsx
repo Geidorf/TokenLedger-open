@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, Check, Database, LoaderCircle, RefreshCw, Search, X } from 'lucide-react';
 import type { ModelsDevCandidate, ModelsDevSearchResponse } from '../types';
+import { useAwaited } from '../hooks/useAwaited';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { t } from '../i18n';
 import { formatLocalDateTime } from '../utils/format';
@@ -32,7 +33,7 @@ const PRICE_ROWS = [
 ] as const;
 
 function formatPrice(value: number | null | undefined) {
-  return typeof value === 'number' && Number.isFinite(value) ? `$${value.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}` : '未提供';
+  return typeof value === 'number' && Number.isFinite(value) ? `$${value.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}` : t('modelsDev.notProvided');
 }
 
 export function ModelsDevImportDialog({
@@ -65,6 +66,9 @@ export function ModelsDevImportDialog({
 
   const selected = result?.candidates[selectedIndex] || null;
   const loading = loadingAction !== null;
+  // 第一次还没有目录可看；之后再搜、再刷新，左右两栏先留着上一次的结果，等久了才变淡。
+  const firstRead = loading && !result;
+  const arrive = useAwaited(firstRead) ? 'tl-arrive' : undefined;
   const estimatedFields = useMemo(() => {
     if (!selected) return [];
     return [
@@ -81,7 +85,6 @@ export function ModelsDevImportDialog({
       return;
     }
     setLoadingAction(isInitialLoad ? 'initial' : forceRefresh ? 'refresh' : 'search');
-    setError('');
     try {
       const response = await invoke<ModelsDevSearchResponse>('search_models_dev_prices', {
         model: normalized,
@@ -89,6 +92,7 @@ export function ModelsDevImportDialog({
         forceRefresh,
       });
       setResult(response);
+      setError('');
       setSelectedIndex(0);
     } catch (requestError) {
       setResult(null);
@@ -179,15 +183,15 @@ export function ModelsDevImportDialog({
           {pricesDirty && <><AlertTriangle className="h-4 w-4" />{t('modelsDev.saveHint')}</>}
         </DisclosureNote>
 
-        <div className="models-dev-body">
+        <div className="models-dev-body tl-held" data-held={(loading && !firstRead) || undefined}>
           <div className="models-dev-results tl-scrollbar" aria-busy={loading}>
-            {loading ? (
-              <div className="models-dev-empty">
-                <LoaderCircle className="h-5 w-5 animate-spin" />
+            {firstRead ? (
+              <div className="models-dev-empty tl-late" role="status">
+                <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />
                 {t('modelsDev.loading')}
               </div>
             ) : result && result.candidates.length > 0 ? (
-              result.candidates.map((candidate, index) => (
+              <div className={arrive}>{result.candidates.map((candidate, index) => (
                 <button
                   key={`${candidate.providerId}:${candidate.modelId}`}
                   className={`models-dev-candidate tl-row ${selectedIndex === index ? 'selected' : ''}`}
@@ -213,7 +217,7 @@ export function ModelsDevImportDialog({
                     {!candidate.importable && <em>{t('modelsDev.incomplete')}</em>}
                   </span>
                 </button>
-              ))
+              ))}</div>
             ) : result ? (
               <div className="models-dev-empty">{t('modelsDev.noMatches')}</div>
             ) : null}
@@ -221,7 +225,7 @@ export function ModelsDevImportDialog({
 
           <aside className="models-dev-preview">
             {selected ? (
-              <>
+              <div className={arrive ? `models-dev-comparison ${arrive}` : 'models-dev-comparison'}>
                 <div className="models-dev-preview-heading">
                   <div>
                     <span>{t('modelsDev.compare', { provider: selected.providerName })}</span>
@@ -264,8 +268,8 @@ export function ModelsDevImportDialog({
                     {t('modelsDev.notImportable')}
                   </div>
                 )}
-              </>
-            ) : (
+              </div>
+            ) : !firstRead && (
               <div className="models-dev-empty">{t('modelsDev.pickCandidate')}</div>
             )}
           </aside>
@@ -274,7 +278,7 @@ export function ModelsDevImportDialog({
         <footer className="models-dev-footer">
           <div className="models-dev-cache-state">
             <Database className="h-4 w-4" />
-            {result ? `${t('modelsDev.catalogAt', { at: formatLocalDateTime(result.fetchedAt) })}${result.cacheStatus === 'stale' ? t('modelsDev.catalogStale') : ''}` : t('modelsDev.catalogMissing')}
+            {result ? `${t('modelsDev.catalogAt', { at: formatLocalDateTime(result.fetchedAt) })}${result.cacheStatus === 'stale' ? t('modelsDev.catalogStale') : ''}` : !loading && t('modelsDev.catalogMissing')}
           </div>
           <div className="models-dev-footer-actions">
             <button className="ghost-inline" type="button" onClick={onClose} disabled={saving}>{t('modelsDev.cancel')}</button>

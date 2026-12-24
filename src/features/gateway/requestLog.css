@@ -1,9 +1,12 @@
 /* 网关请求日志：筛选条、表格行展开详情、实时尾随高亮。只用设计令牌。 */
 .mw-log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mw-log-toolbar .mw-native-select { max-width: 220px; }
+/* 选项跟着第一次读取一起到，先留够常见名字的宽，到了不把后面的控件挤到下一行。 */
+.mw-log-toolbar .mw-log-facet { min-width: 120px; }
+.mw-log-toolbar .mw-log-facet.is-model { width: 220px; }
 .mw-log-search { flex: 1 1 220px; min-width: 180px; }
 .mw-log-actions { display: flex; gap: 6px; margin-left: auto; }
-.mw-log-summary { margin: 10px 0 6px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.mw-log-summary { margin: 10px 0 6px; display: flex; min-height: 18px; align-items: center; gap: 4px; flex-wrap: wrap; }
 /* 点击区 44px 高，用负外边距抵掉，不撑高这一行。 */
 .mw-log-toggle {
   display: inline-flex; min-height: 44px; align-items: center; gap: 4px; margin: -7px 0 -7px -6px; padding: 0 8px 0 4px;

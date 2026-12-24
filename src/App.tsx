@@ -602,8 +602,10 @@ function MainApp() {
             <UsagePage
               sub={usageSubForTab(activeTab) ?? 'overview'}
               scope={statsHook.dataScope}
+              queryIdentity={dashboardQueryIdentity(statsHook.dataScope, statsHook.deviceFilter, cloud.cloudIdentity)}
               onOpenLeadTool={entityDashboard.openEntity}
               stats={statsHook.stats}
+              statsFailed={Boolean(statsHook.statsError)}
               range={statsHook.range}
               customRange={statsHook.customRange}
               toolbar={(activeTab === 'dashboard' || activeTab === 'logs') && (

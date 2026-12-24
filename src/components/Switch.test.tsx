@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Switch } from './Switch';
 
 /** 两个开关共用一个「正在保存」，与设置页一致；保存由用例决定何时结束、存没存上。 */
@@ -64,5 +64,30 @@ describe('Switch', () => {
     act(() => startSave());
     expect(quota()).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('第一次读到的值直接就位，不像刚被人拨过；读到之后才放开过渡，之后锁住也不收回', () => {
+    const control = (checked: boolean, disabled: boolean) => <Switch aria-label="读取额度" checked={checked} disabled={disabled} onChange={() => {}} />;
+    const view = render(control(false, true));
+    expect(quota()).toHaveAttribute('data-unplaced', 'true');
+
+    // 位置与「可以动了」在同一次提交里落定：先量一次位置，再放开过渡。
+    const placed: (string | null)[] = [];
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function read(this: HTMLElement) {
+      if (this.getAttribute('role') === 'switch') placed.push(`${this.getAttribute('aria-checked')}/${this.getAttribute('data-unplaced')}`);
+      return 0;
+    });
+    view.rerender(control(true, false));
+    expect(placed).toEqual(['true/true']);
+    expect(quota()).not.toHaveAttribute('data-unplaced');
+
+    view.rerender(control(true, true));
+    expect(quota()).not.toHaveAttribute('data-unplaced');
+    vi.restoreAllMocks();
+  });
+
+  it('开关锁着、但值早已读到时可以说明白，不当成没读到', () => {
+    render(<Switch aria-label="读取额度" checked disabled ready onChange={() => {}} />);
+    expect(quota()).not.toHaveAttribute('data-unplaced');
   });
 });

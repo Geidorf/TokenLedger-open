@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Boxes, RefreshCw, Search } from 'lucide-react';
+import { useAwaited } from '../../hooks/useAwaited';
 import { SpinIcon } from '../../components/ActionLabel';
 import { DisclosureChevron, DisclosureNote, DisclosureRow } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
@@ -34,7 +35,7 @@ function attemptWhy(record: LedgerRecord, decision: RouteDecision | undefined): 
 
 function GatewayStatusBar({ status }: { status: GatewayStatus | null }) {
   useLang();
-  if (!status) return <span className="mw-caption">{t('gateway.status.loading')}</span>;
+  if (!status) return <span className="mw-caption tl-late">{t('gateway.status.loading')}</span>;
   if (status.running) {
     return <><span className="mw-led" /><strong>{t('gateway.status.running')}</strong><span className="mw-faint">·</span><span className="mw-mono-text">{status.baseUrl ?? DEFAULT_BASE_URL}</span></>;
   }
@@ -84,6 +85,9 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
   const q = query.trim().toLowerCase();
   const catalog = options.filter((option) => `${option.value} ${option.section}`.toLowerCase().includes(q));
   const status = data?.status ?? null;
+  // 读到之前不报默认地址、不说没有模型：接入一栏先占住位置，下面两栏读到了再出现。
+  const firstRead = !data && !loadError;
+  const arrived = useAwaited(firstRead) ? ' tl-arrive' : '';
 
   return (
     <div className="mw-page-stack mw-gateway-stack">
@@ -103,7 +107,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
             <span>{t('gateway.connect.infoLocal')}</span>
           </InfoTip></h2>
         </div>
-        <div className="mw-connect">
+        <div className="mw-connect tl-fade" data-open={firstRead ? undefined : ''}>
           <Seg value={api} options={[{ id: 'responses', label: 'OpenAI Responses' }, { id: 'chat', label: 'OpenAI Chat' }]} onChange={setApi} label={t('gateway.connect.protocol')} size="sm" />
           <div className="mw-connect-fields">
             <div className="mw-copy-field">
@@ -140,7 +144,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
 
       <ContentSamplingPanel controller={contentSampling} />
 
-      <div className="mw-card mw-panel">
+      {!firstRead && <div className={`mw-card mw-panel${arrived}`}>
         <div className="mw-panel-head">
           <h2>{t('gateway.catalog.title')}</h2>
           <div className="mw-panel-tools">
@@ -169,9 +173,9 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
             ))}
           </ul>
         )}
-      </div>
+      </div>}
 
-      <div className="mw-card mw-panel">
+      {!firstRead && <div className={`mw-card mw-panel${arrived}`}>
         <div className="mw-panel-head">
           <h2>{t('gateway.requests.title')}<InfoTip label={t('gateway.requests.info')}>{t('gateway.requests.infoBody')}</InfoTip></h2>
           <span>{t('gateway.requests.effective')}</span>
@@ -225,7 +229,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
             </table>
           </div></div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

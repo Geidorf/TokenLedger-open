@@ -36,7 +36,6 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsToggleRow,
-  useFirstEnableSignal,
 } from './SettingsPrimitives';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { quotaClearFeedback, quotaSyncCapacityMessage } from '../../utils/frontendContracts';
@@ -240,7 +239,8 @@ export function QuotaSection(props: QuotaSectionProps) {
 
   const { installedById } = useQuotaSourceDetections();
 
-  const orphanedCustomProviders = orphanedCustomQuotaProviders(customEndpoints, props.quotaProviders);
+  // 本机配置还没读到时说不出哪条是只剩云端的，不能先列出来再收走。
+  const orphanedCustomProviders = customEndpointsLoaded ? orphanedCustomQuotaProviders(customEndpoints, props.quotaProviders) : [];
 
   // 只服务于「N 分钟前 / N 分钟后重置」这类相对文案，不参与任何请求。
   const [now, setNow] = useState(() => Date.now());
@@ -248,8 +248,6 @@ export function QuotaSection(props: QuotaSectionProps) {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-
-  const syncSignal = useFirstEnableSignal(appSettings.quota_snapshot_sync_enabled);
 
   const quotaSyncRecoveryMessage = quotaSyncCapacityMessage(quotaSyncStatus)
     ?? (quotaSyncStatus.reasonCode === 'quota_sync_remote_clear_incomplete'
@@ -399,7 +397,7 @@ export function QuotaSection(props: QuotaSectionProps) {
             <h3>{t('qs.overview.title')}</h3>
             <p>{t('qs.overview.body')}</p>
           </div>
-          <span className={`quota-overview-badge${overview.localConnectedCount + overview.companyEnabledCount > 0 ? ' is-active' : ''}`}>
+          <span className={`quota-overview-badge tl-fade${overview.localConnectedCount + overview.companyEnabledCount > 0 ? ' is-active' : ''}`} data-open={customEndpointsLoaded || undefined}>
             {overview.localAttentionCount > 0
               ? t('qs.overview.needsAttention')
               : overview.localConnectedCount + overview.companyEnabledCount > 0 ? t('qs.overview.someConnected') : t('qs.overview.waiting')}
@@ -417,7 +415,7 @@ export function QuotaSection(props: QuotaSectionProps) {
           <div className="quota-overview-item">
             <span>{t('qs.company')}</span>
             <strong>{overview.companyConfiguredCount > 0 ? `${overview.companyEnabledCount}/${overview.companyConfiguredCount}` : '—'}</strong>
-            <small>{overview.companyConfiguredCount > 0 ? t('qs.overview.companyCount', { configured: overview.companyConfiguredCount, enabled: overview.companyEnabledCount }) : t('qs.overview.noCompany')}</small>
+            <small className="tl-fade" data-open={customEndpointsLoaded || undefined}>{overview.companyConfiguredCount > 0 ? t('qs.overview.companyCount', { configured: overview.companyConfiguredCount, enabled: overview.companyEnabledCount }) : t('qs.overview.noCompany')}</small>
           </div>
           <div className="quota-overview-item">
             <span>{t('qs.sync.title')}</span>
@@ -458,7 +456,7 @@ export function QuotaSection(props: QuotaSectionProps) {
       />
       <SettingsCard title={t('qs.company')}>
         <SettingsGroup>
-          <Disclosure open={customEndpointsLoaded && customEndpoints.length === 0}>
+          <Disclosure open={customEndpointsLoaded && customEndpoints.length === 0} ready={customEndpointsLoaded}>
             <SettingsRow label={t('qs.custom.empty')} hint={t('qs.custom.emptyHint')}>
               <span className="settings-value">{t('qs.custom.none')}</span>
             </SettingsRow>
@@ -636,7 +634,7 @@ export function QuotaSection(props: QuotaSectionProps) {
             </SettingsRow>
           </form>
           <DisclosureNote className="settings-error" role="alert">{customEndpointError}</DisclosureNote>
-          <DisclosurePanel ariaLabel={t('qs.custom.boundary')} openSignal={customEndpoints.length + orphanedCustomProviders.length}>
+          <DisclosurePanel ariaLabel={t('qs.custom.boundary')} openSignal={customEndpoints.length} ready={customEndpointsLoaded}>
             <p>{t('qs.custom.boundary1')}</p>
             <p>{t('qs.custom.boundary2')}</p>
             <p>{t('qs.custom.boundary3a')}<code>Authorization: Bearer</code>{t('qs.custom.boundary3b')}</p>
@@ -688,7 +686,7 @@ export function QuotaSection(props: QuotaSectionProps) {
               <ActionLabel icon={RefreshCw} now={quotaSyncBusy && { text: t('qs.sync.busy') }}>{t('qs.sync.button')}</ActionLabel>
             </button>
           </SettingsRow>
-          <DisclosurePanel ariaLabel={t('qs.sync.boundary')} openSignal={syncSignal}>
+          <DisclosurePanel ariaLabel={t('qs.sync.boundary')} openSignal={Number(appSettings.quota_snapshot_sync_enabled)}>
             <p>{t('qs.sync.boundary1')}</p>
             <p>{t('qs.sync.boundary2')}</p>
             <p>{t('qs.sync.boundary3')}</p>

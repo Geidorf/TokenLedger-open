@@ -40,7 +40,6 @@ export function usePriceEditor({ showMessage, confirm, setBusy, loadStats }: Use
   const loadPrices = useCallback(async () => {
     const requestId = beginRequest(pricesRequestId);
     setPricesLoading(true);
-    setPricesLoadError('');
     try {
       // 修订号在读表前后各取一次：两次相同才说明这张表就是该修订号的表（修订号只增不减）。
       // 中途有在线更新就重读；一直对不上时记下读表前的修订号，保存会被后端拒收，不会把旧价存成覆盖。
@@ -61,6 +60,7 @@ export function usePriceEditor({ showMessage, confirm, setBusy, loadStats }: Use
       pricesRevisionRef.current = revision;
       setPricesText(nextPricesText);
       setPricesDirty(false);
+      setPricesLoadError('');
     } catch (err) {
       if (!isCurrentRequest(pricesRequestId, requestId)) return;
       const errorMessage = t('settingsHook.read.pricesFailed', { error: String(err) });

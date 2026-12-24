@@ -59,8 +59,8 @@ const POPULATED_STATS: StatsData = {
   models: Object.fromEntries(MODEL_FIXTURE.map((item) => [item.name, item])),
 };
 
-function renderPopulated(overrides: Partial<ComponentProps<typeof DashboardTab>> = {}) {
-  return render(
+function populated(overrides: Partial<ComponentProps<typeof DashboardTab>> = {}) {
+  return (
     <DashboardTab
       stats={POPULATED_STATS}
       statsLoading={false}
@@ -93,9 +93,11 @@ function renderPopulated(overrides: Partial<ComponentProps<typeof DashboardTab>>
       onQuotaNotify={vi.fn()}
       refreshCompletedAt=""
       {...overrides}
-    />,
+    />
   );
 }
+
+const renderPopulated = (overrides?: Partial<ComponentProps<typeof DashboardTab>>) => render(populated(overrides));
 
 describe('DashboardTab model cost reports (audit P0-2)', () => {
   it('shows the average Context composition only when the stats carry it', () => {
@@ -422,6 +424,33 @@ describe('首屏额度与显示偏好', () => {
     const summary = screen.getByRole('region', {name:'首屏额度摘要'});
     fireEvent.click(within(summary).getByRole('button'));
     expect(onOpenAllowances).toHaveBeenCalledOnce();
+  });
+  it('第一次打开时稍等额度一起出现，免得它晚到时把趋势推下去；等不到就先显示', () => {
+    vi.useFakeTimers();
+    try {
+      const waiting = { quotaLoading: true, quotaProviders: [] };
+      const view = render(populated({ stats: null, statsLoading: true, ...waiting }));
+      view.rerender(populated(waiting));
+      expect(screen.queryByTestId('trend-panel')).not.toBeInTheDocument();
+      // 额度先到：两样一起出现。
+      view.rerender(populated({ quotaProviders: [quota] }));
+      expect(screen.getByTestId('trend-panel')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: '首屏额度摘要' })).toBeInTheDocument();
+      view.unmount();
+
+      // 额度迟迟不到：只等 120ms，不拿它卡住整页。
+      const late = render(populated({ stats: null, statsLoading: true, ...waiting }));
+      late.rerender(populated(waiting));
+      act(() => { vi.advanceTimersByTime(119); });
+      expect(screen.queryByTestId('trend-panel')).not.toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.getByTestId('trend-panel')).toBeInTheDocument();
+      // 之后再读额度不会把整页收回去。
+      late.rerender(populated({ ...waiting, stats: { ...POPULATED_STATS } }));
+      expect(screen.getByTestId('trend-panel')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('来源隐藏也对摘要生效', () => {
     const other = {...quota, providerId:'anthropic-claude-consumer', windows:quota.windows.map(w=>({...w,providerId:'anthropic-claude-consumer'}))};

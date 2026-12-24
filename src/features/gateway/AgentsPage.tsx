@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Check, ChevronDown, ClipboardList, FileDiff, Plus, Search, Undo2, Waypoints } from 'lucide-react';
 import { ActionLabel, IconSwap } from '../../components/ActionLabel';
-import { DisclosureNote } from '../../components/Disclosure';
+import { Disclosure, DisclosureNote } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon, GroupIcon } from '../../components/kit';
+import { useAwaited } from '../../hooks/useAwaited';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { MANUAL_AGENTS, PENDING_AGENTS, SUPPORTED_AGENTS, type AgentAdapter, type ManualAgent, type ManualField, type PendingAgent } from './agents';
@@ -173,6 +174,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
     });
   };
 
+  const arrived = useAwaited(!inspection && !inspectError) ? 'tl-arrive' : '';
   const onGateway = Boolean(inspection?.pointsToGateway);
   const current = onGateway ? inspection?.model ?? null : null;
   const currentOption = options.find((option) => option.value === current);
@@ -182,8 +184,8 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
       <BrandIcon id={agent.icon} fallback={agent.monogram} size={30} />
       <span className="mw-row-title">
         <strong>{agent.name}</strong>
-        <small className="mw-mono-text">{inspection?.configPath ?? t('agents.reading')}</small>
-        <span className="mw-agent-status">
+        <small className="mw-mono-text">{inspection?.configPath ?? <span className="tl-late">{t('agents.reading')}</span>}</small>
+        <span className={`mw-agent-status ${arrived}`}>
           {inspectError && <span className="mw-chip is-danger" title={inspectError}>{t('agents.readFailed')}</span>}
           {inspection && (onGateway
             ? <span className="mw-chip is-success">{t('agents.connected')}</span>
@@ -304,14 +306,14 @@ export function AgentsPage({ onNotify, onConfirm, supported = SUPPORTED_AGENTS, 
     <>
       <LegacyRestoreCard onConfirm={onConfirm} onResolved={(chooseGateway) => setLegacyResolution((previous) => ({ revision: previous.revision + 1, chooseGateway }))} />
       <div className="mw-toolbar">
-        <span className="mw-caption">{t('agents.toolbar', { count: options?.length ?? 0 })}</span>
+        <span className="mw-caption">{options ? t('agents.toolbar', { count: options.length }) : '\u00a0'}</span>
       </div>
       <DisclosureNote className="mw-note is-danger" role="alert">{loadError && t('agents.loadFailed', { error: loadError })}</DisclosureNote>
-      {options?.length === 0 && (
+      <Disclosure open={options?.length === 0}>
         <EmptyState variant="banner" icon={Waypoints} title={t('empty.agents.title')} description={t('empty.agents.description')}>
           {onOpenProviders && <button type="button" className="mw-btn is-primary" onClick={onOpenProviders}><Plus className="h-4 w-4" />{t('empty.agents.action')}</button>}
         </EmptyState>
-      )}
+      </Disclosure>
       <div className="mw-card mw-rows">
         {supported.map((agent) => <AgentRow key={`${agent.id}:${legacyResolution.revision}`} agent={agent} options={options ?? []} onNotify={onNotify} onConfirm={onConfirm} startPicker={agent.id === 'codex' && legacyResolution.chooseGateway} />)}
         {manual.map((agent) => <ManualRow key={agent.id} agent={agent} baseUrl={baseUrl} options={options ?? []} />)}

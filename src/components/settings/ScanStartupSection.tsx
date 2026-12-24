@@ -208,7 +208,7 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
   if (autostart.state.phase === "loading") {
     autostartControl = (
       <SettingsRow label={t("scanStartup.autostart.label")} icon={Power} busy>
-        <span className="settings-value" role="status" aria-live="polite">
+        <span className="settings-value tl-late" role="status" aria-live="polite">
           {t("scanStartup.autostart.reading")}
         </span>
       </SettingsRow>

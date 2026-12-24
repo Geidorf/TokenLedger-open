@@ -485,8 +485,42 @@ describe('quotaOverviewSummary', () => {
       />,
     );
 
-    expect(await screen.findByText(/key 状态待检查/)).toBeInTheDocument();
+    // 说明段落里也提到这句话，这里要看的是那条旧配置自己的状态。
+    expect(await screen.findByText(/key 状态待检查/, { selector: '.settings-value' })).toBeInTheDocument();
     expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'list_custom_quota_endpoints')).toHaveLength(1);
+  });
+
+  it('公司来源还没读到时不把它的云端快照说成「本机配置已删除」', async () => {
+    let answer!: (endpoints: unknown[]) => void;
+    vi.mocked(invoke).mockImplementation((command) => (command === 'list_custom_quota_endpoints'
+      ? new Promise((resolve) => { answer = resolve; })
+      : Promise.resolve([])) as never);
+    const orphan = sourceProvider('company-openapi-company-9', { displayName: '已删的来源' });
+    const view = render(
+      <QuotaSection
+        appSettings={DEFAULT_SETTINGS}
+        cloudStatus={cloudStatus}
+        quotaProviders={[orphan]}
+        quotaSyncStatus={quotaSyncStatus}
+        busy={busyState()}
+        onSettingChange={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
+        onQuotaSyncToggle={vi.fn()}
+        onQuotaSyncNow={vi.fn()}
+        onDeleteQuotaProvider={vi.fn()}
+        onClearQuotaSnapshots={vi.fn()}
+        onConfirm={vi.fn(async () => true)}
+        onCustomQuotaChanged={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(screen.queryByText('本机配置已删除，仅保留云端历史快照。')).toBeNull();
+    expect(screen.queryByText('没有公司额度来源')).toBeNull();
+
+    await act(async () => { answer([]); });
+    expect(screen.getByText('本机配置已删除，仅保留云端历史快照。')).toBeInTheDocument();
+    view.unmount();
   });
 
   it('公司额度来源变更期间显示具体动作反馈并锁定重复入口', async () => {

@@ -114,6 +114,23 @@ describe('useBehaviorAnalysis', () => {
     expect(result.current.data?.summary.tokens).toBe(2);
   });
 
+  it('never hands out the old range on the render that asks for a new one', async () => {
+    const next = deferred<BehaviorAnalysisResponse>();
+    vi.mocked(invoke).mockResolvedValueOnce(response(1)).mockReturnValueOnce(next.promise);
+    const handedOut: Array<[RangeKey, number | undefined]> = [];
+    const { result, rerender } = renderHook(({ range }: { range: RangeKey }) => {
+      const analysis = useBehaviorAnalysis({ scope: 'local', range, customRange: null, timezone: 'Asia/Shanghai' });
+      handedOut.push([range, analysis.data?.summary.tokens]);
+      return analysis;
+    }, { initialProps: { range: 'today' as RangeKey } });
+    await waitFor(() => expect(result.current.data?.summary.tokens).toBe(1));
+
+    rerender({ range: 'week' });
+    expect(handedOut.filter(([range]) => range === 'week').map(([, tokens]) => tokens)).not.toContain(1);
+    await act(async () => { next.resolve(response(2)); });
+    expect(result.current.data?.summary.tokens).toBe(2);
+  });
+
   it('clears the previous result when a custom range has no dates', async () => {
     vi.mocked(invoke).mockResolvedValue(response(42));
     const { result, rerender } = renderHook(({ range }: { range: RangeKey }) => useBehaviorAnalysis({ scope: 'local', range, customRange: null, timezone: 'Asia/Shanghai' }), { initialProps: { range: 'today' as RangeKey } });

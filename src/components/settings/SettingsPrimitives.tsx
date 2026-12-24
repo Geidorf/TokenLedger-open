@@ -156,24 +156,29 @@ interface DisclosurePanelProps {
   title?: string;
   ariaLabel?: string;
   children: React.ReactNode;
+  /** 里面有正在用的东西就先展开着。只在没人动过时算数，算过一次就定下来：里面最后一个关掉时不从手下收走。 */
+  defaultOpen?: boolean;
   /**
-   * When this number changes the panel expands itself once. Used to auto-reveal
-   * the boundary text the first time the matching switch is turned on.
+   * 对应的开关开着几个。比上一次多，说明刚有人打开了一个，面板跟着展开一次，把边界说明亮出来；
+   * 关掉一个不展开。
    */
   openSignal?: number;
+  /** 上面两项读到了没有。第一次读到的只当起点、直接就位，不在人眼前自己滑开。 */
+  ready?: boolean;
   decorative?: boolean;
 }
 
-export function DisclosurePanel({ title = t('settings.disclosure.default'), ariaLabel, children, openSignal, decorative }: DisclosurePanelProps) {
-  const [open, setOpen] = useState(false);
+export function DisclosurePanel({ title = t('settings.disclosure.default'), ariaLabel, children, defaultOpen = false, openSignal, ready = true, decorative }: DisclosurePanelProps) {
+  const [chosen, setOpen] = useState(ready ? defaultOpen : null);
+  if (chosen === null && ready) setOpen(defaultOpen);
+  const open = chosen ?? false;
   const bodyId = useId();
-  const lastSignal = useRef(openSignal);
+  const lastSignal = useRef(ready ? openSignal : undefined);
   useEffect(() => {
-    if (openSignal !== undefined && openSignal !== lastSignal.current) {
-      lastSignal.current = openSignal;
-      setOpen(true);
-    }
-  }, [openSignal]);
+    if (!ready || openSignal === undefined) return;
+    if (lastSignal.current !== undefined && openSignal > lastSignal.current) setOpen(true);
+    lastSignal.current = openSignal;
+  }, [openSignal, ready]);
   return (
     <div className="settings-disclosure">
       <button
@@ -182,13 +187,13 @@ export function DisclosurePanel({ title = t('settings.disclosure.default'), aria
         aria-expanded={open}
         aria-controls={open ? bodyId : undefined}
         aria-label={ariaLabel ?? title}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(!open)}
       >
         {!decorative && <ShieldCheck className="settings-disclosure-lead h-3.5 w-3.5" />}
         <span className="settings-disclosure-title">{title}</span>
         <DisclosureChevron open={open} />
       </button>
-      <Disclosure open={open} id={bodyId}>
+      <Disclosure open={open} ready={ready} id={bodyId}>
         <div className="settings-disclosure-body">{children}</div>
       </Disclosure>
     </div>
@@ -202,21 +207,6 @@ export function DangerZone({ title = t('settings.danger.default'), children }: {
       {children}
     </div>
   );
-}
-
-/**
- * Emit a monotonically increasing signal the moment `enabled` transitions from
- * false to true, so a card can auto-expand its boundary disclosure exactly once
- * per enable without re-opening on every unrelated re-render.
- */
-export function useFirstEnableSignal(enabled: boolean): number {
-  const [signal, setSignal] = useState(0);
-  const previous = useRef(enabled);
-  useEffect(() => {
-    if (enabled && !previous.current) setSignal((value) => value + 1);
-    previous.current = enabled;
-  }, [enabled]);
-  return signal;
 }
 
 function tryFocus(element: HTMLElement | null | undefined, options?: FocusOptions): boolean {

@@ -11,6 +11,7 @@ import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGran
 import { formatCacheReuse, formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeControlLabel } from '../utils/rangeDisplay';
+import { useAwaited } from '../hooks/useAwaited';
 import { useMovedItems } from '../hooks/useMovedItems';
 import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';
@@ -614,10 +615,22 @@ export function LogsTable({
   const facets = details?.availableFilters || { tools: [], models: [], machines: [] };
   const summary = details?.filteredSummary;
   const summaryOutputSpeed = summary?.timedRequests ? outputTokensPerSecond(summary.timedOutputTokens, summary.timedLatencyMs) : null;
-  const granularityLabel = detailGranularityLabel(details);
+  const summaryCells = [
+    { label: <>{t('logs.details.matchedRows')}<InfoTip label={t('logs.summary.matched')}>{t('logs.details.rowHint')}</InfoTip></>, value: summary && formatNum(details?.totalCount || 0) },
+    { label: t('logs.effectiveTokens'), value: summary && formatTokens(effectiveTokenTotal(summary.inputTokens, summary.outputTokens)) },
+    { label: t('logs.records'), value: summary && formatNum(summary.totalRequests) },
+    { label: t('logs.summary.cost'), value: summary && formatEstimatedUsd(summary.totalCost) },
+    { label: t('logs.cacheHit'), title: t('logs.summary.hitTitle'), value: summary && formatCacheReuse(provenCacheReuse(summary)) },
+    ...(summary && summaryOutputSpeed !== null ? [{
+      label: t('logs.speed'),
+      title: t('logs.summary.speedTitle', { count: formatNum(summary.timedRequests || 0) }),
+      value: `${summaryOutputSpeed.toFixed(1)} tok/s`,
+    }] : []),
+  ];
   // 条件刚换、新结果还没到时旧行留在原位；页头写的是下面这些行的时间段，不是刚选的那一段。
   const held = (loading && details !== null) || undefined;
   const waiting = loading && !details;
+  const arrived = useAwaited(waiting) ? 'tl-arrive' : undefined;
   const shownRange = details?.meta?.query;
   const rangeLabel = shownRange
     ? rangeControlLabel(shownRange.range, shownRange.start && shownRange.end ? { start: shownRange.start, end: shownRange.end } : null, t('rangeName.custom'))
@@ -639,7 +652,10 @@ export function LogsTable({
         <div className="details-context-badges" aria-label={t('logs.scopeAria')}>
           <span>{scope === 'cloud' ? t('logs.scope.cloud') : t('logs.scope.local')}</span>
           <span>{rangeLabel}</span>
-          <span>{granularityLabel}</span>
+          {/* 第一次读到之前按最常见的说法占住宽度，不出声，也不把左边两枚推来推去。 */}
+          <span className="tl-fade" data-open={details ? '' : undefined}>
+            {details ? detailGranularityLabel(details) : t(scope === 'cloud' ? 'granularity.cloudHour' : 'granularity.logAggregate')}
+          </span>
         </div>
       </div>
 
@@ -758,34 +774,15 @@ export function LogsTable({
         </Disclosure>
       </section>
 
-      {summary && (
+      {(summary || waiting) && (
         <div className="details-summary tl-held" data-held={held} aria-live="polite">
-          <div>
-            <span>{t('logs.details.matchedRows')}<InfoTip label={t('logs.summary.matched')}>{t('logs.details.rowHint')}</InfoTip></span>
-            <strong>{formatNum(details?.totalCount || 0)}</strong>
-          </div>
-          <div>
-            <span>{t('logs.effectiveTokens')}</span>
-            <strong>{formatTokens(effectiveTokenTotal(summary.inputTokens, summary.outputTokens))}</strong>
-          </div>
-          <div>
-            <span>{t('logs.records')}</span>
-            <strong>{formatNum(summary.totalRequests)}</strong>
-          </div>
-          <div>
-            <span>{t('logs.summary.cost')}</span>
-            <strong>{formatEstimatedUsd(summary.totalCost)}</strong>
-          </div>
-          <div title={t('logs.summary.hitTitle')}>
-            <span>{t('logs.cacheHit')}</span>
-            <strong>{formatCacheReuse(provenCacheReuse(summary))}</strong>
-          </div>
-          {summaryOutputSpeed !== null && (
-            <div title={t('logs.summary.speedTitle', { count: formatNum(summary.timedRequests || 0) })}>
-              <span>{t('logs.speed')}</span>
-              <strong>{summaryOutputSpeed.toFixed(1)} tok/s</strong>
+          {summaryCells.map(({ label, title, value }, index) => (
+            <div key={index} title={title}>
+              <span>{label}</span>
+              {/* 第一次读取时先占住位置，数字到了不把下面的表推下去。 */}
+              {value === undefined ? <strong aria-hidden="true">&nbsp;</strong> : <strong className={arrived}>{value}</strong>}
             </div>
-          )}
+          ))}
         </div>
       )}
 
@@ -851,8 +848,8 @@ export function LogsTable({
               <ActionLabel icon={RotateCcw} now={detailRetry.busy && { text: detailRetry.label }}>{t('logs.retry.label')}</ActionLabel>
             </button>
           </div>
-        ) : loading && !details ? (
-          <div className="details-state" role="status" aria-live="polite">
+        ) : waiting ? (
+          <div className="details-state tl-late" role="status" aria-live="polite">
             <LoaderCircle className="h-5 w-5 animate-spin" />
             <span>{t('logs.reading')}</span>
           </div>
@@ -885,7 +882,7 @@ export function LogsTable({
           </div>
         ) : (
           <>
-            <div className="tl-drawer-frame tl-held" data-held={held}>
+            <div className={`tl-drawer-frame tl-held ${arrived ?? ''}`} data-held={held}>
               <div
                 ref={tableWrapRef}
                 id="detail-log-table"

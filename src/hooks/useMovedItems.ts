@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import { motionTiming } from '../utils/motion';
 
 const onScreen = (rect: DOMRect) => rect.bottom > 0 && rect.top < window.innerHeight;
@@ -11,6 +11,8 @@ const onScreen = (rect: DOMRect) => rect.bottom > 0 && rect.top < window.innerHe
  * - 排版一步到位，只用 transform 追上去；前后都在屏幕外的不动，减少动态效果时直接到位；
  * - 项里多了或少了一截时，用 `anchorOf` 指出该对齐哪一部分（例如卡片上方多了工具条，对齐卡片正文）；
  * - 项自己变了大小时，排版同样一步到位，`resized` 可以让边框一类的装饰从原来的大小跟过来。
+ *
+ * 不经过渲染、直接改在文档上的变化（一张空着的卡片等来了内容），交给返回的函数去做，效果相同。
  */
 export function useMovedItems(
   container: RefObject<HTMLElement | null>,
@@ -23,21 +25,25 @@ export function useMovedItems(
   const before = useRef<Map<Element, DOMRect> | null>(null);
   const shown = useRef(arrangement);
   const running = useRef(new Map<Element, Animation>());
+  const callbacks = useRef({ anchorOf, resized });
+  callbacks.current = { anchorOf, resized };
+
+  const measure = useCallback(() => {
+    const places = new Map<Element, DOMRect>();
+    for (const item of container.current?.children ?? []) {
+      const anchor = callbacks.current.anchorOf(item);
+      for (const part of anchor ? [item, anchor] : [item]) places.set(part, part.getBoundingClientRect());
+    }
+    return places;
+  }, [container]);
 
   if (shown.current !== arrangement) {
     shown.current = arrangement;
-    const places = new Map<Element, DOMRect>();
-    for (const item of container.current?.children ?? []) {
-      const anchor = anchorOf(item);
-      for (const part of anchor ? [item, anchor] : [item]) places.set(part, part.getBoundingClientRect());
-    }
-    before.current = places;
+    before.current = measure();
   }
 
-  useLayoutEffect(() => {
-    const from = before.current;
-    before.current = null;
-    if (!from) return;
+  const play = useCallback((from: Map<Element, DOMRect>) => {
+    const { anchorOf, resized } = callbacks.current;
     for (const animation of running.current.values()) animation.cancel();
     running.current.clear();
     const timing = motionTiming('--motion-indicator', '--ease-out-expo');
@@ -50,6 +56,7 @@ export function useMovedItems(
       const part = anchor && from.has(anchor) ? anchor : item;
       const was = from.get(part);
       const now = part.getBoundingClientRect();
+      if (now.width === 0 && now.height === 0) continue;
       if (!was || (was.width === 0 && was.height === 0)) {
         if (onScreen(now)) plays.push([item, [{ opacity: 0 }, {}]]);
         continue;
@@ -69,7 +76,17 @@ export function useMovedItems(
     for (const [item, was, now] of sizes) {
       if (Math.abs(was.width - now.width) >= 0.5 || Math.abs(was.height - now.height) >= 0.5) resized?.(item, was, now, timing);
     }
-  // `container` 与两个回调只在排列变化的那一刻读取。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arrangement]);
+  }, [container]);
+
+  useLayoutEffect(() => {
+    const from = before.current;
+    before.current = null;
+    if (from) play(from);
+  }, [arrangement, play]);
+
+  return useCallback((change: () => void) => {
+    const from = measure();
+    change();
+    play(from);
+  }, [measure, play]);
 }

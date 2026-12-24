@@ -55,6 +55,29 @@ describe('SpinIcon', () => {
     expect(container.querySelector('svg')).not.toHaveClass('animate-spin');
   });
 
+  it('不是自己按下的忙，还没转起来就结束了便不转；转起来了照样转完一圈', () => {
+    const updateTiming = vi.fn();
+    const spin = {
+      currentTime: 60,
+      effect: { getComputedTiming: () => ({ duration: 1000, delay: 120 }), updateTiming },
+      finished: new Promise<void>(() => {}),
+    };
+    (Element.prototype as { getAnimations?: unknown }).getAnimations = () => [spin];
+    const { container, rerender } = render(<SpinIcon busy={false} late />);
+    const icon = () => container.querySelector('svg')!;
+    rerender(<SpinIcon busy late />);
+    expect(icon()).toHaveClass('animate-spin');
+    expect(icon()).toHaveAttribute('data-late');
+    rerender(<SpinIcon busy={false} late />);
+    expect(icon()).not.toHaveClass('animate-spin');
+
+    spin.currentTime = 1200;
+    rerender(<SpinIcon busy late />);
+    rerender(<SpinIcon busy={false} late />);
+    expect(updateTiming).toHaveBeenLastCalledWith({ iterations: 2 });
+    expect(icon()).toHaveClass('animate-spin');
+  });
+
   it('停下时把这一圈转完；没转完又忙了就接着转', async () => {
     let finish!: () => void;
     const updateTiming = vi.fn();

@@ -240,7 +240,8 @@ function GroupCard({ group, busy, cooling, health, onEdit, onToggle, onDelete }:
         {group.members.map((member, index) => (
           <li key={member} className="mw-member">
             <span className="mw-member-n">{index + 1}</span>
-            <HealthBadge health={memberHealth(health, member)} compact />
+            {/* 没有记录的也留着这一格：读到以后名字不往右挪，几行的名字也对得齐。 */}
+            <span className="mw-member-health"><HealthBadge health={memberHealth(health, member)} compact /></span>
             <div className="mw-member-main"><strong className="mw-mono-text">{member}</strong></div>
             {group.strategy === 'manual' && group.manualMember === member && <span className="mw-chip is-success">{t('routing.card.pinned')}</span>}
             {group.strategy === 'weighted' && <span className="mw-chip">{t('routing.card.weight', { weight: memberWeight(group, member), share: weightShare(group, member) })}</span>}
@@ -266,15 +267,22 @@ function GroupCard({ group, busy, cooling, health, onEdit, onToggle, onDelete }:
   );
 }
 
+/** 上一次画面的高：再进这页时先占住这么高，图到了不把下面的路由组推开。 */
+let stageHeight = 0;
+
 function LiveRoutingCard() {
   const { scene, loaded } = useRoutingLive({ readExternal: readExternalGateway });
+  const stage = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (stage.current) stageHeight = stage.current.offsetHeight; });
   const live = scene.sources.some((source) => source.reachable);
   return (
     <section className="mw-card rs-card" aria-label={t('routing.live.title')}>
       <div className="mw-panel-head rs-card-head">
         <h2>{t('routing.live.title')}</h2>
-        <span className={`rs-livedot ${live ? 'is-on' : ''}`} aria-hidden="true" />
-        <span className="mw-caption">{t(live ? 'routing.live.caption' : 'routing.live.disconnected')}</span>
+        {loaded && <>
+          <span className={`rs-livedot ${live ? 'is-on' : ''}`} aria-hidden="true" />
+          <span className="mw-caption">{t(live ? 'routing.live.caption' : 'routing.live.disconnected')}</span>
+        </>}
         <span className="mw-flex" />
         {scene.empty === null && (
           <dl className="rs-stats" aria-label={t('routing.live.stats')}>
@@ -284,7 +292,11 @@ function LiveRoutingCard() {
           </dl>
         )}
       </div>
-      {!loaded ? null : scene.empty ? <RoutingStageEmpty scene={scene} /> : <RoutingStage scene={scene} />}
+      <div style={{ minHeight: loaded ? undefined : stageHeight }}>
+        <Disclosure open={loaded} ready={loaded || stageHeight === 0}>
+          <div ref={stage}>{scene.empty ? <RoutingStageEmpty scene={scene} /> : <RoutingStage scene={scene} />}</div>
+        </Disclosure>
+      </div>
     </section>
   );
 }
@@ -391,16 +403,18 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
         <LiveRoutingCard />
         <div className="mw-toolbar">
           <span className="mw-caption">
-            {t('routing.toolbar.count', { count: groups?.length ?? 0 })}
-            <InfoTip label={t('routing.toolbar.info')}>
-              <span>{t('routing.toolbar.infoCatalog')}</span>
-              <span>{t('routing.toolbar.infoFailover')}</span>
-            </InfoTip>
+            {groups && <>
+              {t('routing.toolbar.count', { count: groups.length })}
+              <InfoTip label={t('routing.toolbar.info')}>
+                <span>{t('routing.toolbar.infoCatalog')}</span>
+                <span>{t('routing.toolbar.infoFailover')}</span>
+              </InfoTip>
+            </>}
           </span>
           <button type="button" className="mw-btn is-primary" disabled={options.length === 0} title={options.length === 0 ? t('routing.toolbar.needProviders') : undefined} onClick={createNew}><Plus className="h-4 w-4" />{t('routing.toolbar.new')}</button>
         </div>
         <DisclosureNote className="mw-note is-danger" role="alert">{loadError && t('routing.loadError', { error: loadError })}</DisclosureNote>
-        <Disclosure open={groups !== null && groups.length === 0}>
+        <Disclosure open={groups !== null && groups.length === 0} ready={groups !== null}>
           <EmptyState
             icon={Split}
             title={t('empty.routing.title')}
@@ -425,7 +439,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
       </div>
       <section className="mw-card mw-decisions" aria-label={t('routing.decisions.region')}>
         <div className="mw-panel-head"><h2>{t('routing.decisions.title')}</h2><button type="button" className="mw-btn is-ghost" aria-busy={refreshing !== null || undefined} onClick={() => void runRefresh('refresh', load)}><SpinIcon icon={RefreshCw} busy={refreshing !== null} className="h-3.5 w-3.5" />{t('routing.decisions.refresh')}</button></div>
-        <Disclosure open={cooling.length > 0}>
+        <Disclosure open={cooling.length > 0} ready={groups !== null}>
           <section className="mw-cooling" aria-label={t('routing.cooling.region')}>
             <h3>{t('routing.cooling.title')}</h3>
             <ul>
@@ -436,7 +450,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
             <small>{t('routing.cooling.hint')}</small>
           </section>
         </Disclosure>
-        <DecisionList decisions={decisions} />
+        {groups && <DecisionList decisions={decisions} />}
       </section>
       {editing && (
         <Sheet title={editing.isNew ? t('routing.toolbar.new') : editing.group.name} subtitle={editing.isNew ? t('routing.sheet.newSubtitle') : `group/${editing.group.id}`} icon={<GroupIcon size={36} />} onClose={() => setEditing(null)}>

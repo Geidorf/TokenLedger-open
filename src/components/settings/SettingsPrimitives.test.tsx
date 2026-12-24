@@ -22,6 +22,40 @@ describe('DisclosurePanel', () => {
     fireEvent.click(trigger);
     expect(trigger).not.toHaveAttribute('aria-controls');
   });
+
+  it('只在有人又打开一个来源时自己展开：第一次读到有几个开着、关掉一个都不动', () => {
+    const panel = (enabled: number, ready = true) => <DisclosurePanel openSignal={enabled} ready={ready}><p>边界说明</p></DisclosurePanel>;
+    const view = render(panel(0, false));
+    const trigger = screen.getByRole('button', { name: '权限与数据边界' });
+    view.rerender(panel(2));
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    view.rerender(panel(1));
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    view.rerender(panel(2));
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(trigger);
+    view.rerender(panel(2));
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    view.rerender(panel(3));
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('里面有正在用的东西时读到就展开着；读到之前自己点开的不收回，最后一个关掉也不从手下收走', () => {
+    const panel = (inUse: boolean, ready = true) => <DisclosurePanel defaultOpen={inUse} ready={ready}><p>套餐</p></DisclosurePanel>;
+    const trigger = () => screen.getByRole('button', { name: '权限与数据边界' });
+    const view = render(panel(false, false));
+    view.rerender(panel(true));
+    expect(trigger()).toHaveAttribute('aria-expanded', 'true');
+    view.rerender(panel(false));
+    expect(trigger()).toHaveAttribute('aria-expanded', 'true');
+    view.unmount();
+
+    const early = render(panel(false, false));
+    fireEvent.click(trigger());
+    early.rerender(panel(false));
+    expect(trigger()).toHaveAttribute('aria-expanded', 'true');
+  });
 });
 
 describe('SettingsToggleRow', () => {

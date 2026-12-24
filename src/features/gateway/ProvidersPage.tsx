@@ -480,31 +480,32 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   const editing = providers?.find((provider) => provider.id === editingId) ?? null;
   const on = providers?.filter((provider) => provider.enabled) ?? [];
   const off = providers?.filter((provider) => !provider.enabled) ?? [];
+  const loaded = providers !== null;
   const missingKey = on.filter((provider) => !provider.hasKey && provider.authMode !== 'none').length;
 
   return (
     <>
       <div className="mw-toolbar">
-        <span className="mw-caption">{t('providers.toolbar.enabled', { count: on.length })}{missingKey > 0 ? t('providers.toolbar.missing', { count: missingKey }) : ''}{t('providers.toolbar.keychain')}</span>
+        <span className="mw-caption">{loaded && <>{t('providers.toolbar.enabled', { count: on.length })}{missingKey > 0 ? t('providers.toolbar.missing', { count: missingKey }) : ''}{t('providers.toolbar.keychain')}</>}</span>
         <button type="button" className="mw-btn is-primary" onClick={() => { editSession.current++; setAdding('pick'); }}><Plus className="h-4 w-4" />{t('providers.add')}</button>
       </div>
       <DisclosureNote className="mw-note is-danger" role="alert">
         {loadError && <>{t('providers.loadFailed', { error: loadError })} <button type="button" className="mw-btn is-ghost" onClick={() => void load()}>{t('providers.retry')}</button></>}
       </DisclosureNote>
-      <Disclosure open={providers !== null && providers.length === 0}>
+      <Disclosure open={loaded && providers.length === 0} ready={loaded}>
         <EmptyState icon={Plug} title={t('empty.providers.title')} description={t('empty.providers.description')}>
           <button type="button" className="mw-btn is-primary" onClick={() => { editSession.current++; setAdding('pick'); }}><Plus className="h-4 w-4" />{t('empty.providers.action')}</button>
         </EmptyState>
       </Disclosure>
-      <Disclosure open={on.length > 0}>
-        <ProbeBar settings={healthReport?.probe} onReport={setHealthReport} onNotify={onNotify} />
+      <Disclosure open={on.length > 0} ready={loaded}>
+        <ProbeBar settings={healthReport?.probe} ready={healthReport !== null} onReport={setHealthReport} onNotify={onNotify} />
         <div className="mw-card mw-rows">
-          <DisclosureList items={on} idOf={(provider) => provider.id} ready={providers !== null}>
+          <DisclosureList items={on} idOf={(provider) => provider.id} ready={loaded}>
             {(provider) => <ProviderRow provider={provider} health={health.get(provider.id)} busy={busy || saving} onOpen={() => { editSession.current++; setEditingId(provider.id); }} onToggle={() => toggle(provider)} />}
           </DisclosureList>
         </div>
       </Disclosure>
-      <Disclosure open={off.length > 0}>
+      <Disclosure open={off.length > 0} ready={loaded}>
         <button type="button" className="mw-collapse" aria-expanded={showOff} onClick={() => setShowOff((value) => !value)}>
           <DisclosureChevron open={showOff} leading />{t('providers.disabled', { count: off.length })}
         </button>

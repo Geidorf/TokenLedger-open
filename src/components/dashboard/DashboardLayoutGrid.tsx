@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Eye, EyeOff, GripVertical } from 'lucide-react';
 import { IconSwap } from '../ActionLabel';
 import {
@@ -20,6 +20,8 @@ interface DashboardLayoutGridProps {
   editing: boolean;
   /** 卡片内容；返回 null 表示这张卡片在当前范围或口径下没有内容。 */
   renderCard: (id: DashboardCardId) => ReactNode;
+  /** 这张卡片还是上一个时间段的内容，新的正在路上。 */
+  isHeld?: (id: DashboardCardId) => boolean;
   /** 编辑时没有内容的卡片显示的说明。 */
   emptyNote: (id: DashboardCardId) => string;
   onMove: (id: DashboardCardId, targetIndex: number) => void;
@@ -54,14 +56,26 @@ function WidthOptions({ label, widths, width, onWidth }: {
   );
 }
 
+/** 卡片（空着时看它后面那张）已经在画面上沿以外：这里多一张少一张由浏览器补滚动，画面里的不动。 */
+function isAboveView(card: Element): boolean {
+  let edge: Element | null = card;
+  while (edge && edge.getClientRects().length === 0) edge = edge.nextElementSibling;
+  const view = card.closest('.app-content');
+  return Boolean(edge && view && edge.getBoundingClientRect().top < view.getBoundingClientRect().top);
+}
+
 // WebKit 在懒加载的卡片内容后到时不一定会重新计算 :has(:empty)。
 // 只监听单个 body 的直接子节点，不能让一次图表内部重绘触发整屏卡片扫描。
-function observeCardBody(body: HTMLDivElement | null) {
-  const card = body?.parentElement;
-  if (!body || !card) return;
-  const mark = () => card.toggleAttribute('data-empty', body.childElementCount === 0);
-  mark();
-  const observer = new MutationObserver(mark);
+function observeCardBody(body: HTMLDivElement, rearrange: (change: () => void) => void) {
+  const card = body.parentElement!;
+  const isEmpty = () => body.childElementCount === 0;
+  card.toggleAttribute('data-empty', isEmpty());
+  const observer = new MutationObserver(() => {
+    if (isEmpty() === card.hasAttribute('data-empty')) return;
+    const mark = () => { card.toggleAttribute('data-empty', isEmpty()); };
+    if (isAboveView(card)) mark();
+    else rearrange(mark);
+  });
   observer.observe(body, { childList: true });
   return () => {
     observer.disconnect();
@@ -97,7 +111,7 @@ const EDGE_SCROLL_SPEED = 0.9;
  * 概览卡片网格。查看时只排卡片；编辑时每张卡片上方多一条工具条：拖动手柄、宽度、显隐。
  * 手柄两种用法：鼠标或触控按住拖动；键盘聚焦后按空格或回车拿起，方向键移动，再按一次放下，Esc 放回原处。
  */
-export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onMove, onVisible, onWidth, onEdit }: DashboardLayoutGridProps) {
+export function DashboardLayoutGrid({ cards, editing, renderCard, isHeld, emptyNote, onMove, onVisible, onWidth, onEdit }: DashboardLayoutGridProps) {
   const [dropTarget, setDropTarget] = useState<{ id: DashboardCardId; after: boolean; axis: 'x' | 'y' } | null>(null);
   const [draggingId, setDraggingId] = useState<DashboardCardId | null>(null);
   const [grabbed, setGrabbed] = useState<{ id: DashboardCardId; from: number } | null>(null);
@@ -144,7 +158,8 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
     scrollToElement(handle?.closest('[data-layout-card]'), 'nearest');
   });
 
-  useMovedItems(gridRef, arrangement, { anchorOf: cardBodyOf, resized: frameFollows });
+  const rearrange = useMovedItems(gridRef, arrangement, { anchorOf: cardBodyOf, resized: frameFollows });
+  const cardBodyRef = useCallback((body: HTMLDivElement | null) => (body ? observeCardBody(body, rearrange) : undefined), [rearrange]);
 
   const translate = useT();
   const labelOf = (id: DashboardCardId) => DASHBOARD_CARDS[id].label;
@@ -395,7 +410,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                 ? <p className="dashboard-layout-note">{translate('layoutGrid.hiddenNote')}</p>
                 : content === null
                   ? <p className="dashboard-layout-note">{emptyNote(id)}</p>
-                  : <div ref={observeCardBody} className="dashboard-layout-card-body" inert={editing || undefined}>{content}</div>}
+                  : <div ref={cardBodyRef} className="dashboard-layout-card-body tl-held" data-held={isHeld?.(id) || undefined} inert={editing || undefined}>{content}</div>}
             </div>
           );
         })}

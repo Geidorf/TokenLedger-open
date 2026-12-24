@@ -107,12 +107,11 @@ export function QuotaExperimentalPlansCard({ quotaProviders, now, disabled, onCh
     }
   };
 
-  const enabledCount = plans?.filter((plan) => plan.enabled).length ?? 0;
 
   return (
     <SettingsCard title={t('qs.plan.title')}>
       <SettingsGroup>
-        <DisclosurePanel title={t('qs.advanced')} ariaLabel={t('qs.plan.advancedAria')} decorative openSignal={enabledCount}>
+        <DisclosurePanel title={t('qs.advanced')} ariaLabel={t('qs.plan.advancedAria')} decorative defaultOpen={plans?.some((plan) => plan.enabled)} ready={plans !== null}>
           <p>
             <span className="experimental-badge" style={{ marginRight: 6 }}>{t('qs.plan.experimental')}</span>
             {t('qs.plan.intro')}

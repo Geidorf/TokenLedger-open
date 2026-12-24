@@ -10,10 +10,11 @@ const animations = stubWebAnimations();
 let offsets: Record<string, number> = {};
 
 const resized = vi.fn();
+let rearrange: (change: () => void) => void;
 
 function List({ items, note = '', heads = false }: { items: string[]; note?: string; heads?: boolean }) {
   const ref = useRef<HTMLUListElement>(null);
-  useMovedItems(ref, items.join() + (heads ? '|heads' : ''), { anchorOf: (item) => item.querySelector('.body'), resized });
+  rearrange = useMovedItems(ref, items.join() + (heads ? '|heads' : ''), { anchorOf: (item) => item.querySelector('.body'), resized });
   return <ul ref={ref} data-heads={heads || undefined}>{items.map((item) => <li key={item} data-item={item}><p className="body">{item}{note}</p></li>)}</ul>;
 }
 
@@ -23,7 +24,8 @@ beforeEach(() => {
   offsets = {};
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function place(this: Element) {
     const item = this.closest<HTMLElement>('[data-item]')!;
-    const siblings = Array.from(item.parentElement!.children);
+    if (item.hidden) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
+    const siblings = Array.from(item.parentElement!.children).filter((sibling) => !(sibling as HTMLElement).hidden);
     const head = item.parentElement!.dataset.heads ? 30 : 0;
     const rowTop = siblings.indexOf(item) * (ROW + head) + (offsets[item.dataset.item!] ?? 0);
     const top = this === item ? rowTop : rowTop + head;
@@ -87,6 +89,17 @@ describe('useMovedItems', () => {
     expect(resized).not.toHaveBeenCalled();
     view.rerender(<List items={['乙', '甲']} heads />);
     expect(resized.mock.calls.map(([item, was, now]) => [(item as HTMLElement).dataset.item, was.height, now.height])).toEqual([['乙', 100, 130], ['甲', 100, 130]]);
+  });
+
+  it('直接改在文档上的显隐也接得住：收走的让位，回来的淡入，其余滑过去', () => {
+    animations.install();
+    const view = render(<List items={['甲', '乙', '丙']} />);
+    const second = view.container.querySelector<HTMLElement>('[data-item="乙"]')!;
+    rearrange(() => { second.hidden = true; });
+    expect(moves()).toEqual({ 丙: 'translate(0px, 100px)' });
+    animations.live().forEach((animation) => { animation.cancelled = true; });
+    rearrange(() => { second.hidden = false; });
+    expect(moves()).toEqual({ 乙: 'opacity 0', 丙: 'translate(0px, -100px)' });
   });
 
   it('前后都不在屏幕上的不播', () => {

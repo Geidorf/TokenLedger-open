@@ -51,11 +51,14 @@
   color: var(--color-warning-text, #946200);
   background: var(--color-warning-subtle, #fff7db);
 }
+/* 有没有按钮都一样高：读到状态、打开采样时下面的表不跟着跳。 */
 .content-sampling-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
+  box-sizing: content-box;
+  min-height: 44px;
   padding: 10px 20px 14px;
   border-top: 1px solid var(--color-border-subtle, var(--color-border));
   color: var(--color-text-tertiary);

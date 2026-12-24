@@ -209,9 +209,9 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
           <Switch aria-label={t('sampling.switchLabel')} checked={authorized} disabled={!status || busy} onChange={(on) => (on ? openEnable() : openStop())} />
         </div>
         <div className="content-sampling-foot">
-          <span className={`content-sampling-state${active ? ' is-active' : ''}`}>{stateLabel}</span>
+          <span className={`content-sampling-state${active ? ' is-active' : ''}${status ? '' : ' tl-late'}`}>{stateLabel}</span>
           {status && <span>{t('sampling.stored', { count: status.storedCount, size: formatBytes(status.storedBytes) })}</span>}
-          {!compact && <span>{t('sampling.policy')}</span>}
+          {status && !compact && <span>{t('sampling.policy')}</span>}
           <span className="mw-flex" />
           {status && status.storedCount > 0 && <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={() => setDialog('delete')}><Trash2 className="h-3.5 w-3.5" />{t('sampling.deleteAll')}</button>}
           {!authorized && status && <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={openEnable}>{t('sampling.configure')}</button>}
