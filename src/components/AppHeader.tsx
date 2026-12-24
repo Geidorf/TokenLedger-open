@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Cloud, Smartphone, Sun, Moon, Circle } from 'lucide-react';
+import { Check, ChevronRight, Cloud, Smartphone, Sun, Moon, Circle, X } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
+import { useExitTransition } from '../hooks/useExitTransition';
 import { isUsageTab, type CloudStatus, type DataScope, type Tab, type ThemeMode } from '../types';
 import { focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
 import { USAGE_SUB_OPTIONS, USAGE_SUB_TABS, usageSubLabelForTab } from '../utils/usageNavigation';
@@ -46,6 +47,16 @@ interface AppHeaderProps {
   cloudStatus: CloudStatus;
   onScopeChange: (scope: DataScope) => void;
   onCloudScope: () => void;
+  /**
+   * 「云端汇总」此刻切不过去的原因，在按钮旁原位说明（评审 I2）：`checking` 是正在替用户读登录状态，
+   * `unavailable` 是读完仍未登录或没读到。不传就不显示。
+   */
+  cloudScopeNotice?: 'checking' | 'unavailable' | null;
+  /** 读登录状态失败时的原因；有它就照实显示，不写成「未登录」。 */
+  cloudStatusError?: string;
+  onDismissCloudScopeNotice?: () => void;
+  /** 去设置的「云端账户」分区。 */
+  onOpenCloudSettings?: () => void;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
   dataStatus: HeaderDataStatus;
@@ -149,6 +160,10 @@ export function AppHeader({
   cloudStatus,
   onScopeChange,
   onCloudScope,
+  cloudScopeNotice = null,
+  cloudStatusError = '',
+  onDismissCloudScopeNotice,
+  onOpenCloudSettings,
   themeMode,
   onThemeChange,
   dataStatus,
@@ -183,6 +198,45 @@ export function AppHeader({
     ? t('header.controls.settings')
     : t('header.controls.usage');
   const themePopoverStyle = useAnchoredPopover(themeMenuOpen, themeButtonRef, themePopoverRef, 8, 164);
+  const cloudScopeButtonRef = useRef<HTMLButtonElement>(null);
+  const cloudNoticeRef = useRef<HTMLDivElement>(null);
+  const cloudNoticeActionRef = useRef<HTMLButtonElement>(null);
+  // 设置页没有数据范围开关，说明也不跟过去。
+  const cloudNotice = isSettingsSurface ? null : cloudScopeNotice;
+  const cloudNoticeStyle = useAnchoredPopover(cloudNotice !== null, cloudScopeButtonRef, cloudNoticeRef, 8, 300);
+  useExitTransition(cloudNoticeRef, cloudNotice !== null);
+  useExitTransition(themePopoverRef, themeMenuOpen);
+
+  useEffect(() => {
+    if (cloudNotice === null) return undefined;
+    const dismiss = () => onDismissCloudScopeNotice?.();
+    const closeFromOutside = (event: Event) => {
+      if (
+        event.target instanceof Node
+        && !cloudNoticeRef.current?.contains(event.target)
+        && !cloudScopeButtonRef.current?.contains(event.target)
+      ) dismiss();
+    };
+    const closeFromEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const inside = cloudNoticeRef.current?.contains(document.activeElement);
+      dismiss();
+      if (inside) cloudScopeButtonRef.current?.focus();
+    };
+    document.addEventListener('mousedown', closeFromOutside);
+    document.addEventListener('keydown', closeFromEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeFromOutside);
+      document.removeEventListener('keydown', closeFromEscape);
+    };
+  }, [cloudNotice, onDismissCloudScopeNotice]);
+
+  // 说明挂在 body 末尾，键盘走不到；可以去登录时把焦点交给那个动作，Esc 再还给「云端汇总」。
+  useEffect(() => {
+    if (cloudNotice !== 'unavailable') return undefined;
+    const frame = window.requestAnimationFrame(() => cloudNoticeActionRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [cloudNotice]);
 
   useEffect(() => {
     if (!themeMenuOpen) return undefined;
@@ -431,13 +485,58 @@ export function AppHeader({
           </button>
           <button
             className={dataScope === 'cloud' ? 'active' : ''}
+            ref={cloudScopeButtonRef}
             aria-pressed={dataScope === 'cloud'}
+            aria-describedby={cloudNotice ? 'cloud-scope-notice-text' : undefined}
             onClick={onCloudScope}
           >
             <Cloud className="h-3.5 w-3.5" />
             {t('header.scope.cloud')}
           </button>
         </div>
+        {cloudNotice && createPortal(
+          <div
+            ref={cloudNoticeRef}
+            className="cloud-scope-notice"
+            data-header-popover
+            data-state={cloudNotice}
+            style={cloudNoticeStyle}
+          >
+            <p id="cloud-scope-notice-text" className="cloud-scope-notice-text" role="status">
+              {cloudNotice === 'checking'
+                ? t('header.scope.cloudChecking')
+                : cloudStatusError || t('header.scope.cloudSignedOut')}
+            </p>
+            {cloudNotice === 'unavailable' && (
+              <div className="cloud-scope-notice-actions">
+                <button
+                  ref={cloudNoticeActionRef}
+                  className="secondary-inline"
+                  type="button"
+                  onClick={() => {
+                    onDismissCloudScopeNotice?.();
+                    onOpenCloudSettings?.();
+                  }}
+                >
+                  {t('header.scope.openCloudAccount')}
+                </button>
+                <button
+                  className="icon-command cloud-scope-notice-close"
+                  type="button"
+                  aria-label={t('header.scope.dismissNotice')}
+                  title={t('header.scope.dismissNotice')}
+                  onClick={() => {
+                    onDismissCloudScopeNotice?.();
+                    cloudScopeButtonRef.current?.focus();
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>,
+          document.body,
+        )}
 
         </>}
 

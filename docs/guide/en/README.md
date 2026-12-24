@@ -12,7 +12,7 @@ Everything is counted on your computer first. Cloud sync, the model gateway and 
 
 1. [Install](01-install.md): which package to download, and how to allow the unsigned installers on Windows and macOS
 2. [First-run guide](02-first-run.md): four steps to get the ledger running
-3. [Usage pages](03-usage.md): Overview, Requests, Sessions, Quota
+3. [Usage pages](03-usage.md): Overview, Records, Sessions, Quota
 4. [Gateway and routing groups](04-gateway-routing.md): Agents, Providers, Gateway, Routing
 5. [Budget alerts](05-budget.md): daily, weekly or monthly cost or token budgets
 6. [Cloud sync and the phone app](06-cloud-mobile.md): multi-device totals and the Android dashboard

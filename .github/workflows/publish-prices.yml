@@ -1,0 +1,145 @@
+name: Publish Price Table
+
+# 把 main 上的 src-tauri/prices.json 与 prices.meta.json 发布到 `prices` 分支。
+# 客户端的在线更新只读 `prices` 分支（src-tauri/src/pricing/feed.rs），不读 main：
+# 合入 main 不等于发给用户，要在这里手动触发并经人工批准。
+#
+# 首次使用前由仓库所有者设置（设置好之前这个工作流不设防）：
+#   1. Settings › Environments 新建 `price-table-release`，勾选 Required reviewers，
+#      Deployment branches 只允许 `main`；
+#   2. 给 `prices` 分支加规则：禁止强推与删除。
+# `prices` 分支只含这两份文件，每次发布一个提交。分支还不存在的第一次发布要在触发时勾选
+# 「首次发布」：只有这时才跳过与已发布表的比较。分支已存在却勾了、或分支不存在却没勾，都失败；
+# 查询远端出错（不是「没有这个分支」）同样失败，不当作首次发布。
+
+on:
+  workflow_dispatch:
+    inputs:
+      first_publish:
+        description: 首次发布：prices 分支还不存在，跳过与已发布表的比较
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tokenledger-publish-prices
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish prices.json to the prices branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 人工批准在这里生效：environment 的 Required reviewers 通过后才开始执行下面的步骤。
+    environment: price-table-release
+    permissions:
+      # 推送 prices 分支。
+      contents: write
+      # 读取本提交的 CI 结论。
+      actions: read
+    steps:
+      - name: Only publish from main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::价格表只能从 main 发布（当前：$REF）"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # main 上的完整校验（Rust 的价格表格式测试、摘要测试等）在 CI 里跑；这里只发布 CI 通过的提交。
+      - name: Require a successful CI run for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          CONCLUSION="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --event push \
+            --json conclusion --jq '.[0].conclusion // "missing"')"
+          echo "CI conclusion for $SHA: $CONCLUSION"
+          if [ "$CONCLUSION" != "success" ]; then
+            echo "::error::提交 $SHA 的 CI 结论是 $CONCLUSION，不发布；等 CI 通过后重新触发"
+            exit 1
+          fi
+
+      - name: Fetch the published table
+        id: published
+        env:
+          FIRST_PUBLISH: ${{ inputs.first_publish }}
+        run: |
+          set -euo pipefail
+          # ls-remote --exit-code：0 = 分支存在，2 = 没有这个分支，其余 = 查询本身出错。
+          STATUS=0
+          git ls-remote --exit-code --heads origin prices >/dev/null || STATUS=$?
+          case "$STATUS" in
+            0)
+              if [ "$FIRST_PUBLISH" = "true" ]; then
+                echo "::error::prices 分支已经存在，不是首次发布；去掉「首次发布」重新触发"
+                exit 1
+              fi
+              git fetch --no-tags --depth=1 origin +refs/heads/prices:refs/remotes/origin/prices
+              echo "exists=true" >> "$GITHUB_OUTPUT"
+              ;;
+            2)
+              if [ "$FIRST_PUBLISH" != "true" ]; then
+                echo "::error::远端没有 prices 分支。确认这是第一次发布，请勾选「首次发布」重新触发；否则先查清分支为什么不见了"
+                exit 1
+              fi
+              echo "exists=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::查询远端 prices 分支失败（git ls-remote 退出码 $STATUS），不发布"
+              exit 1
+              ;;
+          esac
+
+      # 与已发布的那一份比：摘要自洽、修订号变大、任一已有型号实际生效的单价变动不超过上限
+      # （超过上限需先在 scripts/price-jump-exemptions.json 登记并合入 main）。
+      # 已发布的那一份读不出来（缺文件、版本信息坏了、修订号无效）时脚本失败，不退回「只查自洽」。
+      - name: Validate against the published table
+        env:
+          PUBLISHED: ${{ steps.published.outputs.exists }}
+        run: |
+          set -euo pipefail
+          node --test scripts/check-price-table.test.mjs
+          if [ "$PUBLISHED" = "true" ]; then
+            node scripts/check-price-table.mjs --base origin/prices --publish
+          else
+            node scripts/check-price-table.mjs --no-base --publish
+          fi
+
+      - name: Push to the prices branch
+        env:
+          PUBLISHED: ${{ steps.published.outputs.exists }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          REVISION="$(node -p "JSON.parse(require('node:fs').readFileSync('src-tauri/prices.meta.json', 'utf8')).revision")"
+          # 只含两份文件的树；内容直接取自已检出的 main 提交，不经工作区。
+          GIT_INDEX_FILE="$(mktemp -u)"
+          export GIT_INDEX_FILE
+          for FILE in src-tauri/prices.json src-tauri/prices.meta.json; do
+            git update-index --add --cacheinfo "100644,$(git rev-parse "$SHA:$FILE"),$FILE"
+          done
+          TREE="$(git write-tree)"
+          PARENT=()
+          if [ "$PUBLISHED" = "true" ]; then
+            PARENT=(-p origin/prices)
+          fi
+          COMMIT="$(git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit-tree "$TREE" "${PARENT[@]}" -m "发布价格表修订 $REVISION（来自 main $SHA）")"
+          # 普通推送（不强推）：别的发布抢先时这里失败，重新触发即可。
+          git push origin "$COMMIT:refs/heads/prices"
+          echo "已发布价格表修订 $REVISION：$COMMIT" >> "$GITHUB_STEP_SUMMARY"

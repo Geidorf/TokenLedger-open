@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { registeredToolDisplayNames } from '../utils/toolDisplayName';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LogsTable } from './LogsTable';
 import { EntityDashboardModal } from './EntityDashboardModal';
@@ -495,7 +496,7 @@ describe('Empirical Stress Test: DashboardTab Zero-Data Diagnostics & Actions', 
     history: [],
   };
 
-  it('renders all 7 supported AI tool paths in local zero-data mode and triggers action callbacks', () => {
+  it('lists every registered tool name without paths in local zero-data mode and triggers action callbacks', () => {
     const onScan = vi.fn();
     const onOpenQuotaSettings = vi.fn();
     const onOpenCloudSettings = vi.fn();
@@ -535,21 +536,14 @@ describe('Empirical Stress Test: DashboardTab Zero-Data Diagnostics & Actions', 
     );
 
     // Verify region and chips
-    expect(screen.getByRole('region', { name: '本地日志扫描诊断与支持目录' })).toBeInTheDocument();
-    expect(screen.getByText('Claude Code')).toBeInTheDocument();
-    expect(screen.getByText('~/.claude')).toBeInTheDocument();
-    expect(screen.getByText('Codex CLI')).toBeInTheDocument();
-    expect(screen.getByText('~/.codex')).toBeInTheDocument();
-    expect(screen.getByText('Trae')).toBeInTheDocument();
-    expect(screen.getByText('~/.trae')).toBeInTheDocument();
-    expect(screen.getByText('Antigravity')).toBeInTheDocument();
-    expect(screen.getByText('~/.antigravity')).toBeInTheDocument();
-    expect(screen.getByText('OpenCode')).toBeInTheDocument();
-    expect(screen.getByText('~/.opencode')).toBeInTheDocument();
-    expect(screen.getByText('Kimi / Desktop')).toBeInTheDocument();
-    expect(screen.getByText('~/.kimi')).toBeInTheDocument();
-    expect(screen.getByText('MiniMax')).toBeInTheDocument();
-    expect(screen.getByText('~/.minimax')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '本地日志扫描诊断与支持的工具' })).toBeInTheDocument();
+    // 工具名来自三端共用的显示名表，逐个都在；不再写任何目录（评审 I8）。
+    const diagnostics = screen.getByRole('region', { name: '本地日志扫描诊断与支持的工具' });
+    const names = registeredToolDisplayNames();
+    expect(names.length).toBeGreaterThan(20);
+    expect(within(diagnostics).getAllByRole('listitem').map((item) => item.textContent)).toEqual(names);
+    expect(diagnostics.querySelector('code')).toBeNull();
+    expect(diagnostics).not.toHaveTextContent('~/');
 
     // Verify action buttons
     const scanBtn = screen.getByRole('button', { name: '扫描本地日志' });
@@ -638,7 +632,7 @@ describe('Empirical Stress Test: DashboardTab Zero-Data Diagnostics & Actions', 
       />,
     );
 
-    expect(screen.queryByRole('region', { name: '本地日志扫描诊断与支持目录' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '本地日志扫描诊断与支持的工具' })).not.toBeInTheDocument();
   });
 });
 

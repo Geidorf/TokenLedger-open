@@ -1,5 +1,18 @@
 package com.jeidorf.tokenledger.mobile.ui.me
 
+import com.jeidorf.tokenledger.mobile.parseCnyExchangeRateInput
+import com.jeidorf.tokenledger.mobile.formatCnyExchangeRate
+import com.jeidorf.tokenledger.mobile.PrivacyStore
+import com.jeidorf.tokenledger.mobile.LocalSetCnyExchangeRate
+import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
+import com.jeidorf.tokenledger.mobile.DEFAULT_CNY_EXCHANGE_RATE
+import com.jeidorf.tokenledger.mobile.CnyExchangeRateInput
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.height
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -487,7 +500,7 @@ private fun V2MeHelpCard(palette: MobileV2Palette, state: DashboardUiState, stat
     }
 }
 
-private enum class V2MePreferenceDialog { Appearance, Currency, TokenMode }
+private enum class V2MePreferenceDialog { Appearance, Currency, CnyRate, TokenMode }
 
 @Composable
 private fun V2MePreferencesCard(
@@ -499,6 +512,10 @@ private fun V2MePreferencesCard(
 ) {
     val currency = LocalDashboardCurrency.current
     val setCurrency = LocalSetDashboardCurrency.current
+    val cnyRate = LocalCnyExchangeRate.current
+    val setCnyRate = LocalSetCnyExchangeRate.current
+    // 每次重组都读：手动值恰好等于内置默认值时，「恢复默认」前后汇率数字不变，只有来源变了。
+    val cnyRateIsCustom = PrivacyStore.hasCustomCnyExchangeRate(LocalContext.current)
     val costMasked = LocalCostMaskEnabled.current
     val toggleCostMask = LocalToggleCostMask.current
     var dialog by rememberSaveable { mutableStateOf<V2MePreferenceDialog?>(null) }
@@ -507,6 +524,18 @@ private fun V2MePreferencesCard(
         V2RowDivider(palette)
         V2MeRow(palette, title = stringResource(R.string.me_currency), value = "${currency.code} · ${stringResource(currency.labelRes)}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
         V2RowDivider(palette)
+        // 只有显示人民币时才有换算：这时把汇率、它从哪来、以及「这是估算」摆在币种下面，可以点开改（P5-b）。
+        if (currency == CurrencyUnit.CNY) {
+            V2MeRow(
+                palette,
+                title = stringResource(R.string.me_cny_rate),
+                meta = stringResource(if (cnyRateIsCustom) R.string.me_cny_rate_meta_custom else R.string.me_cny_rate_meta_default),
+                value = stringResource(R.string.me_cny_rate_value, formatCnyExchangeRate(cnyRate)),
+                chevron = true,
+                onClick = { dialog = V2MePreferenceDialog.CnyRate }
+            )
+            V2RowDivider(palette)
+        }
         V2MeRow(palette, title = stringResource(R.string.me_token_mode), value = tokenDisplayMode.renderLabel(LocalContext.current.resources), chevron = true, onClick = { dialog = V2MePreferenceDialog.TokenMode })
         V2RowDivider(palette)
         V2MeSwitchRow(palette, stringResource(R.string.me_hide_costs), stringResource(R.string.me_hide_costs_meta), costMasked) { toggleCostMask() }
@@ -532,6 +561,12 @@ private fun V2MePreferencesCard(
             onDismiss = { dialog = null },
             onSelect = { dialog = null; setCurrency(it) }
         )
+        V2MePreferenceDialog.CnyRate -> V2CnyExchangeRateDialog(
+            palette = palette,
+            currentRate = cnyRate,
+            onDismiss = { dialog = null },
+            onSave = { rate -> dialog = null; setCnyRate(rate) }
+        )
         V2MePreferenceDialog.TokenMode -> V2ChoiceDialog(
             stringResource(R.string.me_token_mode), TokenDisplayMode.entries, tokenDisplayMode, {
                 if (it == TokenDisplayMode.Effective) stringResource(R.string.me_token_mode_effective) else stringResource(R.string.me_token_mode_with_cache)
@@ -541,6 +576,84 @@ private fun V2MePreferencesCard(
         )
         null -> Unit
     }
+}
+
+/** 汇率输入不合法时写在输入框下面的那句话；合法返回 null。 */
+internal fun cnyExchangeRateErrorRes(input: CnyExchangeRateInput): Int? = when (input) {
+    is CnyExchangeRateInput.Valid -> null
+    CnyExchangeRateInput.Empty -> R.string.me_cny_rate_error_empty
+    CnyExchangeRateInput.NotANumber -> R.string.me_cny_rate_error_number
+    CnyExchangeRateInput.TooManyDecimals -> R.string.me_cny_rate_error_decimals
+    CnyExchangeRateInput.OutOfRange -> R.string.me_cny_rate_error_range
+}
+
+/**
+ * 改人民币汇率（P5-b）。点「保存」时才校验：不合法就不保存、不关窗，错误写在输入框下面；
+ * 之后每改一个字重新校验，改对了提示自己消失。「恢复默认」清掉手动值，回到内置默认值。
+ */
+@Composable
+private fun V2CnyExchangeRateDialog(
+    palette: MobileV2Palette,
+    currentRate: Double,
+    onDismiss: () -> Unit,
+    onSave: (Double?) -> Unit
+) {
+    var text by rememberSaveable { mutableStateOf(formatCnyExchangeRate(currentRate)) }
+    var attempted by rememberSaveable { mutableStateOf(false) }
+    val parsed = parseCnyExchangeRateInput(text)
+    val errorRes = if (attempted) cnyExchangeRateErrorRes(parsed) else null
+    val supporting: (@Composable () -> Unit)? = if (errorRes != null) {
+        { Text(stringResource(errorRes), color = palette.danger) }
+    } else {
+        null
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = {
+            Text(stringResource(R.string.me_cny_rate), color = palette.text, style = LedgerType.titleM)
+        },
+        text = {
+            Column {
+                Text(
+                    stringResource(R.string.me_cny_rate_dialog_body, formatCnyExchangeRate(DEFAULT_CNY_EXCHANGE_RATE)),
+                    color = palette.muted,
+                    style = LedgerType.meta
+                )
+                Spacer(Modifier.height(LedgerSpace.md))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    isError = errorRes != null,
+                    label = { Text(stringResource(R.string.me_cny_rate_field_label)) },
+                    supportingText = supporting,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { onSave(null) }) {
+                    Text(stringResource(R.string.me_cny_rate_reset), color = palette.muted)
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.me_cancel), color = palette.text)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    attempted = true
+                    (parsed as? CnyExchangeRateInput.Valid)?.let { onSave(it.rate) }
+                }
+            ) {
+                Text(stringResource(R.string.me_save), color = palette.text)
+            }
+        }
+    )
 }
 
 /** 「预算提醒」开关下的说明：没开时说清从哪来，开了说清现在收不收得到。 */

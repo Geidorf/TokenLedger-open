@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Before an update changes the local ledger's schema, the app now saves a copy of the old ledger next to it as `tokenboard.v<old schema version>.bak` and keeps the two most recent copies it made itself; a same-named file it did not write is never removed. If rows were added after the first copy and an interrupted update is retried, the current ledger is saved alongside before anything is deleted. A new install leaves no copy. If the copy cannot be saved (for example the disk is full), the ledger is left untouched and the app says so instead of upgrading.
 - Shared usage from another computer's local gateway can now reach the cloud dashboard: the selected
   WebDAV folders are read per source computer, de-duplicated by origin, and uploaded so Android shows
   the same numbers. Re-pulling or re-syncing never counts the same usage twice, and unselecting a
@@ -32,6 +33,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Online price table updates now come from a separate release channel (the repository's `prices` branch) that maintainers publish to by hand, instead of from every change merged into `main`. Until a table has been published there, the app keeps using its built-in table without showing an error.
+- When the local gateway is already handling its maximum of 8 requests, the `503` it returns now carries `Retry-After: 1`, so clients and SDKs that honour it retry on their own. The gateway status also reports how many requests are in progress and the limit.
+- The desktop crate's package metadata now states the MIT licence, the project as author and the repository address instead of template placeholders.
+- Choosing "Cloud total" while signed out no longer jumps to another page. The app reads the sign-in state itself and explains in place, next to the button, with a shortcut to Settings › Cloud account.
+- Dialogs, toasts and popovers now fade out when they close instead of vanishing; with "reduce motion" on they still close instantly. Number count-ups and chart updates are shorter (220 ms, chart entrance 360 ms).
+- The usage sub-page formerly labelled "Requests" is now "Records", and its wording says "records" throughout. A line under the summary explains how "Matching rows" relates to "Records".
+- The cache ratio is called "Cache reuse" everywhere (records, sessions, anomalies, exports) instead of mixing "cache hit" and "cache reuse".
+- Agent names in the usage split, its heatmap title and the records table use the same display names as the rest of the app (for example "Codex" rather than "codex").
+- The first-run empty state lists the supported tools by name instead of example folder paths.
+- Scan and wallpaper refresh intervals are picked from minute presets instead of typed in seconds; a previously saved value that matches no preset stays as "Custom" until changed.
+- Start of day: the settings note and a line on the cloud view state that cloud totals and the phone always split days at midnight.
+- Single-bar charts on the Sessions page use the primary colour.
+- Android: every estimated cost now carries the `≈` mark, written exactly like the desktop (`≈$18.04`, `<$0.01`, `≈$0.00`); differences, chart axis ticks and the hidden-cost mask stay unmarked. This covers the dashboard, trend, sources, calendar, records, standby display, launcher widgets, the Quick Settings tile and share posters.
+- Android: the default currency is now USD, matching the desktop. Devices upgraded from an earlier version keep the currency they were showing (CNY unless USD was chosen); only new installs start in USD. Widgets, the Quick Settings tile, the standby display and share posters now follow the currency chosen in the app instead of always showing CNY.
+- Android: the CNY exchange rate is now visible and editable under Me › Currency when CNY is selected. The row shows the rate in use and whether it is the built-in default or set by you, and notes that CNY amounts are estimates converted at a fixed rate that is not updated online. Input must be a plain number between 1 and 20 with at most 4 decimal places; anything else is rejected with a message under the field and nothing is saved. The build-time rate (7.2 by default) is only the initial value.
 - The built-in model gateway now starts off on a fresh install instead of listening as soon as a
   provider exists, and Settings › Model access gains a runtime section: pause the listener without
   touching the master switch, change the listen port (1024–65535, listener restarts), and restore any
@@ -56,6 +72,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A failed dashboard load or scan no longer shows a toast on top of the error card that already explains it and offers a retry.
+- Dismissing a dialog with Esc no longer leaves a focus ring around the whole content area.
+- Estimated costs in the records table line up on the decimal point.
 - A day that starts later than midnight (Settings › Data › Start of day) is now applied the same way to usage details, CLI exports by range, budget periods and alerts, the weekly trend and the static wallpaper. The wallpaper also counts gateway requests, so its totals match the dashboard. The tray's "today" figure rolls over at that hour too.
 - Changing a setting or dragging a slider no longer switches back something you just changed from the tray, the widget or another window. If the settings file cannot be read, the app says so and never saves over it.
 - Extra Codex folders entered in Settings › Scan & startup are now saved. Previously the list was dropped.

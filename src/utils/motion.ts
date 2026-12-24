@@ -4,12 +4,20 @@
 // - 系统 reduced-motion 关闭全部非必要动画（CSS 层由全局 1ms 覆盖兜底，
 //   JS 层由 prefersReducedMotion() 直接短路）。
 
-export const MOTION_COUNT_UP_MS = 420;
-/** 图表画布的首次入场与数据更新时长；画布读不到 CSS 令牌，与上面的补间一样在这里定。 */
-export const MOTION_CHART_ENTER_MS = 700;
-export const MOTION_CHART_UPDATE_MS = 450;
+// 画布与 rAF 读不到 CSS 令牌，时长在这里定，节奏跟着 `tokens.css` 的阶梯走（评审 V2）：
+// 以前图表入场 700ms、更新 450ms、数字补间 420ms，是界面动效（90–220ms）的三倍，切范围时卡片
+// 已经换完、图还在画、数字还在滚。现在更新与 `--motion-modal`（220ms）同拍，数字补间和图表更新
+// 用同一个时长一起落定；入场是整张图第一次画出来，留得稍长。
+/** 数值补间：与图表更新同拍，数字和图一起落定。 */
+export const MOTION_COUNT_UP_MS = 220;
+/** 图表画布的首次入场与数据更新时长。 */
+export const MOTION_CHART_ENTER_MS = 360;
+export const MOTION_CHART_UPDATE_MS = 220;
 /** `--motion-indicator`（200ms）的位移过渡没有收到 transitionend 时，多久后兜底收尾。 */
 export const MOTION_INDICATOR_FALLBACK_MS = 260;
+
+/** 退出动效（`--motion-pop`，150ms）的副本没有收到 animationend 时，多久后兜底移除。 */
+export const MOTION_EXIT_FALLBACK_MS = 400;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;

@@ -90,7 +90,7 @@ class LedgerQuickTileService : TileService() {
         tile.label = content.label
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = content.subtitle
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) tile.stateDescription = content.stateDescription
-        tile.contentDescription = listOfNotNull(content.label, content.subtitle).joinToString("，")
+        tile.contentDescription = quickTileContentDescription(content, Build.VERSION.SDK_INT)
         tile.state = if (content.active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.updateTile()
     }

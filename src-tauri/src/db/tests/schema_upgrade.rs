@@ -3,9 +3,6 @@
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// The version every fully upgraded database ends at.
-const LATEST_SCHEMA_VERSION: i64 = ANTIGRAVITY_PROVENANCE_SCHEMA_VERSION;
-
 static TEST_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 fn legacy_migration_fixture() -> (PathBuf, PathBuf, PathBuf) {

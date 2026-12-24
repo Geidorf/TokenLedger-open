@@ -228,6 +228,10 @@ fn damaged_pending_journal_prevents_listener_start() {
     gateway.start_if_needed();
     let status = gateway.status();
     assert!(!status.running);
+    // 「当前并发 / 上限」是只增字段：没在监听时并发为 0，上限是契约里的 8。
+    let shape = serde_json::to_value(&status).unwrap();
+    assert_eq!(shape["activeRequests"], 0);
+    assert_eq!(shape["maxActiveRequests"], 8);
     assert!(status.error.unwrap().contains("配置事务"));
     assert_eq!(std::fs::read(journal).unwrap(), b"invalid journal");
     assert_eq!(secrets.get(LOCAL_TOKEN_ACCOUNT).unwrap(), None);

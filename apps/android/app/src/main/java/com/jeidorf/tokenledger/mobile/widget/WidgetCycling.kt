@@ -67,14 +67,40 @@ internal enum class WidgetUsageLayout { Split, Stacked, PrimaryOnly }
 internal fun widgetUsageLayout(
     widthDp: Float,
     heightDp: Float,
-    fontScale: Float
-): WidgetUsageLayout = when {
-    WidgetMetrics.isShort(heightDp) && (fontScale >= 1.4f || WidgetMetrics.isNarrow(widthDp)) ->
+    fontScale: Float,
+    /**
+     * 左右分栏时右栏那个金额的估算宽度（[estimateWidgetTextWidthDp]）。右栏放不下就不分栏：
+     * 金额被裁掉末位会读成另一个数，宁可换成上下两条，矮卡上只留主 Token（金额仍在读屏里）。
+     * 不传（0）时只按尺寸与字号定。
+     */
+    splitCostWidthDp: Float = 0f,
+    /**
+     * 上下两条时金额那一行（不带标签）的估算宽度。标签都省掉了金额还是比整卡内宽宽
+     * （110dp 卡、字号 200%、六位整数）时，同样只留主 Token，完整金额在读屏里。不传（0）时不检查。
+     */
+    stackedCostWidthDp: Float = 0f
+): WidgetUsageLayout {
+    val bySize = when {
+        WidgetMetrics.isShort(heightDp) && (fontScale >= 1.4f || WidgetMetrics.isNarrow(widthDp)) ->
+            WidgetUsageLayout.PrimaryOnly
+        fontScale >= 1.4f || widthDp < 210f ->
+            WidgetUsageLayout.Stacked
+        splitCostWidthDp > widgetSplitCostColumnWidthDp(widthDp) ->
+            if (WidgetMetrics.isShort(heightDp)) WidgetUsageLayout.PrimaryOnly else WidgetUsageLayout.Stacked
+        else -> WidgetUsageLayout.Split
+    }
+    return if (bySize == WidgetUsageLayout.Stacked && stackedCostWidthDp > WidgetMetrics.innerWidthDp(widthDp)) {
         WidgetUsageLayout.PrimaryOnly
-    fontScale >= 1.4f || widthDp < 210f ->
-        WidgetUsageLayout.Stacked
-    else -> WidgetUsageLayout.Split
+    } else {
+        bySize
+    }
 }
+
+/** 左右分栏时右栏（预估费用）的宽度：两栏等分，中间隔 [WIDGET_SPLIT_GAP_DP]。 */
+internal const val WIDGET_SPLIT_GAP_DP = 10f
+
+internal fun widgetSplitCostColumnWidthDp(widthDp: Float): Float =
+    ((WidgetMetrics.innerWidthDp(widthDp) - WIDGET_SPLIT_GAP_DP) / 2f).coerceAtLeast(0f)
 
 /** 登录/空态在短组件或大字体下合并成可换行的一段，避免固定两层文本互相裁切。 */
 internal fun shouldUseCompactWidgetMessage(heightDp: Float, fontScale: Float): Boolean =

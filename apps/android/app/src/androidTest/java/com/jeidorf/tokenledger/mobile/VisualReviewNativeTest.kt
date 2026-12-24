@@ -74,8 +74,9 @@ class VisualReviewNativeTest {
             peakLabel = "7月9日",
             peakTokens = 200_000_000L,
             cacheReuseRate = null,
-            costCny = null,
-            netSavedCostCny = null,
+            cost = null,
+            netSavedCost = null,
+            currency = com.jeidorf.tokenledger.mobile.CurrencyUnit.USD,
             topTool = "Codex",
             topModel = "gpt-5",
             points = listOf(
@@ -200,6 +201,7 @@ class VisualReviewNativeTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, 2f),
                 LocalDashboardCurrency provides CurrencyUnit.CNY,
+                LocalCnyExchangeRate provides BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
                 LocalToggleCostMask provides { toggled = true }
             ) {
                 LedgerMaterialTheme(LedgerAppearance.Dark) {
@@ -212,12 +214,12 @@ class VisualReviewNativeTest {
             }
         }
         compose.waitForIdle()
-        val amount = compose.onNodeWithText("¥128,640.34", useUnmergedTree = true)
+        val amount = compose.onNodeWithText("≈¥128,640.34", useUnmergedTree = true)
         val label = compose.onNodeWithText("预估费用", useUnmergedTree = true)
         val layout = textLayouts(amount).single()
         assertTrue("金额完整行宽必须落在可见区域内", layout.getLineRight(0) <= layout.size.width + 1f)
         assertTrue("金额不得截断或省略", !layout.didOverflowHeight && !layout.isLineEllipsized(0))
-        assertEquals("完整金额末位必须参与布局", "¥128,640.34".length, layout.getLineEnd(0, visibleEnd = true))
+        assertEquals("完整金额末位必须参与布局", "≈¥128,640.34".length, layout.getLineEnd(0, visibleEnd = true))
         assertTrue("金额应排在标签下方", amount.fetchSemanticsNode().boundsInRoot.top >= label.fetchSemanticsNode().boundsInRoot.bottom)
         amount.assertIsDisplayed()
         amount.performClick()

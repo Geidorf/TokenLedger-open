@@ -208,15 +208,17 @@ internal data class WidgetQuotaWindow(
 internal data class WidgetUsage(
     val range: WidgetRange,
     val effectiveTokens: Long,
-    /** 人民币预估费用；汇总费用或汇率非有限时为 null，挂件写「不可得」而不是 ¥0.00（T10.154 A19）。 */
-    val costCny: Double?,
+    /** 已换算成 [currency] 的预估费用；汇总费用或汇率非有限时为 null，挂件写「不可得」而不是 0（T10.154 A19）。 */
+    val cost: Double?,
     val requests: Long,
     /** 这份统计的观测时刻（epoch 毫秒）；渲染时算相对时间（ADR-ARCH-343）。 */
     val freshnessAtMillis: Long?,
     /** 同期涨跌，来自缓存中的 comparison.delta.tokens；缓存不含 comparison 时为 null。 */
     val tokenDelta: WidgetDelta?,
     /** 这份统计写入缓存的时间；「今日」跨过零点后就不再是今天的数。未知时为 null。 */
-    val savedAtEpochMillis: Long? = null
+    val savedAtEpochMillis: Long? = null,
+    /** [cost] 的币种：与应用里选的显示币种相同（`PrivacyStore.getPreferredCurrency`）。 */
+    val currency: CurrencyUnit = CurrencyUnit.DEFAULT
 )
 
 internal data class WidgetDelta(
@@ -272,15 +274,15 @@ internal fun widgetProgressQuotaWindow(
 }
 
 /**
- * 与 Android 主看板一致使用人民币展示，走共用的金额格式（[formatCurrencyAmount]）：千分位、两位小数，
- * `<¥0.01`；读不到、非有限或为负写「不可得」，不再画成 ¥0.00（T10.154 A19）。
+ * 小组件、快捷开关上的预估费用，走应用共用的金额格式（[formatCurrencyAmount]）：`≈`、千分位、两位小数，
+ * `<¥0.01`；读不到、非有限或为负写「不可得」，不再画成 ¥0.00（T10.154 A19）。币种跟应用里选的一致。
  */
-internal fun formatCny(value: Double?, masked: Boolean = false): String =
-    formatCnyOrNull(value, masked) ?: VALUE_UNAVAILABLE
+internal fun formatWidgetCost(value: Double?, currency: CurrencyUnit, masked: Boolean = false): String =
+    formatWidgetCostOrNull(value, currency, masked) ?: VALUE_UNAVAILABLE
 
 /** 缺值返回 null，「不可得」由挂件侧从资源取（ADR-ARCH-321）。 */
-internal fun formatCnyOrNull(value: Double?, masked: Boolean = false): String? =
-    if (masked) "¥***.*" else formatCurrencyAmountOrNull(value, CurrencyUnit.CNY)
+internal fun formatWidgetCostOrNull(value: Double?, currency: CurrencyUnit, masked: Boolean = false): String? =
+    if (masked) "${currency.symbol}***.*" else formatCurrencyAmountOrNull(value, currency)
 
 /** 受限版面未展示的额度窗口数；非正数不占用布局。 */
 internal fun formatHiddenWindowCount(count: Int): String? =

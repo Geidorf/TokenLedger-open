@@ -165,6 +165,45 @@ fn external_repriced_row_is_not_upload_work() {
     assert!(raw_ids(&conn, "user-a", "machine").is_empty());
 }
 
+/// 现状登记（评审 T1）：同步补写的金额写入后冻结。一次错价修订期间补写的金额，
+/// 价格表回正后不会被纠正；没补写过的行仍按当时生效的表现算，所以会跟着回正。
+/// 这条测试钉住的是当前行为与 MODEL_PRICING.md「内置价更新何时生效」的说明，
+/// 改成能纠正时要同时改那份文档与云端重传口径。
+#[test]
+fn a_cost_backfilled_under_a_wrong_table_stays_after_the_table_is_corrected() {
+    let (_dir, path, conn, _stored_id) = ledger();
+    let insert = |key: &str| {
+        conn.execute(
+            "INSERT INTO token_logs(tool,model,input_tokens,output_tokens,timestamp,session_id,unique_key,machine_id)
+             VALUES('claude','priced-model',1000000,0,'2026-10-05 11:00:00','s',?1,'machine')",
+            [key],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    };
+    let cost = |id: i64| {
+        conn.query_row("SELECT cost_usd FROM token_logs WHERE id=?1", [id], |row| {
+            row.get::<_, Option<f64>>(0)
+        })
+        .unwrap()
+    };
+    let wrong = serde_json::json!({ "default": { "input": 1.0, "output": 3.0 }, "priced-model": { "input": 30.0, "output": 15.0 } });
+    let corrected = serde_json::json!({ "default": { "input": 1.0, "output": 3.0 }, "priced-model": { "input": 3.0, "output": 15.0 } });
+
+    let during_wrong_table = insert("during-wrong-table");
+    crate::cloud_sync::pipeline::backfill_null_costs(&path, &wrong).unwrap();
+    assert_eq!(cost(during_wrong_table), Some(30.0));
+
+    let after_correction = insert("after-correction");
+    crate::cloud_sync::pipeline::backfill_null_costs(&path, &corrected).unwrap();
+    assert_eq!(cost(after_correction), Some(3.0));
+    assert_eq!(
+        cost(during_wrong_table),
+        Some(30.0),
+        "已补写的金额冻结，不随价格表回正"
+    );
+}
+
 #[test]
 fn account_reset_uploads_only_local_machine_rows() {
     let (_dir, _path, conn, local_id) = ledger();

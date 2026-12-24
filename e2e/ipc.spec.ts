@@ -13,6 +13,8 @@ test('看板取数失败时给出错误态，重试后恢复', async ({ page, ip
   const alert = page.getByRole('alert').filter({ hasText: '看板数据暂时不可用' });
   await expect(alert).toBeVisible();
   await expect(alert).toContainText('本机数据库被占用');
+  // 页面上已经有错误说明和重试按钮，不再叠一条同样内容的提示。
+  await expect(page.locator('.toast')).toHaveCount(0);
 
   await ipc.restore('get_cached_stats');
   await alert.getByRole('button').first().click();

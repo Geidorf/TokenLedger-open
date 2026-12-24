@@ -26,3 +26,8 @@ export function toolDisplayName(name: string): string {
   if (!trimmed) return EMPTY_LABEL;
   return capitalizeFirst(trimmed);
 }
+
+/** 登记在册的全部工具显示名，按表内顺序；同名只出现一次。空状态用它说明「会读哪些工具」。 */
+export function registeredToolDisplayNames(): string[] {
+  return [...new Set(Object.values(NAMES))];
+}

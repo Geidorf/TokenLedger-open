@@ -38,6 +38,9 @@ pub(crate) use rates::{
 };
 
 #[cfg(test)]
+#[path = "tests/effective_rates_shared_cases.rs"]
+mod effective_rates_shared_cases;
+#[cfg(test)]
 #[path = "tests/estimate_cost_tests.rs"]
 mod estimate_cost_tests;
 #[cfg(test)]

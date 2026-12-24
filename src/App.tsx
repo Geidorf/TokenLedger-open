@@ -274,7 +274,6 @@ function MainApp() {
     setDetails: forwardSetDetails,
     setEntitySelection: forwardSetEntitySelection,
     showTotalTokens,
-    changeTab,
     openSettings,
     setBusy,
     currentTimezone,
@@ -583,6 +582,10 @@ function MainApp() {
           cloudStatus={cloud.cloudStatus}
           onScopeChange={statsHook.selectLocalScope}
           onCloudScope={statsHook.selectCloudScope}
+          cloudScopeNotice={statsHook.cloudScopeNotice}
+          cloudStatusError={cloud.cloudStatusError}
+          onDismissCloudScopeNotice={statsHook.dismissCloudScopeNotice}
+          onOpenCloudSettings={openCloudSettings}
           themeMode={theme.mode}
           onThemeChange={theme.set}
           onTabChange={changeTab}

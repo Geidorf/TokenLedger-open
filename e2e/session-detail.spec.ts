@@ -43,7 +43,7 @@ test.describe('会话详情', () => {
     const detail = page.getByTestId('session-detail');
     await expect(detail.getByText('逐条时间线')).toBeVisible();
     const sessionId = (await detail.locator('.session-detail-id').textContent())!;
-    await detail.getByRole('button', { name: '在请求明细中查看' }).click();
+    await detail.getByRole('button', { name: '在明细中查看' }).click();
     await expect(page.locator('#details-page-title')).toBeVisible();
     await expect(page.getByRole('textbox', { name: /搜索/ }).first()).toHaveValue(sessionId);
   });

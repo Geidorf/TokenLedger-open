@@ -174,13 +174,18 @@ internal fun SharePosterSheet(
     // Never relabel a retained/legacy snapshot as a newly selected period. A missing range proof
     // degrades to the loading state until a response tied to this query arrives.
     val statsMatchRange = stats?.matchesShareRange(range) == true
-    val summary = remember(stats, range, costMasked, statsMatchRange) {
+    // 海报上的金额与应用内同一币种、同一汇率（P5-b）。
+    val currency = remember(context) { PrivacyStore.getPreferredCurrency(context) }
+    val cnyExchangeRate = remember(context) { PrivacyStore.getCnyExchangeRate(context) }
+    val summary = remember(stats, range, costMasked, statsMatchRange, currency, cnyExchangeRate) {
         stats?.takeIf { statsMatchRange }?.let {
             buildShareSummary(
                 it,
                 range,
                 costMasked,
                 generatedAt = Instant.now(),
+                currency = currency,
+                cnyExchangeRate = cnyExchangeRate,
                 look = ResourceTextLookup(context.resources)
             )
         }

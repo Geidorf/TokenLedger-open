@@ -246,7 +246,7 @@ internal fun ComboPickerPreview() {
                 Spacer(Modifier.height(7.dp))
                 Text("预估成本", style = previewTextStyle(p.muted, 9, FontWeight.Normal))
                 Text(
-                    formatCny(128_640.34),
+                    formatWidgetCost(128_640.34, com.jeidorf.tokenledger.mobile.CurrencyUnit.CNY),
                     style = previewTextStyle(p.text, 14, FontWeight.Bold)
                 )
                 Text("更新于 8 分钟前", style = previewTextStyle(p.faint, 8, FontWeight.Normal))
@@ -336,7 +336,7 @@ private fun PreviewSingleUsageCard(
         Column(horizontalAlignment = Alignment.End) {
             Text("预估成本", style = previewTextStyle(p.muted, 8, FontWeight.Normal))
             Text(
-                formatCny(128_640.34),
+                formatWidgetCost(128_640.34, com.jeidorf.tokenledger.mobile.CurrencyUnit.CNY),
                 style = previewTextStyle(p.text, 11, FontWeight.Bold)
             )
             Text("更新于 8 分钟前", style = previewTextStyle(p.faint, 8, FontWeight.Normal))

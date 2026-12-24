@@ -71,7 +71,7 @@ The phone app's screens are in Chinese for now. The bottom bar has four tabs:
 
 Useful preferences under **Me**:
 
-- **Currency**: the phone shows estimated cost in CNY by default; you can switch it.
+- **Currency**: like the desktop, the phone shows estimated cost in USD by default, with a `≈` in front. You can switch to CNY: a **CNY exchange rate** row then appears under **Currency**, showing the rate in use and whether it is the built-in default or one you set; tap it to change the rate (between 1 and 20, up to 4 decimal places). CNY amounts are the estimated USD cost converted at this fixed rate, so they are estimates; the rate is not updated online. Widgets, the Quick Settings tile and share posters use the same currency and rate. If you upgraded from an older version that was showing CNY, it keeps showing CNY.
 - **Hide cost**: replaces amounts with asterisks for screenshots and screen sharing, widgets included. The underlying data does not change.
 - **Token measure**: effective (default) or including cache.
 - **Standby / e-ink screen**: a full-screen dashboard that stays on while charging, with a layout tuned for e-ink displays.

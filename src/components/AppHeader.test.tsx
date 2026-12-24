@@ -98,7 +98,7 @@ describe('AppHeader', () => {
   });
 
   it('用量四个子页顶栏元素相同，只有面包屑的子页名不同（T10.276、U-101）', () => {
-    const crumbs: Record<string, string> = { dashboard: '概览', logs: '请求', behavior: '会话', allowances: '额度' };
+    const crumbs: Record<string, string> = { dashboard: '概览', logs: '明细', behavior: '会话', allowances: '额度' };
     const markup = (['dashboard', 'logs', 'behavior', 'allowances'] as Tab[]).map((activeTab) => {
       renderHeader({ activeTab, loading: true });
       const header = document.querySelector('header');
@@ -496,13 +496,13 @@ describe('用量页头二级分段', () => {
     dataStatus: { loading: false, stale: false, lastRefreshedAt: null, unsyncedRecords: 0, cloudCapabilityVerified: true, cloudFirstSyncCompleted: true },
   };
 
-  it('模型接入开启时列出概览、请求、会话、额度、报告，标出当前子页，点击切到对应 Tab', () => {
+  it('模型接入开启时列出概览、明细、会话、额度、报告，标出当前子页，点击切到对应 Tab', () => {
     const onTabChange = vi.fn();
     render(<AppHeader {...props} activeTab="behavior" onTabChange={onTabChange} />);
     const nav = screen.getByRole('navigation', { name: '用量子页' });
-    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual(['概览', '请求', '会话', '额度', '报告']);
+    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual(['概览', '明细', '会话', '额度', '报告']);
     expect(within(nav).getByRole('button', { name: '会话' })).toHaveAttribute('aria-current', 'page');
-    fireEvent.click(within(nav).getByRole('button', { name: '请求' }));
+    fireEvent.click(within(nav).getByRole('button', { name: '明细' }));
     expect(onTabChange).toHaveBeenCalledWith('logs');
     fireEvent.click(within(nav).getByRole('button', { name: '额度' }));
     expect(onTabChange).toHaveBeenLastCalledWith('allowances');
@@ -515,7 +515,7 @@ describe('用量页头二级分段', () => {
     render(<AppHeader {...props} activeTab="behavior" onTabChange={vi.fn()} />);
     const nav = screen.getByRole('navigation', { name: '用量子页' });
     expect(within(nav).getAllByRole('button').map((button) => button.textContent))
-      .toEqual(['概览', '请求', '会话', '额度', '报告']);
+      .toEqual(['概览', '明细', '会话', '额度', '报告']);
     expect(within(nav).getByRole('button', { name: '会话' })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -523,5 +523,43 @@ describe('用量页头二级分段', () => {
     render(<AppHeader {...props} activeTab="settings" onTabChange={vi.fn()} />);
     expect(screen.queryByRole('navigation', { name: '用量子页' })).toBeNull();
     expect(screen.getByText('设置与云端')).toBeInTheDocument();
+  });
+  it('云端汇总暂时用不了：在按钮旁原位说明，给出去「云端账户」的按钮；Esc 关闭并把焦点还给按钮（评审 I2）', () => {
+    const onOpenCloudSettings = vi.fn();
+    const onDismiss = vi.fn();
+    const { rerender } = render(
+      <AppHeader {...props} activeTab="dashboard" cloudScopeNotice="checking" onDismissCloudScopeNotice={onDismiss} onOpenCloudSettings={onOpenCloudSettings} />,
+    );
+    const cloud = screen.getByRole('button', { name: '云端汇总' });
+    expect(document.querySelector('.cloud-scope-notice')).toHaveTextContent('正在读取云端登录状态');
+    expect(cloud).toHaveAttribute('aria-describedby', 'cloud-scope-notice-text');
+    // 读取期间没有可去的地方，不给按钮。
+    expect(screen.queryByRole('button', { name: '去云端账户' })).toBeNull();
+
+    rerender(
+      <AppHeader {...props} activeTab="dashboard" cloudScopeNotice="unavailable" onDismissCloudScopeNotice={onDismiss} onOpenCloudSettings={onOpenCloudSettings} />,
+    );
+    const notice = document.querySelector<HTMLElement>('.cloud-scope-notice')!;
+    expect(notice).toHaveTextContent('还没有登录云端账户');
+    fireEvent.click(within(notice).getByRole('button', { name: '去云端账户' }));
+    expect(onOpenCloudSettings).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    within(notice).getByRole('button', { name: '去云端账户' }).focus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onDismiss).toHaveBeenCalledTimes(2);
+    expect(cloud).toHaveFocus();
+  });
+
+  it('读登录状态失败时照实写原因，不写成未登录；设置页没有数据范围开关，说明也不显示', () => {
+    const { rerender } = render(
+      <AppHeader {...props} activeTab="dashboard" cloudScopeNotice="unavailable" cloudStatusError="无法读取系统钥匙串" />,
+    );
+    const notice = document.querySelector('.cloud-scope-notice')!;
+    expect(notice).toHaveTextContent('无法读取系统钥匙串');
+    expect(notice).not.toHaveTextContent('还没有登录');
+
+    rerender(<AppHeader {...props} activeTab="settings" cloudScopeNotice="unavailable" />);
+    expect(document.querySelector('.cloud-scope-notice')).toBeNull();
   });
 });

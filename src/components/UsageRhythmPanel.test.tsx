@@ -119,7 +119,7 @@ describe('UsageRhythmPanel honesty contract', () => {
     expect(tooltip).toHaveTextContent('50.0K');
     expect(tooltip).toHaveTextContent(/占今日\s*91%/);
     expect(tooltip).toHaveTextContent(/预估费用\s*≈\$0\.40/);
-    expect(tooltip).toHaveTextContent(/请求\s*12 次/);
+    expect(tooltip).toHaveTextContent(/记录数\s*12 条/);
     expect(tooltip).toHaveTextContent(/昨日同时段\s*25\.0K\s*\+100\.0%/);
     expect(tooltip).toHaveTextContent(/主要来源\s*codex · 80%/);
 

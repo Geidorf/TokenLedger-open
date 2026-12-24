@@ -1297,9 +1297,30 @@ test('Android trend scrub never invents a cost and never reads another series', 
   // 提示卡与读屏在费用缺失时都只能少一行，不能替来源编金额。
   // T10.207（T10.154 A08）：提示卡「费用: x」，读屏「预估费用 x」，读不到念「预估费用不可得」。
   // ADR-ARCH-331 起提示卡的两行也进资源，断言改成断「取哪个键 + 金额仍走共用出口」。
-  assert.match(
-    androidUi,
-    /val costLabel = readout\.cost\?\.let \{[\s\S]{0,160}?R\.string\.trend_cost_label,[\s\S]{0,120}?v2FormatMoney\(context, it, isCostMasked, currency\)/u
+  // 汇率可由用户改（我的 › 货币）之后，提示卡必须把当前生效的汇率显式传给共用出口；
+  // 只认「调了 v2FormatMoney」会放过拿构建常量换算的写法。
+  const trendTooltip = androidUi.match(
+    /val costLabel = readout\.cost\?\.let \{[\s\S]{0,160}?R\.string\.trend_cost_label,[\s\S]{0,120}?v2FormatMoney\(([^()]*)\)/u
+  );
+  assert.ok(trendTooltip, '趋势提示卡的费用行没走共用金额出口 v2FormatMoney');
+  const trendTooltipArgs = trendTooltip[1].split(',').map((arg) => arg.trim());
+  assert.deepEqual(trendTooltipArgs.slice(0, 4), ['context', 'it', 'isCostMasked', 'currency']);
+  assert.ok(
+    trendTooltipArgs.slice(4).includes('exchangeRate = exchangeRate'),
+    '趋势提示卡没有把当前汇率传给 v2FormatMoney'
+  );
+  const trendChartFile = androidDashboardUiFiles().map((file) => readSource(file))
+    .find((source) => source.includes('R.string.trend_cost_label,'));
+  assert.ok(trendChartFile, '找不到趋势提示卡所在的文件');
+  const trendChartCode = withoutComments(trendChartFile);
+  assert.match(trendChartCode, /val exchangeRate = LocalCnyExchangeRate\.current\b/u, '趋势图的汇率不是当前生效的那一个');
+  assert.equal(
+    (trendChartCode.match(/\b(?:val|var) exchangeRate\b(?!\s*:)/gu) || []).length, 1,
+    '趋势图里的汇率有了第二个来源'
+  );
+  assert.doesNotMatch(
+    trendChartCode, /DEFAULT_CNY_EXCHANGE_RATE|TOKENLEDGER_CNY_EXCHANGE_RATE/u,
+    '趋势图直接读了构建时的汇率常量'
   );
   assert.match(androidUi, /if \(primaryLabel != null\) \{[\s\S]{0,400}?if \(secondaryLabel != null\) \{/);
   // ADR-ARCH-328 起费用缺失念的那句也进资源（`common_unavailable` / `daily_amount_unavailable_accessibility`），
@@ -3420,9 +3441,9 @@ test('settings form fields expose explicit accessible names', () => {
     'Publishable Key',
     '邮箱',
     '密码',
-    '扫描间隔（秒）',
-    '桌面壁纸刷新间隔（秒）',
-    '锁屏壁纸刷新间隔（秒）',
+    '扫描间隔',
+    '桌面壁纸刷新间隔',
+    '锁屏壁纸刷新间隔',
     '壁纸统计设备范围',
     '清理截止日期',
     '模型价格 JSON',
@@ -3977,10 +3998,12 @@ test('background scan defaults to fifteen minutes and prevents sub-minute pollin
     path.join(process.cwd(), 'src', 'components', 'settings', 'ScanStartupSection.tsx'));
   assert.equal(DEFAULT_SETTINGS.scan_interval_secs, 900);
   assert.equal(DEFAULT_SETTINGS.scan_policy_version, 1);
-  assert.match(source, /scanFrequencyHint\(appSettings.scan_interval_secs\)/);
+  // 间隔直接选分钟档位（评审 I7）：最小一档 5 分钟，界面上选不出一分钟以内的轮询；后端仍夹在 60 秒以上。
+  assert.match(source, /const SCAN_INTERVAL_MINUTES = \[5, 15, 30, 60\] as const;/);
+  assert.match(source, /<IntervalSelect\s+seconds=\{appSettings\.scan_interval_secs\}\s+presetMinutes=\{SCAN_INTERVAL_MINUTES\}/);
   // 文案归 i18n：断言用的是哪条键（ADR-ARCH-115）。
   assert.match(source, /scanStartup\.startMinimized\.hint/);
-  assert.match(source, /min=\{60\}/);
+  assert.doesNotMatch(source, /type="number"/);
 });
 
 test('cold-start scans do not trigger idle cloud sync without local changes', () => {
@@ -4861,7 +4884,7 @@ test('visual digest report export generates valid self-contained HTML with escap
   // T10.253：没有可信读写拆分/净节省契约时保持不可得，旧毛值不能冒充净值。
   assert.match(html, /缓存净节省不可得/);
   assert.doesNotMatch(html, /缓存(?:净|读取)节省 ≈\$7\.20/);
-  assert.match(html, /来源未提供读写拆分，不显示流向、复用率或缓存净节省/);
+  assert.match(html, /来源未提供读写拆分，不显示流向、缓存复用率或缓存净节省/);
   assert.doesNotMatch(html, /节省估算|节省金额/);
   // 单文件离线简报仍提供打印样式，但不依赖按钮脚本、远端资源或内联事件。
   assert.match(html, /@media print/);
@@ -4942,7 +4965,7 @@ test('visual digest drops the reuse rate when the cache split cannot be proven',
 
   // Without an explicit read/write split the reuse KPI must read 来源未提供读写拆分
   // rather than claiming a percentage built from the combined total.
-  assert.match(html, /来源未提供读写拆分，无法给出复用率/);
+  assert.match(html, /来源未提供读写拆分，无法给出缓存复用率/);
   assert.doesNotMatch(html, /Prompt 缓存复用率<\/div>\s*<div class="kpi-value"[^>]*>\d+/);
 });
 
@@ -6606,9 +6629,37 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   // dailyAmountLabel 走 %,.2f，CurrencyUnit.format 走 %.2f。
   // T10.207：应用、摆件、小组件与海报收成一个出口 formatCurrencyAmount（T10.154 §4.1 Android 行）。
   const amount = between(logic, 'internal fun formatCurrencyAmount(', 'internal fun formatSignedCurrencyAmount(');
-  assert.match(amount, /String\.format\(Locale\.US, "%s%,\.2f", symbol, value\)/u, '唯一的金额格式化丢了千分位');
+  assert.match(amount, /String\.format\(Locale\.US, "%s%,\.2f", symbol, twoDecimalValue\)/u, '唯一的金额格式化丢了千分位');
   assert.doesNotMatch(logic, /String\.format\(Locale\.US, "%s%\.2f"/u, '又出现了不带千分位的金额格式化');
   assert.equal((logic.match(/"%s%,\.2f"/gu) || []).length, 1, '金额格式化又分叉成了多份');
+  // 两位小数只有一个出口：别的写法（`%,.2f` 配字符串拼接、不带符号的 `%.2f`）同样算第二份。
+  const magnitude = withoutComments(
+    between(logic, 'internal fun formatCurrencyMagnitudeOrNull(', 'internal fun formatSignedCurrencyAmount(')
+  );
+  assert.equal((magnitude.match(/String\.format\(/gu) || []).length, 2, '金额数字部分应只有 4 位与 2 位两处格式化');
+  assert.equal((magnitude.match(/%,?\.2f/gu) || []).length, 1, '两位小数的金额又有了第二个出口');
+  // 单条记录按 4 位舍入达到 1 时（0.99995）交给同一个两位出口，不就地另写一份。
+  assert.match(
+    magnitude,
+    /val rounded4 = String\.format\(Locale\.US, "%\.4f", value\)\s+if \(rounded4\.toDouble\(\) < 1\.0\) return symbol \+ rounded4\s+twoDecimalValue = rounded4\.toDouble\(\)/u,
+    '0.99995 的进位没有交给共用的两位出口'
+  );
+  assert.match(magnitude, /return String\.format\(Locale\.US, "%s%,\.2f", symbol, twoDecimalValue\)\s*\}/u);
+  // 不可得与遮罩都不经过格式串：读不到返回 null（由调用点写「不可得」），遮罩在换算之前就返回。
+  assert.match(magnitude, /if \(!isKnownCost\(amount\)\) return null/u, '读不到的金额没有在格式化之前返回');
+  assert.match(
+    logic,
+    /if \(masked\) return "\$\{currency\.symbol\}\*\*\*\.\*"\s+return formatCurrencyAmountOrNull\(value\?\.let \{ currency\.convertFromUsd\(it, exchangeRate\) \}, currency, precision\)/u,
+    '遮罩应在换算与格式化之前返回'
+  );
+  // 上面几条的实际输出（0.99995、千分位、不可得、遮罩）由 JVM 单测逐条断言。
+  const boundaryTest = readSource(path.join(
+    process.cwd(), 'apps', 'android', 'app', 'src', 'test', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile',
+    'FormatLayerBoundaryTest.kt'
+  ));
+  assert.match(boundaryTest, /fun recordCarryAndSummaryShareTheSameTwoDecimalOutput\(\)/u);
+  assert.match(boundaryTest, /assertEquals\("≈¥1\.00", formatCurrencyAmount\(0\.99995, CurrencyUnit\.CNY, CostPrecision\.Record\)\)/u);
+  assert.match(boundaryTest, /assertEquals\("≈\$1,234\.50", formatCurrencyAmount\(1_234\.5, CurrencyUnit\.USD, CostPrecision\.Record\)\)/u);
   assert.match(
     logic,
     /fun format\([\s\S]{0,200}?\): String\? = formatCostForDisplayOrNull\(usdAmount, exchangeRate, masked, this\)/u,
@@ -6627,7 +6678,7 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍是同一个 formatCurrencyAmountOrNull。
   assert.match(
     widgetModel,
-    /internal fun formatCnyOrNull\(value: Double\?, masked: Boolean = false\): String\? =\s*if \(masked\) "¥\*\*\*\.\*" else formatCurrencyAmountOrNull\(value, CurrencyUnit\.CNY\)/u,
+    /internal fun formatWidgetCostOrNull\(value: Double\?, currency: CurrencyUnit, masked: Boolean = false\): String\? =\s*if \(masked\) "\$\{currency\.symbol\}\*\*\*\.\*" else formatCurrencyAmountOrNull\(value, currency\)/u,
     '小组件金额没走共用出口'
   );
   // 海报的文案/格式化按 ADR-ARCH-080 拆到 SharePosterCopyFormatting.kt：读 SharePoster*.kt 全集，
@@ -6641,10 +6692,18 @@ test('Android 金额千分位与整数一致，只有一份金额格式化', () 
   // ADR-ARCH-321 起不可得走 `...OrNull`，出口仍是同一个 formatCurrencyAmountOrNull。
   assert.match(
     poster,
-    /internal fun formatNetSavedCnyOrNull\(value: Double\): String\? =\s*formatCurrencyAmountOrNull\(value, CurrencyUnit\.CNY\)/u,
+    /internal fun formatNetSavedOrNull\(value: Double, currency: CurrencyUnit\): String\? =\s*formatCurrencyAmountOrNull\(value, currency\)/u,
     '海报金额没走共用出口'
   );
-  assert.doesNotMatch(withoutComments(widgetModel + poster), /String\.format\([^)]*"¥%/u, '小组件或海报又自己格式化人民币');
+  // 币种跟随应用之后，小组件与海报不得再把人民币写死，也不得自己拼币种符号加格式串。
+  assert.doesNotMatch(
+    withoutComments(widgetModel + poster), /String\.format\([^)]*"(?:≈|¥|\$|%s)+%,?\.\d+f/u,
+    '小组件或海报又自己格式化金额'
+  );
+  assert.doesNotMatch(
+    withoutComments(widgetModel + poster), /formatCurrencyAmount(?:OrNull)?\([^)]*CurrencyUnit\.(?:CNY|USD)/u,
+    '小组件或海报的金额写死了币种'
+  );
 });
 
 test('Android 额度行副标题写窗口，不复述状态词', () => {

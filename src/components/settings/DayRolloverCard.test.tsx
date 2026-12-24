@@ -30,7 +30,7 @@ describe('每天的起始时刻', () => {
   it('说明写清哪些跟随、哪些仍按自然日、历史不改写', () => {
     render(<DayRolloverCard value={0} onChange={() => {}} />);
     const note = document.querySelector('.settings-row-hint')!;
-    for (const part of ['预算', '导出', '命令行', '壁纸', '行为分析和用量异常的每一天，都按它算', '自选日期和热力图仍按自然日', '历史记录不会改写']) {
+    for (const part of ['预算', '导出', '命令行', '壁纸', '行为分析和用量异常的每一天，都按它算', '自选日期和热力图仍按自然日', '历史记录不会改写', '云端汇总与手机按 0 点分天']) {
       expect(note).toHaveTextContent(part);
     }
   });

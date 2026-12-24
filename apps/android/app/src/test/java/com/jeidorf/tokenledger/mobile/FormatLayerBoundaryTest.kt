@@ -1,10 +1,10 @@
 package com.jeidorf.tokenledger.mobile
 
 import com.jeidorf.tokenledger.mobile.share.formatCompactTokens
-import com.jeidorf.tokenledger.mobile.share.formatNetSavedCny
+import com.jeidorf.tokenledger.mobile.share.formatNetSaved
 import com.jeidorf.tokenledger.mobile.ui.sources.ModelCostShare
 import com.jeidorf.tokenledger.mobile.ui.sources.modelCostShare
-import com.jeidorf.tokenledger.mobile.widget.formatCny
+import com.jeidorf.tokenledger.mobile.widget.formatWidgetCost
 import com.jeidorf.tokenledger.mobile.widget.formatCompactNumber as widgetCompactNumber
 import com.jeidorf.tokenledger.mobile.widget.formatCompactTokens as widgetCompactTokens
 import com.jeidorf.tokenledger.mobile.widget.formatDeltaPercent
@@ -22,7 +22,7 @@ import org.junit.Assert.assertNull
  * 任务书列的边界值逐条钉在这里：999,499、999,500、999,999、负值、<0.01、NaN（额度的 49.5、50.4、
  * 79.5、80.4、99.6 见 [QuotaWindowConsistencyTest]）。Token 用例直接读桌面与托盘共用的黄金用例
  * `fixtures/token-format-v1/cases.json`，不再内联副本（T10.207 评审 P3-4；T10.204 改舍入后三端同一份）；
- * 金额用例同样读 `fixtures/estimated-usd-format-v1/cases.json`，Android 金额按 T10.154 §4.1 不带 ≈。
+ * 金额用例同样读 `fixtures/estimated-usd-format-v1/cases.json`，Android 金额与桌面逐字相同（带 ≈，体验评审 P5）。
  */
 class FormatLayerBoundaryTest {
 
@@ -113,14 +113,14 @@ class FormatLayerBoundaryTest {
 
     // endregion
 
-    // region 金额（T10.154 §4.1 Android 行：千分位、两位、不带 ≈；<0.01；不可得；已知 0）
+    // region 金额（与桌面 formatEstimatedUsd 相同：≈、千分位、两位；<0.01；不可得；已知 0）
 
     /**
      * estimated-usd-format-v1 的全部用例，从仓库根目录的文件读（与 token 用例同一套找法）。
      *
-     * 此前这里**逐字内联**了一份 29 条副本。Android 与桌面只差一个 `≈` 前缀（断言里
-     * `expected.replace("≈", "")` 剥掉），所以内联没有任何好处——只会让 fixture 加一条边界值时
-     * 安卓悄悄少测一条，而两边都不会报错。
+     * 此前这里**逐字内联**了一份 29 条副本，内联没有任何好处——只会让 fixture 加一条边界值时
+     * 安卓悄悄少测一条，而两边都不会报错。体验评审 P5 之后 Android 也带 `≈`，美元写法与桌面
+     * **逐字相同**，断言不再剥前缀。
      */
     private val desktopUsdCases: List<Pair<String?, String>> by lazy {
         // input 是十进制字符串或 null（读不到）；expected 是带 ≈ 的桌面写法。
@@ -130,54 +130,139 @@ class FormatLayerBoundaryTest {
     }
 
     @Test
-    fun moneyMatchesTheDesktopGoldenCasesWithoutTheApproxSign() {
+    fun moneyMatchesTheDesktopGoldenCasesVerbatim() {
         assertTrue("黄金用例条数 ${desktopUsdCases.size}", desktopUsdCases.size >= 29)
         for ((input, expected) in desktopUsdCases) {
             val value = input?.toDouble()
-            assertEquals("USD $input", expected.replace("≈", ""), formatCurrencyAmount(value, CurrencyUnit.USD))
+            assertEquals("USD $input", expected, formatCurrencyAmount(value, CurrencyUnit.USD))
+            // 人民币只换符号，≈ 的有无与美元同一条规则。
+            assertEquals("CNY $input", expected.replace("$", "¥"), formatCurrencyAmount(value, CurrencyUnit.CNY))
         }
     }
 
     @Test
+    fun estimateMarkIsOnEveryAmountExceptBelowThresholdAndDeltas() {
+        assertEquals("≈$18.04", formatCurrencyAmount(18.04, CurrencyUnit.USD))
+        assertEquals("≈¥132.46", formatCurrencyAmount(132.46, CurrencyUnit.CNY))
+        assertEquals("≈$0.00", formatCurrencyAmount(0.0, CurrencyUnit.USD))
+        // 「小于」本身已经说明不是精确值，不再叠一个 ≈（桌面同）。
+        assertEquals("<$0.01", formatCurrencyAmount(0.004, CurrencyUnit.USD))
+        assertEquals("<¥0.0001", formatCurrencyAmount(0.00004, CurrencyUnit.CNY, CostPrecision.Record))
+        // 差值的数字部分不带 ≈。
+        assertEquals("$18.04", formatCurrencyMagnitudeOrNull(18.04, CurrencyUnit.USD))
+        assertNull(formatCurrencyMagnitudeOrNull(null, CurrencyUnit.USD))
+        // 隐藏费用的掩码不带 ≈。
+        assertEquals("$***.*", formatCostForDisplay(18.04, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.USD))
+        // 默认币种是美元（与桌面一致），不换算，所以汇率读不懂也照常显示。
+        assertEquals(CurrencyUnit.USD, CurrencyUnit.DEFAULT)
+        assertEquals("≈$18.04", formatCostForDisplay(18.04, exchangeRate = Double.NaN))
+    }
+
+    @Test
     fun knownZeroAndUnknownAreDistinguishableOnEverySurface() {
-        // 应用与摆件（formatCostForDisplay / v2FormatMoney）、小组件（formatCny）、海报（formatNetSavedCny）同一个出口。
-        assertEquals("¥0.00", formatCostForDisplay(0.0, exchangeRate = 7.2))
-        assertEquals("¥0.00", formatCostForDisplay(-0.0, exchangeRate = 7.2))
-        assertEquals("不可得", formatCostForDisplay(null, exchangeRate = 7.2))
-        assertEquals("不可得", formatCostForDisplay(Double.NaN, exchangeRate = 7.2))
-        assertEquals("不可得", formatCostForDisplay(-1.0, exchangeRate = 7.2))
-        assertEquals("不可得", formatCostForDisplay(1.0, exchangeRate = Double.NaN))
-        assertEquals("¥0.00", formatCny(0.0))
-        assertEquals("不可得", formatCny(null))
-        assertEquals("不可得", formatCny(Double.NaN))
-        assertEquals("不可得", formatNetSavedCny(Double.NaN))
+        // 应用与摆件（formatCostForDisplay / v2FormatMoney）、小组件（formatWidgetCost）、海报（formatNetSaved）同一个出口。
+        val cny = CurrencyUnit.CNY
+        assertEquals("≈¥0.00", formatCostForDisplay(0.0, exchangeRate = 7.2, currency = cny))
+        assertEquals("≈¥0.00", formatCostForDisplay(-0.0, exchangeRate = 7.2, currency = cny))
+        assertEquals("不可得", formatCostForDisplay(null, exchangeRate = 7.2, currency = cny))
+        assertEquals("不可得", formatCostForDisplay(Double.NaN, exchangeRate = 7.2, currency = cny))
+        assertEquals("不可得", formatCostForDisplay(-1.0, exchangeRate = 7.2, currency = cny))
+        assertEquals("不可得", formatCostForDisplay(1.0, exchangeRate = Double.NaN, currency = cny))
+        assertEquals("≈¥0.00", formatWidgetCost(0.0, cny))
+        assertEquals("不可得", formatWidgetCost(null, cny))
+        assertEquals("不可得", formatWidgetCost(Double.NaN, cny))
+        assertEquals("不可得", formatNetSaved(Double.NaN, cny))
         // ADR-ARCH-328 起 `CurrencyUnit.format` 缺值返回 null（渲染交给调用点的资源），仍是「可区分」的。
-        assertNull(CurrencyUnit.CNY.format(null))
+        assertNull(CurrencyUnit.CNY.format(null, exchangeRate = 7.2))
     }
 
     @Test
     fun sameAmountReadsTheSameOnAppWidgetAndPoster() {
         // 0.001 美元 × 7.2 = ¥0.0072：三处都写 <¥0.01；1,786.7 美元 × 7.2 = ¥12,864.24：三处都带千分位。
-        assertEquals("<¥0.01", formatCostForDisplay(0.001, exchangeRate = 7.2))
-        assertEquals("<¥0.01", formatCny(0.001 * 7.2))
-        assertEquals("<¥0.01", formatNetSavedCny(0.001 * 7.2))
+        val cny = CurrencyUnit.CNY
+        assertEquals("<¥0.01", formatCostForDisplay(0.001, exchangeRate = 7.2, currency = cny))
+        assertEquals("<¥0.01", formatWidgetCost(0.001 * 7.2, cny))
+        assertEquals("<¥0.01", formatNetSaved(0.001 * 7.2, cny))
         val usd = 1_786.7
-        val app = formatCostForDisplay(usd, exchangeRate = 7.2)
-        assertEquals("¥12,864.24", app)
-        assertEquals(app, formatCny(CurrencyUnit.CNY.convertFromUsd(usd, 7.2)))
-        assertEquals(app, formatNetSavedCny(usd * 7.2))
+        val app = formatCostForDisplay(usd, exchangeRate = 7.2, currency = cny)
+        assertEquals("≈¥12,864.24", app)
+        assertEquals(app, formatWidgetCost(CurrencyUnit.CNY.convertFromUsd(usd, 7.2), cny))
+        assertEquals(app, formatNetSaved(usd * 7.2, cny))
+        // 选美元时三处同样一致，且不经过汇率。
+        val appUsd = formatCostForDisplay(usd, exchangeRate = 7.2, currency = CurrencyUnit.USD)
+        assertEquals("≈$1,786.70", appUsd)
+        assertEquals(appUsd, formatWidgetCost(CurrencyUnit.USD.convertFromUsd(usd, 7.2), CurrencyUnit.USD))
+        assertEquals(appUsd, formatNetSaved(usd, CurrencyUnit.USD))
+        assertEquals("$***.*", formatWidgetCost(usd, CurrencyUnit.USD, masked = true))
+        assertEquals("¥***.*", formatWidgetCost(usd, cny, masked = true))
     }
 
     @Test
     fun recordPrecisionKeepsFourDecimalsBelowOneUnit() {
         // §4.1「单条记录」：v < 1 保留 4 位，0 < v < 0.00005 写 <$0.0001；v ≥ 1 两位。
-        assertEquals("$0.0012", formatCurrencyAmount(0.0012, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("≈$0.0012", formatCurrencyAmount(0.0012, CurrencyUnit.USD, CostPrecision.Record))
         assertEquals("<$0.0001", formatCurrencyAmount(0.00004, CurrencyUnit.USD, CostPrecision.Record))
-        assertEquals("$0.0001", formatCurrencyAmount(0.00005, CurrencyUnit.USD, CostPrecision.Record))
-        assertEquals("$1.25", formatCurrencyAmount(1.25, CurrencyUnit.USD, CostPrecision.Record))
-        assertEquals("$0.00", formatCurrencyAmount(0.0, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("≈$0.0001", formatCurrencyAmount(0.00005, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("≈$1.25", formatCurrencyAmount(1.25, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("≈$0.00", formatCurrencyAmount(0.0, CurrencyUnit.USD, CostPrecision.Record))
         assertEquals("不可得", formatCurrencyAmount(-0.1, CurrencyUnit.USD, CostPrecision.Record))
-        assertEquals("¥0.0086", formatCostForDisplay(0.0012, exchangeRate = 7.2, precision = CostPrecision.Record))
+        // 先按 4 位舍入，结果达到 1 时改用 2 位（桌面 T10.186 评审 P3-4 同一条）。
+        assertEquals("≈$1.00", formatCurrencyAmount(0.99995, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("≈$0.9999", formatCurrencyAmount(0.99994, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals(
+            "≈¥0.0086",
+            formatCostForDisplay(0.0012, exchangeRate = 7.2, currency = CurrencyUnit.CNY, precision = CostPrecision.Record)
+        )
+    }
+
+    @Test
+    fun recordCarryAndSummaryShareTheSameTwoDecimalOutput() {
+        // 单条记录进位到 1 与普通金额走同一个两位小数出口：写法逐字相同，千分位也相同。
+        for (currency in CurrencyUnit.entries) {
+            assertEquals(
+                formatCurrencyAmount(1.0, currency),
+                formatCurrencyAmount(0.99995, currency, CostPrecision.Record)
+            )
+            assertEquals(
+                formatCurrencyMagnitudeOrNull(1.0, currency),
+                formatCurrencyMagnitudeOrNull(0.999999, currency, CostPrecision.Record)
+            )
+            for (value in listOf(1.0, 1.005, 999.995, 1_234.5, 128_640.34, 1e6)) {
+                assertEquals(
+                    "$currency $value",
+                    formatCurrencyAmount(value, currency),
+                    formatCurrencyAmount(value, currency, CostPrecision.Record)
+                )
+            }
+        }
+        assertEquals("≈¥1.00", formatCurrencyAmount(0.99995, CurrencyUnit.CNY, CostPrecision.Record))
+        assertEquals("≈$1,234.50", formatCurrencyAmount(1_234.5, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("≈¥128,640.34", formatCurrencyAmount(128_640.34, CurrencyUnit.CNY, CostPrecision.Record))
+        // 进位只发生在 4 位舍入达到 1 时；不到 1 的仍是 4 位，汇总精度下不足 0.01 的仍写「小于」。
+        assertEquals("≈$0.9999", formatCurrencyAmount(0.99994, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("≈$0.0050", formatCurrencyAmount(0.005, CurrencyUnit.USD, CostPrecision.Record))
+        assertEquals("<$0.01", formatCurrencyAmount(0.005, CurrencyUnit.USD))
+        assertEquals("≈$1.00", formatCurrencyAmount(0.99995, CurrencyUnit.USD))
+        // 换算后进位：0.138882 美元 × 7.2 = ¥0.99995…，单条记录写 ≈¥1.00。
+        assertEquals(
+            "≈¥1.00",
+            formatCostForDisplay(0.99996 / 7.2, exchangeRate = 7.2, currency = CurrencyUnit.CNY, precision = CostPrecision.Record)
+        )
+        // 不可得与掩码不经过这个出口，两种精度下都不变。
+        for (precision in CostPrecision.entries) {
+            assertNull(formatCurrencyAmountOrNull(null, CurrencyUnit.USD, precision))
+            assertNull(formatCurrencyAmountOrNull(Double.NaN, CurrencyUnit.USD, precision))
+            assertNull(formatCurrencyAmountOrNull(-0.5, CurrencyUnit.USD, precision))
+            assertEquals("不可得", formatCostForDisplay(null, exchangeRate = 7.2, currency = CurrencyUnit.CNY, precision = precision))
+            assertEquals(
+                "¥***.*",
+                formatCostForDisplay(0.99995, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.CNY, precision = precision)
+            )
+            assertEquals(
+                "$***.*",
+                formatCostForDisplay(null, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.USD, precision = precision)
+            )
+        }
     }
 
     @Test

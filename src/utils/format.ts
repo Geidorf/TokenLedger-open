@@ -61,6 +61,17 @@ export function formatEstimatedUsd(value: number | null | undefined, kind: 'summ
   return value < 0.01 ? '<$0.01' : `≈$${USD.format(value)}`;
 }
 
+/**
+ * 把一个金额写法拆成「到两位小数为止」与「之后的位数」，供右对齐的金额列按小数点对齐（评审 V6）：
+ * 明细单条记录不足 $1 保留 4 位、其余 2 位（REQ：T10.186），混排时小数点不成列。列里给后一段留固定
+ * 宽度，`≈$5.95` 与 `≈$0.1330` 的小数点就落在同一条竖线上，数值与位数规则都不变。
+ * 不是金额（「不可得」）时整段放在 `head`。
+ */
+export function splitCostAtCents(text: string): { head: string; tail: string } {
+  const match = /^(.*\.\d{2})(\d*)$/u.exec(text);
+  return match ? { head: match[1], tail: match[2] } : { head: text, tail: '' };
+}
+
 /** 差值的绝对值部分，正负号由调用方加（`describeMetricChange`）：`$3.20`、`<$0.01`，不带 ≈。 */
 export function formatUsdMagnitude(value: number | null | undefined): string {
   if (!isKnownCost(value)) return costUnavailable();

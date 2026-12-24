@@ -3,7 +3,7 @@ package com.jeidorf.tokenledger.mobile.ui.foundation
 import android.content.res.Resources
 
 import android.content.Context
-import com.jeidorf.tokenledger.mobile.BuildConfig
+import com.jeidorf.tokenledger.mobile.ESTIMATE_MARK
 import com.jeidorf.tokenledger.mobile.CostPrecision
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import com.jeidorf.tokenledger.mobile.PrivacyStore
@@ -22,15 +22,28 @@ import com.jeidorf.tokenledger.mobile.isLegacyBridgeQuotaFailureReason
 import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
 import com.jeidorf.tokenledger.mobile.formatCostForDisplayOrNull
 
-/** 美元金额 → 本币种文案（[formatCostForDisplay]）；读不到写「不可得」，明细单条记录用 [CostPrecision.Record]。 */
+/**
+ * 美元金额 → 本币种文案（[formatCostForDisplay]）；读不到写「不可得」，明细单条记录用 [CostPrecision.Record]。
+ * 汇率默认取用户当前生效的值（[PrivacyStore.getCnyExchangeRate]），不直接读构建常量。
+ */
 internal fun v2FormatMoney(
     context: Context,
     value: Double?,
     masked: Boolean = PrivacyStore.isCostMaskEnabled(context),
-    currency: CurrencyUnit = CurrencyUnit.CNY,
-    precision: CostPrecision = CostPrecision.Summary
-): String = formatCostForDisplayOrNull(value, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE, masked, currency, precision)
+    currency: CurrencyUnit = CurrencyUnit.DEFAULT,
+    precision: CostPrecision = CostPrecision.Summary,
+    exchangeRate: Double = PrivacyStore.getCnyExchangeRate(context)
+): String = formatCostForDisplayOrNull(value, exchangeRate, masked, currency, precision)
     ?: context.getString(R.string.common_unavailable)
+
+/** 坐标刻度上的金额：同一换算，但不带 ≈（桌面坐标刻度同理，T10.154 §4.1）。 */
+internal fun v2FormatAxisMoney(
+    context: Context,
+    value: Double?,
+    masked: Boolean,
+    currency: CurrencyUnit,
+    exchangeRate: Double = PrivacyStore.getCnyExchangeRate(context)
+): String = v2FormatMoney(context, value, masked, currency, exchangeRate = exchangeRate).removePrefix(ESTIMATE_MARK)
 
 /** 变化率（[formatChangePercent]）；没有百分比时回退到「基线缺失」（比较语义由 C2 统一，ADR-ARCH-269）。 */
 internal fun v2FormatPercent(value: Double?, res: Resources): String =
