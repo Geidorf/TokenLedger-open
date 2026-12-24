@@ -44,7 +44,7 @@
 
 ## 2026-12-24 直传接管用上索引、代传缓存写入来源、v2 看板刷新状态（direct-takeover-index-and-freshness）
 
-**线上尚未部署，执行前须由所有者单独同意。** 迁移 `migrations/20261224021500_direct_takeover_index_and_freshness.sql` 只替换三个函数体，签名、权限、表与已有的行都不变：
+**维护者的云端已于 2026-12-24 部署（所有者批准）**，迁移版本与仓库 33 份一致；自建云端仍需自己执行。迁移 `migrations/20261224021500_direct_takeover_index_and_freshness.sql` 只替换三个函数体，签名、权限、表与已有的行都不变：
 
 - `prefer_direct_usage_v1()`：按当天首尾的时间戳区间删代传行，能走 `(user_id, machine_id, timestamp)` 索引。本地 2 万行代传数据，每写 500 行从 2.2 秒降到 0.07 秒，删掉的行与旧写法相同。
 - `sync_shared_usage_v1(...)`：多认一个可选的 `cache_write_known`，写进 `token_logs` 同名列。不带它的旧客户端仍得到 null；写入量本身仍须是数字，不能传 null。字段必须和请求头 `x-tokenledger-cache-provenance: 1` 一起发，漏带请求头会报错（`token_logs` 的触发器会清掉没有这个头的标记）。先部署迁移，再发会带这个字段的客户端。
@@ -64,6 +64,8 @@ explain delete from public.token_logs
 **回滚只适用于会带 `cache_write_known` 的客户端发布之前。** 发布后旧函数不会更新这个标记，新写入可能沿用上一份数据的标记，那时只能向前修复。
 
 回滚不丢数据：重新执行 `20261118020000_shared_usage_day_takeover.sql`，再执行下面这段恢复看板函数，两段放在同一个事务里。恢复后三个函数与部署前逐字相同。
+落后多份的云端补齐时：先备份并在本机恢复验证，再用 `supabase migration repair` 对齐与仓库不同的旧编号，`supabase db push --dry-run --include-all` 列出的必须正好是缺的那些，最后才正式执行。补上 `20261124090000` 后，来源不明的旧记录只显示缓存合计，不再给读写拆分，重新上传后恢复。
+
 只还原函数不会撤回迁移版本：还要用 `supabase migration repair --status reverted 20261224021500` 改版本记录，否则 `db push` 会当它已经执行过，发版核对也看不出差别。回滚与再部署后，都要分别核对版本记录和三个函数的实际定义（`pg_get_functiondef`）。
 
 ```sql
@@ -199,7 +201,7 @@ $rollback$;
 - `public.token_logs` 新增可空列 `gateway_requests`（该聚合行里来自网关的请求数，约束 `0 ≤ gateway_requests ≤ requests`）：新客户端写入，旧客户端不写即为 `null`。仅作来源审计，所有 RPC 签名、响应与 RLS 策略不变。
 - 触发器 `token_logs_sync` 改为插入、更新、删除都标脏：合并上传可能只删除被网关取代的旧聚合行，物化视图也要刷新。
 - 回归 `tests/gateway_aggregate_provenance_regression.sql`（已接入 `supabase:verify:release`）覆盖列与约束、旧客户端省略该列、同键 upsert 替换、跨用户 RLS、RPC 合计不变且不声明 `gatewayLedger`、只删不插也会标脏。
-- 线上尚未部署。回滚：先停用新版桌面的合并上传，再 `alter table public.token_logs drop constraint token_logs_gateway_requests_range, drop column gateway_requests;` 并把触发器恢复为 `after insert or update`。
+- 维护者的云端已于 2026-12-24 随补齐一并部署。回滚：先停用新版桌面的合并上传，再 `alter table public.token_logs drop constraint token_logs_gateway_requests_range, drop column gateway_requests;` 并把触发器恢复为 `after insert or update`。
 
 ## 2026-09-03 额度上限、时钟边界与物化视图限流加固
 
