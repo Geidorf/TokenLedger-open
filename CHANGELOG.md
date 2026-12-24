@@ -78,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A failed statistics read is reported once: Reports and cloud Records already show the failure in the page with a retry button, so the toast repeating the same sentence no longer appears there. Pages that cannot show it (Sessions, Quotas, local Records) still get the toast.
 - A failed dashboard load or scan no longer shows a toast on top of the error card that already explains it and offers a retry.
 - Dismissing a dialog with Esc no longer leaves a focus ring around the whole content area.
 - Estimated costs in the records table line up on the decimal point.

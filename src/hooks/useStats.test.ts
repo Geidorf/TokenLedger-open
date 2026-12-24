@@ -180,6 +180,32 @@ describe('useStats 失败与后台重试', () => {
     unmount();
   });
 
+  it('本机报告页自己会画同一次读取失败，人在那里时不弹；会话、额度与本机明细页看不到，仍然弹（评审 I9 延伸）', async () => {
+    const showMessage = vi.fn();
+    let activeTab: UseStatsProps['activeTab'] = 'reports';
+    const props = statsPropsFixture({ showMessage });
+    const { result, rerender, unmount } = renderHook(() => useStats({ ...props, activeTab }));
+    await waitFor(() => expect(result.current.statsErrorAction).toBe('load'));
+    await act(async () => { await result.current.loadStats(); });
+    expect(showMessage).not.toHaveBeenCalled();
+
+    for (const tab of ['behavior', 'allowances', 'logs'] as const) {
+      showMessage.mockClear();
+      activeTab = tab;
+      rerender();
+      await act(async () => { await result.current.loadStats(); });
+      expect(showMessage).toHaveBeenCalledExactlyOnceWith('error', result.current.statsError);
+    }
+
+    // 扫描失败只有概览会画，报告页照常提示。
+    showMessage.mockClear();
+    activeTab = 'reports';
+    rerender();
+    await act(async () => { await result.current.triggerScan(); });
+    expect(showMessage).toHaveBeenLastCalledWith('error', result.current.statsError);
+    unmount();
+  });
+
   it('订阅建立失败时在后台补读一次，也不弹提示', async () => {
     vi.mocked(listen).mockImplementation((event) => (event === 'stats-updated'
       ? Promise.reject(new Error('listener denied'))
