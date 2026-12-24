@@ -1,12 +1,11 @@
-import { formatCacheNetSavedUsd } from './cacheDisplay';
 import { isCloudComparisonBaselineUnverified } from './comparisonBaseline';
 import type { ComparisonDeltaMetric, CustomDateRange, DataScope, ModelStat, RangeKey, StatsData, ToolStat, UsageComparison } from '../types';
 import { effectiveTokenTotal, summaryEffectiveTokens } from '../types';
-import { formatEstimatedUsd, formatNum, formatTokens } from './format';
+import { formatCacheReuse, formatEstimatedUsd, formatNum, formatTokens, isKnownCost } from './format';
 import { estimatedCostNote } from './costCopy';
 import { buildRhythm, deriveInsightTimeContext, detectSpikes } from './insightRules';
-import { calculateCacheEfficiency, escapeHtml } from './frontendContracts';
-import { resolveCacheBreakdown } from './cacheDisplay';
+import { escapeHtml } from './frontendContracts';
+import { formatCacheNetSavedUsd, provenCacheReuse, resolveCacheBreakdown } from './cacheDisplay';
 import { modelCostDistribution, splitModelCacheRead } from './modelDistribution';
 import { rangeDisplayName } from './rangeDisplay';
 import { buildShareSummary, type ShareLayoutKey } from './shareSummary';
@@ -121,9 +120,8 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   const summary = stats.summary;
   const effective = summaryEffectiveTokens(summary);
   const total = effective + (summary.cachedTokens || 0);
-  const cacheEfficiency = calculateCacheEfficiency(summary);
   const cacheBreakdown = resolveCacheBreakdown(summary);
-  const cacheSavedUsd = cacheEfficiency.kind === 'split' ? cacheEfficiency.totalSavedUsd : null;
+  const cacheSavedUsd = cacheBreakdown.kind === 'split' && isKnownCost(summary.cacheSavedUsd) ? summary.cacheSavedUsd : null;
   const cacheSavings = parseCacheSavings(summary.cacheSavings, summary);
   const cacheNetText = cacheSavings
     ? (hideCosts ? '费用已隐藏' : `缓存净节省 ${formatCacheNetSavedUsd(cacheSavings.netSavedUsd, '不可得')}${cacheSavings.netSavedUsd < 0 ? '（写入溢价高于读取节省）' : ''}`)
@@ -197,7 +195,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
     : modelCostRows;
   const modelRows = modelRowsSource.map((row) => {
     const model = row.model;
-    const reuseStr = row.cacheReusePercent !== null ? `${row.cacheReusePercent}%` : '—';
+    const reuseStr = formatCacheReuse(row.cacheReuse, 'zh');
     // 金额与金额占比同受“隐藏金额”约束（占比由金额算出，隐藏时一并隐藏）；但
     // 本就不可得的金额没有数字可藏，隐藏开关不改写“不可得”这一诚实状态。
     const costStr = row.cost !== null ? (hideCosts ? '已隐藏' : formatEstimatedUsd(row.cost)) : '不可得';
@@ -299,8 +297,8 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
 
         <div class="kpi-card">
           <div class="kpi-label">Prompt 缓存复用率</div>
-          <div class="kpi-value" style="color: var(--accent);">${cacheEfficiency.kind === 'split' ? `${cacheEfficiency.cacheRatioPercent}%` : '—'}</div>
-          <div class="kpi-sub">${cacheEfficiency.kind === 'split'
+          <div class="kpi-value" style="color: var(--accent);">${formatCacheReuse(provenCacheReuse(summary), 'zh')}</div>
+          <div class="kpi-sub">${cacheBreakdown.kind === 'split'
             ? '命中读 ÷（输入 + 命中读）'
             : '来源未提供读写拆分，无法给出复用率'}</div>
         </div>

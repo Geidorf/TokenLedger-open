@@ -132,23 +132,13 @@ export function summaryEffectiveTokens(summary: Summary): number {
 /**
  * 缓存复用率（命中率）的**唯一算法**：缓存读 ÷（未命中输入 + 缓存读），0–1；没有输入时不可得。
  *
- * 写入缓存是新写入而非“复用”，不进分子分母。读写拆分能不能信、不可得时显示什么、
- * 舍入到几位，由各调用方决定。
+ * 写入缓存是新写入而非“复用”，不进分子分母。用量记录与汇总用
+ * `provenCacheReuse`（先核对读写拆分）；写成文字一律用 `formatCacheReuse`。
  */
 export function cacheHitRate(input: number | undefined, cacheRead: number | undefined): number | null {
   if (typeof cacheRead !== 'number' || !Number.isFinite(cacheRead)) return null;
   const denominator = (input || 0) + cacheRead;
   return denominator > 0 ? cacheRead / denominator : null;
-}
-
-/**
- * 汇总的缓存复用率；来源不能证明读写拆分时不可得，不按 0 显示。
- *
- * 与 `summaryEffectiveTokens` 同属 `Summary` 的派生口径，因此放在契约文件里：
- * 看板、周期总结都读这一个实现，不再由某个页面自己推导。
- */
-export function summaryCacheReuse(summary: Summary): number | null {
-  return cacheHitRate(summary.inputTokens, summary.cacheReadTokens);
 }
 
 /**

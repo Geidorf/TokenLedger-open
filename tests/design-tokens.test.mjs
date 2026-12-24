@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { compile } from '@tailwindcss/node';
@@ -79,4 +79,61 @@ test('实体嵌套导航独占header一行，长标题不与导航和操作挤�
     });
   });
   assert.ok(mobileReset);
+});
+
+// 浮层次序只有一处：tokens.css 的六个 --z-* 令牌。
+const Z_LAYERS = ['raised', 'sticky', 'popover', 'toast', 'modal', 'tooltip'];
+const Z_VALUE = new RegExp(`^(?:auto|-[12]|var\\(--z-(?:${Z_LAYERS.join('|')})\\)|calc\\(var\\(--z-(?:${Z_LAYERS.join('|')})\\) [+-] [1-3]\\))$`);
+
+/** 样式表按声明查；脚本与模板里的内联写法、原子类按文本查。返回不合规的写法。 */
+function rawLayers(file, source) {
+  const found = [];
+  if (file.endsWith('.css')) {
+    parse(source).walkDecls((decl) => {
+      if (/^z-index$/i.test(decl.prop) && !Z_VALUE.test(decl.value.trim())) found.push(`${file}: z-index: ${decl.value}`);
+      if (/^--z-/.test(decl.prop) && !file.endsWith('styles/tokens.css')) found.push(`${file}: ${decl.prop}`);
+    });
+    for (const [, classes] of source.matchAll(/@apply([^;]*);/g)) {
+      if (/(?:^|[\s:!-])z-[\d[(]/.test(classes)) found.push(`${file}: @apply${classes}`);
+    }
+    return found;
+  }
+  for (const [, value] of source.matchAll(/(?:\bz-index|(?<![\w])['"]?zIndex['"]?)\s*[:=]\s*([^,;}\n]+)/g)) {
+    if (!Z_VALUE.test(value.trim().replace(/^['"`]|['"`]$/g, ''))) found.push(`${file}: z-index ${value.trim()}`);
+  }
+  for (const [match] of source.matchAll(/(?<=['"`\s:!])-?z-(?:\d+|\[[^\]]+\]|\([^)]+\))(?=['"`\s!])/g)) found.push(`${file}: ${match}`);
+  return found;
+}
+
+test('浮层次序只用六个令牌，且从低到高不相撞', async () => {
+  const tokens = await readFile(path.resolve('src/styles/tokens.css'), 'utf8');
+  const values = {};
+  parse(tokens).walkDecls(/^--z-/, (decl) => {
+    assert.equal(values[decl.prop], undefined, `${decl.prop} 只能定义一次`);
+    values[decl.prop] = Number(decl.value);
+  });
+  assert.deepEqual(Object.keys(values), Z_LAYERS.map((name) => `--z-${name}`));
+  Object.values(values).reduce((low, high) => {
+    // 每层最多上下微调 3，相邻两层因此至少差 7；最低一层只往上加。
+    assert.ok(high - low >= 7, `${low} 与 ${high} 太近`);
+    return high;
+  });
+
+  const files = (await readdir(path.resolve('src'), { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile() && /\.(?:css|tsx?)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
+    .map((entry) => path.join(entry.parentPath, entry.name));
+  const found = [];
+  for (const file of files) found.push(...rawLayers(path.relative(process.cwd(), file).replaceAll('\\', '/'), await readFile(file, 'utf8')));
+  assert.deepEqual(found, [], '用 tokens.css 的 --z-* 令牌');
+});
+
+test('层级门禁拦得住各种直接写数字的写法', () => {
+  for (const css of ['.a { z-index: 5; }', '.a { z-index: 999 !important; }', '.a { Z-INDEX: 5; }', '.a { z-index: calc(var(--z-modal) + 40); }', '.a { z-index: var(--mine); }', '.a { --z-mine: 7; }', '.a { @apply z-50; }']) {
+    assert.equal(rawLayers('a.css', css).length, 1, css);
+  }
+  for (const code of ['<i style={{ zIndex: 5 }} />', "node.style.zIndex = '99'", '<i className="flex z-50" />', '<i className="md:z-[60]" />', 'const css = `.a { z-index: 3; }`;']) {
+    assert.equal(rawLayers('a.tsx', code).length, 1, code);
+  }
+  assert.deepEqual(rawLayers('a.css', '.a { z-index: calc(var(--z-modal) + 2); } .b::before { z-index: -1; }'), []);
+  assert.deepEqual(rawLayers('a.tsx', "<i style={{ zIndex: 'var(--z-popover)' }} />"), []);
 });

@@ -3,10 +3,10 @@ import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter,
 import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKind, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
-import { cacheHitRate, colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
-import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, resolveCacheBreakdown } from '../utils/cacheDisplay';
+import { colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
+import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, provenCacheReuse } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
-import { formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
+import { formatCacheReuse, formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { useTheme } from '../hooks/useTheme';
@@ -129,7 +129,6 @@ const LogRow = memo(function LogRow({
   useLang();
   const machine = log.machineId || 'localhost';
   const cacheMetrics = cacheDetailMetrics(log);
-  const cacheSplit = resolveCacheBreakdown(log);
   return (
     <>
       <tr className={expanded ? 'log-row-expanded' : ''}>
@@ -232,8 +231,8 @@ const LogRow = memo(function LogRow({
                 </div>
               ))}
               {(() => {
-                const hit = cacheSplit.kind === 'split' ? cacheHitRate(log.inputTokens, cacheSplit.read) : null;
-                return hit === null ? null : <div><span>{t('logs.cacheHit')}</span><strong>{(hit * 100).toFixed(1)}%</strong></div>;
+                const hit = provenCacheReuse(log);
+                return hit === null ? null : <div><span>{t('logs.cacheHit')}</span><strong>{formatCacheReuse(hit)}</strong></div>;
               })()}
               {(() => {
                 const speed = outputTokensPerSecond(log.outputTokens, log.latencyMs);
@@ -601,8 +600,6 @@ export function LogsTable({
   }, [details, effective]);
   const facets = details?.availableFilters || { tools: [], models: [], machines: [] };
   const summary = details?.filteredSummary;
-  const summaryCacheSplit = summary ? resolveCacheBreakdown(summary) : null;
-  const summaryCacheHit = summary && summaryCacheSplit?.kind === 'split' ? cacheHitRate(summary.inputTokens, summaryCacheSplit.read) : null;
   const summaryOutputSpeed = summary?.timedRequests ? outputTokensPerSecond(summary.timedOutputTokens, summary.timedLatencyMs) : null;
   const granularityLabel = detailGranularityLabel(details);
   const detailRetry = detailActionCopy('retry', loading);
@@ -763,7 +760,7 @@ export function LogsTable({
           </div>
           <div title={t('logs.summary.hitTitle')}>
             <span>{t('logs.cacheHit')}</span>
-            <strong>{summaryCacheHit === null ? t('logs.summary.unavailable') : `${(summaryCacheHit * 100).toFixed(1)}%`}</strong>
+            <strong>{formatCacheReuse(provenCacheReuse(summary))}</strong>
           </div>
           {summaryOutputSpeed !== null && (
             <div title={t('logs.summary.speedTitle', { count: formatNum(summary.timedRequests || 0) })}>

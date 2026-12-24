@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Layers, LayoutDashboard, X } from 'lucide-react';
 import type { EntityKind, StatsData } from '../../types';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
-import { formatEstimatedUsd, formatNum, formatSharePercent, formatTokens } from '../../utils/format';
+import { formatCacheReuse, formatEstimatedUsd, formatNum, formatSharePercent, formatTokens } from '../../utils/format';
 import {
   accountSplitAvailable,
   SPLIT_DIMENSIONS,
@@ -163,7 +163,7 @@ export function UsageSplitPanel({
             const details = [
               // 份额未知时这一项整条不出现（原实现返回空串再被 filter(Boolean) 滤掉）。
               row.share === null ? '' : formatSharePercent(row.share),
-              row.cacheHit !== null ? t('split.cacheHit', { pct: (row.cacheHit * 100).toFixed(0) }) : '',
+              row.cacheHit !== null ? t('split.cacheHit', { pct: formatCacheReuse(row.cacheHit) }) : '',
             ].filter(Boolean).join(' · ');
             return (
               <li key={row.id} className="usage-split-row">

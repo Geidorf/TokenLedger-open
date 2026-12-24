@@ -5,7 +5,7 @@ import type { StatsData } from '../../types';
 import { isEstimatedLogItem } from '../../types';
 import { UsagePage, type UsagePageProps } from './UsagePage';
 import { usageSubForTab, usageSubLabelForTab, type UsageSub } from '../../utils/usageNavigation';
-import { summaryCacheReuse } from '../../types';
+import { provenCacheReuse } from '../../utils/cacheDisplay';
 import { recordSourceLabelKey } from './usageSummary';
 
 const stats = {
@@ -142,7 +142,7 @@ describe('UsagePage', () => {
   });
 
   it('读写拆分不可证明时复用率不可得，不显示 0', () => {
-    expect(summaryCacheReuse({ ...stats.summary, cacheReadTokens: undefined })).toBeNull();
+    expect(provenCacheReuse({ ...stats.summary, cacheReadTokens: undefined })).toBeNull();
   });
 });
 

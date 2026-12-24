@@ -6,6 +6,7 @@ import {
   formatEstimatedUsd,
   formatSignedPercent,
   formatSignedUsd,
+  formatCacheReuse,
   formatSharePercent,
   formatTokens,
   formatUsd,
@@ -190,6 +191,20 @@ describe('费用「不可得」跟随界面语言', () => {
     for (const text of [formatEstimatedUsd(null), formatUsdMagnitude(null), formatSignedUsd(null), formatSignedPercent(null)]) {
       expect(text).toBe('Unavailable');
     }
+  });
+});
+
+describe('formatCacheReuse', () => {
+  it('一律 1 位小数，为零写 0.0%', () => {
+    expect(formatCacheReuse(0)).toBe('0.0%');
+    expect(formatCacheReuse(1)).toBe('100.0%');
+    expect(formatCacheReuse(0.8)).toBe('80.0%');
+    expect(formatCacheReuse(0.0456)).toBe('4.6%');
+  });
+
+  it('只有算不出来时才写不可得', () => {
+    expect(formatCacheReuse(null)).toBe('不可得');
+    expect(formatCacheReuse(null, 'en')).toBe('Unavailable');
   });
 });
 

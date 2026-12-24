@@ -4,6 +4,7 @@ import type { QuotaProviderEnvelope, QuotaWindowSnapshot } from '../types';
 import {
   collectQuotaHighlights,
   providerDisplayName,
+  quotaAccountSuffix,
   quotaLevel,
   readQuotaWindow,
 } from './quotaOverview';
@@ -62,6 +63,22 @@ describe('quota-display-v1', () => {
       expect(providerDisplayName({ providerId, displayName: '信封名' })).toBe(name);
     }
     expect(providerDisplayName({ providerId: 'other', displayName: '信封名' })).toBe('信封名');
+  });
+
+  it.each(golden.accountSuffixes)('账号后缀：$displayName → $suffix', ({ suffix, ...provider }) => {
+    expect(quotaAccountSuffix(provider)).toBe(suffix);
+  });
+
+  it('同一来源不止一个账号才带后缀，别的来源不算', () => {
+    const team = { providerId: 'openai-codex-local', displayName: 'Codex Team A' };
+    const work = { providerId: 'openai-codex-local', displayName: 'Codex · 工作账号' };
+    const plain = { providerId: 'openai-codex-local', displayName: 'Codex account usage' };
+    const vendor = { providerId: 'openai-codex-local', displayName: 'OpenAI Codex' };
+    expect(quotaAccountSuffix(vendor)).toBeNull();
+    const claude = { providerId: 'anthropic-claude-consumer', displayName: 'Claude Team A' };
+    expect(providerDisplayName(team, [team, claude])).toBe('Codex');
+    expect([team, work, plain, claude].map((item) => providerDisplayName(item, [team, work, plain, claude])))
+      .toEqual(['Codex · Team A', 'Codex · 工作账号', 'Codex', 'Claude']);
   });
 
   it('读不到的额度不画成安全', () => {

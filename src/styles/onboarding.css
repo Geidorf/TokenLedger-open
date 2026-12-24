@@ -9,7 +9,7 @@
 /* ---- Guide dialog ------------------------------------------------------- */
 
 .onboarding-overlay {
-  z-index: 1010;
+  z-index: calc(var(--z-modal) + 1);
   padding: 16px;
 }
 
@@ -259,7 +259,7 @@
   position: fixed;
   right: 20px;
   bottom: 20px;
-  z-index: 900;
+  z-index: calc(var(--z-modal) - 1);
   display: inline-flex;
   align-items: center;
   gap: 2px;

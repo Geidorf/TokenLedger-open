@@ -3,7 +3,7 @@ import { effectiveTokens, summaryEffectiveTokens, toolColorMap } from '../../typ
 import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens, localeForLang } from '../../utils/format';
 import { toolDisplayName } from '../../utils/toolDisplayName';
 import { comparisonClip } from '../../utils/insightRules';
-import type { QuotaLevel, QuotaWindowHighlight } from '../../utils/quotaOverview';
+import { quotaHighlightKey, type QuotaLevel, type QuotaWindowHighlight } from '../../utils/quotaOverview';
 import { WIDGET_RANGES, selectWidgetQuota, type WidgetLayout, type WidgetRange, type WidgetSurface } from '../../utils/widgetConfig';
 import { describeMetricChange, type MetricChange } from '../../utils/metricChange';
 import { getLang, localized, t } from '../../i18n';
@@ -240,9 +240,9 @@ export type CardQuota =
 /** 挂件读到的额度（`quotaRead.ts`）：窗口已按吃紧程度排好。 */
 export interface WidgetQuotaRead {
   highlights: QuotaWindowHighlight[];
-  /** 来源 id → 显示名：钉住的来源即使一条窗口都读不到，也要能说出它叫什么。 */
+  /** 来源 id → 短名：钉住的是来源、不是账号；钉住的来源即使一条窗口都读不到，也要能说出它叫什么。 */
   names: Map<string, string>;
-  /** `来源:窗口` → 分组、窗口短名与观测时间。 */
+  /** `quotaHighlightKey` → 分组、窗口短名与观测时间。 */
   parts: Map<string, { group: string; label: string; observedAt?: string }>;
   /**
    * 整次读取失败（`invoke('get_local_quota_providers')` 被拒绝）时为 true；
@@ -260,7 +260,7 @@ export function buildCardQuota(read: WidgetQuotaRead | null, providerId: string 
   return {
     kind: 'ready',
     items: selection.highlights.map((item) => {
-      const key = `${item.providerId}:${item.windowId}`;
+      const key = quotaHighlightKey(item);
       const part = read.parts.get(key);
       return {
         key,

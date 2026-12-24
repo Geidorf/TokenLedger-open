@@ -1,4 +1,5 @@
 import type { MessageKey } from '../i18n';
+import { cacheHitRate } from '../types';
 import { formatEstimatedUsd } from './format';
 
 export interface CacheMetricSource {
@@ -66,6 +67,12 @@ export function resolveCacheBreakdown(source: CacheMetricSource): CacheBreakdown
     kind: 'combined',
     total: source.cachedTokens,
   };
+}
+
+/** 一条用量或一段汇总的缓存复用率（0–1）；读写拆分不能证明、或没有输入时为 null。 */
+export function provenCacheReuse(source: CacheMetricSource & { inputTokens: number }): number | null {
+  const cache = resolveCacheBreakdown(source);
+  return cache.kind === 'split' ? cacheHitRate(source.inputTokens, cache.read) : null;
 }
 
 export function cacheDetailMetrics(source: CacheMetricSource): CacheDetailMetric[] {

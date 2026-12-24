@@ -16,8 +16,7 @@ body { background: var(--paper); color: var(--text); font-family: var(--font-san
 .report-container { max-width: 1080px; margin: auto; }
 .file-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-bottom: 14px; color: var(--text-muted); font-size: 12px; }
 .report-header { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr); gap: 40px; padding: 42px; background: var(--cover); color: var(--cover-ink); border: 1px solid currentColor; }
-.report-header > :not(.cover-art) { position: relative; z-index: 1; }
-.cover-art { position: absolute; right: -90px; bottom: -190px; width: 390px; height: 390px; border: 70px solid currentColor; border-radius: 50%; opacity: .1; pointer-events: none; }
+.cover-art { position: absolute; z-index: -1; right: -90px; bottom: -190px; width: 390px; height: 390px; border: 70px solid currentColor; border-radius: 50%; opacity: .1; pointer-events: none; }
 .brand-kicker { font-size: 15px; font-weight: 800; letter-spacing: .03em; }
 .edition { display: block; font: 11px/1.5 var(--font-mono); letter-spacing: .12em; margin-top: 22px; }
 .brand-title { font-size: clamp(30px, 4.4vw, 54px); line-height: 1.17; letter-spacing: -.04em; margin: 12px 0 18px; max-width: 680px; overflow-wrap: anywhere; }

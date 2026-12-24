@@ -61,7 +61,7 @@ import { downloadVisualDigest, generateVisualDigestHtml } from '../src/utils/rep
 import { rangeDisplayName } from '../src/utils/rangeDisplay.ts';
 import { modelCostDistribution, splitModelCacheRead } from '../src/utils/modelDistribution.ts';
 import { SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, SHARE_LAYOUTS, shareLayoutText } from '../src/utils/shareCardRenderer.ts';
-import { cacheDetailMetrics, resolveCacheBreakdown } from '../src/utils/cacheDisplay.ts';
+import { cacheDetailMetrics, provenCacheReuse, resolveCacheBreakdown } from '../src/utils/cacheDisplay.ts';
 import {
   handleWindowDragDoubleClick,
   handleWindowDragMouseDown,
@@ -110,7 +110,6 @@ import {
   validateCloudCredentials,
   normalizeCloudOrigin,
   resolveWallpaperConsentSettings,
-  calculateCacheEfficiency,
 } from '../src/utils/frontendContracts.ts';
 
 // 仓库在 Windows 上以 CRLF 检出（core.autocrlf=true，且没有 .gitattributes 归一化），
@@ -2086,7 +2085,7 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   assert.match(css, /\.comparison-kpi-main > b \{[\s\S]*flex:\s*1 1 auto;[\s\S]*min-width:\s*0;/);
   assert.match(css, /\.modal-content \.metrics-grid \{[\s\S]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/);
   assert.match(css, /@media \(max-width: 1240px\) \{[\s\S]*\.modal-content \.metrics-grid \{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
-  assert.match(css, /\.entity-modal-header \{[\s\S]*position:\s*sticky;[\s\S]*top:\s*calc\(-1 \* var\(--space-6\)\);[\s\S]*z-index:\s*2;[\s\S]*background:\s*var\(--color-bg-panel\);/);
+  assert.match(css, /\.entity-modal-header \{[\s\S]*position:\s*sticky;[\s\S]*top:\s*calc\(-1 \* var\(--space-6\)\);[\s\S]*z-index:\s*calc\(var\(--z-raised\) \+ 1\);[\s\S]*background:\s*var\(--color-bg-panel\);/);
   assert.match(css, /\.entity-dashboard-modal > \* \{[\s\S]*flex-shrink:\s*0;/);
   assert.match(css, /\.entity-modal-actions \{[\s\S]*gap:\s*6px;/);
   assert.match(css, /\.entity-modal-actions > \.ghost-inline,[\s\S]*\.entity-modal-actions > \.secondary-inline \{[\s\S]*white-space:\s*nowrap;/);
@@ -2438,7 +2437,7 @@ test('detail multi-select keeps explicit checkbox buttons above stacked panels',
   assert.match(componentSource, /role="dialog"[\s\S]*aria-describedby=\{selectionSummaryId\}/);
   assert.match(componentSource, /id=\{selectionSummaryId\}[\s\S]*role="status"[\s\S]*aria-live="polite"[\s\S]*aria-atomic="true"/);
   assert.doesNotMatch(componentSource, /<input[^>]*type="checkbox"/);
-  assert.match(cssSource, /\.detail-filter-panel\s*\{[^}]*z-index:\s*2;/);
+  assert.match(cssSource, /\.detail-filter-panel\s*\{[^}]*z-index:\s*calc\(var\(--z-raised\) \+ 1\);/);
   assert.match(cssSource, /\.detail-option-row\s*\{[^}]*min-height:\s*44px;/);
   assert.match(componentSource, /const \[alignTop, setAlignTop\]/);
   assert.match(componentSource, /getFilterPopoverPlacement\(/);
@@ -3938,7 +3937,7 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   assert.match(header, /controls\.addEventListener\('focusin', keepFocusedControlVisible\)/);
   assert.match(header, /controls\.removeEventListener\('focusin', keepFocusedControlVisible\)/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*pointer-events:\s*none;[\s\S]*cursor:\s*pointer[\s\S]*opacity:\s*0;/);
-  assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*z-index:\s*1;/);
+  assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*z-index:\s*var\(--z-raised\);/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*opacity:\s*1;/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*pointer-events:\s*auto;/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*border-left:\s*1px solid var\(--color-border\);[\s\S]*background:\s*var\(--color-bg-header-solid\);[\s\S]*color:\s*var\(--color-primary\);/);
@@ -4679,12 +4678,12 @@ test('external targets, non-left buttons, and prevented events reject window ges
 
 test('chart bundle budget accepts bounded core and renderer chunks', () => {
   const result = evaluateChartBundle([
-    { file: 'charts-hash.js', bytes: 376_795, gzipBytes: 130_211 },
-    { file: 'chart-renderer-hash.js', bytes: 176_068, gzipBytes: 58_405 },
+    { file: 'charts-hash.js', bytes: 358_050, gzipBytes: 123_060 },
+    { file: 'chart-renderer-hash.js', bytes: 175_900, gzipBytes: 58_380 },
   ]);
 
   assert.deepEqual(result.violations, []);
-  assert.deepEqual(result.aggregate, { bytes: 552_863, gzipBytes: 188_616 });
+  assert.deepEqual(result.aggregate, { bytes: 533_950, gzipBytes: 181_440 });
 });
 
 test('chart bundle budget rejects the previous monolithic chunk shape', () => {
@@ -4699,11 +4698,12 @@ test('chart bundle budget rejects the previous monolithic chunk shape', () => {
 
 test('chart bundle budget caps aggregate size even when individual chunks pass', () => {
   const result = evaluateChartBundle([
-    { file: 'charts-hash.js', bytes: 390_000, gzipBytes: 135_000 },
-    { file: 'chart-renderer-hash.js', bytes: 180_000, gzipBytes: 60_000 },
+    { file: 'charts-hash.js', bytes: 380_000, gzipBytes: 130_000 },
+    { file: 'chart-renderer-hash.js', bytes: 188_000, gzipBytes: 62_000 },
   ]);
 
-  assert.ok(result.violations.some((message) => message.includes('chart aggregate raw size')));
+  assert.equal(result.violations.length, 1);
+  assert.match(result.violations[0], /chart aggregate raw size/);
 });
 
 test('commit policy accepts Chinese subjects and rejects English-only history', () => {
@@ -4783,54 +4783,14 @@ test('cloud comparison refuses to present an empty previous window as verified z
   assert.equal(isCloudComparisonBaselineUnverified('cloud', comparison), false);
 });
 
-test('prompt cache efficiency calculates ratio and savings correctly', () => {
-  const empty = calculateCacheEfficiency(null);
-  assert.deepEqual(empty, {
-    kind: 'unavailable',
-    totalSavedUsd: null,
-  });
-
-  const zero = calculateCacheEfficiency({ inputTokens: 0, outputTokens: 0, cachedTokens: 0, totalCost: 0 });
-  assert.equal(zero.kind, 'unavailable');
-
-  const highEfficiency = calculateCacheEfficiency({
-    inputTokens: 200,
-    outputTokens: 50,
-    cachedTokens: 800,
-    cacheReadTokens: 800,
-    cacheWriteTokens: 0,
-    totalCost: 1.20,
-    cacheSavedUsd: 10.80,
-  });
-  assert.equal(highEfficiency.kind, 'split');
-  assert.equal(highEfficiency.cacheRatioPercent, 80);
-  assert.equal(highEfficiency.totalSavedUsd, 10.80);
-
-  const moderateEfficiency = calculateCacheEfficiency({
-    inputTokens: 700,
-    outputTokens: 100,
-    cachedTokens: 300,
-    cacheReadTokens: 300,
-    cacheWriteTokens: 0,
-    totalCost: 2.50,
-  });
-  assert.equal(moderateEfficiency.kind, 'split');
-  assert.equal(moderateEfficiency.cacheRatioPercent, 30);
-});
-
-test('cache efficiency prefers cacheReadTokens over combined cachedTokens', () => {
-  const result = calculateCacheEfficiency({
-    inputTokens: 200,
-    outputTokens: 50,
-    cachedTokens: 1300,
-    cacheReadTokens: 800,
-    cacheWriteTokens: 500,
-    totalCost: 1.20,
-  });
-
-  assert.equal(result.kind, 'split');
-  assert.equal(result.cacheRatioPercent, 80); // 800/(200+800)，写入缓存不计入复用
-  assert.equal(result.hasCachedData, true);
+test('cache reuse needs a proven read/write split and keeps writes out', () => {
+  const reuse = (fields) => provenCacheReuse({ inputTokens: 200, outputTokens: 50, totalCost: 1.2, ...fields });
+  assert.equal(reuse({ cachedTokens: 800, cacheReadTokens: 800, cacheWriteTokens: 0 }), 0.8);
+  assert.equal(reuse({ cachedTokens: 1300, cacheReadTokens: 800, cacheWriteTokens: 500 }), 0.8);
+  assert.equal(reuse({ cachedTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 500 }), 0);
+  assert.equal(reuse({ cachedTokens: 1300 }), null);
+  assert.equal(reuse({ cachedTokens: 1300, cacheReadTokens: 800, cacheWriteTokens: 400 }), null);
+  assert.equal(reuse({ inputTokens: 0, cachedTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }), null);
 });
 
 test('year heatmap wires onSelectDate drilldown to active day cells', () => {
@@ -6447,11 +6407,11 @@ test('弹窗与模态遮罩使用 Portal 挂载至根节点并保持最高层级
   const dashboardPrefSource = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardDisplayPreferencesDialog.tsx'));
   const confirmSource = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
 
-  // 模态遮罩层级必须高于侧边栏（macos .app-sidebar z-index: 2）
-  assert.match(css, /\.modal-overlay\s*\{[\s\S]*z-index:\s*1000;/);
-  assert.match(css, /\.confirm-overlay\s*\{[\s\S]*z-index:\s*1020;/);
+  // 模态遮罩用对话框层，确认框再高一档。
+  assert.match(css, /\.modal-overlay\s*\{[\s\S]*z-index:\s*var\(--z-modal\);/);
+  assert.match(css, /\.confirm-overlay\s*\{[\s\S]*z-index:\s*calc\(var\(--z-modal\) \+ 2\);/);
   // macOS app-main 不人为限定在低层叠上下文（z-index: 1）
-  assert.doesNotMatch(css, /:root\[data-platform='macos'\] \.app-main\s*\{[^}]*z-index:\s*1;/);
+  assert.doesNotMatch(css, /:root\[data-platform='macos'\] \.app-main\s*\{[^}]*z-index:/);
 
   // 设置页与首页弹窗均使用 createPortal 挂载至 document.body
   assert.match(modelsDevSource, /createPortal\(dialog,\s*document\.body\)/);

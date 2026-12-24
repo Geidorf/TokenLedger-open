@@ -6,13 +6,13 @@ export const CHART_BUNDLE_BUDGET = Object.freeze({
   groups: Object.freeze({
     charts: Object.freeze({
       pattern: /^charts-[A-Za-z0-9_-]+\.js$/,
-      maxBytes: 400_000,
-      maxGzipBytes: 140_000,
+      maxBytes: 383_000,
+      maxGzipBytes: 132_000,
     }),
     'chart-renderer': Object.freeze({
       pattern: /^chart-renderer-[A-Za-z0-9_-]+\.js$/,
       maxBytes: 190_000,
-      maxGzipBytes: 65_000,
+      maxGzipBytes: 63_000,
     }),
   }),
   aggregate: Object.freeze({

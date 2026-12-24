@@ -1,4 +1,4 @@
-import { cacheHitRate, type StatsData, type Summary } from '../../types';
+import type { StatsData } from '../../types';
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -22,50 +22,4 @@ function statsVisualPayload(stats: StatsData) {
 export function sameStatsSnapshot(previous: StatsData | null, next: StatsData): boolean {
   if (!previous) return false;
   return JSON.stringify(statsVisualPayload(previous)) === JSON.stringify(statsVisualPayload(next));
-}
-
-export type CacheEfficiencyInsight =
-  | {
-      kind: 'split';
-      cacheRatioPercent: number;
-      totalSavedUsd: number | null;
-      hasCachedData: boolean;
-    }
-  | {
-      kind: 'unavailable';
-      totalSavedUsd: number | null;
-    };
-
-export function calculateCacheEfficiency(summary: Summary | null | undefined): CacheEfficiencyInsight {
-  if (!summary) {
-    return { kind: 'unavailable', totalSavedUsd: null };
-  }
-  const totalSavedUsd = typeof summary.cacheSavedUsd === 'number'
-    && Number.isFinite(summary.cacheSavedUsd)
-    && summary.cacheSavedUsd >= 0
-    ? summary.cacheSavedUsd
-    : null;
-  const cacheRead = summary.cacheReadTokens;
-  const cacheWrite = summary.cacheWriteTokens;
-  const splitIsProven = typeof cacheRead === 'number'
-    && Number.isFinite(cacheRead)
-    && cacheRead >= 0
-    && typeof cacheWrite === 'number'
-    && Number.isFinite(cacheWrite)
-    && cacheWrite >= 0
-    && cacheRead + cacheWrite === summary.cachedTokens;
-  if (!splitIsProven) return { kind: 'unavailable', totalSavedUsd };
-
-  // 复用率基于可证明的读缓存：写入缓存是新写入而非“复用”，不得并入复用口径。
-  const provenRead = cacheRead as number;
-  const cacheRatioPercent = (cacheHitRate(summary.inputTokens, provenRead) ?? 0) * 100;
-
-  const roundedRatio = Math.round(cacheRatioPercent * 10) / 10;
-
-  return {
-    kind: 'split',
-    cacheRatioPercent: roundedRatio,
-    totalSavedUsd,
-    hasCachedData: provenRead > 0,
-  };
 }
