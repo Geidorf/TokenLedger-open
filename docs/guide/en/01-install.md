@@ -75,6 +75,8 @@ To check a file, run `sha256sum <file>` and compare it with the SHA-256 in the r
 | macOS | `~/Library/Application Support/com.jeidorf.tokenledger` |
 | Linux | `~/.local/share/com.jeidorf.tokenledger` (under `XDG_DATA_HOME` when that is set) |
 
+Keys in the system keychain are stored outside the data folder; see [Privacy and data](09-privacy.md#deleting-data) for how to remove them.
+
 If you used cloud sync, sign out in **Settings › Cloud account** first. Uninstalling does not delete data that is already in the cloud.
 
 ## Build from source

@@ -75,6 +75,8 @@ Linux 提供三种未签名安装包，任选其一：
 | macOS | `~/Library/Application Support/com.jeidorf.tokenledger` |
 | Linux | `~/.local/share/com.jeidorf.tokenledger`（设置了 `XDG_DATA_HOME` 时在它下面） |
 
+系统钥匙串里的密钥不在数据目录里，删法见[隐私说明](09-privacy.md#删除数据)。
+
 如果开过云端同步，建议卸载前先在「设置 › 云端账户」退出登录。云端已有的数据不会因为卸载而删除。
 
 ## 从源码构建

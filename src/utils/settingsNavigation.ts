@@ -52,7 +52,7 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     extraTerms: ["扫描间隔", "今天的预估费用"],
     labelKey: 'settingsNav.scan.label',
     descriptionKey: 'settingsNav.scan.description',
-    keywords: ["常用", "日志", "托盘", "菜单栏", "开机", "language", "english"],
+    keywords: ["常用", "日志", "托盘", "菜单栏", "开机", "语言", "中文", "英文", "language", "english", "chinese"],
     icon: "Sliders",
   },
   {
@@ -131,7 +131,7 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     ],
     labelKey: 'settingsNav.pricing.label',
     descriptionKey: 'settingsNav.pricing.description',
-    keywords: ["数据", "费用", "美元", "models.dev"],
+    keywords: ["数据", "费用", "美元", "价格", "单价", "计费", "models.dev"],
     icon: "DollarSign",
   },
   {
@@ -143,7 +143,7 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     ],
     labelKey: 'settingsNav.backup.label',
     descriptionKey: 'settingsNav.backup.description',
-    keywords: ["webdav", "tlbackup", "backup", "restore"],
+    keywords: ["webdav", "tlbackup", "backup", "restore", "恢复", "还原", "导入", "导出", "迁移", "换电脑", "同步"],
     icon: "Archive",
   },
   {

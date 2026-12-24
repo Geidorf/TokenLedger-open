@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { Cloud, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
+import { CalendarDays, Cloud, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
 import { CacheFlowPanel } from './CacheFlowPanel';
 import { UsageAnomalyPanel } from './UsageAnomalyPanel';
@@ -62,6 +62,13 @@ interface DashboardTabProps {
   readingLocalLogs?: boolean;
   /** 本机账本还是 0 行（首次使用阶段）：读取面板与空状态底部多一个语言入口。 */
   firstUse?: boolean;
+  /**
+   * 本机账本确知有记录。此时当前范围统计为空只是「这段时间没有」，不是首次使用：
+   * 不再显示「扫描一次本机日志」的首次使用空页（模拟用户评审 U1）。
+   */
+  ledgerHasRecords?: boolean;
+  /** 「这段时间没有」时把范围放宽到全部时间。 */
+  onShowAllTime?: () => void;
   syncBusy: boolean;
   activeTools: ToolStat[];
   /** Token 排行图用的前 8 个模型。 */
@@ -310,6 +317,8 @@ export function DashboardTab({
   scanBusy,
   readingLocalLogs = false,
   firstUse = false,
+  ledgerHasRecords = false,
+  onShowAllTime,
   syncBusy,
   activeTools: activeToolsProp,
   topModels: topModelsProp,
@@ -685,6 +694,24 @@ export function DashboardTab({
           {/* 与读完仍为空的空状态是同一份清单（`get_scan_inventory`），不另列一套工具名。 */}
           <ScanInventoryPanel variant="reading" ariaLabel={t('dashboard.reading.listAria')} scanBusy={scanBusy} />
           {firstUse && <FirstUseLanguage />}
+        </section>
+        ) : scope === 'local' && ledgerHasRecords ? (
+        // 账本里有记录，只是所选范围内没有：说清是范围的事，给出放宽范围这一步；不谈首次扫描。
+        <section className="panel empty-panel" aria-label={t('dashboard.rangeEmpty.regionAria')}>
+          <div className="empty-icon"><CalendarDays className="h-5 w-5" /></div>
+          <div>
+            <h2>{t('dashboard.rangeEmpty.title')}</h2>
+            <p>{t('dashboard.rangeEmpty.hint')}</p>
+          </div>
+          {onShowAllTime && rangeProp !== 'all' && (
+            <button className="primary-inline" type="button" onClick={onShowAllTime}>
+              {t('dashboard.rangeEmpty.showAll')}
+            </button>
+          )}
+          <button className="secondary-inline" type="button" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}>
+            <RefreshCw className={`h-4 w-4 ${scanBusy ? 'animate-spin' : ''}`} />
+            {t('dashboard.rangeEmpty.scan')}
+          </button>
         </section>
         ) : (
         <section className="panel empty-panel" aria-label={t('dashboard.empty.regionAria')}>

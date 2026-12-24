@@ -63,7 +63,7 @@ describe('UsageDimensionsCard', () => {
     });
     expect(await screen.findByText(/云端尚未开通/)).toBeInTheDocument();
     expect(screen.getByText(/上传失败/)).toBeInTheDocument();
-    expect(screen.getByText(/需要先在「云端同步」登录账户/)).toBeInTheDocument();
+    expect(screen.getByText(/需要先在「云端账户」登录账户/)).toBeInTheDocument();
     expect(screen.queryByText(/SECRET-TOKEN/)).not.toBeInTheDocument();
   });
 

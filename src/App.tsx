@@ -665,6 +665,8 @@ function MainApp() {
                   scanBusy={busy.scan}
                   readingLocalLogs={readingLocalLogs}
                   firstUse={localLedgerEmpty}
+                  ledgerHasRecords={localRecordCount !== null && localRecordCount > 0}
+                  onShowAllTime={() => statsHook.changeRange('all')}
                   syncBusy={busy.sync}
                   activeTools={statsHook.activeTools}
                   topModels={statsHook.topModels}

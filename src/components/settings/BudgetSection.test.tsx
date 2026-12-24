@@ -106,7 +106,7 @@ describe('budget parsing', () => {
   it('phone sync hint says what is uploaded and why it is not syncing', () => {
     const off = { state: 'off', lastPublishedAt: null, error: null } as const;
     expect(phoneSyncHint(false, off)).toContain('不上传金额与上限');
-    expect(phoneSyncHint(true, { ...off, state: 'signed-out' })).toContain('云同步');
+    expect(phoneSyncHint(true, { ...off, state: 'signed-out' })).toContain('云端账户');
     expect(phoneSyncHint(true, { ...off, state: 'not-deployed' })).toContain('尚未部署');
     expect(phoneSyncHint(true, { ...off, state: 'error', error: 'HTTP 500' })).toContain('HTTP 500');
     expect(phoneSyncHint(true, { ...off, state: 'ok', lastPublishedAt: '2026-10-24T07:00:00Z' })).toMatch(/^已同步，最近一次 /);

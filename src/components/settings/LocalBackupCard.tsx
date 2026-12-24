@@ -103,6 +103,16 @@ type SectionKey = 'ledger' | 'gatewayRequests' | 'providers' | 'routingGroups' |
 type Sections = Record<SectionKey, boolean>;
 type Conflict = 'keepLocal' | 'useBackup';
 type Busy = 'export' | 'list' | 'preview' | 'apply' | 'saveAuto' | 'runAuto' | 'quit';
+type MessageGroup = 'export' | 'restore' | 'auto';
+const MESSAGE_GROUP: Record<Busy, MessageGroup> = {
+  export: 'export',
+  list: 'restore',
+  preview: 'restore',
+  apply: 'restore',
+  quit: 'restore',
+  saveAuto: 'auto',
+  runAuto: 'auto',
+};
 
 const SECTION_ORDER: SectionKey[] = ['ledger', 'gatewayRequests', 'providers', 'routingGroups', 'budgets', 'settings', 'prices', 'quotaAlerts'];
 const SECTION_LABEL: Record<SectionKey, MessageKey> = {
@@ -175,7 +185,20 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   const [autoInterval, setAutoInterval] = useState(24);
   const [autoKeep, setAutoKeep] = useState(7);
   const [autoPass, setAutoPass] = useState('');
-  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>({ isActive });
+  const { busy, error, note, setError, setNote, run: runAction } = useBusyAction<Busy>({ isActive });
+  // 提示跟着刚按的那一组走：导出、恢复、自动备份各在自己的按钮下面说结果。此前三组共用卡片底部
+  // 一处，在上面按「导出」时结果落在屏幕外（模拟用户评审）。
+  const [messageGroup, setMessageGroup] = useState<MessageGroup>('auto');
+  const run = <T,>(action: Busy, task: () => Promise<T>) => {
+    if (busy === null) setMessageGroup(MESSAGE_GROUP[action]);
+    return runAction(action, task);
+  };
+  const messages = (group: MessageGroup) => (messageGroup === group ? (
+    <>
+      {error && <p className="settings-project-note" role="alert">{error}</p>}
+      {note && <p className="settings-project-note" role="status">{note}</p>}
+    </>
+  ) : null);
   const restoreGeneration = useRef(0);
   // 路径字段的「浏览…」不放进 <label>：否则按钮上的字会并进文本框的可访问名称。
   const dirId = useId();
@@ -387,6 +410,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             {busy === 'export' ? t('backup.export.busy') : t('backup.export.action')}
           </button>
         </SettingsActionRow>
+        {messages('export')}
       </SettingsGroup>
 
       <SettingsGroup>
@@ -449,6 +473,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             {busy === 'preview' ? t('backup.restore.previewBusy') : t('backup.restore.preview')}
           </button>
         </SettingsActionRow>
+        {messages('restore')}
 
         {preview && sections && (
           <div className="settings-peer-preview" aria-label={t('backup.preview.label')}>
@@ -584,8 +609,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
           </button>
         </SettingsActionRow>
 
-        {error && <p className="settings-project-note" role="alert">{error}</p>}
-        {note && <p className="settings-project-note" role="status">{note}</p>}
+        {messages('auto')}
 
         <DisclosurePanel title={t('backup.details.title')}>
           <div className="settings-project-copy">

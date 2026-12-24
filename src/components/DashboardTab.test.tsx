@@ -344,6 +344,23 @@ describe('DashboardTab', () => {
     expect(screen.queryByRole('group', { name: '界面语言' })).not.toBeInTheDocument();
   });
 
+  it('账本里有记录、只是所选范围为空：说「这段时间没有」并给放宽范围，不谈首次扫描（模拟用户评审 U1）', () => {
+    const empty = { stats: EMPTY_STATS, activeTools: [], topModels: [], allModels: [], range: 'today' as const };
+    const onShowAllTime = vi.fn();
+    const view = renderPopulated({ ...empty, ledgerHasRecords: true, onShowAllTime });
+    const panel = screen.getByRole('region', { name: '所选时间范围内没有记录' });
+    expect(within(panel).getByRole('heading', { name: '这段时间没有 Token 记录' })).toBeInTheDocument();
+    expect(screen.queryByText('暂无 Token 记录')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '打开新手引导' })).not.toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: '切到「总计」' }));
+    expect(onShowAllTime).toHaveBeenCalledTimes(1);
+    view.unmount();
+
+    // 已经在看全部时间：不再给一个按了没变化的按钮。
+    renderPopulated({ ...empty, range: 'all' as const, ledgerHasRecords: true, onShowAllTime });
+    expect(screen.queryByRole('button', { name: '切到「总计」' })).not.toBeInTheDocument();
+  });
+
   it('云端口径与已有数据的看板不显示读取进度', () => {
     const empty = { stats: EMPTY_STATS, activeTools: [], topModels: [], allModels: [] };
     const { unmount } = renderPopulated({ ...empty, scope: 'cloud', readingLocalLogs: true });

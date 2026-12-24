@@ -264,6 +264,17 @@ describe("设置锚点解析（评审 I11：分区搬家后旧地址不能失效
     }
   });
 
+  it("按想做的事去搜也找得到：恢复、换电脑、语言、价格（模拟用户评审）", () => {
+    const ids = (query: string) => findSettingsDestinations(query).map((item) => item.id);
+    for (const query of ["恢复", "还原", "导出", "换电脑", "备份", "WebDAV"]) {
+      expect(ids(query), query).toContain("settings-backup");
+    }
+    for (const query of ["语言", "中文", "English"]) {
+      expect(ids(query), query).toContain("settings-scan");
+    }
+    expect(ids("价格")).toContain("settings-pricing");
+  });
+
   it("旧 API 配置锚点仍进模型接入；认不出的返回 null", () => {
     expect(resolveSettingsAnchor("settings-api-profiles")).toEqual({ section: "settings-model-access" });
     expect(resolveSettingsAnchor("#api-profiles")).toEqual({ section: "settings-model-access" });

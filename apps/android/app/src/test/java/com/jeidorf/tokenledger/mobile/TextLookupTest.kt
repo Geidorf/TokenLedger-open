@@ -256,7 +256,7 @@ internal fun onboardingFixtures(): TextLookup = MapTextLookup(
         R.string.onboarding_desktop_reading to "正在读取云端数据…",
         R.string.onboarding_desktop_done_machines to "已收到 %1\$d 台设备的用量。",
         R.string.onboarding_desktop_done to "已收到桌面端同步的用量。",
-        R.string.onboarding_desktop_todo to "在电脑上打开 TokenLedger，到「设置 › 云端同步」登录同一个账户并完成首次同步，用量就会出现在这里。",
+        R.string.onboarding_desktop_todo to "在电脑上打开 TokenLedger，到「设置 › 云端账户」登录同一个账户并完成首次同步，用量就会出现在这里。",
         R.string.onboarding_desktop_recheck to "重新检查",
         R.string.onboarding_wallpaper_title to "设置锁屏动态壁纸",
         R.string.onboarding_wallpaper_unavailable to "这个版本还没有带锁屏动态壁纸。",

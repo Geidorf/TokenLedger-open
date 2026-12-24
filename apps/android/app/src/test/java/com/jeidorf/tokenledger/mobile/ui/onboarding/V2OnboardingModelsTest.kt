@@ -43,7 +43,7 @@ class V2OnboardingModelsTest {
     fun desktopStepPointsAtTheDesktopCloudSyncSetting() {
         val desktop = step(fresh, V2OnboardingStepId.DesktopSync)
         assertEquals(V2OnboardingStatus.Todo, desktop.status)
-        assertTrue(desktop.detail.contains("设置 › 云端同步"))
+        assertTrue(desktop.detail.contains("设置 › 云端账户"))
         assertEquals(V2OnboardingStatus.Unknown, step(fresh.copy(desktopData = null), V2OnboardingStepId.DesktopSync).status)
         val synced = step(fresh.copy(desktopData = true, machineCount = 2), V2OnboardingStepId.DesktopSync)
         assertEquals(V2OnboardingStatus.Done, synced.status)
