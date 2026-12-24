@@ -189,14 +189,14 @@ pub struct AppSettings {
     /// Allow TokenLedger's built-in Claude consumer quota reader to run the
     /// locally installed Claude agent in a bounded PTY and parse `/usage`.
     /// The field retains its historical name so existing settings migrate;
-    /// an installed CodexBar CLI is used only as an optional fallback.
+    /// an installed third-party fallback CLI is used only as an optional fallback.
     #[serde(default)]
     pub quota_claude_codexbar_enabled: bool,
     /// Allow the built-in Antigravity local provider. It probes only an
     /// explicitly enabled, same-device Antigravity app/agy loopback service.
     #[serde(default)]
     pub quota_antigravity_local_enabled: bool,
-    /// Allow an installed CodexBar CLI as a fallback when the built-in
+    /// Allow an installed third-party fallback CLI as a fallback when the built-in
     /// Antigravity local probe cannot produce a validated quota snapshot.
     #[serde(default)]
     pub quota_antigravity_codexbar_enabled: bool,
@@ -612,9 +612,9 @@ fn load_settings_raw_with_migration_unlocked(
 /// 旧版本只有两个 Claude 开关，任一为真都表示用户授权过 Claude 额度读取。
 pub(crate) fn migrate_legacy_claude_quota_toggle(
     statusline_enabled: bool,
-    codexbar_enabled: bool,
+    native_enabled: bool,
 ) -> bool {
-    statusline_enabled || codexbar_enabled
+    statusline_enabled || native_enabled
 }
 
 fn parse_settings_with_migration(content: &str) -> Result<(AppSettings, bool), String> {

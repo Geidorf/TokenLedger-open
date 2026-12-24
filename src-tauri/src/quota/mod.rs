@@ -421,7 +421,7 @@ pub async fn authorize_claude_native_quota(
         return Err("Claude 内置额度读取已被关闭".to_string());
     }
     let _ = CLAUDE.finalize(app.app_data_dir(), envelope, now);
-    Ok("Claude 额度读取已启用：内置 /usage 优先，CodexBar 仅在本地读取失败时兜底".to_string())
+    Ok("Claude 额度读取已启用：内置 /usage 优先，备用命令行仅在本地读取失败时兜底".to_string())
 }
 
 #[tauri::command]
