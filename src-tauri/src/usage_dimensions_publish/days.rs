@@ -114,6 +114,7 @@ pub(crate) fn local_usage_dimension_days(
                     let window = BehaviorWindow {
                         start: bounds.current_start,
                         truncated: false,
+                        day_start: DayStart::CALENDAR,
                     };
                     build_local_behavior_analysis_with_limit::<MAX_SESSION_ROWS_PER_DAY>(
                         rows,

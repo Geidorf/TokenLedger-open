@@ -14,6 +14,8 @@
 //! | Expensive session | sessions active in the last 7 days | every session in the 21-day window | ≥ 5× median and above a floor |
 //! | Gateway errors (hour) | each hour of the last 24 | attempts of the 7 days before | ≥ 20% failed and 15 points above baseline |
 //!
+//! A day starts at the hour the user set (`DayStart`); an hour is a wall-clock hour.
+//!
 //! Effective tokens are input + output (cache never added back). A bucket
 //! whose cost has any unpriced row has no cost; it is skipped, never 0.
 //! Nothing is extrapolated: an in-progress hour or day is judged on what it
@@ -34,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use crate::alert_delivery::{AlertNotifier, PlannedAlert};
 use crate::app_paths::AppContext;
 use crate::poisoned_lock;
+use crate::usage::DayStart;
 
 mod rows;
 
@@ -226,6 +229,9 @@ pub struct AnomalyReport {
     pub recent_hours: i64,
     pub findings: Vec<AnomalyFinding>,
     pub checks: Vec<AnomalyCheck>,
+    /// Day start the day buckets were built with.
+    #[serde(skip)]
+    pub(crate) day_start: DayStart,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -242,6 +248,9 @@ pub(crate) type AlertState = crate::alert_state::AlertState<FiredEntry, DateTime
 pub(crate) struct FiredEntry {
     id: String,
     fired_at: DateTime<Utc>,
+    /// Day start hour the id's date was computed with; files written before it existed used midnight.
+    #[serde(default)]
+    day_start_hour: u8,
 }
 
 // ---------------------------------------------------------------------------
@@ -279,7 +288,12 @@ pub async fn set_usage_anomaly_settings(
             // setting is saved, so a background check cannot see the new
             // setting first.
             match evaluate_local(&app, Local::now()) {
-                Ok(report) => mark_delivered(app.app_data_dir(), &report.findings, Utc::now()),
+                Ok(report) => mark_delivered(
+                    app.app_data_dir(),
+                    &report,
+                    Local::now().naive_local(),
+                    Utc::now(),
+                ),
                 Err(error) => log::debug!("usage anomaly seed skipped: {error}"),
             }
         }
@@ -316,7 +330,8 @@ pub(crate) fn evaluate_local_with_snapshot(
     now: DateTime<Local>,
     snapshot: Option<&crate::usage::QueryLedger>,
 ) -> Result<AnomalyReport, String> {
-    let today = now.date_naive();
+    let day_start = DayStart::from_settings(app);
+    let today = day_start.day_of(now.naive_local());
     let rows =
         crate::usage_anomaly::rows::local_usage_rows(app, window_start(today), now, snapshot)?;
     let gateway_since = hour_floor(now.naive_local())
@@ -328,7 +343,7 @@ pub(crate) fn evaluate_local_with_snapshot(
             log::debug!("usage anomaly gateway outcomes unavailable: {error}");
             None
         });
-    let mut report = detect(&rows, outcomes.as_deref(), now.naive_local());
+    let mut report = detect(&rows, outcomes.as_deref(), now.naive_local(), day_start);
     report.generated_at = now.with_timezone(&Utc).to_rfc3339();
     Ok(report)
 }
@@ -356,7 +371,7 @@ pub(crate) fn check_anomaly_alerts(app: &AppContext) {
             run_alerts(
                 app.app_data_dir(),
                 &settings,
-                &report.findings,
+                &report,
                 Local::now().naive_local(),
                 now,
                 notifier,
@@ -369,7 +384,7 @@ pub(crate) fn check_anomaly_alerts(app: &AppContext) {
 pub(crate) fn run_alerts(
     app_data_dir: &Path,
     settings: &AnomalySettings,
-    findings: &[AnomalyFinding],
+    report: &AnomalyReport,
     local_now: NaiveDateTime,
     now: DateTime<Utc>,
     notifier: &dyn AlertNotifier,
@@ -380,7 +395,7 @@ pub(crate) fn run_alerts(
         STATE_FILE,
         MAX_STATE_BYTES,
         "usage anomaly alert state",
-        |state| plan_alerts(settings, state, findings, local_now, now),
+        |state| plan_alerts(settings, state, report, local_now, now),
     );
     crate::alert_delivery::deliver_alerts(
         app_data_dir,
@@ -392,7 +407,12 @@ pub(crate) fn run_alerts(
     planned
 }
 
-fn mark_delivered(app_data_dir: &Path, findings: &[AnomalyFinding], now: DateTime<Utc>) {
+fn mark_delivered(
+    app_data_dir: &Path,
+    report: &AnomalyReport,
+    local_now: NaiveDateTime,
+    now: DateTime<Utc>,
+) {
     // 这条路径没有 plan，只是一次「记账」：`run_round` 的返回值用不上。
     crate::alert_state::run_round(
         &EVALUATION_LOCK,
@@ -401,11 +421,13 @@ fn mark_delivered(app_data_dir: &Path, findings: &[AnomalyFinding], now: DateTim
         MAX_STATE_BYTES,
         "usage anomaly alert state",
         |state: &mut AlertState| {
-            for finding in findings {
+            follow_day_start(state, report.day_start, local_now, now);
+            for finding in &report.findings {
                 if !state.fired.iter().any(|entry| entry.id == finding.id) {
                     state.fired.push(FiredEntry {
                         id: finding.id.clone(),
                         fired_at: now,
+                        day_start_hour: report.day_start.hour() as u8,
                     });
                 }
             }
@@ -413,6 +435,29 @@ fn mark_delivered(app_data_dir: &Path, findings: &[AnomalyFinding], now: DateTim
             Vec::<PlannedAlert>::new()
         },
     );
+}
+
+/// Day findings are remembered by date. When the day start changes, an alert already sent moves to
+/// the day it now belongs to: the same usage does not alert again under the other date, and a
+/// day that has yet to begin is not taken for one already reported.
+fn follow_day_start(
+    state: &mut AlertState,
+    day_start: DayStart,
+    local_now: NaiveDateTime,
+    now: DateTime<Utc>,
+) {
+    for entry in &mut state.fired {
+        let before = DayStart::from_hour(entry.day_start_hour);
+        if before == day_start {
+            continue;
+        }
+        entry.day_start_hour = day_start.hour() as u8;
+        let fired_at = local_now - (now - entry.fired_at);
+        let day = |start: DayStart| format!(":{}:", start.day_of(fired_at).format("%Y-%m-%d"));
+        if let Some(at) = entry.id.find(&day(before)) {
+            entry.id.replace_range(at..at + 12, &day(day_start));
+        }
+    }
 }
 
 fn trim_fired(state: &mut AlertState) {
@@ -427,10 +472,11 @@ fn trim_fired(state: &mut AlertState) {
 pub(crate) fn plan_alerts(
     settings: &AnomalySettings,
     state: &mut AlertState,
-    findings: &[AnomalyFinding],
+    report: &AnomalyReport,
     local_now: NaiveDateTime,
     now: DateTime<Utc>,
 ) -> Vec<PlannedAlert> {
+    follow_day_start(state, report.day_start, local_now, now);
     // 清理必须先于开关判断：否则关掉通知期间 fired 会一直涨，重新打开时被旧记录挡住。
     if !crate::alert_throttle::prepare_round(
         state,
@@ -442,9 +488,10 @@ pub(crate) fn plan_alerts(
         return Vec::new();
     }
     let mut planned = Vec::new();
-    for finding in findings
+    for finding in report
+        .findings
         .iter()
-        .filter(|finding| is_recent(finding, local_now))
+        .filter(|finding| is_recent(finding, local_now, report.day_start))
     {
         if state.fired.iter().any(|entry| entry.id == finding.id) {
             continue;
@@ -456,6 +503,7 @@ pub(crate) fn plan_alerts(
         state.fired.push(FiredEntry {
             id: finding.id.clone(),
             fired_at: now,
+            day_start_hour: report.day_start.hour() as u8,
         });
         state.sent.push(now);
         let (title, body) = notification_text(finding, local_now.date());
@@ -472,9 +520,9 @@ pub(crate) fn plan_alerts(
 
 /// Only fresh findings notify: hours and sessions used in the last few
 /// hours, days that are today. Older ones stay on the overview.
-fn is_recent(finding: &AnomalyFinding, local_now: NaiveDateTime) -> bool {
+fn is_recent(finding: &AnomalyFinding, local_now: NaiveDateTime, day_start: DayStart) -> bool {
     match finding.granularity {
-        Granularity::Day => finding.last_at.date() == local_now.date(),
+        Granularity::Day => day_start.day_of(finding.last_at) == day_start.day_of(local_now),
         Granularity::Hour | Granularity::Session => {
             local_now - finding.last_at <= Duration::hours(NOTIFY_RECENT_HOURS)
         }
@@ -690,8 +738,9 @@ pub(crate) fn detect(
     rows: &[UsageRow],
     outcomes: Option<&[GatewayOutcome]>,
     now: NaiveDateTime,
+    day_start: DayStart,
 ) -> AnomalyReport {
-    let today = now.date();
+    let today = day_start.day_of(now);
     let current_hour = hour_floor(now);
     let recent_hour_start = current_hour - Duration::hours(RECENT_HOURS - 1);
     let hour_baseline_start = recent_hour_start - Duration::days(BASELINE_DAYS);
@@ -699,7 +748,7 @@ pub(crate) fn detect(
     let day_baseline_start = recent_day_start - Duration::days(BASELINE_DAYS);
     let rows: Vec<&UsageRow> = rows
         .iter()
-        .filter(|row| row.at <= now && row.at.date() >= day_baseline_start)
+        .filter(|row| row.at <= now && day_start.day_of(row.at) >= day_baseline_start)
         .collect();
 
     let mut hours: BTreeMap<NaiveDateTime, Bucket> = BTreeMap::new();
@@ -708,20 +757,21 @@ pub(crate) fn detect(
     let mut models: HashMap<&str, BTreeMap<NaiveDate, Bucket>> = HashMap::new();
     for row in &rows {
         let hour = hour_floor(row.at);
+        let day = day_start.day_of(row.at);
         if hour >= hour_baseline_start {
             hours.entry(hour).or_default().add(row);
         }
-        days.entry(row.at.date()).or_default().add(row);
+        days.entry(day).or_default().add(row);
         tools
             .entry(row.tool.as_str())
             .or_default()
-            .entry(row.at.date())
+            .entry(day)
             .or_default()
             .add(row);
         models
             .entry(row.model.as_str())
             .or_default()
-            .entry(row.at.date())
+            .entry(day)
             .or_default()
             .add(row);
     }
@@ -770,9 +820,7 @@ pub(crate) fn detect(
                     *day,
                     day.format("%Y-%m-%d").to_string(),
                     pick(bucket)?,
-                    bucket
-                        .last_at
-                        .unwrap_or_else(|| day.and_hms_opt(0, 0, 0).unwrap_or(now)),
+                    bucket.last_at.unwrap_or_else(|| day_start.begins(*day)),
                     *day == today,
                 ))
             })
@@ -917,7 +965,7 @@ pub(crate) fn detect(
                 finding.tool = finding.subject.clone();
             }
         }
-        sort_findings(&mut entity_findings);
+        sort_findings(&mut entity_findings, day_start);
         entity_findings.truncate(MAX_ENTITY_FINDINGS);
         findings.extend(entity_findings);
         mark(kind, evaluated, &mut checks);
@@ -949,7 +997,7 @@ pub(crate) fn detect(
             let Some(last_at) = session.last_at else {
                 continue;
             };
-            if last_at.date() < recent_day_start {
+            if day_start.day_of(last_at) < recent_day_start {
                 continue;
             }
             let (value, baseline, unit, floor) = match (session.cost, cost_median) {
@@ -972,7 +1020,7 @@ pub(crate) fn detect(
                 id: format!("{}:{tool}:{id}", AnomalyKind::ExpensiveSession.key()),
                 kind: AnomalyKind::ExpensiveSession,
                 granularity: Granularity::Session,
-                bucket: last_at.format("%Y-%m-%d").to_string(),
+                bucket: day_start.day_of(last_at).format("%Y-%m-%d").to_string(),
                 subject: Some((*id).to_string()),
                 tool: Some((*tool).to_string()),
                 value: round(value, places),
@@ -984,7 +1032,7 @@ pub(crate) fn detect(
                 last_at,
             });
         }
-        sort_findings(&mut session_findings);
+        sort_findings(&mut session_findings, day_start);
         session_findings.truncate(MAX_SESSION_FINDINGS);
         findings.extend(session_findings);
         mark(
@@ -1054,7 +1102,7 @@ pub(crate) fn detect(
         }
     }
 
-    sort_findings(&mut findings);
+    sort_findings(&mut findings, day_start);
     findings.truncate(MAX_FINDINGS);
     AnomalyReport {
         generated_at: String::new(),
@@ -1072,20 +1120,21 @@ pub(crate) fn detect(
                     .unwrap_or(CheckState::InsufficientBaseline),
             })
             .collect(),
+        day_start,
     }
 }
 
 /// Newest first, then the strongest deviation, then a stable id order.
-fn sort_findings(findings: &mut [AnomalyFinding]) {
+fn sort_findings(findings: &mut [AnomalyFinding], day_start: DayStart) {
     let strength = |finding: &AnomalyFinding| match finding.ratio {
         Some(ratio) => ratio,
         // Rate findings: points of change scaled into the same rough range.
         None => 1.0 + (finding.baseline - finding.value).abs() * 10.0,
     };
     findings.sort_by(|a, b| {
-        b.last_at
-            .date()
-            .cmp(&a.last_at.date())
+        day_start
+            .day_of(b.last_at)
+            .cmp(&day_start.day_of(a.last_at))
             .then_with(|| {
                 strength(b)
                     .partial_cmp(&strength(a))

@@ -248,7 +248,11 @@ export function peerWindow(lastDay: string, days = PEER_WINDOW_DAYS): { start: s
 }
 
 /** 同一工具其他会话的平均值；当前会话不计入。没有其他会话时为 null。 */
-export function peerAverage(response: BehaviorAnalysisResponse, self: { sessionId: string; tool: string }): PeerAverage | null {
+export function peerAverage(
+  response: BehaviorAnalysisResponse,
+  self: { sessionId: string; tool: string },
+  window: { start: string; end: string },
+): PeerAverage | null {
   const tool = self.tool.toLowerCase();
   const others = response.sessions.filter(session => session.tool.toLowerCase() === tool && session.id !== self.sessionId);
   if (!others.length) return null;
@@ -256,8 +260,8 @@ export function peerAverage(response: BehaviorAnalysisResponse, self: { sessionI
   const allCosts = costs.every(isKnownCost);
   return {
     tool: self.tool,
-    windowStart: response.meta.start,
-    windowEnd: response.meta.end,
+    windowStart: window.start,
+    windowEnd: window.end,
     sessions: others.length,
     topOnly: response.meta.sessionsTruncated,
     tokens: others.reduce((sum, session) => sum + num(session.tokens), 0) / others.length,
@@ -283,7 +287,7 @@ export async function loadPeerAverage(self: { sessionId: string; tool: string; l
       tokenMode: 'effective',
     },
   });
-  return peerAverage(response, self);
+  return peerAverage(response, self, window);
 }
 
 export interface WindowTotals {

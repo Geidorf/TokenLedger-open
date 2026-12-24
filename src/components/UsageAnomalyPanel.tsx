@@ -20,6 +20,8 @@ const VISIBLE_FINDINGS = 6;
 
 interface UsageAnomalyPanelProps {
   onSelectDate?: (date: string, entity?: { tools: string[]; models: string[] }) => void;
+  /** 用户设的每天起始时刻，0–6 点。 */
+  dayStartHour?: number;
 }
 
 interface UsageAnomalyViewProps extends UsageAnomalyPanelProps {
@@ -29,12 +31,12 @@ interface UsageAnomalyViewProps extends UsageAnomalyPanelProps {
   notifySaving: boolean;
   notifyError: string;
   onNotifyChange: (notify: boolean) => void;
-  today?: Date;
+  now?: Date;
 }
 
-function FindingCard({ finding, today, onSelectDate }: { finding: AnomalyFinding; today?: Date; onSelectDate?: UsageAnomalyPanelProps['onSelectDate'] }) {
+function FindingCard({ finding, now, dayStartHour, onSelectDate }: { finding: AnomalyFinding; now?: Date; dayStartHour?: number; onSelectDate?: UsageAnomalyPanelProps['onSelectDate'] }) {
   const t = useT();
-  const copy = describeFinding(finding, today);
+  const copy = describeFinding(finding, now, dayStartHour);
   const aria = { title: copy.title, when: copy.when, value: copy.value, comparison: copy.comparison };
   const drill = onSelectDate ? findingDrill(finding) : null;
   // 昂贵会话没有单日下钻，改为打开这个会话的详情。
@@ -85,7 +87,7 @@ function FindingCard({ finding, today, onSelectDate }: { finding: AnomalyFinding
   );
 }
 
-export function UsageAnomalyView({ report, error, notify, notifySaving, notifyError, onNotifyChange, onSelectDate, today }: UsageAnomalyViewProps) {
+export function UsageAnomalyView({ report, error, notify, notifySaving, notifyError, onNotifyChange, onSelectDate, dayStartHour, now }: UsageAnomalyViewProps) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
   const titleId = useId();
@@ -153,7 +155,7 @@ export function UsageAnomalyView({ report, error, notify, notifySaving, notifyEr
       ) : (
         <div className="anomaly-items-grid">
           {visible.map((finding) => (
-            <FindingCard key={finding.id} finding={finding} today={today} onSelectDate={onSelectDate} />
+            <FindingCard key={finding.id} finding={finding} now={now} dayStartHour={dayStartHour} onSelectDate={onSelectDate} />
           ))}
           {findings.length > visible.length && (
             <button type="button" className="anomaly-item-card is-more" onClick={() => setExpanded(true)}>
@@ -176,7 +178,7 @@ export function UsageAnomalyView({ report, error, notify, notifySaving, notifyEr
 }
 
 /** 概览「消费洞察」里的用量异常卡片；只在本机范围出现。 */
-function UsageAnomalyPanelComponent({ onSelectDate }: UsageAnomalyPanelProps) {
+function UsageAnomalyPanelComponent({ onSelectDate, dayStartHour }: UsageAnomalyPanelProps) {
   const { report, error } = useUsageAnomalies(true);
   const settings = useUsageAnomalySettings(true);
   return (
@@ -188,6 +190,7 @@ function UsageAnomalyPanelComponent({ onSelectDate }: UsageAnomalyPanelProps) {
       notifyError={settings.error}
       onNotifyChange={(notify) => void settings.save({ notify })}
       onSelectDate={onSelectDate}
+      dayStartHour={dayStartHour}
     />
   );
 }
