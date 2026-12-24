@@ -12,7 +12,7 @@ const PAGES: { hash: string; current: Current; marker: string }[] = [
   { hash: 'records', current: { label: '明细' }, marker: '精确筛选' },
   { hash: 'behavior', current: { label: '会话' }, marker: '会话数' },
   { hash: 'allowances', current: { label: '额度' }, marker: '订阅额度' },
-  { hash: 'settings-scan', current: { label: '设置与云端' }, marker: '扫描与启动' },
+  { hash: 'settings-scan', current: { label: '设置与云端' }, marker: '通用' },
 ];
 
 // 需要「模型接入」打开才存在的页面（总开关关闭时顶栏不渲染它们）。

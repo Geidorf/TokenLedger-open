@@ -11,8 +11,12 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsToggleRow,
+  useSettingAutoSave,
 } from "./SettingsPrimitives";
+import { DayRolloverCard, type DayRolloverCardProps } from "./DayRolloverCard";
+import { LanguageCard } from "./LanguageCard";
 import { IntervalSelect } from "./IntervalSelect";
+import { Select } from '../Select';
 
 export interface ScanStartupSectionProps {
   appSettings: AppSettings;
@@ -20,7 +24,12 @@ export interface ScanStartupSectionProps {
   onSettingChange: SettingChange;
   onSettingChangeDebounced: SettingChange<GeneralSettingKey>;
   onFlushSettingChange: () => void;
+  /** 每天的起始时刻；不传则不渲染那张卡。 */
+  dayRollover?: DayRolloverCardProps;
 }
+
+/** 目录草稿停手多久后自动保存。 */
+const EXTRA_DIRS_SAVE_DELAY_MS = 1000;
 
 /** 扫描间隔的档位（分钟）。默认 15 分钟；后端下限仍是 60 秒。 */
 const SCAN_INTERVAL_MINUTES = [5, 15, 30, 60] as const;
@@ -161,23 +170,55 @@ function useAutostartStatus(busy: boolean) {
   return { state, reload, requestChange, busy: pendingSnapshot };
 }
 
+/**
+ * 额外的 Codex 目录：多行文本，自动保存。
+ *
+ * 停手一会儿、失焦、离开设置页或窗口隐藏时都会提交，输入不会因为没点别处而丢。
+ * 保存期间不禁用文本框（禁用会夺走焦点、打断输入）；用户正在编辑时也不拿刚存回来的
+ * 规范化结果覆盖草稿。
+ */
 function CodexExtraDirsRow(props: ScanStartupSectionProps) {
   const saved = props.appSettings.codex_extra_dirs ?? [];
   const savedText = saved.join("\n");
   const [draft, setDraft] = useState(savedText);
-  useEffect(() => setDraft(savedText), [savedText]);
-  const commit = () => {
-    const next = parseExtraDirs(draft);
-    if (next.join("\n") !== savedText) {
-      props.onSettingChange("codex_extra_dirs", next);
-    }
-  };
+  const save = useSettingAutoSave<"codex_extra_dirs">(props.onSettingChange);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const savedTextRef = useRef(savedText);
+  savedTextRef.current = savedText;
+  const focused = useRef(false);
+  const timer = useRef<number | null>(null);
+  const changeRef = useRef(save.change);
+  changeRef.current = save.change;
+
+  const commit = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    const next = parseExtraDirs(draftRef.current);
+    if (next.join("\n") !== savedTextRef.current) changeRef.current("codex_extra_dirs", next);
+  }, []);
+
+  // 外部来的新值（保存结果、别处改动）只在没有未提交草稿时采用。
+  useEffect(() => {
+    if (focused.current && parseExtraDirs(draftRef.current).join("\n") !== savedText) return;
+    if (!focused.current) setDraft(savedText);
+  }, [savedText]);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", commit);
+    return () => {
+      window.removeEventListener("pagehide", commit);
+      commit();
+    };
+  }, [commit]);
+
   return (
     <SettingsRow
       label={t("scanStartup.codexDirs.label")}
       hint={t("scanStartup.codexDirs.hint")}
       icon={FolderSearch}
       wideControl
+      saveFeedback={save.feedbackFor("codex_extra_dirs")}
     >
       <textarea
         className="settings-input settings-dir-list"
@@ -186,9 +227,19 @@ function CodexExtraDirsRow(props: ScanStartupSectionProps) {
         value={draft}
         placeholder={"%APPDATA%\\Example\\codex-home\n~/example/codex-home"}
         aria-label={t("scanStartup.codexDirs.label")}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        disabled={props.busy.settings}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          draftRef.current = event.target.value;
+          if (timer.current !== null) window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(commit, EXTRA_DIRS_SAVE_DELAY_MS);
+        }}
+        onFocus={() => { focused.current = true; }}
+        onBlur={() => {
+          focused.current = false;
+          commit();
+          // 没有改动时也把草稿收成规范写法（去空行、去重）。
+          if (parseExtraDirs(draftRef.current).join("\n") === savedTextRef.current) setDraft(savedTextRef.current);
+        }}
       />
     </SettingsRow>
   );
@@ -198,6 +249,7 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
   const { appSettings, busy } = props;
   const metric = parseTrayTextMetric(appSettings.tray_text_metric);
   const autostart = useAutostartStatus(busy.settings);
+  const save = useSettingAutoSave<GeneralSettingKey>(props.onSettingChange);
 
   let autostartControl: React.ReactNode;
   if (autostart.state.phase === "loading") {
@@ -269,20 +321,22 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
   }
 
   return (
-    <SettingsSection id="scan" saveMode="automatic" title={t("scanStartup.section.title")}>
+    <SettingsSection id="scan" title={t("scanStartup.section.title")}>
+      <LanguageCard />
       <SettingsCard title={t("scanStartup.scanCard.title")}>
         <SettingsGroup>
           <SettingsRow
             label={t("scanStartup.scan.label")}
             hint={t("scanStartup.scan.hint")}
             icon={Timer}
+            saveFeedback={save.feedbackFor("scan_interval_secs")}
           >
             <IntervalSelect
               seconds={appSettings.scan_interval_secs}
               presetMinutes={SCAN_INTERVAL_MINUTES}
               aria-label={t("scanStartup.scan.intervalAria")}
               disabled={busy.settings}
-              onChange={(seconds) => props.onSettingChange("scan_interval_secs", seconds)}
+              onChange={(seconds) => save.change("scan_interval_secs", seconds)}
             />
           </SettingsRow>
           <CodexExtraDirsRow {...props} />
@@ -327,25 +381,25 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
                 : t("scanStartup.trayMetric.costHint")
             }
             icon={Gauge}
+            saveFeedback={save.feedbackFor("tray_text_metric")}
           >
-            <select
+            <Select
               className="settings-select"
               aria-label={t("scanStartup.trayMetric.aria")}
               value={metric}
               disabled={busy.settings || !appSettings.tray_text_enabled}
-              onChange={(event) =>
-                props.onSettingChange("tray_text_metric", event.target.value)
-              }
+              onChange={(event) => save.change("tray_text_metric", event.target.value)}
             >
               {TRAY_TEXT_METRICS.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </SettingsRow>
         </SettingsGroup>
       </SettingsCard>
+      {props.dayRollover && <DayRolloverCard {...props.dayRollover} />}
     </SettingsSection>
   );
 }

@@ -4,6 +4,7 @@ import type { Mock } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsChanges } from '../types';
 import { useSettings } from './useSettings';
+import { expectInlineSaveFeedback, takeInlineSaveFeedback } from '../utils/settingsSaveFeedback';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
@@ -113,6 +114,57 @@ describe('useSettings 系统登录自启', () => {
       expect(invokeMock).toHaveBeenCalledWith('save_settings', { changes: { start_minimized: true } });
     });
     expect(invokeMock.mock.calls.some(([command]) => command === 'set_autostart_enabled')).toBe(false);
+    unmount();
+  });
+});
+
+describe('保存成功的回应只说一次（评审 I11）', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    takeInlineSaveFeedback();
+  });
+
+  function saving(result: Record<string, unknown>) {
+    invokeMock.mockImplementation(async (command: string) => (
+      command === 'get_settings' ? DEFAULT_SETTINGS : { message: '设置已保存', settings: DEFAULT_SETTINGS, ...result }
+    ));
+  }
+
+  it('设置行登记了原位回应：成功不再弹全局提示', async () => {
+    saving({});
+    const { result, props, unmount } = renderSettings();
+    expectInlineSaveFeedback();
+    await act(async () => { expect(await result.current.updateSetting('start_minimized', true)).toBe(true); });
+    expect(props.showMessage).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('没有登记的调用方（设置页之外）照旧弹「设置已保存」', async () => {
+    saving({});
+    const { result, props, unmount } = renderSettings();
+    await act(async () => { await result.current.updateSetting('routing_publish_enabled', true); });
+    expect(props.showMessage).toHaveBeenCalledExactlyOnceWith('success', '设置已保存');
+    unmount();
+  });
+
+  it('壁纸没应用上这类需要多说一句的结果，登记了也照样提示', async () => {
+    saving({ wallpaperWarning: '壁纸设置已保存，但应用失败：权限不足' });
+    const { result, props, unmount } = renderSettings();
+    expectInlineSaveFeedback();
+    await act(async () => { await result.current.updateSetting('wallpaper_desktop_enabled', true); });
+    expect(props.showMessage).toHaveBeenCalledExactlyOnceWith('warning', '壁纸设置已保存，但应用失败：权限不足');
+    unmount();
+  });
+
+  it('保存失败返回 false 并保留错误提示，设置行据此给出重试', async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'get_settings') return DEFAULT_SETTINGS;
+      throw new Error('disk full');
+    });
+    const { result, props, unmount } = renderSettings();
+    expectInlineSaveFeedback();
+    await act(async () => { expect(await result.current.updateSetting('start_minimized', true)).toBe(false); });
+    expect(props.showMessage).toHaveBeenCalledWith('error', '保存设置失败: Error: disk full');
     unmount();
   });
 });

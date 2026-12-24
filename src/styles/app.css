@@ -11,7 +11,8 @@
  *   2. `shell.css` —— 应用外壳：窗口、侧栏、顶栏。
  *   3. `surfaces.css` —— 面板、卡片、表格等表面。
  *   4. `settings-pages.css` —— 设置页专有版式，必须晚于 surfaces 才能覆盖面板内边距。
- *   5. `onboarding.css` —— 首次运行引导，覆盖范围要压过外壳与设置页。
+ *   5. `select.css` —— 单选下拉的唯一外观（评审 V4），晚于设置页才能在字段规则之上补出箭头。
+ *   6. `onboarding.css` —— 首次运行引导，覆盖范围要压过外壳与设置页。
  *
  * 组件私有的 CSS（`usage-page.css`、`overviewDrill.css` 等）仍由各自组件 import：
  * 它们只在自己的子树里生效，不参与全局层叠竞争。往这里加新文件之前先问一句
@@ -22,4 +23,5 @@
 @import './shell.css';
 @import './surfaces.css';
 @import './settings-pages.css';
+@import './select.css';
 @import './onboarding.css';

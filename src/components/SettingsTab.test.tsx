@@ -53,6 +53,16 @@ vi.mock("./settings/PricingSection", async () => {
     ),
   };
 });
+vi.mock("./settings/BackupSyncSection", () => ({
+  BackupSyncSection: () => (
+    <div id="settings-backup" tabIndex={-1}>
+      备份内容
+      <div id="settings-local-backup" tabIndex={-1}>
+        本机备份卡
+      </div>
+    </div>
+  ),
+}));
 vi.mock("./settings/DataHelpSection", () => ({
   DataHelpSection: () => (
     <div id="settings-data" tabIndex={-1}>
@@ -182,14 +192,14 @@ describe("SettingsTab", () => {
     };
     const { rerender } = render(<SettingsTab {...legacyProps} />);
     expect(screen.getByRole("button", {
-      name: /^扫描与启动.*默认$/,
+      name: /^通用.*默认$/,
     })).toBeVisible();
     rerender(<SettingsTab {...legacyProps} scanStartup={{
       ...legacyProps.scanStartup,
       appSettings: { ...legacyProps.scanStartup.appSettings, start_minimized: true },
     }} />);
     expect(screen.getByRole("button", {
-      name: /^扫描与启动.*已配置$/,
+      name: /^通用.*已配置$/,
     })).toBeVisible();
   });
 
@@ -222,6 +232,55 @@ describe("SettingsTab", () => {
     );
   });
 
+  it("分区调整后，原有的分区锚点逐个仍落到自己的分区（评审 I11）", () => {
+    render(<SettingsTab {...props} />);
+    const contentOf: Record<string, string> = {
+      "settings-scan": "扫描内容",
+      "settings-widget": "挂件内容",
+      "settings-wallpaper": "壁纸内容",
+      "settings-cloud": "账户内容",
+      "settings-quota": "额度内容",
+      "settings-pricing": "价格内容",
+      "settings-data": "数据内容",
+      "settings-backup": "备份内容",
+    };
+    for (const [anchor, text] of Object.entries(contentOf)) {
+      window.history.replaceState(null, "", `#${anchor}`);
+      fireEvent(window, new HashChangeEvent("hashchange"));
+      expect(screen.getByText(text, { exact: false }), anchor).toBeVisible();
+      expect(document.activeElement?.id, anchor).toBe(anchor);
+    }
+  });
+
+  it("卡片锚点打开它所在的分区，并把焦点交给那张卡", () => {
+    const onSettingsAnchorHandled = vi.fn();
+    render(
+      <SettingsTab
+        {...props}
+        settingsAnchor="settings-local-backup"
+        onSettingsAnchorHandled={onSettingsAnchorHandled}
+      />,
+    );
+    expect(screen.getByText("本机备份卡")).toBeVisible();
+    expect(window.location.hash).toBe("#settings-local-backup");
+    expect(document.activeElement).toBe(screen.getByText("本机备份卡"));
+    return waitFor(() =>
+      expect(onSettingsAnchorHandled).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  it("地址栏里的卡片锚点同样可达；认不出的锚点回到第一个分区", () => {
+    window.history.replaceState(null, "", "#settings-local-backup");
+    const view = render(<SettingsTab {...props} />);
+    expect(screen.getByText("本机备份卡")).toBeVisible();
+    expect(document.activeElement).toBe(screen.getByText("本机备份卡"));
+    view.unmount();
+
+    window.history.replaceState(null, "", "#settings-nowhere");
+    render(<SettingsTab {...props} />);
+    expect(screen.getByText("扫描内容")).toBeVisible();
+  });
+
   it("切换长分区后重置应用内容滚动位置，同分区刷新或重复点击保持当前滚动位置", () => {
     const content = document.createElement("div");
     content.className = "app-content";
@@ -229,7 +288,7 @@ describe("SettingsTab", () => {
     const view = render(<SettingsTab {...props} />, { container: content });
     content.scrollTop = 480;
     // 重复点击当前所在分区或同分区内 props 刷新时，保留浏览滚动位置
-    fireEvent.click(screen.getByRole("button", { name: /扫描与启动/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^通用/ }));
     expect(content.scrollTop).toBe(480);
     view.rerender(<SettingsTab {...props} dataHelp={{ ...props.dataHelp, dbInfoError: "刷新中" }} />);
     expect(content.scrollTop).toBe(480);
@@ -250,7 +309,7 @@ describe("SettingsTab", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "清除设置搜索" }));
     expect(
-      screen.getByRole("button", { name: /扫描与启动/ }),
+      screen.getByRole("button", { name: /^通用/ }),
     ).toBeInTheDocument();
   });
   it("单结果回车直接打开，清空搜索并把焦点交给打开的分区", () => {

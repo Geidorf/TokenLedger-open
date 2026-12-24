@@ -3534,7 +3534,9 @@ test('disabled settings actions remove the primary affordance and explain the ne
   assert.match(cloud, /className="settings-action-note" id=\{firstSyncHintId\}/);
   assert.match(css, /\.primary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);[\s\S]*color: var\(--color-text-tertiary\);/);
   assert.match(css, /\.secondary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);/);
-  assert.match(css, /\.settings-action-note::before \{[\s\S]*content: "下一步：";/);
+  // 「下一步：」前缀走文案表（英文界面也要有），不再写死在 CSS 的 content 里。
+  assert.match(cloud, /className="settings-action-note-prefix">\{t\('cloud\.hint\.next'\)\}/);
+  assert.doesNotMatch(css, /content: "下一步：";/);
 });
 
 test('phone cloud setup keeps the next verification action in the first viewport', () => {
@@ -4001,7 +4003,7 @@ test('cold-start scans do not trigger idle cloud sync without local changes', ()
   assert.doesNotMatch(nativeSource, /Err\(error\)[\s\S]*get_quota_snapshot_sync_status_impl\(ctx\)/);
 });
 
-test('cloud status and remote quota reads require an explicit user check', () => {
+test('cloud status is read only inside the cloud account section, remote quota reads need a known sign-in', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const lifecycle = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloudLifecycle.ts'));
   const cloud = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloud.ts'));
@@ -4039,7 +4041,12 @@ test('cloud status and remote quota reads require an explicit user check', () =>
   assert.match(sidebar, /onCheckCloudStatus\?: \(\) => void/);
   assert.match(sidebar, /if \(!cloudStatusKnown && onCheckCloudStatus\)/);
   assert.match(cloudSection, /t\('cloud\.status\.note'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'cloud\.status\.note': '查看登录状态会读取本机钥匙串，仅在你主动点击后执行。'/);
+  // 评审 I7：云端已配置时，用户走进「云端账户」这一区就读一次状态，不必再多点一下。
+  // 自动读取只发生在这个分区里、每次挂载至多一次，失败不自己重试；
+  // 应用启动、侧栏与其他页面仍然不读钥匙串（上面几条断言照旧守着）。
+  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'cloud\.status\.note': '进入这一页时会读一次登录状态，需要访问本机钥匙串。'/);
+  assert.match(cloudSection, /if \(autoChecked\.current \|\| editingConfig\) return;\s*if \(!configured \|\| statusKnown \|\| statusChecking \|\| statusError \|\| !onCheckStatus\) return;\s*autoChecked\.current = true;\s*onCheckStatus\(\);/);
+  assert.match(cloudSection, /t\('cloud\.status\.recheck'\)/);
   assert.match(cloud, /t\('cloudMsg\.keychain'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /当前授权周期内不会重复读取本机钥匙串；请确认登录钥匙串已解锁后，主动重试/);
   assert.match(cloudSection, /id=\{statusErrorId\}[\s\S]*statusErrorId/);
@@ -4210,13 +4217,14 @@ test('全局样式表的加载顺序只在 src/styles/app.css 里声明一处', 
     './shell.css',
     './surfaces.css',
     './settings-pages.css',
+    './select.css',
     './onboarding.css',
   ]);
 
   // 入口只能引一处：main.tsx 再逐个 import 全局样式，顺序就又变成隐式的了。
   assert.match(main, /^import '\.\/styles\/app\.css';$/m);
   assert.doesNotMatch(main, /import '\.\/index\.css';/);
-  for (const name of ['shell.css', 'surfaces.css', 'settings-pages.css', 'onboarding.css']) {
+  for (const name of ['shell.css', 'surfaces.css', 'settings-pages.css', 'select.css', 'onboarding.css']) {
     assert.ok(!main.includes(`./styles/${name}`), `main.tsx 不应直接引入 ${name}，顺序在 app.css 声明`);
   }
 
@@ -6415,7 +6423,9 @@ test('弹窗与模态遮罩使用 Portal 挂载至根节点并保持最高层级
 // T10.115 replaces the long-page scrollspy with one visible settings destination.
 // Rendering, focus, history and retained form state are exercised in SettingsTab.test.tsx.
 test('settings destinations stay reachable through user language and unique stable hashes', () => {
-  assert.equal(new Set(SETTINGS_DESTINATIONS.map((item) => item.id)).size, 9);
+  // 评审 I11：「备份与同步」从「数据与帮助」里拆出来独立成区，共十个分区。
+  assert.equal(new Set(SETTINGS_DESTINATIONS.map((item) => item.id)).size, 10);
+  assert.equal(findSettingsDestinations('WebDAV')[0].id, 'settings-backup');
   assert.equal(findSettingsDestinations('')[0].id, 'settings-scan');
   assert.equal(findSettingsDestinations('壁纸')[0].id, 'settings-wallpaper');
   assert.equal(findSettingsDestinations('不存在的设置关键词').length, 0);

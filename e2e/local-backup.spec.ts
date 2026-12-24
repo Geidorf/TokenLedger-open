@@ -1,10 +1,10 @@
 import { expect, openPage, test } from './fixtures';
 
-// 「数据与帮助」里的备份与迁移、数据库体检（契约 local-backup-v1）。
+// 「备份与同步」里的备份与迁移、「数据与帮助」里的数据库体检（契约 local-backup-v1）。
 
 test.describe('设置：备份与迁移', () => {
   test('导出要两次密码一致；恢复先预览，再交回预览摘要合并恢复', async ({ page, ipc }) => {
-    await openPage(page, 'settings-data');
+    await openPage(page, 'settings-backup');
     const card = page.locator('.settings-card, section').filter({ hasText: '备份与迁移' }).last();
     await card.scrollIntoViewIfNeeded();
     const exportButton = card.getByRole('button', { name: '导出加密备份' });
