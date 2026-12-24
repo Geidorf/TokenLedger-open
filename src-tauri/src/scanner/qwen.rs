@@ -47,6 +47,19 @@ fn qwen_projects_roots_from(
     roots
 }
 
+pub(crate) const QWEN_PROJECTS_MAX_DEPTH: usize = 6;
+
+/// Only `*.jsonl` files below a `chats` directory are transcripts; other
+/// project files (plans, file history, memory) are never parsed.
+pub(crate) fn is_qwen_transcript(projects_root: &Path, path: &Path) -> bool {
+    path.extension().and_then(|ext| ext.to_str()) == Some("jsonl")
+        && path.strip_prefix(projects_root).is_ok_and(|relative| {
+            relative
+                .components()
+                .any(|component| component.as_os_str() == "chats")
+        })
+}
+
 pub(crate) fn scan_qwen(
     logs: &mut Vec<LogRecord>,
     checkpoints: &HashMap<String, crate::db::ScanCheckpoint>,
@@ -69,25 +82,12 @@ pub(crate) fn scan_qwen_root(
     if !projects_root.is_dir() {
         return 0;
     }
-    // Only `*.jsonl` files below a `chats` directory are transcripts; other
-    // project files (plans, file history, memory) are never parsed.
     let mut files: Vec<PathBuf> = WalkDir::new(projects_root)
-        .max_depth(6)
+        .max_depth(QWEN_PROJECTS_MAX_DEPTH)
         .into_iter()
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.file_type().is_file())
-        .filter(|entry| {
-            let in_chats = entry
-                .path()
-                .strip_prefix(projects_root)
-                .ok()
-                .is_some_and(|relative| {
-                    relative
-                        .components()
-                        .any(|component| component.as_os_str() == "chats")
-                });
-            in_chats && entry.path().extension().and_then(|ext| ext.to_str()) == Some("jsonl")
-        })
+        .filter(|entry| is_qwen_transcript(projects_root, entry.path()))
         .map(|entry| entry.into_path())
         .collect();
     files.sort();

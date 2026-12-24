@@ -223,7 +223,8 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 | OpenCode / Kilo | 首条助手消息 `data.path.cwd`（`path.root` 作仓库根，只在 SQLite 内提取），缺失时取 `session.directory` |
 | Zcode | `session.directory`（旧库 `session.path`） |
 | MiniMax Code | v2 `local_runtime_sessions.project_workspace_dir`，缺失时取 `workspace_dir`，默认工作区归“托管会话”；旧库 `sessions.workspace_dir` |
-| WorkBuddy 项目日志 | JSONL 行顶层 `cwd` |
+| WorkBuddy 项目日志、Qwen Code | JSONL 行顶层 `cwd` |
+| GitHub Copilot CLI | `session.start` 事件的 `data.context.cwd` |
 | Qclaw JSONL / Pi | 会话头 `cwd` |
 | Hermes | `sessions.cwd`，`sessions.git_repo_root` 作仓库根，缺 `cwd` 时取仓库根 |
 | ReasoniX | meta 的 `workspace_root` / `workspace`，缺失时按同目录、编码核对一致的会话推断 |
@@ -232,7 +233,7 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 | Grok CLI | `summary.json` 的 `info.cwd`，`git_root_dir` 作仓库根，缺 `cwd` 时取仓库根 |
 | Gemini CLI | 会话所在 `tmp/<项目短名>/.project_root`，只取首个非空行，最多 4 KiB；另读会话文件开头的 `sessionId` 以定位会话 |
 | Kimi Code / Kimi Desktop | 依次取 `state.json.workDir`、`session_index.jsonl` 的 `workDir`、`state.json.cwd`、`workspaces.json` 的工作区 `root`（只接受字符串） |
-| Antigravity、腾讯 Marvis、Trae、WorkBuddy Agent 日志、Qclaw Hermes 响应库、Qwen Code（记录里有 `cwd`，项目索引暂未接入） | 无，显示为“未归属” |
+| Antigravity、腾讯 Marvis、Trae、WorkBuddy Agent 日志、Qclaw Hermes 响应库、Cline / Roo Code / Kilo Code、goose | 无，显示为“未归属” |
 
 ---
 

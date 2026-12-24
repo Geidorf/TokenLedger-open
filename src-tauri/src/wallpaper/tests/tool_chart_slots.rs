@@ -145,13 +145,13 @@ fn fnv1a_fixed_vectors_match_the_desktop_and_android_implementations() {
         ("some_future_tool", 5),
         ("未来工具", 1),
         ("cursor", 8),
-        ("cline", 1),
+        ("aider", 3),
     ] {
         assert_eq!(tool_chart_slot(name), expected, "tool_chart_slot({name:?})");
     }
     // Leading/trailing whitespace is trimmed before hashing.
     assert_eq!(tool_chart_slot("  cursor  "), tool_chart_slot("cursor"));
-    assert_eq!(tool_chart_slot("\tcline\n"), tool_chart_slot("cline"));
+    assert_eq!(tool_chart_slot("\taider\n"), tool_chart_slot("aider"));
 }
 
 #[test]

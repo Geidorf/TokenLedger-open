@@ -181,9 +181,9 @@ fn record_prefixes_map_to_their_source_family() {
             ("kimi_", Kimi),
             ("kimidesktop_", KimiDesktop),
             ("pi_", Pi),
+            ("qwen_", Qwen),
+            ("copilot_", Copilot),
             // 项目索引还不支持这几个来源，记录按未知来源处理。
-            ("qwen_", Unknown),
-            ("copilot_", Unknown),
             ("cline_", Unknown),
             ("roo_", Unknown),
             ("kilocode_", Unknown),
@@ -234,10 +234,7 @@ fn every_fallback_price_is_in_the_bundled_table() {
     }
 }
 
-/// 有意不登记的工具：显示名取首字母大写，图表色按名字哈希。
-const UNLISTED: [&str; 6] = ["qwen", "copilot", "cline", "roo", "kilocode", "goose"];
-
-/// 新工具要么在两份共享表里都登记，要么写进 [`UNLISTED`]；只登记一半也不行。
+/// 每个会写进账本的工具都要在两份共享表里登记，否则颜色按名字哈希、名字只把首字母大写。
 #[test]
 fn display_names_and_chart_slots_cover_every_ledger_tool() {
     let names: Value = serde_json::from_str(include_str!(
@@ -250,17 +247,14 @@ fn display_names_and_chart_slots_cover_every_ledger_tool() {
     .unwrap();
     let has = |table: &Value, group: &str, id: &str| table[group].get(id).is_some();
     for tool in ledger_tools() {
-        let listed = !UNLISTED.contains(&tool.id);
-        assert_eq!(
+        assert!(
             has(&names, "names", tool.id) || has(&names, "aliases", tool.id),
-            listed,
-            "{} 的显示名",
+            "{} 没有显示名",
             tool.id
         );
-        assert_eq!(
+        assert!(
             has(&slots, "registered", tool.id) || has(&slots, "aliases", tool.id),
-            listed,
-            "{} 的图表槽位",
+            "{} 没有图表槽位",
             tool.id
         );
     }

@@ -20,7 +20,13 @@
     "kimi": "Kimi",
     "trae": "Trae",
     "minimax": "MiniMax",
-    "zcode": "ZCode"
+    "zcode": "ZCode",
+    "qwen": "Qwen Code",
+    "copilot": "Copilot",
+    "cline": "Cline",
+    "roo": "Roo Code",
+    "kilocode": "Kilo Code",
+    "goose": "Goose"
   },
   "aliases": {
     "deepseekgui": "deepseek",

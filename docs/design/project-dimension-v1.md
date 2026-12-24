@@ -86,6 +86,10 @@
 | Kimi Code（`kimi_`、`kimi_v2_`） | `sessions/<工作区目录>/<会话>/state.json` 的 `workDir`（部分文件另有 `cwd`）；`session_index.jsonl` 的 `{sessionId, sessionDir, workDir}`；`workspaces.json` 的 `{root, name}` | 每会话 | `session_index.jsonl` 40/40 行有 `workDir`；抽样 20 个 `state.json`，15 个有 `workDir`；另一批 40 个中 8 个带 `cwd` 键（2 个与 `workDir` 相同）；`workspaces.json` 的 8 个工作区键都形如 `wd_<文件夹名>_<哈希>`，都含根目录末级名；`state.json` 的 `title`、`lastPrompt` 不读 | 高 | 依次取 `state.json.workDir`、索引行 `workDir`、`state.json.cwd`，最后取所属工作区的 `root` | — |
 | Kimi Desktop（`kimidesktop_*`） | 同 Kimi Code | 每会话 | 抽样 20 个 `state.json`，都有 `workDir`；49 个样本都没有 `cwd` 键；索引 49/49；7 个工作区键中 6 个含根目录末级名 | 高 | 同上 | — |
 | Pi（`pi_`，含 Multica `pi-sessions`） | 第 1 行会话头 `cwd`；默认目录 `--<编码后的 cwd>--` | 每会话 | 2/2 样本有 `cwd`；本机无 Multica Pi 样本 | 高 | 取会话头 `cwd` | Multica 任务目录可能已被回收，按“托管会话”或字符串规则处理 |
+| Qwen Code（`qwen_`） | 每行 JSONL 顶层 `cwd`；目录 `<运行目录>/projects/<编码后的 cwd>/chats/**/*.jsonl` | 每条记录 | 无本机样本，按扫描器 fixture | 高 | 取首个 `cwd` | — |
+| GitHub Copilot CLI（`copilot_`） | `session-state/<会话>/events.jsonl` 首条 `session.start` 的 `data.context.cwd` | 每会话 | 无本机样本，按扫描器 fixture | 高 | 取首个 `cwd` | 旧版事件没有 `context` 时标“无法确定” |
+| Cline / Roo Code / Kilo Code（`cline_`、`roo_`、`kilocode_`） | 无。扫描读的两份任务文件都不含工作区 | — | — | 无 | 未归属（来源不支持） | — |
+| goose（`goose_`） | `sessions.db` 的 `sessions.working_dir`；扫描只读 `usage_ledger` | 每会话 | 无本机样本 | 高 | 暂不接入，未归属 | 接入时按 `session_id` 查这一列 |
 
 本机样本还说明一件事：Kimi 的工作区目录名、Claude 与 ReasoniX 的编码目录名，本来就把文件夹名写在来源日志的路径里。TokenLedger 为增量扫描保存的来源文件路径因此已经带有这些信息（§3.9）。
 

@@ -83,8 +83,8 @@ pub(crate) enum PassKind {
     /// active again) or an outdated rule version.
     Incremental,
     /// First scan after the process starts (review P2-4): orphan cleanup in
-    /// small batches, sessions without any index row (also below the
-    /// watermark), retryable outcomes last tried [`RETRY_AFTER_DAYS`] ago or
+    /// small batches, sessions without any index row or stored before their
+    /// source was supported (also below the watermark), retryable outcomes last tried [`RETRY_AFTER_DAYS`] ago or
     /// earlier, and the incremental work. Current rows are never redone.
     Startup,
     /// Every session: orphan cleanup, rows of an older generation or rule
@@ -370,8 +370,17 @@ fn plan_work(
     }
     if kind == PassKind::Startup {
         for pair in store::unindexed_pairs(conn, after_id).map_err(db)? {
-            if seen.insert((pair.tool.clone(), pair.session_id.clone())) {
-                work.push(pair.into());
+            let item = WorkItem::from(pair);
+            // Rows of a source that is still unsupported stay as they are.
+            if item.family == SourceFamily::Unknown
+                && store::existing_row(conn, &item.tool, &item.session_id)
+                    .map_err(db)?
+                    .is_some()
+            {
+                continue;
+            }
+            if seen.insert((item.tool.clone(), item.session_id.clone())) {
+                work.push(item);
             }
         }
         for row in store::stale_retryable(conn, RETRY_AFTER_DAYS).map_err(db)? {

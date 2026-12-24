@@ -83,8 +83,8 @@ fn family_is_decided_by_unique_key_prefix() {
         ("antigravity_x", SourceFamily::Antigravity),
         ("marvis_tencent_x", SourceFamily::MarvisTencent),
         ("trae_x", SourceFamily::Trae),
-        ("qwen_x", SourceFamily::Unknown),
-        ("copilot_x", SourceFamily::Unknown),
+        ("qwen_x", SourceFamily::Qwen),
+        ("copilot_x", SourceFamily::Copilot),
         ("cline_x", SourceFamily::Unknown),
         ("roo_x", SourceFamily::Unknown),
         ("kilocode_x", SourceFamily::Unknown),
@@ -377,6 +377,56 @@ fn s6_workbuddy_project_logs_by_session_id_or_stem() {
         probe.lookup(SourceFamily::WorkBuddyProject, "wb-session-2"),
         unresolved(Resolution::FieldMissing)
     );
+}
+
+/// The scanner's own fixtures: both tools record the directory in lines it
+/// already parses.
+#[test]
+fn qwen_and_copilot_sessions_carry_their_directory() {
+    let home = Scratch::new("src_qwen_copilot");
+    write_file(
+        &home.join(".qwen/projects/-work-demo/chats/session.jsonl"),
+        include_str!("../../../tests/fixtures/qwen-code/session.jsonl"),
+    );
+    // Outside `chats`: not a transcript, so never read.
+    write_file(
+        &home.join(".qwen/projects/-work-demo/plans/other.jsonl"),
+        jsonl(&[json!({"sessionId": "qwen-plan", "cwd": "/work/plan"})]),
+    );
+    write_file(
+        &home.join(".copilot/session-state/folder-id/events.jsonl"),
+        include_str!("../../../tests/fixtures/copilot-cli/events.jsonl"),
+    );
+    write_file(
+        &home.join(".copilot/session-state/no-context/events.jsonl"),
+        jsonl(&[json!({"type": "session.start", "data": {"content": "CANARY_PROMPT_TEXT"}})]),
+    );
+    let probe = Probe::new(&home);
+    for (family, session, expected) in [
+        (
+            SourceFamily::Qwen,
+            "6f1d2c3a-0000-4000-8000-000000000001",
+            found("/work/demo"),
+        ),
+        (
+            SourceFamily::Qwen,
+            "qwen-plan",
+            unresolved(Resolution::SourceMissing),
+        ),
+        (
+            SourceFamily::Copilot,
+            "3b6c1f0e-0000-4000-8000-00000000c0de",
+            found("/work/demo"),
+        ),
+        (SourceFamily::Copilot, "folder-id", found("/work/demo")),
+        (
+            SourceFamily::Copilot,
+            "no-context",
+            unresolved(Resolution::FieldMissing),
+        ),
+    ] {
+        assert_eq!(probe.lookup(family, session), expected, "{session}");
+    }
 }
 
 #[test]
@@ -876,6 +926,8 @@ fn source_family_names_round_trip() {
         SourceFamily::Kimi,
         SourceFamily::KimiDesktop,
         SourceFamily::Pi,
+        SourceFamily::Qwen,
+        SourceFamily::Copilot,
         SourceFamily::Antigravity,
         SourceFamily::MarvisTencent,
         SourceFamily::Trae,
@@ -889,11 +941,11 @@ fn source_family_names_round_trip() {
             "{family:?}"
         );
     }
-    // 17 families record a working directory; 5 (with unknown prefixes) do
+    // 19 families record a working directory; 5 (with unknown prefixes) do
     // not (review P3-10).
     assert_eq!(
         all.iter().filter(|family| family.is_supported()).count(),
-        17
+        19
     );
     assert_eq!(SourceFamily::parse("Claude"), None);
     assert_eq!(SourceFamily::parse(""), None);
