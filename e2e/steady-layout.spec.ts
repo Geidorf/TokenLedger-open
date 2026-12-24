@@ -82,7 +82,7 @@ test.describe('画面稳定', () => {
     await page.waitForLoadState('networkidle');
     await slow(page, ['get_entity_dashboard'], 300);
     const entity = await watch(page, () => (document.querySelector('.entity-dashboard-modal') as HTMLElement | null)?.offsetHeight, async () => {
-      await page.locator('.usage-summary').getByRole('button', { name: /codex.*专属看板/ }).click();
+      await page.locator('.usage-summary').getByRole('button', { name: /codex.*专属看板/i }).click();
       await expect(page.getByRole('dialog', { name: /codex/i }).locator('canvas').first()).toBeVisible();
     });
     expect(entity.filter(Boolean)).toHaveLength(1);
