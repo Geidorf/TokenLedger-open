@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -25,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -184,6 +186,44 @@ internal fun V2IconSwap(
 ) {
     V2Swap(palette, icon, modifier) { shown ->
         Icon(shown, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+    }
+}
+
+/**
+ * 图换了数据：新的一份当场画好，旧的一份盖在上面淡出，看得出换的是同一张图里的内容。
+ * 坐标和数字不跟着淡，当场就是新的。[animate] 为 false（待机屏）或关掉动画时没有旧的那一份。
+ */
+@Composable
+internal fun <T : Any> rememberV2Outgoing(palette: MobileV2Palette, value: T, animate: Boolean = true): V2Outgoing<T> {
+    val motion = animate && ledgerMotionEnabled(palette.isEInk)
+    val outgoing = remember { V2Outgoing(value) }
+    outgoing.replaceWith(value, motion)
+    LaunchedEffect(value) { outgoing.fadeOut() }
+    return outgoing
+}
+
+/** 正在盖在上面淡出的旧内容，见 [rememberV2Outgoing]。 */
+internal class V2Outgoing<T : Any>(private var shown: T) {
+    /** 没有在淡出的东西时为空。 */
+    var value: T? by mutableStateOf(null)
+        private set
+
+    /** 只在绘制阶段读。 */
+    var alpha: Float by mutableFloatStateOf(0f)
+        private set
+
+    fun replaceWith(next: T, motion: Boolean) {
+        if (next == shown) return
+        value = shown.takeIf { motion }
+        // 从第一帧起就是盖满的：等动画自己起步的话，旧的会先没了一帧再冒出来。
+        alpha = 1f
+        shown = next
+    }
+
+    suspend fun fadeOut() {
+        if (value == null) return
+        animate(1f, 0f, animationSpec = ledgerTween(LedgerMotion.POP_MILLIS, enabled = true)) { now, _ -> alpha = now }
+        value = null
     }
 }
 

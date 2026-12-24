@@ -5950,6 +5950,29 @@ test('安卓换查询不清空：旧内容留在原位、按它自己的查询�
   }
 });
 
+test('安卓趋势图：换了数据旧图盖着淡出，读数跟手而不挡住滚动', () => {
+  const chart = androidUiDeclaration('V2TrendChart');
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  assert.equal((androidUi.match(/= rememberV2Outgoing\(/gu) ?? []).length, 1);
+  assert.match(chart, /val outgoing = rememberV2Outgoing\(palette, plot, animateChanges\)/u);
+  // 待机屏一亮就是一整天，还要照顾省电与过热：换了数据直接就是新图。小组件预览同理，小组件自己不会动。
+  const ambient = androidDashboardUiFiles().filter((file) => file.includes(`${path.sep}ambient${path.sep}`));
+  const ambientCharts = ambient.flatMap((file) => withoutComments(readSource(file)).match(/\bV2TrendChart\([\s\S]*?\n\s*\)/gu) ?? []);
+  assert.equal(ambientCharts.length, 3);
+  for (const call of ambientCharts) assert.match(call, /animateChanges = false/u);
+
+  // 从图上起手竖着划是在滚页面：没分清是横着划之前，一个事件都不许拿走。
+  const reading = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'charts', 'TrendReading.kt')));
+  assert.equal((reading.match(/\.consume\(\)/gu) ?? []).length, 1);
+  assert.match(reading, /TrendTouch\.Drag -> \{[\s\S]*?change\.consume\(\)/u);
+  assert.match(reading, /if \(change == null \|\| change\.isConsumed\) return TrendTouch\.Scroll/u);
+  // 触感只在手指不抬、划过一格又一格时震；点一下不震。
+  assert.match(chart, /if \(dragging && next != null\) \{\s*runCatching \{ haptic\.performHapticFeedback\(/u);
+  // 同一个查询的后台刷新接着读原来那一格；换了查询或指标才收起来（DESIGN §6）。
+  assert.match(chart, /remember\(readingKey, metricMode\) \{ mutableStateOf<TrendReading\?>\(null\) \}/u);
+  assert.match(androidUiDeclaration('V2TrendInsightCard'), /readingKey = stats\.meta\?\.query/u);
+});
+
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */
 function wcagLuminance(argb) {
   const channel = (hex) => {

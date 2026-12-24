@@ -166,7 +166,8 @@ internal fun V2AmbientModePreviewCard(
                         AmbientElement.DeltaBadge -> Unit
                         AmbientElement.Sparkline -> V2TrendChart(
                             palette, stats.comparison, stats.trends,
-                            Modifier.fillMaxWidth().height(54.dp), compact = true, normalizeRange = true
+                            Modifier.fillMaxWidth().height(54.dp), compact = true, normalizeRange = true,
+                            animateChanges = false
                         )
                         AmbientElement.RhythmChart -> V2AmbientRhythmChart(
                             palette,
@@ -478,7 +479,10 @@ internal fun V2WidgetPreview(
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
             }
-            V2TrendChart(palette, stats.comparison, stats.trends, Modifier.fillMaxWidth().height(92.dp), compact = true)
+            V2TrendChart(
+                palette, stats.comparison, stats.trends,
+                Modifier.fillMaxWidth().height(92.dp), compact = true, animateChanges = false
+            )
             Row {
                 V2MiniMetric(stringResource(R.string.ambient_metric_cost), v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency), palette, Modifier.weight(1f))
                 V2MetricDivider(palette)

@@ -84,7 +84,6 @@ internal fun V2TrendInsightCard(
     currency: CurrencyUnit,
     onMetricChange: (ReportMetricMode) -> Unit,
     onCurrencyChange: (CurrencyUnit) -> Unit,
-    controlsEnabled: Boolean = true,
     includeDetails: Boolean = false,
     onOpenBucket: ((String, InsightPane) -> Unit)? = null
 ) {
@@ -105,7 +104,6 @@ internal fun V2TrendInsightCard(
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
                 modifier = Modifier.weight(1f).heightIn(min = V2_TOUCH_TARGET).clickable(
-                    enabled = controlsEnabled,
                     role = Role.Button,
                     onClickLabel = resources.getString(R.string.trend_switch_to_metric, nextMetric.renderLabel(resources))
                 ) { onMetricChange(nextMetric) },
@@ -227,6 +225,7 @@ internal fun V2TrendInsightCard(
             currency = currency,
             interactive = true,
             honestEmptyState = true,
+            readingKey = stats.meta?.query,
             onOpenBucket = onOpenBucket
         )
         if (coverage != TrendCoverage.Empty) {

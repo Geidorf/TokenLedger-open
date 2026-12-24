@@ -366,7 +366,8 @@ internal fun V2LandscapeWidgetContent(
                 stats.trends,
                 Modifier.fillMaxWidth().weight(1f),
                 compact = true,
-                normalizeRange = true
+                normalizeRange = true,
+                animateChanges = false
             )
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                                 V2LineLegend(palette.blue, false, stringResource(R.string.ambient_period_current), palette)
