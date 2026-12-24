@@ -134,7 +134,7 @@
 
 ### 5.6 浮层
 - 菜单/弹层：`--color-bg-popover`、圆角 12、`--shadow-float`、`tl-pop-in` 150ms。
-- 弹窗：遮罩 `--color-bg-scrim` + 6px 模糊淡入；对话框圆角 20、`--shadow-modal`、`tl-enter-scale` 220ms。Portal 到 body 与 z-index 次序不变。
+- 弹窗：遮罩 `--color-bg-scrim` 淡入，macOS 另有 6px 模糊，Windows 只压暗（整窗的模糊每一帧都要重算，没有硬件加速时弹窗里的图表只剩三分之一的帧）；对话框圆角 20、`--shadow-modal`、`tl-enter-scale` 220ms。Portal 到 body 与 z-index 次序不变。
 - Toast：圆角 12、`--shadow-toast`，浮在内容之上（`.toast-region`），默认在底部，会挡住正在操作的控件时改到顶部；出现与消失都不推动页面。
 
 ### 5.7 明细表与设置

@@ -4022,8 +4022,9 @@
   width: 100vw;
   height: 100vh;
   background: var(--color-bg-scrim);
+  /* 只写带前缀的一条：macOS 认它，Windows 不认，只压暗。整窗的模糊每一帧都要重算，
+     没有硬件加速时，弹窗打开那一秒里图表只剩三分之一的帧。 */
   -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
   z-index: var(--z-modal);
   display: flex;
   align-items: center;

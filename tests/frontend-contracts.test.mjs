@@ -5460,10 +5460,17 @@ test('一个读数一条横条走同一个 Meter，不靠改宽度', () => {
 });
 
 test('带前缀的写法放在标准写法前面', () => {
-  // 反过来写，压缩后只剩带前缀的那一条：开发时弹窗背后有模糊，Windows 的正式版没有。
+  // 反过来写，压缩后只剩带前缀的那一条：开发时看到的，Windows 的正式版里没有。
   const offenders = motionSources(/\.css$/u).flatMap(({ file, source }) => [...source.matchAll(/(?<![\w-])([a-z-]+):[^;{}]*;\s*-(?:webkit|moz)-\1:/gu)]
     .map((match) => `${file}: ${match[1]}`));
   assert.deepEqual(offenders, [], '把 -webkit- 那一条挪到标准写法前面');
+});
+
+test('盖住整个窗口的遮罩只在 macOS 上模糊', () => {
+  const blurred = motionSources(/\.css$/u).flatMap(({ file, source }) => cssBlocks(source, /\.(?:modal-overlay|share-modal-backdrop) \{/gu)
+    .flatMap(({ text }) => [...text.matchAll(/([a-z-]*backdrop-filter):\s*blur\(/gu)].map((match) => `${file}: ${match[1]}`)));
+  assert.deepEqual(blurred, ['src/index.css: -webkit-backdrop-filter', 'src/styles/shareCardModal.css: -webkit-backdrop-filter'],
+    '不要补标准写法：Windows 上整窗的模糊每一帧都要重算，没有硬件加速时弹窗里的图表只剩三分之一的帧');
 });
 
 test('system high-contrast mode keeps surfaces, states, inputs and focus visible', () => {
