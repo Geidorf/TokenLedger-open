@@ -108,6 +108,11 @@ fn kept_names(db_path: &Path) -> Vec<String> {
     names_where(db_path, |name| name.contains(".bak.kept-"))
 }
 
+/// 重试时另存的补充副本。
+fn retry_names(db_path: &Path) -> Vec<String> {
+    names_where(db_path, |name| name.contains(".bak.retry-"))
+}
+
 /// 完成标记。
 fn proof_names(db_path: &Path) -> Vec<String> {
     names_where(db_path, |name| name.ends_with(".ok"))
@@ -251,6 +256,7 @@ fn only_the_two_most_recent_snapshots_are_kept() {
             .unwrap();
     }
     // 被清理的快照的完成标记一并清理，留下的那份的标记留着。
+    // v5 没有标记：可能是用户自己另存的备份，不计数也不清理。
     forge_proof_for_test(&snapshot_path(&db_path, 3).unwrap(), 3);
     forge_proof_for_test(&snapshot_path(&db_path, 8).unwrap(), 8);
     // 名字相近但不是升级快照的文件不受清理影响。
@@ -266,7 +272,8 @@ fn only_the_two_most_recent_snapshots_are_kept() {
         existing_snapshots(&db_path),
         vec![
             dir.join("tokenboard.v11.bak"),
-            dir.join("tokenboard.v8.bak")
+            dir.join("tokenboard.v8.bak"),
+            dir.join("tokenboard.v5.bak")
         ]
     );
     assert_eq!(
@@ -274,9 +281,14 @@ fn only_the_two_most_recent_snapshots_are_kept() {
         vec![
             "other.v1.bak",
             "tokenboard.v11.bak",
+            "tokenboard.v5.bak",
             "tokenboard.v8.bak",
             "tokenboard.vX.bak"
         ]
+    );
+    assert_eq!(
+        fs::read(dir.join("tokenboard.v5.bak")).unwrap(),
+        b"old snapshot"
     );
     let proofs = proof_names(&db_path);
     assert_eq!(proofs.len(), 2, "{proofs:?}");
@@ -372,6 +384,7 @@ fn a_retried_upgrade_keeps_the_first_snapshot() {
     assert_eq!(ledger_rows(&snapshot), before);
     assert_eq!(snapshot_names(&db_path), vec!["tokenboard.v11.bak"]);
     assert!(kept_names(&db_path).is_empty());
+    assert!(retry_names(&db_path).is_empty());
     assert_eq!(proof_names(&db_path).len(), 1);
     assert_eq!(
         proof_state_for_test(&snapshot).as_deref(),
@@ -379,6 +392,80 @@ fn a_retried_upgrade_keeps_the_first_snapshot() {
     );
     assert_eq!(version_of(&db_path), LATEST_SCHEMA_VERSION);
     assert_no_leftovers(&db_path);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn rows_written_after_the_first_snapshot_are_saved_before_a_retry_deletes_them() {
+    let dir = test_dir("retry_new_rows");
+    let db_path = dir.join("tokenboard.db");
+    let seed = seed_v11(&db_path);
+    let before = ledger_rows(&db_path);
+    let snapshot = snapshot_before_upgrade(&seed, &db_path, LATEST_SCHEMA_VERSION)
+        .unwrap()
+        .expect("first attempt leaves a snapshot");
+    let first_bytes = fs::read(&snapshot).unwrap();
+    // 第一次取完快照就退出；同一个 v11 库之后又写进一条 v12 会删的行。
+    seed.execute(
+        "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, cached_tokens,
+                                 timestamp, session_id, unique_key)
+         VALUES ('gemini', 'gemini-old', 9, 1, 0, '2026-01-04 03:04:05', 's3', 'gemini-late')",
+        [],
+    )
+    .unwrap();
+    let late = ledger_rows(&db_path);
+    assert_eq!(late.len(), before.len() + 1);
+
+    // 再次进入升级入口：首份不动，现在的库另存一份补充副本。
+    assert_eq!(
+        snapshot_before_upgrade(&seed, &db_path, LATEST_SCHEMA_VERSION).unwrap(),
+        Some(snapshot.clone())
+    );
+    let copies = retry_names(&db_path);
+    assert_eq!(copies.len(), 1, "{copies:?}");
+    // 补充副本已经盖得住现在的行：再来一次不再另存。
+    snapshot_before_upgrade(&seed, &db_path, LATEST_SCHEMA_VERSION).unwrap();
+    assert_eq!(retry_names(&db_path), copies);
+
+    init_test_db(&db_path).expect("retry the upgrade");
+    drop(seed);
+
+    // 两条待删的行都找得回来：先到的在首份里，后到的在补充副本里。
+    assert_eq!(fs::read(&snapshot).unwrap(), first_bytes);
+    assert_eq!(ledger_rows(&snapshot), before);
+    assert_eq!(ledger_rows(&dir.join(&copies[0])), late);
+    assert!(ledger_rows(&db_path).iter().all(|row| row.0 != "gemini"));
+    assert_eq!(retry_names(&db_path), copies);
+    assert_eq!(version_of(&db_path), LATEST_SCHEMA_VERSION);
+    assert_no_leftovers(&db_path);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_retry_that_cannot_save_the_new_rows_stops_before_deleting_them() {
+    let dir = test_dir("retry_new_rows_fail");
+    let db_path = dir.join("tokenboard.db");
+    let seed = seed_v11(&db_path);
+    snapshot_before_upgrade(&seed, &db_path, LATEST_SCHEMA_VERSION)
+        .unwrap()
+        .expect("first attempt leaves a snapshot");
+    seed.execute(
+        "INSERT INTO token_logs (tool, model, input_tokens, output_tokens, cached_tokens,
+                                 timestamp, session_id, unique_key)
+         VALUES ('gemini', 'gemini-old', 9, 1, 0, '2026-01-04 03:04:05', 's3', 'gemini-late')",
+        [],
+    )
+    .unwrap();
+    let late = ledger_rows(&db_path);
+
+    fail_next_copy_for_test();
+    assert!(init_test_db(&db_path).is_err());
+
+    assert_eq!(ledger_rows(&db_path), late);
+    assert_eq!(version_of(&db_path), 11);
+    assert!(retry_names(&db_path).is_empty());
+    assert_no_leftovers(&db_path);
+    drop(seed);
     let _ = fs::remove_dir_all(dir);
 }
 

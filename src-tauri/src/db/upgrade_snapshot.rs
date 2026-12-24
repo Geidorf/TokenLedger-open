@@ -32,6 +32,21 @@
 //! 任一项不成立：那个文件改名另存为 `<快照名>.kept-<时间>-<进程号>-<序号>`（不删除、
 //! 不覆盖，之后也不自动清理），重新取一份。重新取不到就报错停止，这时那个文件还在原处。
 //!
+//! # 沿用之后：首份里没有的行
+//!
+//! 第一次取完快照就退出、版本号没推进，之后同一个库又写进了新的行（旧版本的应用或
+//! 命令行还在往里写），再重试时首份快照里没有这些行。所以沿用之前比一次：现在库里的
+//! `token_logs` 行，首份（或以前留下的补充副本）里是不是都有。有缺的，就把现在的库另存
+//! 一份 `<快照名>.retry-<时间>-<进程号>-<序号>` 再继续；另存不了就停，不删行。首份不动
+//! （它才是真正的「升级前」）。补充副本和 `.kept-` 文件一样不自动清理；已有的副本盖得住
+//! 现在的行时不再另存，所以反复重试不会越存越多。
+//!
+//! # 清理只碰自己的文件
+//!
+//! 「只留最近 [`KEEP_SNAPSHOTS`] 份」只在**证明得了是本应用写的**快照之间数、之间删：
+//! 旁边有内容摘要对得上、版本号与文件名一致的完成标记（进行中或已完成都算）。没有标记的
+//! 同名文件可能是用户自己另存的旧备份，原样留着，不计数也不删。
+//!
 //! # 两个进程同时升级
 //!
 //! 复制出的临时库用硬链接发布到快照名：目标已存在时硬链接失败，不会像改名那样把先到的
@@ -129,6 +144,8 @@ pub(super) fn snapshot_before_upgrade(
             inspect_existing(&target, version).map_err(|reason| failure(version, reason))?;
         if let Existing::Proven(digest) = &existing {
             log::info!("schema upgrade: reusing the verified pre-upgrade snapshot for v{version}");
+            // 首份取完之后库里又多了行：先把它们也存下来，存不了就停。
+            save_rows_missing_from(conn, &target, version)?;
             // 同时升级时输掉的副本留下的标记：快照名已被占住，它们不会再被用到。
             remove_other_proofs(&target, digest);
             prune(db_path, &target);
@@ -259,6 +276,107 @@ fn copy_and_publish(
     outcome
 }
 
+/// 沿用首份快照之前：现在库里有、首份和已有补充副本里都没有的账本行，另存一份补充副本。
+fn save_rows_missing_from(conn: &Connection, target: &Path, version: i64) -> Result<()> {
+    if covers_current_rows(conn, target)
+        || retry_copies(target)
+            .iter()
+            .any(|copy| covers_current_rows(conn, copy))
+    {
+        return Ok(());
+    }
+    log::warn!(
+        "schema upgrade: the ledger has rows the first snapshot for v{version} does not; saving the current ledger next to it before continuing"
+    );
+    let temp = temp_path(target);
+    let outcome = (|| {
+        if copy_into(conn, &temp, version)?.is_none() {
+            return Err(failure(version, "账本正在被另一个进程升级，请稍后重新启动"));
+        }
+        publish_retry_copy(&temp, target).map_err(|error| io_failure(version, conn, &error))?;
+        sync_parent(target);
+        Ok(())
+    })();
+    let _ = fs::remove_file(&temp);
+    outcome
+}
+
+/// `saved` 里有没有现在库里的每一条 `token_logs` 行（整行相同才算有）。打不开、表结构
+/// 对不上都算没有：宁可多存一份。只读查询，不改动 `saved`。
+fn covers_current_rows(conn: &Connection, saved: &Path) -> bool {
+    const HAS_LEDGER_TABLE: &str =
+        "SELECT EXISTS(SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'token_logs')";
+    match conn.query_row(HAS_LEDGER_TABLE, [], |row| row.get::<_, bool>(0)) {
+        Ok(false) => return true,
+        Ok(true) => {}
+        Err(_) => return false,
+    }
+    // ATTACH 会新建不存在的文件：只对已经在的普通文件做。
+    if !fs::symlink_metadata(saved).is_ok_and(|metadata| metadata.is_file()) {
+        return false;
+    }
+    if conn
+        .execute(
+            "ATTACH DATABASE ?1 AS upgrade_snapshot_check",
+            [saved.to_string_lossy().as_ref()],
+        )
+        .is_err()
+    {
+        return false;
+    }
+    let missing = conn.query_row(
+        "SELECT EXISTS(SELECT * FROM main.token_logs
+                       EXCEPT SELECT * FROM upgrade_snapshot_check.token_logs)",
+        [],
+        |row| row.get::<_, bool>(0),
+    );
+    // Windows 上附着中的文件不能改名、删除：无论结果如何都先解除。
+    let _ = conn.execute_batch("DETACH DATABASE upgrade_snapshot_check");
+    matches!(missing, Ok(false))
+}
+
+/// `target` 的补充副本（`<快照名>.retry-…`）。
+fn retry_copies(target: &Path) -> Vec<PathBuf> {
+    let (Some(dir), Some(name)) = (target.parent(), target.file_name()) else {
+        return Vec::new();
+    };
+    let prefix = format!("{}.retry-", name.to_string_lossy());
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+        .map(|entry| entry.path())
+        .collect()
+}
+
+/// 把 `temp` 发布成一个新的补充副本名；不覆盖已有的文件。
+fn publish_retry_copy(temp: &Path, target: &Path) -> io::Result<()> {
+    for _ in 0..8 {
+        let copy = sibling_with_suffix(target, "retry");
+        if publish(temp, &copy)? {
+            return Ok(());
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+/// `<快照名>.<kind>-<时间>-<进程号>-<序号>`：同一进程里每次一个新名字。
+fn sibling_with_suffix(target: &Path, kind: &str) -> PathBuf {
+    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seconds = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let sequence = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut name = target.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(
+        ".{kind}-{seconds}-{}-{sequence}",
+        std::process::id()
+    ));
+    target.with_file_name(name)
+}
+
 /// 把 `temp` 发布成 `target`，绝不覆盖已有的文件。`Ok(false)`：`target` 已经存在。
 fn publish(temp: &Path, target: &Path) -> io::Result<bool> {
     match fs::hard_link(temp, target) {
@@ -279,15 +397,8 @@ fn publish(temp: &Path, target: &Path) -> io::Result<bool> {
 
 /// 把证明不了归属的同名文件改名另存；不删除、不覆盖别的文件。
 fn set_aside(target: &Path) -> io::Result<()> {
-    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let seconds = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
     for _ in 0..8 {
-        let sequence = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut name = target.file_name().unwrap_or_default().to_os_string();
-        name.push(format!(".kept-{seconds}-{}-{sequence}", std::process::id()));
-        let kept = target.with_file_name(name);
+        let kept = sibling_with_suffix(target, "kept");
         if fs::symlink_metadata(&kept).is_ok() {
             continue;
         }
@@ -550,12 +661,13 @@ pub(super) fn existing_snapshots(db_path: &Path) -> Vec<PathBuf> {
     found.into_iter().map(|(_, _, path)| path).collect()
 }
 
-/// 只留最近 [`KEEP_SNAPSHOTS`] 份；`current` 是本次升级对应的那份，永远保留。
-/// 被删的快照的完成标记一并删掉；改名另存的 `.kept-` 文件不在清理范围里。
+/// 只留最近 [`KEEP_SNAPSHOTS`] 份本应用写的快照；`current` 是本次升级对应的那份，永远保留。
+/// 被删的快照的完成标记一并删掉。证明不了是本应用写的同名文件（没有对得上的完成标记，
+/// 可能是用户自己另存的备份）、`.kept-` 和 `.retry-` 文件都不计数、不清理。
 fn prune(db_path: &Path, current: &Path) {
     let mut kept = 1;
     for path in existing_snapshots(db_path) {
-        if path == current {
+        if path == current || !written_by_this_app(&path) {
             continue;
         }
         if kept < KEEP_SNAPSHOTS {
@@ -575,6 +687,32 @@ fn prune(db_path: &Path, current: &Path) {
             ),
         }
     }
+}
+
+/// 旁边有内容摘要对得上、版本号与文件名一致的完成标记（进行中或已完成）。
+fn written_by_this_app(snapshot: &Path) -> bool {
+    // 先看有没有标记：没有就不必读整个文件算摘要。
+    if proofs_of(snapshot).is_empty() {
+        return false;
+    }
+    let name = snapshot
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let Some(version) = name
+        .strip_suffix(".bak")
+        .and_then(|rest| rest.rsplit_once(".v"))
+        .and_then(|(_, digits)| digits.parse::<i64>().ok())
+    else {
+        return false;
+    };
+    let Ok(digest) = sha256_file(snapshot) else {
+        return false;
+    };
+    read_proof(&proof_path(snapshot, &digest)).is_some_and(|proof| {
+        proof.format == PROOF_FORMAT && proof.sha256 == digest && proof.from_version == version
+    })
 }
 
 fn remove_stale_temps(db_path: &Path) {

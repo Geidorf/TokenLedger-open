@@ -406,6 +406,33 @@ class WidgetLogicTest {
     }
 
     @Test
+    fun stackedUsageDropsTheCostLineWhenTheAmountAloneCannotFit() {
+        // 110×100dp、字号 200%：内宽放不下单独一个六位整数的金额，只留主 Token（金额在读屏里）。
+        val amount = "≈¥128,640.34"
+        val wide = estimateWidgetTextWidthDp(amount, 10f, 2f, bold = true)
+        assertTrue(wide > WidgetMetrics.innerWidthDp(110f))
+        assertEquals(WidgetUsageLayout.PrimaryOnly, widgetUsageLayout(110f, 100f, 2f, stackedCostWidthDp = wide))
+        // 常见金额、正常字号、够宽的卡都照旧上下两条；不传宽度时行为不变。
+        assertEquals(
+            WidgetUsageLayout.Stacked,
+            widgetUsageLayout(110f, 100f, 2f, stackedCostWidthDp = estimateWidgetTextWidthDp("≈$18.04", 10f, 2f, bold = true))
+        )
+        assertEquals(
+            WidgetUsageLayout.Stacked,
+            widgetUsageLayout(110f, 100f, 1f, stackedCostWidthDp = estimateWidgetTextWidthDp(amount, 10f, 1f, bold = true))
+        )
+        assertEquals(WidgetUsageLayout.Stacked, widgetUsageLayout(320f, 110f, 2f, stackedCostWidthDp = wide))
+        assertEquals(WidgetUsageLayout.Stacked, widgetUsageLayout(110f, 100f, 2f))
+        // 任何尺寸与字号：只要排成上下两条，金额那一行就放得下。
+        for (width in 110..400 step 10) for (scale in listOf(1f, 1.3f, 1.5f, 2f)) {
+            val needed = estimateWidgetTextWidthDp(amount, 10f, scale, bold = true)
+            if (widgetUsageLayout(width.toFloat(), 110f, scale, stackedCostWidthDp = needed) == WidgetUsageLayout.Stacked) {
+                assertTrue("$width@$scale", needed <= WidgetMetrics.innerWidthDp(width.toFloat()))
+            }
+        }
+    }
+
+    @Test
     fun usageAndMessageLayoutsReflowAtTwoHundredPercentInsteadOfClipping() {
         assertEquals(WidgetUsageLayout.Split, widgetUsageLayout(250f, 58f, 1f))
         assertEquals(WidgetUsageLayout.PrimaryOnly, widgetUsageLayout(250f, 58f, 2f))

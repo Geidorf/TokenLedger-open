@@ -165,7 +165,8 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
             }
             WidgetMode.SingleUsage -> {
                 when(widgetUsageLayout(width.toFloat(), height.toFloat(), scale,
-                    splitCostWidthDp = estimateWidgetTextWidthDp(cost, 11f, scale, bold = true))) {
+                    splitCostWidthDp = estimateWidgetTextWidthDp(cost, 11f, scale, bold = true),
+                    stackedCostWidthDp = estimateWidgetTextWidthDp(cost, 10f, scale, bold = true))) {
                     WidgetUsageLayout.PrimaryOnly -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                         Label("本月 987.6M", if(width < 180) 15 else 17, bold = true)
                     }

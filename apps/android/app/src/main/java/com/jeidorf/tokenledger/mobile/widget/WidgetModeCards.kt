@@ -142,7 +142,8 @@ internal fun SingleUsageCard(
     val costText = formatWidgetCostOrNull(usage.cost, usage.currency, isCostMasked) ?: widgetString(R.string.common_unavailable)
     val usageLayout = widgetUsageLayout(
         size.width.value, size.height.value, fontScale,
-        splitCostWidthDp = estimateWidgetTextWidthDp(costText, 11f, fontScale, bold = true)
+        splitCostWidthDp = estimateWidgetTextWidthDp(costText, 11f, fontScale, bold = true),
+        stackedCostWidthDp = estimateWidgetTextWidthDp(costText, 10f, fontScale, bold = true)
     )
     when (usageLayout) {
         WidgetUsageLayout.PrimaryOnly -> Row(

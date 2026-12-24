@@ -51,10 +51,13 @@ const numberOr = (value, fallback) => (typeof value === 'number' ? value : fallb
 
 // ---- 客户端计价规则的 JS 版本（与 schedule.rs / rates.rs 逐条对应，见文件头的一致性说明）----
 
-/** `until` 只认严格的 RFC 3339（Rust 用 `DateTime::parse_from_rfc3339`）；认不出返回 null。 */
+/**
+ * `until` 只认严格的 RFC 3339（Rust 用 `DateTime::parse_from_rfc3339`），且秒的小数最多三位；认不出返回 null。
+ * 限到毫秒：JS 的时间只到毫秒，Rust 到纳秒，更细的分界点在这里会被并成同一个点而漏比。
+ */
 export function untilMs(segment) {
   const until = segment?.until;
-  if (typeof until !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(until)) return null;
+  if (typeof until !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u.test(until)) return null;
   const ms = Date.parse(until);
   return Number.isNaN(ms) ? null : ms;
 }
@@ -277,7 +280,7 @@ export function checkPriceTable({ current, base, exemptions = [], removedModels 
   }
   for (const [model, entry] of Object.entries(prices)) {
     for (const segment of historyOf(entry)) {
-      if (untilMs(segment) === null) problems.push(`${model} 的 history 里有一段的 until 不是 RFC 3339 时间（${JSON.stringify(segment?.until)}）：客户端会忽略这一段`);
+      if (untilMs(segment) === null) problems.push(`${model} 的 history 里有一段的 until 不是 RFC 3339 时间，或秒的小数超过三位（${JSON.stringify(segment?.until)}）：发布检查只比到毫秒`);
     }
   }
   // 被删的型号实际落到哪个价，取决于客户端的型号匹配与各工具自己的兜底键（不一定是 default），

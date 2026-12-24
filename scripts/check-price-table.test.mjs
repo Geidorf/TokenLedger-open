@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import {
   checkPriceTable, defaultBaseRef, effectiveRates, exemptionProblems, EXEMPTIONS_FILE, findJumps, MAX_PRICE_RATIO, META_FILE,
-  parseArgs, PRICES_FILE, RATE_FIELDS, ratesForRecord, ratio, readBase, sha256Hex,
+  parseArgs, PRICES_FILE, RATE_FIELDS, ratesForRecord, ratio, readBase, sha256Hex, untilMs,
 } from './check-price-table.mjs';
 
 const read = (relative) => fs.readFileSync(new URL(`../${relative}`, import.meta.url));
@@ -130,6 +130,14 @@ test('新增、移动、删除旧价段都按各时段实际生效的价比', ()
   const badUntil = checkPriceTable({ current: pair(withHistory(segment('2026-08-21', 300)), 5), base: pair(plain, 4) });
   assert.equal(badUntil.length, 1);
   assert.match(badUntil[0], /until 不是 RFC 3339 时间/u);
+  // 两个只差不到一毫秒的分界点：JS 会并成一个点而漏掉夹在中间的 300，所以超出毫秒精度的写法直接拒绝。
+  const subMs = checkPriceTable({
+    current: pair(withHistory(segment('2026-12-20T00:00:00Z', 30), segment('2026-12-20T00:00:00.0001Z', 300)), 5),
+    base: pair(plain, 4),
+  });
+  assert.equal(subMs.length, 1);
+  assert.match(subMs[0], /秒的小数超过三位/u);
+  assert.equal(untilMs({ until: '2026-12-20T00:00:00.123Z' }), Date.parse('2026-12-20T00:00:00.123Z'));
 });
 
 test('分档阈值与倍率的变化按各档实际生效的价比', () => {
