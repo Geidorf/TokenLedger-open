@@ -11,6 +11,7 @@ import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGran
 import { formatCacheReuse, formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
 import { outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeControlLabel } from '../utils/rangeDisplay';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';
 import { BrandIcon } from './brand/BrandIcon';
@@ -438,8 +439,10 @@ function AppliedFilters({
     ['providers', t('logs.account.label'), filters.providers ?? []],
     ['search', t('logs.search.title'), filters.search ? [filters.search] : []],
   ] as const;
+  const chips = useRef<HTMLDivElement>(null);
+  useMovedItems(chips, dimensions.map(([key, , values]) => `${key}:${values.join()}`).join('|'));
   return (
-    <div className="detail-recovery-filters tl-scrollbar" role="group" aria-label={t('logs.filter.aria')}>
+    <div ref={chips} className="detail-recovery-filters tl-scrollbar" role="group" aria-label={t('logs.filter.aria')}>
       {dimensions.map(([key, label, values]) => values.map((value) => (
         <button
           key={`${key}:${value}`}

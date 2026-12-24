@@ -2110,6 +2110,7 @@
 
   .settings-row + .settings-row,
   .settings-row + .settings-fold > .settings-row,
+  .settings-fold + .settings-fold > .settings-row,
   .settings-fold + .settings-row,
   .settings-action-row,
   .settings-editor-row {

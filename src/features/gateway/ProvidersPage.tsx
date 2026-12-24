@@ -2,7 +2,7 @@ import { emit } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ChevronRight, KeyRound, Plug, Plus, Search, Wallet } from 'lucide-react';
 import { ActionLabel } from '../../components/ActionLabel';
-import { Disclosure, DisclosureChevron, DisclosureNote } from '../../components/Disclosure';
+import { Disclosure, DisclosureChevron, DisclosureList, DisclosureNote } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon } from '../../components/kit';
 import { Switch } from '../../components/Switch';
@@ -491,27 +491,31 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
       <DisclosureNote className="mw-note is-danger" role="alert">
         {loadError && <>{t('providers.loadFailed', { error: loadError })} <button type="button" className="mw-btn is-ghost" onClick={() => void load()}>{t('providers.retry')}</button></>}
       </DisclosureNote>
-      {providers && providers.length === 0 && (
+      <Disclosure open={providers !== null && providers.length === 0}>
         <EmptyState icon={Plug} title={t('empty.providers.title')} description={t('empty.providers.description')}>
           <button type="button" className="mw-btn is-primary" onClick={() => { editSession.current++; setAdding('pick'); }}><Plus className="h-4 w-4" />{t('empty.providers.action')}</button>
         </EmptyState>
-      )}
-      {on.length > 0 && <ProbeBar settings={healthReport?.probe} onReport={setHealthReport} onNotify={onNotify} />}
-      {on.length > 0 && (
+      </Disclosure>
+      <Disclosure open={on.length > 0}>
+        <ProbeBar settings={healthReport?.probe} onReport={setHealthReport} onNotify={onNotify} />
         <div className="mw-card mw-rows">
-          {on.map((provider) => <ProviderRow key={provider.id} provider={provider} health={health.get(provider.id)} busy={busy || saving} onOpen={() => { editSession.current++; setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}
+          <DisclosureList items={on} idOf={(provider) => provider.id} ready={providers !== null}>
+            {(provider) => <ProviderRow provider={provider} health={health.get(provider.id)} busy={busy || saving} onOpen={() => { editSession.current++; setEditingId(provider.id); }} onToggle={() => toggle(provider)} />}
+          </DisclosureList>
         </div>
-      )}
-      {off.length > 0 && (
-        <>
-          <button type="button" className="mw-collapse" aria-expanded={showOff} onClick={() => setShowOff((value) => !value)}>
-            <DisclosureChevron open={showOff} leading />{t('providers.disabled', { count: off.length })}
-          </button>
-          <Disclosure open={showOff}>
-            {() => <div className="mw-card mw-rows">{off.map((provider) => <ProviderRow key={provider.id} provider={provider} busy={busy || saving} onOpen={() => { editSession.current++; setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}</div>}
-          </Disclosure>
-        </>
-      )}
+      </Disclosure>
+      <Disclosure open={off.length > 0}>
+        <button type="button" className="mw-collapse" aria-expanded={showOff} onClick={() => setShowOff((value) => !value)}>
+          <DisclosureChevron open={showOff} leading />{t('providers.disabled', { count: off.length })}
+        </button>
+        <Disclosure open={showOff}>
+          <div className="mw-card mw-rows">
+            <DisclosureList items={off} idOf={(provider) => provider.id}>
+              {(provider) => <ProviderRow provider={provider} busy={busy || saving} onOpen={() => { editSession.current++; setEditingId(provider.id); }} onToggle={() => toggle(provider)} />}
+            </DisclosureList>
+          </div>
+        </Disclosure>
+      </Disclosure>
 
       {adding && (
         <Sheet

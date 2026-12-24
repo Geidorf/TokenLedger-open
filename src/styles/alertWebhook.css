@@ -1,5 +1,5 @@
 /* 设置 › 预算提醒 › 推送到群聊与 Webhook。 */
-.alert-webhook-endpoint + .alert-webhook-endpoint { border-top: 1px solid var(--color-border-faint); }
+.settings-group > * + .settings-fold > .alert-webhook-endpoint { border-top: 1px solid var(--color-border-faint); }
 .alert-webhook-endpoint .settings-row-hint { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .alert-webhook-endpoint[data-enabled="false"] .settings-row-hint { opacity: 0.55; }
 .alert-webhook-endpoint .settings-hint,

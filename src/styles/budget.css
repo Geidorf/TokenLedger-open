@@ -1,5 +1,5 @@
 /* 设置 › 预算提醒：每条预算一行，下面一条用量进度。 */
-.budget-rule + .budget-rule { border-top: 1px solid var(--color-border-faint); }
+.settings-fold + .settings-fold > .budget-rule { border-top: 1px solid var(--color-border-faint); }
 .budget-rule .settings-row { padding-bottom: 8px; }
 .budget-rule .settings-row-hint { font-variant-numeric: tabular-nums; }
 .budget-rule-level {

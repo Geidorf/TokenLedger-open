@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Plus, RefreshCw, Split, Trash2 } from 'lucide-react';
 import { ActionLabel, SpinIcon } from '../../components/ActionLabel';
-import { DisclosureChevron, DisclosureDetails, DisclosureNote } from '../../components/Disclosure';
+import { Disclosure, DisclosureChevron, DisclosureDetails, DisclosureList, DisclosureNote } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
 import { Switch } from '../../components/Switch';
 import { useBusyAction } from '../../hooks/useBusyAction';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteRoutingGroup, listProviders, listRoutingGroups, recentRouteDecisions, routingCooldowns, upsertRoutingGroup } from './api';
@@ -80,6 +81,16 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
 }) {
   const [group, setGroup] = useState(initial);
   const [candidate, setCandidate] = useState('');
+  const membersRef = useRef<HTMLOListElement>(null);
+  useMovedItems(membersRef, group.members.join());
+  // Rules carry no id of their own; without one, deleting a middle rule would fold the last row.
+  const ruleIds = useRef(new WeakMap<RoutingRule, string>());
+  const lastRuleId = useRef(0);
+  const ruleId = (rule: RoutingRule) => {
+    const known = ruleIds.current.get(rule) ?? String(++lastRuleId.current);
+    ruleIds.current.set(rule, known);
+    return known;
+  };
   const set = (patch: Partial<RoutingGroup>) => setGroup((current) => ({ ...current, ...patch }));
   // Subgroups are allowed; cycles and depth are checked when saving.
   const available = options.filter((option) => option.value !== `group/${group.id}` && !group.members.includes(option.value));
@@ -99,7 +110,10 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
     members.splice(index + delta, 0, item);
     set({ members });
   };
-  const setRule = (index: number, rule: RoutingRule) => set({ rules: group.rules.map((item, i) => (i === index ? rule : item)) });
+  const setRule = (index: number, rule: RoutingRule) => {
+    ruleIds.current.set(rule, ruleId(group.rules[index]));
+    set({ rules: group.rules.map((item, i) => (i === index ? rule : item)) });
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -125,26 +139,28 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
 
       <section className="mw-field">
         <span>{t('routing.editor.members')}</span>
-        {group.members.length === 0 && <small>{t('routing.editor.membersEmpty')}</small>}
-        <ol className="mw-members">
-          {group.members.map((member, index) => (
-            <li key={member}>
-              <span className="mw-member-n">{index + 1}</span>
-              <div className="mw-member-main"><strong className="mw-mono-text">{member}</strong></div>
-              {group.strategy === 'manual' && (
-                <button type="button" role="radio" aria-checked={group.manualMember === member} aria-label={t('routing.editor.onlyUse', { member })} className={`mw-radio ${group.manualMember === member ? 'is-on' : ''}`} onClick={() => set({ manualMember: member })}><span /></button>
-              )}
-              {group.strategy === 'weighted' && (
-                <label className="mw-weight">
-                  <input type="number" min={1} max={MAX_WEIGHT} aria-label={t('routing.editor.weightOf', { member })} value={memberWeight(group, member)} onChange={(event) => setWeight(member, Number(event.target.value))} />
-                  <span className="mw-faint">{weightShare(group, member)}%</span>
-                </label>
-              )}
-              <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.moveUp', { member })} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp className="h-3.5 w-3.5" /></button>
-              <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.moveDown', { member })} disabled={index === group.members.length - 1} onClick={() => move(index, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>
-              <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.remove', { member })} onClick={() => removeMember(member)}><Trash2 className="h-3.5 w-3.5" /></button>
-            </li>
-          ))}
+        <Disclosure open={group.members.length === 0}><small>{t('routing.editor.membersEmpty')}</small></Disclosure>
+        <ol ref={membersRef} className="mw-members">
+          <DisclosureList as="li" items={group.members} idOf={(member) => member}>
+            {(member, index) => (
+              <div className="mw-member">
+                <span className="mw-member-n">{index + 1}</span>
+                <div className="mw-member-main"><strong className="mw-mono-text">{member}</strong></div>
+                {group.strategy === 'manual' && (
+                  <button type="button" role="radio" aria-checked={group.manualMember === member} aria-label={t('routing.editor.onlyUse', { member })} className={`mw-radio ${group.manualMember === member ? 'is-on' : ''}`} onClick={() => set({ manualMember: member })}><span /></button>
+                )}
+                {group.strategy === 'weighted' && (
+                  <label className="mw-weight">
+                    <input type="number" min={1} max={MAX_WEIGHT} aria-label={t('routing.editor.weightOf', { member })} value={memberWeight(group, member)} onChange={(event) => setWeight(member, Number(event.target.value))} />
+                    <span className="mw-faint">{weightShare(group, member)}%</span>
+                  </label>
+                )}
+                <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.moveUp', { member })} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp className="h-3.5 w-3.5" /></button>
+                <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.moveDown', { member })} disabled={index === group.members.length - 1} onClick={() => move(index, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>
+                <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.remove', { member })} onClick={() => removeMember(member)}><Trash2 className="h-3.5 w-3.5" /></button>
+              </div>
+            )}
+          </DisclosureList>
         </ol>
         <div className="mw-editor-row">
           <select className="mw-native-select is-compact" aria-label={t('routing.editor.pickMember')} value={candidate} onChange={(event) => setCandidate(event.target.value)}>
@@ -158,20 +174,22 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
       <section className="mw-field">
         <span>{t(group.strategy === 'manual' ? 'routing.editor.rulesPaused' : 'routing.editor.rules')}</span>
         <small>{t('routing.editor.rulesHint')}</small>
-        {group.rules.map((rule, index) => (
-          <div key={index} className="mw-rule-edit">
-            <span>{t('routing.editor.when')}</span>
-            <select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleCondition')} value={rule.condition.kind} onChange={(event) => setRule(index, { ...rule, condition: defaultCondition(event.target.value as RuleKind) })}>
-              {RULE_KINDS.map((kind) => <option key={kind} value={kind}>{RULE_KIND_LABEL[kind]}</option>)}
-            </select>
-            <ConditionFields condition={rule.condition} onChange={(condition) => setRule(index, { ...rule, condition })} />
-            <span>{t('routing.editor.useFirst')}</span>
-            <select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleMember')} value={rule.member} onChange={(event) => setRule(index, { ...rule, member: event.target.value })}>
-              {group.members.map((member) => <option key={member} value={member}>{member}</option>)}
-            </select>
-            <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.deleteRule')} onClick={() => set({ rules: group.rules.filter((_, i) => i !== index) })}><Trash2 className="h-3.5 w-3.5" /></button>
-          </div>
-        ))}
+        <DisclosureList items={group.rules} idOf={ruleId}>
+          {(rule, index) => (
+            <div className="mw-rule-edit">
+              <span>{t('routing.editor.when')}</span>
+              <select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleCondition')} value={rule.condition.kind} onChange={(event) => setRule(index, { ...rule, condition: defaultCondition(event.target.value as RuleKind) })}>
+                {RULE_KINDS.map((kind) => <option key={kind} value={kind}>{RULE_KIND_LABEL[kind]}</option>)}
+              </select>
+              <ConditionFields condition={rule.condition} onChange={(condition) => setRule(index, { ...rule, condition })} />
+              <span>{t('routing.editor.useFirst')}</span>
+              <select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleMember')} value={rule.member} onChange={(event) => setRule(index, { ...rule, member: event.target.value })}>
+                {group.members.map((member) => <option key={member} value={member}>{member}</option>)}
+              </select>
+              <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.deleteRule')} onClick={() => set({ rules: group.rules.filter((_, i) => i !== index) })}><Trash2 className="h-3.5 w-3.5" /></button>
+            </div>
+          )}
+        </DisclosureList>
         <div className="mw-editor-row">
           <button type="button" className="mw-btn is-ghost" disabled={group.members.length === 0} onClick={() => set({ rules: [...group.rules, { condition: defaultCondition('hasImage'), member: group.members[0] }] })}><Plus className="h-3.5 w-3.5" />{t('routing.editor.addRule')}</button>
         </div>
@@ -220,7 +238,7 @@ function GroupCard({ group, busy, cooling, health, onEdit, onToggle, onDelete }:
       </div>
       <ol className="mw-members">
         {group.members.map((member, index) => (
-          <li key={member}>
+          <li key={member} className="mw-member">
             <span className="mw-member-n">{index + 1}</span>
             <HealthBadge health={memberHealth(health, member)} compact />
             <div className="mw-member-main"><strong className="mw-mono-text">{member}</strong></div>
@@ -382,7 +400,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
           <button type="button" className="mw-btn is-primary" disabled={options.length === 0} title={options.length === 0 ? t('routing.toolbar.needProviders') : undefined} onClick={createNew}><Plus className="h-4 w-4" />{t('routing.toolbar.new')}</button>
         </div>
         <DisclosureNote className="mw-note is-danger" role="alert">{loadError && t('routing.loadError', { error: loadError })}</DisclosureNote>
-        {groups && groups.length === 0 && (
+        <Disclosure open={groups !== null && groups.length === 0}>
           <EmptyState
             icon={Split}
             title={t('empty.routing.title')}
@@ -390,23 +408,24 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
           >
             {options.length > 0 && <button type="button" className="mw-btn is-primary" onClick={createNew}><Plus className="h-4 w-4" />{t('empty.routing.action')}</button>}
           </EmptyState>
-        )}
-        {groups?.map((group) => (
-          <GroupCard
-            key={group.id}
-            group={group}
-            busy={busy}
-            cooling={coolingByMember}
-            health={health}
-            onEdit={() => setEditing({ group, isNew: false })}
-            onToggle={() => void save({ ...group, enabled: !group.enabled }, t(group.enabled ? 'routing.toast.disabled' : 'routing.toast.enabled', { name: group.name }))}
-            onDelete={() => void remove(group)}
-          />
-        ))}
+        </Disclosure>
+        <DisclosureList items={groups ?? []} idOf={(group) => group.id} ready={groups !== null}>
+          {(group) => (
+            <GroupCard
+              group={group}
+              busy={busy}
+              cooling={coolingByMember}
+              health={health}
+              onEdit={() => setEditing({ group, isNew: false })}
+              onToggle={() => void save({ ...group, enabled: !group.enabled }, t(group.enabled ? 'routing.toast.disabled' : 'routing.toast.enabled', { name: group.name }))}
+              onDelete={() => void remove(group)}
+            />
+          )}
+        </DisclosureList>
       </div>
       <section className="mw-card mw-decisions" aria-label={t('routing.decisions.region')}>
         <div className="mw-panel-head"><h2>{t('routing.decisions.title')}</h2><button type="button" className="mw-btn is-ghost" aria-busy={refreshing !== null || undefined} onClick={() => void runRefresh('refresh', load)}><SpinIcon icon={RefreshCw} busy={refreshing !== null} className="h-3.5 w-3.5" />{t('routing.decisions.refresh')}</button></div>
-        {cooling.length > 0 && (
+        <Disclosure open={cooling.length > 0}>
           <section className="mw-cooling" aria-label={t('routing.cooling.region')}>
             <h3>{t('routing.cooling.title')}</h3>
             <ul>
@@ -416,7 +435,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
             </ul>
             <small>{t('routing.cooling.hint')}</small>
           </section>
-        )}
+        </Disclosure>
         <DecisionList decisions={decisions} />
       </section>
       {editing && (

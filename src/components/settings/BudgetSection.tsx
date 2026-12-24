@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Bell, Pencil, Plus, Smartphone, Trash2, Wallet } from 'lucide-react';
+import { Bell, Pencil, Plus, Smartphone, Wallet } from 'lucide-react';
 import {
   BUDGET_METRICS,
   BUDGET_METRIC_LABELS,
@@ -22,6 +22,7 @@ import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
 import { toolDisplayName } from '../../utils/toolDisplayName';
 import { budgetReading, budgetRuleTitle, phoneSyncHint } from '../../utils/budgetDisplay';
 import {
+  DeletableRowActions,
   SettingsActionRow,
   SettingsCard,
   SettingsGroup,
@@ -33,7 +34,7 @@ import {
 import { AlertWebhookCard } from './AlertWebhookCard';
 import '../../styles/budget.css';
 import { localized, t, useLang } from '../../i18n';
-import { DisclosureNote } from '../Disclosure';
+import { Disclosure, DisclosureList, DisclosureNote } from '../Disclosure';
 
 interface Draft {
   id: string | null;
@@ -177,97 +178,68 @@ export function BudgetSection() {
         description={t('budget.list.description')}
       >
         <SettingsGroup>
-          {settings.rules.length === 0 && (
+          <Disclosure open={loaded && settings.rules.length === 0}>
             <SettingsRow label={t('budget.empty.label')} hint={t('budget.empty.hint')} icon={Wallet}>
               <span />
             </SettingsRow>
-          )}
-          {settings.rules.map((rule) => {
-            const status = statusById.get(rule.id);
-            const level = rule.enabled ? status?.level ?? 'ok' : 'ok';
-            const percent = rule.enabled && status?.percent !== null && status?.percent !== undefined
-              ? Math.min(100, Math.max(0, status.percent))
-              : 0;
-            const title = budgetRuleTitle(rule);
-            return (
-              <div key={rule.id} className="budget-rule" data-level={level} data-enabled={rule.enabled}>
-                <SettingsRow label={title} hint={budgetReading(rule, status)} icon={Wallet}>
-                  {rule.enabled && status && <strong className="budget-rule-level">{LEVEL_LABELS[status.level]}</strong>}
-                  <div className="settings-inline-actions">
-                    <button
-                      ref={deleteConfirm.bindRowFocus(rule.id)}
-                      type="button"
-                      className="secondary-inline"
-                      aria-pressed={rule.enabled}
+          </Disclosure>
+          <DisclosureList className="settings-fold" items={settings.rules} idOf={(rule) => rule.id} ready={loaded}>
+            {(rule) => {
+              const status = statusById.get(rule.id);
+              const level = rule.enabled ? status?.level ?? 'ok' : 'ok';
+              const percent = rule.enabled && status?.percent !== null && status?.percent !== undefined
+                ? Math.min(100, Math.max(0, status.percent))
+                : 0;
+              const title = budgetRuleTitle(rule);
+              return (
+                <div className="budget-rule" data-level={level} data-enabled={rule.enabled}>
+                  <SettingsRow label={title} hint={budgetReading(rule, status)} icon={Wallet}>
+                    {rule.enabled && status && <strong className="budget-rule-level">{LEVEL_LABELS[status.level]}</strong>}
+                    <DeletableRowActions
+                      id={rule.id}
+                      deletion={deleteConfirm}
                       disabled={disabled}
-                      onClick={() => {
-                        deleteConfirm.dismiss();
-                        void save({
-                          ...settings,
-                          rules: settings.rules.map((item) => (item.id === rule.id ? { ...item, enabled: !item.enabled } : item)),
-                        });
+                      labels={{ delete: t('budget.delete'), deleteAria: t('budget.deleteAria', { title }), confirm: t('budget.deleteConfirm'), confirmAria: t('budget.deleteConfirmAria', { title }) }}
+                      onDelete={() => {
+                        if (draft.id === rule.id) setDraft(EMPTY_DRAFT);
+                        return save({ ...settings, rules: settings.rules.filter((item) => item.id !== rule.id) });
                       }}
                     >
-                      {rule.enabled ? t('budget.disable') : t('budget.enable')}
-                    </button>
-                    <button type="button" className="secondary-inline" disabled={disabled} onClick={() => { deleteConfirm.dismiss(); edit(rule); }} aria-label={t('budget.editAria', { title })} title={t('budget.edit')}>
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                    {deleteConfirm.confirmId === rule.id ? (
-                      <span className="settings-inline-confirm" {...deleteConfirm.confirmGroupProps(rule.id)}>
-                        <button
-                          type="button"
-                          className="danger-inline"
-                          disabled={disabled}
-                          aria-label={t('budget.deleteConfirmAria', { title })}
-                          onClick={() => {
-                            if (draft.id === rule.id) setDraft(EMPTY_DRAFT);
-                            void deleteConfirm.confirm(rule.id, () => save({
-                              ...settings,
-                              rules: settings.rules.filter((item) => item.id !== rule.id),
-                            }));
-                          }}
-                        >
-                          {t('budget.deleteConfirm')}
-                        </button>
-                        <button
-                          ref={deleteConfirm.cancelRef}
-                          type="button"
-                          className="ghost-inline"
-                          disabled={disabled}
-                          onClick={() => deleteConfirm.cancel(rule.id)}
-                        >
-                          {t('ui.cancel')}
-                        </button>
-                      </span>
-                    ) : (
                       <button
-                        ref={deleteConfirm.bindTrigger(rule.id)}
+                        ref={deleteConfirm.bindRowFocus(rule.id)}
                         type="button"
                         className="secondary-inline"
+                        aria-pressed={rule.enabled}
                         disabled={disabled}
-                        aria-label={t('budget.deleteAria', { title })}
-                        title={t('budget.delete')}
-                        onClick={() => deleteConfirm.request(rule.id)}
+                        onClick={() => {
+                          deleteConfirm.dismiss();
+                          void save({
+                            ...settings,
+                            rules: settings.rules.map((item) => (item.id === rule.id ? { ...item, enabled: !item.enabled } : item)),
+                          });
+                        }}
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {rule.enabled ? t('budget.disable') : t('budget.enable')}
                       </button>
-                    )}
+                      <button type="button" className="secondary-inline" disabled={disabled} onClick={() => { deleteConfirm.dismiss(); edit(rule); }} aria-label={t('budget.editAria', { title })} title={t('budget.edit')}>
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </DeletableRowActions>
+                  </SettingsRow>
+                  <div
+                    className="budget-meter"
+                    role="meter"
+                    aria-label={t('budget.meterAria', { title })}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(percent)}
+                  >
+                    <span style={{ transform: `scaleX(${percent / 100})` }} />
                   </div>
-                </SettingsRow>
-                <div
-                  className="budget-meter"
-                  role="meter"
-                  aria-label={t('budget.meterAria', { title })}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(percent)}
-                >
-                  <span style={{ transform: `scaleX(${percent / 100})` }} />
                 </div>
-              </div>
-            );
-          })}
+              );
+            }}
+          </DisclosureList>
           <DisclosureNote className="settings-error" role="alert">{statusError && settings.rules.length > 0 && statusError}</DisclosureNote>
         </SettingsGroup>
       </SettingsCard>

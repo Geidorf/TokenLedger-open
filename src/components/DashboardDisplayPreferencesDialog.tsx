@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { FOCUSABLE_SELECTOR, focusablesWithin } from '../utils/focusTrap';
 import { watchOutsidePress } from '../utils/outsidePress';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
+import { useMovedItems } from '../hooks/useMovedItems';
 
 export interface DisplayPreferenceItem {
   id: string;
@@ -35,11 +36,13 @@ function PreferenceRows({ kind, items, onVisible, onMove, onWidth }: {
   onVisible: (id: string, visible: boolean) => void; onMove: (id: string, direction: -1 | 1) => void;
   onWidth?: (id: string, width: DashboardCardWidth) => void;
 }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  useMovedItems(listRef, items.map(item => item.id).join());
   const visibleCount = items.filter(item => item.visible).length;
   const kindWord = t(kind === 'card' ? 'displayPref.kind.card' : 'displayPref.kind.source');
   // 分两条键而不是用「一{kind}」：中文要区分「一张」与「一个」。
   const keep = t(kind === 'card' ? 'displayPref.keepOne.card' : 'displayPref.keepOne.source');
-  return <div className="dashboard-preference-list" aria-label={t('displayPref.listAria', { kind: kindWord })}>
+  return <div ref={listRef} className="dashboard-preference-list" aria-label={t('displayPref.listAria', { kind: kindWord })}>
     {items.map((item, index) => <div className="dashboard-preference-row" key={item.id}>
       <button type="button" className="dashboard-preference-toggle" role="switch" aria-checked={item.visible}
         disabled={item.visible && visibleCount === 1}

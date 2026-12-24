@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubWebAnimations, type PlayedAnimation } from '../../tests/webAnimations';
-import { Disclosure, DisclosureDetails, DisclosureRow } from './Disclosure';
+import { Disclosure, DisclosureDetails, DisclosureList, DisclosureNote, DisclosureRow } from './Disclosure';
 
 /** jsdom 也没有 `inert` 与布局；这里一并补上。 */
 const animations = stubWebAnimations();
@@ -104,6 +104,70 @@ describe('Disclosure', () => {
     expect(content).not.toHaveBeenCalled();
     view.rerender(<Disclosure open>{content}</Disclosure>);
     expect(screen.getByText('现算')).toBeInTheDocument();
+  });
+});
+
+describe('DisclosureNote', () => {
+  it('有话才占位置，话说完了带着原文收起', () => {
+    withAnimations();
+    const view = render(<DisclosureNote role="alert">{''}</DisclosureNote>);
+    expect(screen.queryByRole('alert')).toBeNull();
+    view.rerender(<DisclosureNote role="alert">没存上</DisclosureNote>);
+    expect(screen.getByRole('alert')).toHaveTextContent('没存上');
+    finish();
+    view.rerender(<DisclosureNote role="alert">{''}</DisclosureNote>);
+    expect(screen.getByText('没存上').parentElement).toHaveAttribute('inert');
+    finish();
+    expect(screen.queryByText('没存上')).toBeNull();
+  });
+});
+
+describe('DisclosureList', () => {
+  const list = (names: string[], ready = true) => (
+    <ul>
+      <DisclosureList as="li" items={names} idOf={(name) => name} ready={ready}>
+        {(name, index) => <span>{`${index + 1} ${name}`}</span>}
+      </DisclosureList>
+    </ul>
+  );
+  const rows = () => screen.getAllByRole('listitem', { hidden: true }).map((row) => `${row.textContent}${row.hasAttribute('inert') ? '（收起中）' : ''}`);
+
+  it('没有动画能力时增删直接到位', () => {
+    const view = render(list(['甲', '乙']));
+    view.rerender(list(['乙', '丙']));
+    expect(rows()).toEqual(['1 乙', '2 丙']);
+  });
+
+  it('删掉的停在原来的位置、原来的样子收起，新加的推开，其余只换序号', () => {
+    withAnimations();
+    const view = render(list(['甲', '乙', '丙']));
+    expect(live()).toHaveLength(0);
+
+    view.rerender(list(['甲', '丙', '丁']));
+    expect(rows()).toEqual(['1 甲', '2 乙（收起中）', '2 丙', '3 丁']);
+    expect(live().map((animation) => [animation.target.textContent, ...heights(animation)])).toEqual([['2 乙', '200px', '0px'], ['3 丁', '0px', '200px']]);
+
+    finish();
+    expect(rows()).toEqual(['1 甲', '2 丙', '3 丁']);
+  });
+
+  it('没收完又加回来，从原处重新打开', () => {
+    withAnimations();
+    const view = render(list(['甲', '乙']));
+    view.rerender(list(['乙']));
+    view.rerender(list(['乙', '甲']));
+    expect(rows()).toEqual(['1 乙', '2 甲']);
+    finish();
+    expect(rows()).toEqual(['1 乙', '2 甲']);
+  });
+
+  it('第一次读到的名单不当成新加的', () => {
+    withAnimations();
+    const view = render(list([], false));
+    view.rerender(list(['甲', '乙']));
+    expect(live()).toHaveLength(0);
+    view.rerender(list(['甲', '乙', '丙']));
+    expect(live().map((animation) => animation.target.textContent)).toEqual(['3 丙']);
   });
 });
 

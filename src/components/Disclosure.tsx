@@ -1,14 +1,16 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type HTMLAttributes, type ReactNode } from 'react';
 import { canHoldClosing, useDisclosure, useHeldContent } from '../hooks/useDisclosure';
 import { moveRowDrawer } from '../utils/rowDrawers';
 
 type HeldChildren = ReactNode | (() => ReactNode);
 
-interface DisclosureProps extends Omit<ComponentProps<'div'>, 'children' | 'ref'> {
+interface DisclosureProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> {
   open: boolean;
   /** 挂载时就开着的也播一次展开，给「列表里新来的一项」用。 */
   appear?: boolean;
+  /** 放在 `<ol>`、`<ul>` 里时写 `li`。 */
+  as?: 'div' | 'li';
   /** 收着时不渲染；要现算的内容传函数。 */
   children: HeldChildren;
 }
@@ -17,15 +19,54 @@ interface DisclosureProps extends Omit<ComponentProps<'div'>, 'children' | 'ref'
  * 一块会展开、收起的内容：设置里的说明、图表面板、出现又消失的提示行，都用它。
  * 只管这块内容怎么来去；开关按钮由调用方写，记得配 `aria-expanded` 与 `aria-controls`。
  */
-export function Disclosure({ open, appear, children, className, ...rest }: DisclosureProps) {
-  const { region, present } = useDisclosure<HTMLDivElement>(open, appear);
+export function Disclosure({ open, appear, as: Tag = 'div', children, className, ...rest }: DisclosureProps) {
+  const { region, present } = useDisclosure<HTMLDivElement & HTMLLIElement>(open, appear);
   const content = useHeldContent(open, children);
   if (!present) return null;
   return (
-    <div {...rest} ref={region} className={className ? `tl-fold ${className}` : 'tl-fold'} inert={!open}>
+    <Tag {...rest} ref={region} className={className ? `tl-fold ${className}` : 'tl-fold'} inert={!open}>
       {content}
-    </div>
+    </Tag>
   );
+}
+
+/** 不在名单里了但还没收完的，接着留在原来那个邻居后面。 */
+function withLeaving(shown: readonly string[], ids: readonly string[]): string[] {
+  const rows = [...ids];
+  let at = -1;
+  for (const id of shown) {
+    const place = rows.indexOf(id);
+    if (place >= 0) at = place;
+    else rows.splice(++at, 0, id);
+  }
+  return rows;
+}
+
+interface DisclosureListProps<T> extends Pick<DisclosureProps, 'as' | 'className'> {
+  items: readonly T[];
+  /** 一项的标识，改了内容也不变。 */
+  idOf: (item: T) => string;
+  /** 名单还没读到时为假：第一次读到的是原有的，不当成新加的播一遍。 */
+  ready?: boolean;
+  children: (item: T, index: number) => ReactNode;
+}
+
+/** 会增删的一列：新加的一项推开，删掉的一项收完才离开，后面的跟着连续移动。换顺序另用 `useMovedItems`。 */
+export function DisclosureList<T>({ items, idOf, ready = true, children, ...region }: DisclosureListProps<T>) {
+  const places = new Map(items.map((item, index) => [idOf(item), index]));
+  const [shown, setShown] = useState<readonly string[]>([]);
+  const rows = withLeaving(shown, [...places.keys()]);
+  if (rows.some((id, index) => shown[index] !== id)) setShown(rows);
+  const settled = useRef(false);
+  useEffect(() => { settled.current = ready; }, [ready]);
+  return rows.map((id) => {
+    const index = places.get(id);
+    return (
+      <Disclosure key={id} {...region} open={index !== undefined} appear={settled.current}>
+        {() => (index === undefined ? null : children(items[index], index))}
+      </Disclosure>
+    );
+  });
 }
 
 type DisclosureNoteProps = Pick<ComponentProps<'p'>, 'className' | 'role' | 'id' | 'children'>;

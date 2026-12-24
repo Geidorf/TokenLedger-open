@@ -186,6 +186,22 @@ describe('RoutingPage', () => {
     await waitFor(() => expect(api.upsertRoutingGroup).toHaveBeenCalledWith(expect.objectContaining({ members: ['deepseek/deepseek-chat'], rules: [] })));
   });
 
+  it('改规则时输入框不重建，删掉前一条后后一条还是原来那个', async () => {
+    vi.mocked(api.listRoutingGroups).mockResolvedValue([{ ...coding, rules: [
+      { condition: { kind: 'hasImage' }, member: 'openai/gpt-5' },
+      { condition: { kind: 'inputCharsOver', chars: 100 }, member: 'deepseek/deepseek-chat' },
+    ] }]);
+    render(<RoutingPage onNotify={vi.fn()} onConfirm={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: '编辑 编码主力' }));
+    const dialog = screen.getByRole('dialog', { name: '编码主力' });
+    const chars = within(dialog).getByRole('spinbutton');
+    fireEvent.change(chars, { target: { value: '200' } });
+    fireEvent.change(chars, { target: { value: '2000' } });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: '删除规则' })[0]);
+    expect(within(dialog).getByRole('spinbutton')).toBe(chars);
+    expect(chars).toHaveValue(2000);
+  });
+
   it('删除需确认', async () => {
     const confirm = vi.fn().mockResolvedValue(true);
     render(<RoutingPage onNotify={vi.fn()} onConfirm={confirm} />);

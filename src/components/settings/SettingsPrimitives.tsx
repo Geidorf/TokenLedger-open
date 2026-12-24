@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Disclosure, DisclosureChevron } from '../Disclosure';
 import { Switch } from '../Switch';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { t, useLang } from '../../i18n';
 import { watchOutsidePress } from '../../utils/outsidePress';
 
@@ -400,4 +401,42 @@ export function useInlineDeleteConfirm(
     bindRowFocus,
     confirmGroupProps,
   };
+}
+
+interface DeletableRowActionsProps {
+  id: string;
+  deletion: ReturnType<typeof useInlineDeleteConfirm>;
+  disabled: boolean;
+  /** 删除图标的提示与读法，确认按钮的文字与读法。 */
+  labels: { delete: string; deleteAria: string; confirm: string; confirmAria: string };
+  onDelete: () => Promise<boolean>;
+  /** 这一行别的操作，排在删除前面。 */
+  children: React.ReactNode;
+}
+
+/** 列表里一行的操作：按下删除换成「确认删除、取消」，前面的按钮滑过去让位。 */
+export function DeletableRowActions({ id, deletion, disabled, labels, onDelete, children }: DeletableRowActionsProps) {
+  useLang();
+  const actions = useRef<HTMLDivElement>(null);
+  const confirming = deletion.confirmId === id;
+  useMovedItems(actions, String(confirming));
+  return (
+    <div ref={actions} className="settings-inline-actions">
+      {children}
+      {confirming ? (
+        <span className="settings-inline-confirm" {...deletion.confirmGroupProps(id)}>
+          <button type="button" className="danger-inline" disabled={disabled} aria-label={labels.confirmAria} onClick={() => void deletion.confirm(id, onDelete)}>
+            {labels.confirm}
+          </button>
+          <button ref={deletion.cancelRef} type="button" className="ghost-inline" disabled={disabled} onClick={() => deletion.cancel(id)}>
+            {t('ui.cancel')}
+          </button>
+        </span>
+      ) : (
+        <button ref={deletion.bindTrigger(id)} type="button" className="secondary-inline" disabled={disabled} aria-label={labels.deleteAria} title={labels.delete} onClick={() => deletion.request(id)}>
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
 }

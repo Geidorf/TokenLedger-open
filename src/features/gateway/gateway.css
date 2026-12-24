@@ -82,8 +82,9 @@
 .mw-editor { display: flex; flex-direction: column; gap: 14px; padding: 0 20px 20px; overflow-y: auto; }
 .mw-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mw-editor-row > .mw-flex { flex: 1; }
-.mw-editor .mw-members li { grid-template-columns: auto 1fr auto auto auto auto; }
-.mw-rule-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 8px; }
+/* The delete button keeps the top right corner, so a full first line does not push it onto a line of its own. */
+.mw-rule-edit { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 8px 50px 8px 10px; color: var(--color-text-secondary); font-size: var(--font-size-xs); }
+.mw-rule-edit > .mw-icon-btn { position: absolute; top: 2px; right: 4px; }
 .mw-rule-edit input { width: 110px; border: 1px solid var(--color-border); border-radius: var(--radius-input); padding: 5px 8px; background: var(--color-bg-input); color: var(--color-text-primary); font-size: var(--font-size-xs); }
 .mw-decision-attempts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
