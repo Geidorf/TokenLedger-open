@@ -145,8 +145,6 @@
     <string name="sources_tool_distribution">Tool distribution</string>
     <string name="sources_no_tools">No tool sources yet</string>
     <string name="sources_view_other">View other sources</string>
-    <string name="sources_filter_tool">Filter by tool %1$s</string>
-    <string name="sources_clear_tool_filter">Clear tool filter %1$s</string>
     <string name="sources_expand_details">Expand details</string>
     <string name="sources_collapse_details">Collapse details</string>
     <string name="sources_open_tool_dashboard">Open the %1$s dashboard</string>
@@ -263,17 +261,6 @@
     <string name="kpi_tools_in_use">%1$d tools in use</string>
     <string name="chart_legend_less">Less</string>
     <string name="chart_legend_more">More</string>
-    <string name="donut_inconsistent">Data mismatch</string>
-    <string name="donut_empty">No breakdown</string>
-    <string name="donut_selected_share">Selected %1$s</string>
-    <string name="donut_a11y_inconsistent">Source breakdown data mismatch</string>
-    <string name="donut_a11y_empty">No source breakdown</string>
-    <string name="donut_a11y_selected">Selected %1$s tokens, %2$s of total</string>
-    <string name="donut_a11y_summary">Source breakdown, %1$s tokens total; %2$s</string>
-    <string name="donut_a11y_segment">%1$s %2$s tokens, %3$s</string>
-    <string name="donut_a11y_hidden_source">Not shown</string>
-    <string name="donut_a11y_source">Source %1$d</string>
-    <string name="donut_hidden">%1$s not shown</string>
     <string name="detail_list_totals">%1$s records · %2$s %3$s tokens</string>
     <string name="detail_list_cache_reuse">Cache reuse %1$s</string>
     <string name="detail_search_hint">Search tools, models, devices or sessions</string>
@@ -1195,9 +1182,6 @@
     <string name="quota_reset_prefix">Reset</string>
     <string name="quota_reset_last_known">Last seen reset</string>
     <string name="quota_reset_full">%1$s %2$s</string>
-    <string name="calendar_metric_active_days">Active days</string>
-    <string name="calendar_metric_peak_day">Peak day</string>
-    <string name="calendar_metric_daily_average">Daily average</string>
     <string name="calendar_table_title">Recent active days</string>
     <string name="calendar_table_hint">Summarised from existing records, not priced per entry</string>
     <string name="calendar_table_no_daily_cost">This data has no daily cost; open the day review to see the summary.</string>

@@ -264,8 +264,7 @@ private fun nativeChartStats(
     zeroTools: Set<String> = emptySet(),
     allZero: Boolean = false,
     // 有总量但一个来源都没有——真机上从离线缓存渲染时就是这个状态。
-    // 它与 allZero 不同：allZero 是「来源都在，值都是 0」，这里是「压根没有来源」，
-    // 于是 donutPresentation 会返回一段占满全圆的「未显示」，而不是空 segments。
+    // 它与 allZero 不同：allZero 是「来源都在，值都是 0」，这里是「压根没有来源」。
     noTools: Boolean = false
 ): StatsData {
     val names = if (noTools) emptyList() else listOf("codex", "claude", "gemini", "cursor", "aider", "opencode")

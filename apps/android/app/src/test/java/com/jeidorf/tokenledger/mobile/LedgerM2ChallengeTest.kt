@@ -6,198 +6,16 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Milestone 2 Coordinate Math & Boundary Adversarial Challenge Tests.
- * Stress-tests donutSliceAtOffset, heatmapCellAtPosition, shouldAnchorTooltipToRight,
+ * Stress-tests heatmapCellAtPosition, shouldAnchorTooltipToRight,
  * and formatTrendAnchorLabel against edge cases, boundary conditions, and invalid inputs.
  */
 class LedgerM2ChallengeTest {
 
     // =========================================================================
-    // 1. donutSliceAtOffset Adversarial Stress Tests
-    // =========================================================================
-
-    @Test
-    fun donutSliceAtOffset_negativeTouchCoordinates_returnsNull() {
-        val sizePx = 200f // center at (100, 100), outerRadius = 100, max slop = 120
-        val values = listOf(50L, 50L)
-
-        // Substantial negative coordinates (outside outer radius slop)
-        assertNull(donutSliceAtOffset(touchX = -50f, touchY = -50f, sizePx = sizePx, values = values))
-        assertNull(donutSliceAtOffset(touchX = -100f, touchY = 100f, sizePx = sizePx, values = values))
-        assertNull(donutSliceAtOffset(touchX = 100f, touchY = -50f, sizePx = sizePx, values = values))
-        assertNull(donutSliceAtOffset(touchX = -1000f, touchY = -1000f, sizePx = sizePx, values = values))
-        assertNull(donutSliceAtOffset(touchX = -0.001f, touchY = -0.001f, sizePx = sizePx, values = values))
-    }
-
-    @Test
-    fun donutSliceAtOffset_exactCenterHoleTouch_returnsNull() {
-        val sizePx = 200f // outerRadius = 100, inner hole threshold = 20f
-        val values = listOf(30L, 70L)
-
-        // Exact center (0 distance from center)
-        assertNull(donutSliceAtOffset(touchX = 100f, touchY = 100f, sizePx = sizePx, values = values))
-
-        // Within center hole threshold (dist < outerRadius * 0.2f = 20f)
-        assertNull(donutSliceAtOffset(touchX = 110f, touchY = 100f, sizePx = sizePx, values = values)) // dist = 10f
-        assertNull(donutSliceAtOffset(touchX = 100f, touchY = 115f, sizePx = sizePx, values = values)) // dist = 15f
-        assertNull(donutSliceAtOffset(touchX = 100f, touchY = 85f, sizePx = sizePx, values = values))  // dist = 15f
-        assertNull(donutSliceAtOffset(touchX = 85f, touchY = 100f, sizePx = sizePx, values = values))  // dist = 15f
-        assertNull(donutSliceAtOffset(touchX = 113.4f, touchY = 113.4f, sizePx = sizePx, values = values)) // dist ≈ 18.9f
-        assertNull(donutSliceAtOffset(touchX = 119.99f, touchY = 100f, sizePx = sizePx, values = values)) // dist = 19.99f
-    }
-
-    @Test
-    fun donutSliceAtOffset_outsideOuterRadius_returnsNull() {
-        val sizePx = 200f // outerRadius = 100, outer slop threshold = 120f
-        val values = listOf(40L, 60L)
-
-        // Points outside the 1.2x outer radius slop limit (> 120f)
-        assertNull(donutSliceAtOffset(touchX = 221f, touchY = 100f, sizePx = sizePx, values = values)) // dist = 121f
-        assertNull(donutSliceAtOffset(touchX = 100f, touchY = 225f, sizePx = sizePx, values = values)) // dist = 125f
-        assertNull(donutSliceAtOffset(touchX = 100f, touchY = -25f, sizePx = sizePx, values = values))  // dist = 125f
-        assertNull(donutSliceAtOffset(touchX = -25f, touchY = 100f, sizePx = sizePx, values = values))  // dist = 125f
-        assertNull(donutSliceAtOffset(touchX = 300f, touchY = 300f, sizePx = sizePx, values = values))
-        assertNull(donutSliceAtOffset(touchX = 5000f, touchY = 5000f, sizePx = sizePx, values = values))
-
-        // Points right within outer slop limit (100f <= dist <= 120f) should be accepted
-        assertEquals(0, donutSliceAtOffset(touchX = 100f, touchY = 0f, sizePx = sizePx, values = values)) // dist = 100f (12 o'clock, slice 0)
-        assertEquals(0, donutSliceAtOffset(touchX = 100f, touchY = -15f, sizePx = sizePx, values = values)) // dist = 115f <= 120f
-    }
-
-    @Test
-    fun donutSliceAtOffset_zeroOrNearZeroSizePx_returnsNull() {
-        val values = listOf(10L, 20L, 30L)
-
-        // Zero and negative sizePx
-        assertNull(donutSliceAtOffset(touchX = 0f, touchY = 0f, sizePx = 0f, values = values))
-        assertNull(donutSliceAtOffset(touchX = 10f, touchY = 10f, sizePx = -100f, values = values))
-        assertNull(donutSliceAtOffset(touchX = -5f, touchY = -5f, sizePx = -0.001f, values = values))
-
-        // Near-zero sizePx: any realistic touch offset is vastly outside outerRadius * 1.2f
-        assertNull(donutSliceAtOffset(touchX = 10f, touchY = 10f, sizePx = 0.0001f, values = values))
-        assertNull(donutSliceAtOffset(touchX = 0f, touchY = 0f, sizePx = 1e-6f, values = values))
-    }
-
-    @Test
-    fun donutSliceAtOffset_emptyOrSingleElementSlicesList() {
-        val sizePx = 200f
-        // Empty list must always return null
-        assertNull(donutSliceAtOffset(touchX = 150f, touchY = 100f, sizePx = sizePx, values = emptyList()))
-        assertNull(donutSliceAtOffset(touchX = 100f, touchY = 50f, sizePx = sizePx, values = emptyList()))
-
-        // Single-element slice list (100% of pie)
-        val singleSlice = listOf(5000L)
-        // All valid radial touches across all 4 quadrants should return index 0
-        assertEquals(0, donutSliceAtOffset(touchX = 100f, touchY = 50f, sizePx = sizePx, values = singleSlice))  // top
-        assertEquals(0, donutSliceAtOffset(touchX = 150f, touchY = 100f, sizePx = sizePx, values = singleSlice)) // right
-        assertEquals(0, donutSliceAtOffset(touchX = 100f, touchY = 150f, sizePx = sizePx, values = singleSlice)) // bottom
-        assertEquals(0, donutSliceAtOffset(touchX = 50f, touchY = 100f, sizePx = sizePx, values = singleSlice))  // left
-    }
-
-    @Test
-    fun donutSliceAtOffset_allSlicesWithZeroTokens_doesNotThrowAndReturnsValidIndex() {
-        val sizePx = 200f
-        // When all tokens are 0L, total sum is 0L, which is safely coerced to 1L
-        val zeroSlices = listOf(0L, 0L, 0L)
-        val result = donutSliceAtOffset(touchX = 150f, touchY = 100f, sizePx = sizePx, values = zeroSlices)
-        assertNotNull(result)
-        assertTrue("Result index must be in valid slice range", result!! in zeroSlices.indices)
-        assertEquals(zeroSlices.lastIndex, result)
-
-        val singleZero = listOf(0L)
-        val singleResult = donutSliceAtOffset(touchX = 150f, touchY = 100f, sizePx = sizePx, values = singleZero)
-        assertEquals(0, singleResult)
-    }
-
-    @Test
-    fun donutSliceAtOffset_angleBoundaries_0_90_180_270_360() {
-        val sizePx = 200f
-        val centerX = 100f
-        val centerY = 100f
-        val r = 50f // safe radius between 20f and 120f
-        // 4 slices of equal value (90 degrees each)
-        // Slice 0: [0°, 90°)   -> 12 o'clock to 3 o'clock
-        // Slice 1: [90°, 180°) -> 3 o'clock to 6 o'clock
-        // Slice 2: [180°, 270°) -> 6 o'clock to 9 o'clock
-        // Slice 3: [270°, 360°) -> 9 o'clock to 12 o'clock
-        val values = listOf(25L, 25L, 25L, 25L)
-
-        // 0° boundary (12 o'clock, dx=0, dy=-r): normalized = 0.0° -> slice 0
-        assertEquals(0, donutSliceAtOffset(centerX, centerY - r, sizePx, values))
-
-        // 90° boundary (3 o'clock, dx=r, dy=0): normalized = 90.0° -> slice 1
-        assertEquals(1, donutSliceAtOffset(centerX + r, centerY, sizePx, values))
-
-        // 180° boundary (6 o'clock, dx=0, dy=r): normalized = 180.0° -> slice 2
-        assertEquals(2, donutSliceAtOffset(centerX, centerY + r, sizePx, values))
-
-        // 270° boundary (9 o'clock, dx=-r, dy=0): normalized = 270.0° -> slice 3
-        assertEquals(3, donutSliceAtOffset(centerX - r, centerY, sizePx, values))
-
-        // Just before 360° / 0° wrap-around (e.g. 11:59:59 o'clock, dx = -0.01, dy = -r)
-        assertEquals(3, donutSliceAtOffset(centerX - 0.01f, centerY - r, sizePx, values))
-
-        // Slices with non-uniform weights: 60°, 120°, 180°
-        val nonUniform = listOf(60L, 120L, 180L) // total = 360L
-        // Slice 0: [0°, 60°)
-        // Slice 1: [60°, 180°)
-        // Slice 2: [180°, 360°)
-
-        // At 0° (12 o'clock) -> slice 0
-        assertEquals(0, donutSliceAtOffset(centerX, centerY - r, sizePx, nonUniform))
-        // At 59° -> slice 0
-        val rad59 = Math.toRadians(-90.0 + 59.0)
-        val x59 = centerX + (r * cos(rad59)).toFloat()
-        val y59 = centerY + (r * sin(rad59)).toFloat()
-        assertEquals(0, donutSliceAtOffset(x59, y59, sizePx, nonUniform))
-
-        // At 60° -> slice 1
-        val rad60 = Math.toRadians(-90.0 + 60.0)
-        val x60 = centerX + (r * cos(rad60)).toFloat()
-        val y60 = centerY + (r * sin(rad60)).toFloat()
-        assertEquals(1, donutSliceAtOffset(x60, y60, sizePx, nonUniform))
-
-        // At 180° (6 o'clock) -> slice 2
-        assertEquals(2, donutSliceAtOffset(centerX, centerY + r, sizePx, nonUniform))
-    }
-
-    @Test
-    fun donutSliceAtOffset_full360DegreeSweepStressTest() {
-        val sizePx = 300f
-        val centerX = 150f
-        val centerY = 150f
-        val r = 75f
-        val slices = listOf(100L, 200L, 300L) // 60°, 120°, 180°
-
-        var lastIndex = -1
-        // Sweep entire circle from 0 to 360 degrees in 0.5° steps
-        for (deg in 0 until 720) {
-            val sweepDeg = deg * 0.5
-            // Convert normalized degree (0° at 12 o'clock) to mathematical angle (0° at 3 o'clock)
-            val mathRad = Math.toRadians(-90.0 + sweepDeg)
-            val touchX = centerX + (r * cos(mathRad)).toFloat()
-            val touchY = centerY + (r * sin(mathRad)).toFloat()
-
-            val slice = donutSliceAtOffset(touchX, touchY, sizePx, slices)
-            assertNotNull("Slice should not be null for valid radial touch at $sweepDeg deg", slice)
-            assertTrue("Slice must be in bounds [0, 2]", slice!! in 0..2)
-
-            if (sweepDeg < 60.0) {
-                assertEquals("Should be slice 0 for deg < 60", 0, slice)
-            } else if (sweepDeg < 180.0) {
-                assertEquals("Should be slice 1 for 60 <= deg < 180", 1, slice)
-            } else {
-                assertEquals("Should be slice 2 for deg >= 180", 2, slice)
-            }
-        }
-    }
-
-    // =========================================================================
-    // 2. heatmapCellAtPosition Adversarial Stress Tests
+    // 1. heatmapCellAtPosition Adversarial Stress Tests
     // =========================================================================
 
     @Test
@@ -282,7 +100,7 @@ class LedgerM2ChallengeTest {
     }
 
     // =========================================================================
-    // 3. shouldAnchorTooltipToRight Boundary Stress Tests
+    // 2. shouldAnchorTooltipToRight Boundary Stress Tests
     // =========================================================================
 
     @Test
@@ -319,7 +137,7 @@ class LedgerM2ChallengeTest {
     }
 
     // =========================================================================
-    // 4. formatTrendAnchorLabel Adversarial Stress Tests
+    // 3. formatTrendAnchorLabel Adversarial Stress Tests
     // =========================================================================
 
     @Test

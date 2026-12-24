@@ -925,8 +925,6 @@ test('T10.178 review P1-1 fix round: every tool-coloured panel resolves colours 
 });
 
 test('Android dashboard action rows merge visible content into explicit TalkBack actions', () => {
-  // T10.143f 起看板界面拆进 ui/**；熵治理 261 删掉门面后只剩 ui/**，取源方式见 readAndroidDashboardUi。
-  const androidUi = readAndroidDashboardUi();
   // 守「筛选入口是按钮角色 + 带动作名」。动作名这一格是**已知例外**：ADR-ARCH-354 二分出
   // `onClickLabel` 改取资源会让 5 张顶栏预览集体 `initializationError`，所以它有意保留字面量；
   // `nav_open_filter` 资源键随旧的 `V2QueryContext` 一起删除（ADR-ARCH-408）。
@@ -936,10 +934,6 @@ test('Android dashboard action rows merge visible content into explicit TalkBack
   const sourceRow = androidUiDeclaration('V2SourceRow');
   assert.match(sourceRow, /clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
   assert.match(sourceRow, /semantics\(mergeDescendants = true\)[\s\S]*?contentDescription/);
-  assert.match(sourceRow, /selectionState[\s\S]*?selected =/);
-  // 动作名已进资源（ADR-ARCH-240）：守「选中与未选中是两句不同的资源键」。
-  assert.match(androidUi, /if \(isSelected\) \{[\s\S]{0,120}?sources_clear_tool_filter/);
-  assert.match(androidUi, /else \{[\s\S]{0,120}?sources_filter_tool/);
   // 文案已入资源（ADR-ARCH-379）：分三条守，而不是一条跨越整段代码的正则——
   // 跨函数/跨文件拼接时 `[\s\S]{0,400}` 很容易因为中间多一行就失配（这一条改过三次）。
   const heatmapCard = androidUiDeclaration('V2HeatmapCard');
@@ -1204,9 +1198,8 @@ test('Android quota provider identities remain readable at regular and large tex
 });
 
 test('Android source analysis keeps long tool and model identities readable', () => {
-  const androidUi = readAndroidDashboardUi();
   const sourceRow = androidUiDeclaration('V2SourceRow');
-  assert.match(androidUi, /V2SourceRow\([\s\S]*?label = tool\.name/);
+  assert.match(androidUiDeclaration('V2ToolDistributionCard'), /V2SourceRow\([\s\S]*?label = item\.name/);
   assert.match(sourceRow, /maxWidth < 280\.dp \|\| LocalDensity\.current\.fontScale > 1\.3f/);
   assert.match(sourceRow, /Text\(\s*label,[\s\S]{0,260}?maxLines = 3,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   // T10.118c 把窄屏分支的 note 从与数值同行改成独占一行，挤压数值的风险随之消失；
@@ -1229,8 +1222,7 @@ test('Android drill-down and ambient quota identities keep long labels readable'
 
 test('Android quota windows and quota wall preserve long identities at every density', () => {
   // T10.143f 起额度页的窗口行由 V2ProviderCard.kt 里新写的 V2ProviderWindowRow 画，数值交给
-  // V2QuotaHeadlineValue；旧的 V2QuotaWindow 仍声明在 ui/quota/V2QuotaWindow.kt，却已没有任何调用方。
-  // 契约跟着真正渲染的那一份走，并先钉住这条调用链，免得换个名字又去守一段死代码。
+  // V2QuotaHeadlineValue。先钉住这条调用链，免得换个名字又去守一段死代码。
   assert.match(androidUiDeclaration('V2ProviderCard'), /V2ProviderWindowRow\(palette, provider, window\)/);
   const quotaWindow = androidUiDeclaration('V2ProviderWindowRow');
   // T10.118c 把窗口标签和重置时间提成了 name / resetText 局部量，重置文案也升级为
@@ -6630,9 +6622,7 @@ test('托盘悬停要先停留才弹出，停留时长两端同源', () => {
 });
 
 test('Android 空图表说人话，不画占位横线', () => {
-  // 旧切片从 V2TrendChart 切到 V2HeatmapChart，跨过了 V2DonutChart（与一个只有字段的数据类）；
-  // 拆分后这两个函数各占一个文件，且都没有再拆出辅助函数，这里原样一并取。
-  const chart = withoutComments(androidUiDeclaration('V2TrendChart', 'V2DonutChart'));
+  const chart = withoutComments(androidUiDeclaration('V2TrendChart'));
   assert.ok(chart.length > 0, '找不到趋势图实现');
 
   // 真机首屏抓到的：没有数据时这张图在正中横一条 divider 色的线，其余 82dp 全空。
@@ -6786,8 +6776,7 @@ test('Android 额度页外层只写到分钟，完整时间戳留在详情', () 
 });
 
 test('Android 额度窗口的重置与状态合成一行', () => {
-  // T10.143f 起额度页窗口行由 V2ProviderCard 调用的 V2ProviderWindowRow 画；旧 V2QuotaWindow
-  // 仍留在 ui/quota/V2QuotaWindow.kt 却已无调用方，守它等于守死代码。先钉住调用链再查实现。
+  // T10.143f 起额度页窗口行由 V2ProviderCard 调用的 V2ProviderWindowRow 画。先钉住调用链再查实现。
   assert.match(androidUiDeclaration('V2ProviderCard'), /V2ProviderWindowRow\(palette, provider, window\)/u,
     '额度卡不再由 V2ProviderWindowRow 画窗口行，契约需要跟着真正渲染的那一份走');
   const win = withoutComments(androidUiDeclaration('V2ProviderWindowRow'));
@@ -6889,11 +6878,8 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
     '复盘范围不得使用返回快照冒充当前日期');
 
   // 覆盖区间由「按日复盘」卡写（那里还带时区）。此前紧挨着的两张卡各写一遍。
-  assert.doesNotMatch(insights, /V2CalendarSummary\(|V2CalendarTable\(/u, '日历不得堆叠重复摘要和金额表');
-  // T10.143f 起在 ui/calendar/V2CalendarSummary.kt；旧切片（到 V2CalendarTable）恰好就是这一个函数。
-  const summary = withoutComments(androidUiDeclaration('V2CalendarSummary'));
-  assert.doesNotMatch(summary, /coverageLabel/u, '活跃日历卡又开始重复覆盖区间');
-  // 但「按日复盘」那一份必须还在，别把「只写一次」做成「一次都不写」。
+  assert.doesNotMatch(insights, /V2CalendarTable\(/u, '日历不得堆叠重复的金额表');
+  // 「按日复盘」那一份必须还在，别把「只写一次」做成「一次都不写」。
   // ADR-ARCH-326 起覆盖区间进了 `heatmap_year_summary` 模板，断言跟着断「五个占位符都在」。
   assert.match(
     calendarCard,
@@ -6926,24 +6912,6 @@ test('Android 明细点击提示按身份派生标题，两种身份指向不同
   // 点击提示必须由「模板 + 标题」组成，而不是自己再写一句。
   assert.match(row, /res\.getString\(R\.string\.detail_open\), v2DetailDialogTitle\(kind, res\)/u,
     '点击提示没有从弹窗标题派生');
-});
-
-test('Android 构成环没有来源时说「暂无构成」，不写「未显示 100%」', () => {
-  // T10.143f 起在 ui/charts/DonutChartCanvas.kt；旧切片（到 HeatmapCellSelection）恰好就是这一个函数。
-  const donut = withoutComments(androidUiDeclaration('V2DonutChart'));
-  assert.ok(donut.length > 0, '找不到构成环实现');
-
-  // segments 非空不等于「有构成」：一个来源都没有时仍会返回一段占满全圆的「未显示」，
-  // 于是画出整圈灰环、圆心写总量、脚注写「未显示 100%」，看着像还没加载完。
-  // 旧写法用的是 segments.isEmpty()，接不住这个状态。
-  assert.match(donut, /val hasBreakdown = presentation\.segments\.any \{ it\.sourceIndex != null \}/u,
-    '构成环没有区分「有段落」与「有构成」');
-  // 文案已进资源（ADR-ARCH-246）：守「空态走哪个键」，措辞归 resources。
-  assert.match(donut, /!hasBreakdown -> res\.getString\(R\.string\.donut_empty\)/u, '构成环圆心没有空态');
-  assert.match(donut, /!hasBreakdown -> res\.getString\(R\.string\.donut_a11y_empty\)/u, '构成环读屏描述没有空态');
-  assert.match(donut, /if \(hasBreakdown\) \{[\s\S]{0,400}?Text\(res\.getString\(R\.string\.donut_hidden/u,
-    '「未显示 X%」又会在没有构成时出现');
-  assert.doesNotMatch(donut, /presentation\.segments\.isEmpty\(\) ->/u, '构成环又用回了 segments.isEmpty()');
 });
 
 test('Android 设置页不替别的屏改口：断网时不写「已连接／已同步」', () => {

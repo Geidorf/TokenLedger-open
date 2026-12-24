@@ -1,11 +1,8 @@
 package com.jeidorf.tokenledger.mobile.ui.sources
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
@@ -23,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
-import com.jeidorf.tokenledger.mobile.normalizedDataBarFraction
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -31,97 +26,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LedgerMotion
-import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
-import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
-import com.jeidorf.tokenledger.mobile.TokenDisplayMode
-import com.jeidorf.tokenledger.mobile.ToolStat
-import com.jeidorf.tokenledger.mobile.displayedTokenCount
-import com.jeidorf.tokenledger.mobile.formatInteger
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.ui.controls.V2SourceTile
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
-import com.jeidorf.tokenledger.mobile.v2FormatTokens
-import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.renderLabel
-
-@Composable
-internal fun V2ToolSourceRows(
-    palette: MobileV2Palette,
-    tools: List<ToolStat>,
-    colors: List<Color>,
-    tokenDisplayMode: TokenDisplayMode,
-    displayedTokens: Long,
-    toolMaximum: Long,
-    onOpenTool: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    selectedIndex: Int? = null,
-    onSelectTool: ((Int?) -> Unit)? = null
-) {
-    val res = LocalContext.current.resources
-    val currency = LocalDashboardCurrency.current
-    val isCostMasked = LocalCostMaskEnabled.current
-    val context = LocalContext.current
-
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        tools.forEachIndexed { index, tool ->
-            val toolTokens = displayedTokenCount(tokenDisplayMode, tool.effectiveTokens, tool.cached)
-            val costLabel = v2FormatMoney(context, tool.cost, isCostMasked, currency)
-            val isSelected = selectedIndex == index
-            val rowModifier = if (selectedIndex != null && isSelected) {
-                Modifier
-                    .fillMaxWidth()
-                    .background(palette.raised, RoundedCornerShape(8.dp))
-                    .border(1.dp, colors[index % colors.size], RoundedCornerShape(8.dp))
-            } else {
-                Modifier.fillMaxWidth()
-            }
-            Box(modifier = rowModifier) {
-                V2SourceRow(
-                    palette = palette,
-                    color = colors[index % colors.size],
-                    label = tool.name,
-                    value = v2FormatTokens(toolTokens),
-                    note = v2Share(toolTokens, max(displayedTokens, 1L)),
-                    barFraction = normalizedDataBarFraction(toolTokens, toolMaximum),
-                    secondaryValue = costLabel,
-                    onClick = {
-                        if (onSelectTool != null) {
-                            onSelectTool(if (isSelected) null else index)
-                        } else {
-                            onOpenTool(tool.name)
-                        }
-                    },
-                    actionLabelOverride = if (onSelectTool != null) {
-                        if (isSelected) {
-                            res.getString(R.string.sources_clear_tool_filter, tool.name)
-                        } else {
-                            res.getString(R.string.sources_filter_tool, tool.name)
-                        }
-                    } else null,
-                    selectionState = if (onSelectTool != null) isSelected else null,
-                    accessibilityValue = res.getString(
-                        R.string.sources_tokens_accessibility,
-                        formatInteger(toolTokens),
-                        tokenDisplayMode.renderLabel(res)
-                    )
-                )
-            }
-        }
-    }
-}
 
 @Composable
 internal fun V2SourceRow(
@@ -135,7 +52,6 @@ internal fun V2SourceRow(
     isExpanded: Boolean? = null,
     secondaryValue: String? = null,
     actionLabelOverride: String? = null,
-    selectionState: Boolean? = null,
     accessibilityValue: String = value,
     accessibilityNote: String = note
 ) {
@@ -154,7 +70,6 @@ internal fun V2SourceRow(
             .semantics(mergeDescendants = true) {
                 val secDesc = if (secondaryValue != null) "，$secondaryValue" else ""
                 contentDescription = "$label，$accessibilityValue$secDesc，$accessibilityNote；$actionLabel"
-                selectionState?.let { selected = it }
             }
             .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 10.dp)
     ) {

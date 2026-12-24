@@ -145,8 +145,6 @@
     <string name="sources_tool_distribution">工具分布</string>
     <string name="sources_no_tools">暂无工具来源</string>
     <string name="sources_view_other">查看其余来源</string>
-    <string name="sources_filter_tool">筛选工具 %1$s</string>
-    <string name="sources_clear_tool_filter">取消筛选工具 %1$s</string>
     <string name="sources_expand_details">展开明细</string>
     <string name="sources_collapse_details">收起明细</string>
     <string name="sources_open_tool_dashboard">打开 %1$s 专属看板</string>
@@ -263,17 +261,6 @@
     <string name="kpi_tools_in_use">%1$d 个工具在用</string>
     <string name="chart_legend_less">少</string>
     <string name="chart_legend_more">多</string>
-    <string name="donut_inconsistent">数据不一致</string>
-    <string name="donut_empty">暂无构成</string>
-    <string name="donut_selected_share">已选占比 %1$s</string>
-    <string name="donut_a11y_inconsistent">来源构成数据不一致</string>
-    <string name="donut_a11y_empty">暂无来源构成</string>
-    <string name="donut_a11y_selected">已选 %1$s Token，占全量 %2$s</string>
-    <string name="donut_a11y_summary">来源构成，总计 %1$s Token；%2$s</string>
-    <string name="donut_a11y_segment">%1$s %2$s Token，%3$s</string>
-    <string name="donut_a11y_hidden_source">未显示</string>
-    <string name="donut_a11y_source">来源 %1$d</string>
-    <string name="donut_hidden">未显示 %1$s</string>
     <string name="detail_list_totals">%1$s 条记录 · %2$s %3$s Token</string>
     <string name="detail_list_cache_reuse">缓存复用 %1$s</string>
     <string name="detail_search_hint">搜索工具、模型、设备或会话</string>
@@ -1195,9 +1182,6 @@
     <string name="quota_reset_prefix">重置</string>
     <string name="quota_reset_last_known">上次记录重置</string>
     <string name="quota_reset_full">%1$s %2$s</string>
-    <string name="calendar_metric_active_days">活跃天</string>
-    <string name="calendar_metric_peak_day">峰值日</string>
-    <string name="calendar_metric_daily_average">活跃日均</string>
     <string name="calendar_table_title">最近活跃日期</string>
     <string name="calendar_table_hint">按已有记录汇总，未逐笔核价</string>
     <string name="calendar_table_no_daily_cost">当前数据未提供每日费用；可打开当天复盘查看汇总。</string>
