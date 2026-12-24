@@ -258,15 +258,35 @@ async fn read_claude(switches: &LocalQuotaSwitches, app_data_dir: &Path) -> Quot
         })
         .await
         .unwrap_or_else(|_| claude_native_error(ClaudeNativeFailure::UsageUnavailable));
-        let mut sources = vec![native.clone()];
         if switches.claude_statusline {
-            sources.push(claude_envelope_from_app_data(app_data_dir, fetched_at));
+            let statusline = claude_envelope_from_app_data(app_data_dir, fetched_at);
+            combine_claude_sources(native, statusline)
+        } else {
+            native
         }
-        merge_claude_provider_envelopes(&sources).unwrap_or(native)
     } else {
         claude_envelope_from_app_data(app_data_dir, fetched_at)
     };
     CLAUDE.finalize(app_data_dir, envelope, fetched_at)
+}
+
+/// 内置读取失败时窗口只来自 status line，失败原因要跟着留下来，交给 `finalize` 决定显示哪份旧值。
+pub(super) fn combine_claude_sources(
+    native: QuotaProviderEnvelope,
+    statusline: QuotaProviderEnvelope,
+) -> QuotaProviderEnvelope {
+    let failure = native
+        .windows
+        .is_empty()
+        .then(|| (native.reason_code.clone(), native.action.clone()));
+    let Some(mut merged) = merge_claude_provider_envelopes(&[native.clone(), statusline]) else {
+        return native;
+    };
+    if let Some((reason_code, action)) = failure {
+        merged.reason_code = reason_code;
+        merged.action = action;
+    }
+    merged
 }
 
 async fn read_antigravity(

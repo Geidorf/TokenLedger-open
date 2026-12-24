@@ -565,7 +565,15 @@ impl QuotaCoordinator {
                         scan_started_at,
                         DEFAULT_SCAN_LIMITS,
                     ) {
-                        Ok(event) => Ok(codex_envelope_from_event(event, Utc::now())),
+                        Ok(event) => {
+                            // 会话文件只是兜底：带上实时读取失败的原因，`finalize` 才会拿它
+                            // 与已保存的最近成功值比新旧。
+                            let reason_code = app_server_failure.into_scan_failure().reason_code();
+                            let mut envelope = codex_envelope_from_event(event, Utc::now());
+                            envelope.reason_code = Some(reason_code.to_string());
+                            envelope.action = codex_error(reason_code).action;
+                            Ok(envelope)
+                        }
                         Err(_) => Err(app_server_failure.into_scan_failure()),
                     }
                 }
