@@ -130,21 +130,11 @@ const GENERAL_SETTING_KEYS: &[&str] = &[
     "quota_claude_codexbar_enabled",
     "quota_antigravity_local_enabled",
     "quota_antigravity_codexbar_enabled",
-    "colorblind_palette",
-    "reduced_motion",
     "tray_click_action",
-    "preferred_terminal",
-    "panel_shortcut",
-    "quota_display_mode",
-    "quota_refresh_policy",
-    "display_currency",
-    "number_unit_style",
     "day_rollover_hour",
     "disabled_scan_tools",
     "known_scan_tools",
     "scan_auto_enable_new_agents",
-    "peer_data_dir",
-    "peer_auto_import_enabled",
     "gateway_quit_protection",
 ];
 
@@ -995,21 +985,11 @@ fn legacy_json_deserializes_with_stage_2b_defaults() {
     )
     .expect("parse legacy settings json");
     let sanitized = parsed.sanitized();
-    assert!(!sanitized.colorblind_palette);
-    assert_eq!(sanitized.reduced_motion, "system");
     assert_eq!(sanitized.tray_click_action, "panel");
-    assert_eq!(sanitized.preferred_terminal, "auto");
-    assert_eq!(sanitized.panel_shortcut, "");
-    assert_eq!(sanitized.quota_display_mode, "remaining");
-    assert_eq!(sanitized.quota_refresh_policy, "auto");
-    assert_eq!(sanitized.display_currency, "USD");
-    assert_eq!(sanitized.number_unit_style, "en");
     assert_eq!(sanitized.day_rollover_hour, 0);
     assert!(sanitized.disabled_scan_tools.is_empty());
     assert!(sanitized.known_scan_tools.is_empty());
     assert!(sanitized.scan_auto_enable_new_agents);
-    assert_eq!(sanitized.peer_data_dir, None);
-    assert!(sanitized.peer_auto_import_enabled);
     assert_eq!(sanitized.gateway_port, 3462);
     assert_eq!(sanitized.gateway_quit_protection, "ask");
     assert!(!sanitized.gateway_paused);
@@ -1018,14 +998,7 @@ fn legacy_json_deserializes_with_stage_2b_defaults() {
 #[test]
 fn stage_2b_fields_are_sanitized_to_bounds() {
     let settings = AppSettings {
-        reduced_motion: "unknown".to_string(),
         tray_click_action: "invalid".to_string(),
-        preferred_terminal: "unknown-term".to_string(),
-        panel_shortcut: "  Ctrl+Shift+T\n ".to_string(),
-        quota_display_mode: "bogus".to_string(),
-        quota_refresh_policy: "bogus".to_string(),
-        display_currency: "EUR".to_string(),
-        number_unit_style: "jp".to_string(),
         day_rollover_hour: 23,
         disabled_scan_tools: vec![
             "  Claude  ".to_string(),
@@ -1033,53 +1006,73 @@ fn stage_2b_fields_are_sanitized_to_bounds() {
             "".to_string(),
         ],
         known_scan_tools: (0..80).map(|idx| format!(" Tool-{idx} ")).collect(),
-        peer_data_dir: Some("   ".to_string()),
         gateway_port: 80,
         gateway_quit_protection: "invalid".to_string(),
         ..AppSettings::default()
     }
     .sanitized();
 
-    assert_eq!(settings.reduced_motion, "system");
     assert_eq!(settings.tray_click_action, "panel");
-    assert_eq!(settings.preferred_terminal, "auto");
-    // 首尾空白与换行由 trim 去掉；只有**内嵌**控制字符才算非法（见下一条用例）。
-    assert_eq!(settings.panel_shortcut, "Ctrl+Shift+T");
-    assert_eq!(settings.quota_display_mode, "remaining");
-    assert_eq!(settings.quota_refresh_policy, "auto");
-    assert_eq!(settings.display_currency, "USD");
-    assert_eq!(settings.number_unit_style, "en");
     assert_eq!(settings.day_rollover_hour, 6);
     assert_eq!(settings.disabled_scan_tools, vec!["claude".to_string()]);
     assert_eq!(settings.known_scan_tools.len(), 64);
     assert_eq!(settings.known_scan_tools[0], "tool-0");
-    assert_eq!(settings.peer_data_dir, None);
     assert_eq!(settings.gateway_port, 3462);
     assert_eq!(settings.gateway_quit_protection, "ask");
 }
 
+/// 这十个字段从未生效，已经删除；旧文件里还写着它们，读取时忽略，其余设置一项不丢。
 #[test]
-fn panel_shortcut_rejects_embedded_control_characters_and_overlong_values() {
-    let with_control = AppSettings {
-        panel_shortcut: "Ctrl+\u{7}Shift+T".to_string(),
-        ..AppSettings::default()
-    }
-    .sanitized();
-    assert_eq!(with_control.panel_shortcut, "");
+fn a_file_with_removed_fields_keeps_every_other_setting() {
+    let app = test_app_context("removed-fields");
+    save_settings_file(
+        &app,
+        &AppSettings {
+            scan_interval_secs: 420,
+            codex_extra_dirs: vec!["~/work/codex-home".to_string()],
+            autostart_enabled: true,
+            tray_click_action: "window".to_string(),
+            day_rollover_hour: 4,
+            disabled_scan_tools: vec!["claude".to_string()],
+            scan_auto_enable_new_agents: false,
+            gateway_port: 4000,
+            gateway_quit_protection: "keep".to_string(),
+            quota_claude_enabled: true,
+            widget_popover_provider: Some("codex".to_string()),
+            ..AppSettings::default()
+        }
+        .sanitized(),
+    )
+    .unwrap();
+    let path = app.app_data_dir().join(SETTINGS_FILE);
+    let current: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let removed = json!({
+        "colorblind_palette": true,
+        "reduced_motion": "on",
+        "preferred_terminal": "kitty",
+        "panel_shortcut": "Ctrl+Shift+T",
+        "quota_display_mode": "used",
+        "quota_refresh_policy": "on_demand",
+        "display_currency": "CNY",
+        "number_unit_style": "zh",
+        "peer_data_dir": "/data/shared",
+        "peer_auto_import_enabled": false,
+    });
+    let mut old = current.clone();
+    old.as_object_mut()
+        .unwrap()
+        .extend(removed.as_object().unwrap().clone());
+    fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
 
-    let too_long = AppSettings {
-        panel_shortcut: "Ctrl+".to_string() + &"A".repeat(PANEL_SHORTCUT_MAX_BYTES),
-        ..AppSettings::default()
-    }
-    .sanitized();
-    assert_eq!(too_long.panel_shortcut, "");
-
-    let non_ascii = AppSettings {
-        panel_shortcut: "Ctrl+全角".to_string(),
-        ..AppSettings::default()
-    }
-    .sanitized();
-    assert_eq!(non_ascii.panel_shortcut, "");
+    let loaded = read_settings(&app).unwrap();
+    assert_eq!(serde_json::to_value(&loaded).unwrap(), current);
+    // 下一次保存只留下还在用的字段。
+    save_general_settings(&app, changes(json!({ "start_minimized": true }))).unwrap();
+    let mut expected = current;
+    expected["start_minimized"] = json!(true);
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved, expected);
+    fs::remove_dir_all(app.app_data_dir()).unwrap();
 }
 
 #[test]

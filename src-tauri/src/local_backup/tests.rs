@@ -372,7 +372,11 @@ fn settings_keep_what_belongs_to_this_computer() {
     };
     settings.codex_extra_dirs = vec!["~/work/codex-home".to_string()];
     settings::save_settings_file(&old.app, &settings).unwrap();
-    let bundle = old.export();
+    let mut bundle = old.export();
+    // 旧版本做的备份还带着已经删除的设置字段，照常恢复。
+    let exported = bundle.settings.as_mut().unwrap();
+    exported["peer_data_dir"] = serde_json::json!("/data/shared");
+    exported["reduced_motion"] = serde_json::json!("on");
 
     let new = Computer::new("new");
     let mut local = AppSettings {
