@@ -270,7 +270,7 @@ export function BudgetSection() {
                 {draft.scopeKind !== 'all' && (
                   <>
                     <input
-                      className="settings-input"
+                      className="settings-input tl-arrive"
                       aria-label={t('budget.form.scopeIdAria', { scope: BUDGET_SCOPE_LABELS[draft.scopeKind] })}
                       placeholder={draft.scopeKind === 'tool' ? t('budget.form.toolPlaceholder') : draft.scopeKind === 'model' ? t('budget.form.modelPlaceholder') : t('budget.form.providerPlaceholder')}
                       value={draft.scopeId}

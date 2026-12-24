@@ -152,7 +152,7 @@ function MiniRing({ item, now }: { item: CardQuotaItem; now: number }) {
       <span className="sr-only">{describeQuotaItem(item, now)}</span>
       <LedgerRing size={44} available={item.available} level={item.level} stale={item.stale} />
       <span className="wl-mini-text" aria-hidden="true">
-        <span className="wl-who" title={`${item.provider} · ${item.window}`}>{`${item.provider} · ${item.window}`}</span>
+        <span className="wl-who" title={`${item.provider} · ${item.window}`}>{item.provider}<span className="wl-dot"> </span>{item.window}</span>
         <span className="wl-st"><TierWord item={item} />{tail && ` · ${tail}`}</span>
       </span>
     </li>

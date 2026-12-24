@@ -22,7 +22,8 @@
    ========================================================================== */
 
 /* How any control answers: colour, fill, edge, shadow and dimming at the hover
-   step, the press at the press step. index.css gives it to every control. */
+   step, the press at the press step. index.css gives it to every control. The
+   cursor is listed for the wait below; where a browser cannot, it turns at once. */
 :root {
   --tl-control-motion:
     color var(--motion-hover) var(--ease-out-quart),
@@ -30,7 +31,8 @@
     border-color var(--motion-hover) var(--ease-out-quart),
     box-shadow var(--motion-hover) var(--ease-out-quart),
     opacity var(--motion-hover) var(--ease-out-quart),
-    transform var(--motion-press) var(--ease-out-quart);
+    transform var(--motion-press) var(--ease-out-quart),
+    cursor var(--motion-press) step-start;
 }
 
 @keyframes tl-enter-up {
@@ -408,7 +410,7 @@
 
 /* A control that is locked while its own action is saved keeps its looks at first:
    most saves are over before the dimming would start, and a page of switches must
-   not blink because one of them was pressed. The switch's own pseudo-elements carry
+   not blink because one of them was pressed, nor the pointer flash "forbidden". The switch's own pseudo-elements carry
    its state, not the lock, so they answer at once. */
 :where(button, input, select, textarea):where(:disabled),
 :where(button:not([role="switch"])):where(:disabled)::before,

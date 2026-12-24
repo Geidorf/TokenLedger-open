@@ -92,7 +92,8 @@ function visibleEntityName(kind: EntityKind, name: string): string {
   return kind === 'tool' ? toolDisplayName(name) : name;
 }
 
-function CompositionList({ title, icon: Icon, items, metric, onSelect, labelFor = (value: string) => value }: { title: string; icon: typeof Layers3; items: CompositionItem[]; metric: CompositionMetric; onSelect?: (item: CompositionItem) => void; labelFor?: (value: string) => string }) {
+/** `current` 是正在看的这一个：它的那一行不能再点，点了也只是多走一层回到原地。 */
+function CompositionList({ title, icon: Icon, items, metric, current, onSelect, labelFor = (value: string) => value }: { title: string; icon: typeof Layers3; items: CompositionItem[]; metric: CompositionMetric; current?: string; onSelect?: (item: CompositionItem) => void; labelFor?: (value: string) => string }) {
   const measure = (item: CompositionItem) => (metric === 'cost' ? readableCost(item.cost) ?? 0 : item.tokens);
   const sorted = [...items].sort((left, right) => metric === 'cost'
     ? (readableCost(right.cost) ?? -1) - (readableCost(left.cost) ?? -1)
@@ -125,7 +126,7 @@ function CompositionList({ title, icon: Icon, items, metric, onSelect, labelFor 
                 <Meter percent={(measure(item) / max) * 100} className="entity-composition-bar" aria-hidden="true" />
               </>
             );
-            return onSelect
+            return onSelect && item.value !== current
               ? <button className="entity-composition-row entity-composition-button tl-row" type="button" key={item.value} onClick={() => onSelect(item)}>{row}</button>
               : <div className="entity-composition-row" key={item.value}>{row}</div>;
           })}
@@ -493,6 +494,7 @@ export function EntityDashboardModal({
                   items={data.composition.tools || []}
                   metric={compositionMetric}
                   labelFor={toolDisplayName}
+                  current={selection.tool}
                   onSelect={(item) => handleNavigate('model', selection.name, item.value)}
                 />
               )}

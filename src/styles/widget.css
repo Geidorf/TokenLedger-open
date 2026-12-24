@@ -151,6 +151,8 @@ html[data-view='widget'] body, html[data-view='widget'] #root { background: tran
 /* 窗口名最多两行（「Claude · Claude Pro / Max 5 小时」这类长名），两行正好 44px 圆环高。
    只在空格处折行（不把「本月」拆成「本 / 月」），一个词本身放不下时才在词内断开。 */
 .wl-mini .wl-who { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 14px; word-break: keep-all; overflow-wrap: anywhere; }
+/* 来源与窗口之间的点画在空格上：一行放不下时行尾的空格会收掉，点跟着不见，不剩一个孤零零的「·」。 */
+.wl-dot { word-spacing: 7px; background: radial-gradient(circle, currentColor 0.7px, transparent 1.1px) center no-repeat; }
 .wl-mini .wl-st { margin-top: 1px; }
 
 /* ── 圆环（方案 §5.2）：环 = 可用百分比，按档位只用 primary / warning / danger；环心数字不染色。 ── */

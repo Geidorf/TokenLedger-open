@@ -140,6 +140,7 @@
   :where(button, a, summary)::before,
   :where(button, a, summary)::after {
     transition: var(--tl-control-motion);
+    transition-behavior: normal, normal, normal, normal, normal, normal, allow-discrete;
   }
 
   /* And every button gives way while it is held. A control only says how far
@@ -5060,6 +5061,8 @@
   .quota-window-head strong { min-width: 0; color: var(--color-text-secondary); font-size: var(--quota-font-label, 12px); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; white-space: normal; }
   .quota-value-row { grid-area: value; text-align: right; }
   .quota-value-row b { color: var(--color-text-primary); font-size: var(--quota-font-value, 18px); font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .quota-value-row[data-level='critical'] b { color: var(--color-danger-text); }
+  .quota-value-row:is([data-level='warn'], [data-level='stale']) b { color: var(--color-warning-text); }
   .quota-window-meta { grid-area: meta; color: var(--color-text-tertiary); font-size: var(--quota-font-label, 12px); line-height: 1.5; overflow-wrap: anywhere; }
   .quota-progress { grid-area: progress; height: 6px; width: 100%; }
   .quota-status {
@@ -8132,6 +8135,9 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+.quota-source-window[data-level='critical'] b { color: var(--color-danger-text); }
+.quota-source-window[data-level='warn'] b { color: var(--color-warning-text); }
 
 .quota-source-window small {
   color: var(--color-text-tertiary);

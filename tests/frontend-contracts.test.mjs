@@ -3101,7 +3101,10 @@ test('quota dashboard is a continuous provider list without legacy hero, rings, 
   assert.match(source, /summaryProps=\{\{ 'aria-label': t\(/);
   assert.match(source, /t\('quota\.details\.sr'\)/);
   assert.match(source, /aria-label=\{t\('quota\.meterAria', \{ label: windowLabel \}\)\}/);
-  assert.match(source, /<Meter percent=\{100 - used\} level=\{quotaLevel\(/);
+  // 数字和条用同一个等级，旧读数两处都按「旧」画，与概览一致。
+  assert.match(source, /const level = effectiveStatus === 'stale' \? 'stale' : quotaLevel\(remainingDisplay \?\? 0\);/);
+  assert.match(source, /className="quota-value-row" data-level=\{level\}/);
+  assert.match(source, /<Meter percent=\{100 - used\} level=\{level\}/);
   assert.match(css, /\.quota-dashboard \{[\s\S]{0,360}display: grid;[\s\S]{0,360}grid-template-columns: 1fr;/);
   assert.match(css, /\.quota-provider \{/);
   assert.match(css, /\.quota-window-list \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
@@ -5464,6 +5467,17 @@ test('带前缀的写法放在标准写法前面', () => {
   const offenders = motionSources(/\.css$/u).flatMap(({ file, source }) => [...source.matchAll(/(?<![\w-])([a-z-]+):[^;{}]*;\s*-(?:webkit|moz)-\1:/gu)]
     .map((match) => `${file}: ${match[1]}`));
   assert.deepEqual(offenders, [], '把 -webkit- 那一条挪到标准写法前面');
+});
+
+test('控件被锁住时光标和变淡一起等：两份清单逐项对齐，只有光标按离散属性过渡', () => {
+  const motion = readSource(path.join(process.cwd(), 'src', 'styles', 'motion.css'));
+  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  const [, list] = motion.match(/--tl-control-motion:([^;]+);/u) ?? [];
+  const properties = list?.split(/,(?![^(]*\))/u).map((item) => item.trim().split(/\s+/u)[0]);
+  assert.equal(properties?.at(-1), 'cursor');
+  const [, behaviors] = css.match(/transition: var\(--tl-control-motion\);\s*transition-behavior: ([^;]+);/u) ?? [];
+  assert.deepEqual(behaviors?.split(', '), properties.map((property) => (property === 'cursor' ? 'allow-discrete' : 'normal')),
+    '写在一起会让认不出 allow-discrete 的浏览器把整条过渡丢掉，所以分开写；少一项光标就不等了');
 });
 
 test('盖住整个窗口的遮罩只在 macOS 上模糊', () => {

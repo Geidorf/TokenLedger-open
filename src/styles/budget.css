@@ -31,3 +31,10 @@
   flex: 1 1 120px;
   min-width: 0;
 }
+/* 上下两行共用三列：选了范围，名称框出现在空着的第三列，两个下拉框不跟着变窄、挪位。 */
+@media (min-width: 601px) {
+  .budget-form-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

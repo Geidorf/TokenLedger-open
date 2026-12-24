@@ -60,7 +60,7 @@ export function QuotaSourceStatus({ name, view, installUrl, read }: {
       {view.windows.length > 0 && (
         <ul className="quota-source-windows" aria-label={t('qs.windowsAria', { name })}>
           {view.windows.map((window) => (
-            <li key={window.windowId} className="quota-source-window">
+            <li key={window.windowId} className="quota-source-window" data-level={quotaLevel(window.remaining)}>
               <div className="quota-source-window-head">
                 <span>{window.label}</span>
                 <b>{t('qs.remaining', { pct: window.remaining })}</b>

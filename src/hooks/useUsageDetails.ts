@@ -139,7 +139,7 @@ export function useUsageDetails({
 
   /**
    * 换条件时先留着上一份（`detailsLoading` 为真而 `details` 还在），读到再整份换掉；换了数据源或设备就不留。
-   * 条件没变再读一次是后台刷新：不进「加载中」，已经翻出来的行数照旧，滚动位置和展开的行不会被抢走。
+   * 条件没变再读一次是后台刷新：不进「加载中」，已经翻出来的行数照旧，滚动位置和展开的行不会被抢走，没读到也不动。
    */
   const loadDetails = useCallback(async (cursor: string | null = null, append = false) => {
     const requestId = beginRequest(detailRequestId);
@@ -190,7 +190,8 @@ export function useUsageDetails({
       setDetails((previous) => mergeUsageDetails(previous, response, continued));
       setDetailsError('');
     } catch (err) {
-      if (!isCurrentRequest(detailRequestId, requestId)) return;
+      // 后台刷新没读到：手上这些行还是这组条件的，留着，下一次刷新再换。
+      if (!isCurrentRequest(detailRequestId, requestId) || refresh) return;
       setDetailsError(errorMessage(err));
       if (!append) setDetails(null);
     } finally {

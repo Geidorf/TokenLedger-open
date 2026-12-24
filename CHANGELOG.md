@@ -80,10 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android: signing in without a network shows a plain network message instead of a technical error.
 - Android: on e-ink devices, the widget settings page starts with the e-ink look like the app does.
 - A stale local row can no longer be overwritten by a late upload acknowledgement, which previously caused locally corrected usage to be lost.
-- Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window.
+- Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window. The quota page and settings now colour low readings like the overview does.
 - Settings deep links no longer land on the wrong tab.
-- Saving one setting no longer makes every switch on the page blink, and keyboard focus stays on the switch that was pressed.
-- A background refresh of the request list no longer drops the rows that were loaded later or closes the open one.
+- Saving one setting no longer makes every switch on the page blink or the mouse pointer flash a "not allowed" sign, and keyboard focus stays on the switch that was pressed.
+- A background refresh of the request list no longer drops the rows that were loaded later or closes the open one, and a refresh that fails leaves the list as it is.
 - The live wallpaper no longer collapses for a moment when its settings are saved, and its clock turns over on the full minute.
 - Closing model access shows what happened to each tool, offers a retry only after something has failed, and no longer reports success as an error.
 - Data bars show their reading in the Windows high contrast mode, where some always looked full.

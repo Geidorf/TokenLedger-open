@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Plus, RefreshCw, Split, Trash2 } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, Split, Trash2 } from 'lucide-react';
 import { ActionLabel, SpinIcon } from '../../components/ActionLabel';
 import { Disclosure, DisclosureChevron, DisclosureDetails, DisclosureList, DisclosureNote } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
+import { MoveButtons } from '../../components/MoveButtons';
 import { Switch } from '../../components/Switch';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { useMovedItems } from '../../hooks/useMovedItems';
@@ -155,8 +156,8 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
                     <span className="mw-faint">{weightShare(group, member)}%</span>
                   </label>
                 )}
-                <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.moveUp', { member })} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp className="h-3.5 w-3.5" /></button>
-                <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.moveDown', { member })} disabled={index === group.members.length - 1} onClick={() => move(index, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>
+                <MoveButtons index={index} count={group.members.length} onMove={(by) => move(index, by)} className="mw-icon-btn" iconClassName="h-3.5 w-3.5"
+                  up={t('routing.editor.moveUp', { member })} down={t('routing.editor.moveDown', { member })} />
                 <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.remove', { member })} onClick={() => removeMember(member)}><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
             )}

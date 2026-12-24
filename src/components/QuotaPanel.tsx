@@ -78,6 +78,7 @@ function WindowCard({ window, now, sharedStatus, providerCapability }: {
   const windowLabel = quotaWindowParts(window).label;
   const { values, used, remainingDisplay, effectiveStatus, hasAbsoluteValue, absoluteHeadline } = quotaWindowState(window, now);
   const statusLabel = t(effectiveStatus === 'stale' ? 'quota.status.stale' : 'quota.status.unavailable');
+  const level = effectiveStatus === 'stale' ? 'stale' : quotaLevel(remainingDisplay ?? 0);
   // 行内只放能给出结论的速度；窗口刚开始与不预测的原因只在行内详情里说明（T10.153 §5.2）。
   const pace = providerCapability && used !== null ? quotaPaceView(window, now, providerCapability) : null;
   const paceCopy = pace?.copy && pace.pace.status !== 'insufficient' ? pace.copy : null;
@@ -90,8 +91,8 @@ function WindowCard({ window, now, sharedStatus, providerCapability }: {
       </div>
       {used !== null ? (
         <>
-          <div className="quota-value-row"><b>{remainingDisplay}%</b></div>
-          <Meter percent={100 - used} level={quotaLevel(remainingDisplay ?? 0)} className="quota-progress"
+          <div className="quota-value-row" data-level={level}><b>{remainingDisplay}%</b></div>
+          <Meter percent={100 - used} level={level} className="quota-progress"
             role="progressbar" aria-label={t('quota.meterAria', { label: windowLabel })} aria-valuemin={0} aria-valuemax={100}
             aria-valuenow={remainingDisplay ?? undefined}
             aria-valuetext={remainingDisplay === null ? undefined : t('quota.meterText', { n: remainingDisplay })} />

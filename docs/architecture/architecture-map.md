@@ -98,6 +98,7 @@
 | 画布与脚本里的动效、是否减少动态效果 | `src/utils/motion.ts` | 画布读不到 CSS 令牌，时长在这里定；脚本动画用 `motionTiming()` 从令牌取时长与曲线；数值补间与 `prefersReducedMotion()` 也在这里 |
 | 展开与收起 | `src/components/Disclosure.tsx`（区块 `Disclosure`、提示行 `DisclosureNote`、会增删的一列 `DisclosureList`、原生折叠 `DisclosureDetails`、表格详情行 `DisclosureRow`、箭头 `DisclosureChevron`） | 高度怎么走在 `src/hooks/useDisclosure.ts`，表格行怎么滑在 `src/utils/rowDrawers.ts`；调用方不自己写展开动画。父级要用弹性纵列排间距，网格的行距收不掉 |
 | 同一批东西换了排列 | `src/hooks/useMovedItems.ts` | 排序、改宽、显隐、操作行多一个按钮（`SettingsActionRow` 自带）；会换行的小块写 `follow`，里面有图表的块写 `follow: 'after'`（图表每改一次尺寸就要整张重画） |
+| 一列里的上移、下移 | `src/components/MoveButtons.tsx` | 调整显示与路由成员共用；挪到头时键盘焦点交给另一个箭头 |
 | 图表画布 | `src/components/EChart.tsx` | 什么时候画、怎么换图、跟着框改大小都在这里；调用方只给 `option` |
 | 数据条 | `src/components/Meter.tsx` | 一个读数一条横条；填充怎么走在 `src/utils/motion.ts::meterFillTransform` |
 | 开关 | `src/components/Switch.tsx` | 设置、模型接入、报告与战报共用；保存中停在新位置 |

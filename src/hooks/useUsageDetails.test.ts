@@ -341,6 +341,20 @@ describe('换条件与后台刷新时旧明细留在原位', () => {
     expect(result.current.detailsError).toBe('');
   });
 
+  it('后台刷新一行也没读到，手上的行照旧，也不报错；再读到就换上', async () => {
+    const { result } = await firstPage(localProps);
+    const before = result.current.details;
+    act(() => { void result.current.loadDetails(); });
+    await pending.shift()!.settle(new Error('database is locked'));
+    expect(result.current.details).toBe(before);
+    expect(result.current.detailsError).toBe('');
+
+    act(() => { void result.current.loadDetails(); });
+    await pending.shift()!.settle();
+    expect(result.current.details).not.toBe(before);
+    expect(result.current.details?.items).toHaveLength(50);
+  });
+
   it('后台刷新不打断正在写的导出，换条件才打断', async () => {
     const { result } = await firstPage(localProps);
     const startExport = () => {

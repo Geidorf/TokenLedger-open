@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { DASHBOARD_CARD_WIDTH_LABELS, type DashboardCardId, type DashboardCardWidth } from '../utils/dashboardLayout';
 import '../styles/dashboardDisplayPreferences.css';
 import { t } from '../i18n';
@@ -10,6 +10,7 @@ import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { useMovedItems } from '../hooks/useMovedItems';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { ActionLabel } from './ActionLabel';
+import { MoveButtons } from './MoveButtons';
 
 export interface DisplayPreferenceItem {
   id: string;
@@ -61,8 +62,9 @@ function PreferenceRows({ kind, items, onVisible, onMove, onWidth }: {
         {item.widths.map(width => <option key={width} value={width}>{DASHBOARD_CARD_WIDTH_LABELS[width]}</option>)}
       </select>}
       <div className="dashboard-preference-move">
-        <button type="button" aria-label={t('displayPref.moveUp', { kind: kindWord, label: item.label })} disabled={index === 0} onClick={() => onMove(item.id, -1)}><ArrowUp /></button>
-        <button type="button" aria-label={t('displayPref.moveDown', { kind: kindWord, label: item.label })} disabled={index === items.length - 1} onClick={() => onMove(item.id, 1)}><ArrowDown /></button>
+        <MoveButtons index={index} count={items.length} onMove={(by) => onMove(item.id, by)}
+          up={t('displayPref.moveUp', { kind: kindWord, label: item.label })}
+          down={t('displayPref.moveDown', { kind: kindWord, label: item.label })} />
       </div>
     </div>)}
   </div>;

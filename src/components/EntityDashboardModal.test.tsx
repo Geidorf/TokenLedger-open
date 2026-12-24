@@ -381,6 +381,24 @@ describe('EntityDashboardModal model ID copy action', () => {
     expect(onOpenDetails).toHaveBeenCalledTimes(1);
   });
 
+  it('已经按某个工具看这个模型时，这个工具的那一行不再能点，别的照旧', () => {
+    const onOpenEntity = vi.fn();
+    const composition: EntityDashboard['composition'] = {
+      tools: ['codex', 'claude'].map((value) => ({ value, tokens: 60, requests: 1, cost: 0.5 })), models: [], machines: [],
+    };
+    render(
+      <EntityDashboardModal
+        selection={{ kind: 'model', name: 'gpt-5-codex', tool: 'codex' }}
+        range="today" scope="local" data={{ ...DATA, composition }} loading={false} error={null}
+        onClose={vi.fn()} onRetry={vi.fn()} onOpenDetails={vi.fn()} onOpenEntity={onOpenEntity}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Codex/ })).toBeNull();
+    expect(document.querySelectorAll('.entity-composition-row')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: /Claude/ }));
+    expect(onOpenEntity).toHaveBeenCalledWith('model', 'gpt-5-codex', 'claude');
+  });
+
   it('新对象读取失败时说明是它没读到，不拿刚才那个对象的数字顶替', () => {
     const props = {
       range: 'today', scope: 'local', loading: false, onClose: vi.fn(), onRetry: vi.fn(), onOpenDetails: vi.fn(), onOpenEntity: vi.fn(),
