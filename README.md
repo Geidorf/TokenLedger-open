@@ -82,6 +82,7 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 - schema v14 增加仅本机使用的 `token_logs.sync_revision` 和修订触发器。扫描修正、金额回填/重计价及同步重置会推进修订；上传成功只确认实际上传的修订，新改动仍待同步。迁移保留账本行与聚合键，不改变 Stats v2 或云端结构；编号 14 不得复用。回退前备份数据库，旧写入由触发器继续保护，但旧版本的上传确认不具备修订校验，应暂停旧版云同步。
 - schema v15 给累计型来源状态表 `scan_cumulative_state` 增加 `generation` 列，来源重置时推进代数；并新增仅本机使用的 `scan_cloud_sent_identities`、`scan_cloud_dirty_buckets`，记录已上传的扫描身份与待重推的小时桶。迁移不删除账本行，编号 15 不得复用。
 - schema v16 给 `token_logs` 增加 `usage_provenance`（`reported`/`estimated`）与 `cache_write_known` 两列，目前只有 Antigravity 写入：旧版 Antigravity 行标为 `estimated`、`cache_write_known = 0` 并重新排队同步，同时清空本地统计缓存。`cache_write_known = 0` 表示缓存写入未知，看板与云端不得把它当作 0；编号 16 不得复用。
+- 升级前快照：任何 `PRAGMA user_version` 变化之前，先用 `VACUUM INTO` 把旧账本复制到同目录的 `tokenboard.v<旧版本号>.bak`（仅当前用户可读写），保留最近 2 份；全新安装不留。快照没写成（例如磁盘空间不足）时不升级、账本保持原样并报错。同一旧版本已有快照时沿用不覆盖。需要找回被升级删除的行时，退出应用后用 SQLite 工具打开该文件即可读取；按日期清理账本不会改动这些快照，介意时可手动删除。以后的升级不得删除无法从源日志重建的行，既有的删行语句登记在 `scripts/ledger-row-deletes.json`，由 `scripts/check-ledger-row-deletes.mjs` 对账。
 
 ### 当前扫描顺序
 

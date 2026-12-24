@@ -9,3 +9,4 @@ use super::*;
 mod antigravity_provenance_v16;
 mod schema_upgrade;
 mod storage;
+mod upgrade_snapshot;

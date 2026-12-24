@@ -123,6 +123,9 @@ export const checks = [
   npmStep('web', 'effective token rule tests', 'test:tokens'),
   npmStep('web', 'tauri command wiring', 'check:tauri-commands'),
   npmStep('web', 'tauri command wiring tests', 'test:tauri-commands'),
+  // 升级步骤不得删除无法从源日志重建的账本行；既有的删行语句逐条登记在 scripts/ledger-row-deletes.json。
+  nodeStep('web', 'ledger row delete registry', 'scripts/check-ledger-row-deletes.mjs'),
+  nodeStep('web', 'ledger row delete registry tests', '--test', 'scripts/check-ledger-row-deletes.test.mjs'),
   npmStep('web', 'commit subject rule tests', 'test:commit-message'),
   npmStep('web', 'tracked file snapshot helper', 'test:tracked-files'),
   npmStep('web', 'native window probe contract', 'test:native:contract'),

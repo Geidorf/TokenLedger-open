@@ -1,0 +1,40 @@
+{
+  "description": "Every statement in src-tauri/src (non-test code) that deletes token_logs rows or the table. Checked by scripts/check-ledger-row-deletes.mjs; see that file for how to register a new entry.",
+  "entries": [
+    {
+      "file": "src-tauri/src/db.rs",
+      "statement": "DELETE FROM token_logs WHERE tool = 'claude'",
+      "count": 1,
+      "kind": "migration-legacy",
+      "reason": "Schema v2 (already shipped): rows counted once per content block; rebuilt by the next scan only while the source logs still exist."
+    },
+    {
+      "file": "src-tauri/src/db.rs",
+      "statement": "DELETE FROM token_logs WHERE tool = 'zcode'",
+      "count": 1,
+      "kind": "migration-legacy",
+      "reason": "Schema v10 (already shipped): rows stored cache reads inside input; rebuilt by the next full scan only while the source still exists."
+    },
+    {
+      "file": "src-tauri/src/db.rs",
+      "statement": "DELETE FROM token_logs WHERE tool = 'gemini'",
+      "count": 1,
+      "kind": "migration-legacy",
+      "reason": "Schema v12 (already shipped): rows used the old prompt/thoughts meaning; rebuilt by the v2 scanner only while the session files still exist."
+    },
+    {
+      "file": "src-tauri/src/db.rs",
+      "statement": "DELETE FROM token_logs WHERE tool = 'codex' AND (machine_id = ?1 OR machine_id = '') AND session_id IN (SELECT session_id FROM temp.codex_rebuild_session_ids)",
+      "count": 1,
+      "kind": "rebuilt-in-transaction",
+      "reason": "Staged Codex rebuild (schema v9): only sessions the completed rescan can rebuild are replaced, in the transaction that writes the new rows; orphan rows without source files stay."
+    },
+    {
+      "file": "src-tauri/src/ledger_maintenance.rs",
+      "statement": "DELETE FROM token_logs WHERE timestamp < ?",
+      "count": 1,
+      "kind": "user-requested",
+      "reason": "Clean-up before a date that the user confirms in the data settings page."
+    }
+  ]
+}

@@ -70,6 +70,8 @@
 | `check-tauri-commands.mjs` | `#[tauri::command]` 声明与 `generate_handler!` 注册必须一一对应；已知例外只许变短 | `npm run check:tauri-commands` |
 | `check-tauri-commands.test.mjs` | 上面那条判据的测试 | `npm run test:tauri-commands` |
 | `check-effective-tokens.test.mjs` | 上面那条判据的测试 | `npm run test:tokens` |
+| `check-ledger-row-deletes.mjs` | 账本删行判据：Rust 非测试代码里删除 `token_logs` 行或整表的语句逐条登记在 `ledger-row-deletes.json`；历史删行升级只有 v2、v10、v12 三处，不得新增 | `run-checks.mjs`（web 分组） |
+| `check-ledger-row-deletes.test.mjs` | 上面那条判据的测试 | `run-checks.mjs`（web 分组） |
 | `check-unused-exports.test.mjs` | 上面那条判据的测试 | `npm run test:exports` |
 | `check-architecture.test.mjs` | `check-architecture.mjs` 的判据测试 | `npm run test:architecture` |
 | `check-bundle-budget.mjs` | 图表与聚合 chunk 的体积预算（余量低于 5% 时告警） | CI 工作流 |

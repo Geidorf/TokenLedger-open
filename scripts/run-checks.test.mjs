@@ -49,6 +49,7 @@ const PINNED_STEPS = [
   'web | node scripts/check-sensitive-terms.mjs --tree-ratchet docs/architecture/sensitive-terms-baseline.json',
   'web | node scripts/check-effective-tokens.mjs',
   'web | node scripts/check-tauri-commands.mjs',
+  'web | scripts/check-ledger-row-deletes.mjs',
   'web | node scripts/generate-app-icons.mjs --check',
   'web | node scripts/check-widget-preview-assets.mjs',
   'web | tsc --noEmit',
