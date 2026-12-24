@@ -17,6 +17,7 @@ import com.jeidorf.tokenledger.mobile.widget.formatQuotaBarReset
  * 口径与额度条小组件相同（REQ-WIDGET-02）：写「可用 N%」，N = 100 − round(已用)；挑「最紧」的那个
  * 窗口 = 当前可用百分比最小的正常窗口，平手按额度条的截断优先级（主窗口在前）。没有正常窗口时退到
  * 历史窗口并写「历史」，再没有就写今日预估费用；都没有就如实写「暂无数据」，不补 0。
+ * 有额度时副行只写来源，今日费用留在读屏描述里，不挤进那一行。
  * 数据只读应用与后台刷新写下的本地缓存（来自云端），磁贴自己不联网、不碰任何密钥。
  */
 internal data class QuickTileContent(
@@ -64,7 +65,9 @@ internal fun quickTileContent(
             look.text(R.string.tile_available_percent, percent)
         }
         val source = quickTileSourceName(tightest, look)
-        val sub = listOfNotNull(source, if (stale) look.text(R.string.tile_pending_refresh) else null, cost)
+        // 副行只写来源：磁贴由系统画、只有一行、宽度各家不同，再接上今日费用会被省略号吃掉金额
+        //（「今日 ≈$…」比不写更糟）。有额度时费用只进读屏；没有额度时费用自己占主行。
+        val sub = listOfNotNull(source, if (stale) look.text(R.string.tile_pending_refresh) else null)
             .joinToString(" · ")
         val spoken = buildList {
             add(source)

@@ -621,7 +621,7 @@ T10.306h 后台小组件两条缓存写入在网络前捕获请求身份，最�
   - 数据：复用 `RoutingSnapshots.merge/describe`。按账号绑定存一帧（`RoutingLiveStore`），不存设备标识与凭据。
   - 读取链：唯一 OneTime 任务，按「桌面在线有调用 3 分钟 / 空闲 10 分钟」续排；离线、未部署、需登录、访问令牌余量不足或读取失败只剩旧帧时停链，交回共用周期刷新，下次读到桌面在线再接上。
   - 呈现时按真实年龄推算：在途超过 90 秒后，网关与节点都退回空闲。
-- 快捷设置磁贴（`LedgerQuickTileService`，非 active 模式）：每次展开通知栏时重读本地缓存，最多每 10 分钟触发一次后台刷新。主行「可用 N%」，副行「来源 窗口 · 今日 ¥x」。不早于本地今天零点写入的「今日」费用才显示。点按打开应用，锁屏时先解锁。
+- 快捷设置磁贴（`LedgerQuickTileService`，非 active 模式）：每次展开通知栏时重读本地缓存，最多每 10 分钟触发一次后台刷新。主行「可用 N%」，副行「来源 窗口」；有额度时今日费用只进读屏描述（副行只有一行，接上金额会被省略号截掉），没有额度时今日费用占主行。不早于本地今天零点写入的「今日」费用才算今日。点按打开应用，锁屏时先解锁。
 - 交互：卡片整体点击只打开 TokenLedger。样式、来源、范围与主题通过 Launcher 的添加/重新配置 Activity 修改；卡片内不提供字符图标或循环轮播，避免误触后实例用途变化。全部来源为默认值，也允许某个实例固定单一来源。
 - 主题：`WidgetThemeMode.System/Light/Dark` 按 appWidgetId 持久化。System 在渲染时读取 `uiMode`，Light/Dark 使用固定语义色，不反向修改 `LedgerAppearance`。
 - 数据：`WidgetStateRepository` 只读 owner-bound LKG；Provider 复用 Android 稳定排序 helper。百分比从 `remaining / limit` 映射为 available fraction，费用按构建配置汇率换算为人民币；来源时效取当前 Provider 窗口最大 `observedAt`。
