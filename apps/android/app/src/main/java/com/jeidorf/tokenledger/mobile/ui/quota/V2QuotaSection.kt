@@ -67,8 +67,9 @@ internal fun LazyListScope.v2QuotaItems(
                 palette = palette,
                 title = stringResource(R.string.quota_state_unsynced),
                 body = stringResource(quota.notice.messageRes),
-                actionLabel = quotaRecoveryActionRes(quota, refreshing = dashboardLoading)?.let { stringResource(it) },
-                actionEnabled = !dashboardLoading,
+                actionLabel = quotaRecoveryActionRes(quota)?.let { stringResource(it) },
+                busyLabel = quotaRecoveryActionRes(quota, refreshing = true)?.let { stringResource(it) },
+                busy = dashboardLoading,
                 onAction = onRefresh
             )
         }
@@ -77,8 +78,9 @@ internal fun LazyListScope.v2QuotaItems(
                 palette = palette,
                 title = stringResource(R.string.quota_state_unavailable),
                 body = stringResource(quota.notice.messageRes),
-                actionLabel = quotaRecoveryActionRes(quota, refreshing = dashboardLoading)?.let { stringResource(it) },
-                actionEnabled = !dashboardLoading,
+                actionLabel = quotaRecoveryActionRes(quota)?.let { stringResource(it) },
+                busyLabel = quotaRecoveryActionRes(quota, refreshing = true)?.let { stringResource(it) },
+                busy = dashboardLoading,
                 onAction = onRefresh
             )
         }
@@ -103,12 +105,9 @@ internal fun LazyListScope.v2QuotaItems(
                         title = stringResource(R.string.quota_empty_title),
                         body = stringResource(R.string.quota_empty_body),
                         secondary = V2EmptyAction(
-                            if (dashboardLoading) {
-                                stringResource(R.string.common_refreshing)
-                            } else {
-                                stringResource(R.string.me_refresh)
-                            },
-                            enabled = !dashboardLoading,
+                            stringResource(R.string.me_refresh),
+                            busyLabel = stringResource(R.string.common_refreshing),
+                            busy = dashboardLoading,
                             onClick = onRefresh
                         )
                     )

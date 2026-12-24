@@ -37,8 +37,8 @@ import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
 
 /**
- * 离散对象（按钮、卡片、分段、图标按钮）的按压反馈：缩到 97%（§3.9 `PRESS`，桌面 `.tl-press`）。
- * 列表行保留 M3 水波纹，不缩放。
+ * 离散对象（按钮、卡片、分段、图标按钮）的按压反馈：缩到 97%（§3.9 `PRESS`，桌面 `--press-scale`）。
+ * 列表行保留 M3 水波纹，不缩放。缩放值在绘制阶段读，按一下只重画这一块，不重组它里面的内容。
  */
 @Composable
 internal fun Modifier.pressScale(
@@ -47,12 +47,12 @@ internal fun Modifier.pressScale(
     pressedScale: Float = LedgerMotion.PRESSED_SCALE
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scale = animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = ledgerTween(LedgerMotion.PRESS_MILLIS, motionEnabled),
         label = "pressScale"
     )
-    return graphicsLayer { scaleX = scale; scaleY = scale }
+    return graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }
 
 /**
@@ -92,13 +92,18 @@ internal fun Modifier.ledgerCardDepth(colors: LedgerColors, shape: Shape): Modif
         )
 }
 
+/**
+ * 行底的细数据条。读数换了，条滑到新长度；第一次出现直接就位。同一个位置换了另一个人时不该滑——
+ * 列表行要按名字认身份（`key(...)`），否则条会从上一个占这行的人的长度滑过来，说的是假话。
+ * 长度在绘制阶段读，动画进行中只重画，不重组整行。
+ */
 @Composable
 internal fun Modifier.v2DataBarBackground(
     palette: MobileV2Palette,
     color: Color,
     fraction: Float
 ): Modifier {
-    val animated by animateFloatAsState(
+    val animated = animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
         animationSpec = ledgerTween(
             LedgerMotion.GROW_MILLIS,
@@ -107,37 +112,22 @@ internal fun Modifier.v2DataBarBackground(
         ),
         label = "dataBar"
     )
-    return v2DataBarBackground(palette, color, animated, animate = false)
-}
-
-/** [animate] = false 的那一路是真正画条的实现，供已经拿到动画值的调用方使用。 */
-internal fun Modifier.v2DataBarBackground(
-    palette: MobileV2Palette,
-    color: Color,
-    fraction: Float,
-    @Suppress("UNUSED_PARAMETER") animate: Boolean
-): Modifier = clip(RoundedCornerShape(LedgerRadius.sm)).drawWithCache {
-    val bounded = fraction.coerceIn(0f, 1f)
-    if (bounded <= 0f) {
-        onDrawBehind { /* No-op when fraction is zero */ }
-    } else {
+    return clip(RoundedCornerShape(LedgerRadius.sm)).drawWithCache {
         val thickness = LedgerStroke.dataBarCompact.toPx()
         val barAlpha = if (palette.isEInk) 0.65f else 0.45f
         val barColor = (if (palette.isEInk) palette.text else color).copy(alpha = barAlpha)
         val topLeft = Offset(0f, (size.height - thickness).coerceAtLeast(0f))
-        val barSize = Size(
-            width = size.width * bounded,
-            height = thickness
-        )
         val cornerRadius = CornerRadius(thickness / 2f, thickness / 2f)
-
         onDrawBehind {
-            drawRoundRect(
-                color = barColor,
-                topLeft = topLeft,
-                size = barSize,
-                cornerRadius = cornerRadius
-            )
+            val width = size.width * animated.value.coerceIn(0f, 1f)
+            if (width > 0f) {
+                drawRoundRect(
+                    color = barColor,
+                    topLeft = topLeft,
+                    size = Size(width, thickness),
+                    cornerRadius = cornerRadius
+                )
+            }
         }
     }
 }

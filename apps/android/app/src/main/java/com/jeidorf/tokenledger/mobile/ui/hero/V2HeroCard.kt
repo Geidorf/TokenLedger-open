@@ -66,6 +66,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
@@ -333,11 +334,11 @@ internal fun V2HeroCostLabel(palette: MobileV2Palette, isCostMasked: Boolean) {
             style = LedgerType.caption
         )
         Spacer(Modifier.width(LedgerSpace.xs))
-        Icon(
+        V2IconSwap(
+            palette,
             if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-            contentDescription = null,
             tint = palette.muted,
-            modifier = Modifier.size(V2_ICON_TEXT)
+            size = V2_ICON_TEXT
         )
     }
 }

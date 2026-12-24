@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -78,11 +79,13 @@ internal fun V2QuotaProgressBar(
         v2SeverityColor(palette, severity).copy(alpha = 0.45f)
     } else v2SeverityColor(palette, severity)
     val target = if (degraded && !historical) palette.muted.copy(alpha = 0.45f) else severityColor
-    val barColor by animateColorAsState(
-        targetValue = target,
-        animationSpec = ledgerTween(LedgerMotion.STANDARD_MILLIS, motion),
-        label = "quotaProgressColor"
-    )
+    val barColor by key(palette) {
+        animateColorAsState(
+            targetValue = target,
+            animationSpec = ledgerTween(LedgerMotion.STANDARD_MILLIS, motion),
+            label = "quotaProgressColor"
+        )
+    }
     val shape = RoundedCornerShape(999.dp)
     val paceColor = palette.text
     Box(

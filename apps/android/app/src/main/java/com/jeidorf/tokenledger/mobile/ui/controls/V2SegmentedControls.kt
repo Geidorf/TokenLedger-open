@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -103,11 +104,13 @@ internal fun V2InsightStrip(
             // `semantics { }` 不是 composable 上下文（ADR-ARCH-272）。
             val selectedWord = LocalContext.current.resources.getString(R.string.common_selected)
             val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
-            val content by animateColorAsState(
-                targetValue = if (active) tokens.text else tokens.muted,
-                animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-                label = "insightTabContent"
-            )
+            val content by key(palette) {
+                animateColorAsState(
+                    targetValue = if (active) tokens.text else tokens.muted,
+                    animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
+                    label = "insightTabContent"
+                )
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)

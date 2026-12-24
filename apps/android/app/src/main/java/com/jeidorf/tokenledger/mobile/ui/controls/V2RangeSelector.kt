@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -378,11 +379,13 @@ internal fun V2RangeOption(
     val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
     val tokens = palette.tokens
     val motion = ledgerMotionEnabled(tokens.isEInk)
-    val content by animateColorAsState(
-        targetValue = if (active) tokens.onSelected else tokens.muted,
-        animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-        label = "rangeOptionContent"
-    )
+    val content by key(palette) {
+        animateColorAsState(
+            targetValue = if (active) tokens.onSelected else tokens.muted,
+            animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
+            label = "rangeOptionContent"
+        )
+    }
     Box(
         modifier = modifier
             .widthIn(min = V2_TOUCH_TARGET)

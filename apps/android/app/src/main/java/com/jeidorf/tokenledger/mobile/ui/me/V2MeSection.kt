@@ -101,6 +101,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2BusyLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
@@ -389,7 +390,16 @@ private fun V2MeSyncCard(palette: MobileV2Palette, state: DashboardUiState, onRe
             icon = Icons.Default.Cloud,
             meta = sync.state.render(resources),
             metaDot = dot,
-            value = if (state.dashboardLoading) stringResource(R.string.me_refreshing) else stringResource(R.string.me_refresh),
+            trailing = {
+                V2BusyLabel(
+                    idle = stringResource(R.string.me_refresh),
+                    busy = stringResource(R.string.me_refreshing),
+                    active = state.dashboardLoading,
+                    style = LedgerType.meta,
+                    color = palette.muted,
+                    alignment = Alignment.CenterEnd
+                )
+            },
             onClick = if (state.dashboardLoading) null else onRefresh
         )
         V2RowDivider(palette)

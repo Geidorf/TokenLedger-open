@@ -1,6 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.sources
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,8 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,10 +76,13 @@ import com.jeidorf.tokenledger.mobile.ui.charts.V2LineLegend
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
 import com.jeidorf.tokenledger.mobile.ui.controls.V2TokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.details.V2DetailRow
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
@@ -249,14 +249,15 @@ internal fun V2EntityContent(
                         V2QuotaStateCard(palette, res.getString(R.string.entity_offline_title), res.getString(R.string.entity_offline_body))
                     }
                     entity.historyPage.hasMore && state.paginationError == null -> item(key = "entity-pagination", contentType = "action") {
-                        OutlinedButton(
+                        V2SecondaryButton(
+                            palette = palette,
+                            label = res.getString(R.string.common_load_more),
                             onClick = onLoadMore,
-                            enabled = !state.loadingMore && !state.dashboardLoading,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            border = BorderStroke(1.dp, palette.divider)
-                        ) {
-                            Text(if (state.loadingMore) res.getString(R.string.common_loading) else res.getString(R.string.common_load_more), color = palette.text)
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            busyLabel = res.getString(R.string.common_loading),
+                            busy = state.loadingMore,
+                            enabled = !state.dashboardLoading
+                        )
                     }
                 }
                 state.paginationError?.let { error ->
@@ -325,14 +326,15 @@ internal fun V2PaginationErrorCard(
             fontSize = LedgerFont.label,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
         )
-        OutlinedButton(
+        Spacer(Modifier.height(LedgerSpace.md))
+        V2SecondaryButton(
+            palette = palette,
+            label = res.getString(R.string.entity_retry_load_more),
             onClick = onRetry,
-            enabled = !loading,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            border = BorderStroke(1.dp, palette.divider)
-        ) {
-            Text(if (loading) res.getString(R.string.common_loading) else res.getString(R.string.entity_retry_load_more), color = palette.text)
-        }
+            modifier = Modifier.fillMaxWidth(),
+            busyLabel = res.getString(R.string.common_loading),
+            busy = loading
+        )
     }
 }
 
@@ -396,11 +398,11 @@ internal fun V2EntityHeroCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(res.getString(R.string.entity_estimated_cost), color = palette.faint, fontSize = LedgerFont.caption)
                     Spacer(Modifier.width(4.dp))
-                    Icon(
+                    V2IconSwap(
+                        palette,
                         if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = null,
                         tint = palette.faint,
-                        modifier = Modifier.size(V2_ICON_TEXT)
+                        size = V2_ICON_TEXT
                     )
                 }
                 Text(v2FormatMoney(context, summary.totalCost, isCostMasked, currency), color = palette.text, fontSize = LedgerFont.subtitle, fontWeight = FontWeight.SemiBold)

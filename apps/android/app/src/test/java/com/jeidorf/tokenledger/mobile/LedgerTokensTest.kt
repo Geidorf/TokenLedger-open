@@ -24,6 +24,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.ledgerColorScheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2BadgeColors
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FirstFittingIndex
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FittedFontSizes
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaBandColor
@@ -651,9 +652,10 @@ class LedgerTokensTest {
     @Test
     fun motionTokensMatchTheDesktopPrimitives() {
         assertEquals(
-            listOf(90, 90, 120, 150, 180, 180, 220, 240, 320, 40, 4, 480, 300, 1800, 900),
+            listOf(90, 90, 120, 120, 150, 180, 180, 220, 240, 320, 40, 4, 480, 300, 1800, 900),
             listOf(
-                LedgerMotion.PRESS_MILLIS, LedgerMotion.EXIT_MILLIS, LedgerMotion.FAST_MILLIS, LedgerMotion.POP_MILLIS,
+                LedgerMotion.PRESS_MILLIS, LedgerMotion.EXIT_MILLIS, LedgerMotion.FAST_MILLIS,
+                LedgerMotion.GRACE_MILLIS, LedgerMotion.POP_MILLIS,
                 LedgerMotion.UPDATE_MILLIS, LedgerMotion.STANDARD_MILLIS, LedgerMotion.INDICATOR_MILLIS,
                 LedgerMotion.EMPHASIZED_MILLIS, LedgerMotion.GROW_MILLIS, LedgerMotion.STAGGER_MILLIS,
                 LedgerMotion.STAGGER_MAX_ITEMS, LedgerMotion.CHART_REVEAL_MILLIS,
@@ -680,6 +682,17 @@ class LedgerTokensTest {
             assertEquals(0f, easing.transform(0f), 1e-4f)
             assertEquals(1f, easing.transform(1f), 1e-4f)
             assertTrue("缓出曲线的中点应已走过一半以上", easing.transform(0.5f) > 0.5f)
+        }
+    }
+
+    /** 过渡的两头必须就是令牌里的那个颜色：中间色要经过色彩空间换算，两头也走一遍会差一级。 */
+    @Test
+    fun blendedColorsLandExactlyOnTheTokens() {
+        listOf(LedgerPalettes.Dark, LedgerPalettes.Light, LedgerPalettes.EInk).forEach { c ->
+            assertEquals(c.text, v2Blend(c.text, c.faint, 0f))
+            assertEquals(c.faint, v2Blend(c.text, c.faint, 1f))
+            assertEquals("曲线越过终点时停在终点", c.faint, v2Blend(c.text, c.faint, 1.02f))
+            assertEquals(c.text, v2Blend(c.text, c.faint, -0.02f))
         }
     }
 

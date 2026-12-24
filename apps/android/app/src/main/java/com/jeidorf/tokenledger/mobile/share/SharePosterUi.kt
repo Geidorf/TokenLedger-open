@@ -42,6 +42,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -95,8 +97,12 @@ import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.shouldWrapSharePeriodSelector
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2BusyLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Overdue
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import java.time.Instant
@@ -444,11 +450,7 @@ internal fun SharePosterPanel(
                     },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (costMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                    contentDescription = null,
-                    tint = colors.muted
-                )
+                V2IconSwap(palette, if (costMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility, colors.muted)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(shareRes.getString(R.string.share_hide_cost), color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
@@ -515,22 +517,30 @@ internal fun SharePosterPanel(
                         ),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        if (generating) {
-                            CircularProgressIndicator(color = colors.onPrimaryFill, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(shareRes.getString(R.string.share_generating_png))
-                        } else {
-                            Icon(Icons.Default.Image, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                            if (generationError == null) {
+                        // 图标与转圈、几种说法各占同一个槽：生成途中按钮里的东西不挪位。
+                        V2Swap(palette, rememberV2Overdue(generating), Modifier.size(24.dp)) { working ->
+                            if (working) {
+                                CircularProgressIndicator(
+                                    color = colors.onPrimaryFill,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.padding(2.dp).fillMaxSize()
+                                )
+                            } else {
+                                Icon(Icons.Default.Image, contentDescription = null)
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        V2BusyLabel(
+                            idle = if (generationError == null) {
                                 shareRes.getString(R.string.share_generate_and_share)
                             } else {
                                 shareRes.getString(R.string.share_retry_generate)
                             },
-                            fontWeight = FontWeight.SemiBold
+                            busy = shareRes.getString(R.string.share_generating_png),
+                            active = generating,
+                            style = LocalTextStyle.current.copy(fontWeight = FontWeight.SemiBold),
+                            color = LocalContentColor.current
                         )
-                        }
                     }
                     Text(
                         shareRes.getString(R.string.share_transport_note),

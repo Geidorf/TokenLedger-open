@@ -39,9 +39,8 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingScene
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalOpenFirstRunGuide
-import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptyAction
-import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptySecondaryButton
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
@@ -82,10 +81,11 @@ private fun V2RoutingPage(palette: MobileV2Palette, feed: RoutingFeed, spread: B
                 Text(blocker.first, color = palette.text, style = LedgerType.titleM)
                 Text(blocker.second, color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(top = 4.dp))
                 if (openGuide != null) {
-                    V2EmptySecondaryButton(
+                    V2SecondaryButton(
                         palette,
-                        V2EmptyAction(stringResource(R.string.routing_open_guide), onClick = openGuide),
-                        modifier = Modifier.padding(top = 12.dp)
+                        stringResource(R.string.routing_open_guide),
+                        onClick = openGuide,
+                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth()
                     )
                 }
             }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -33,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +56,7 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2RowGroup
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
@@ -189,28 +190,28 @@ private fun V2MeStandbyModeGroup(
     }
 }
 
-/** 单选标记：选中是实心圆加对勾，未选是一圈发丝线；墨水屏只用黑白。 */
+/** 单选标记：选中是实心圆加对勾，未选是一圈发丝线；墨水屏只用黑白。换选时旧的淡出、新的淡入。 */
 @Composable
 private fun V2MeRadioMark(palette: MobileV2Palette, selected: Boolean) {
     val fill = if (palette.isEInk) palette.text else palette.blue
-    Box(
-        Modifier
-            .size(V2_ICON_INLINE)
-            .clip(CircleShape)
-            .then(
-                if (selected) Modifier.background(fill)
-                else Modifier.border(LedgerStroke.hairline, palette.faint, CircleShape)
-            )
-            .clearAndSetSemantics { },
-        contentAlignment = Alignment.Center
-    ) {
-        if (selected) {
-            Icon(
-                Icons.Default.Check,
-                contentDescription = null,
-                tint = if (palette.isEInk) palette.surface else palette.onBlue,
-                modifier = Modifier.size(V2_ICON_TEXT)
-            )
+    V2Swap(palette, selected, Modifier.size(V2_ICON_INLINE).clip(CircleShape)) { on ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (on) Modifier.background(fill)
+                    else Modifier.border(LedgerStroke.hairline, palette.faint, CircleShape)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (on) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = null,
+                    tint = if (palette.isEInk) palette.surface else palette.onBlue,
+                    modifier = Modifier.size(V2_ICON_TEXT)
+                )
+            }
         }
     }
 }

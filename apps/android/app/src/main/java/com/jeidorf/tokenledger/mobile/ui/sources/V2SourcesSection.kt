@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
@@ -45,6 +47,7 @@ import com.jeidorf.tokenledger.mobile.sourceCostStructureLabel
 import com.jeidorf.tokenledger.mobile.stableToolColorIndex
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
@@ -122,12 +125,11 @@ internal fun V2SourceAnalysis(
                 )
             )
             if (showCost) {
-                IconButton(onClick = toggleMask) {
-                    Icon(
-                        if (masked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = costMaskActionLabel(masked, costMaskLook),
-                        tint = palette.muted
-                    )
+                IconButton(
+                    onClick = toggleMask,
+                    modifier = Modifier.semantics { contentDescription = costMaskActionLabel(masked, costMaskLook) }
+                ) {
+                    V2IconSwap(palette, if (masked) Icons.Default.VisibilityOff else Icons.Default.Visibility, palette.muted)
                 }
             }
         }

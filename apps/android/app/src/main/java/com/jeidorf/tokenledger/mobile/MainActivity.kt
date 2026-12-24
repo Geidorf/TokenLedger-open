@@ -36,13 +36,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,7 +68,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -80,7 +84,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2BusyLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import com.jeidorf.tokenledger.mobile.widget.WidgetScheduler
@@ -464,21 +470,19 @@ private fun LoginScreen(
                         PasswordVisualTransformation()
                     },
                     trailingIcon = {
+                        val toggleLabel = if (passwordVisible) {
+                            stringResource(R.string.login_hide_password)
+                        } else {
+                            stringResource(R.string.login_show_password)
+                        }
                         IconButton(
                             onClick = { passwordVisible = !passwordVisible },
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(48.dp).semantics { contentDescription = toggleLabel }
                         ) {
-                            Icon(
-                                imageVector = if (passwordVisible) {
-                                    Icons.Default.VisibilityOff
-                                } else {
-                                    Icons.Default.Visibility
-                                },
-                                contentDescription = if (passwordVisible) {
-                                    stringResource(R.string.login_hide_password)
-                                } else {
-                                    stringResource(R.string.login_show_password)
-                                }
+                            V2IconSwap(
+                                palette,
+                                if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                tint = LocalContentColor.current
                             )
                         }
                     },
@@ -494,9 +498,20 @@ private fun LoginScreen(
                         onClick = submit,
                         enabled = !loading && email.isNotBlank() && password.isNotBlank(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        // 登录途中按不了第二次，但那是进度不是禁用，照样用主按钮的一对色（与生成海报的按钮同一个规矩）。
+                        colors = ButtonDefaults.buttonColors(
+                            disabledContainerColor = if (loading) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                            disabledContentColor = if (loading) MaterialTheme.colorScheme.onPrimary else Color.Unspecified
+                        ),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text(if (loading) stringResource(R.string.login_loading) else stringResource(R.string.login_action))
+                        V2BusyLabel(
+                            idle = stringResource(R.string.login_action),
+                            busy = stringResource(R.string.login_loading),
+                            active = loading,
+                            style = LocalTextStyle.current,
+                            color = LocalContentColor.current
+                        )
                     }
                     val shownError = rememberV2Held(error, keep = error == null)
                     V2Disclosure(palette, error != null) {

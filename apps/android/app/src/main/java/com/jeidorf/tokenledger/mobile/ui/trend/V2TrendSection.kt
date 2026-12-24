@@ -56,7 +56,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
@@ -130,9 +130,14 @@ internal fun V2TrendInsightCard(
             }
             if (metricMode == ReportMetricMode.Cost) {
                 val toggleMask = LocalToggleCostMask.current
-                IconButton(onClick = toggleMask, modifier = Modifier.size(V2_TOUCH_TARGET).semantics { stateDescription = costMaskStateDescription(isCostMasked, costMaskLook) }) {
-                    Icon(if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = costMaskActionLabel(isCostMasked, costMaskLook), tint = palette.muted, modifier = Modifier.size(V2_ICON_ACTION))
+                IconButton(
+                    onClick = toggleMask,
+                    modifier = Modifier.size(V2_TOUCH_TARGET).semantics {
+                        contentDescription = costMaskActionLabel(isCostMasked, costMaskLook)
+                        stateDescription = costMaskStateDescription(isCostMasked, costMaskLook)
+                    }
+                ) {
+                    V2IconSwap(palette, if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility, palette.muted)
                 }
             }
         }

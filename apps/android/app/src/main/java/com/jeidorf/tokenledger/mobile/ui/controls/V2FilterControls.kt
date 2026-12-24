@@ -28,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -59,6 +60,7 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
@@ -248,11 +250,12 @@ internal fun V2ChoiceSection(
                     },
                     modifier = Modifier.heightIn(min = V2_CONTROL_HEIGHT)
                 ) {
-                    Text(
-                        if (finding) stringResource(R.string.filter_find_close)
-                        else stringResource(R.string.filter_find, title),
+                    V2StableChoiceText(
+                        options = listOf(stringResource(R.string.filter_find, title), stringResource(R.string.filter_find_close)),
+                        value = if (finding) stringResource(R.string.filter_find_close) else stringResource(R.string.filter_find, title),
+                        style = LocalTextStyle.current.copy(fontSize = LedgerFont.label),
                         color = palette.blue,
-                        fontSize = LedgerFont.label
+                        alignment = Alignment.CenterEnd
                     )
                 }
             } else if (options.size > 2 && selected.isEmpty()) {

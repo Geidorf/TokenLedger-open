@@ -1,6 +1,9 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -16,23 +19,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
+import kotlinx.coroutines.delay
 
 /*
  * 状态变化的共用写法（设计文档 §5）。同一种变化只有一处实现，时长与曲线都在这里定，调用方不再各写一份。
@@ -68,10 +81,11 @@ internal fun V2Disclosure(
 }
 
 /**
- * 正在离开的内容：读屏读不到、点不到。只吃掉「按下」，不碰拖动，所以手指落在上面照样能滚动列表。
+ * 正在离开（或位子还在、东西已经收走）的内容：读屏读不到、点不到，外接键盘也停不上去。
+ * 只吃掉「按下」，不碰拖动，所以手指落在上面照样能滚动列表。
  */
 internal fun Modifier.v2Leaving(leaving: Boolean): Modifier = if (!leaving) this else {
-    clearAndSetSemantics { }.pointerInput(Unit) {
+    clearAndSetSemantics { }.focusProperties { canFocus = false }.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 awaitPointerEvent(PointerEventPass.Initial).changes.forEach { change ->
@@ -94,7 +108,7 @@ internal fun <T> rememberV2Held(value: T, keep: Boolean): T {
 
 private class V2Held<T>(var value: T)
 
-/** 时有时无的小块：位子一直占着，只淡入淡出，旁边的东西不挪。看不见时读屏也读不到。 */
+/** 时有时无的小块：位子一直占着，只淡入淡出，旁边的东西不挪。看不见时读不到也点不到，见 [v2Leaving]。 */
 @Composable
 internal fun V2Reserved(
     palette: MobileV2Palette,
@@ -110,8 +124,65 @@ internal fun V2Reserved(
     Box(
         modifier
             .graphicsLayer { this.alpha = alpha.value }
-            .then(if (visible) Modifier else Modifier.clearAndSetSemantics { })
+            .v2Leaving(!visible)
     ) { content() }
+}
+
+/**
+ * 浮在别的东西上面、不占位的小块（进度线、读数气泡）：淡入淡出。
+ * 要一直占着位子的用 [V2Reserved]，会推开下面的用 [V2Disclosure]。
+ */
+@Composable
+internal fun V2Floating(
+    palette: MobileV2Palette,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val motion = ledgerMotionEnabled(palette.isEInk)
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(ledgerTween(LedgerMotion.FAST_MILLIS, motion)),
+        exit = fadeOut(ledgerTween(LedgerMotion.FAST_MILLIS, motion)),
+        label = "floating"
+    ) {
+        Box(Modifier.v2Leaving(!visible)) { content() }
+    }
+}
+
+/**
+ * 同一个位置换了内容（图标换了意思、数字换成对勾、一句状态换成另一句）：旧的淡出、新的同时淡入，
+ * 位置不变。[content] 只管画，读屏名写在外层或 [modifier] 上——淡出的那一份读不到。
+ */
+@Composable
+internal fun <T> V2Swap(
+    palette: MobileV2Palette,
+    value: T,
+    modifier: Modifier = Modifier,
+    content: @Composable (T) -> Unit
+) {
+    Crossfade(
+        targetState = value,
+        modifier = modifier.clearAndSetSemantics { },
+        animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, ledgerMotionEnabled(palette.isEInk)),
+        label = "swap",
+        content = content
+    )
+}
+
+/** 图标换了意思（看得见 / 看不见）。按钮的名字由按钮自己写。 */
+@Composable
+internal fun V2IconSwap(
+    palette: MobileV2Palette,
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = V2_ICON_ACTION
+) {
+    V2Swap(palette, icon, modifier) { shown ->
+        Icon(shown, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+    }
 }
 
 /** 展开的箭头，写在行尾：收着朝下，打开朝上，和内容同一拍转过去。 */
@@ -154,17 +225,80 @@ internal fun V2DisclosureToggle(
         modifier = modifier.heightIn(min = V2_TOUCH_TARGET),
         contentPadding = PaddingValues(horizontal = LedgerSpace.md)
     ) {
-        Box(contentAlignment = Alignment.CenterEnd) {
-            listOf(collapsedLabel, expandedLabel).distinct().forEach { label ->
-                val current = label == if (expanded) expandedLabel else collapsedLabel
-                Text(
-                    label,
-                    style = LedgerType.labelS,
-                    color = if (current) palette.blue else Color.Transparent,
-                    modifier = if (current) Modifier else Modifier.clearAndSetSemantics { }
-                )
-            }
-        }
+        V2StableChoiceText(
+            options = listOf(collapsedLabel, expandedLabel),
+            value = if (expanded) expandedLabel else collapsedLabel,
+            style = LedgerType.labelS,
+            color = palette.blue,
+            alignment = Alignment.CenterEnd
+        )
         V2DisclosureChevron(palette, expanded, tint = palette.blue, size = V2_ICON_TEXT)
     }
+}
+
+/**
+ * 忙了一阵了没有：[active] 连续满 [LedgerMotion.GRACE_MILLIS] 才为真，停下立刻为假。
+ * 忙的样子（变灰、转圈、换字、旧内容变淡）都等它：很快就回来的活没什么可说的，灰一下又亮只是一闪。
+ * 能不能按、读屏说什么不等它，当场就变。
+ *
+ * 一打开就已经在忙的默认立刻为真；[atStart] 传 false 时也先等一等（开机恢复、整页第一次读取）。
+ * 静态预览没有「过一会儿」，一律立刻为真。
+ */
+@Composable
+internal fun rememberV2Overdue(active: Boolean, atStart: Boolean = true): Boolean {
+    val immediate = atStart || LocalInspectionMode.current
+    var overdue by remember { mutableStateOf(active && immediate) }
+    LaunchedEffect(active) {
+        if (active && !overdue) delay(LedgerMotion.GRACE_MILLIS.toLong())
+        overdue = active
+    }
+    return active && overdue
+}
+
+/** 按钮上忙时会换的字：两种说法占同一个槽，按宽的那个定宽，按钮不变宽；忙满一阵才换，见 [rememberV2Overdue]。 */
+@Composable
+internal fun V2BusyLabel(
+    idle: String,
+    busy: String,
+    active: Boolean,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center
+) {
+    V2StableChoiceText(
+        options = listOf(idle, busy),
+        value = if (rememberV2Overdue(active)) busy else idle,
+        style = style,
+        color = color,
+        modifier = modifier,
+        alignment = alignment
+    )
+}
+
+/**
+ * 刷新图标现在转到多少度：忙满一阵才开始转；活干完了走完这一圈再停，不半途定住，也不倒回去。
+ * 关掉动画时不转，在忙由旁边的文字说明。
+ */
+@Composable
+internal fun rememberV2SpinAngle(palette: MobileV2Palette, spinning: Boolean): State<Float> {
+    val motion = ledgerMotionEnabled(palette.isEInk)
+    val turning = rememberV2Overdue(spinning) && motion
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(turning) {
+        // 停下时从眼前的角度接着走到正上方；又忙起来也从眼前的角度接着转。
+        while (turning || angle.value > 0f) {
+            val left = (LedgerMotion.SPIN_MILLIS * (1f - angle.value / 360f)).toInt()
+            angle.animateTo(360f, ledgerTween(left, motion, easing = LinearEasing))
+            angle.snapTo(0f)
+        }
+    }
+    return angle.asState()
+}
+
+/** 两种颜色之间的中间色；两头就是原色本身，不带换算误差。 */
+internal fun v2Blend(from: Color, to: Color, fraction: Float): Color = when {
+    fraction <= 0f -> from
+    fraction >= 1f -> to
+    else -> lerp(from, to, fraction)
 }

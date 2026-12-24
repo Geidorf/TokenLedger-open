@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile.ui.foundation
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,12 +27,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -302,11 +306,14 @@ internal fun <T> V2SegmentedToggle(
         rows.forEach { row ->
             val selectedSlot = row.indexOfFirst { it.value == selected }
             val activeOption = row.getOrNull(selectedSlot)
-            val pillColor = animateColorAsState(
-                targetValue = if (tokens.isEInk) tokens.selected else activeOption?.activeContainer ?: tokens.selected,
-                animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-                label = "segmentContainer"
-            )
+            // `key(palette)`：颜色过渡只说「选中的换了」；换主题是整套颜色换了，一帧到位。
+            val pillColor = key(palette) {
+                animateColorAsState(
+                    targetValue = if (tokens.isEInk) tokens.selected else activeOption?.activeContainer ?: tokens.selected,
+                    animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
+                    label = "segmentContainer"
+                )
+            }
             // 胶囊只在同一行里滑；选中项从别的行移进来时直接落位，不从这一行的旧位置滑过来。
             var heldSelection by remember { mutableStateOf(selectedSlot >= 0) }
             val pillSlot = animateFloatAsState(
@@ -347,15 +354,17 @@ internal fun <T> V2SegmentedToggle(
                 ) {
                     row.forEach { option ->
                         val active = option.value == selected
-                        val content by animateColorAsState(
-                            targetValue = when {
-                                !active -> tokens.muted
-                                tokens.isEInk -> tokens.onSelected
-                                else -> option.activeContent ?: tokens.onSelected
-                            },
-                            animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-                            label = "segmentContent"
-                        )
+                        val content by key(palette) {
+                            animateColorAsState(
+                                targetValue = when {
+                                    !active -> tokens.muted
+                                    tokens.isEInk -> tokens.onSelected
+                                    else -> option.activeContent ?: tokens.onSelected
+                                },
+                                animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
+                                label = "segmentContent"
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -558,16 +567,61 @@ internal fun DrawScope.drawV2SelectionPill(colors: LedgerColors, topLeft: Offset
     }
 }
 
-// 所有候选文案共用测量槽；仅当前文案可见、可朗读，切换不会推移相邻控件。
+/** 同一个位置会换着写的几句话：共用一个测量槽，按最宽的那句定宽，换字时旁边的东西不挪。只有当前这句看得见、读得到。 */
 @Composable
-internal fun V2StableChoiceText(options: List<String>, value: String, style: TextStyle, color: Color) {
-    Box(Modifier.fillMaxWidth()) {
+internal fun V2StableChoiceText(
+    options: List<String>,
+    value: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center
+) {
+    Box(modifier, contentAlignment = alignment) {
         (options + value).distinct().forEach { option ->
             Text(
                 option, style = style, color = if (option == value) color else Color.Transparent,
                 modifier = if (option == value) Modifier else Modifier.clearAndSetSemantics { }
             )
         }
+    }
+}
+
+/**
+ * 整行宽的次要动作（再读一次、加载更多、刷新）：描边、圆角 12、高 48，各处同一个样子。
+ * [busy] 时当场停用，不会按出第二次；忙满一阵字才换成 [busyLabel]，换字不挪位置。
+ * 因为别的事按不了时传 [enabled] = false：也是等一阵才变淡，快的不闪。
+ */
+@Composable
+internal fun V2SecondaryButton(
+    palette: MobileV2Palette,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busyLabel: String = label,
+    busy: Boolean = false,
+    enabled: Boolean = true
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val dimmed = rememberV2Overdue(!enabled && !busy)
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled && !busy,
+        interactionSource = interaction,
+        shape = RoundedCornerShape(LedgerRadius.md),
+        border = BorderStroke(LedgerStroke.hairline, palette.outline),
+        contentPadding = PaddingValues(horizontal = LedgerSpace.lg),
+        modifier = modifier
+            .heightIn(min = LedgerSize.button)
+            .pressScale(interaction, ledgerMotionEnabled(palette.isEInk))
+    ) {
+        V2BusyLabel(
+            idle = label,
+            busy = busyLabel,
+            active = busy,
+            style = LedgerType.label.copy(textAlign = TextAlign.Center),
+            color = if (dimmed) palette.faint else palette.text
+        )
     }
 }
 

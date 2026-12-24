@@ -176,6 +176,11 @@ internal object LedgerMotion {
     const val EXIT_MILLIS = 90
     /** 颜色类状态：选中文字色、Switch、芯片。 */
     const val FAST_MILLIS = 120
+    /**
+     * 忙满这么久才说在忙（变灰、转圈、换字、旧内容变淡）；更快回来的当没发生，不闪一下。
+     * 这是判断不是动画，不随系统动画倍率缩放，见 `rememberV2Overdue`。
+     */
+    const val GRACE_MILLIS = 120
     /** 菜单、读数气泡：淡入并从 97% 放大，原点在触点。 */
     const val POP_MILLIS = 150
     /** 用户主动改变查询或档位后的条宽、数字、重排；**后台刷新立即完成，不动**。 */

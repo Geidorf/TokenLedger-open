@@ -39,6 +39,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 
 internal enum class DetailSearchHintKind { Aggregate, Session }
@@ -116,10 +117,12 @@ internal fun V2DetailSearch(
             onClick = { submit(if (clear) null else draft.trim()) },
             modifier = Modifier.heightIn(min = LedgerSize.touchTarget)
         ) {
-            Text(
-                res.getString(if (clear) R.string.detail_search_clear else R.string.detail_search_action),
-                color = if (enabled) palette.blue else palette.faint,
-                style = LedgerType.label
+            // 「搜索」与「清除」占同一个槽：打字时右边的按钮不变宽，输入框也不跟着缩。
+            V2StableChoiceText(
+                options = listOf(res.getString(R.string.detail_search_action), res.getString(R.string.detail_search_clear)),
+                value = res.getString(if (clear) R.string.detail_search_clear else R.string.detail_search_action),
+                style = LedgerType.label,
+                color = if (enabled) palette.blue else palette.faint
             )
         }
     }

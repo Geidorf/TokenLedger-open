@@ -5848,6 +5848,30 @@ test('安卓展开与收起只有一处实现，收起途中的内容读不到�
   assert.match(leaving, /clearAndSetSemantics \{ \}/u, '正在离开的内容读屏还能读到');
   // 只吃掉按下：连拖动一起吃掉的话，手指落在正在收起的内容上就滚不动列表了。
   assert.match(leaving, /awaitPointerEvent\(PointerEventPass\.Initial\)[\s\S]{0,120}?changedToDown\(\)\) change\.consume\(\)/u);
+  // 位子还在、东西收走了的小块（稍后再说、变化胶囊）也走同一条，否则看不见的按钮还能按。
+  assert.match(androidUiDeclaration('V2Reserved'), /\.v2Leaving\(!visible\)/u);
+});
+
+test('安卓忙的样子只有一处判断：停用当场生效，变灰、转圈、换字晚一步，换字不改宽度', () => {
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  const count = (pattern) => (androidUi.match(pattern) ?? []).length;
+  assert.equal(count(/\bCrossfade\(/gu), 1, '换图标、换状态应使用 V2Swap');
+
+  // 停下必须立刻算不忙；等一等只发生在开始的那一头。
+  const overdue = androidUiDeclaration('rememberV2Overdue');
+  assert.match(overdue, /delay\(LedgerMotion\.GRACE_MILLIS\.toLong\(\)\)/u);
+  assert.match(overdue, /return active && overdue/u);
+  assert.equal(count(/delay\(LedgerMotion\.GRACE_MILLIS/gu), 1, '「忙了多久才说」只在 rememberV2Overdue 里判断');
+
+  // 能不能按不等那一步：按钮晚停用就会被按出第二次。
+  const secondary = androidUiDeclaration('V2SecondaryButton');
+  assert.match(secondary, /enabled = enabled && !busy,/u);
+  assert.match(secondary, /V2BusyLabel\(/u);
+  assert.match(androidUiDeclaration('V2BusyLabel'), /V2StableChoiceText\([\s\S]*?if \(rememberV2Overdue\(active\)\) busy else idle/u);
+  // 几种说法共用一个槽、按最宽的定宽；撑满整行的写法会让字靠左，也量不出真正的宽度。
+  const slot = androidUiDeclaration('V2StableChoiceText');
+  assert.doesNotMatch(slot, /fillMaxWidth/u);
+  assert.match(slot, /clearAndSetSemantics \{ \}/u, '看不见的那几句读屏还能读到');
 });
 
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */

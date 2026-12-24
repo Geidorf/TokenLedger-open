@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -127,6 +125,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RetainedDataHolder
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.dashboardDataForFrame
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
@@ -1208,21 +1207,15 @@ internal fun LazyListScope.v2InsightsItems(
                 }
                 if (stats.detailsPage?.hasMore == true && state.paginationError == null) {
                     item(key = "insights-detail-more", contentType = "action") {
-                        OutlinedButton(
+                        V2SecondaryButton(
+                            palette = palette,
+                            label = stringResource(R.string.dashboard_load_more),
                             onClick = onLoadMore,
-                            enabled = !state.loadingMore && !state.dashboardLoading,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            border = BorderStroke(1.dp, palette.divider)
-                        ) {
-                            Text(
-                                if (state.loadingMore) {
-                                    stringResource(R.string.common_loading)
-                                } else {
-                                    stringResource(R.string.dashboard_load_more)
-                                },
-                                color = palette.text
-                            )
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            busyLabel = stringResource(R.string.common_loading),
+                            busy = state.loadingMore,
+                            enabled = !state.dashboardLoading
+                        )
                     }
                 }
                 state.paginationError?.let { error ->
@@ -1261,8 +1254,9 @@ internal fun V2NoDesktopDataState(
             stringResource(R.string.dashboard_empty_usage_body)
         },
         secondary = V2EmptyAction(
-            if (refreshing) stringResource(R.string.common_refreshing) else stringResource(R.string.me_refresh),
-            enabled = !refreshing,
+            stringResource(R.string.me_refresh),
+            busyLabel = stringResource(R.string.common_refreshing),
+            busy = refreshing,
             onClick = onRefresh
         )
     )
