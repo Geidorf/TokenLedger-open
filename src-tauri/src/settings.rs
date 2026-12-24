@@ -189,7 +189,7 @@ pub struct AppSettings {
     /// Allow TokenLedger's built-in Claude consumer quota reader to run the
     /// locally installed Claude agent in a bounded PTY and parse `/usage`.
     /// The field retains its historical name so existing settings migrate;
-    /// an installed third-party fallback CLI is used only as an optional fallback.
+    /// an installed third-party CLI may also fill or cross-check its windows.
     #[serde(default)]
     pub quota_claude_codexbar_enabled: bool,
     /// Allow the built-in Antigravity local provider. It probes only an

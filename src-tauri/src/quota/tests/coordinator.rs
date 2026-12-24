@@ -1207,6 +1207,9 @@ fn quota_claude_role_arbitration_prefers_fallback_cli_week_over_native_hundred_p
     assert_eq!(weekly.window_id, "codexbar-secondary");
     assert_eq!(weekly.used, Some(38.0));
     assert_eq!(weekly.remaining, Some(62.0));
+    // 内置窗口完整时结果仍可能来自备用命令行，成功提示要照实说。
+    assert!(CLAUDE_QUOTA_ENABLED_MESSAGE.contains("补齐或核对"));
+    assert!(!CLAUDE_QUOTA_ENABLED_MESSAGE.contains("失败"));
 }
 
 #[test]

@@ -394,6 +394,10 @@ fn persistence_guard() -> MutexGuard<'static, ()> {
     poisoned_lock::lock(QUOTA_PERSISTENCE_LOCK.get_or_init(|| Mutex::new(())))
 }
 
+/// 内置窗口完整时，已安装的备用命令行仍会参与仲裁，所以不能说成「失败才用」。
+const CLAUDE_QUOTA_ENABLED_MESSAGE: &str =
+    "Claude 额度读取已启用：优先使用内置读取；装有备用命令行时，也可能用它补齐或核对额度";
+
 #[tauri::command]
 pub async fn authorize_claude_native_quota(
     app_state: tauri::State<'_, Arc<crate::app_paths::AppContext>>,
@@ -421,7 +425,7 @@ pub async fn authorize_claude_native_quota(
         return Err("Claude 内置额度读取已被关闭".to_string());
     }
     let _ = CLAUDE.finalize(app.app_data_dir(), envelope, now);
-    Ok("Claude 额度读取已启用：内置 /usage 优先，备用命令行仅在本地读取失败时兜底".to_string())
+    Ok(CLAUDE_QUOTA_ENABLED_MESSAGE.to_string())
 }
 
 #[tauri::command]
