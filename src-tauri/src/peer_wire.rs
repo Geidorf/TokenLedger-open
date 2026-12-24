@@ -147,6 +147,12 @@ pub struct WireRecord {
     pub computer: String,
 }
 
+/// 这条记录有没有写明缓存写入量。[`WireRecord`] 把缺失读成 0，分不出「没写」和「真的是 0」，
+/// 而只有后者能证明缓存全是读取。
+pub fn reports_cache_write(record: &serde_json::Value) -> bool {
+    record.get("cache_write").is_some()
+}
+
 impl WireRecord {
     /// 四个 token 计数，任一为负即不可信。
     pub fn tokens(&self) -> [i64; 4] {

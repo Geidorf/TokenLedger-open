@@ -559,6 +559,10 @@ begin
     '11111111-1111-1111-1111-111111111111',
     '{"range":"today","timezone":"UTC","machines":[],"tools":[],"models":[],"search":"session-current","tokenMode":"effective"}'::jsonb
   );
+  if v_dashboard #> '{meta,stale}' is distinct from 'false'::jsonb
+     or v_dashboard #> '{meta,lastRefreshedAt}' is distinct from 'null'::jsonb then
+    raise exception 'v2 dashboard still reports materialized view freshness: %', v_dashboard -> 'meta';
+  end if;
   -- NULL-safe：`jsonb_array_length(NULL) <> 2` 得到 NULL，PL/pgSQL 的 IF 把它当假，
   -- 20260901142623 丢掉 machineDistribution 时这段断言就是这样静默放行的。
   if v_dashboard -> 'machineDistribution' is null
