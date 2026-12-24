@@ -43,17 +43,34 @@ pub(crate) async fn fetch_bounded_bytes(
     max_bytes: usize,
     label: &str,
 ) -> Result<Vec<u8>, String> {
+    fetch_bounded_bytes_if_found(client, url, max_bytes, label)
+        .await?
+        .ok_or_else(|| format!("{label}返回 HTTP {}", reqwest::StatusCode::NOT_FOUND))
+}
+
+/// 同 [`fetch_bounded_bytes`]，但把 HTTP 404 单独报成 `Ok(None)`：调用方可以把
+/// 「对方还没有这份文件」与真正的故障分开处理。
+pub(crate) async fn fetch_bounded_bytes_if_found(
+    client: &reqwest::Client,
+    url: &str,
+    max_bytes: usize,
+    label: &str,
+) -> Result<Option<Vec<u8>>, String> {
     let response = client
         .get(url)
         .send()
         .await
         .map_err(|error| format!("网络请求失败：{error}"))?;
     let status = response.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
     if !status.is_success() {
         return Err(format!("{label}返回 HTTP {status}"));
     }
     read_body(response, max_bytes)
         .await
+        .map(Some)
         .map_err(|error| match error {
             BodyError::Transport(error) => format!("读取响应失败：{error}"),
             BodyError::TooLarge => format!("{label}响应超过允许大小"),

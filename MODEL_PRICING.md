@@ -242,7 +242,7 @@ Claude 4.6 及之后的型号在 1M 上下文内统一按标准价计费，没�
 | 来源 | 位置 | 何时用 | 优先级 |
 | --- | --- | --- | --- |
 | 内置表 | `src-tauri/prices.json` + `src-tauri/prices.meta.json`，编译进应用 | 离线、首次启动、在线表不可用或不比内置新 | 最低 |
-| 在线更新 | 本仓库 `main` 分支的同两份文件，下载后缓存为应用数据目录的 `prices.feed.json` | 修订号比内置表大、格式受支持且校验通过时，替代内置表作为「默认价」 | 中 |
+| 在线更新 | 本仓库 `prices` 发布分支的同两份文件，下载后缓存为应用数据目录的 `prices.feed.json` | 修订号比内置表大、格式受支持且校验通过时，替代内置表作为「默认价」 | 中 |
 | 用户覆盖 | 应用数据目录的 `prices.json`（只存改过的字段，见「自定义价格覆盖」） | 总是叠加在默认价上 | 最高 |
 | models.dev 导入 | 设置页按需搜索，结果写成用户覆盖 | 只用于「待核价」型号，由用户选择 | 同用户覆盖 |
 | 工具兜底键与自动发现 | 表内 `claude-unknown`、`default` 等；`discovered_models` 目录 | 型号未命中时 | 兜底 |
@@ -251,15 +251,18 @@ Claude 4.6 及之后的型号在 1M 上下文内统一按标准价计费，没�
 
 ### 在线更新
 
-- 每天自动检查一次（启动后约 1 分钟首查，之后每小时看一次是否满 24 小时），可在「设置 → 模型价格 → 每天自动更新价格表」关闭，也可手动「检查更新」。只从 `https://raw.githubusercontent.com/Geidorf/TokenLedger-open/main/src-tauri/` 下载 `prices.meta.json` 与 `prices.json` 两份公开文件，不上传任何数据，请求只带应用版本号。
+- 每天自动检查一次（启动后约 1 分钟首查，之后每小时看一次是否满 24 小时），可在「设置 → 模型价格 → 每天自动更新价格表」关闭，也可手动「检查更新」。只从 `https://raw.githubusercontent.com/Geidorf/TokenLedger-open/refs/heads/prices/src-tauri/` 下载 `prices.meta.json` 与 `prices.json` 两份公开文件，不上传任何数据，请求只带应用版本号。
 - 接受条件：`prices.meta.json` 的 `schema` 不高于应用支持的版本（当前 2）、`revision` 大于当前在用的修订、下载到的 `prices.json` 原始字节的 SHA-256 等于 meta 里的 `prices_sha256`（两份文件分开下载，CDN 缓存可能给出新旧混搭，摘要不符就不采用）、整张表通过与内置表相同的校验（每个条目有输入与输出价，单价在 0–10000 之间，`history` 与 `tiers` 结构合法，有 `default` 条目，不带 `_meta`）。
 - 失败（离线、超时、HTTP 错误、超过 2 MB、校验不过）时不改动已有缓存，记录失败原因并在设置页显示；有可用缓存继续用缓存，没有就用内置表。
+- 发布分支上还没有价格表（`prices.meta.json` 返回 HTTP 404，例如分支尚未创建）不算失败：不记录错误、不改动任何东西，照常等下一个 24 小时。旧版应用读的是 `main` 分支，行为不变。
 - 升级应用后内置表的修订号追上或超过缓存时，直接用内置表。
 - 更新只改「默认价」，不重算、不改写已存金额，也不触发重新上传；用户覆盖照旧优先。
 
 ### 发布价格表的规则（维护方）
 
-- 每次改动 `prices.json`，`prices.meta.json` 的 `revision` 加 1、`prices_sha256` 改为新文件的 SHA-256（`sha256sum src-tauri/prices.json`；单测 `the_bundled_meta_matches_the_bundled_table` 会核对），`updated_at` 写发布日；重新对照官方价格页后更新 `verified_at`。合入 `main` 即对已安装的应用生效。
+- 每次改动 `prices.json`，`prices.meta.json` 的 `revision` 加 1、`prices_sha256` 改为新文件的 SHA-256（`sha256sum src-tauri/prices.json`；单测 `the_bundled_meta_matches_the_bundled_table` 会核对），`updated_at` 写发布日；重新对照官方价格页后更新 `verified_at`。
+- 合入 `main` 不等于发布：客户端读的是 `prices` 分支。发布时在 Actions 里手动触发 `Publish Price Table`（`.github/workflows/publish-prices.yml`），经 `price-table-release` 环境的人工批准后，它把 `main` 上这两份文件推到 `prices` 分支；只发布 CI 通过的提交，且修订号必须比已发布的大。仍在读 `main` 的旧版应用（本次改动之前的版本）会在合入时就拿到新表。
+- 相邻修订之间，任一已有型号的任一单价（含 `history` 旧价段）变动超过 5 倍，CI 与发布工作流都会失败（`scripts/check-price-table.mjs`；新增型号不算）。官方确实这样调价时，在 `scripts/price-jump-exemptions.json` 登记型号、字段、变动前后的数值与出处后放行。
 - 引入新字段或改变字段含义时提升 `schema`，旧版应用会拒绝新表、继续用自己的内置表。
 - **调价**写进 `history`（见下节），**更正**（原值本来就错）直接改现价并在本文件写明。
 

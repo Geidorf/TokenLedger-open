@@ -2,9 +2,9 @@
 name = "tokenledger"
 version = "2.0.0"
 description = "TokenLedger native desktop app (Tauri 2 + React)"
-authors = ["you"]
-license = ""
-repository = ""
+authors = ["TokenLedger contributors"]
+license = "MIT"
+repository = "https://github.com/Geidorf/TokenLedger-open"
 edition = "2021"
 rust-version = "1.92"
 # 除桌面端外还有 src/bin/tokenledger-cli.rs；`cargo run` 与 Tauri 打包默认指桌面端。

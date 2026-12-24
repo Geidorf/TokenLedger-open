@@ -1,9 +1,13 @@
 //! 价格表在线更新（价格表 schema 2）。
 //!
-//! 应用内置一份价格表（`prices.json` + `prices.meta.json`）。在线更新从本仓库 `main`
-//! 分支读取同样两份文件，校验通过、修订号比内置的新时缓存到应用数据目录的
-//! `prices.feed.json`，之后作为「默认价」使用；用户覆盖仍叠加在它上面，优先级最高。
+//! 应用内置一份价格表（`prices.json` + `prices.meta.json`）。在线更新从本仓库的专用发布
+//! 分支 `prices` 读取同样两份文件（路径不变），校验通过、修订号比内置的新时缓存到应用数据
+//! 目录的 `prices.feed.json`，之后作为「默认价」使用；用户覆盖仍叠加在它上面，优先级最高。
 //!
+//! - 不读 `main`：合入 `main` 只是改了仓库里的表，要到 `publish-prices.yml` 经人工批准把
+//!   两份文件推到 `prices` 分支，才会到达用户。
+//! - `prices` 分支还没有这两份文件（HTTP 404）不算故障：继续用现有的表，不记错误，
+//!   照常等下一个 24 小时。
 //! - 自动检查默认开启，每 24 小时最多一次（启动后约 1 分钟首查）；可在设置页关闭或手动检查。
 //! - 离线、请求失败或内容不合格时不改动现有缓存：有可用缓存就继续用，没有就用内置表。
 //! - 缓存的修订号不比内置新（例如升级后内置表追上了），直接用内置表。
@@ -28,10 +32,11 @@ use crate::pricing::schedule::PRICE_RATE_FIELDS;
 use crate::stable_hash::sha256_hex;
 use crate::{cache, poisoned_lock};
 
+/// 发布通道：`prices` 分支，由 `.github/workflows/publish-prices.yml` 推进。
 const FEED_PRICES_URL: &str =
-    "https://raw.githubusercontent.com/Geidorf/TokenLedger-open/main/src-tauri/prices.json";
+    "https://raw.githubusercontent.com/Geidorf/TokenLedger-open/refs/heads/prices/src-tauri/prices.json";
 const FEED_META_URL: &str =
-    "https://raw.githubusercontent.com/Geidorf/TokenLedger-open/main/src-tauri/prices.meta.json";
+    "https://raw.githubusercontent.com/Geidorf/TokenLedger-open/refs/heads/prices/src-tauri/prices.meta.json";
 const BUNDLED_META_JSON: &str = include_str!("../../prices.meta.json");
 
 const FEED_FILE: &str = "prices.feed.json";
@@ -309,20 +314,48 @@ fn decide(
     Ok((decision, prices))
 }
 
-async fn fetch_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
-    crate::bounded_http::fetch_bounded_bytes(client, url, MAX_RESPONSE_BYTES, "服务器").await
+/// 发布通道上两份文件的地址；测试换成本机地址。
+#[derive(Debug, Clone, Copy)]
+struct FeedUrls<'a> {
+    meta: &'a str,
+    prices: &'a str,
 }
 
-async fn fetch_feed() -> Result<(TableMeta, Vec<u8>), String> {
-    let client = reqwest::Client::builder()
+const FEED_URLS: FeedUrls<'static> = FeedUrls {
+    meta: FEED_META_URL,
+    prices: FEED_PRICES_URL,
+};
+
+fn feed_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .user_agent(concat!("TokenLedger/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|error| format!("创建网络客户端失败：{error}"))?;
-    let meta: TableMeta = serde_json::from_slice(&fetch_bytes(&client, FEED_META_URL).await?)
+        .map_err(|error| format!("创建网络客户端失败：{error}"))
+}
+
+/// 下载一对文件。`Ok(None)`：发布通道上还没有价格表（版本信息 404）。版本信息在而表
+/// 不在是发布到一半或 CDN 未同步，按故障报。
+async fn fetch_feed(
+    client: &reqwest::Client,
+    urls: FeedUrls<'_>,
+) -> Result<Option<(TableMeta, Vec<u8>)>, String> {
+    let Some(meta_bytes) = crate::bounded_http::fetch_bounded_bytes_if_found(
+        client,
+        urls.meta,
+        MAX_RESPONSE_BYTES,
+        "服务器",
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    let meta: TableMeta = serde_json::from_slice(&meta_bytes)
         .map_err(|error| format!("在线价格表版本信息无法解析：{error}"))?;
-    let prices = fetch_bytes(&client, FEED_PRICES_URL).await?;
-    Ok((meta, prices))
+    let prices =
+        crate::bounded_http::fetch_bounded_bytes(client, urls.prices, MAX_RESPONSE_BYTES, "服务器")
+            .await?;
+    Ok(Some((meta, prices)))
 }
 
 /// 检查一次在线更新。`force` 为假时，距上次检查不足 24 小时或已关闭自动更新就跳过。
@@ -353,6 +386,15 @@ fn install(
 }
 
 pub(crate) async fn check_for_update(app: &AppContext, force: bool) -> (PriceTableStatus, bool) {
+    check_for_update_from(app, force, feed_client(), FEED_URLS).await
+}
+
+async fn check_for_update_from(
+    app: &AppContext,
+    force: bool,
+    client: Result<reqwest::Client, String>,
+    urls: FeedUrls<'_>,
+) -> (PriceTableStatus, bool) {
     let app_dir = app.app_data_dir();
     let state = read_state(app_dir);
     let now = Utc::now();
@@ -362,11 +404,18 @@ pub(crate) async fn check_for_update(app: &AppContext, force: bool) -> (PriceTab
     if !force && (!state.auto_update || !due) {
         return (status(app_dir), false);
     }
-    let fetched = fetch_feed().await;
+    let fetched = match client {
+        Ok(client) => fetch_feed(&client, urls).await,
+        Err(error) => Err(error),
+    };
     let bundled = bundled_meta();
     let current_revision =
         usable_feed(app_dir, &bundled).map_or(bundled.revision, |feed| feed.meta.revision);
-    let outcome = fetched.and_then(|(meta, prices_bytes)| {
+    let outcome = fetched.and_then(|published| {
+        // 发布通道上还没有表：和「已是最新」一样，什么都不改、不记错误。
+        let Some((meta, prices_bytes)) = published else {
+            return Ok(FeedDecision::UpToDate);
+        };
         let (decision, prices) = decide(current_revision, &meta, &prices_bytes)?;
         if decision != FeedDecision::Store {
             return Ok(decision);
@@ -625,6 +674,154 @@ mod tests {
         assert!(!set_auto_update(dir.as_path(), false).unwrap().auto_update);
         assert!(!status(dir.as_path()).auto_update);
         assert!(set_auto_update(dir.as_path(), true).unwrap().auto_update);
+    }
+
+    /// 本机的一次性发布通道：按路径回固定内容，没登记的路径回 404。返回地址与请求计数。
+    fn serve_channel(
+        files: Vec<(&'static str, Vec<u8>)>,
+    ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = hits.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut request = [0_u8; 2048];
+                let read = stream.read(&mut request).unwrap_or(0);
+                let head = String::from_utf8_lossy(&request[..read]).into_owned();
+                let path = head.split_whitespace().nth(1).unwrap_or("");
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let (status, body) = match files.iter().find(|(name, _)| *name == path) {
+                    Some((_, body)) => ("200 OK", body.clone()),
+                    None => ("404 Not Found", b"404: Not Found".to_vec()),
+                };
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
+                let _ = stream.write_all(&body);
+            }
+        });
+        (base, hits)
+    }
+
+    fn check_against(app: &AppContext, base: &str, force: bool) -> (PriceTableStatus, bool) {
+        let meta = format!("{base}/prices.meta.json");
+        let prices = format!("{base}/prices.json");
+        tauri::async_runtime::block_on(check_for_update_from(
+            app,
+            force,
+            reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .map_err(|error| error.to_string()),
+            FeedUrls {
+                meta: &meta,
+                prices: &prices,
+            },
+        ))
+    }
+
+    #[test]
+    fn the_feed_reads_the_release_channel_and_never_the_main_branch() {
+        for url in [FEED_META_URL, FEED_PRICES_URL] {
+            assert!(url.contains("/refs/heads/prices/src-tauri/"), "{url}");
+            assert!(!url.contains("/main/"), "{url}");
+        }
+    }
+
+    #[test]
+    fn an_unpublished_channel_quietly_keeps_the_bundled_table() {
+        // `prices` 分支还不存在时 raw 地址回 404：不是故障，不打扰用户，也不反复重试。
+        let dir = test_dir("unpublished");
+        let app = crate::AppContext::for_test(dir.clone());
+        let (base, hits) = serve_channel(Vec::new());
+
+        let (status, updated) = check_against(&app, &base, false);
+        assert!(!updated);
+        assert_eq!(status.source, "bundled");
+        assert_eq!(status.revision, bundled_meta().revision);
+        assert_eq!(status.last_error, None, "a missing channel is not an error");
+        assert!(status.last_checked_at.is_some());
+        assert_eq!(effective_defaults(dir.as_path()), default_prices());
+        assert!(!dir.join(FEED_FILE).exists());
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // 24 小时内的定时检查不再发请求。
+        let (again, updated) = check_against(&app, &base, false);
+        assert!(!updated);
+        assert_eq!(again.last_error, None);
+        assert_eq!(again.last_checked_at, status.last_checked_at);
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // 手动「检查更新」会再问一次，同样安静。
+        let (manual, updated) = check_against(&app, &base, true);
+        assert!(!updated);
+        assert_eq!(manual.last_error, None);
+        assert_eq!(manual.source, "bundled");
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn an_unpublished_channel_leaves_an_already_cached_table_in_use() {
+        let dir = test_dir("unpublished_cached");
+        let app = crate::AppContext::for_test(dir.clone());
+        let cached = bundled_meta().revision + 1;
+        store(dir.as_path(), cached, table());
+        let (base, _hits) = serve_channel(Vec::new());
+        let (status, updated) = check_against(&app, &base, true);
+        assert!(!updated);
+        assert_eq!(status.source, "online");
+        assert_eq!(status.revision, cached);
+        assert_eq!(status.last_error, None);
+        assert_eq!(effective_defaults(dir.as_path()), table());
+    }
+
+    #[test]
+    fn a_published_table_is_downloaded_from_the_channel() {
+        let dir = test_dir("published");
+        let app = crate::AppContext::for_test(dir.clone());
+        let newer = meta(bundled_meta().revision + 1);
+        let (base, hits) = serve_channel(vec![
+            ("/prices.meta.json", serde_json::to_vec(&newer).unwrap()),
+            ("/prices.json", table_bytes()),
+        ]);
+        let (status, updated) = check_against(&app, &base, false);
+        assert!(updated);
+        assert_eq!(status.source, "online");
+        assert_eq!(status.revision, newer.revision);
+        assert_eq!(status.last_error, None);
+        assert_eq!(effective_defaults(dir.as_path()), table());
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_half_published_channel_is_reported_and_changes_nothing() {
+        // 版本信息在、价格表不在：不是「还没发布」，要让用户在设置页看得到原因。
+        let dir = test_dir("half_published");
+        let app = crate::AppContext::for_test(dir.clone());
+        let newer = meta(bundled_meta().revision + 1);
+        let (base, _hits) = serve_channel(vec![(
+            "/prices.meta.json",
+            serde_json::to_vec(&newer).unwrap(),
+        )]);
+        let (status, updated) = check_against(&app, &base, false);
+        assert!(!updated);
+        assert_eq!(status.source, "bundled");
+        assert!(
+            status
+                .last_error
+                .as_deref()
+                .is_some_and(|error| error.contains("404")),
+            "{:?}",
+            status.last_error
+        );
+        assert_eq!(effective_defaults(dir.as_path()), default_prices());
     }
 
     #[test]
