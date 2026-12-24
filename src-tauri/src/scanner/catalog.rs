@@ -11,16 +11,14 @@ use std::collections::HashMap;
 use super::antigravity::ANTIGRAVITY_CHECKPOINT_SOURCE_KIND;
 use super::checkpoints::SourceCursorMap;
 use super::cline::{scan_cline_family, CLINE_FAMILY_CHECKPOINT_SOURCE_KIND};
-use super::codex::codex_homes;
 use super::copilot::{scan_copilot, COPILOT_CLI_CHECKPOINT_SOURCE_KIND};
 use super::dsh::{scan_dsh, DSH_CHECKPOINT_SOURCE_KIND};
 use super::gemini::{scan_gemini, GEMINI_CLI_CHECKPOINT_SOURCE_KIND};
-use super::goose::{goose_db_candidates, scan_goose};
+use super::goose::scan_goose;
 use super::grok::{scan_grok, GROK_CHECKPOINT_SOURCE_KIND};
 use super::helpers::opencode_like_db_path;
 use super::kimi::{
-    kimi_desktop_wire_candidates, kimi_wire_candidates, scan_kimi, scan_kimi_desktop,
-    KIMI_CHECKPOINT_SOURCE_KIND, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND,
+    scan_kimi, scan_kimi_desktop, KIMI_CHECKPOINT_SOURCE_KIND, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND,
 };
 use super::minimax::scan_minimax_marvis_incremental;
 use super::other_tools::{
