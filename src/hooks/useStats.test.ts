@@ -124,6 +124,27 @@ describe('useStats 失败与后台重试', () => {
     vi.mocked(invoke).mockImplementation(() => Promise.reject(new Error('fixture stats unavailable')));
   });
 
+  it('首次使用的安静扫描不弹开始与完成提示；点击事件当参数传进来不算安静（评审 P6）', async () => {
+    vi.mocked(invoke).mockImplementation(((command: string) => command === 'refresh_scan'
+      ? Promise.resolve({ message: '扫描完成' })
+      : Promise.resolve(statsFixture(1_000))) as typeof invoke);
+    const showMessage = vi.fn();
+    const props = statsPropsFixture({ showMessage });
+    const { result } = renderHook(() => useStats(props));
+    await waitFor(() => expect(statsReadCount()).toBe(2));
+    await waitFor(() => expect(result.current.statsLoading).toBe(false));
+
+    await act(async () => { await result.current.triggerScan({ quiet: true }); });
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'refresh_scan')).toHaveLength(1);
+    expect(showMessage).not.toHaveBeenCalled();
+    expect(result.current.refreshCompletedAt).not.toBe('');
+
+    await act(async () => { await result.current.triggerScan({ type: 'click' }); });
+    expect(showMessage).toHaveBeenCalledWith('info', expect.any(String), { transient: true });
+    expect(showMessage).toHaveBeenCalledWith('success', expect.any(String));
+    vi.mocked(invoke).mockImplementation(() => Promise.reject(new Error('fixture stats unavailable')));
+  });
+
   it('后台重试失败只留在恢复状态里；主动重试失败时，不在概览才弹提示（评审 I9）', async () => {
     const showMessage = vi.fn();
     let activeTab: UseStatsProps['activeTab'] = 'dashboard';

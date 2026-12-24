@@ -28,6 +28,10 @@ export interface IpcFixture {
   calls(cmd?: string): Promise<IpcCall[]>;
   /** 模拟后端推送事件，例如 `stats-updated`。 */
   emit(event: string, payload?: unknown): Promise<void>;
+  /** 打开页面前调用：之后这条命令先不回包，停在「进行中」，直到 `release`。 */
+  hold(cmd: string): Promise<void>;
+  /** 放行被 `hold` 按住的命令（只作用于当前页面，重新加载后又会按住）。 */
+  release(cmd: string): Promise<void>;
 }
 
 // 已知、与用例无关的控制台噪声。新增条目必须写明来源。
@@ -50,6 +54,12 @@ export const test = base.extend<{ ipc: IpcFixture; guard: void }>({
         const remove = (name: string) => { delete window.__TOKENLEDGER_E2E__?.overrides?.[name]; };
         await page.addInitScript(remove, cmd);
         if (page.url() !== 'about:blank') await page.evaluate(remove, cmd);
+      },
+      async hold(cmd) {
+        await page.addInitScript((name) => { ((window.__TOKENLEDGER_E2E__ ??= {}).holds ??= {})[name] = true; }, cmd);
+      },
+      async release(cmd) {
+        await page.evaluate((name) => { delete window.__TOKENLEDGER_E2E__?.holds?.[name]; }, cmd);
       },
       async calls(cmd) {
         const all = await page.evaluate(() => window.__TOKENLEDGER_E2E__?.calls ?? []);

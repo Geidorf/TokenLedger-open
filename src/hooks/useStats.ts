@@ -225,15 +225,19 @@ export function useStats({
   const allModels = useMemo(() => projectAllModels(stats, showTotalTokens), [stats, showTotalTokens]);
   const topModels = useMemo(() => projectTopModels(allModels), [allModels]);
 
-  const triggerScan = useCallback(async () => {
+  // `quiet`：首次使用时由 App 自动发起，看板原位已经在说「正在读取本机日志…」，开始与完成不再弹
+  // 提示；失败照常进页内恢复条并提示（评审 P6）。按钮的点击事件也会作为第一个参数传进来，所以只认
+  // 明确的 `quiet: true`。
+  const triggerScan = useCallback(async (options?: { quiet?: boolean } | unknown) => {
+    const quiet = typeof options === 'object' && options !== null && (options as { quiet?: unknown }).quiet === true;
     setBusy((p) => ({ ...p, scan: true }));
-    showMessage('info', t('statsMsg.scanning'), { transient: true });
+    if (!quiet) showMessage('info', t('statsMsg.scanning'), { transient: true });
     try {
       const res = await invoke<{ message: string }>('refresh_scan');
       const completedAt = new Date();
       setStatsError('');
       setStatsErrorAction(null);
-      showMessage('success', t('statsMsg.completedAt', { message: res.message, time: formatLocalDateTime(completedAt) }));
+      if (!quiet) showMessage('success', t('statsMsg.completedAt', { message: res.message, time: formatLocalDateTime(completedAt) }));
       setRefreshCompletedAt(completedAt.toISOString());
     } catch (err) {
       const { message } = reportError(err, 'stats', String(err));

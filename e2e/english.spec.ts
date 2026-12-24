@@ -13,24 +13,32 @@ async function reportTextWithoutQuotaNames(page: Page): Promise<string> {
 }
 
 test.describe('英文界面', () => {
-  test('新电脑的首次启动引导整份是英文，扫描后读数按英文格式', async ({ page }) => {
+  test('新电脑首次使用：读取进度与引导整份是英文，读数按英文格式', async ({ page, ipc }) => {
+    await ipc.hold('refresh_scan');
     await openPage(page, 'dashboard', '?fresh=1&lang=en');
-    const dialog = page.getByRole('dialog', { name: 'Welcome to TokenLedger' });
-    await expect(dialog).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    const reading = page.getByRole('status', { name: 'Reading local logs' });
+    await expect(reading.getByRole('heading', { name: 'Reading local logs…' })).toBeVisible();
+    expect(await reading.innerText()).not.toMatch(/[\u3001\u3002\uff0c\u4e00-\u9fff]/);
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+
+    const chip = page.getByRole('region', { name: 'Getting started' });
+    await chip.getByRole('button', { name: /0\/4 steps done/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Welcome to TokenLedger' });
     await expect(dialog.getByText('Turn on cloud sync')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Skip guide' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
-    await dialog.getByRole('button', { name: 'Scan local logs' }).click();
+    await ipc.release('refresh_scan');
     await expect(dialog.getByText(/^Found [\d,]+ records\./)).toBeVisible();
-
     await dialog.getByRole('button', { name: 'Minimize the setup guide' }).click();
-    await expect(page.getByRole('region', { name: 'Getting started' }).getByRole('button', { name: /1\/4 steps done/ })).toBeVisible();
+    await expect(chip.getByRole('button', { name: /1\/4 steps done/ })).toBeVisible();
   });
 
   test('引导里切回中文立即生效，刷新后仍是中文', async ({ page }) => {
     await openPage(page, 'dashboard', '?fresh=1&lang=en');
+    await page.getByRole('region', { name: 'Getting started' }).getByRole('button', { name: /steps done/ }).click();
     await page.getByRole('combobox', { name: 'Interface language' }).selectOption('zh');
     await expect(page.getByRole('dialog', { name: '欢迎使用 TokenLedger' })).toBeVisible();
     await page.goto('/?fresh=1#dashboard');
@@ -167,7 +175,12 @@ test.describe('英文界面', () => {
 
   test('行为分析：范围栏、指标、图表与排行是英文', async ({ page }) => {
     await openPage(page, 'behavior', '?lang=en');
-    await expect(page.getByRole('group', { name: 'Behavior analysis time range' })).toContainText('Last 7 days');
+    // 会话页与概览、明细用同一个时间范围控件（评审 I6）；「近 7 天」在自定义面板的快选里。
+    const range = page.getByRole('group', { name: 'Time range' });
+    await expect(range).toContainText('Today');
+    await range.getByRole('button', { name: 'Custom' }).click();
+    await expect(page.getByRole('button', { name: 'Last 7 days' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(page.getByText('Effective tokens', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Active days', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Daily activity/ })).toBeVisible();

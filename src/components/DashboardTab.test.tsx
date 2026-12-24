@@ -307,6 +307,34 @@ describe('DashboardTab', () => {
     expect(onOpenCloudSettings).toHaveBeenCalledTimes(1);
   });
 
+  it('账本还空着、正在读本机日志时，空状态的位置显示读取进度，不给扫描按钮（评审 P6）', () => {
+    const empty = { stats: EMPTY_STATS, activeTools: [], topModels: [], allModels: [], range: 'today' as const };
+    const { unmount } = renderPopulated({ ...empty, readingLocalLogs: true, scanBusy: true });
+    const reading = screen.getByRole('status', { name: '正在读取本机日志' });
+    expect(within(reading).getByRole('heading', { name: '正在读取本机日志…' })).toBeInTheDocument();
+    expect(within(reading).getByText('Claude')).toBeInTheDocument();
+    expect(screen.queryByText('暂无 Token 记录')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '打开新手引导' })).not.toBeInTheDocument();
+    expect(within(reading).queryByRole('button')).not.toBeInTheDocument();
+    unmount();
+
+    // 读完仍然是空的：换回空状态与下一步。
+    renderPopulated({ ...empty, readingLocalLogs: false });
+    expect(screen.queryByRole('status', { name: '正在读取本机日志' })).not.toBeInTheDocument();
+    expect(screen.getByText('暂无 Token 记录')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '打开新手引导' })).toBeInTheDocument();
+  });
+
+  it('云端口径与已有数据的看板不显示读取进度', () => {
+    const empty = { stats: EMPTY_STATS, activeTools: [], topModels: [], allModels: [] };
+    const { unmount } = renderPopulated({ ...empty, scope: 'cloud', readingLocalLogs: true });
+    expect(screen.queryByRole('status', { name: '正在读取本机日志' })).not.toBeInTheDocument();
+    expect(screen.getByText('云端暂无 Token 记录')).toBeInTheDocument();
+    unmount();
+    renderPopulated({ readingLocalLogs: true });
+    expect(screen.queryByRole('status', { name: '正在读取本机日志' })).not.toBeInTheDocument();
+  });
+
   it('renders cloud empty state without local scan directory diagnostics in cloud scope', () => {
     render(
       <DashboardTab

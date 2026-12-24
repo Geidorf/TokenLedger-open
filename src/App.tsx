@@ -16,6 +16,7 @@ import { ToastRegion, toastAutoDismissMs } from './components/Toast';
 import { dismissActiveToast, enqueueToast, type QueuedToast } from './utils/toastQueue';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FirstRunGuide } from './features/onboarding/FirstRunGuide';
+import { readOnboardingVisibility } from './features/onboarding/onboardingState';
 import {
   cloudStatsIdentity,
   hasCloudCapability,
@@ -534,6 +535,19 @@ function MainApp() {
   // 本机账本行数；未读到或读取失败时为 null，空态与新手引导都不据此下结论。
   const localRecordCount = maintenance.dbInfo && !maintenance.dbInfoError ? maintenance.dbInfo.totalRecords : null;
   const localLedgerEmpty = localRecordCount === 0;
+  // 首次使用（评审 P6）：没见过引导、账本 0 行的电脑，由引导请 App 读一次本机日志。后端冷启动扫描
+  // 若还在跑，这次调用并进同一趟，结束时一起返回。从启动到这趟读完之间，看板原位显示「正在读取本机
+  // 日志…」而不是空状态；`pending` 盖住「账本刚读到 0 行、扫描还没发起」的那一帧。
+  const [firstRunRead, setFirstRunRead] = useState<'pending' | 'reading' | 'done'>(
+    () => (readOnboardingVisibility() === null ? 'pending' : 'done'),
+  );
+  const triggerScanRef = useRef(statsHook.triggerScan);
+  triggerScanRef.current = statsHook.triggerScan;
+  const startFirstRunRead = useCallback(() => {
+    setFirstRunRead('reading');
+    void triggerScanRef.current({ quiet: true }).finally(() => setFirstRunRead('done'));
+  }, []);
+  const readingLocalLogs = localLedgerEmpty && (firstRunRead !== 'done' || busy.scan);
   // 模型接入总开关（U-112）；undefined 表示设置还没读到，不据此跳页。
   const modelAccessEnabled = settings.appSettings.model_access_enabled;
   // 总开关关着时这四页没有可看的内容，顶栏也不给入口（评审 I1）。旧 hash、深链、引导与别处的
@@ -647,6 +661,7 @@ function MainApp() {
                   statsError={statsHook.statsError}
                   statsErrorAction={statsHook.statsErrorAction}
                   scanBusy={busy.scan}
+                  readingLocalLogs={readingLocalLogs}
                   syncBusy={busy.sync}
                   activeTools={statsHook.activeTools}
                   topModels={statsHook.topModels}
@@ -984,6 +999,7 @@ function MainApp() {
         settingsBusy={busy.settings}
         gatewayRefreshKey={gatewayRefreshKey}
         onScan={() => void statsHook.triggerScan()}
+        onFirstRun={startFirstRunRead}
         onSync={() => void triggerCloudSync()}
         onModelAccessChanged={handleModelAccessChanged}
         onEnablePhoneRouting={() => settings.updateSetting('routing_publish_enabled', true)}

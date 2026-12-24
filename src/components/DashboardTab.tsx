@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { Cloud, FolderSearch, LayoutGrid, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
+import { Cloud, FolderSearch, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
 import { CacheFlowPanel } from './CacheFlowPanel';
 import { UsageAnomalyPanel } from './UsageAnomalyPanel';
@@ -53,6 +53,11 @@ interface DashboardTabProps {
   statsError: string;
   statsErrorAction: StatsErrorAction | null;
   scanBusy: boolean;
+  /**
+   * 本机账本还是 0 行、而首次读取（或一次手动扫描）正在进行：空状态的位置改成「正在读取本机日志…」，
+   * 读完仍是空的才给空状态与下一步（评审 P6）。
+   */
+  readingLocalLogs?: boolean;
   syncBusy: boolean;
   activeTools: ToolStat[];
   /** Token 排行图用的前 8 个模型。 */
@@ -299,6 +304,7 @@ export function DashboardTab({
   statsError,
   statsErrorAction,
   scanBusy,
+  readingLocalLogs = false,
   syncBusy,
   activeTools: activeToolsProp,
   topModels: topModelsProp,
@@ -664,6 +670,26 @@ export function DashboardTab({
           hiddenSourceIds={displayPreferences.preferences.hiddenQuotaSourceIds}
         />
         }
+        {scope === 'local' && readingLocalLogs ? (
+        <section className="panel empty-panel reading-logs-panel" role="status" aria-label={t('dashboard.reading.regionAria')}>
+          <div className="empty-icon"><LoaderCircle className="h-5 w-5 animate-spin" /></div>
+          <div>
+            <h2>{t('dashboard.reading.title')}</h2>
+            <p>{t('dashboard.reading.hint')}</p>
+          </div>
+          <div className="zero-data-diagnostics">
+            <div className="zero-data-diagnostics-head">
+              <FolderSearch className="h-4 w-4 text-primary" />
+              <span>{t('dashboard.reading.lookingFor')}</span>
+            </div>
+            <ul className="zero-data-paths-grid">
+              {registeredToolDisplayNames().map((name) => (
+                <li className="zero-data-path-chip" key={name}><strong>{name}</strong></li>
+              ))}
+            </ul>
+          </div>
+        </section>
+        ) : (
         <section className="panel empty-panel" aria-label={t('dashboard.empty.regionAria')}>
           <div className="empty-icon">
             {scope === 'cloud' ? <Cloud className="h-5 w-5" /> : <RefreshCw className="h-5 w-5" />}
@@ -720,6 +746,7 @@ export function DashboardTab({
             </div>
           )}
         </section>
+        )}
       </div>
     );
   }
