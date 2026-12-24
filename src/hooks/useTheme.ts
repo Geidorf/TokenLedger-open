@@ -37,10 +37,22 @@ let snapshot: ThemeSnapshot = {
   effective: resolveEffectiveTheme(readStoredMode(), systemPrefersLight()),
 };
 
+/**
+ * 换主题是整张画面一起换。控件平时的颜色过渡会让它们比页面慢几拍，深色底上先留着浅色
+ * 主题的字和按钮，所以这一次刚起步的颜色过渡直接到终点；别处正在走的动效不碰。
+ */
 function applyDocumentTheme(theme: EffectiveTheme) {
   if (typeof document === 'undefined') return;
-  document.documentElement.setAttribute('data-theme', theme);
-  document.documentElement.style.colorScheme = theme;
+  const root = document.documentElement;
+  const switching = root.hasAttribute('data-theme') && root.getAttribute('data-theme') !== theme;
+  const running = switching ? new Set(document.getAnimations?.()) : null;
+  root.setAttribute('data-theme', theme);
+  root.style.colorScheme = theme;
+  if (!running) return;
+  // getAnimations() 会先按新主题算完样式。
+  for (const animation of document.getAnimations?.() ?? []) {
+    if (!running.has(animation) && 'transitionProperty' in animation) animation.finish();
+  }
 }
 
 function syncNativeWindowTheme(theme: EffectiveTheme) {

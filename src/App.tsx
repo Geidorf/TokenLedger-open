@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from './hooks/useTheme';
 import { t, useLang } from './i18n';
 import { reportError } from './utils/reportError';
@@ -11,6 +11,7 @@ import { usageSubForTab } from './utils/usageNavigation';
 import { UsageAllowancesView } from './components/usage/UsageAllowancesView';
 import { UsageToolbar } from './components/usage/UsageToolbar';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
+import { lazy } from './components/lazy';
 import { Sidebar } from './components/Sidebar';
 import { ToastRegion, toastAutoDismissMs } from './components/Toast';
 import { dismissActiveToast, enqueueToast, type QueuedToast } from './utils/toastQueue';

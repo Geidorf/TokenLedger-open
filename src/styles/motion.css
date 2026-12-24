@@ -468,11 +468,11 @@ tr.tl-drawer.tl-drawer > td {
   animation: none;
 }
 
-/* A lazy tab's Suspense fallback holds the slot until its chunk arrives; only
-   the page that replaces it plays the entrance, so a first visit slides in
-   once, not twice (T10.150 QA F7). */
+/* A lazy tab's Suspense fallback holds the slot when its chunk takes a while
+   (src/components/lazy.tsx); only the page that replaces it rises, so a first
+   visit slides in once, not twice (T10.150 QA F7). */
 .app-content > .skeleton-panel {
-  animation: none;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 @media (forced-colors: active) {

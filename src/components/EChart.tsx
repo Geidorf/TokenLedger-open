@@ -50,19 +50,26 @@ export function EChart({ option, className = 'h-full w-full', onEvents, ariaLabe
 
   useEffect(() => {
     if (!ref.current) return;
-    let cancelled = false;
-
-    import('../echartsRuntime').then(({ init }) => {
-      if (cancelled || !ref.current) return;
-      if (!chart.current) {
-        chart.current = init(ref.current);
-      }
-      // Refresh options safely across data, track modes (single/dual axis), and theme updates.
-      chart.current.setOption(option as EChartsCoreOption, {
+    // Refresh options safely across data, track modes (single/dual axis), and theme updates.
+    const paint = (instance: EChartsType) => {
+      instance.setOption(option as EChartsCoreOption, {
         notMerge: true,
         lazyUpdate: true,
       });
       scheduleResize();
+    };
+    // Loaded already: draw in the frame the page changes in. Going through import()
+    // again would leave the old theme's lines on the new background for a few frames.
+    if (chart.current) {
+      paint(chart.current);
+      return;
+    }
+
+    let cancelled = false;
+    import('../echartsRuntime').then(({ init }) => {
+      if (cancelled || !ref.current) return;
+      chart.current ??= init(ref.current);
+      paint(chart.current);
       if (onEventsRef.current && !boundEvents.current) {
         applyEvents(onEventsRef.current);
       }
