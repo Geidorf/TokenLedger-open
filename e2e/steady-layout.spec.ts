@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, openPage, test } from './fixtures';
+import { builtInIpc, expect, openPage, openWidget, test } from './fixtures';
 
 /**
  * 操作和等待期间画面稳不稳：别的东西不跳、不闪、不清空，按下的控件不从手下移开。
@@ -155,9 +155,9 @@ test.describe('画面稳定', () => {
     await openPage(page, 'logs');
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } }));
     await page.locator('.log-detail-toggle').first().click();
-    const session = page.locator('.log-session-copy-action');
+    const session = page.locator('.log-detail-actions > button');
     await session.scrollIntoViewIfNeeded();
-    const inRow = await watch(page, () => Math.round(document.querySelector('.log-session-copy-action')!.getBoundingClientRect().left), async () => {
+    const inRow = await watch(page, () => Math.round(document.querySelector('.log-detail-actions > button')!.getBoundingClientRect().left), async () => {
       await session.click();
       await expect(page.locator('.log-session-copy-hint')).toBeVisible();
     });
@@ -236,6 +236,26 @@ test.describe('画面稳定', () => {
       // 图标在自己的格子里居中，会比文字多出 1px。
       expect(Math.max(...insets) - Math.min(...insets), `${hash}：${insets.join('、')}`).toBeLessThanOrEqual(1);
     }
+  });
+
+  test('托盘挂件：主题和系统不同时，打开的第一帧就是它自己的底色', async ({ page, ipc }) => {
+    await openPage(page, 'settings-widget');
+    await page.getByRole('combobox', { name: '托盘挂件主题' }).selectOption('dark');
+    const settings = await builtInIpc(page, 'get_settings');
+    await ipc.override('get_settings', { value: { ...settings, widget_popover_theme: 'dark' } });
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      const tick = () => {
+        const colour = getComputedStyle(document.documentElement).backgroundColor;
+        // 样式还没进来时是透明的，那时窗口里什么都没画。
+        if (colour !== 'rgba(0, 0, 0, 0)' && seen[seen.length - 1] !== colour) seen.push(colour);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      (window as unknown as Watched).__watch = () => seen;
+    });
+    await openWidget(page);
+    expect(await page.evaluate(() => (window as unknown as Watched).__watch())).toEqual(['rgb(14, 17, 22)']);
   });
 
   test('关闭模型接入：逐个工具报结果时弹窗大小不变', async ({ page }) => {

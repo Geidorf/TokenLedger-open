@@ -54,10 +54,17 @@ export function ProbeBar({ settings, ready, onReport, onNotify }: { settings: Pr
   });
   const busy = busyAction !== null;
   const [local, setLocal] = useState<ProbeSettings | null>(null);
-  const current = local ?? settings ?? { enabled: false, intervalMins: 15 };
+  /** 正在存的那一份：存好之前控件停在人刚选的值上，不先跳回原来的；没存上再退回去。 */
+  const [saving, setSaving] = useState<ProbeSettings | null>(null);
+  const current = saving ?? local ?? settings ?? { enabled: false, intervalMins: 15 };
   const save = (next: ProbeSettings) => run('save', async () => {
-    setLocal(await setHealthProbe(next));
-    onReport(await providerHealth());
+    setSaving(next);
+    try {
+      setLocal(await setHealthProbe(next));
+      onReport(await providerHealth());
+    } finally {
+      setSaving(null);
+    }
   });
   const probeNow = () => run('probe', async () => {
     onReport(await probeProviders());

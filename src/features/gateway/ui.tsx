@@ -121,8 +121,25 @@ export function CopyButton({ text, label, children }: { text: string; label: str
           });
         }}
       >
-        <IconSwap icon={Copy} to={feedback.status === 'failed' ? AlertCircle : Check} active={feedback.status !== 'idle'} className="h-3.5 w-3.5" />
-        {children}
+        {children ? (
+          <ActionLabel
+            icon={Copy}
+            iconClassName="h-3.5 w-3.5"
+            now={feedback.status === 'copied'
+              ? { text: t('ui.copy.copied'), icon: Check, tone: 'success' }
+              : feedback.status === 'failed' && { text: t('ui.copy.failedShort'), icon: AlertCircle, tone: 'danger' }}
+          >
+            {children}
+          </ActionLabel>
+        ) : (
+          <IconSwap
+            icon={Copy}
+            to={feedback.status === 'failed' ? AlertCircle : Check}
+            tone={feedback.status === 'failed' ? 'danger' : 'success'}
+            active={feedback.status !== 'idle'}
+            className="h-3.5 w-3.5"
+          />
+        )}
       </button>
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
     </>
@@ -157,7 +174,7 @@ export function RevealCopyButton({ resolve, label, children }: { resolve: () => 
   return (
     <>
       <button type="button" className="mw-btn is-ghost" aria-label={label} title={label} disabled={state === 'busy'} onClick={() => { void copy(); }}>
-        <ActionLabel icon={Copy} iconClassName="h-3.5 w-3.5" now={state === 'copied' && { text: t('ui.copy.copied'), icon: Check }}>{children}</ActionLabel>
+        <ActionLabel icon={Copy} iconClassName="h-3.5 w-3.5" now={state === 'copied' && { text: t('ui.copy.copied'), icon: Check, tone: 'success' }}>{children}</ActionLabel>
       </button>
       <DisclosureNote className="mw-caption mw-copy-error" role="alert">{error && t('ui.copy.failed', { error })}</DisclosureNote>
     </>

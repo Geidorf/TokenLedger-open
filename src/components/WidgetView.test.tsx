@@ -542,6 +542,28 @@ describe('WidgetView', () => {
     expect(container.querySelector('.widget-root')).toHaveAttribute('data-card-theme', 'light');
   });
 
+  it('开窗先用上次的主题，不等设置读回来再换一次底色', async () => {
+    window.localStorage.setItem('tokenledger:widget-theme:popover', 'light');
+    settings.widget_popover_theme = 'light';
+    let answer = () => {};
+    const ready = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command, payload) => {
+      if (command === 'get_settings') await new Promise<void>((done) => { answer = done; });
+      return ready(command, payload);
+    });
+    const { container } = render(<WidgetView />);
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(container.querySelector('.widget-root')).toHaveAttribute('data-card-theme', 'light');
+
+    // 上次之后在别处改过：读到新的就换过去，并记下来给下一次用。
+    settings.widget_popover_theme = 'dark';
+    await act(async () => answer());
+    await screen.findByText('123.5K');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(window.localStorage.getItem('tokenledger:widget-theme:popover')).toBe('dark');
+    window.localStorage.removeItem('tokenledger:widget-theme:popover');
+  });
+
   it('托盘挂件顶栏：范围分段 + 刷新、打开主窗口、设置、收起四个图标，各触发各的命令', async () => {
     const { container } = render(<WidgetView />);
     await screen.findByText('123.5K');

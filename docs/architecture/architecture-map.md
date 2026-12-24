@@ -84,7 +84,7 @@
 | 概览卡片栅栏 | `src/styles/dashboardLayout.css`（`.dashboard-layout*`） | 旧的 `.dashboard-grid`/`.chart-panel` 已删除，守卫断言的是这份 |
 | 特性样式（含断点规则） | 由渲染它的组件 import 对应 `src/styles/<feature>.css` | 例：`modelCostDistribution.css`、`shareCardModal.css`、`quotaHighlights.css`；断点内同类规则要跟着一起搬 |
 | 跨特性无障碍不变量（44px 触控下限） | `src/index.css` 的选择器组 | 特性类名出现在这里是对的，别按类拆散 |
-| 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | |
+| 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | 挂件窗口（`data-widget-window`）只认自己的主题设置：`rememberedWidgetTheme` / `rememberWidgetTheme`（`src/utils/widgetConfig.ts`）记住上次的，`index.html` 开屏脚本读同一个键 |
 | 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
 | 通用类型守卫（`isRecord`） | `src/utils/typeGuards.ts` | |
 | 严格 RFC 3339 解析 | `src/utils/rfc3339.ts` | 契约校验、重置时间与速度推断共用同一份强度 |

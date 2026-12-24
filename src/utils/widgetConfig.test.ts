@@ -12,6 +12,8 @@ import {
   parseTrayTextMetric,
   parseWidgetRange,
   parseWidgetThemeMode,
+  rememberWidgetTheme,
+  rememberedWidgetTheme,
   resolveWidgetTheme,
   selectWidgetQuota,
   widgetConfigFromSettings,
@@ -94,6 +96,16 @@ describe('widgetConfig', () => {
     expect(resolveWidgetTheme('dark', true)).toBe('dark');
     expect(resolveWidgetTheme('system', true)).toBe('light');
     expect(resolveWidgetTheme('system', false)).toBe('dark');
+  });
+
+  it('上次的主题按窗口分开记，认不出的内容当作跟随系统', () => {
+    rememberWidgetTheme('popover', 'dark');
+    expect(rememberedWidgetTheme('popover')).toBe('dark');
+    expect(rememberedWidgetTheme('desktop')).toBe('system');
+    // index.html 的开屏脚本读的就是这个键。
+    window.localStorage.setItem('tokenledger:widget-theme:popover', 'sepia');
+    expect(rememberedWidgetTheme('popover')).toBe('system');
+    window.localStorage.removeItem('tokenledger:widget-theme:popover');
   });
 
   it('悬停停留时长夹在合法区间内，非数字回落默认', () => {

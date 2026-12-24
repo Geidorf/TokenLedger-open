@@ -107,6 +107,21 @@ describe('ProviderHealth', () => {
     await waitFor(() => expect(onNotify).toHaveBeenCalledWith('success', '已探活一次'));
     expect(onReport).toHaveBeenLastCalledWith(report);
   });
+
+  it('换探活间隔：存好之前停在刚选的那一项，没存上再退回原来的', async () => {
+    let fail = (_: Error) => {};
+    vi.mocked(api.setHealthProbe).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const onNotify = vi.fn();
+    render(<ProbeBar settings={{ enabled: true, intervalMins: 15 }} onReport={vi.fn()} onNotify={onNotify} />);
+    const interval = screen.getByRole('combobox');
+    fireEvent.change(interval, { target: { value: '60' } });
+    await waitFor(() => expect(interval).toBeDisabled());
+    expect(interval).toHaveValue('60');
+    await act(async () => fail(new Error('磁盘已满')));
+    expect(interval).toHaveValue('15');
+    expect(interval).toBeEnabled();
+    expect(onNotify).toHaveBeenCalledWith('error', expect.stringContaining('磁盘已满'));
+  });
 });
 
 describe('useHealthReport 轮询', () => {

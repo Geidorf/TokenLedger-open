@@ -200,7 +200,7 @@ describe('LogsTable', () => {
       let done = () => {};
       writeText.mockReturnValueOnce(new Promise<void>((resolve) => { done = resolve; }));
       fireEvent.click(retry);
-      expect(screen.getByRole('button', { name: '正在复制 Session ID' })).toHaveClass('is-failed');
+      expect(screen.getByRole('button', { name: '正在复制 Session ID' })).toBeDisabled();
       expect(hint).toBeInTheDocument();
       await act(async () => { done(); });
       expect(hint).not.toBeInTheDocument();

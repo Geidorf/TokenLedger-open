@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
+import { AlertCircle, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
 import { ActionLabel, SpinIcon } from './ActionLabel';
 import { Disclosure, DisclosureChevron, DisclosureRow } from './Disclosure';
 import { InfoTip } from './InfoTip';
@@ -172,7 +172,7 @@ function LogRowDetail({ log, scope, detailsGranularity, sessionCopyStatus, actio
         {copyFailed && <span className="log-session-copy-hint tl-arrive">{t('logs.copy.failedHint')}</span>}
         {scope === 'local' && log.sessionId && (
           <button
-            className={`ghost-inline log-session-copy-action${copyFailed ? ' is-failed' : ''}${copied ? ' is-success' : ''}`}
+            className="ghost-inline"
             type="button"
             aria-label={t(copying ? 'logs.copy.busy' : copyFailed ? 'logs.copy.failedAria' : copied ? 'logs.copy.done' : 'logs.copy.action')}
             title={copying ? t('logs.copy.busy') : copyFailed ? t('logs.copy.failedTitle') : log.sessionId}
@@ -185,8 +185,8 @@ function LogRowDetail({ log, scope, detailsGranularity, sessionCopyStatus, actio
               now={copying
                 ? { text: t('logs.copy.busyShort') }
                 : copied
-                  ? { text: t('logs.copy.doneShort'), icon: Check }
-                  : copyFailed && { text: t('logs.copy.failedShort'), icon: Copy }}
+                  ? { text: t('logs.copy.doneShort'), icon: Check, tone: 'success' }
+                  : copyFailed && { text: t('logs.copy.failedShort'), icon: AlertCircle, tone: 'danger' }}
             >
               {t('logs.copy.action')}
             </ActionLabel>

@@ -12,6 +12,7 @@
          so this attribute must be set before any styled content renders. -->
     <script>
       (function () {
+        var themeKey = 'tokenledger:theme';
         try {
           // Platform tag: gates macOS-only native vibrancy/transparency CSS
           // (see src/index.css and src-tauri/tauri.macos.conf.json).
@@ -23,16 +24,17 @@
             ua.indexOf('mac os x') >= 0;
           document.documentElement.setAttribute('data-platform', isMac ? 'macos' : 'other');
           // A widget window holds one card; its page has no backdrop of its own.
+          // Each widget also has its own theme setting and leaves the last one it
+          // read here (src/utils/widgetConfig.ts); before that it follows the system.
           if (location.search.indexOf('view=widget') >= 0) {
+            var onDesktop = location.search.indexOf('mode=desktop') >= 0;
             document.documentElement.setAttribute('data-view', 'widget');
-            document.documentElement.setAttribute(
-              'data-widget-window',
-              location.search.indexOf('mode=desktop') >= 0 ? 'desktop' : 'tray'
-            );
+            document.documentElement.setAttribute('data-widget-window', onDesktop ? 'desktop' : 'tray');
+            themeKey = 'tokenledger:widget-theme:' + (onDesktop ? 'desktop' : 'popover');
           }
         } catch (e) {}
         try {
-          var stored = localStorage.getItem('tokenledger:theme');
+          var stored = localStorage.getItem(themeKey);
           var mode =
             stored === 'light' || stored === 'dark' || stored === 'auto' ? stored : 'auto';
           var effective =

@@ -6,6 +6,8 @@ import { beginRequest, invalidateRequest, isCurrentRequest, normalizeStatsQuery 
 import { readStats } from '../utils/readStats';
 import {
   DEFAULT_WIDGET_CONFIG,
+  rememberWidgetTheme,
+  rememberedWidgetTheme,
   resolveWidgetTheme,
   widgetConfigFromSettings,
   type WidgetConfig,
@@ -20,6 +22,7 @@ import { failedWidgetQuota, readWidgetQuota } from './widget/quotaRead';
 import { DesktopToolbar, TrayTopBar, type WidgetActions } from './widget/WidgetChrome';
 import { toExternalSnapshot, useRoutingLive } from '../features/gateway/useRoutingLive';
 import { useNativeEvents } from '../hooks/useNativeEvents';
+import { applyDocumentTheme } from '../hooks/useTheme';
 import type { PeerLiveSnapshot, RoutingFeed } from '../features/gateway/types';
 import '../styles/widget.css';
 
@@ -66,7 +69,7 @@ function prefersLightScheme(): boolean {
 
 function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   const [mode] = useState<WidgetMode>(() => modeProp ?? readWidgetMode());
-  const [config, setConfig] = useState<WidgetConfig>(() => ({ ...DEFAULT_WIDGET_CONFIG }));
+  const [config, setConfig] = useState<WidgetConfig>(() => ({ ...DEFAULT_WIDGET_CONFIG, theme: rememberedWidgetTheme(mode) }));
   const [configReady, setConfigReady] = useState(false);
   // 顶栏的范围分段是本次会话的临时覆盖，设置里的「默认范围」才是每次打开的起点。
   const [rangeOverride, setRangeOverride] = useState<WidgetRange | null>(null);
@@ -76,7 +79,7 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   const [errors, setErrors] = useState<Partial<Record<WidgetRange, CardFailure>>>({});
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [theme, setTheme] = useState<CardTheme>(() => resolveWidgetTheme(DEFAULT_WIDGET_CONFIG.theme, prefersLightScheme()));
+  const [theme, setTheme] = useState<CardTheme>(() => resolveWidgetTheme(config.theme, prefersLightScheme()));
   // 桌面小组件：指针在卡片上时才显示工具条（U-18）。
   const [hovered, setHovered] = useState(false);
   const generation = useRef(0);
@@ -122,7 +125,9 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
 
   const loadConfig = useCallback(async () => {
     try {
-      setConfig(widgetConfigFromSettings(await invoke<AppSettings>('get_settings'), mode));
+      const next = widgetConfigFromSettings(await invoke<AppSettings>('get_settings'), mode);
+      rememberWidgetTheme(mode, next.theme);
+      setConfig(next);
     } catch {
       // 读不到设置就用默认板式：挂件可以显示得不合心意，但不能因此空白。
     } finally {
@@ -143,20 +148,17 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   }, [loadConfig]);
   useNativeEvents(() => listen('settings-updated', () => void loadConfig()), [loadConfig]);
 
-  // 赶在画出来之前：设置刚读到的那一帧就是挂件自己的主题。
+  // 赶在画出来之前：开窗用上次留下的主题，设置刚读到的那一帧就是它此刻的主题。
   useLayoutEffect(() => {
-    const root = document.documentElement;
     const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: light)') : null;
     const apply = () => {
       const next = resolveWidgetTheme(config.theme, media?.matches ?? false);
-      root.setAttribute('data-theme', next);
-      root.style.colorScheme = next;
+      applyDocumentTheme(next);
       setTheme(next);
     };
     apply();
-    // `useTheme` 的全局监听会在系统深浅色变化或主窗口改主题时改写同一个属性；
-    // 挂件有自己的主题设置，必须在同一批事件里改回来。这里的监听注册得比
-    // `initializeTheme()` 晚，因此总是后执行。
+    // `useTheme` 不碰挂件窗口（`data-widget-window`）；没有这个标记的地方它会在系统深浅色变化或
+    // 主窗口改主题时改写同一个属性，这里的监听注册得比 `initializeTheme()` 晚，总是后执行、改得回来。
     media?.addEventListener?.('change', apply);
     window.addEventListener('storage', apply);
     return () => {

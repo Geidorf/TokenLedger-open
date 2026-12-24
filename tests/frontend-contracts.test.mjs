@@ -4813,8 +4813,6 @@ test('year heatmap date buttons keep a visible keyboard focus ring', () => {
   assert.match(css, /\.heatmap-cell\[role="button"\]:focus-visible\s*\{[\s\S]*outline-offset:\s*1px;/);
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(phoneBlock, /\.year-heatmap \{[\s\S]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);[\s\S]*row-gap:\s*12px;/);
-  assert.match(phoneBlock, /\.heatmap-month-title \{\s*font-size:\s*10px;/);
-  assert.match(phoneBlock, /\.heatmap-weekdays \{\s*font-size:\s*9px;/);
 });
 
 test('visual digest report export generates valid self-contained HTML with escaped data', () => {

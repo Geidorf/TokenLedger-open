@@ -1423,6 +1423,11 @@
     font-weight: var(--weight-title);
   }
 
+  /* 标题和开关、图例排在同一行时不带自己的下边距，否则比旁边的东西高出 5px。 */
+  :is(.panel-header, .heatmap-head, .usage-split-head) > .panel-title {
+    margin-bottom: 0;
+  }
+
   /* Shared card-header icon tile (DESIGN 5.4): 28px radius-8 tinted tile
      for leading header icon; tone defaults to neutral, `.panel-icon.tone-*`
      tints it semantically. */
@@ -1513,9 +1518,29 @@
   .heatmap-weekdays {
     margin-bottom: 4px;
     color: var(--color-text-weekday);
-    font-size: clamp(7px, 0.6vw, 10px);
+    font-size: var(--font-size-xs);
     font-weight: 600;
+    line-height: 1.2;
     text-align: center;
+  }
+
+  /* 一格只有十来个像素，七个字挤在一起谁也看不清；隔一天写一个，字才能和别处一样大。
+     字比格子宽时往两边溢出，仍对准自己那一列。 */
+  .heatmap-weekdays > span {
+    display: flex;
+    justify-content: center;
+  }
+
+  .heatmap-weekdays > span:nth-child(odd) {
+    visibility: hidden;
+  }
+
+  /* 窄窗里十二个月挤成一行，一天只剩五六个像素，看不清也点不准：上下各放半年。 */
+  @media (max-width: 960px) {
+    .year-heatmap {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      row-gap: 12px;
+    }
   }
 
   .heatmap-cell {
@@ -3262,7 +3287,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: 12px 16px;
+    padding: 12px var(--space-5);
     border-radius: var(--radius-card);
     font-size: 12px;
     border: 1px solid var(--color-border);
@@ -5894,19 +5919,6 @@
     margin-top: 9px;
   }
 
-  /* 结果写在刚按下的按钮上，指针还停在那儿：不让悬停的底色盖掉。 */
-  .ghost-inline:is(.entity-copy-action, .log-session-copy-action).is-success {
-    border-color: var(--color-success-soft-border);
-    background: var(--color-success-soft-bg);
-    color: var(--color-success);
-  }
-
-  .ghost-inline:is(.entity-copy-action, .log-session-copy-action).is-failed {
-    border-color: var(--color-danger-soft-border);
-    background: var(--color-danger-soft-bg);
-    color: var(--color-text-danger);
-  }
-
   .log-session-copy-hint {
     margin-left: auto;
     color: var(--color-text-danger);
@@ -7433,9 +7445,6 @@
     column-gap: 8px;
     row-gap: 12px;
   }
-
-  .heatmap-month-title { font-size: 10px; }
-  .heatmap-weekdays { font-size: 9px; }
 
   /* Keep every settings section discoverable at phone width. The directory
      reflows into two columns instead of clipping its third group off-screen. */

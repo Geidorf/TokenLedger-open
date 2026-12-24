@@ -362,7 +362,7 @@ export function QuotaSection(props: QuotaSectionProps) {
         >
           <ActionLabel
             now={statuslineCopyState === 'copied'
-              ? { text: t('qs.copied'), icon: Check }
+              ? { text: t('qs.copied'), icon: Check, tone: 'success' }
               : statuslineCopyState === 'manual' && { text: t('qs.copyManually'), icon: null }}
           >
             {t('qs.copyAll')}

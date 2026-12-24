@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { rememberedWidgetTheme } from "../../utils/widgetConfig";
 import { WidgetSection } from "./WidgetSection";
 
 const PROVIDERS = [
@@ -115,6 +116,9 @@ describe("WidgetSection", () => {
       ["widget_popover_theme", "light"],
       ["widget_desktop_range", "month"],
     ]);
+    // 挂件窗口还没开过时，第一次打开也已经是刚选的主题。
+    expect(rememberedWidgetTheme("popover")).toBe("light");
+    expect(rememberedWidgetTheme("desktop")).toBe("system");
   });
 
   it("板式下拉的提示跟着当前选择走，四种板式都能选到", () => {

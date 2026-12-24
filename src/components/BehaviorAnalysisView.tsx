@@ -292,6 +292,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   useEffect(() => { setSelectedDate(null); setSelectedHour(null); setSelectedModel(''); setDayOffset(0); }, [windowKey]);
   const hourSelected = selectedHour !== null;
   const hourNote = useHeldContent(hourSelected, hourSelected && t('behavior.hourSelected', { hour: selectedHour }));
+  const dailyNote = useHeldContent(hourSelected, hourSelected && t('behavior.dailyAt', { hour: selectedHour }));
   // The button goes with the filter it clears; from the keyboard (a click without
   // a pointer has no detail) focus stays in the same row.
   const dateSelect = useRef<HTMLSelectElement>(null);
@@ -348,7 +349,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const currentRequestModel = data?.requestSizes.find(item => item.model === selectedModel) || data?.requestSizes[0];
   const selectedDateValue = selectedDate && dates.includes(selectedDate) ? selectedDate : '';
   const requestSizeOption = useMemo(() => singleBarOption({
-    theme: chartTheme, color: palette[0], gridTop: 18, gridBottom: 38, barMaxWidth: 36, countLabel: formatNum,
+    theme: chartTheme, color: palette[0], gridTop: 18, barMaxWidth: 36, countLabel: formatNum,
     buckets: currentRequestModel?.bins.map(bin => `${formatTokens(bin.lower)}–${formatTokens(bin.upper)}`) ?? [],
     data: currentRequestModel?.bins.map(bin => bin.requests) ?? [],
   }), [chartTheme, currentRequestModel, palette]);
@@ -507,7 +508,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         </div>
         <div className="behavior-chart-grid">
           <div className="panel behavior-chart-card">
-            <div className="workbuddy-card-header"><h2>{selectedHour === null ? t('behavior.daily') : t('behavior.dailyAt', { hour: selectedHour })}<InfoTip label={t('behavior.dailyInfoLabel')}>{t('behavior.dailyInfo')}</InfoTip></h2></div>
+            <div className="workbuddy-card-header"><h2>{t('behavior.daily')}<InfoTip label={t('behavior.dailyInfoLabel')}>{t('behavior.dailyInfo')}</InfoTip></h2><span className="tl-fade" data-open={hourSelected || undefined}>{dailyNote}</span></div>
             <div className="behavior-chart"><EChart option={dayOption} ariaLabel={t('behavior.dailyAria')} onEvents={{ click: (params: { name?: string }) => { if (params.name) setSelectedDate(params.name); } }} /></div>
           </div>
           <div className="panel behavior-chart-card">

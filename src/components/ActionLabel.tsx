@@ -34,17 +34,20 @@ export function SpinIcon({ icon: Icon = LoaderCircle, busy, late = false, classN
   return <Icon ref={icon} className={turning ? `${className} animate-spin` : className} data-late={turning === 'late' || undefined} aria-hidden="true" />;
 }
 
+/** 换上去的说法是一次操作的结果：成了用绿，没成用红。颜色写在图标与文字自己身上，悬停与按下盖不掉。 */
+type Outcome = 'success' | 'danger';
+
 /**
  * 一个图标换成另一个（复制变成对勾、眼睛变成划掉）：两层叠放着交叉淡入淡出，位置和宽度都不动。
  * `to` 不写是忙的转圈，等得久了才换过去。
  */
-export function IconSwap({ icon: Icon, to, active, className = 'h-4 w-4' }: { icon: LucideIcon; to?: LucideIcon; active: boolean; className?: string }) {
+export function IconSwap({ icon: Icon, to, active, tone, className = 'h-4 w-4' }: { icon: LucideIcon; to?: LucideIcon; active: boolean; tone?: Outcome; className?: string }) {
   // 换回去的途中，正在淡出的仍是刚才那一个。
-  const other = useRef(to);
-  if (active) other.current = to;
-  const Other = other.current;
+  const other = useRef({ to, tone });
+  if (active) other.current = { to, tone };
+  const { to: Other } = other.current;
   return (
-    <span className="tl-swap" data-active={active ? (to ? 'set' : 'busy') : undefined} aria-hidden="true">
+    <span className="tl-swap" data-active={active ? (to ? 'set' : 'busy') : undefined} data-tone={other.current.tone} aria-hidden="true">
       <Icon className={className} />
       {Other ? <Other className={className} /> : <SpinIcon busy={active} className={className} />}
     </span>
@@ -55,9 +58,9 @@ interface ActionLabelProps {
   icon?: LucideIcon;
   /**
    * 此刻要换成的说法，不需要时给假值。`icon` 不写是忙的转圈，写 `null` 是没有图标，
-   * 完成、失败时给对应的图标。
+   * 完成、失败时给对应的图标与 `tone`。
    */
-  now?: { text: string; icon?: LucideIcon | null } | false | null;
+  now?: { text: string; icon?: LucideIcon | null; tone?: Outcome } | false | null;
   /** 开关类按钮的文字靠左换，其余居中。 */
   align?: 'start';
   iconClassName?: string;
@@ -79,7 +82,7 @@ export function ActionLabel({ icon: Icon, now, align, iconClassName = 'h-4 w-4',
         {children}
       </span>
       {now && (
-        <span className="tl-action-now" key={now.text}>
+        <span className="tl-action-now" data-tone={now.tone} key={now.text}>
           {NowIcon && <span className="tl-action-icon"><NowIcon className={busy ? `${iconClassName} animate-spin` : iconClassName} aria-hidden="true" /></span>}
           <span className="tl-action-text">{now.text}</span>
         </span>

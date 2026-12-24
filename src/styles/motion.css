@@ -364,6 +364,18 @@
     animation-delay: var(--motion-hover);
   }
 
+  /* What came of the press. The colour sits on the icon and the words, so the
+     hover colour of the button under the pointer cannot cover it. */
+  .tl-action-now[data-tone="success"],
+  .tl-swap[data-tone="success"] > svg:last-child {
+    color: var(--color-success-text);
+  }
+
+  .tl-action-now[data-tone="danger"],
+  .tl-swap[data-tone="danger"] > svg:last-child {
+    color: var(--color-text-danger);
+  }
+
   /* One reading as one bar (src/components/Meter.tsx). The fill is always as wide
      as the track and slides under it, so a new reading moves without layout and
      the round end keeps its shape. Callers give the height and the place. */

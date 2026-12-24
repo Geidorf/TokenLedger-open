@@ -23,8 +23,9 @@ describe('ActionLabel', () => {
   it('刷新按钮转自己的图标；完成给图标、写 null 就没有图标，都不转', () => {
     const { container, rerender } = render(button({ text: '刷新中…' }, RefreshCw));
     expect(container.querySelector('.tl-action-now .animate-spin')).toHaveClass('lucide-refresh-cw');
-    rerender(button({ text: '已复制', icon: Check }));
+    rerender(button({ text: '已复制', icon: Check, tone: 'success' }));
     expect(container.querySelector('.tl-action-now svg')).toHaveClass('lucide-check');
+    expect(container.querySelector('.tl-action-now')).toHaveAttribute('data-tone', 'success');
     expect(container.querySelector('.animate-spin')).not.toBeInTheDocument();
     rerender(button({ text: '请手动复制', icon: null }));
     expect(container.querySelector('.tl-action-now svg')).not.toBeInTheDocument();
@@ -32,14 +33,15 @@ describe('ActionLabel', () => {
 });
 
 describe('IconSwap', () => {
-  it('两个图标都在，换回去时淡出的仍是刚才那一个', () => {
-    const { container, rerender } = render(<IconSwap icon={Copy} to={Check} active />);
+  it('两个图标都在，换回去时淡出的仍是刚才那一个、那个颜色', () => {
+    const { container, rerender } = render(<IconSwap icon={Copy} to={Check} tone="success" active />);
     const swap = container.querySelector('.tl-swap')!;
     expect(swap).toHaveAttribute('data-active');
     expect([...swap.querySelectorAll('svg')].map((icon) => icon.classList.contains('lucide-check'))).toEqual([false, true]);
-    rerender(<IconSwap icon={Copy} to={Archive} active={false} />);
+    rerender(<IconSwap icon={Copy} to={Archive} tone="danger" active={false} />);
     expect(swap).not.toHaveAttribute('data-active');
     expect(swap.lastElementChild).toHaveClass('lucide-check');
+    expect(swap).toHaveAttribute('data-tone', 'success');
   });
 });
 

@@ -334,7 +334,7 @@ export function EntityDashboardModal({
           <div className="entity-modal-actions">
             {selection.kind === 'model' && (
               <button
-                className={`ghost-inline entity-copy-action${copyFailed ? ' is-failed' : ''}${copied ? ' is-success' : ''}`}
+                className="ghost-inline entity-copy-action"
                 type="button"
                 aria-label={t(copying ? 'entity.copy.copyingAria' : copyFailed ? 'entity.copy.failedAria' : copied ? 'entity.copy.copiedAria' : 'entity.copy.action')}
                 title={copying ? t('entity.copy.copyingAria') : copyFailed ? t('entity.copy.failedTitle') : selection.name}
@@ -365,8 +365,8 @@ export function EntityDashboardModal({
                   now={copying
                     ? { text: t('entity.copy.copying') }
                     : copied
-                      ? { text: t('entity.copy.copied'), icon: Check }
-                      : copyFailed && { text: t('entity.copy.failed'), icon: AlertCircle }}
+                      ? { text: t('entity.copy.copied'), icon: Check, tone: 'success' }
+                      : copyFailed && { text: t('entity.copy.failed'), icon: AlertCircle, tone: 'danger' }}
                 >
                   {t('entity.copy.action')}
                 </ActionLabel>

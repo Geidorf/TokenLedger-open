@@ -149,8 +149,12 @@ describe('BehaviorAnalysisView chart option stability (T10.150 motion-bug regres
     const clear = () => screen.queryByRole('button', { name: '清除小时筛选' });
     expect(clear()).toBeNull();
 
+    const title = screen.getByRole('heading', { name: /每日活动/ }).textContent;
     fireEvent.click(screen.getByRole('button', { name: /^2026-09-24 10:00/ }));
     expect(screen.getByText('10:00 已选择')).toBeInTheDocument();
+    // 每日图此刻只算这一个小时：写在标题右边，标题自己不变长、说明按钮不挪。
+    expect(screen.getByText('只看 10:00')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /每日活动/ }).textContent).toBe(title);
     fireEvent.click(clear()!, { detail: 0 });
     expect(clear()).toBeNull();
     expect(screen.getByLabelText('选择下钻日期')).toHaveFocus();

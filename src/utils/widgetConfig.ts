@@ -155,6 +155,28 @@ export function widgetConfigFromSettings(
   };
 }
 
+/**
+ * 挂件窗口的第一帧画在设置读回来之前。把上次读到的主题留在本机，`index.html` 的开屏脚本和
+ * 挂件的初始状态都从它开始，开窗时不会先亮一下别的底色。键名与 `index.html` 里写的是同一个。
+ */
+const widgetThemeKey = (surface: WidgetSurface) => `tokenledger:widget-theme:${surface}`;
+
+export function rememberedWidgetTheme(surface: WidgetSurface): WidgetThemeMode {
+  try {
+    return parseWidgetThemeMode(window.localStorage.getItem(widgetThemeKey(surface)));
+  } catch {
+    return DEFAULT_WIDGET_CONFIG.theme;
+  }
+}
+
+export function rememberWidgetTheme(surface: WidgetSurface, theme: WidgetThemeMode): void {
+  try {
+    window.localStorage.setItem(widgetThemeKey(surface), theme);
+  } catch {
+    // 存不了就等设置读回来再换色，挂件照常可用。
+  }
+}
+
 /** `system` 跟随系统；显式选择永远压过系统偏好。 */
 export function resolveWidgetTheme(mode: WidgetThemeMode, prefersLight: boolean): 'light' | 'dark' {
   if (mode === 'light' || mode === 'dark') return mode;

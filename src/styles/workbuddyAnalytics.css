@@ -41,8 +41,9 @@
 .behavior-chart-card, .behavior-detail-grid .panel { min-width:0; padding:1rem; }
 /* 卡片标题与别的页同一档。 */
 .behavior-analysis-view .panel h2 { margin:0; font-size:var(--font-size-title); font-weight:var(--weight-title); }
-.behavior-chart-card > .workbuddy-card-header { min-height:3rem; margin-bottom:.65rem; display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:.25rem; }
-.behavior-chart-card > .workbuddy-card-header > span { display:block; max-width:100%; color:var(--color-text-muted); font-size:var(--font-size-sm); line-height:1.35; }
+/* 选中的小时写在标题右边的空位里：不为它常年空着一行，标题也不因它变长。 */
+.behavior-chart-card > .workbuddy-card-header { margin-bottom:.65rem; flex-wrap:nowrap; }
+.behavior-chart-card > .workbuddy-card-header > span { color:var(--color-text-muted); font-size:var(--font-size-sm); white-space:nowrap; }
 .behavior-chart { height:18rem; min-height:12rem; }
 .behavior-heatmap-scroll { max-width:100%; overflow-x:auto; }
 .behavior-selection-bar { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; color:var(--color-text-secondary); font-size:var(--font-size-base); }
