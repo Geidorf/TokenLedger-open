@@ -2592,6 +2592,7 @@ export const zh = {
   'quota.pending.authorize': '去设置授权',
 
   // 设置 › 云端账户
+  'cloud.hint.next': '下一步：',
   'cloud.hint.syncing': '正在同步，请稍候',
   'cloud.hint.signIn': '请先登录云端账户',
   'cloud.hint.verify': '请先验证 Stats v2',
@@ -3680,7 +3681,7 @@ export const zh = {
   'entity.backAria': '返回上一个看板',
   'entity.back': '返回',
   'entity.backTo': '返回 {name}',
-  'entity.period': '统计周期：{range} · {tool}{granularity}',
+  'entity.period': '统计周期：{range}',
   'entity.copy.copyingAria': '正在复制模型 ID',
   'entity.copy.failedAria': '复制失败，点击重试模型 ID',
   'entity.copy.copiedAria': '已复制模型 ID',

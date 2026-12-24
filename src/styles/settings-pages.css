@@ -185,6 +185,10 @@
   font-size: 12px;
 }
 
+.app-shell .settings-navigation-main .settings-action-result {
+  padding: 0 14px 10px;
+}
+
 /* ----- Fields --------------------------------------------------------------
    A transparent border pads the 44px field down to a 32px box; the outline is
    an inset shadow so it follows the inner box, not the hit area. */

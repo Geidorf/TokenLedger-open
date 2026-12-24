@@ -423,6 +423,18 @@ describe('EntityDashboardModal model ID copy action', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('读取实体看板失败');
     expect(view.container.querySelector('.entity-body')).toBeNull();
   });
+
+  it('标题下那句在读的时候说正在读，没读到就不再说', () => {
+    const props = {
+      selection: { kind: 'model', name: 'gpt-5-codex', tool: 'codex' }, range: 'today', scope: 'local', data: null, onClose: vi.fn(), onRetry: vi.fn(), onOpenDetails: vi.fn(), onOpenEntity: vi.fn(),
+    } as const;
+    const view = render(<EntityDashboardModal {...props} loading error={null} />);
+    const line = view.container.querySelector('.entity-modal-heading p');
+    expect(line).toHaveTextContent('统计周期：今日 · Codex · 读取中');
+
+    view.rerender(<EntityDashboardModal {...props} loading={false} error={{ text: '读取实体看板失败' }} />);
+    expect(line).toHaveTextContent(/^统计周期：今日 · Codex$/);
+  });
 });
 
 const MATCHING_QUERY: StatsQueryContext = {

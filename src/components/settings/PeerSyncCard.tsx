@@ -9,7 +9,7 @@ import { t, useLang } from '../../i18n';
 import { WIRE_SHORT_LABEL } from '../../features/gateway/helpers';
 import type { WireApi } from '../../features/gateway/types';
 import { ActionLabel } from '../ActionLabel';
-import { Disclosure, DisclosureNote } from '../Disclosure';
+import { Disclosure } from '../Disclosure';
 
 export interface PeerSyncConfig {
   url: string;
@@ -48,9 +48,6 @@ export interface PeerSyncImportResult {
   skipped: string[];
 }
 
-type Busy = 'save' | 'preview' | 'import';
-
-
 /**
  * 「数据与帮助」里的外部网关 WebDAV 同步：读取外部网关放在 WebDAV 上的加密备份，
  * 把选中的供应商（含 API key）导入 TokenLedger 网关。密码与密钥只存系统钥匙串，
@@ -65,7 +62,11 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
   const [passphrase, setPassphrase] = useState('');
   const [preview, setPreview] = useState<PeerSyncPreview | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>({ isActive });
+  // 两行按钮各记各的结果，写在按下的那一行下面。
+  const source = useBusyAction<'save' | 'preview'>({ isActive });
+  const importing = useBusyAction<'import'>({ isActive });
+  const busy = source.busy ?? importing.busy;
+  const { setError } = source;
 
   const apply = (next: PeerSyncConfig) => {
     setConfig(next);
@@ -93,7 +94,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
   }, [isActive]);
 
 
-  const save = () => run('save', async () => {
+  const save = () => source.run('save', async () => {
     setPassword('');
     setPassphrase('');
     const next = await invoke<PeerSyncConfig>('peer_sync_save_config', {
@@ -108,16 +109,16 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     // 旧预览来自之前的地址或密码，导入会按新设置重新下载，必须重新读取。
     setPreview(null);
     setPicked(new Set());
-    setNote(t('peerSync.saved'));
+    source.setNote(t('peerSync.saved'));
   });
 
-  const readBackup = () => run('preview', async () => {
+  const readBackup = () => source.run('preview', async () => {
     const next = await invoke<PeerSyncPreview>('peer_sync_preview');
     setPreview(next);
     setPicked(new Set(next.providers.filter((p) => !p.unsupported).map((p) => p.peerId)));
   });
 
-  const importPicked = () => run('import', async () => {
+  const importPicked = () => importing.run('import', async () => {
     if (!preview) return;
     const result = await invoke<PeerSyncImportResult>('peer_sync_import_providers', {
       peerIds: [...picked],
@@ -126,7 +127,8 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
     const cleared = result.keysCleared
       ? t('peerSync.keysCleared', { count: result.keysCleared })
       : '';
-    setNote(t('peerSync.imported', { count: result.imported.length, keys: result.keysSaved, cleared }));
+    // 导完名单就收走，这句话写在上面那一行。
+    source.setNote(t('peerSync.imported', { count: result.imported.length, keys: result.keysSaved, cleared }));
     setPreview(null);
   });
 
@@ -172,9 +174,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
             />
           </label>
         </div>
-        <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
-        <DisclosureNote className="settings-project-note" role="status">{note}</DisclosureNote>
-        <SettingsActionRow busy={busy !== null}>
+        <SettingsActionRow busy={busy !== null} error={source.error} note={source.note}>
           <button className="secondary-inline" type="button" onClick={() => void save()} disabled={busy !== null}>
             <ActionLabel icon={Save} now={busy === 'save' && { text: t('peerSync.saving') }}>{t('peerSync.save')}</ActionLabel>
           </button>
@@ -210,7 +210,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
                 </li>
               ))}
             </ul>
-            <SettingsActionRow busy={busy !== null}>
+            <SettingsActionRow busy={busy !== null} error={importing.error}>
               <button className="primary-inline" type="button" onClick={() => void importPicked()} disabled={picked.size === 0 || busy !== null}>
                 <ActionLabel now={busy === 'import' && { text: t('peerSync.importing') }}>{t('peerSync.import', { count: picked.size })}</ActionLabel>
               </button>

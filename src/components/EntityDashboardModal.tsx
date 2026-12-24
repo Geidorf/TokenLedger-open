@@ -215,6 +215,7 @@ export function EntityDashboardModal({
   const compositionToggleRef = useSegmentedIndicator<HTMLDivElement>();
   const recent = data?.historyPage?.items || [];
   const granularityLabel = detailGranularityLabel(data?.historyPage);
+  const periodTool = selection.kind === 'model' && selection.tool ? toolDisplayName(selection.tool) : '';
   const rangeLabel = rangeControlLabel(range, customRange, t('rangeName.custom'));
   const peakCopy = useMemo(() => {
     if (!data?.peak?.bucket) return t('entity.noPeak');
@@ -323,8 +324,10 @@ export function EntityDashboardModal({
                 <span>{contextLabel}</span>
               </div>
               <p>
-                {t('entity.period', { range: rangeLabel, tool: selection.tool && selection.kind === 'model' ? `${toolDisplayName(selection.tool)} / ` : '', granularity: '' })}
-                {data ? granularityLabel : <span className="tl-late">{granularityLabel}</span>}
+                {t('entity.period', { range: rangeLabel })}{periodTool && ` · ${periodTool}`}
+                {data
+                  ? `${periodTool ? ' / ' : ' · '}${granularityLabel}`
+                  : !error && <span className="tl-late"> · {granularityLabel}</span>}
               </p>
             </div>
           </div>

@@ -7,7 +7,7 @@ import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from 
 import { t, useLang } from '../../i18n';
 import { formatLocalDateTime } from '../../utils/format';
 import { ActionLabel } from '../ActionLabel';
-import { Disclosure, DisclosureNote } from '../Disclosure';
+import { Disclosure } from '../Disclosure';
 
 export interface PeerSharedComputer {
   id: string;
@@ -34,9 +34,6 @@ export interface PeerSharedListing {
   last: PeerSharedMeta | null;
 }
 
-type Busy = 'list' | 'pull' | 'clear';
-
-
 function pulledNote(meta: PeerSharedMeta) {
   if (meta.computers.length === 0) return t('peer.none');
   const calls = meta.computers.reduce((sum, c) => sum + c.calls, 0);
@@ -51,33 +48,38 @@ export function PeerSharedUsageCard() {
   useLang();
   const [listing, setListing] = useState<PeerSharedListing | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const { busy, error, note, setNote, run } = useBusyAction<Busy>();
+  // 两行按钮各记各的结果，写在按下的那一行下面。
+  const remote = useBusyAction<'list' | 'clear'>();
+  const counting = useBusyAction<'pull'>();
+  const busy = remote.busy ?? counting.busy;
 
-  const list = () => run('list', async () => {
+  const list = () => remote.run('list', async () => {
     const next = await invoke<PeerSharedListing>('peer_sync_shared_list');
     setListing(next);
     setPicked(new Set(next.computers.filter((c) => c.enabled).map((c) => c.id)));
-    if (next.computers.length === 0) setNote(t('peer.emptyRemote'));
-    else if (next.last) setNote(pulledNote(next.last));
+    if (next.computers.length === 0) remote.setNote(t('peer.emptyRemote'));
+    counting.setNote(next.last ? pulledNote(next.last) : '');
   });
 
-  const pull = () => run('pull', async () => {
+  const pull = () => counting.run('pull', async () => {
     const meta = await invoke<PeerSharedMeta>('peer_sync_shared_pull', { ids: [...picked] });
     setListing((current) => current && {
       computers: current.computers.map((c) => ({ ...c, enabled: picked.has(c.id) })),
       last: meta,
     });
-    setNote(pulledNote(meta));
+    counting.setNote(pulledNote(meta));
+    remote.setNote('');
   });
 
-  const clear = () => run('clear', async () => {
+  const clear = () => remote.run('clear', async () => {
     await invoke('peer_sync_shared_clear');
     setPicked(new Set());
     setListing((current) => current && {
       computers: current.computers.map((c) => ({ ...c, enabled: false })),
       last: null,
     });
-    setNote(t('peer.cleared'));
+    counting.setNote('');
+    remote.setNote(t('peer.cleared'));
   });
 
   const toggle = (id: string) => {
@@ -87,12 +89,8 @@ export function PeerSharedUsageCard() {
   return (
     <SettingsCard title={t('peer.title')}>
       <SettingsGroup>
-        <p className="settings-project-copy">
-          {t('peer.intro')}
-        </p>
-        <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
-        <DisclosureNote className="settings-project-note" role="status">{note}</DisclosureNote>
-        <SettingsActionRow busy={busy !== null}>
+        <p className="settings-project-note">{t('peer.intro')}</p>
+        <SettingsActionRow busy={busy !== null} error={remote.error} note={remote.note}>
           <button className="secondary-inline" type="button" onClick={() => void list()} disabled={busy !== null}>
             <ActionLabel icon={Monitor} now={busy === 'list' && { text: t('peer.listing') }}>{t('peer.list')}</ActionLabel>
           </button>
@@ -114,7 +112,7 @@ export function PeerSharedUsageCard() {
                 </li>
               ))}
             </ul>
-            <SettingsActionRow busy={busy !== null}>
+            <SettingsActionRow busy={busy !== null} error={counting.error} note={counting.note}>
               <button className="primary-inline" type="button" onClick={() => void pull()} disabled={busy !== null}>
                 <ActionLabel now={busy === 'pull' && { text: t('peer.pulling') }}>{picked.size > 0 ? t('peer.pullSome', { count: picked.size }) : t('peer.pullNone')}</ActionLabel>
               </button>

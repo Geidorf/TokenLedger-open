@@ -261,7 +261,8 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
           </>
         )}
       </DisclosureNote>
-      <DisclosureNote className="mw-note" role="status">{saveBlockedByList && !loadError && t('providers.form.waitList')}</DisclosureNote>
+      {/* 自己正在保存也会让名单过期，那时按钮上已经写着「保存中…」，不是在等名单。 */}
+      <DisclosureNote className="mw-note" role="status">{saveBlockedByList && !loadError && !disabled && t('providers.form.waitList')}</DisclosureNote>
       <Disclosure open={form.authMode !== 'none' && hasKey && Boolean(onDeleteKey)}>
         <div className="mw-key-row"><KeyRound className="h-4 w-4" aria-hidden="true" /><span>{t('providers.key.set')}</span><button type="button" className="mw-btn is-ghost" disabled={busy} onClick={onDeleteKey}>{t('providers.form.deleteKey')}</button></div>
       </Disclosure>

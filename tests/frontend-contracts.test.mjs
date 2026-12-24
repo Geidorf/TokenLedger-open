@@ -3538,7 +3538,7 @@ test('disabled settings actions remove the primary affordance and explain the ne
   assert.match(cloud, /className="settings-action-note" id=\{firstSyncHintId\}/);
   assert.match(css, /\.primary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);[\s\S]*color: var\(--color-text-tertiary\);/);
   assert.match(css, /\.secondary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);/);
-  assert.match(css, /\.settings-action-note::before \{[\s\S]*content: "下一步：";/);
+  assert.match(cloud, /<b>\{t\('cloud\.hint\.next'\)\}<\/b>/);
 });
 
 test('phone cloud setup keeps the next verification action in the first viewport', () => {
@@ -4044,7 +4044,7 @@ test('cloud status and remote quota reads require an explicit user check', () =>
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /当前授权周期内不会重复读取本机钥匙串；请确认登录钥匙串已解锁后，主动重试/);
   assert.match(cloudSection, /id=\{statusErrorId\}[\s\S]*statusErrorId/);
   assert.match(cloudSection, /aria-describedby=\{statusErrorId\}/);
-  assert.match(cloudSection, /statusError \? t\('cloud\.status\.retry'\) : t\('cloud\.status\.check'\)/);
+  assert.match(cloudSection, /statusError \? \{ text: t\('cloud\.status\.retry'\), icon: null \} : null\}>\{t\('cloud\.status\.check'\)\}/);
 });
 
 test('native startup keeps the shell hidden until the resolved window mode is applied', () => {

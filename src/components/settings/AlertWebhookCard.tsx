@@ -114,6 +114,8 @@ export function AlertWebhookCard() {
   const { view, loaded, busy, error, testing, setEnabled, save, remove, test } = useAlertWebhooks();
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [formError, setFormError] = useState('');
+  // 没存上的原因写在按下的那一处：表单自己的写在它的按钮下面。
+  const [savedFrom, setSavedFrom] = useState<'list' | 'form'>('list');
   const [testNote, setTestNote] = useState<{ id: string; ok: boolean; text: string } | null>(null);
   const fallbackFocusRef = useRef<HTMLSelectElement | null>(null);
   const endpointIds = useMemo(() => view.endpoints.map((endpoint) => endpoint.id), [view.endpoints]);
@@ -133,6 +135,7 @@ export function AlertWebhookCard() {
       return;
     }
     setFormError('');
+    setSavedFrom('form');
     const ok = await save({
       id: draft.id ?? undefined,
       platform: draft.platform,
@@ -189,7 +192,7 @@ export function AlertWebhookCard() {
           checked={view.enabled}
           disabled={disabled}
           busy={busy}
-          onChange={(enabled) => { deleteConfirm.dismiss(); void setEnabled(enabled); }}
+          onChange={(enabled) => { deleteConfirm.dismiss(); setSavedFrom('list'); void setEnabled(enabled); }}
         />
         <DisclosureNote className="settings-hint alert-webhook-note" role="note">
           {silent.length > 0 && t('webhook.silentSources', { kinds: silent.map((kind) => KIND_LABELS[kind]).join(t('webhook.row.separator')) })}
@@ -215,6 +218,7 @@ export function AlertWebhookCard() {
                   }}
                   onDelete={() => {
                     if (draft.id === endpoint.id) setDraft(EMPTY_DRAFT);
+                    setSavedFrom('list');
                     return remove(endpoint.id);
                   }}
                 >
@@ -235,6 +239,7 @@ export function AlertWebhookCard() {
                     disabled={disabled}
                     onClick={() => {
                       deleteConfirm.dismiss();
+                      setSavedFrom('list');
                       void save({
                         id: endpoint.id,
                         platform: endpoint.platform,
@@ -263,7 +268,7 @@ export function AlertWebhookCard() {
             </div>
           )}
         </DisclosureList>
-        <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
+        <DisclosureNote className="settings-error" role="alert">{savedFrom === 'list' && error}</DisclosureNote>
       </SettingsGroup>
 
       <form className="alert-webhook-form" onSubmit={(event) => void submit(event)} aria-label={draft.id ? t('webhook.form.editTitle') : t('webhook.form.addTitle')}>
@@ -364,15 +369,14 @@ export function AlertWebhookCard() {
               {t('webhook.form.costCheck')}
             </label>
           </SettingsRow>
-          <DisclosureNote className="settings-error" role="alert">{formError}</DisclosureNote>
-          <SettingsActionRow>
+          <SettingsActionRow busy={busy} error={formError || (savedFrom === 'form' && error)}>
             <button
               type="submit"
               className="primary-inline"
               disabled={disabled || full}
               title={full ? t('webhook.form.full', { max: view.maxEndpoints }) : undefined}
             >
-              {draft.id ? t('webhook.form.save') : t('webhook.form.add')}
+              <ActionLabel now={busy && savedFrom === 'form' && { text: t('settings.toggle.saving') }}>{draft.id ? t('webhook.form.save') : t('webhook.form.add')}</ActionLabel>
             </button>
             {draft.id && (
               <button type="button" className="secondary-inline" onClick={() => { setDraft(EMPTY_DRAFT); setFormError(''); }}>

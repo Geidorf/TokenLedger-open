@@ -95,6 +95,20 @@ describe('CloudAccountSection', () => {
     view.unmount();
   });
 
+  it('填完密码按回车就登录；没登录上时原因写在按钮下面，两个输入框都指向它', () => {
+    const onSignIn = vi.fn();
+    const props = { ...sectionProps(), onSignIn };
+    const view = render(<CloudAccountSection {...props} />);
+    fireEvent.submit(screen.getByLabelText('密码').closest('form')!);
+    expect(onSignIn).toHaveBeenCalledOnce();
+
+    view.rerender(<CloudAccountSection {...props} authError="密码不对" />);
+    const reason = screen.getByText('密码不对');
+    expect(screen.getByRole('button', { name: '登录' }).compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByLabelText('密码')).toHaveAccessibleDescription('密码不对');
+    expect(screen.getByLabelText('邮箱')).toHaveAccessibleDescription('密码不对');
+  });
+
   it('还没查过登录状态时，配置状态按本机保存的配置显示，与左侧目录一致', () => {
     const signedOut = {
       cloudConfig: { supabase_url: 'https://project.supabase.co', supabase_key: 'publishable-key' },

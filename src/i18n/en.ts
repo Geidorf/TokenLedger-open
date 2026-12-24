@@ -2540,6 +2540,7 @@ export const en: Record<MessageKey, string> = {
   'quota.pending.expand': 'Expand',
   'quota.pending.authorize': 'Allow in Settings',
 
+  'cloud.hint.next': 'Next: ',
   'cloud.hint.syncing': 'Syncing, please wait',
   'cloud.hint.signIn': 'Sign in to your cloud account first',
   'cloud.hint.verify': 'Verify Stats v2 first',
@@ -3616,7 +3617,7 @@ export const en: Record<MessageKey, string> = {
   'entity.backAria': 'Back to previous dashboard',
   'entity.back': 'Back',
   'entity.backTo': 'Back to {name}',
-  'entity.period': 'Period: {range} · {tool}{granularity}',
+  'entity.period': 'Period: {range}',
   'entity.copy.copyingAria': 'Copying model ID',
   'entity.copy.failedAria': 'Copy failed, click to retry copying the model ID',
   'entity.copy.copiedAria': 'Model ID copied',

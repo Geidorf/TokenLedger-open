@@ -154,7 +154,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
               aria-busy={statusChecking || undefined}
               title={statusChecking ? t('cloud.status.readingTitle') : t('cloud.status.checkTitle')}
             >
-              <ActionLabel now={statusChecking && { text: t('cloud.status.checking') }}>{statusError ? t('cloud.status.retry') : t('cloud.status.check')}</ActionLabel>
+              <ActionLabel now={statusChecking ? { text: t('cloud.status.checking') } : statusError ? { text: t('cloud.status.retry'), icon: null } : null}>{t('cloud.status.check')}</ActionLabel>
             </button>
           </div>
         </Disclosure>
@@ -172,7 +172,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
             ))}
           </ol>
           <SettingsActionRow busy={capabilityBusy || props.busy.sync}>
-            {firstSyncHint && <span className="settings-action-note" id={firstSyncHintId}>{firstSyncHint}</span>}
+            {firstSyncHint && <span className="settings-action-note" id={firstSyncHintId}>{!props.busy.sync && <b>{t('cloud.hint.next')}</b>}{firstSyncHint}</span>}
             {!props.setup.authenticated ? (
               <button className="primary-inline" type="button" onClick={focusLoginField}>
                 {t('cloud.signInCloud')}
@@ -208,7 +208,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
             )}
           </SettingsActionRow>
         </Disclosure>
-        <DisclosureNote className="form-error cloud-setup-error" role="alert">{props.setup.lastError}</DisclosureNote>
+        <DisclosureNote className="settings-error" role="alert">{props.setup.lastError}</DisclosureNote>
       </SettingsCard>
 
       <SettingsCard title={t('cloud.config.card')}>
@@ -254,8 +254,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
                 <span className="settings-value">{t('cloud.config.locked')}</span>
               </SettingsRow>
             </Disclosure>
-            <DisclosureNote className="form-error settings-form-feedback" id="cloud-config-error" role="alert">{props.configError}</DisclosureNote>
-            <SettingsActionRow busy={props.busy.config || props.busy.sync}>
+            <SettingsActionRow busy={props.busy.config || props.busy.sync} error={props.configError} errorId="cloud-config-error">
               {!locked ? (
                 <button
                   key="save"
@@ -288,95 +287,96 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
       </SettingsCard>
 
       <SettingsCard title={t('cloud.account')}>
-        <SettingsGroup>
-          <SettingsRow label={t('cloud.configStatus')} icon={ShieldCheck}>
-            <span className="settings-value">{props.setup.configured ? t('cloud.configured') : t('cloud.notConfigured')}</span>
-          </SettingsRow>
-          <SettingsRow label={t('cloud.signInStatus')} hint={t('cloud.signInStatusHint')} icon={Cloud}>
-            <span className="settings-value">
-              {props.cloudStatus.authenticated ? props.cloudStatus.email || t('cloud.signedIn') : t('cloud.signedOut')}
-            </span>
-          </SettingsRow>
-          <SettingsRow label={t('cloud.email')} icon={Mail}>
-            <input
-              ref={emailInputRef}
-              className="settings-input"
-              type="email"
-              value={props.authForm.email}
-              disabled={locked}
-              autoComplete="username"
-              aria-label={t('cloud.email')}
-              aria-invalid={!!props.authError}
-              aria-describedby={props.authError ? 'cloud-auth-error' : undefined}
-              onChange={(event) => props.onAuthFormChange({ ...props.authForm, email: event.target.value })}
-            />
-          </SettingsRow>
-          <SettingsRow label={t('cloud.password')} icon={KeyRound}>
-            <input
-              className="settings-input"
-              type={passwordVisible ? 'text' : 'password'}
-              value={props.authForm.password}
-              disabled={locked}
-              autoComplete="current-password"
-              aria-label={t('cloud.password')}
-              aria-invalid={!!props.authError}
-              aria-describedby={props.authError ? 'cloud-auth-error' : undefined}
-              onChange={(event) => props.onAuthFormChange({ ...props.authForm, password: event.target.value })}
-            />
-            <button
-              className="settings-input-affix"
-              type="button"
-              aria-label={passwordVisible ? t('cloud.password.hide') : t('cloud.password.show')}
-              aria-pressed={passwordVisible}
-              disabled={locked}
-              onClick={() => setPasswordVisible((visible) => !visible)}
-            >
-              <IconSwap icon={Eye} to={EyeOff} active={passwordVisible} />
-            </button>
-          </SettingsRow>
-          <DisclosureNote className="form-error settings-form-feedback" id="cloud-auth-error" role="alert">{props.authError}</DisclosureNote>
-          <SettingsActionRow busy={props.busy.auth}>
-            {!locked ? (
-              <>
-                <button
-                  className="primary-inline"
-                  type="button"
-                  onClick={() => runAuthAction('sign-in', props.onSignIn)}
-                  disabled={props.busy.auth || props.busy.config || locked}
-                  aria-label={signInBusy ? t('cloud.signIn.busyAria') : t('cloud.signIn')}
-                  aria-busy={signInBusy || undefined}
-                  title={signInBusy ? t('cloud.signIn.busyAria') : t('cloud.signIn.title')}
-                >
-                  <ActionLabel now={signInBusy && { text: t('cloud.signIn.busy') }}>{t('cloud.signIn')}</ActionLabel>
-                </button>
-                <button
-                  className="secondary-inline"
-                  type="button"
-                  onClick={() => runAuthAction('sign-up', props.onSignUp)}
-                  disabled={props.busy.auth || props.busy.config || locked}
-                  aria-label={signUpBusy ? t('cloud.signUp.busyAria') : t('cloud.signUp')}
-                  aria-busy={signUpBusy || undefined}
-                  title={signUpBusy ? t('cloud.signUp.busyAria') : t('cloud.signUp.title')}
-                >
-                  <ActionLabel now={signUpBusy && { text: t('cloud.signUp.busy') }}>{t('cloud.signUp')}</ActionLabel>
-                </button>
-              </>
-            ) : (
+        {/* 填完密码按回车就登录；地址格式仍由登录那一步说，不弹浏览器自己的气泡。 */}
+        <form noValidate onSubmit={(event) => { event.preventDefault(); runAuthAction('sign-in', props.onSignIn); }}>
+          <SettingsGroup>
+            <SettingsRow label={t('cloud.configStatus')} icon={ShieldCheck}>
+              <span className="settings-value">{props.setup.configured ? t('cloud.configured') : t('cloud.notConfigured')}</span>
+            </SettingsRow>
+            <SettingsRow label={t('cloud.signInStatus')} hint={t('cloud.signInStatusHint')} icon={Cloud}>
+              <span className="settings-value">
+                {props.cloudStatus.authenticated ? props.cloudStatus.email || t('cloud.signedIn') : t('cloud.signedOut')}
+              </span>
+            </SettingsRow>
+            <SettingsRow label={t('cloud.email')} icon={Mail}>
+              <input
+                ref={emailInputRef}
+                className="settings-input"
+                type="email"
+                value={props.authForm.email}
+                disabled={locked}
+                autoComplete="username"
+                aria-label={t('cloud.email')}
+                aria-invalid={!!props.authError}
+                aria-describedby={props.authError ? 'cloud-auth-error' : undefined}
+                onChange={(event) => props.onAuthFormChange({ ...props.authForm, email: event.target.value })}
+              />
+            </SettingsRow>
+            <SettingsRow label={t('cloud.password')} icon={KeyRound}>
+              <input
+                className="settings-input"
+                type={passwordVisible ? 'text' : 'password'}
+                value={props.authForm.password}
+                disabled={locked}
+                autoComplete="current-password"
+                aria-label={t('cloud.password')}
+                aria-invalid={!!props.authError}
+                aria-describedby={props.authError ? 'cloud-auth-error' : undefined}
+                onChange={(event) => props.onAuthFormChange({ ...props.authForm, password: event.target.value })}
+              />
               <button
-                key="sign-out"
-                className="ghost-inline"
+                className="settings-input-affix"
                 type="button"
-                onClick={() => runAuthAction('sign-out', props.onSignOut)}
-                disabled={props.busy.auth || props.busy.config || !props.cloudStatus.authenticated}
-                aria-label={signOutBusy ? t('cloud.signOut.busyAria') : t('cloud.signOut.aria')}
-                aria-busy={signOutBusy || undefined}
-                title={signOutBusy ? t('cloud.signOut.busyAria') : t('cloud.signOut.title')}
+                aria-label={passwordVisible ? t('cloud.password.hide') : t('cloud.password.show')}
+                aria-pressed={passwordVisible}
+                disabled={locked}
+                onClick={() => setPasswordVisible((visible) => !visible)}
               >
-                <ActionLabel icon={LogOut} now={signOutBusy && { text: t('cloud.signOut.busy') }}>{t('cloud.signOut')}</ActionLabel>
+                <IconSwap icon={Eye} to={EyeOff} active={passwordVisible} />
               </button>
-            )}
-          </SettingsActionRow>
-        </SettingsGroup>
+            </SettingsRow>
+            <SettingsActionRow busy={props.busy.auth} error={props.authError} errorId="cloud-auth-error">
+              {!locked ? (
+                <>
+                  <button
+                    className="primary-inline"
+                    type="submit"
+                    disabled={props.busy.auth || props.busy.config || locked}
+                    aria-label={signInBusy ? t('cloud.signIn.busyAria') : t('cloud.signIn')}
+                    aria-busy={signInBusy || undefined}
+                    title={signInBusy ? t('cloud.signIn.busyAria') : t('cloud.signIn.title')}
+                  >
+                    <ActionLabel now={signInBusy && { text: t('cloud.signIn.busy') }}>{t('cloud.signIn')}</ActionLabel>
+                  </button>
+                  <button
+                    className="secondary-inline"
+                    type="button"
+                    onClick={() => runAuthAction('sign-up', props.onSignUp)}
+                    disabled={props.busy.auth || props.busy.config || locked}
+                    aria-label={signUpBusy ? t('cloud.signUp.busyAria') : t('cloud.signUp')}
+                    aria-busy={signUpBusy || undefined}
+                    title={signUpBusy ? t('cloud.signUp.busyAria') : t('cloud.signUp.title')}
+                  >
+                    <ActionLabel now={signUpBusy && { text: t('cloud.signUp.busy') }}>{t('cloud.signUp')}</ActionLabel>
+                  </button>
+                </>
+              ) : (
+                <button
+                  key="sign-out"
+                  className="ghost-inline"
+                  type="button"
+                  onClick={() => runAuthAction('sign-out', props.onSignOut)}
+                  disabled={props.busy.auth || props.busy.config || !props.cloudStatus.authenticated}
+                  aria-label={signOutBusy ? t('cloud.signOut.busyAria') : t('cloud.signOut.aria')}
+                  aria-busy={signOutBusy || undefined}
+                  title={signOutBusy ? t('cloud.signOut.busyAria') : t('cloud.signOut.title')}
+                >
+                  <ActionLabel icon={LogOut} now={signOutBusy && { text: t('cloud.signOut.busy') }}>{t('cloud.signOut')}</ActionLabel>
+                </button>
+              )}
+            </SettingsActionRow>
+          </SettingsGroup>
+        </form>
       </SettingsCard>
     </SettingsSection>
   );

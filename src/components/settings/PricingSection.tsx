@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import type { BusyState, ModelsDevCandidate } from '../../types';
-import { Disclosure, DisclosureChevron, DisclosureNote } from '../Disclosure';
+import { Disclosure, DisclosureChevron } from '../Disclosure';
 import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
@@ -384,8 +384,7 @@ export function PricingSection(props: PricingSectionProps) {
               aria-describedby={props.pricesError ? 'price-editor-error' : undefined}
             />
           )}
-          <DisclosureNote className="form-error" id="price-editor-error">{props.pricesError}</DisclosureNote>
-          <SettingsActionRow busy={pricesBusy}>
+          <SettingsActionRow busy={pricesBusy} error={props.pricesError} errorId="price-editor-error">
             <button
               className="primary-inline"
               type="button"

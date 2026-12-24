@@ -16,6 +16,7 @@ import {
   type BudgetPeriod,
   type BudgetRule,
   type BudgetScopeKind,
+  type BudgetSettings,
   type BudgetStatus,
 } from '../../utils/contracts/budget';
 import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
@@ -34,6 +35,7 @@ import {
 import { AlertWebhookCard } from './AlertWebhookCard';
 import '../../styles/budget.css';
 import { localized, t, useLang } from '../../i18n';
+import { ActionLabel } from '../ActionLabel';
 import { Disclosure, DisclosureList, DisclosureNote } from '../Disclosure';
 import { Meter } from '../Meter';
 
@@ -88,6 +90,12 @@ export function BudgetSection() {
   }, [settings.syncToPhone, phoneState, reload]);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [formError, setFormError] = useState('');
+  // 没存上的原因写在按下的那张卡里，不都写到第一张。
+  const [savedFrom, setSavedFrom] = useState<'notify' | 'list' | 'form'>('notify');
+  const saveFrom = (card: typeof savedFrom, next: BudgetSettings) => {
+    setSavedFrom(card);
+    return save(next);
+  };
   const listId = useId();
   const fallbackFocusRef = useRef<HTMLSelectElement | null>(null);
   const ruleIds = useMemo(() => settings.rules.map((rule) => rule.id), [settings.rules]);
@@ -132,7 +140,7 @@ export function BudgetSection() {
     const rules = draft.id
       ? settings.rules.map((item) => (item.id === draft.id ? { ...rule, enabled: item.enabled } : item))
       : [...settings.rules, rule];
-    if (await save({ ...settings, rules })) setDraft(EMPTY_DRAFT);
+    if (await saveFrom('form', { ...settings, rules })) setDraft(EMPTY_DRAFT);
   };
 
   const edit = (rule: BudgetRule) => {
@@ -159,7 +167,7 @@ export function BudgetSection() {
             checked={settings.notify}
             disabled={disabled}
             busy={saving}
-            onChange={(notify) => { deleteConfirm.dismiss(); void save({ ...settings, notify }); }}
+            onChange={(notify) => { deleteConfirm.dismiss(); void saveFrom('notify', { ...settings, notify }); }}
           />
           <SettingsToggleRow
             label={t('budget.phone.label')}
@@ -168,9 +176,9 @@ export function BudgetSection() {
             checked={settings.syncToPhone}
             disabled={disabled}
             busy={saving}
-            onChange={(syncToPhone) => { deleteConfirm.dismiss(); void save({ ...settings, syncToPhone }); }}
+            onChange={(syncToPhone) => { deleteConfirm.dismiss(); void saveFrom('notify', { ...settings, syncToPhone }); }}
           />
-          <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
+          <DisclosureNote className="settings-error" role="alert">{savedFrom === 'notify' && error}</DisclosureNote>
         </SettingsGroup>
       </SettingsCard>
 
@@ -202,7 +210,7 @@ export function BudgetSection() {
                       labels={{ delete: t('budget.delete'), deleteAria: t('budget.deleteAria', { title }), confirm: t('budget.deleteConfirm'), confirmAria: t('budget.deleteConfirmAria', { title }) }}
                       onDelete={() => {
                         if (draft.id === rule.id) setDraft(EMPTY_DRAFT);
-                        return save({ ...settings, rules: settings.rules.filter((item) => item.id !== rule.id) });
+                        return saveFrom('list', { ...settings, rules: settings.rules.filter((item) => item.id !== rule.id) });
                       }}
                     >
                       {rule.enabled && status && <strong className="budget-rule-level">{LEVEL_LABELS[status.level]}</strong>}
@@ -214,7 +222,7 @@ export function BudgetSection() {
                         disabled={disabled}
                         onClick={() => {
                           deleteConfirm.dismiss();
-                          void save({
+                          void saveFrom('list', {
                             ...settings,
                             rules: settings.rules.map((item) => (item.id === rule.id ? { ...item, enabled: !item.enabled } : item)),
                           });
@@ -241,7 +249,7 @@ export function BudgetSection() {
               );
             }}
           </DisclosureList>
-          <DisclosureNote className="settings-error" role="alert">{statusError && settings.rules.length > 0 && statusError}</DisclosureNote>
+          <DisclosureNote className="settings-error" role="alert">{(savedFrom === 'list' && error) || (settings.rules.length > 0 && statusError)}</DisclosureNote>
         </SettingsGroup>
       </SettingsCard>
 
@@ -320,15 +328,14 @@ export function BudgetSection() {
                 </select>
               </div>
             </SettingsRow>
-            <DisclosureNote className="settings-error" role="alert">{formError}</DisclosureNote>
-            <SettingsActionRow>
+            <SettingsActionRow busy={saving} error={formError || (savedFrom === 'form' && error)}>
               <button
                 type="submit"
                 className="primary-inline"
                 disabled={disabled || full}
                 title={full ? t('budget.form.max', { count: MAX_BUDGET_RULES }) : undefined}
               >
-                {draft.id ? t('budget.form.save') : t('budget.form.add')}
+                <ActionLabel now={saving && savedFrom === 'form' && { text: t('settings.toggle.saving') }}>{draft.id ? t('budget.form.save') : t('budget.form.add')}</ActionLabel>
               </button>
               {draft.id && (
                 <button type="button" className="secondary-inline" onClick={() => { setDraft(EMPTY_DRAFT); setFormError(''); }}>

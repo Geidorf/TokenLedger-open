@@ -75,19 +75,33 @@ export function DatabaseHealthCard() {
   const problems = report ? [...report.ledger.problems, ...report.gateway.problems].slice(0, 5) : [];
   const last = report?.lastRepair ?? null;
   const pending = report?.repairPending || outcome?.restartRequired;
+  const reading = report && (report.ok
+    ? t('dbHealth.ok', {
+      rows: report.ledgerRows === null ? '—' : formatNum(report.ledgerRows),
+      size: megabytes(report.ledger.bytes + report.ledger.walBytes),
+    })
+    : t('dbHealth.damaged', {
+      which: [!report.ledger.ok && t('dbHealth.ledger'), !report.gateway.ok && t('dbHealth.gateway')].filter(Boolean).join(', '),
+    }));
   return (
     <SettingsCard title={t('dbHealth.title')} description={t('dbHealth.description')}>
       <SettingsGroup>
-        <DisclosureNote className="settings-project-note" role="status">
-          {report && (report.ok
-            ? t('dbHealth.ok', {
-              rows: report.ledgerRows === null ? '—' : formatNum(report.ledgerRows),
-              size: megabytes(report.ledger.bytes + report.ledger.walBytes),
-            })
-            : t('dbHealth.damaged', {
-              which: [!report.ledger.ok && t('dbHealth.ledger'), !report.gateway.ok && t('dbHealth.gateway')].filter(Boolean).join(', '),
-            }))}
-        </DisclosureNote>
+        <SettingsActionRow busy={busy !== null} error={error} note={reading}>
+          <button className="secondary-inline" type="button" onClick={() => void check()} disabled={busy !== null}>
+            <ActionLabel icon={Stethoscope} now={busy === 'check' && { text: t('dbHealth.checking') }}>{t('dbHealth.check')}</ActionLabel>
+          </button>
+          {report && !report.ok && !pending && (
+            <button className="primary-inline" type="button" onClick={() => void repair()} disabled={busy !== null}>
+              <ActionLabel icon={Wrench} now={busy === 'repair' && { text: t('dbHealth.repairing') }}>{t('dbHealth.repair')}</ActionLabel>
+            </button>
+          )}
+          {pending && (
+            <button className="primary-inline" type="button" onClick={() => void quit()} disabled={busy !== null}>
+              <LogOut className="h-4 w-4" />
+              {t('backup.quit')}
+            </button>
+          )}
+        </SettingsActionRow>
         <Disclosure open={problems.length > 0}>
           <ul className="settings-peer-list" aria-label={t('dbHealth.problems')}>
             {problems.map((problem, index) => (
@@ -105,23 +119,6 @@ export function DatabaseHealthCard() {
             path: last.damagedCopy,
           })}
         </DisclosureNote>
-        <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
-        <SettingsActionRow busy={busy !== null}>
-          <button className="secondary-inline" type="button" onClick={() => void check()} disabled={busy !== null}>
-            <ActionLabel icon={Stethoscope} now={busy === 'check' && { text: t('dbHealth.checking') }}>{t('dbHealth.check')}</ActionLabel>
-          </button>
-          {report && !report.ok && !pending && (
-            <button className="primary-inline" type="button" onClick={() => void repair()} disabled={busy !== null}>
-              <ActionLabel icon={Wrench} now={busy === 'repair' && { text: t('dbHealth.repairing') }}>{t('dbHealth.repair')}</ActionLabel>
-            </button>
-          )}
-          {pending && (
-            <button className="primary-inline" type="button" onClick={() => void quit()} disabled={busy !== null}>
-              <LogOut className="h-4 w-4" />
-              {t('backup.quit')}
-            </button>
-          )}
-        </SettingsActionRow>
       </SettingsGroup>
     </SettingsCard>
   );

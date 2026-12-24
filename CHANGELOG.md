@@ -90,6 +90,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Charts no longer go blank for a moment when the time range changes, and a tooltip you are reading stays open while new usage arrives.
 - Filtering requests, sessions or the gateway log while scrolled down no longer throws the page to another place.
 - When a copy fails, the button you pressed stays where it is and the reason appears next to it. In the model dashboard the message used to lose its styling at normal window sizes and push the close button to the middle.
+- In Settings, what came of pressing a button (saved, or why it failed) now appears right below that button, with errors in red. It used to push the button down, or show up in another card or at the far end of the page, as with backups, budgets and notification endpoints.
+- Pressing Enter in the cloud sign-in form signs you in.
 - When the first request arrives on the routing page, the route groups below it slide down instead of jumping.
 - The project card on the sessions page: the search field has a visible box, the project you are looking at is highlighted, a search without results says so, and filtering by "Unattributed" no longer claims that nothing in the range has a project.
 

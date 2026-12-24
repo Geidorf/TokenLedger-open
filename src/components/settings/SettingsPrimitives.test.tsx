@@ -208,6 +208,33 @@ describe('SettingsActionRow', () => {
   });
 });
 
+describe('SettingsActionRow 的结果', () => {
+  const scrolled = vi.fn();
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    scrolled.mockReset();
+  });
+
+  it('写在按钮下面；按出来的滚进窗口，打开页面时读到的不滚', () => {
+    Element.prototype.scrollIntoView = scrolled;
+    const row = (error: string, note = '') => <SettingsActionRow error={error} errorId="why" note={note}><button type="button">检查</button></SettingsActionRow>;
+    const view = render(row('', '上次检查没有问题'));
+    const button = screen.getByRole('button', { name: '检查' });
+    expect(button.compareDocumentPosition(screen.getByRole('status')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(scrolled).not.toHaveBeenCalled();
+
+    fireEvent.click(button);
+    expect(scrolled).not.toHaveBeenCalled();
+    view.rerender(row('没有权限'));
+    expect(screen.getByRole('alert')).toHaveAttribute('id', 'why');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' });
+
+    view.rerender(row('没有网络'));
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+});
+
 describe('useInlineDeleteConfirm', () => {
   it('异步删除挂起期间用户把焦点移到外部控件时，完成后不抢焦点', async () => {
     let resolveDelete!: (ok: boolean) => void;

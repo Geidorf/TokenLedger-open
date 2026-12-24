@@ -1,11 +1,12 @@
 import { Children, isValidElement, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { ShieldCheck, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Disclosure, DisclosureChevron } from '../Disclosure';
+import { Disclosure, DisclosureChevron, DisclosureNote } from '../Disclosure';
 import { Switch } from '../Switch';
 import { useMovedItems } from '../../hooks/useMovedItems';
 import { t, useLang } from '../../i18n';
 import { watchOutsidePress } from '../../utils/outsidePress';
+import { scrollToElement } from '../../utils/scrollToElement';
 
 interface SettingsSectionProps {
   id: string;
@@ -126,11 +127,38 @@ export function SettingsToggleRow({ label, hint, icon, checked, disabled, busy =
   );
 }
 
-/** 一行操作按钮：多出或少掉一个时，其余的滑到新位置，不从手下一下跳开。 */
-export function SettingsActionRow({ children, busy }: { children: React.ReactNode; busy?: boolean }) {
+interface SettingsActionRowProps {
+  children: React.ReactNode;
+  busy?: boolean;
+  /** 没办成的原因。 */
+  error?: string | false | null;
+  /** 输入框的 `aria-describedby` 要指向原因时写。 */
+  errorId?: string;
+  /** 办成了什么。 */
+  note?: string | false | null;
+}
+
+/**
+ * 一行操作按钮：多出或少掉一个时，其余的滑到新位置，不从手下一下跳开。
+ * 按下去的结果写在按钮下面：按钮留在原处，好再按一次；结果落在窗口外时跟着滚出来。
+ */
+export function SettingsActionRow({ children, busy, error, errorId, note }: SettingsActionRowProps) {
   const row = useRef<HTMLDivElement>(null);
   useMovedItems(row, Children.toArray(children).map((child) => (isValidElement(child) ? child.key : '')).join());
-  return <div ref={row} className="settings-action-row" aria-busy={busy || undefined}>{children}</div>;
+  const pressed = useRef(false);
+  useEffect(() => {
+    // 不是按出来的（打开页面时读到的状态）不滚。
+    if (!pressed.current || !(error || note)) return;
+    pressed.current = false;
+    scrollToElement(row.current, 'nearest');
+  }, [error, note]);
+  return (
+    <>
+      <div ref={row} className="settings-action-row" aria-busy={busy || undefined} onClickCapture={() => { pressed.current = true; }}>{children}</div>
+      <DisclosureNote className="settings-action-result" id={errorId} role="alert">{error}</DisclosureNote>
+      <DisclosureNote className="settings-action-result" role="status">{note}</DisclosureNote>
+    </>
+  );
 }
 
 interface InfoStatRowProps {

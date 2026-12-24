@@ -8,7 +8,6 @@ import { formatNum } from '../../utils/format';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { t, useT } from '../../i18n';
 import { ActionLabel } from '../ActionLabel';
-import { DisclosureNote } from '../Disclosure';
 
 export interface ExternalLedgerImportCounts {
   lines: number;
@@ -92,15 +91,14 @@ export function ExternalLedgerImportCard() {
 
   const meta = status?.lastImport ?? null;
   const canImport = status?.usageFound === true;
+  const reading = [
+    status && !status.usageFound && translate(status.sourceFound ? 'externalLedger.noUsage' : 'externalLedger.notFound'),
+    meta && externalLedgerImportSummary(meta),
+  ].filter(Boolean).join(' ');
   return (
     <SettingsCard title={translate('externalLedger.title')}>
       <SettingsGroup>
-        <DisclosureNote className="settings-project-note" role="status">
-          {status && !status.usageFound && translate(status.sourceFound ? 'externalLedger.noUsage' : 'externalLedger.notFound')}
-        </DisclosureNote>
-        <DisclosureNote className="settings-project-note" role="status">{meta && externalLedgerImportSummary(meta)}</DisclosureNote>
-        <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
-        <SettingsActionRow busy={busy !== null}>
+        <SettingsActionRow busy={busy !== null} error={error} note={reading}>
           <button
             className="primary-inline"
             type="button"

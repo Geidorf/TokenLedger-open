@@ -177,6 +177,31 @@ test.describe('画面稳定', () => {
     expect(notice!.x + notice!.width).toBeCloseTo(actions!.x + actions!.width, 0);
   });
 
+  test('设置：没存成的原因写在按下的按钮下面、看得见，按钮不被推开', async ({ page, ipc }) => {
+    await openPage(page, 'settings-budget');
+    await ipc.override('set_budget_settings', { error: 'disk full' });
+    await page.getByLabel('预算上限').fill('50');
+    const add = page.getByRole('button', { name: '添加预算' });
+    const reason = page.getByRole('alert').filter({ hasText: '预算设置未保存' });
+    const seen = await watch(page, () => {
+      const form = document.querySelector('[aria-label="预算上限"]')!.closest('form')!;
+      return Math.round(form.querySelector('[type="submit"]')!.getBoundingClientRect().top);
+    }, async () => {
+      await add.click();
+      await expect(reason).toBeVisible();
+    });
+    expect(seen).toHaveLength(1);
+    const [button, note] = await Promise.all([add.boundingBox(), reason.boundingBox()]);
+    expect(note!.y).toBeGreaterThanOrEqual(button!.y + button!.height);
+    expect(note!.y).toBeLessThan(button!.y + button!.height + 40);
+
+    // 窗口下沿刚好在按钮下面：写在那里的原因不能留在屏幕外。
+    await page.setViewportSize({ width: 1280, height: Math.ceil(button!.y + button!.height) });
+    await expect(reason).not.toBeInViewport();
+    await add.click();
+    await expect(reason).toBeInViewport({ ratio: 1 });
+  });
+
   test('关闭模型接入：逐个工具报结果时弹窗大小不变', async ({ page }) => {
     await openPage(page, 'settings-model-access');
     const access = page.getByRole('switch', { name: '模型接入' });

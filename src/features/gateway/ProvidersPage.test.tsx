@@ -490,13 +490,18 @@ describe('供应商草稿与迟到保存', () => {
     expect(readProviderDraft('new:custom')).toBeUndefined(); expect(screen.getByLabelText('名称')).toHaveValue('');
   });
   it('保存失败保留名称和地址，但清除 key，重新打开可重试', async () => {
-    vi.mocked(api.upsertProvider).mockRejectedValue('暂时失败');
+    let fail!: (reason: string) => void;
+    vi.mocked(api.upsertProvider).mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
     const { notify } = renderPage();
     await openCustom();
     fireEvent.change(screen.getByLabelText('名称'), { target: { value: '失败草稿' } });
     fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://fail.example/v1' } });
     fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'secret' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    // 正在保存的是自己，不是在等名单：不冒出那句话把按下的按钮往下推。
+    expect(screen.getByRole('button', { name: '保存中…' })).toBeDisabled();
+    expect(screen.queryByText(/正在读取现有供应商名单/)).not.toBeInTheDocument();
+    await act(async () => { fail('暂时失败'); });
     await waitFor(() => expect(notify).toHaveBeenCalledWith('error', '暂时失败'));
     expect(screen.getByPlaceholderText('sk-…')).toHaveValue('');
     fireEvent.keyDown(document, { key: 'Escape' }); await openCustom();
