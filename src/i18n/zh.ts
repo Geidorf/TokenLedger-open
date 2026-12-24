@@ -1224,6 +1224,8 @@ export const zh = {
   'gateway.status.loading': '读取网关状态…',
   'gateway.status.running': '运行中',
   'gateway.status.stopped': '未运行',
+  'gateway.status.concurrency': '当前并发 {active} / {max}',
+  'gateway.status.concurrencyFull': '当前并发 {active} / {max}，已满：新请求会收到 503，稍后重试',
   'gateway.status.autoStart': '启用至少一个供应商后自动启动（端口 {port}）',
   'gateway.sample.modelPlaceholder': '供应商ID/模型',
   'gateway.summary': '{enabled}/{total} 个供应商启用 · {models} 个模型',

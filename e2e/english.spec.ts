@@ -147,6 +147,7 @@ test.describe('英文界面', () => {
     await openPage(page, 'gateway', '?lang=en');
     await expect(page.getByRole('heading', { name: /^Connect/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Model catalog' })).toBeVisible();
+    await expect(page.locator('.mw-status-bar')).toContainText('In flight 2 / 8');
     await expect(page.getByRole('button', { name: 'Copy local token' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Recent requests/ })).toBeVisible();
     await expect(page.getByText('Effective tokens = input + output; cache reads and writes are listed separately')).toBeVisible();

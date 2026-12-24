@@ -46,6 +46,34 @@ describe('GatewayPage', () => {
     expect(screen.queryByRole('list', { name: 'group/coding 成员决策' })).not.toBeInTheDocument();
   });
 
+  it('状态行显示「当前并发 / 上限」：占满时换警示并写出后果，字段缺失或没在监听时不显示', async () => {
+    const running = { paused: false, running: true, port: 3462, baseUrl: 'http://127.0.0.1:3462/v1', tokenHint: 'tl-…9e1a', error: null, providerCount: 1, enabledCount: 1 };
+    // 旧版后端没有这两个字段：不显示。
+    const first = render(<GatewayPage onOpenRouting={vi.fn()} />);
+    expect(await screen.findByText('运行中')).toBeInTheDocument();
+    expect(screen.queryByText(/当前并发/)).not.toBeInTheDocument();
+    first.unmount();
+
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ ...running, activeRequests: 2, maxActiveRequests: 8 });
+    const second = render(<GatewayPage onOpenRouting={vi.fn()} />);
+    const normal = await screen.findByText('当前并发 2 / 8');
+    expect(normal).not.toHaveAttribute('data-full');
+    expect(normal.closest('[role="status"]')).not.toBeNull();
+
+    // 点「刷新」重读：占满。
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ ...running, activeRequests: 8, maxActiveRequests: 8 });
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+    const full = await screen.findByText('当前并发 8 / 8，已满：新请求会收到 503，稍后重试');
+    expect(full).toHaveAttribute('data-full');
+    expect(full).toHaveClass('is-full');
+    second.unmount();
+
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ ...running, running: false, baseUrl: null, activeRequests: 0, maxActiveRequests: 8 });
+    render(<GatewayPage onOpenRouting={vi.fn()} />);
+    expect(await screen.findByText('未运行')).toBeInTheDocument();
+    expect(screen.queryByText(/当前并发/)).not.toBeInTheDocument();
+  });
+
   it('读不到路由决策时页面照常显示，不出原因按钮', async () => {
     vi.mocked(api.recentRouteDecisions).mockRejectedValue(new Error('boom'));
     render(<GatewayPage onOpenRouting={vi.fn()} />);

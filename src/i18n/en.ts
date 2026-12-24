@@ -1192,6 +1192,8 @@ export const en: Record<MessageKey, string> = {
   'gateway.status.loading': 'Reading gateway status…',
   'gateway.status.running': 'Running',
   'gateway.status.stopped': 'Not running',
+  'gateway.status.concurrency': 'In flight {active} / {max}',
+  'gateway.status.concurrencyFull': 'In flight {active} / {max}, full: new requests get 503, retry shortly',
   'gateway.status.autoStart': 'Starts automatically once a provider is enabled (port {port})',
   'gateway.sample.modelPlaceholder': 'provider-id/model',
   'gateway.summary': '{enabled}/{total} providers enabled · {models} models',

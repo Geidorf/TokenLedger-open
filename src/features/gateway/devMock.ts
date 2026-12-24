@@ -327,7 +327,7 @@ export function handleGatewayMock(cmd: string, payload: Record<string, unknown>)
     case 'gateway_status': {
       const enabledCount = providers.filter((provider) => provider.enabled).length;
       const running = enabledCount > 0;
-      return { running, port: PORT, baseUrl: running ? `http://127.0.0.1:${PORT}/v1` : null, tokenHint: running ? 'tl-…9e1a' : null, error: null, providerCount: providers.length, enabledCount };
+      return { running, port: PORT, baseUrl: running ? `http://127.0.0.1:${PORT}/v1` : null, tokenHint: running ? 'tl-…9e1a' : null, error: null, providerCount: providers.length, enabledCount, activeRequests: running ? 2 : 0, maxActiveRequests: 8 };
     }
     case 'gateway_reveal_local_token':
       return 'tl-mock000000000000000000000000000000009e1a';
