@@ -169,12 +169,13 @@ internal fun trendTableValue(
     point: ComparisonSeriesPoint?,
     mode: ReportMetricMode,
     currency: CurrencyUnit,
+    exchangeRate: Double,
     masked: Boolean,
     look: TextLookup
 ): String = when {
     point == null -> look.text(R.string.common_unavailable)
     mode == ReportMetricMode.Tokens -> look.text(R.string.trend_tokens_value, formatInteger(point.tokens))
-    else -> currency.format(point.cost, masked = masked) ?: look.text(R.string.common_unavailable)
+    else -> currency.format(point.cost, exchangeRate, masked) ?: look.text(R.string.common_unavailable)
 }
 
 internal fun metricSeriesValues(
@@ -316,9 +317,9 @@ internal fun formatScrubBucketLabel(bucket: String): String {
 internal fun formatScrubAccessibilityDescription(
     readout: ScrubReadout,
     mode: ReportMetricMode,
-    exchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+    exchangeRate: Double,
     isCostMasked: Boolean = false,
-    currency: CurrencyUnit = CurrencyUnit.CNY,
+    currency: CurrencyUnit = CurrencyUnit.DEFAULT,
     look: TextLookup
 ): String {
     val timeLabel = formatScrubBucketLabel(readout.bucket)

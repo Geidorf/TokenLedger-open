@@ -21,7 +21,7 @@ internal data class SignalLowerRibbonLayout(
  * 写成 K 一位小数以后，常见的「输出360.0K」「缓存248.4K」各有 8 个字，照原槽位画会两段相叠、缓存段
  * 越过光带末端压到事实行的分隔线上。放不下时两段同比收紧：输出仍从 1116 起，隔一个空格位再接缓存；
  * 步长取让最后一字底边不越过 1490（事实行分隔线上沿 1495 之上）的最大整数，最多 28，字号 = 步长 − 2。
- * 两段永不相叠，也不越出光带。纯几何、不碰 Paint，放在顶层便于 JVM 单测（理由同 [formatNetSavedCny]）。
+ * 两段永不相叠，也不越出光带。纯几何、不碰 Paint，放在顶层便于 JVM 单测（理由同 [formatNetSaved]）。
  */
 internal fun signalLowerRibbonLayout(outputGlyphs: Int, cacheGlyphs: Int): SignalLowerRibbonLayout {
     val top = 1116f

@@ -20,12 +20,14 @@ internal const val HEATMAP_COST_MICROS_PER_USD = 1_000_000.0
 /** 日历格数值的文字；数据类而不是函数，axis 仍能按值比较。 */
 internal data class HeatmapValueFormat(
     val metric: HeatmapMetric = HeatmapMetric.Tokens,
-    val currency: CurrencyUnit = CurrencyUnit.DEFAULT
+    val currency: CurrencyUnit = CurrencyUnit.DEFAULT,
+    /** 人民币汇率；只有 [currency] 是人民币时才用得到，界面传用户当前生效的值。 */
+    val exchangeRate: Double = DEFAULT_CNY_EXCHANGE_RATE
 ) {
     fun format(value: Long, look: TextLookup): String = when (metric) {
         HeatmapMetric.Tokens -> v2FormatTokens(value)
         HeatmapMetric.Requests -> look.text(R.string.heatmap_requests_value, formatInteger(value))
-        HeatmapMetric.Cost -> formatCostForDisplayOrNull(value / HEATMAP_COST_MICROS_PER_USD, currency = currency)
+        HeatmapMetric.Cost -> formatCostForDisplayOrNull(value / HEATMAP_COST_MICROS_PER_USD, exchangeRate, currency = currency)
             ?: look.text(R.string.common_unavailable)
     }
 }

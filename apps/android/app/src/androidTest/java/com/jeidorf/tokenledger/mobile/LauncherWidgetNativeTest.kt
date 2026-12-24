@@ -104,6 +104,9 @@ class LauncherWidgetNativeTest {
 
         SESSION_AND_CACHE_PREFS.forEach(::clearPreferences)
         PrivacyStore.setCostMaskEnabled(context, false)
+        // 夹具金额按人民币与构建初始汇率写死；默认币种已改为美元，这里显式选人民币并清掉手动汇率。
+        PrivacyStore.setPreferredCurrency(context, CurrencyUnit.CNY)
+        PrivacyStore.setCnyExchangeRate(context, null)
         val session = MobileSession(
             accessToken = "fixture-access-token",
             refreshToken = "fixture-refresh-token",
@@ -717,7 +720,7 @@ class LauncherWidgetNativeTest {
         const val QA_PACKAGE = "com.jeidorf.tokenledger.mobile.qa"
         const val FIXTURE_USER = "t10-118d-fixture-user"
         const val FIXTURE_COST_USD = 17_866.71388888889
-        const val RAW_COST = "¥128,640.34"
+        const val RAW_COST = "≈¥128,640.34"
         const val MASKED_COST = "¥***.*"
         const val BACKUP_FILE = "t10-118d-launcher-r1-qa-backup.json"
         const val INSTANCE_BASELINE_FILE = "t10-118d-launcher-r1-instance-baseline.json"

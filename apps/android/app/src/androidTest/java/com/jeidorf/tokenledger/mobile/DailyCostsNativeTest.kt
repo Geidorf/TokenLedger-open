@@ -192,7 +192,10 @@ class DailyCostsNativeTest {
         compose.setContent {
             val systemDensity = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(systemDensity.density, fontScale)
+                LocalDensity provides Density(systemDensity.density, fontScale),
+                // 这组断言钉的是人民币写法（「元」、1.2 美元 × 7.2）；默认币种已改为美元，这里显式给。
+                LocalDashboardCurrency provides CurrencyUnit.CNY,
+                LocalCnyExchangeRate provides 7.2
             ) {
                 val modifier = if (widthDp == null) {
                     Modifier.fillMaxSize()

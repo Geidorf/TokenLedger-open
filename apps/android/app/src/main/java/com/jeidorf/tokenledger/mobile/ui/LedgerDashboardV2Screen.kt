@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui
 
+import com.jeidorf.tokenledger.mobile.LocalSetCnyExchangeRate
+import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
 import com.jeidorf.tokenledger.mobile.toolDisplayName
 import com.jeidorf.tokenledger.mobile.DashboardEntity
 import androidx.activity.OnBackPressedCallback
@@ -330,6 +332,8 @@ internal fun LedgerDashboardV2Screen(
     }
 
     var preferredCurrency by rememberSaveable { mutableStateOf(PrivacyStore.getPreferredCurrency(context)) }
+    // 不用 rememberSaveable：汇率以存储为准，进程重建后重新读，不让一份旧的界面状态盖住它。
+    var cnyExchangeRate by remember { mutableStateOf(PrivacyStore.getCnyExchangeRate(context)) }
 
     // 首次启动引导：从没见过、且云端一次桌面数据都没有时自动打开（与桌面端「账本为空才弹」一致）。
     var showGuide by rememberSaveable { mutableStateOf(initialGuideVisible) }
@@ -365,6 +369,14 @@ internal fun LedgerDashboardV2Screen(
         LocalSetDashboardCurrency provides { unit ->
             preferredCurrency = unit
             PrivacyStore.setPreferredCurrency(context, unit)
+            // 小组件与快捷开关显示同一币种，改了就重绘，不等下一次数据刷新。
+            scope.launch { WidgetRefresher.redrawAll(context) }
+        },
+        LocalCnyExchangeRate provides cnyExchangeRate,
+        LocalSetCnyExchangeRate provides { rate ->
+            PrivacyStore.setCnyExchangeRate(context, rate)
+            cnyExchangeRate = PrivacyStore.getCnyExchangeRate(context)
+            scope.launch { WidgetRefresher.redrawAll(context) }
         },
         LocalOpenFirstRunGuide provides { showGuide = true }
     ) {

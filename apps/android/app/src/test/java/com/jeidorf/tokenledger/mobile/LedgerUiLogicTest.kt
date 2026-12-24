@@ -114,8 +114,11 @@ class LedgerUiLogicTest {
 
     @Test
     fun costDisplayUsesOneMaskedRepresentationAcrossEverySurface() {
-        assertEquals("¥***.*", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = true))
-        assertEquals("¥926.21", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = false))
+        assertEquals("¥***.*", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.CNY))
+        assertEquals("≈¥926.21", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = false, currency = CurrencyUnit.CNY))
+        // 默认币种是美元：不传币种时不换算，掩码也跟着币种符号走。
+        assertEquals("$***.*", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = true))
+        assertEquals("≈$128.64", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = false))
     }
 
     @Test
@@ -1560,7 +1563,7 @@ class LedgerUiLogicTest {
         assertNull(scrubReadout(null, emptyList(), 0, honestEmptyState = true, mode = ReportMetricMode.Tokens))
 
         // 读屏在费用未知时也不能报出一个金额（T10.154 A08：「预估费用不可得」）。
-        val spoken = formatScrubAccessibilityDescription(fromTrends!!, ReportMetricMode.Cost, currency = CurrencyUnit.USD, look = trendFixtures())
+        val spoken = formatScrubAccessibilityDescription(fromTrends!!, ReportMetricMode.Cost, exchangeRate = 7.2, currency = CurrencyUnit.USD, look = trendFixtures())
         assertTrue(spoken.contains("预估费用不可得"))
         assertFalse(spoken.contains("$0.00"))
     }
@@ -1603,17 +1606,19 @@ class LedgerUiLogicTest {
             readout = readout,
             mode = ReportMetricMode.Cost,
             exchangeRate = 7.2,
-            isCostMasked = false
+            isCostMasked = false,
+            currency = CurrencyUnit.CNY
         , look = trendFixtures())
         assertTrue(costDesc.contains("14:00 - 15:00"))
-        assertTrue(costDesc.contains("预估费用 ¥3.60"))
+        assertTrue(costDesc.contains("预估费用 ≈¥3.60"))
         assertTrue(costDesc.contains("12 条记录"))
 
         val maskedDesc = formatScrubAccessibilityDescription(
             readout = readout,
             mode = ReportMetricMode.Cost,
             exchangeRate = 7.2,
-            isCostMasked = true
+            isCostMasked = true,
+            currency = CurrencyUnit.CNY
         , look = trendFixtures())
         assertTrue(maskedDesc.contains("¥***.*"))
     }
@@ -1799,14 +1804,15 @@ class LedgerUiLogicTest {
     }
 
     @Test
-    fun currencyUnitStorageIsStableAndFallsBackToCny() {
+    fun currencyUnitStorageIsStableAndFallsBackToTheDefault() {
         assertEquals(CurrencyUnit.USD, CurrencyUnit.fromStored("usd"))
         assertEquals(CurrencyUnit.USD, CurrencyUnit.fromStored("USD"))
         assertEquals(CurrencyUnit.CNY, CurrencyUnit.fromStored("cny"))
         assertEquals(CurrencyUnit.CNY, CurrencyUnit.fromStored("CNY"))
-        assertEquals(CurrencyUnit.CNY, CurrencyUnit.fromStored("unknown"))
-        assertEquals(CurrencyUnit.CNY, CurrencyUnit.fromStored(null))
-        assertEquals(CurrencyUnit.USD, CurrencyUnit.fromStored(null, fallback = CurrencyUnit.USD))
+        // 默认币种与桌面一致是美元（体验评审 P5-b）；认不出的值回到默认。
+        assertEquals(CurrencyUnit.USD, CurrencyUnit.fromStored("unknown"))
+        assertEquals(CurrencyUnit.USD, CurrencyUnit.fromStored(null))
+        assertEquals(CurrencyUnit.CNY, CurrencyUnit.fromStored(null, fallback = CurrencyUnit.CNY))
     }
 
     @Test
@@ -1825,7 +1831,7 @@ class LedgerUiLogicTest {
         assertEquals(100.0, CurrencyUnit.USD.convertFromUsd(100.0, exchangeRate = 7.2)!!, 0.001)
         assertEquals(720.0, CurrencyUnit.CNY.convertFromUsd(100.0, exchangeRate = 7.2)!!, 0.001)
         assertEquals(700.0, CurrencyUnit.CNY.convertFromUsd(100.0, exchangeRate = 7.0)!!, 0.001)
-        assertEquals(0.0, CurrencyUnit.USD.convertFromUsd(0.0)!!, 0.001)
+        assertEquals(0.0, CurrencyUnit.USD.convertFromUsd(0.0, exchangeRate = 7.2)!!, 0.001)
         // 汇率写明：离线检查的 BuildConfig 桩把汇率置 0.0（无效汇率 → 不可得），Gradle 下才是 7.2。
         assertEquals(0.0, CurrencyUnit.CNY.convertFromUsd(0.0, exchangeRate = 7.2)!!, 0.001)
         assertEquals(100000.0, CurrencyUnit.CNY.convertFromUsd(100.0, exchangeRate = 1000.0)!!, 0.001)
@@ -1833,8 +1839,8 @@ class LedgerUiLogicTest {
         assertNull(CurrencyUnit.CNY.convertFromUsd(100.0, exchangeRate = 0.0))
         assertNull(CurrencyUnit.CNY.convertFromUsd(100.0, exchangeRate = -7.2))
         assertNull(CurrencyUnit.CNY.convertFromUsd(100.0, exchangeRate = Double.NaN))
-        assertNull(CurrencyUnit.USD.convertFromUsd(Double.NaN))
-        assertNull(CurrencyUnit.CNY.convertFromUsd(Double.POSITIVE_INFINITY))
+        assertNull(CurrencyUnit.USD.convertFromUsd(Double.NaN, exchangeRate = 7.2))
+        assertNull(CurrencyUnit.CNY.convertFromUsd(Double.POSITIVE_INFINITY, exchangeRate = 7.2))
         assertNull(CurrencyUnit.CNY.convertFromUsd(Double.MAX_VALUE, exchangeRate = 7.2))
         // USD 不经汇率，汇率无效不影响美元金额。
         assertEquals(100.0, CurrencyUnit.USD.convertFromUsd(100.0, exchangeRate = 0.0)!!, 0.001)
@@ -1842,46 +1848,48 @@ class LedgerUiLogicTest {
 
     @Test
     fun standardCurrencyFormattingFollowsTwoDecimalDigits() {
-        assertEquals("$0.00", CurrencyUnit.USD.format(0.0))
-        assertEquals("$3.45", CurrencyUnit.USD.format(3.45))
-        assertEquals("$128.64", CurrencyUnit.USD.format(128.64))
-        assertEquals("$1,234.50", CurrencyUnit.USD.format(1234.5))
+        assertEquals("≈$0.00", CurrencyUnit.USD.format(0.0, exchangeRate = 7.2))
+        assertEquals("≈$3.45", CurrencyUnit.USD.format(3.45, exchangeRate = 7.2))
+        assertEquals("≈$128.64", CurrencyUnit.USD.format(128.64, exchangeRate = 7.2))
+        assertEquals("≈$1,234.50", CurrencyUnit.USD.format(1234.5, exchangeRate = 7.2))
 
-        assertEquals("¥0.00", CurrencyUnit.CNY.format(0.0, exchangeRate = 7.2))
-        assertEquals("¥720.00", CurrencyUnit.CNY.format(100.0, exchangeRate = 7.2))
-        assertEquals("¥926.21", CurrencyUnit.CNY.format(128.64, exchangeRate = 7.2))
+        assertEquals("≈¥0.00", CurrencyUnit.CNY.format(0.0, exchangeRate = 7.2))
+        assertEquals("≈¥720.00", CurrencyUnit.CNY.format(100.0, exchangeRate = 7.2))
+        assertEquals("≈¥926.21", CurrencyUnit.CNY.format(128.64, exchangeRate = 7.2))
+        // 手动改过的汇率直接决定人民币金额。
+        assertEquals("≈¥900.48", CurrencyUnit.CNY.format(128.64, exchangeRate = 7.0))
     }
 
     @Test
     fun currencyMaskingProtectsSensitiveAmountsAcrossCurrencies() {
-        assertEquals("$***.*", CurrencyUnit.USD.format(128.64, masked = true))
+        assertEquals("$***.*", CurrencyUnit.USD.format(128.64, exchangeRate = 7.2, masked = true))
         assertEquals("¥***.*", CurrencyUnit.CNY.format(128.64, exchangeRate = 7.2, masked = true))
-        assertEquals("$***.*", CurrencyUnit.USD.format(0.0, masked = true))
+        assertEquals("$***.*", CurrencyUnit.USD.format(0.0, exchangeRate = 7.2, masked = true))
         assertEquals("¥***.*", CurrencyUnit.CNY.format(0.0, exchangeRate = 7.2, masked = true))
     }
 
     @Test
     fun formatCostForDisplayPreservesFullBackwardCompatibility() {
-        assertEquals("¥***.*", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = true))
-        assertEquals("¥926.21", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = false))
-        assertEquals("¥100,000.00", formatCostForDisplay(100.0, exchangeRate = 1000.0, masked = false))
-        assertEquals("$100.00", formatCostForDisplay(100.0, currency = CurrencyUnit.USD))
-        assertEquals("$***.*", formatCostForDisplay(100.0, masked = true, currency = CurrencyUnit.USD))
+        assertEquals("¥***.*", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.CNY))
+        assertEquals("≈¥926.21", formatCostForDisplay(128.64, exchangeRate = 7.2, masked = false, currency = CurrencyUnit.CNY))
+        assertEquals("≈¥100,000.00", formatCostForDisplay(100.0, exchangeRate = 1000.0, masked = false, currency = CurrencyUnit.CNY))
+        assertEquals("≈$100.00", formatCostForDisplay(100.0, exchangeRate = 7.2, currency = CurrencyUnit.USD))
+        assertEquals("$***.*", formatCostForDisplay(100.0, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.USD))
     }
 
     @Test
     fun compactUsdFormattingProducesExpectedKAndMSuffixes() {
-        assertEquals("$0", CurrencyUnit.USD.formatCompact(0.0))
-        assertEquals("$3.45", CurrencyUnit.USD.formatCompact(3.45))
-        assertEquals("$12", CurrencyUnit.USD.formatCompact(12.0))
-        assertEquals("$12.5", CurrencyUnit.USD.formatCompact(12.5))
-        assertEquals("$120", CurrencyUnit.USD.formatCompact(120.0))
-        assertEquals("$1K", CurrencyUnit.USD.formatCompact(1000.0))
-        assertEquals("$1.2K", CurrencyUnit.USD.formatCompact(1200.0))
-        assertEquals("$15.2K", CurrencyUnit.USD.formatCompact(15200.0))
-        assertEquals("$1.5M", CurrencyUnit.USD.formatCompact(1_500_000.0))
-        assertEquals("$1.2B", CurrencyUnit.USD.formatCompact(1_200_000_000.0))
-        assertEquals("$***", CurrencyUnit.USD.formatCompact(1200.0, masked = true))
+        assertEquals("$0", CurrencyUnit.USD.formatCompact(0.0, exchangeRate = 7.2))
+        assertEquals("$3.45", CurrencyUnit.USD.formatCompact(3.45, exchangeRate = 7.2))
+        assertEquals("$12", CurrencyUnit.USD.formatCompact(12.0, exchangeRate = 7.2))
+        assertEquals("$12.5", CurrencyUnit.USD.formatCompact(12.5, exchangeRate = 7.2))
+        assertEquals("$120", CurrencyUnit.USD.formatCompact(120.0, exchangeRate = 7.2))
+        assertEquals("$1K", CurrencyUnit.USD.formatCompact(1000.0, exchangeRate = 7.2))
+        assertEquals("$1.2K", CurrencyUnit.USD.formatCompact(1200.0, exchangeRate = 7.2))
+        assertEquals("$15.2K", CurrencyUnit.USD.formatCompact(15200.0, exchangeRate = 7.2))
+        assertEquals("$1.5M", CurrencyUnit.USD.formatCompact(1_500_000.0, exchangeRate = 7.2))
+        assertEquals("$1.2B", CurrencyUnit.USD.formatCompact(1_200_000_000.0, exchangeRate = 7.2))
+        assertEquals("$***", CurrencyUnit.USD.formatCompact(1200.0, exchangeRate = 7.2, masked = true))
     }
 
     @Test
@@ -1914,9 +1922,10 @@ class LedgerUiLogicTest {
         val descUsd = formatScrubAccessibilityDescription(
             readout,
             ReportMetricMode.Cost,
+            exchangeRate = 7.2,
             currency = CurrencyUnit.USD
         , look = trendFixtures())
-        assertTrue(descUsd.contains("预估费用 $10.00"))
+        assertTrue(descUsd.contains("预估费用 ≈$10.00"))
 
         val descCny = formatScrubAccessibilityDescription(
             readout,
@@ -1924,11 +1933,12 @@ class LedgerUiLogicTest {
             exchangeRate = 7.2,
             currency = CurrencyUnit.CNY
         , look = trendFixtures())
-        assertTrue(descCny.contains("预估费用 ¥72.00"))
+        assertTrue(descCny.contains("预估费用 ≈¥72.00"))
 
         val descMasked = formatScrubAccessibilityDescription(
             readout,
             ReportMetricMode.Cost,
+            exchangeRate = 7.2,
             isCostMasked = true,
             currency = CurrencyUnit.USD
         , look = trendFixtures())
@@ -1937,6 +1947,7 @@ class LedgerUiLogicTest {
         val descTokens = formatScrubAccessibilityDescription(
             readout,
             ReportMetricMode.Tokens,
+            exchangeRate = 7.2,
             currency = CurrencyUnit.USD
         , look = trendFixtures())
         assertTrue(descTokens.contains("有效 Token 5,000"))

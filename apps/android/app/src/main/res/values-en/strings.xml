@@ -51,6 +51,18 @@
     <string name="me_onboarding_steps_meta">Sign-in, desktop sync, lock-screen wallpaper, widgets</string>
     <string name="me_appearance">Appearance</string>
     <string name="me_currency">Currency</string>
+    <string name="me_cny_rate">CNY exchange rate</string>
+    <string name="me_cny_rate_value">1 USD = %1$s CNY</string>
+    <string name="me_cny_rate_meta_default">Built-in default, not updated online; CNY amounts are estimates converted at this rate</string>
+    <string name="me_cny_rate_meta_custom">Set by you, not updated online; CNY amounts are estimates converted at this rate</string>
+    <string name="me_cny_rate_dialog_body">Prices are listed in USD. CNY amounts are the estimated USD cost converted at this fixed rate, so they are estimates, not a bill. The rate is not updated online; the built-in default is %1$s.</string>
+    <string name="me_cny_rate_field_label">CNY per 1 USD</string>
+    <string name="me_cny_rate_error_empty">Enter a rate</string>
+    <string name="me_cny_rate_error_number">Enter a number, for example 7.2</string>
+    <string name="me_cny_rate_error_decimals">Use at most 4 decimal places</string>
+    <string name="me_cny_rate_error_range">The rate must be between 1 and 20</string>
+    <string name="me_cny_rate_reset">Reset to default</string>
+    <string name="me_save">Save</string>
     <string name="me_token_mode">Token basis</string>
     <string name="me_hide_costs">Hide costs</string>
     <string name="me_hide_costs_meta">Replace costs with •• in screenshots and screen shares</string>

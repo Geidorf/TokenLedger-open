@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile.widget
 
+import com.jeidorf.tokenledger.mobile.CurrencyUnit.CNY
+import com.jeidorf.tokenledger.mobile.CurrencyUnit.USD
 import com.jeidorf.tokenledger.mobile.Summary
 import com.jeidorf.tokenledger.mobile.QuotaDisplayValue
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
@@ -175,7 +177,7 @@ class WidgetLogicTest {
     private val sampleUsage = WidgetUsage(
         range = WidgetRange.Today,
         effectiveTokens = 1L,
-        costCny = 0.0,
+        cost = 0.0,
         requests = 0L,
         freshnessAtMillis = null,
         tokenDelta = null
@@ -239,21 +241,24 @@ class WidgetLogicTest {
 
     @Test
     fun cnyFormattingKeepsFiveAndSixDigitCostsStable() {
-        assertEquals("¥12,345.67", formatCny(12_345.67))
-        assertEquals("¥128,640.34", formatCny(128_640.34))
-        assertEquals("¥***.*", formatCny(128_640.34, masked = true))
+        assertEquals("≈¥12,345.67", formatWidgetCost(12_345.67, CNY))
+        assertEquals("≈¥128,640.34", formatWidgetCost(128_640.34, CNY))
+        // 币种跟应用里选的一致：选美元时小组件也是美元。
+        assertEquals("≈$17,866.71", formatWidgetCost(17_866.71, USD))
+        assertEquals("$***.*", formatWidgetCost(17_866.71, USD, masked = true))
+        assertEquals("¥***.*", formatWidgetCost(128_640.34, CNY, masked = true))
     }
 
-    /** T10.154 A19：挂件与应用同一个金额格式；读不到写「不可得」，已知 0 写 ¥0.00，两者分得开。 */
+    /** T10.154 A19：挂件与应用同一个金额格式；读不到写「不可得」，已知 0 写 ≈¥0.00，两者分得开。 */
     @Test
     fun cnyFormattingNeverTurnsUnknownIntoZero() {
-        assertEquals("¥0.00", formatCny(0.0))
-        assertEquals("<¥0.01", formatCny(0.004))
-        assertEquals("不可得", formatCny(null))
-        assertEquals("不可得", formatCny(Double.NaN))
-        assertEquals("不可得", formatCny(Double.POSITIVE_INFINITY))
-        assertEquals("不可得", formatCny(-1.0))
-        assertEquals("¥***.*", formatCny(null, masked = true))
+        assertEquals("≈¥0.00", formatWidgetCost(0.0, CNY))
+        assertEquals("<¥0.01", formatWidgetCost(0.004, CNY))
+        assertEquals("不可得", formatWidgetCost(null, CNY))
+        assertEquals("不可得", formatWidgetCost(Double.NaN, CNY))
+        assertEquals("不可得", formatWidgetCost(Double.POSITIVE_INFINITY, CNY))
+        assertEquals("不可得", formatWidgetCost(-1.0, CNY))
+        assertEquals("¥***.*", formatWidgetCost(null, CNY, masked = true))
     }
 
     /** R-11：挂件变化率一律取整，负号 U+2212，与应用同一套符号规则。 */

@@ -328,7 +328,7 @@ class E2EAndroidRequirementsTest {
         assertEquals(20.0, readout.tokenDeltaPercent!!, 0.001)
         assertEquals(25.0, readout.costDeltaPercent!!, 0.001)
 
-        val a11yDesc = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens, look = trendFixtures())
+        val a11yDesc = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens, exchangeRate = 7.2, look = trendFixtures())
         assertTrue(a11yDesc.contains("14:00 - 15:00"))
         assertTrue(a11yDesc.contains("120,000"))
         assertTrue(a11yDesc.contains("12 条记录"))
@@ -434,8 +434,8 @@ class E2EAndroidRequirementsTest {
     fun tier1_f19_currencyAbstractionConvertsUsdToCnyAndMasksCost() {
         val costUsd = 100.0
         val rate = 7.2
-        assertEquals("¥720.00", formatCostForDisplay(costUsd, exchangeRate = rate, masked = false))
-        assertEquals("¥***.*", formatCostForDisplay(costUsd, exchangeRate = rate, masked = true))
+        assertEquals("≈¥720.00", formatCostForDisplay(costUsd, exchangeRate = rate, masked = false, currency = CurrencyUnit.CNY))
+        assertEquals("¥***.*", formatCostForDisplay(costUsd, exchangeRate = rate, masked = true, currency = CurrencyUnit.CNY))
         assertEquals("预估费用已显示，双击隐藏", costMaskAccessibilityDescription(masked = false, look = costMaskFixtures()))
         assertEquals("已隐藏", costMaskStateDescription(masked = true, look = costMaskFixtures()))
     }
@@ -748,11 +748,11 @@ class E2EAndroidRequirementsTest {
 
     @Test
     fun tier2_f19_zeroCostAndExtremeExchangeRatesFormatCorrectly() {
-        assertEquals("¥0.00", formatCostForDisplay(0.0, exchangeRate = 7.2, masked = false))
-        assertEquals("¥***.*", formatCostForDisplay(0.0, exchangeRate = 7.2, masked = true))
+        assertEquals("≈¥0.00", formatCostForDisplay(0.0, exchangeRate = 7.2, masked = false, currency = CurrencyUnit.CNY))
+        assertEquals("¥***.*", formatCostForDisplay(0.0, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.CNY))
         // 汇率无效时换算不出人民币金额：写「不可得」，不再冒充 ¥0.00（GLB-01、T10.154 A03）。
-        assertEquals("不可得", formatCostForDisplay(100.0, exchangeRate = 0.0, masked = false))
-        assertEquals("¥100,000.00", formatCostForDisplay(100.0, exchangeRate = 1000.0, masked = false))
+        assertEquals("不可得", formatCostForDisplay(100.0, exchangeRate = 0.0, masked = false, currency = CurrencyUnit.CNY))
+        assertEquals("≈¥100,000.00", formatCostForDisplay(100.0, exchangeRate = 1000.0, masked = false, currency = CurrencyUnit.CNY))
     }
 
     @Test
@@ -845,17 +845,17 @@ class E2EAndroidRequirementsTest {
         val readout = scrubReadoutForIndex(comparison, scrubIndex)!!
 
         // 2. Format in Tokens mode
-        val tokenA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens, look = trendFixtures())
+        val tokenA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Tokens, exchangeRate = 7.2, look = trendFixtures())
         assertTrue(tokenA11y.contains("15:00 - 16:00"))
         assertTrue(tokenA11y.contains("有效 Token 250,000"))
 
         // 3. Toggle to Cost mode
-        val costA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = false, look = trendFixtures())
+        val costA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = false, currency = CurrencyUnit.CNY, look = trendFixtures())
         assertTrue(costA11y.contains("15:00 - 16:00"))
-        assertTrue(costA11y.contains("预估费用 ¥9.00"))
+        assertTrue(costA11y.contains("预估费用 ≈¥9.00"))
 
         // 4. Mask cost
-        val maskedCostA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = true, look = trendFixtures())
+        val maskedCostA11y = formatScrubAccessibilityDescription(readout, ReportMetricMode.Cost, exchangeRate = 7.2, isCostMasked = true, currency = CurrencyUnit.CNY, look = trendFixtures())
         assertTrue(maskedCostA11y.contains("预估费用 ¥***.*"))
     }
 
@@ -961,7 +961,7 @@ class E2EAndroidRequirementsTest {
         val ambient = AmbientMode.fromStored("eink")
         assertEquals(AmbientMode.Ledger, ambient)
 
-        val maskedCost = formatCostForDisplay(500.0, exchangeRate = 7.2, masked = true)
+        val maskedCost = formatCostForDisplay(500.0, exchangeRate = 7.2, masked = true, currency = CurrencyUnit.CNY)
         assertEquals("¥***.*", maskedCost)
     }
 

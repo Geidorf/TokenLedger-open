@@ -12,7 +12,8 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.annotation.StringRes
-import com.jeidorf.tokenledger.mobile.BuildConfig
+import com.jeidorf.tokenledger.mobile.CurrencyUnit
+import com.jeidorf.tokenledger.mobile.DEFAULT_CNY_EXCHANGE_RATE
 import com.jeidorf.tokenledger.mobile.ESTIMATED_TOOLS
 import com.jeidorf.tokenledger.mobile.ModelStat
 import com.jeidorf.tokenledger.mobile.R
@@ -65,8 +66,11 @@ internal data class ShareSummary(
     val peakLabel: String?,
     val peakTokens: Long?,
     val cacheReuseRate: String?,
-    val costCny: Double?,
-    val netSavedCostCny: Double?,
+    /** 已换算成 [currency] 的预估费用与缓存净节省。 */
+    val cost: Double?,
+    val netSavedCost: Double?,
+    /** 金额的币种：与应用里选的显示币种相同。 */
+    val currency: CurrencyUnit,
     val topTool: String?,
     val topModel: String?,
     val points: List<SharePoint>,
@@ -93,7 +97,9 @@ internal fun buildShareSummary(
     range: RangeKey,
     costMasked: Boolean,
     generatedAt: Instant = Instant.now(),
-    cnyExchangeRate: Double = BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE,
+    currency: CurrencyUnit = CurrencyUnit.DEFAULT,
+    /** 人民币汇率；生产调用方传用户当前生效的值，默认的构建初始值只给不关心金额的测试夹具用。 */
+    cnyExchangeRate: Double = DEFAULT_CNY_EXCHANGE_RATE,
     look: TextLookup
 ): ShareSummary {
     val summary = stats.summary
@@ -174,7 +180,6 @@ internal fun buildShareSummary(
         (cacheSavings.fallbackPricedReadTokens > 0L || cacheSavings.fallbackPricedWriteTokens > 0L)
     val visibleNetSavedCost = hasProvenCacheSplit(summary) && !costMasked && !hasFallbackPricing &&
         netSavedUsd != null && netSavedUsd.isFinite() && netSavedUsd > 0.0
-    val exchangeRate = cnyExchangeRate.takeIf { it.isFinite() && it > 0.0 } ?: 7.2
     val sourceDate = timeContext?.cutoffDate
 
     return ShareSummary(
@@ -193,8 +198,10 @@ internal fun buildShareSummary(
         peakLabel = peak?.let { peakLabel(it, look) },
         peakTokens = peak?.tokens,
         cacheReuseRate = cacheReuseRateLabel(summary),
-        costCny = summary.totalCost.times(exchangeRate).takeIf { visibleCost },
-        netSavedCostCny = netSavedUsd?.times(exchangeRate)?.takeIf { visibleNetSavedCost },
+        // 汇率读不懂时是不可得，不再悄悄换成 7.2（与主看板同一换算，T10.154 A03）。
+        cost = currency.convertFromUsd(summary.totalCost, cnyExchangeRate).takeIf { visibleCost },
+        netSavedCost = netSavedUsd?.let { currency.convertFromUsd(it, cnyExchangeRate) }?.takeIf { visibleNetSavedCost },
+        currency = currency,
         topTool = topTool?.let { toolDisplayName(it, look) },
         topModel = topModel,
         points = points,
