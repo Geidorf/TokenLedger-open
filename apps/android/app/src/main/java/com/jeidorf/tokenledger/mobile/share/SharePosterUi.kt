@@ -95,6 +95,9 @@ import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.shouldWrapSharePeriodSelector
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -259,6 +262,7 @@ internal fun SharePosterPanel(
     val shareRes = context.resources
     val largeText = LocalDensity.current.fontScale >= 1.5f
     val colors = remember(appearance) { shareSheetColors(appearance) }
+    val palette = remember(appearance) { v2Palette(appearance) }
     var selectedLayoutKey by rememberSaveable(initialLayout.stableKey) {
         mutableStateOf(initialLayout.stableKey)
     }
@@ -475,20 +479,27 @@ internal fun SharePosterPanel(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    HorizontalDivider(color = colors.divider)
-                    generationError?.let { error ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.danger.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                error,
-                                color = colors.danger,
-                                fontSize = LedgerFont.caption,
-                                modifier = Modifier
-                                    .padding(12.dp)
-                                    .semantics { liveRegion = LiveRegionMode.Assertive }
-                            )
+                    // 分隔线与错误算一格：错误的上间距写在自己身上，出现和收走时按钮平滑让位。
+                    Column {
+                        HorizontalDivider(color = colors.divider)
+                        val shownError = rememberV2Held(generationError, keep = generationError == null)
+                        V2Disclosure(palette, generationError != null) {
+                            shownError?.let { error ->
+                                Surface(
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.danger.copy(alpha = 0.12f)
+                                ) {
+                                    Text(
+                                        error,
+                                        color = colors.danger,
+                                        fontSize = LedgerFont.caption,
+                                        modifier = Modifier
+                                            .padding(12.dp)
+                                            .semantics { liveRegion = LiveRegionMode.Assertive }
+                                    )
+                                }
+                            }
                         }
                     }
                     Button(

@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Key
@@ -100,6 +101,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalOpenFirstRunGuide
@@ -276,11 +279,11 @@ internal fun V2MeRow(
             trailing()
         }
         if (chevron) {
-            Text(
-                "›",
-                color = palette.muted,
-                style = LedgerType.titleM,
-                modifier = Modifier.padding(start = 6.dp).clearAndSetSemantics { }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.faint,
+                modifier = Modifier.size(V2_ICON_INLINE)
             )
         }
     }
@@ -525,7 +528,7 @@ private fun V2MePreferencesCard(
         V2MeRow(palette, title = stringResource(R.string.me_currency), value = "${currency.code} · ${stringResource(currency.labelRes)}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
         V2RowDivider(palette)
         // 只有显示人民币时才有换算：这时把汇率、它从哪来、以及「这是估算」摆在币种下面，可以点开改（P5-b）。
-        if (currency == CurrencyUnit.CNY) {
+        V2Disclosure(palette, currency == CurrencyUnit.CNY) {
             V2MeRow(
                 palette,
                 title = stringResource(R.string.me_cny_rate),
@@ -602,11 +605,6 @@ private fun V2CnyExchangeRateDialog(
     var attempted by rememberSaveable { mutableStateOf(false) }
     val parsed = parseCnyExchangeRateInput(text)
     val errorRes = if (attempted) cnyExchangeRateErrorRes(parsed) else null
-    val supporting: (@Composable () -> Unit)? = if (errorRes != null) {
-        { Text(stringResource(errorRes), color = palette.danger) }
-    } else {
-        null
-    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
@@ -628,7 +626,14 @@ private fun V2CnyExchangeRateDialog(
                     singleLine = true,
                     isError = errorRes != null,
                     label = { Text(stringResource(R.string.me_cny_rate_field_label)) },
-                    supportingText = supporting,
+                    // 错误这一行一直占位：点「保存」才发现写错时，对话框不变高，手下的按钮不挪走。
+                    supportingText = {
+                        Text(
+                            errorRes?.let { stringResource(it) } ?: " ",
+                            color = palette.danger,
+                            modifier = if (errorRes == null) Modifier.clearAndSetSemantics { } else Modifier
+                        )
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
             }

@@ -1,6 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.sources
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,10 +16,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -31,11 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
-import com.jeidorf.tokenledger.mobile.LedgerMotion
-import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
-import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.ui.controls.V2SourceTile
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2DisclosureChevron
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.R
@@ -76,19 +71,7 @@ internal fun V2SourceRow(
         val stacked = maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f
         val chevron: @Composable () -> Unit = {
             if (isExpanded != null) {
-                val rotation by animateFloatAsState(
-                    targetValue = if (isExpanded) 90f else 0f,
-                    animationSpec = ledgerTween(LedgerMotion.STANDARD_MILLIS, ledgerMotionEnabled(palette.isEInk)),
-                    label = "chevronRotation"
-                )
-                Icon(
-                    Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = if (isExpanded) palette.blue else palette.faint,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .rotate(rotation)
-                )
+                V2DisclosureChevron(palette, isExpanded, tint = if (isExpanded) palette.blue else palette.faint)
             } else {
                 Icon(Icons.Default.ChevronRight, contentDescription = null, tint = palette.faint, modifier = Modifier.size(V2_ICON_INLINE))
             }

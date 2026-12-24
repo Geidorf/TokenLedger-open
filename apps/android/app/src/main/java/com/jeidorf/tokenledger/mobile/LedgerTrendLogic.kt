@@ -117,6 +117,20 @@ internal data class TrendTableRow(val current: ComparisonSeriesPoint?, val previ
 internal fun collapsedTrendTableRows(rows: List<TrendTableRow>, limit: Int = 3): List<TrendTableRow> =
     rows.filter { it.current != null }.takeLast(limit.coerceAtLeast(0))
 
+/** 对齐表分成三段：[pinned] 收起时也在，[earlier] 与 [later]（还没发生的桶）展开时才露出来。 */
+internal data class TrendTableSections(
+    val earlier: List<TrendTableRow>,
+    val pinned: List<TrendTableRow>,
+    val later: List<TrendTableRow>
+)
+
+/** 两期按下标对齐，本期已观测的桶总排在前面，所以留下的几行必然相邻，前后各切一刀即可。 */
+internal fun trendTableSections(rows: List<TrendTableRow>): TrendTableSections {
+    val pinned = collapsedTrendTableRows(rows)
+    val start = if (pinned.isEmpty()) rows.size else rows.indexOfLast { it.current != null } + 1 - pinned.size
+    return TrendTableSections(rows.take(start), pinned, rows.drop(start + pinned.size))
+}
+
 internal fun trendTableRows(stats: StatsData, mode: ReportMetricMode, limit: Int = 8): List<TrendTableRow> {
     val comparison = stats.comparison
     if (comparison == null) {

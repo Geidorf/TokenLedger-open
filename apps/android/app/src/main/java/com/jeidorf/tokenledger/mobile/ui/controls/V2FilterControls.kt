@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -55,8 +58,10 @@ import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 
 internal enum class V2FilterSheet { All }
@@ -218,54 +223,62 @@ internal fun V2ChoiceSection(
     var finding by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     val choices = remember(options, search) { filterChoiceOptions(options, search) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            title,
-            color = palette.text,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = LedgerFont.label,
-            modifier = Modifier.weight(1f).semantics { heading() }
-        )
-        if (selected.isNotEmpty()) {
+    // 标题与查找框算一格：查找框的上间距写在自己身上，展开和收起时下面的选项平滑让位，不跳一个间距。
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.filter_selected_count, selected.size),
-                color = palette.muted,
-                fontSize = LedgerFont.caption
+                title,
+                color = palette.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = LedgerFont.label,
+                modifier = Modifier.weight(1f).semantics { heading() }
             )
-        }
-        if (options.size > SHORT_CHOICE_COUNT || finding) {
-            TextButton(
-                onClick = {
-                    finding = !finding
-                    search = ""
-                },
-                modifier = Modifier.heightIn(min = V2_CONTROL_HEIGHT)
-            ) {
+            if (selected.isNotEmpty()) {
                 Text(
-                    if (finding) stringResource(R.string.filter_find_close)
-                    else stringResource(R.string.filter_find, title),
-                    color = palette.blue,
-                    fontSize = LedgerFont.label
+                    stringResource(R.string.filter_selected_count, selected.size),
+                    color = palette.muted,
+                    fontSize = LedgerFont.caption
                 )
             }
-        } else if (options.size > 2 && selected.isEmpty()) {
-            Text(stringResource(R.string.filter_more), color = palette.muted, fontSize = LedgerFont.caption)
-            Icon(
-                Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = palette.muted,
-                modifier = Modifier.size(V2_ICON_TEXT)
-            )
+            if (options.size > SHORT_CHOICE_COUNT || finding) {
+                TextButton(
+                    onClick = {
+                        finding = !finding
+                        search = ""
+                    },
+                    modifier = Modifier.heightIn(min = V2_CONTROL_HEIGHT)
+                ) {
+                    Text(
+                        if (finding) stringResource(R.string.filter_find_close)
+                        else stringResource(R.string.filter_find, title),
+                        color = palette.blue,
+                        fontSize = LedgerFont.label
+                    )
+                }
+            } else if (options.size > 2 && selected.isEmpty()) {
+                Text(stringResource(R.string.filter_more), color = palette.muted, fontSize = LedgerFont.caption)
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = palette.muted,
+                    modifier = Modifier.size(V2_ICON_TEXT)
+                )
+            }
         }
-    }
-    if (finding) {
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            label = { Text(stringResource(R.string.filter_find_in, title)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+        // 收起时查找词立刻作废（选项马上回来），框里的字留到框收完再走。
+        val shownSearch = rememberV2Held(search, keep = !finding)
+        V2Disclosure(palette, finding) {
+            val focus = remember { FocusRequester() }
+            OutlinedTextField(
+                value = shownSearch,
+                onValueChange = { if (finding) search = it },
+                label = { Text(stringResource(R.string.filter_find_in, title)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).focusRequester(focus)
+            )
+            // 点「查找」就是要打字，不用再点一次输入框。
+            LaunchedEffect(focus) { focus.requestFocus() }
+        }
     }
     val chip: @Composable (Pair<String, String>) -> Unit = { (value, label) ->
         val active = if (value == allValue) selected.isEmpty() else value in selected

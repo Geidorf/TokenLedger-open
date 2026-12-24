@@ -71,7 +71,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 
 /**
@@ -139,6 +142,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
                             )
                         } else {
                             WidgetConfigureScreen(
+                                palette = remember(appearance) { v2Palette(appearance) },
                                 initialConfig = initialConfig,
                                 lockedMode = lockedMode,
                                 onConfirm = { config -> confirm(appWidgetId, config) },
@@ -269,6 +273,7 @@ private suspend fun loadProviderOptions(context: Context): List<ProviderOption> 
 
 @Composable
 private fun WidgetConfigureScreen(
+    palette: MobileV2Palette,
     initialConfig: WidgetConfig,
     lockedMode: WidgetMode?,
     onConfirm: (WidgetConfig) -> Unit,
@@ -357,7 +362,7 @@ private fun WidgetConfigureScreen(
                 }
             }
 
-            if ((lockedMode ?: mode) == WidgetMode.QuotaBars) {
+            V2Disclosure(palette, (lockedMode ?: mode) == WidgetMode.QuotaBars) {
                 SectionLabel(
                     stringResource(R.string.widget_config_section_routing),
                     stringResource(R.string.widget_config_section_routing_hint)

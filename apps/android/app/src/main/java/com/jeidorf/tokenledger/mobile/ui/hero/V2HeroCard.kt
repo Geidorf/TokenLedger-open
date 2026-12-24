@@ -66,6 +66,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
@@ -316,8 +317,9 @@ internal fun V2HeroCostToggle(
             color = palette.text,
             style = LedgerType.numM
         )
-        if (!isCostMasked && costCapsule != null && costCapsule.kind != HeroBaselineKind.NoAuto && costCapsule.kind != HeroBaselineKind.Missing) {
-            HeroChangeCapsuleView(palette, costCapsule)
+        // 藏起费用时变化胶囊只隐去、位子还在：按一下眼睛，下面半页不跟着动。
+        if (costCapsule != null && costCapsule.kind != HeroBaselineKind.NoAuto && costCapsule.kind != HeroBaselineKind.Missing) {
+            V2Reserved(palette, visible = !isCostMasked) { HeroChangeCapsuleView(palette, costCapsule) }
         }
     }
 }

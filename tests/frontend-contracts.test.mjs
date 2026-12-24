@@ -1177,7 +1177,9 @@ test('Android share poster exposes period and layout groups as TalkBack headings
 test('Android share poster announces generation failures assertively', () => {
   const shareUi = readSource(
     path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'share', 'SharePosterUi.kt'));
-  const errorBlock = between(shareUi, 'generationError?.let', '\n                    Button(');
+  // 错误收起途中仍显示最后一条，所以画的是留住的 shownError，不是已经清空的 generationError。
+  assert.match(shareUi, /val shownError = rememberV2Held\(generationError, keep = generationError == null\)/u);
+  const errorBlock = between(shareUi, 'shownError?.let', '\n                    Button(');
   // 这条断言原来用 `slice(indexOf(a), indexOf(b))`，而 b 的缩进写错了 4 个空格：`indexOf` 返回 -1，
   // 切片取到倒数第二个字符，等于「整份文件」，`assert.match` 永远能过。现在两端都是硬锚点，
   // 再加一条范围断言，避免以后又被放大成整文件。
@@ -5830,6 +5832,22 @@ test('Compose 主看板的动效走统一时长，并且墨水屏与系统关动
   for (const call of animateCalls) {
     assert.match(call, /animationSpec = ledgerTween\(/u, `这处动效没走 ledgerTween：${call.slice(0, 80)}`);
   }
+});
+
+test('安卓展开与收起只有一处实现，收起途中的内容读不到也点不到', () => {
+  // 同一种状态变化此前有四种写法：两处各写一份时长、三处一帧跳出，箭头有的旋转有的换图标有的没有。
+  // 现在内容走 V2Disclosure、箭头走 V2DisclosureChevron；再有人手写一份，这里会红。
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  const count = (pattern) => (androidUi.match(pattern) ?? []).length;
+  assert.equal(count(/\bexpandVertically\(/gu), 1, '展开应使用 V2Disclosure');
+  assert.equal(count(/\bshrinkVertically\(/gu), 1, '收起应使用 V2Disclosure');
+  assert.equal(count(/\.ExpandLess\b/gu), 0, '展开箭头应使用 V2DisclosureChevron 转过去，不换图标');
+
+  assert.match(androidUiDeclaration('V2Disclosure'), /\.v2Leaving\(!expanded\)/u, '收起途中的内容没有标成正在离开');
+  const leaving = androidUiDeclaration('Modifier.v2Leaving');
+  assert.match(leaving, /clearAndSetSemantics \{ \}/u, '正在离开的内容读屏还能读到');
+  // 只吃掉按下：连拖动一起吃掉的话，手指落在正在收起的内容上就滚不动列表了。
+  assert.match(leaving, /awaitPointerEvent\(PointerEventPass\.Initial\)[\s\S]{0,120}?changedToDown\(\)\) change\.consume\(\)/u);
 });
 
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */

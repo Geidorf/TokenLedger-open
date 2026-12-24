@@ -80,6 +80,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import com.jeidorf.tokenledger.mobile.widget.WidgetScheduler
 import com.jeidorf.tokenledger.mobile.widget.WidgetConfigStore
@@ -486,15 +488,21 @@ private fun LoginScreen(
                     ),
                     keyboardActions = KeyboardActions(onDone = { submit() })
                 )
-                Button(
-                    onClick = submit,
-                    enabled = !loading && email.isNotBlank() && password.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(if (loading) stringResource(R.string.login_loading) else stringResource(R.string.login_action))
+                // 按钮与错误算一格：错误的上间距写在自己身上，出现和收走时下面平滑让位。
+                Column {
+                    Button(
+                        onClick = submit,
+                        enabled = !loading && email.isNotBlank() && password.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(if (loading) stringResource(R.string.login_loading) else stringResource(R.string.login_action))
+                    }
+                    val shownError = rememberV2Held(error, keep = error == null)
+                    V2Disclosure(palette, error != null) {
+                        Box(Modifier.padding(top = 14.dp)) { shownError?.let { ErrorText(it) } }
+                    }
                 }
-                ErrorText(error)
                 V2LoginIntro(palette)
             }
         }
@@ -502,21 +510,19 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun ErrorText(error: String?) {
-    if (error != null) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { liveRegion = LiveRegionMode.Assertive }
-        ) {
-            // 文字坐在 errorContainer 上，就必须用 onErrorContainer。
-            // 此前用的是 error（#FF6B7A，本意是画在 surface 上的强调色），
-            // 落在默认的 errorContainer #8C1D18 上实测只有 3.31:1——
-            // 会话过期这一屏上，唯一说明出了什么事的那行字最不可读。
-            Text(error, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
-        }
+private fun ErrorText(error: String) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Assertive }
+    ) {
+        // 文字坐在 errorContainer 上，就必须用 onErrorContainer。
+        // 此前用的是 error（#FF6B7A，本意是画在 surface 上的强调色），
+        // 落在默认的 errorContainer #8C1D18 上实测只有 3.31:1——
+        // 会话过期这一屏上，唯一说明出了什么事的那行字最不可读。
+        Text(error, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
     }
 }

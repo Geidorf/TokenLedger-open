@@ -1,10 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.quota
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,10 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,15 +26,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.QuotaProviderEnvelope
 import com.jeidorf.tokenledger.mobile.QuotaUiState
-import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
-import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForFullDisplay
 import com.jeidorf.tokenledger.mobile.quotaRecoveryActionRes
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2DisclosureChevron
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptyAction
@@ -223,7 +215,6 @@ internal fun V2QuotaHistoryGroup(
     available: QuotaUiState.Available
 ) {
     var expanded by rememberSaveable { mutableStateOf(QUOTA_HISTORY_DEFAULT_EXPANDED) }
-    val motion = ledgerMotionEnabled(palette.isEInk)
     val res = LocalContext.current.resources
     val latestObservedAt = latestQuotaObservedAt(providers)?.let { v2ShortDateTime(it, res) }
         ?: res.getString(R.string.quota_observed_unknown)
@@ -231,7 +222,7 @@ internal fun V2QuotaHistoryGroup(
     val expandedWord = res.getString(R.string.quota_history_expanded)
     val collapsedWord = res.getString(R.string.quota_history_collapsed)
     val historyA11y = res.getString(R.string.quota_history_a11y, providers.size, latestObservedAt)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -257,20 +248,10 @@ internal fun V2QuotaHistoryGroup(
                     style = LedgerType.meta
                 )
             }
-            Icon(
-                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = null,
-                tint = palette.blue
-            )
+            V2DisclosureChevron(palette, expanded, tint = palette.blue)
         }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(ledgerTween(LedgerMotion.EMPHASIZED_MILLIS, motion)) +
-                fadeIn(ledgerTween(LedgerMotion.STANDARD_MILLIS, motion)),
-            exit = shrinkVertically(ledgerTween(LedgerMotion.EMPHASIZED_MILLIS, motion)) +
-                fadeOut(ledgerTween(LedgerMotion.FAST_MILLIS, motion))
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        V2Disclosure(palette, expanded) {
+            Column(Modifier.padding(top = LedgerSpace.md), verticalArrangement = Arrangement.spacedBy(LedgerSpace.md)) {
                 providers.forEach { provider ->
                     V2ProviderCard(palette, provider, available, initiallyExpanded = false)
                 }

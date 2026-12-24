@@ -55,6 +55,7 @@ import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendLegend
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
@@ -135,7 +136,7 @@ internal fun V2TrendInsightCard(
                 }
             }
         }
-        if (metricMode == ReportMetricMode.Tokens && tokenDisplayMode == TokenDisplayMode.All) {
+        V2Disclosure(palette, metricMode == ReportMetricMode.Tokens && tokenDisplayMode == TokenDisplayMode.All) {
             Text(resources.getString(R.string.trend_incl_cache_note), color = palette.muted, fontSize = LedgerFont.caption)
         }
         Spacer(Modifier.height(4.dp))

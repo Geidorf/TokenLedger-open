@@ -43,6 +43,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import androidx.compose.ui.res.stringResource
 
 @Composable
@@ -148,7 +149,7 @@ internal fun V2WidgetSettings(palette: MobileV2Palette, onOpen: () -> Unit, modi
         V2SettingsValue(palette, res.getString(R.string.settings_system_constraints), res.getString(R.string.settings_system_constraints_meta))
         TextButton(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(res.getString(R.string.settings_open_fullscreen), color = palette.blue)
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = palette.blue)
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = palette.blue, modifier = Modifier.size(V2_ICON_TEXT))
         }
     }
 }
