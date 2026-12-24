@@ -4678,12 +4678,12 @@ test('external targets, non-left buttons, and prevented events reject window ges
 
 test('chart bundle budget accepts bounded core and renderer chunks', () => {
   const result = evaluateChartBundle([
-    { file: 'charts-hash.js', bytes: 376_795, gzipBytes: 130_211 },
-    { file: 'chart-renderer-hash.js', bytes: 176_068, gzipBytes: 58_405 },
+    { file: 'charts-hash.js', bytes: 358_050, gzipBytes: 123_060 },
+    { file: 'chart-renderer-hash.js', bytes: 175_900, gzipBytes: 58_380 },
   ]);
 
   assert.deepEqual(result.violations, []);
-  assert.deepEqual(result.aggregate, { bytes: 552_863, gzipBytes: 188_616 });
+  assert.deepEqual(result.aggregate, { bytes: 533_950, gzipBytes: 181_440 });
 });
 
 test('chart bundle budget rejects the previous monolithic chunk shape', () => {
@@ -4698,11 +4698,12 @@ test('chart bundle budget rejects the previous monolithic chunk shape', () => {
 
 test('chart bundle budget caps aggregate size even when individual chunks pass', () => {
   const result = evaluateChartBundle([
-    { file: 'charts-hash.js', bytes: 390_000, gzipBytes: 135_000 },
-    { file: 'chart-renderer-hash.js', bytes: 180_000, gzipBytes: 60_000 },
+    { file: 'charts-hash.js', bytes: 380_000, gzipBytes: 130_000 },
+    { file: 'chart-renderer-hash.js', bytes: 188_000, gzipBytes: 62_000 },
   ]);
 
-  assert.ok(result.violations.some((message) => message.includes('chart aggregate raw size')));
+  assert.equal(result.violations.length, 1);
+  assert.match(result.violations[0], /chart aggregate raw size/);
 });
 
 test('commit policy accepts Chinese subjects and rejects English-only history', () => {
