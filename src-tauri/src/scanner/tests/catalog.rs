@@ -7,9 +7,11 @@ use super::*;
 
 /// `(设置开关 id, 检测页名称, 任一存在即视为已安装的路径)`，次序即扫描与展示次序。
 /// 路径前缀 `~`、`$config`、`$data` 分别是用户目录、XDG 配置目录、XDG 数据目录。
+/// 路径留空的工具按扫描函数实际读的位置检测，会看本机环境变量，由
+/// `fuzz_tests/catalog_rows.rs` 在干净环境的子进程里核对。
 const DETECTION: &[(&str, &str, &[&str])] = &[
     ("claude", "Claude Code", &["~/.claude"]),
-    ("codex", "Codex", &["~/.codex"]),
+    ("codex", "Codex", &[]),
     (
         "opencode",
         "OpenCode",
@@ -29,13 +31,13 @@ const DETECTION: &[(&str, &str, &[&str])] = &[
     ("grok", "Grok", &["~/.grok"]),
     ("gemini", "Gemini CLI", &["~/.gemini"]),
     ("zcode", "ZCode", &["~/.zcode"]),
-    ("kimi", "Kimi CLI", &["~/.kimi"]),
-    ("kimidesktop", "Kimi Desktop", &["~/.kimidesktop"]),
+    ("kimi", "Kimi CLI", &[]),
+    ("kimidesktop", "Kimi Desktop", &[]),
     ("pi", "Pi", &["~/.pi"]),
     ("qwen", "Qwen Code", &["~/.qwen"]),
     ("copilot", "Copilot CLI", &["~/.copilot"]),
     ("cline", "Cline", &["~/.cline"]),
-    ("goose", "Goose", &["$config/goose", "~/.config/goose"]),
+    ("goose", "Goose", &[]),
 ];
 
 #[test]
@@ -64,6 +66,11 @@ fn detection_lists_every_tool_in_order_and_probes_only_its_own_paths() {
             let detected: Vec<&str> = agents
                 .iter()
                 .filter(|agent| agent.detected)
+                .filter(|agent| {
+                    DETECTION
+                        .iter()
+                        .any(|(id, _, paths)| *id == agent.id && !paths.is_empty())
+                })
                 .map(|agent| agent.id.as_str())
                 .collect();
             // Antigravity 的目录在 Gemini 目录之下，两者会一起亮。

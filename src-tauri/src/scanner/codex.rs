@@ -213,6 +213,11 @@ pub(crate) fn user_codex_homes(home: &Path, configured: Option<&Path>) -> Vec<Pa
         .collect()
 }
 
+/// 本机这个用户的 Codex 主目录，「已安装工具」检测用。
+pub(crate) fn codex_homes(home: &Path) -> Vec<PathBuf> {
+    user_codex_homes(home, CodexEnvDirs::from_env().codex_home.as_deref())
+}
+
 fn discover_codex_roots(home: &Path, env: &CodexEnvDirs) -> CodexRootDiscovery {
     let mut roots: Vec<PathBuf> = user_codex_homes(home, env.codex_home.as_deref())
         .iter()

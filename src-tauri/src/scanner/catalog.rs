@@ -7,19 +7,21 @@
 //! 占位名是否真是它写出的；兜底价与分档在 `pricing/tests/price_override_tests.rs` 逐个写死。
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::antigravity::ANTIGRAVITY_CHECKPOINT_SOURCE_KIND;
 use super::checkpoints::SourceCursorMap;
 use super::cline::{scan_cline_family, CLINE_FAMILY_CHECKPOINT_SOURCE_KIND};
+use super::codex::codex_homes;
 use super::copilot::{scan_copilot, COPILOT_CLI_CHECKPOINT_SOURCE_KIND};
 use super::dsh::{scan_dsh, DSH_CHECKPOINT_SOURCE_KIND};
 use super::gemini::{scan_gemini, GEMINI_CLI_CHECKPOINT_SOURCE_KIND};
-use super::goose::scan_goose;
+use super::goose::{goose_db_candidates, scan_goose};
 use super::grok::{scan_grok, GROK_CHECKPOINT_SOURCE_KIND};
 use super::helpers::opencode_like_db_path;
 use super::kimi::{
-    scan_kimi, scan_kimi_desktop, KIMI_CHECKPOINT_SOURCE_KIND, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND,
+    kimi_desktop_wire_candidates, kimi_wire_candidates, scan_kimi, scan_kimi_desktop,
+    KIMI_CHECKPOINT_SOURCE_KIND, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND,
 };
 use super::minimax::scan_minimax_marvis_incremental;
 use super::other_tools::{
@@ -54,16 +56,18 @@ pub(crate) enum DetectPath {
     Config(&'static str),
     /// `$XDG_DATA_HOME`，缺省 `~/.local/share`。
     Data(&'static str),
+    /// 扫描函数实际会读的位置；装在别处、由环境变量指定或三个系统各不相同的工具用这一种。
+    Scanned(fn(&Path) -> Vec<PathBuf>),
 }
 
 impl DetectPath {
     pub(crate) fn exists(&self, home: &Path, config_home: &Path, data_home: &Path) -> bool {
         match self {
-            Self::Home(path) => home.join(path),
-            Self::Config(path) => config_home.join(path),
-            Self::Data(path) => data_home.join(path),
+            Self::Home(path) => home.join(path).exists(),
+            Self::Config(path) => config_home.join(path).exists(),
+            Self::Data(path) => data_home.join(path).exists(),
+            Self::Scanned(paths) => paths(home).iter().any(|path| path.exists()),
         }
-        .exists()
     }
 }
 
@@ -218,7 +222,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     ScanTool {
         id: "codex",
         label: "Codex",
-        detect: &[DetectPath::Home(".codex")],
+        detect: &[DetectPath::Scanned(codex_homes)],
         ledger: &[estimated("codex", "codex-agent").per_request()],
         sources: &[source("codex_", SourceFamily::Codex)],
         placeholder_models: &["codex-agent"],
@@ -373,7 +377,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     ScanTool {
         id: "kimi",
         label: "Kimi CLI",
-        detect: &[DetectPath::Home(".kimi")],
+        detect: &[DetectPath::Scanned(kimi_wire_candidates)],
         ledger: &[estimated("kimi", "kimi-k2.6")],
         sources: &[source("kimi_", SourceFamily::Kimi)],
         placeholder_models: &["kimi-unknown"],
@@ -382,7 +386,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     ScanTool {
         id: "kimidesktop",
         label: "Kimi Desktop",
-        detect: &[DetectPath::Home(".kimidesktop")],
+        detect: &[DetectPath::Scanned(|_| kimi_desktop_wire_candidates())],
         ledger: &[estimated("kimidesktop", "kimi-k2.6")],
         sources: &[source("kimidesktop_", SourceFamily::KimiDesktop)],
         placeholder_models: &["kimi-unknown"],
@@ -438,10 +442,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     ScanTool {
         id: "goose",
         label: "Goose",
-        detect: &[
-            DetectPath::Config("goose"),
-            DetectPath::Home(".config/goose"),
-        ],
+        detect: &[DetectPath::Scanned(goose_db_candidates)],
         ledger: &[may_report_cost("goose", "default")],
         sources: &[source("goose_", SourceFamily::Unknown)],
         placeholder_models: &["goose-unknown"],
