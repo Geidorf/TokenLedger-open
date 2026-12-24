@@ -9,7 +9,7 @@
 //! |---|---|---|---|
 //! | Token / cost spike (hour) | each hour of the last 24 | active hours of the 14 days before | ≥ 4× median and above a floor |
 //! | Token / cost spike (day) | each day of the last 7 | active days of the 14 days before | ≥ 2.5× median and above a floor |
-//! | Cache hit drop (day) | each day of the last 7 | daily hit rates of the 14 days before | ≥ 20 points below the median |
+//! | Cache reuse drop (day; kind id stays `cacheHitDrop`) | each day of the last 7 | daily cache reuse rates of the 14 days before | ≥ 20 points below the median |
 //! | Agent / model surge (day) | each entity-day of the last 7 | that entity's active days before | ≥ 3× median and above a floor |
 //! | Expensive session | sessions active in the last 7 days | every session in the 21-day window | ≥ 5× median and above a floor |
 //! | Gateway errors (hour) | each hour of the last 24 | attempts of the 7 days before | ≥ 20% failed and 15 points above baseline |
@@ -590,9 +590,9 @@ fn notification_text(finding: &AnomalyFinding, today: NaiveDate) -> (String, Str
             format!("{when} 的预估费用是平时的 {ratio} 倍"),
         ),
         AnomalyKind::CacheHitDrop => (
-            "用量异常：缓存命中率骤降".to_string(),
+            "用量异常：缓存复用率骤降".to_string(),
             format!(
-                "今天缓存命中率比平时低 {:.0} 个百分点",
+                "今天缓存复用率比平时低 {:.0} 个百分点",
                 ((finding.baseline - finding.value) * 100.0).floor()
             ),
         ),
