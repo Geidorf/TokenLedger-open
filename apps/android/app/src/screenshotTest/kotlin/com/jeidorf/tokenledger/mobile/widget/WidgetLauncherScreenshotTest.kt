@@ -164,7 +164,8 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                 }
             }
             WidgetMode.SingleUsage -> {
-                when(widgetUsageLayout(width.toFloat(), height.toFloat(), scale)) {
+                when(widgetUsageLayout(width.toFloat(), height.toFloat(), scale,
+                    splitCostWidthDp = estimateWidgetTextWidthDp(cost, 11f, scale, bold = true))) {
                     WidgetUsageLayout.PrimaryOnly -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                         Label("本月 987.6M", if(width < 180) 15 else 17, bold = true)
                     }
@@ -180,7 +181,8 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                             Label("本月有效 Token", 9, muted); Label("987.6M", 17, bold = true)
                         }
                         Spacer(Modifier.height(2.dp))
-                        Label("预估费用 $cost", 10, bold = true)
+                        Label(widgetFittingText(listOf("预估费用 $cost", "预估 $cost", cost), 10f,
+                            WidgetMetrics.innerWidthDp(width.toFloat()), scale, bold = true), 10, bold = true)
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Label("更新于 ${relativeLabel(freshnessAgeMillis)}", 8, muted) }
                     }
                 }

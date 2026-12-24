@@ -337,6 +337,75 @@ class WidgetLogicTest {
     }
 
     @Test
+    fun costLabelGivesWayBeforeTheAmountIsClipped() {
+        // 金额带 ≈ 之后多一个字符：窄卡先省标签，金额（含 ≈）始终完整。
+        val cny = com.jeidorf.tokenledger.mobile.CurrencyUnit.CNY
+        val usd = com.jeidorf.tokenledger.mobile.CurrencyUnit.USD
+        fun line(cost: String, widthDp: Float, fontScale: Float = 1f) = widgetFittingText(
+            listOf("预估费用 $cost", "预估 $cost", cost), 10f, WidgetMetrics.innerWidthDp(widthDp), fontScale, bold = true
+        )
+        val large = formatWidgetCost(128_640.34, cny)
+        assertEquals("≈¥128,640.34", large)
+        // 最窄的 110dp 卡：六位整数的金额放不下全称，退到批准缩写；常见金额仍写全称。
+        assertEquals("预估 ≈¥128,640.34", line(large, 110f))
+        assertEquals("预估费用 ≈¥128,640.34", line(large, 130f))
+        assertEquals("预估费用 ≈$18.04", line(formatWidgetCost(18.04, usd), 110f))
+        assertEquals("预估费用 <$0.01", line(formatWidgetCost(0.004, usd), 110f))
+        assertEquals("预估费用 不可得", line(formatWidgetCost(null, usd), 110f))
+        assertEquals("预估费用 ¥***.*", line(formatWidgetCost(1.0, cny, masked = true), 110f))
+        // 再放不下就只写金额；连金额也放不下时仍给金额，不给空串。
+        val huge = formatWidgetCost(1_234_567_890.12, cny)
+        assertEquals(huge, line(huge, 110f))
+        assertEquals(large, line(large, 40f))
+        // 截图夹具的尺寸不受影响：320dp、字号 200% 仍写全称。
+        assertEquals("预估费用 ≈$128,640.34", line(formatWidgetCost(128_640.34, usd), 320f, 2f))
+        // 任何宽度与字号下，选出来的那一行都以完整金额结尾，且放得下时确实放得下。
+        for (width in 110..400 step 10) for (scale in listOf(1f, 1.3f, 1.5f, 2f)) {
+            val chosen = line(large, width.toFloat(), scale)
+            assertTrue("$width@$scale: $chosen", chosen.endsWith(large))
+            if (chosen != large) {
+                assertTrue(
+                    "$width@$scale: $chosen",
+                    estimateWidgetTextWidthDp(chosen, 10f, scale, bold = true) <= WidgetMetrics.innerWidthDp(width.toFloat())
+                )
+            }
+        }
+        assertEquals("", widgetFittingText(emptyList(), 10f, 100f, 1f))
+    }
+
+    @Test
+    fun textWidthEstimateCountsTheEstimateMarkAndScalesWithFont() {
+        val plain = estimateWidgetTextWidthDp("¥128,640.34", 11f, 1f, bold = true)
+        val marked = estimateWidgetTextWidthDp("≈¥128,640.34", 11f, 1f, bold = true)
+        assertEquals(0.6f * 11f * 1.03f, marked - plain, 0.01f)
+        assertEquals(marked * 2f, estimateWidgetTextWidthDp("≈¥128,640.34", 11f, 2f, bold = true), 0.01f)
+        assertEquals(40f, estimateWidgetTextWidthDp("预估费用", 10f, 1f), 0.01f)
+        // 偏宽取值：Roboto 粗体下「≈¥128,640.34」实际约 6.2em，估算不得小于它。
+        assertTrue(marked >= 6.2f * 11f)
+        // 小于 1 的字号倍率不缩小估算；非法字号给 0。
+        assertEquals(marked, estimateWidgetTextWidthDp("≈¥128,640.34", 11f, 0.85f, bold = true), 0.01f)
+        assertEquals(marked, estimateWidgetTextWidthDp("≈¥128,640.34", 11f, Float.NaN, bold = true), 0.01f)
+        assertEquals(0f, estimateWidgetTextWidthDp("≈¥1.00", Float.NaN, 1f), 0f)
+    }
+
+    @Test
+    fun splitUsageFallsBackWhenTheCostColumnCannotHoldTheAmount() {
+        val large = estimateWidgetTextWidthDp("≈¥128,640.34", 11f, 1.3f, bold = true)
+        // 210dp、字号 130%：右栏 90dp 放不下六位整数的金额，改成上下两条；矮卡只留主 Token。
+        assertTrue(large > widgetSplitCostColumnWidthDp(210f))
+        assertEquals(WidgetUsageLayout.Stacked, widgetUsageLayout(210f, 110f, 1.3f, large))
+        assertEquals(WidgetUsageLayout.PrimaryOnly, widgetUsageLayout(210f, 58f, 1.3f, large))
+        // 放得下就照旧分栏；不传金额宽度时行为不变。
+        assertEquals(WidgetUsageLayout.Split, widgetUsageLayout(250f, 58f, 1.3f, large))
+        assertEquals(WidgetUsageLayout.Split, widgetUsageLayout(210f, 110f, 1.3f))
+        val normal = estimateWidgetTextWidthDp("≈¥128,640.34", 11f, 1f, bold = true)
+        assertEquals(WidgetUsageLayout.Split, widgetUsageLayout(210f, 58f, 1f, normal))
+        assertEquals(WidgetUsageLayout.Split, widgetUsageLayout(400f, 80f, 1f, normal))
+        assertEquals(95f, widgetSplitCostColumnWidthDp(220f), 0.01f)
+        assertEquals(0f, widgetSplitCostColumnWidthDp(10f), 0f)
+    }
+
+    @Test
     fun usageAndMessageLayoutsReflowAtTwoHundredPercentInsteadOfClipping() {
         assertEquals(WidgetUsageLayout.Split, widgetUsageLayout(250f, 58f, 1f))
         assertEquals(WidgetUsageLayout.PrimaryOnly, widgetUsageLayout(250f, 58f, 2f))
