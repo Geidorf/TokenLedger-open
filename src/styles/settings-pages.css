@@ -156,6 +156,16 @@
   padding-block: 10px;
 }
 
+/* 列表下面接着的「新增」表单，和列表里的行一样隔一条线。 */
+.app-shell .settings-navigation-main .settings-group > * + form {
+  border-top: 1px solid var(--color-border-faint);
+}
+
+/* 里面有两行字，比别的控件高：上下留出和别的行一样的空。 */
+.app-shell .settings-navigation-main .settings-pricing-disclosure {
+  margin-block: 6px;
+}
+
 .app-shell .settings-navigation-main .settings-row-main {
   gap: 10px;
   padding-block: 6px;
@@ -176,6 +186,24 @@
   line-height: 1.4;
 }
 
+/* 供应商余额：一家一组。组与组之间隔线；组里的状态与中转地址缩进到名称下面，不再顶着卡片的边。 */
+.app-shell .settings-navigation-main .quota-balance-source + .quota-balance-source {
+  border-top: 1px solid var(--color-border-faint);
+}
+
+.app-shell .settings-navigation-main .quota-balance-source .quota-source-status {
+  margin: 0 14px 12px 40px;
+}
+
+.app-shell .settings-navigation-main .quota-balance-source .tl-fold .settings-row {
+  border-top: 0;
+  padding-left: 40px;
+}
+
+.app-shell .settings-navigation-main .quota-balance-source .tl-fold .settings-row-control {
+  padding-left: 0;
+}
+
 .app-shell .settings-navigation-main .settings-action-row {
   padding: 2px 14px;
 }
@@ -183,10 +211,6 @@
 .app-shell .settings-navigation-main .settings-action-hint,
 .app-shell .settings-navigation-main .settings-action-note {
   font-size: 12px;
-}
-
-.app-shell .settings-navigation-main .settings-action-result {
-  padding: 0 14px 10px;
 }
 
 /* ----- Fields --------------------------------------------------------------
@@ -366,7 +390,7 @@
 }
 
 .app-shell .settings-navigation-main .settings-sync-gate {
-  padding: 6px 6px 6px 14px;
+  padding: 6px 14px;
   border-radius: var(--radius-lg);
 }
 

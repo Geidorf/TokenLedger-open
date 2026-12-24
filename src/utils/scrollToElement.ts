@@ -5,6 +5,12 @@ const FAR_SCREENS = 1.5;
 
 export const isFar = (distance: number) => Math.abs(distance) > window.innerHeight * FAR_SCREENS;
 
+/** 露出一点也算。 */
+export function isOnScreen(element: Element): boolean {
+  const { top, bottom } = element.getBoundingClientRect();
+  return bottom >= 0 && top <= window.innerHeight;
+}
+
 /** 嵌在自己会滚动的列表里时，列表和整页各走各的，各算各的距离：有一层太远就算远。 */
 function isFarAway(element: Element): boolean {
   let { top } = element.getBoundingClientRect();

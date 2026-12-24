@@ -59,7 +59,7 @@ afterEach(() => {
   finished.mockClear();
 });
 
-const leaving = () => animations.live().filter(({ target }) => (target as HTMLElement).dataset.leaving);
+const outgoing = () => animations.live().filter(({ target }) => (target as HTMLElement).dataset.outgoing);
 
 it('第一次画出来就是画完的样子，不先画空坐标轴再补', async () => {
   render(<EChart option={{ name: '今日' }} />);
@@ -74,13 +74,13 @@ it('图表库在了之后，换数据当场就画，旧图盖在上面淡出', a
 
   rerender(<EChart option={{ name: '本月' }} />);
   expect(calls.slice(3)).toEqual(['设 本月', '画 400×200', '上屏']);
-  expect(leaving().map(({ frames }) => frames)).toEqual([{ opacity: [1, 0] }]);
+  expect(outgoing().map(({ frames }) => frames)).toEqual([{ opacity: [1, 0] }]);
 
   // 没淡完又换：两张叠在一起的样子接着淡，始终只有一张盖着。
   rerender(<EChart option={{ name: '今年' }} />);
-  expect(document.querySelectorAll('canvas[data-leaving]')).toHaveLength(1);
-  act(() => { leaving()[1].onfinish?.(); });
-  expect(document.querySelectorAll('canvas[data-leaving]')).toHaveLength(0);
+  expect(document.querySelectorAll('canvas[data-outgoing]')).toHaveLength(1);
+  act(() => { outgoing()[1].onfinish?.(); });
+  expect(document.querySelectorAll('canvas[data-outgoing]')).toHaveLength(0);
 });
 
 it('换主题整页一帧换完，图不拖着旧颜色', async () => {
@@ -91,7 +91,7 @@ it('换主题整页一帧换完，图不拖着旧颜色', async () => {
   document.documentElement.dataset.theme = 'dark';
   rerender(<EChart option={{ name: '深色' }} />);
   expect(calls.slice(3)).toEqual(['设 深色', '画 400×200', '上屏']);
-  expect(leaving()).toHaveLength(0);
+  expect(outgoing()).toHaveLength(0);
 });
 
 it('停在图上读数时来了新数据，提示框在原位置接着开；移开了就不再开', async () => {
@@ -129,7 +129,7 @@ it('屏幕外的图一帧画一张，等着的时候又换了只画最新的，�
   rerender(<>{chart('甲')}{chart('乙')}</>);
   await waitFor(() => expect(calls).toHaveLength(9));
   calls.length = 0;
-  const faded = leaving().length;
+  const faded = outgoing().length;
 
   place = { top: 5000, bottom: 5200 };
   rerender(<>{chart('甲一')}{chart('乙一')}</>);
@@ -139,5 +139,5 @@ it('屏幕外的图一帧画一张，等着的时候又换了只画最新的，�
   frames.shift()!(0);
   expect(calls.filter((call) => call.startsWith('设')).sort()).toEqual(['设 乙一', '设 甲二']);
   expect(frames).toHaveLength(0);
-  expect(leaving()).toHaveLength(faded);
+  expect(outgoing()).toHaveLength(faded);
 });

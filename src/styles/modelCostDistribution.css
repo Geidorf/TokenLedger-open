@@ -159,7 +159,7 @@
 
 .model-cost-amount small {
   color: var(--color-text-secondary);
-  font-size: 9px;
+  font-size: var(--font-size-xs);
   font-weight: var(--weight-label);
   line-height: 1.1;
 }

@@ -170,6 +170,8 @@
 .share-layout-selector {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* A description that wraps makes every row that tall, not just its own. */
+  grid-auto-rows: 1fr;
   gap: 8px;
 }
 
@@ -262,7 +264,7 @@
 }
 
 .share-layout-copy small {
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   line-height: 1.25;
   color: var(--color-text-muted);
 }
@@ -296,7 +298,8 @@
 
 .share-privacy-toggle small {
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: var(--font-size-xs);
+  text-wrap: balance;
 }
 
 .share-modal-tip {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { EChartsCoreOption, EChartsType } from 'echarts/core';
 import { t } from '../i18n';
 import { motionTiming } from '../utils/motion';
+import { isOnScreen } from '../utils/scrollToElement';
 
 interface Point { x: number; y: number }
 
@@ -42,9 +43,9 @@ function fadeOutCurrentPicture(host: HTMLElement) {
   for (const layer of layers) {
     context.globalAlpha = Number(getComputedStyle(layer).opacity);
     context.drawImage(layer, 0, 0);
-    if (layer.dataset.leaving) layer.remove();
+    if (layer.dataset.outgoing) layer.remove();
   }
-  picture.dataset.leaving = 'true';
+  picture.dataset.outgoing = 'true';
   picture.style.cssText = `${base.style.cssText};width:${host.clientWidth}px;height:${host.clientHeight}px;pointer-events:none`;
   base.parentElement?.append(picture);
   picture.animate({ opacity: [1, 0] }, timing).onfinish = () => picture.remove();
@@ -75,10 +76,6 @@ function drawNextOffscreen() {
   offscreen.delete(host);
   work();
   if (offscreen.size > 0) turn = requestAnimationFrame(drawNextOffscreen);
-}
-function isOnScreen(host: HTMLElement): boolean {
-  const { top, bottom } = host.getBoundingClientRect();
-  return bottom >= 0 && top <= window.innerHeight;
 }
 
 // Thin ECharts wrapper. The caller memoizes the `option`, so the chart is only

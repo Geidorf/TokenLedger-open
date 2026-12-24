@@ -14,18 +14,18 @@
 .behavior-held-range { min-width:0; color:var(--color-text-secondary); font-size:12px; line-height:1.35; text-align:end; }
 .behavior-refresh-status { color:var(--color-text-tertiary); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .behavior-refresh-button[aria-disabled="true"] { cursor:progress; }
-.behavior-range-note { display:flex; align-items:flex-start; gap:.5rem; margin:0; padding:.55rem .75rem; border-radius:var(--radius-button); background:var(--color-bg-subtle); color:var(--color-text-secondary); font-size:.8rem; line-height:1.5; }
+.behavior-range-note { display:flex; align-items:flex-start; gap:.5rem; margin:0; padding:.55rem .75rem; border-radius:var(--radius-button); background:var(--color-bg-subtle); color:var(--color-text-secondary); font-size:var(--font-size-base); line-height:1.5; }
 .behavior-range-note svg { flex:none; margin-top:.15rem; color:var(--behavior-accent); }
 /* T10.150：范围快选改用共享 .segmented 轨道 + 滑动选中指示（tl-seg），
    自身只负责跟自定义区间输入并排布局，不再自带边框/底色的外层小卡片。 */
 .behavior-range-bar { display:flex; flex-direction:column; gap:.6rem; }
 .behavior-range-segmented { align-self:flex-start; }
 .behavior-range-segmented.tl-seg button.active { background:transparent; box-shadow:none; }
-.behavior-custom-range { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; color:var(--color-text-muted); font-size:.8rem; }
+.behavior-custom-range { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; color:var(--color-text-muted); font-size:var(--font-size-base); }
 .behavior-range-bar input, .behavior-project-tools input, .behavior-analysis-view select { min-width:8.5rem; min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-input); padding:0 .6rem; color:var(--color-text-primary); background:var(--color-bg-input); }
 .behavior-custom-range .behavior-apply-range, .behavior-selection-bar button { min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-button); padding:.4rem .75rem; background:var(--color-bg-elevated); color:var(--color-text-primary); cursor:pointer; }
 .behavior-custom-range .behavior-apply-range:disabled, .behavior-selection-bar button:disabled { opacity:.5; cursor:not-allowed; }
-.behavior-range-error { margin:0; color:var(--color-danger); font-size:.8rem; }
+.behavior-range-error { margin:0; color:var(--color-danger); font-size:var(--font-size-base); }
 .behavior-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-4); }
 /* KPI tile consistent with the dashboard KPI spec: icon in a tinted 32px/8
    radius tile, 13/500 label, 20/600 value (5.4 规格，T10.150). */
@@ -39,12 +39,13 @@
 /* Session rows carry cost, span and model, so they get the wider column. */
 .behavior-detail-grid { grid-template-columns:minmax(0,2fr) minmax(0,3fr); }
 .behavior-chart-card, .behavior-detail-grid .panel { min-width:0; padding:1rem; }
-.behavior-chart-card h2, .behavior-detail-grid h2 { margin:0; font-size:.95rem; }
+/* 卡片标题与别的页同一档。 */
+.behavior-analysis-view .panel h2 { margin:0; font-size:var(--font-size-title); font-weight:var(--weight-title); }
 .behavior-chart-card > .workbuddy-card-header { min-height:3rem; margin-bottom:.65rem; display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:.25rem; }
-.behavior-chart-card > .workbuddy-card-header > span { display:block; max-width:100%; color:var(--color-text-muted); font-size:.75rem; line-height:1.35; }
+.behavior-chart-card > .workbuddy-card-header > span { display:block; max-width:100%; color:var(--color-text-muted); font-size:var(--font-size-sm); line-height:1.35; }
 .behavior-chart { height:18rem; min-height:12rem; }
 .behavior-heatmap-scroll { max-width:100%; overflow-x:auto; }
-.behavior-selection-bar { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; color:var(--color-text-secondary); font-size:.8rem; }
+.behavior-selection-bar { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; color:var(--color-text-secondary); font-size:var(--font-size-base); }
 .behavior-selection-bar label { display:flex; align-items:center; gap:.5rem; }
 /* T10.164 排行下钻：整行是 ≥44px 的按钮（工具 → 专属看板，会话 → 明细），Claude/Codex
    会话另有「逐轮分析」。列表左右各让出 8px，让行内填充与标题文字对齐；描边内收，避免被滚动容器裁掉。 */
@@ -56,7 +57,7 @@
 .behavior-rank-note.is-attention { background:var(--color-warning-subtle); }
 /* 逐轮分析定位失败的播报区常驻（空时无高度），只更新其中文字，读屏才会可靠播报。 */
 .behavior-rank-live .behavior-rank-note { margin-bottom:.4rem; }
-.behavior-rank-empty { margin:.4rem 0 0; color:var(--color-text-tertiary); font-size:.8rem; }
+.behavior-rank-empty { margin:.4rem 0 0; color:var(--color-text-tertiary); font-size:var(--font-size-base); }
 .behavior-rank-list > .behavior-rank-empty { padding:0 8px; }
 /* position:relative contains the rows' .sr-only labels (absolute): without it
    they escape the page's scroll container and make the whole document scroll. */
@@ -86,8 +87,9 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 .behavior-rank-action[aria-busy="true"] { cursor:progress; }
 .behavior-rank-action-slot { display:block; }
 .behavior-request-sizes { padding:1rem; }
-.behavior-percentile-copy { color:var(--color-text-secondary); font-size:.8rem; margin:.45rem 0; }
-.behavior-day-pager { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; color:var(--color-text-secondary); font-size:.78rem; }
+.behavior-request-sizes label { display:flex; align-items:center; gap:.5rem; color:var(--color-text-secondary); font-size:var(--font-size-base); }
+.behavior-percentile-copy { color:var(--color-text-secondary); font-size:var(--font-size-base); margin:.45rem 0; }
+.behavior-day-pager { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; color:var(--color-text-secondary); font-size:var(--font-size-sm); }
 .behavior-day-pager span { margin-right:auto; }
 .behavior-day-pager button { min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-button); padding:.4rem .7rem; background:var(--color-bg-elevated); color:var(--color-text-primary); cursor:pointer; }
 .behavior-day-pager button:disabled { opacity:.45; cursor:not-allowed; }
@@ -95,7 +97,7 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 /* 半宽卡片里 24 列要一次放下（不再靠横向滚动藏住 15 点以后）；更窄时仍可横向滚动。 */
 .behavior-heatmap-grid { display:grid; grid-template-columns:48px repeat(24, minmax(11px, 1fr)); gap:3px; min-width:384px; align-items:center; }
 .behavior-heatmap-row { display:contents; }
-.behavior-heatmap-date, .behavior-heatmap-hour { color:var(--color-text-muted); font-size:.7rem; font-variant-numeric:tabular-nums; text-align:center; }
+.behavior-heatmap-date, .behavior-heatmap-hour { color:var(--color-text-muted); font-size:var(--font-size-xs); font-variant-numeric:tabular-nums; text-align:center; }
 .behavior-heatmap-cell { width:100%; height:23px; padding:0; border:1px solid transparent; border-radius:5px; background:var(--color-bg-subtle); cursor:pointer; }
 .behavior-heatmap-cell[data-level="1"] { background:color-mix(in srgb, var(--color-primary) 20%, var(--color-bg-panel)); }
 .behavior-heatmap-cell[data-level="2"] { background:color-mix(in srgb, var(--color-primary) 38%, var(--color-bg-panel)); }
@@ -104,14 +106,14 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 .behavior-heatmap-cell[data-level="5"] { background:var(--color-primary); }
 .behavior-heatmap-cell:hover, .behavior-heatmap-cell[aria-pressed="true"] { border-color:var(--color-text-primary); outline:2px solid var(--color-primary); outline-offset:1px; }
 .behavior-heatmap-cell:focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
-.behavior-coverage-note { color:var(--color-text-muted); font-size:.78rem; margin:0; }
+.behavior-coverage-note { color:var(--color-text-muted); font-size:var(--font-size-sm); margin:0; }
 .behavior-project-entry { display:flex; align-items:center; gap:var(--space-2); padding:.75rem 1rem; }
-.behavior-project-entry p { margin:0; color:var(--color-text-secondary); font-size:.85rem; line-height:1.5; }
+.behavior-project-entry p { margin:0; color:var(--color-text-secondary); font-size:var(--font-size-base); line-height:1.5; }
 .behavior-project-entry > button, .behavior-project-panel button.secondary-inline { min-height:44px; }
 .behavior-project-entry > button { margin-left:auto; }
 .behavior-project-panel { padding:1rem; }
 .behavior-project-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:0 0 .6rem; }
-.behavior-project-tools label { display:flex; align-items:center; gap:.4rem; color:var(--color-text-secondary); font-size:.8rem; }
+.behavior-project-tools label { display:flex; align-items:center; gap:.4rem; color:var(--color-text-secondary); font-size:var(--font-size-base); }
 /* 窄窗口里也给「清除项目筛选」留得下位置：它出现时不换行，列表不被推下去。 */
 .behavior-project-tools input { width:clamp(8.5rem, 22vw, 13.75rem); }
 /* 这张卡的行不通往别处，没有箭头那一格：数字与数据条右端对齐。 */

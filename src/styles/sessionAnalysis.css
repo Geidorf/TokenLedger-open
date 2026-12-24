@@ -69,6 +69,6 @@
   .session-analysis-totals { gap: 12px; }
   .session-analysis-list-label { flex-wrap: wrap; }
   .session-turn summary { grid-template-columns: minmax(70px, 1.3fr) repeat(3, minmax(48px, 1fr)) 12px; gap: 8px; }
-  .session-turn-identity small { font-size: 10px; }
+  .session-turn-identity small { font-size: var(--font-size-xs); }
   .session-turn-number { font-size: 12px; }
 }

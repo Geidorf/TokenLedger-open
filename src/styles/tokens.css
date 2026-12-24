@@ -174,7 +174,6 @@
   --color-border-inner-highlight: transparent;
   --color-border-glass: #333339;
   --color-surface-gradient-1: linear-gradient(transparent, transparent);
-  --color-surface-gradient-card: linear-gradient(#232327, #232327);
   --color-surface-glow-blue: linear-gradient(transparent, transparent);
   --color-surface-glow-emerald: linear-gradient(transparent, transparent);
   --color-surface-glow-violet: linear-gradient(transparent, transparent);
@@ -354,7 +353,6 @@
   --color-border-inner-highlight: transparent;
   --color-border-glass: #e3e3e8;
   --color-surface-gradient-1: linear-gradient(transparent, transparent);
-  --color-surface-gradient-card: linear-gradient(#ffffff, #ffffff);
   --color-surface-glow-blue: linear-gradient(transparent, transparent);
   --color-surface-glow-emerald: linear-gradient(transparent, transparent);
   --color-surface-glow-violet: linear-gradient(transparent, transparent);
@@ -363,7 +361,6 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 2px 8px rgba(20, 22, 30, 0.08);
   --shadow-lg: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06);
-  --shadow-panel: none;
   --shadow-toast: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06), 0 0 0 0.5px rgba(20, 22, 30, 0.1);
   --shadow-primary: none;
   --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.04);
@@ -549,7 +546,6 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
-  --shadow-panel: none;
 
   --text-xs: var(--font-size-xs);
   --text-sm: var(--font-size-sm);
@@ -738,7 +734,6 @@
     --shadow-sm: none;
     --shadow-md: none;
     --shadow-lg: none;
-    --shadow-panel: none;
     --shadow-toast: none;
     --shadow-primary: none;
     --shadow-xs: none;

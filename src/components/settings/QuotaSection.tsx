@@ -32,6 +32,7 @@ import {
   DangerZone,
   DisclosurePanel,
   SettingsCard,
+  SettingsEmptyRow,
   SettingsGroup,
   SettingsRow,
   SettingsSection,
@@ -456,11 +457,9 @@ export function QuotaSection(props: QuotaSectionProps) {
       />
       <SettingsCard title={t('qs.company')}>
         <SettingsGroup>
-          <Disclosure open={customEndpointsLoaded && customEndpoints.length === 0} ready={customEndpointsLoaded}>
-            <SettingsRow label={t('qs.custom.empty')} hint={t('qs.custom.emptyHint')}>
-              <span className="settings-value">{t('qs.custom.none')}</span>
-            </SettingsRow>
-          </Disclosure>
+          <SettingsEmptyRow loaded={customEndpointsLoaded} empty={customEndpoints.length === 0} label={t('qs.custom.empty')} hint={t('qs.custom.emptyHint')}>
+            <span className="settings-value">{t('qs.custom.none')}</span>
+          </SettingsEmptyRow>
           <DisclosureList className="settings-fold" items={customEndpoints} idOf={(endpoint) => endpoint.id} ready={customEndpointsLoaded}>
             {(endpoint) => {
               const toggleBusy = customEndpointActionBusy('toggle', endpoint.id);

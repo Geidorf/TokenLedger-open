@@ -516,9 +516,11 @@ describe('quotaOverviewSummary', () => {
     );
     await waitFor(() => expect(answer).toBeDefined());
     expect(screen.queryByText('本机配置已删除，仅保留云端历史快照。')).toBeNull();
-    expect(screen.queryByText('没有公司额度来源')).toBeNull();
+    // 占着位置，还没说出口。
+    expect(screen.getByText('没有公司额度来源').closest('[aria-hidden="true"]')).not.toBeNull();
 
     await act(async () => { answer([]); });
+    expect(screen.getByText('没有公司额度来源').closest('[aria-hidden="true"]')).toBeNull();
     expect(screen.getByText('本机配置已删除，仅保留云端历史快照。')).toBeInTheDocument();
     view.unmount();
   });
@@ -1249,7 +1251,7 @@ describe('额度来源状态卡（T10.283）', () => {
     expect(screen.getByText('读取失败（保留旧值）')).toBeInTheDocument();
     expect(screen.getByText(/^截至 /)).toBeInTheDocument();
     expect(screen.getByText('需在原应用登录')).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Claude 详细原因：/)).toHaveAttribute('title', expect.stringContaining('claude_native_timeout'));
+    expect(screen.getByRole('button', { name: 'Claude 的详细原因' })).toHaveAccessibleDescription(expect.stringContaining('claude_native_timeout'));
     expect(screen.getByRole('progressbar', { name: 'Codex 5 小时额度 剩余额度' })).toHaveAttribute('aria-valuenow', '62');
     for (const name of ['Codex', 'Claude', 'Antigravity']) {
       expect(screen.getByRole('button', { name: `${name}：权限与数据边界` })).toHaveAttribute('aria-expanded', 'false');

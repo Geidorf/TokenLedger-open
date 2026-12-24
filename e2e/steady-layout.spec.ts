@@ -202,6 +202,42 @@ test.describe('画面稳定', () => {
     await expect(reason).toBeInViewport({ ratio: 1 });
   });
 
+  test('上下排着的卡：每张卡的内容从同一条左边线开始', async ({ page }) => {
+    for (const [hash, cards] of [
+      ['dashboard', '.dashboard-layout-card .metrics-grid, .dashboard-layout-card .quota-highlights, .dashboard-layout-card .panel'],
+      ['logs', '.usage-panel .panel, .details-summary'],
+      ['gateway', '.mw-page-stack > .mw-card'],
+      ['settings-quota', '.settings-group'],
+      ['settings-budget', '.settings-group'],
+      ['settings-data', '.settings-group'],
+    ] as const) {
+      await openPage(page, hash);
+      await expect(page.locator(cards).filter({ visible: true }).nth(1)).toBeVisible();
+      const insets = await page.locator(cards).evaluateAll((list) => list.filter((card) => card.getClientRects().length > 0).map((card) => {
+        const shown = document.createTreeWalker(card, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        // 有底色或描边的按钮以它为左缘（画在按钮或它的 ::before 上）；两样都没有的，点按区往外伸，看得见的只有里面的字。
+        const hasFace = (button: Element) => [null, '::before'].some((part) => {
+          const { backgroundColor, boxShadow } = getComputedStyle(button, part);
+          return boxShadow !== 'none' || !backgroundColor.endsWith(', 0)');
+        });
+        let left = Infinity;
+        while (shown.nextNode()) {
+          const node = shown.currentNode;
+          const holder = node.nodeType === Node.TEXT_NODE ? node.parentElement! : (node as Element);
+          if (node.nodeType === Node.TEXT_NODE ? !node.nodeValue!.trim() : !(holder.matches('svg, input, select, textarea, .mw-led, [aria-hidden="true"]') || (holder.matches('button') && hasFace(holder)))) continue;
+          if (holder.closest('.sr-only')) continue;
+          range.selectNode(node);
+          const box = range.getBoundingClientRect();
+          if (box.width > 1 && box.height > 1) left = Math.min(left, box.left);
+        }
+        return Math.round(left - card.getBoundingClientRect().left);
+      }));
+      // 图标在自己的格子里居中，会比文字多出 1px。
+      expect(Math.max(...insets) - Math.min(...insets), `${hash}：${insets.join('、')}`).toBeLessThanOrEqual(1);
+    }
+  });
+
   test('关闭模型接入：逐个工具报结果时弹窗大小不变', async ({ page }) => {
     await openPage(page, 'settings-model-access');
     const access = page.getByRole('switch', { name: '模型接入' });

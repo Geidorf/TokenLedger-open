@@ -2077,7 +2077,7 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   assert.match(css, /\.comparison-kpi-main \{[\s\S]*gap:\s*4px;/);
   assert.match(css, /\.comparison-kpi-main > b \{[\s\S]*flex:\s*1 1 auto;[\s\S]*min-width:\s*0;/);
   assert.match(css, /\.modal-content \.metrics-grid \{[\s\S]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/);
-  assert.match(css, /@media \(max-width: 1240px\) \{[\s\S]*\.modal-content \.metrics-grid \{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css, /@media \(max-width: 860px\) \{\s*\.modal-content \.metrics-grid \{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(css, /\.entity-modal-header \{[\s\S]*position:\s*sticky;[\s\S]*top:\s*calc\(-1 \* var\(--space-6\)\);[\s\S]*z-index:\s*calc\(var\(--z-raised\) \+ 1\);[\s\S]*background:\s*var\(--color-bg-panel\);/);
   assert.match(css, /\.entity-dashboard-modal > \* \{[\s\S]*flex-shrink:\s*0;/);
   assert.match(css, /\.entity-modal-actions \{[\s\S]*gap:\s*6px;/);
@@ -2089,7 +2089,7 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   assert.match(css, /Responsive KPI density[\s\S]*@media \(min-width: 341px\) and \(max-width: 860px\) \{\s*\.metrics-grid \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(css, /Responsive KPI density[\s\S]*\.metric-card \{[\s\S]*grid-template-columns: 28px minmax\(0, 1fr\);[\s\S]*padding: 12px;/);
   assert.match(css, /Responsive KPI density[\s\S]*\.metric-value \{[\s\S]*font-size: 20px;[\s\S]*white-space: nowrap;/);
-  assert.match(css, /Currency carries exact decision value[\s\S]*\.metric-card\.has-compact-value \.metric-value \{[\s\S]*font-size: 17px;[\s\S]*letter-spacing: -0\.03em;/);
+  assert.match(css, /Currency carries exact decision value[\s\S]*\.metric-card\.has-compact-value \.metric-value\.is-longest \{[\s\S]*font-size: 17px;[\s\S]*letter-spacing: -0\.03em;/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'components', 'MetricsGrid.tsx')), /compactValue: true[\s\S]*has-compact-value/);
   assert.match(css, /Responsive KPI density[\s\S]*@media \(max-width: 340px\) \{[\s\S]*?\.metrics-grid \{\s*grid-template-columns: 1fr;[\s\S]*\.metric-value \{[\s\S]*font-size: 26px;[\s\S]*white-space: nowrap;/);
 });

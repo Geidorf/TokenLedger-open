@@ -108,6 +108,7 @@
 | 列表换成更短的一批时留住滚动位置 | `src/hooks/useHeldScroll.ts` | 筛选、换时间段把整页变矮时用（请求、会话、网关请求日志）；行当场换，页尾再收上来。概览的卡片自己会滑，不叠用 |
 | 列表行里的「删除 → 确认」 | `src/components/settings/SettingsPrimitives.tsx::DeletableRowActions` | 预算与推送端点共用；两步在同一处换，行宽不变 |
 | 设置里一行按钮和它的结果 | `src/components/settings/SettingsPrimitives.tsx::SettingsActionRow` | 出错传 `error`、说明传 `note`，由它写在按钮下面并在需要时滚到看得见；卡片不自己摆结果 |
+| 设置里一列东西空着时的那一行 | `src/components/settings/SettingsPrimitives.tsx::SettingsEmptyRow` | 预算、推送端点、公司额度共用；读到之前先占好位置，读完是空的下面不动 |
 | 按钮里的图标与文字怎么换 | `src/components/ActionLabel.tsx`（`ActionLabel`、`IconSwap`、`SpinIcon`） | 忙、完成的说法盖在原位，按钮宽度不变；转圈停在整圈 |
 | 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |
 | 公历日算术（加减天、月界、自然周从周一开始） | `src/utils/civilDate.ts` | 预测与用量分析共用；`DAY_MS` 也只此一份 |

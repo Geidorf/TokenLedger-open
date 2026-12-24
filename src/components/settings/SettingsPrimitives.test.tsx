@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Power } from 'lucide-react';
 import { stubWebAnimations } from '../../../tests/webAnimations';
-import { DisclosurePanel, SettingsActionRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
+import { DisclosurePanel, SettingsActionRow, SettingsEmptyRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
 
 describe('DisclosurePanel', () => {
   it('只在展开时声明已挂载的控制目标', () => {
@@ -177,6 +177,22 @@ function InlineDeleteHarness({
   );
 }
 
+describe('SettingsEmptyRow', () => {
+  it('读到之前只占位置、不说「没有」；读到有内容就让出来', () => {
+    const row = (loaded: boolean, empty: boolean) => <SettingsEmptyRow loaded={loaded} empty={empty} label="还没有预算" />;
+    const view = render(row(false, true));
+    expect(screen.getByText('还没有预算').closest('[aria-hidden="true"]')).toHaveClass('invisible');
+
+    view.rerender(row(true, true));
+    expect(screen.getByText('还没有预算').closest('[aria-hidden="true"]')).toBeNull();
+    view.unmount();
+
+    const listed = render(row(false, true));
+    listed.rerender(row(true, false));
+    expect(screen.queryByText('还没有预算')).not.toBeInTheDocument();
+  });
+});
+
 describe('SettingsActionRow', () => {
   const animations = stubWebAnimations();
   afterEach(() => {
@@ -231,6 +247,12 @@ describe('SettingsActionRow 的结果', () => {
     expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' });
 
     view.rerender(row('没有网络'));
+    expect(scrolled).toHaveBeenCalledOnce();
+
+    // 按完已经滚去看别处的，不拉回来。
+    fireEvent.click(button);
+    button.parentElement!.getBoundingClientRect = () => ({ top: -300, bottom: -250 }) as DOMRect;
+    view.rerender(row('磁盘已满'));
     expect(scrolled).toHaveBeenCalledOnce();
   });
 });

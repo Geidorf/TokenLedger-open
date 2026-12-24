@@ -272,6 +272,11 @@
   padding: 13px 16px 12px;
 }
 
+/* 请求页上下两张卡都从 20px 起，中间这条跟着对齐。 */
+.details-summary > div {
+  padding-inline: var(--space-5);
+}
+
 .behavior-stat-icon {
   display: none;
 }

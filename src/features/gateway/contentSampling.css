@@ -1,8 +1,5 @@
-/* Content sampling: a deliberately quiet local-only safety surface. */
-.content-sampling {
-  overflow: hidden;
-  border-color: color-mix(in srgb, var(--color-border) 72%, var(--color-primary) 28%);
-}
+/* Content sampling: a deliberately quiet local-only safety surface.
+   关着时和旁边的卡片同一种边框、同一条左边线；开着才换成警示色。 */
 .content-sampling.is-active {
   border-color: color-mix(in srgb, var(--color-warning-text, #946200) 48%, var(--color-border));
   background:
@@ -13,7 +10,6 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px 20px 12px;
 }
 .content-sampling-title {
   display: flex;
@@ -27,6 +23,7 @@
   margin: 0;
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
+  font-weight: var(--weight-title);
   line-height: 1.4;
 }
 .content-sampling-title p {
@@ -59,7 +56,7 @@
   gap: 6px 12px;
   box-sizing: content-box;
   min-height: 44px;
-  padding: 10px 20px 14px;
+  padding-top: 8px;
   border-top: 1px solid var(--color-border-subtle, var(--color-border));
   color: var(--color-text-tertiary);
   font-size: var(--font-size-xs);
@@ -163,6 +160,5 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 720px) {
-  .content-sampling-head, .content-sampling-foot { padding-left: 14px; padding-right: 14px; }
   .content-sampling-grid, .mw-log-sample-content { grid-template-columns: minmax(0, 1fr); }
 }

@@ -14,7 +14,7 @@ import {
 } from '../../hooks/useAlertWebhooks';
 import { localized, useLang, useT, type Lang } from '../../i18n';
 import { localeForLang } from '../../utils/format';
-import { DeletableRowActions, SettingsActionRow, SettingsCard, SettingsGroup, SettingsRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
+import { DeletableRowActions, SettingsActionRow, SettingsCard, SettingsEmptyRow, SettingsGroup, SettingsRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
 import { Disclosure, DisclosureList, DisclosureNote } from '../Disclosure';
 import '../../styles/alertWebhook.css';
 
@@ -197,11 +197,7 @@ export function AlertWebhookCard() {
         <DisclosureNote className="settings-hint alert-webhook-note" role="note">
           {silent.length > 0 && t('webhook.silentSources', { kinds: silent.map((kind) => KIND_LABELS[kind]).join(t('webhook.row.separator')) })}
         </DisclosureNote>
-        <Disclosure open={view.endpoints.length === 0 && loaded} ready={loaded} className="settings-fold">
-          <SettingsRow label={t('webhook.empty.label')} hint={t('webhook.empty.hint')} icon={Send}>
-            <span />
-          </SettingsRow>
-        </Disclosure>
+        <SettingsEmptyRow className="settings-fold" loaded={loaded} empty={view.endpoints.length === 0} label={t('webhook.empty.label')} hint={t('webhook.empty.hint')} icon={Send} />
         <DisclosureList className="settings-fold" items={view.endpoints} idOf={(endpoint) => endpoint.id} ready={loaded}>
           {(endpoint) => (
             <div className="alert-webhook-endpoint" data-enabled={endpoint.enabled}>
@@ -272,7 +268,7 @@ export function AlertWebhookCard() {
       </SettingsGroup>
 
       <form className="alert-webhook-form" onSubmit={(event) => void submit(event)} aria-label={draft.id ? t('webhook.form.editTitle') : t('webhook.form.addTitle')}>
-        <h4 className="alert-webhook-form-title">{draft.id ? t('webhook.form.editTitle') : t('webhook.form.addTitle')}</h4>
+        <h4 className="settings-card-title">{draft.id ? t('webhook.form.editTitle') : t('webhook.form.addTitle')}</h4>
         <SettingsGroup>
           <SettingsRow label={t('webhook.form.target')} hint={t('webhook.form.targetHint')} wideControl>
             <div className="alert-webhook-fields">

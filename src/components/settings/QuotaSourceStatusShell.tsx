@@ -9,10 +9,10 @@
 // 语义，调用方传 `tone` 进来，这里不替它们合并。
 
 import type { ReactNode } from 'react';
-import { Info } from 'lucide-react';
 import { t } from '../../i18n';
 import { formatSourceAsOf } from '../../utils/quotaSourceView';
 import { Disclosure } from '../Disclosure';
+import { InfoTip } from '../InfoTip';
 
 export type QuotaSourceTone = 'pending' | 'waiting' | 'ready' | 'blocked';
 
@@ -51,11 +51,7 @@ export function QuotaSourceStatusShell({
       <div className="quota-source-message">
         <p>
           {sentence}
-          {detail && (
-            <span className="quota-source-info" role="note" tabIndex={0} title={detail} aria-label={t('qs.detailAria', { name, detail })}>
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
-          )}
+          {detail && <InfoTip label={t('qs.detailAria', { name })}>{detail}</InfoTip>}
         </p>
         {actions}
       </div>

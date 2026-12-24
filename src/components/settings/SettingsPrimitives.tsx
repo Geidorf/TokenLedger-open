@@ -6,7 +6,7 @@ import { Switch } from '../Switch';
 import { useMovedItems } from '../../hooks/useMovedItems';
 import { t, useLang } from '../../i18n';
 import { watchOutsidePress } from '../../utils/outsidePress';
-import { scrollToElement } from '../../utils/scrollToElement';
+import { isOnScreen, scrollToElement } from '../../utils/scrollToElement';
 
 interface SettingsSectionProps {
   id: string;
@@ -62,7 +62,8 @@ interface SettingsRowProps {
   hint?: string;
   hintId?: string;
   icon?: LucideIcon;
-  children: React.ReactNode;
+  /** 省略时这一行只有一句话：不留控件的位置，说明用满整行。 */
+  children?: React.ReactNode;
   danger?: boolean;
   wideControl?: boolean;
   busy?: boolean;
@@ -92,8 +93,20 @@ export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger,
           {hint && <RowHint id={hintId} text={hint} />}
         </div>
       </div>
-      <div className="settings-row-control">{children}</div>
+      {children && <div className="settings-row-control">{children}</div>}
     </div>
+  );
+}
+
+/**
+ * 一列东西空着时的那一行。读到之前先照它占好位置、不出声：读完真是空的，下面的卡片一动不动。
+ */
+export function SettingsEmptyRow({ loaded, empty, className = '', ...row }: SettingsRowProps & { loaded: boolean; empty: boolean; className?: string }) {
+  return (
+    <>
+      {!loaded && <div className={`${className} invisible`} aria-hidden="true"><SettingsRow {...row} /></div>}
+      <Disclosure className={className} open={loaded && empty} ready={loaded}><SettingsRow {...row} /></Disclosure>
+    </>
   );
 }
 
@@ -147,10 +160,10 @@ export function SettingsActionRow({ children, busy, error, errorId, note }: Sett
   useMovedItems(row, Children.toArray(children).map((child) => (isValidElement(child) ? child.key : '')).join());
   const pressed = useRef(false);
   useEffect(() => {
-    // 不是按出来的（打开页面时读到的状态）不滚。
+    // 不是按出来的（打开页面时读到的状态）不滚；按完已经去看别处了，也不把人拉回来。
     if (!pressed.current || !(error || note)) return;
     pressed.current = false;
-    scrollToElement(row.current, 'nearest');
+    if (row.current && isOnScreen(row.current)) scrollToElement(row.current, 'nearest');
   }, [error, note]);
   return (
     <>

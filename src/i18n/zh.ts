@@ -3063,7 +3063,7 @@ export const zh = {
   'qs.state.readFailedKept': '读取失败（保留旧值）',
   'qs.state.readFailed': '读取失败',
   'qs.asOf': '截至 {time}',
-  'qs.detailAria': '{name} 详细原因：{detail}',
+  'qs.detailAria': '{name} 的详细原因',
   'qs.installAria': '{name} 官方安装说明',
   'qs.installGuide': '安装说明',
   'qs.reading': '读取中…',

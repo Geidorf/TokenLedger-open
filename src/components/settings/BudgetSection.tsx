@@ -26,6 +26,7 @@ import {
   DeletableRowActions,
   SettingsActionRow,
   SettingsCard,
+  SettingsEmptyRow,
   SettingsGroup,
   SettingsRow,
   SettingsSection,
@@ -36,7 +37,7 @@ import { AlertWebhookCard } from './AlertWebhookCard';
 import '../../styles/budget.css';
 import { localized, t, useLang } from '../../i18n';
 import { ActionLabel } from '../ActionLabel';
-import { Disclosure, DisclosureList, DisclosureNote } from '../Disclosure';
+import { DisclosureList, DisclosureNote } from '../Disclosure';
 import { Meter } from '../Meter';
 
 interface Draft {
@@ -187,11 +188,7 @@ export function BudgetSection() {
         description={t('budget.list.description')}
       >
         <SettingsGroup>
-          <Disclosure open={loaded && settings.rules.length === 0} ready={loaded}>
-            <SettingsRow label={t('budget.empty.label')} hint={t('budget.empty.hint')} icon={Wallet}>
-              <span />
-            </SettingsRow>
-          </Disclosure>
+          <SettingsEmptyRow loaded={loaded} empty={settings.rules.length === 0} label={t('budget.empty.label')} hint={t('budget.empty.hint')} icon={Wallet} />
           <DisclosureList className="settings-fold" items={settings.rules} idOf={(rule) => rule.id} ready={loaded}>
             {(rule) => {
               const status = statusById.get(rule.id);

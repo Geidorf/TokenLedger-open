@@ -11,13 +11,7 @@
 }
 .alert-webhook-endpoint .settings-hint { color: var(--color-text-secondary); }
 .alert-webhook-note { color: var(--color-warning); }
-.alert-webhook-form { margin-top: 12px; }
-.alert-webhook-form-title {
-  margin: 0 0 6px;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
+.alert-webhook-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .alert-webhook-fields {
   display: flex;
   flex-wrap: wrap;
