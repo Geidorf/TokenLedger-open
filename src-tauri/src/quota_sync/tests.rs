@@ -2128,7 +2128,7 @@ fn native_lkg_stale_reasons_upload_as_generic_code() {
     }
 
     let settings = AppSettings {
-        quota_claude_codexbar_enabled: true,
+        quota_claude_fallback_cli_enabled: true,
         ..AppSettings::default()
     };
     for reason in [

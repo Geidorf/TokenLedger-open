@@ -42,9 +42,9 @@ function appSettings(consentVersion = 1): AppSettings {
     wallpaper_dynamic_bg_enabled: false,
     quota_codex_local_enabled: false,
     quota_claude_statusline_enabled: false,
-    quota_claude_codexbar_enabled: false,
+    quota_claude_fallback_cli_enabled: false,
     quota_antigravity_local_enabled: false,
-    quota_antigravity_codexbar_enabled: false,
+    quota_antigravity_fallback_cli_enabled: false,
     quota_custom_endpoints: [],
     quota_snapshot_sync_enabled: false,
   };

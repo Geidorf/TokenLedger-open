@@ -3,7 +3,6 @@ import golden from '../../fixtures/settings-defaults-v1/defaults.json';
 import { DAY_ROLLOVER_HOURS } from '../components/settings/DayRolloverCard';
 import { parseGatewayPort } from '../features/gateway/GatewayRuntimeCard';
 import { DEFAULT_SETTINGS } from '../types';
-import { FALLBACK_CLI_NAME } from './quotaDisplay';
 import {
   parseTrayHoverDelay,
   TRAY_HOVER_DELAY_CHOICES,
@@ -15,9 +14,7 @@ import {
 
 describe('settings-defaults-v1', () => {
   it('界面默认值与后端同一份', () => {
-    const defaults = Object.fromEntries(Object.entries(golden.defaults)
-      .map(([key, value]) => [key.replace('{bridge}', FALLBACK_CLI_NAME.toLowerCase()), value]));
-    expect(DEFAULT_SETTINGS).toEqual(defaults);
+    expect(DEFAULT_SETTINGS).toEqual(golden.defaults);
     for (const key of golden.backendOnly) expect(DEFAULT_SETTINGS).not.toHaveProperty(key);
   });
 

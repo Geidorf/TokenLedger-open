@@ -4367,7 +4367,7 @@ test('Claude enhanced quota prefers the bounded in-process PTY and keeps the thi
   assert.match(backend, /retry_candidates/);
   assert.match(backend, /state\.recent\.remove\(app_data_dir\)/);
   assert.match(backend, /resolve_fallback_cli_executables/);
-  assert.match(backend, /TOKENLEDGER_CODEXBAR_BIN/);
+  assert.match(backend, /TOKENLEDGER_FALLBACK_CLI_BIN/);
   assert.match(backend, /CodexBarCLI/);
   assert.match(backend, /capture_fallback_cli_provider_output\(program, app_data_dir, "claude", "auto", timeout\)/);
   assert.match(backend, /CLAUDE_FALLBACK_CLI_MAX_OUTPUT_BYTES/);
