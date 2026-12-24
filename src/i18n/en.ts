@@ -937,7 +937,7 @@ export const en: Record<MessageKey, string> = {
   'dayRollover.select.aria': 'Start of day',
   'dayRollover.option.zero': '0:00 (midnight)',
   'dayRollover.option.hour': '{hour}:00',
-  'dayRollover.note': 'Applies to "today" and "this week" in the dashboard, details, day and week budgets, export by range, CLI and local wallpaper. Month, year, heatmap and behavior analysis keep calendar days. Stored records are not rewritten.',
+  'dayRollover.note': 'Applies to "today" and "this week" in the dashboard, details, day and week budgets, export by range, CLI and local wallpaper, and to each day in behavior analysis and usage anomalies. Month, year, dates you pick and the heatmap keep calendar days. Stored records are not rewritten.',
   'language.card.title': 'Language',
   'language.card.hint': 'English is being rolled out page by page; pages not covered yet still show Chinese.',
   'language.option.zh': '中文',

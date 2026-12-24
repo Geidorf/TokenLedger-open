@@ -58,7 +58,7 @@ fn check(report: &AnomalyReport, kind: AnomalyKind) -> CheckState {
 
 #[test]
 fn empty_history_reports_insufficient_baseline_and_no_gateway() {
-    let report = detect(&[], None, now());
+    let report = detect(&[], None, now(), DayStart::CALENDAR);
     assert!(report.findings.is_empty());
     assert_eq!(report.checks.len(), AnomalyKind::ALL.len());
     assert_eq!(
@@ -78,7 +78,7 @@ fn empty_history_reports_insufficient_baseline_and_no_gateway() {
 #[test]
 fn steady_usage_has_no_findings() {
     let rows = steady(300_000, 0.5);
-    let report = detect(&rows, Some(&[]), now());
+    let report = detect(&rows, Some(&[]), now(), DayStart::CALENDAR);
     assert!(report.findings.is_empty(), "{:?}", kinds(&report));
     assert_eq!(
         check(&report, AnomalyKind::TokenSpike),
@@ -101,7 +101,7 @@ fn hour_spike_is_flagged_with_ratio_and_in_progress_hour_counts() {
     rows.push(row(at(24, 15, 10), 2_400_000, Some(4.0)));
     // 3× is below the 4× hour bar.
     rows.push(row(at(24, 9, 0), 900_000, Some(1.5)));
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     let token = report
         .findings
         .iter()
@@ -129,7 +129,7 @@ fn hour_spike_is_flagged_with_ratio_and_in_progress_hour_counts() {
 fn small_usage_never_crosses_the_floor() {
     let mut rows = steady(1_000, 0.001);
     rows.push(row(at(24, 15, 0), 50_000, Some(0.05)));
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     assert!(report.findings.is_empty(), "{:?}", kinds(&report));
 }
 
@@ -140,7 +140,7 @@ fn day_spike_uses_the_fourteen_days_before_the_recent_week() {
     for hour in 0..6 {
         rows.push(row(at(20, hour, 0), 500_000, Some(1.0)));
     }
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     let day = report
         .findings
         .iter()
@@ -161,7 +161,7 @@ fn unpriced_rows_make_the_bucket_cost_unknown_not_zero() {
     let mut rows = steady(300_000, 0.5);
     rows.push(row(at(24, 15, 0), 2_400_000, Some(40.0)));
     rows.push(row(at(24, 15, 1), 10, None));
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     assert!(report
         .findings
         .iter()
@@ -187,7 +187,7 @@ fn cache_hit_drop_compares_points_against_the_median_rate() {
         }
         rows.push(item);
     }
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     let drop = report
         .findings
         .iter()
@@ -212,7 +212,7 @@ fn cache_hit_drop_ignores_small_days() {
         }
         rows.push(item);
     }
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     assert!(!report
         .findings
         .iter()
@@ -237,7 +237,7 @@ fn cache_hit_drop_skips_days_without_a_proven_cache_split() {
         }
         rows.push(item);
     }
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     assert!(!report
         .findings
         .iter()
@@ -264,7 +264,7 @@ fn model_surge_uses_its_own_history() {
     let mut fresh = row(at(22, 9, 30), 9_000_000, Some(9.0));
     fresh.model = "model-c".into();
     rows.push(fresh);
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     let models: Vec<_> = report
         .findings
         .iter()
@@ -282,7 +282,7 @@ fn tool_surge_carries_the_tool() {
     for hour in 0..4 {
         rows.push(row(at(21, hour, 0), 3_000_000, Some(1.0)));
     }
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     let tool = report
         .findings
         .iter()
@@ -313,7 +313,7 @@ fn expensive_session_compares_with_the_median_session() {
     rows.push(session_row(at(22, 11, 0), "big", 3_000_000, Some(3.0)));
     // Expensive but finished before the recent week: not reported.
     rows.push(session_row(at(10, 10, 0), "old", 9_000_000, Some(9.0)));
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     let sessions: Vec<_> = report
         .findings
         .iter()
@@ -342,7 +342,7 @@ fn expensive_session_falls_back_to_tokens_when_unpriced() {
         ));
     }
     rows.push(session_row(at(23, 10, 0), "big", 4_000_000, None));
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     let big = report
         .findings
         .iter()
@@ -371,7 +371,7 @@ fn gateway_error_rate_needs_volume_rate_and_a_rise() {
     all.extend(outcomes(at(24, 13, 0), 30, 12)); // 40%: flagged
     all.extend(outcomes(at(24, 14, 0), 10, 8)); // too few attempts
     all.extend(outcomes(at(24, 11, 0), 40, 6)); // 15%: under 20%
-    let report = detect(&[], Some(&all), now());
+    let report = detect(&[], Some(&all), now(), DayStart::CALENDAR);
     let errors: Vec<_> = report
         .findings
         .iter()
@@ -392,7 +392,7 @@ fn gateway_errors_already_common_are_not_a_spike() {
         all.extend(outcomes(at(day, 10, 0), 40, 12)); // 30% normally
     }
     all.extend(outcomes(at(24, 13, 0), 30, 12)); // 40%: only 10 points up
-    let report = detect(&[], Some(&all), now());
+    let report = detect(&[], Some(&all), now(), DayStart::CALENDAR);
     assert!(report.findings.is_empty(), "{:?}", kinds(&report));
 }
 
@@ -403,7 +403,7 @@ fn findings_sort_newest_first() {
         rows.push(row(at(20, hour, 0), 500_000, Some(1.0)));
     }
     rows.push(row(at(24, 15, 0), 4_000_000, Some(8.0)));
-    let report = detect(&rows, None, now());
+    let report = detect(&rows, None, now(), DayStart::CALENDAR);
     let dates: Vec<_> = report.findings.iter().map(|f| f.last_at.date()).collect();
     let mut sorted = dates.clone();
     sorted.sort_by(|a, b| b.cmp(a));
@@ -438,6 +438,13 @@ fn finding(
     }
 }
 
+fn report_of(findings: Vec<AnomalyFinding>, day_start: DayStart) -> AnomalyReport {
+    AnomalyReport {
+        findings,
+        ..detect(&[], None, now(), day_start)
+    }
+}
+
 fn utc_now() -> DateTime<Utc> {
     DateTime::parse_from_rfc3339("2026-10-24T07:30:00Z")
         .unwrap()
@@ -454,10 +461,11 @@ fn notifications_are_off_by_default() {
         "2026-10-24 15:00",
         at(24, 15, 10),
     )];
+    let report = report_of(findings.to_vec(), DayStart::CALENDAR);
     let planned = plan_alerts(
         &AnomalySettings::default(),
         &mut state,
-        &findings,
+        &report,
         now(),
         utc_now(),
     );
@@ -491,14 +499,15 @@ fn each_recent_finding_notifies_once() {
             at(23, 23, 0),
         ),
     ];
-    let planned = plan_alerts(&settings, &mut state, &findings, now(), utc_now());
+    let report = report_of(findings.to_vec(), DayStart::CALENDAR);
+    let planned = plan_alerts(&settings, &mut state, &report, now(), utc_now());
     assert_eq!(planned.len(), 1);
     assert_eq!(planned[0].title, "用量异常：Token 突增");
     assert_eq!(planned[0].body, "今天 15:00 的有效 Token 是平时的 8.0 倍");
     let again = plan_alerts(
         &settings,
         &mut state,
-        &findings,
+        &report,
         now(),
         utc_now() + Duration::minutes(5),
     );
@@ -522,13 +531,14 @@ fn notifications_are_capped_per_hour_and_resume_later() {
             item
         })
         .collect();
+    let report = report_of(findings, DayStart::CALENDAR);
     assert_eq!(
-        plan_alerts(&settings, &mut state, &findings, now(), utc_now()).len(),
+        plan_alerts(&settings, &mut state, &report, now(), utc_now()).len(),
         3
     );
     let later = utc_now() + Duration::minutes(61);
     assert_eq!(
-        plan_alerts(&settings, &mut state, &findings, now(), later).len(),
+        plan_alerts(&settings, &mut state, &report, now(), later).len(),
         2
     );
 }
@@ -617,4 +627,109 @@ fn webhook_cost_text_only_for_dollar_findings() {
     session.kind = AnomalyKind::ExpensiveSession;
     let text = cost_text(&session).unwrap();
     assert!(text.starts_with("这个会话预估费用 $12.35"));
+}
+
+fn day_ids(report: &AnomalyReport) -> Vec<&str> {
+    report
+        .findings
+        .iter()
+        .filter(|finding| finding.granularity == Granularity::Day)
+        .map(|finding| finding.id.as_str())
+        .collect()
+}
+
+/// 10-20 is quiet until midnight; 10-21 00:00–02:00 burns far more than any usual day.
+fn late_night_spike() -> Vec<UsageRow> {
+    let mut rows: Vec<_> = steady(400_000, 0.1)
+        .into_iter()
+        .filter(|row| row.at < at(21, 0, 0))
+        .collect();
+    rows.push(row(at(21, 1, 0), 9_000_000, Some(0.1)));
+    rows
+}
+
+#[test]
+fn late_night_usage_belongs_to_the_day_the_user_is_still_in() {
+    let four = DayStart::from_hour(4);
+    let report = detect(&late_night_spike(), None, at(21, 2, 0), four);
+    assert!(day_ids(&report).contains(&"tokenSpike:2026-10-20:"));
+    let spike = &report.findings[0];
+    assert!(is_recent(spike, at(21, 3, 59), four));
+    let day = report
+        .findings
+        .iter()
+        .find(|finding| finding.id == "tokenSpike:2026-10-20:")
+        .unwrap();
+    assert!(day.in_progress);
+    assert!(!is_recent(day, at(21, 4, 0), four));
+    // An hour keeps its wall-clock name.
+    assert!(report
+        .findings
+        .iter()
+        .any(|finding| finding.id == "tokenSpike:2026-10-21 01:00:"));
+    let calendar = detect(&late_night_spike(), None, at(21, 2, 0), DayStart::CALENDAR);
+    assert!(day_ids(&calendar).contains(&"tokenSpike:2026-10-21:"));
+}
+
+#[test]
+fn the_oldest_baseline_day_is_whole() {
+    // Only 10-04 (the first of 14 baseline days) could make the fifth active day.
+    let rows: Vec<_> = [
+        at(4, 3, 59),
+        at(5, 9, 0),
+        at(6, 9, 0),
+        at(7, 9, 0),
+        at(8, 9, 0),
+    ]
+    .map(|at| row(at, 400_000, Some(0.1)))
+    .to_vec();
+    let state = |rows: &[UsageRow]| {
+        let report = detect(rows, None, now(), DayStart::from_hour(4));
+        check(&report, AnomalyKind::TokenSpike)
+    };
+    assert_eq!(state(&rows), CheckState::InsufficientBaseline);
+    let mut inside = rows.clone();
+    inside[0].at = at(4, 4, 0);
+    assert_eq!(state(&inside), CheckState::Evaluated);
+}
+
+#[test]
+fn changing_the_day_start_neither_repeats_nor_swallows_an_alert() {
+    let settings = AnomalySettings { notify: true };
+    let day_only = |now, start| {
+        let mut report = detect(&late_night_spike(), None, now, start);
+        report
+            .findings
+            .retain(|finding| finding.id.starts_with("tokenSpike:") && finding.bucket.len() == 10);
+        report
+    };
+    let four = DayStart::from_hour(4);
+    // The state file of the previous version has no day start: the alert was dated by the calendar.
+    let mut state: AlertState = serde_json::from_value(serde_json::json!({
+        "fired": [{ "id": "tokenSpike:2026-10-21:", "firedAt": "2026-10-21T01:05:00Z" }],
+        "sent": []
+    }))
+    .unwrap();
+    let utc = |hour, minute| at(21, hour, minute).and_utc();
+    let report = day_only(at(21, 2, 0), four);
+    assert_eq!(day_ids(&report), ["tokenSpike:2026-10-20:"]);
+    assert!(plan_alerts(&settings, &mut state, &report, at(21, 2, 0), utc(2, 0)).is_empty());
+
+    // The same date alerts for its own usage once that day has begun.
+    let mut rows = late_night_spike();
+    rows.push(row(at(21, 9, 0), 9_000_000, Some(0.1)));
+    let mut report = detect(&rows, None, at(21, 9, 30), four);
+    report
+        .findings
+        .retain(|finding| finding.id == "tokenSpike:2026-10-21:");
+    let planned = plan_alerts(&settings, &mut state, &report, at(21, 9, 30), utc(9, 30));
+    assert_eq!(planned.len(), 1);
+
+    // Switching back does not repeat it.
+    let mut report = detect(&rows, None, at(21, 9, 40), DayStart::CALENDAR);
+    report
+        .findings
+        .retain(|finding| finding.id == "tokenSpike:2026-10-21:");
+    assert_eq!(report.findings.len(), 1);
+    assert!(plan_alerts(&settings, &mut state, &report, at(21, 9, 40), utc(9, 40)).is_empty());
 }

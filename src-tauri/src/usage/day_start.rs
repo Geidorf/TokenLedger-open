@@ -6,7 +6,7 @@
 //! 有意按日历算、不受起始时刻影响的有三处，都从这里取值而不是各自写零点：
 //! - 本月、今年从 1 日零点起；自定义区间是用户点选的日历日期；
 //! - 热力图与按日趋势的日期键（契约：所选时区的本地日期）；
-//! - 行为分析与异常检测的日期、上传云端的按日分片，见各自传入的 [`DayStart::CALENDAR`]。
+//! - 上传云端的按日分片：服务端按日整体替换，见传入的 [`DayStart::CALENDAR`]。
 
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 
@@ -134,6 +134,18 @@ impl DayStart {
         } else {
             wall.date()
         }
+    }
+
+    /// 账本时间文本（`YYYY-MM-DD HH:MM:SS`）属于哪一天，写成 `YYYY-MM-DD`。
+    pub(crate) fn day_key(self, stored: &str) -> String {
+        let calendar = stored.get(..10).unwrap_or_default();
+        if self == Self::CALENDAR {
+            return calendar.to_string();
+        }
+        NaiveDateTime::parse_from_str(stored, "%Y-%m-%d %H:%M:%S").map_or_else(
+            |_| calendar.to_string(),
+            |wall| self.day_of(wall).format("%Y-%m-%d").to_string(),
+        )
     }
 
     /// 这一天开始的钟面时刻。

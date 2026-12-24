@@ -8,6 +8,7 @@
 //! Notification text carries the source name, window name, remaining percent
 //! and reset time — never an account, amount or path.
 
+use super::level::shown_remaining;
 use super::MAX_FUTURE_CLOCK_SKEW_SECONDS;
 use super::{
     QuotaProviderEnvelope, QuotaStatus, QuotaUnit, QuotaWindowSnapshot, QuotaWindowStatus,
@@ -363,8 +364,7 @@ pub(crate) fn fresh_percent_reading(
         }
         None => None,
     };
-    let remaining = (100.0 - used.round()).clamp(0.0, 100.0) as u8;
-    Some((remaining, resets_at))
+    Some((shown_remaining(used), resets_at))
 }
 
 fn notification_text(

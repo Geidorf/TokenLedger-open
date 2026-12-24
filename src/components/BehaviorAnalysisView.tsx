@@ -1,4 +1,4 @@
-import { localDateKey } from '../utils/localDate';
+import { localDateKey, userDay } from '../utils/localDate';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from './EmptyState';
@@ -57,6 +57,8 @@ interface Props {
   onOpenTool?: (tool: string, range: CustomDateRange | null) => void;
   /** Session ranking row: open the details page with `drill.filters`, over `drill.range` when it is set. */
   onOpenSession?: (drill: BehaviorSessionDrill) => void;
+  /** 用户设的每天起始时刻，0–6 点。 */
+  dayStartHour?: number;
   /** 行为契约 v1.2 的项目筛选；空数组表示不筛选。 */
   projectFilter?: string[];
   onProjectFilterChange?: (keys: string[]) => void;
@@ -210,7 +212,7 @@ function refreshAnnouncementText(note: RefreshAnnouncement): string {
   return t('behavior.refreshedAt', { time: note.time ?? t('behavior.justNow') });
 }
 
-export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loading, refreshing = false, updatedAt = null, error, scope, range, customRange, onRangeChange, onRetry, onViewLocal, onSelectDate, onOpenTool, onOpenSession, projectFilter = [], onProjectFilterChange, onOpenProjectSettings, onRebuildProjectIndex, projectBackfill = null, ledgerEmpty = false, onScan, scanBusy = false }: Props) {
+export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loading, refreshing = false, updatedAt = null, error, scope, range, customRange, onRangeChange, onRetry, onViewLocal, onSelectDate, onOpenTool, onOpenSession, dayStartHour = 0, projectFilter = [], onProjectFilterChange, onOpenProjectSettings, onRebuildProjectIndex, projectBackfill = null, ledgerEmpty = false, onScan, scanBusy = false }: Props) {
   const lang = useLang();
   const { effective } = useTheme(); // Tool-ranking/session-ranking colours below must recompute on theme toggle (T10.178 review P2-1).
   const { hidden: hideProjectNames, setHidden: setHideProjectNames } = useHideProjectNames();
@@ -246,19 +248,19 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   // requested, so lookups and drill-downs use these, not the current preset,
   // which may already mean another day (review F2).
   const analysedWindow: BehaviorAnalysedWindow | null = data
-    ? { range: data.meta.range, start: data.meta.start, end: data.meta.end, timezone: data.meta.timezone }
+    ? { range: data.meta.range, start: data.meta.start, end: data.meta.end, timezone: data.meta.timezone, dayStartHour }
     : null;
   const sessionAnalysis = useBehaviorSessionAnalysis(analysedWindow);
   useEffect(() => {
     setDraftStart(customRange?.start || '');
     setDraftEnd(customRange?.end || '');
   }, [range, customRange]);
-  // Judged again on a new local day; the check runs on the next render of that day.
-  const hostToday = localDateKey(new Date());
+  // Judged again at midnight and when the user's day starts; the check runs on the next render.
+  const hostToday = `${localDateKey(new Date())}|${localDateKey(userDay(new Date(), dayStartHour))}`;
   useEffect(() => {
-    const next = quickRangeOf(range, customRange, new Date());
+    const next = quickRangeOf(range, customRange, new Date(), dayStartHour);
     if (next) setPreset(next);
-  }, [range, customRange, hostToday]);
+  }, [range, customRange, hostToday, dayStartHour]);
   // Reset the drill-down selection when the analysed window changes, not on
   // every result: a refresh of the same query keeps the chosen date, hour,
   // model and page (T10.151 hand-off item 5).
@@ -406,7 +408,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     setCustomExpanded(false);
     setPreset(id);
     if (id === 'today') return onRangeChange('today');
-    onRangeChange('custom', quickRangeBounds(id, new Date()));
+    onRangeChange('custom', quickRangeBounds(id, new Date(), dayStartHour));
   };
   return <section className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
     {/* 范围栏是第一行，与概览/记录的页内工具行同一位置；页名由侧栏与子标签给出，这里不再写可见大标题（T10.276）。 */}

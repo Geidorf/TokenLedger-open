@@ -68,8 +68,12 @@ tokenledger-cli <命令> [选项] [--json]
 tokenledger-cli usage week --by agent
 tokenledger-cli usage month --by model --json | jq '.breakdown.rows[0]'
 tokenledger-cli export --from 2026-10-01 --to 2026-10-31 --format csv --output october.csv
-tokenledger-cli status            # 今日 1.23M · $4.56 | 预算 82% | Codex 5h 余 37%
+tokenledger-cli status            # 今日 1.23M · ≈$4.56 | 预算 82% | Codex 5h 余 37%
 ```
+
+### 数字的写法
+
+表格与 `status` 的一行摘要和桌面界面写法相同：Token 写成 `1.2K`、`1.23M`、`1.00B`，次数带千分位，预估费用写成 `≈$3.20`、不到一分钱写 `<$0.01`、算不出来写「不可得」，额度剩余取整数。这些文字会随界面调整；脚本请用 `--json`，其中的数值字段是未舍入的原始数值。
 
 ### 状态栏插件
 

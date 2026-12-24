@@ -304,6 +304,7 @@ function MainApp() {
     range: statsHook.range,
     customRange: statsHook.customRange,
     timezone: currentTimezone(),
+    dayStartHour: settings.appSettings.day_rollover_hour,
     active: activeTab === 'behavior',
   });
   const projectDimension = useProjectDimension(activeTab === 'behavior');
@@ -623,6 +624,7 @@ function MainApp() {
               overview={activeTab === 'dashboard' && (
                 <DashboardTab
                   hasPageTitle
+                  dayStartHour={settings.appSettings.day_rollover_hour}
                   stats={statsHook.stats}
                   statsLoading={statsHook.statsLoading}
                   statsError={statsHook.statsError}
@@ -721,6 +723,7 @@ function MainApp() {
                   scope={statsHook.dataScope}
                   range={statsHook.range}
                   customRange={statsHook.customRange}
+                  dayStartHour={settings.appSettings.day_rollover_hour}
                   onRangeChange={statsHook.changeRange}
                   onRetry={() => void behaviorAnalysis.reload()}
                   onViewLocal={statsHook.selectLocalScope}

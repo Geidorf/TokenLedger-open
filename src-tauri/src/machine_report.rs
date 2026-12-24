@@ -10,6 +10,8 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 
 use crate::app_paths::AppContext;
+use crate::number_format::{format_count, format_estimated_usd, format_tokens};
+use crate::quota::level::shown_remaining;
 use crate::quota::QuotaProviderEnvelope;
 use crate::usage::LocalStatsQuery;
 
@@ -400,7 +402,7 @@ pub(crate) fn status_from(
     if let Some(status) = &tightest_budget {
         parts.push(format!(
             "预算 {}",
-            fmt_percent(status["percent"].as_f64().unwrap_or(0.0))
+            fmt_budget_percent(status["percent"].as_f64().unwrap_or(0.0))
         ));
     }
     if let Some(window) = &tightest_quota {
@@ -408,7 +410,7 @@ pub(crate) fn status_from(
             "{} {} 余 {}",
             window["provider"].as_str().unwrap_or_default(),
             window["window"].as_str().unwrap_or_default(),
-            fmt_percent(window["remainingPercent"].as_f64().unwrap_or(0.0))
+            fmt_remaining(window["remainingPercent"].as_f64().unwrap_or(0.0))
         ));
     }
     if let Some(message) = quota_message {
@@ -430,41 +432,35 @@ pub(crate) fn status_from(
     }))
 }
 
-// ---- 数字的写法：JSON 里的一句话状态与终端表格共用 ----
+// ---- 给人看的写法：JSON 里的一句话状态与终端表格共用；JSON 的数值字段不经过这里 ----
 
-/// Token 与次数：千以下原样，往上用 K / M / B 保留两位小数。缺失显示「—」。
+/// 整数字段；预算的用量在 JSON 里是浮点，取最近的整数。
+fn whole(value: &Value) -> Option<i64> {
+    value
+        .as_i64()
+        .or_else(|| value.as_f64().map(|number| number.round() as i64))
+}
+
 pub(crate) fn fmt_tokens(value: &Value) -> String {
-    let Some(number) = value.as_f64() else {
-        return "—".to_string();
-    };
-    let abs = number.abs();
-    if abs < 1_000.0 {
-        return format!("{number:.0}");
-    }
-    let (scaled, suffix) = if abs >= 1e9 {
-        (number / 1e9, "B")
-    } else if abs >= 1e6 {
-        (number / 1e6, "M")
-    } else {
-        (number / 1e3, "K")
-    };
-    format!("{scaled:.2}{suffix}")
+    format_tokens(whole(value))
 }
 
-/// 预估费用（美元）；`null` 表示价格不可得，显示「—」而不是 $0。
+pub(crate) fn fmt_count(value: &Value) -> String {
+    format_count(whole(value))
+}
+
 pub(crate) fn fmt_cost(value: &Value) -> String {
-    match value.as_f64() {
-        Some(cost) => format!("${cost:.2}"),
-        None => "—".to_string(),
-    }
+    format_estimated_usd(value.as_f64())
 }
 
-pub(crate) fn fmt_percent(value: f64) -> String {
-    if (value - value.round()).abs() < 0.05 {
-        format!("{value:.0}%")
-    } else {
-        format!("{value:.1}%")
-    }
+/// 预算用了百分之几：舍去小数，没到 100% 就不写成 100%（同前端 `budgetReading`）。
+pub(crate) fn fmt_budget_percent(percent: f64) -> String {
+    format!("{:.0}%", percent.floor())
+}
+
+/// 额度还剩百分之几：与看板、托盘同一个整数。
+pub(crate) fn fmt_remaining(percent: f64) -> String {
+    format!("{}%", shown_remaining(100.0 - percent))
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 import { formatEstimatedUsd, formatTokens } from './format';
-import { localDateKey } from './localDate';
+import { localDateKey, userDay } from './localDate';
 import { toolDisplayName } from './toolDisplayName';
 import { localized, t } from '../i18n';
 
@@ -147,8 +147,10 @@ function formatValue(value: number, unit: AnomalyUnit): string {
   return t('usageAnomaly.value.tokens', { tokens: formatTokens(value) });
 }
 
-/** `2026-10-24 15:00` → `今天 15:00`；`2026-10-23` → `昨天`；更早的保留 `10-21`（随界面语言）。 */
-export function bucketLabel(finding: Pick<AnomalyFinding, 'bucket' | 'granularity'>, today: Date = new Date()): string {
+/** `2026-10-24 15:00` → `今天 15:00`；`2026-10-23` → `昨天`；更早的保留 `10-21`（随界面语言）。
+ * 天与会话的日期按用户的起始时刻归日，和它的「今天」比；小时写的是钟面时间，和日历上的今天比。 */
+export function bucketLabel(finding: Pick<AnomalyFinding, 'bucket' | 'granularity'>, now: Date = new Date(), dayStartHour = 0): string {
+  const today = finding.granularity === 'hour' ? now : userDay(now, dayStartHour);
   const date = finding.bucket.slice(0, 10);
   const iso = (offset: number) =>
     localDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
@@ -166,7 +168,7 @@ export interface FindingCopy {
 }
 
 /** 一条异常的卡片文案：是什么、何时、多少、和平时比如何。 */
-export function describeFinding(finding: AnomalyFinding, today: Date = new Date()): FindingCopy {
+export function describeFinding(finding: AnomalyFinding, now: Date = new Date(), dayStartHour = 0): FindingCopy {
   const subject = finding.kind === 'toolSurge' || finding.kind === 'expensiveSession'
     ? toolDisplayName(finding.tool ?? finding.subject ?? '')
     : finding.subject ?? '';
@@ -185,7 +187,7 @@ export function describeFinding(finding: AnomalyFinding, today: Date = new Date(
     const usual = finding.kind === 'expensiveSession' ? 'usageAnomaly.comparison.session' : finding.granularity === 'hour' ? 'usageAnomaly.comparison.hour' : 'usageAnomaly.comparison.day';
     comparison = t(usual, { baseline }) + (finding.ratio !== null ? t('usageAnomaly.comparison.ratio', { ratio: `${finding.ratio}×` }) : '');
   }
-  const label = bucketLabel(finding, today);
+  const label = bucketLabel(finding, now, dayStartHour);
   const when = finding.inProgress ? t('usageAnomaly.when.inProgress', { when: label }) : label;
   return { title, when, value: formatValue(finding.value, finding.unit), comparison };
 }

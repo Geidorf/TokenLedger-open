@@ -3,7 +3,8 @@ import type { LocalizedText } from '../i18n/localizedText';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { BehaviorAnalysisResponse, CustomDateRange, DataScope, RangeKey } from '../types';
-import { localDateKey } from '../utils/localDate';
+import { addCivilDays } from '../utils/civilDate';
+import { localDateKey, userDay } from '../utils/localDate';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
 import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { reportError } from '../utils/reportError';
@@ -15,15 +16,19 @@ import { reportError } from '../utils/reportError';
  */
 export const BEHAVIOR_REFRESH_DEBOUNCE_MS = 400;
 
-/** `YYYY-MM-DD` of `now` in the selected zone; the host date if the zone is unusable. */
-export function selectedZoneDay(timeZone: string, now = new Date()): string {
+/**
+ * `YYYY-MM-DD` of `now` in the selected zone; the host date if the zone is unusable.
+ * With a day start, the hours before it still belong to the previous day.
+ */
+export function selectedZoneDay(timeZone: string, now = new Date(), dayStartHour = 0): string {
   try {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
-      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
     }).formatToParts(now).map((part) => [part.type, part.value]));
-    return `${parts.year}-${parts.month}-${parts.day}`;
+    const day = `${parts.year}-${parts.month}-${parts.day}`;
+    return Number(parts.hour) < dayStartHour ? addCivilDays(day, -1) ?? day : day;
   } catch {
-    return localDateKey(now);
+    return localDateKey(userDay(now, dayStartHour));
   }
 }
 
@@ -63,8 +68,9 @@ export function useBehaviorAnalysis({
   range,
   customRange,
   timezone,
+  dayStartHour = 0,
   active = true,
-}: { scope: DataScope; range: RangeKey; customRange: CustomDateRange | null; timezone: string; active?: boolean }) {
+}: { scope: DataScope; range: RangeKey; customRange: CustomDateRange | null; timezone: string; dayStartHour?: number; active?: boolean }) {
   const [data, setData] = useState<BehaviorAnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -79,8 +85,8 @@ export function useBehaviorAnalysis({
   const inFlight = useRef(false);
   // A ledger update arrived after the newest read began.
   const ledgerStale = useRef(false);
-  // Selected-zone date the shown result was read on, to notice a new day.
-  const loadedDay = useRef<{ timezone: string; day: string } | null>(null);
+  // Selected-zone day (from the user's day start) the shown result was read on, to notice a new day.
+  const loadedDay = useRef<{ timezone: string; dayStartHour: number; day: string } | null>(null);
   // Settles once `stats-updated` is registered (or failed to register); every
   // read waits for it, so no update can slip in before the listener exists.
   const listenerReady = useRef<Promise<void>>(Promise.resolve());
@@ -120,7 +126,7 @@ export function useBehaviorAnalysis({
       reset({ key: 'behavior.needDateRange' });
       return;
     }
-    const queryKey = JSON.stringify([range, bounds.start ?? null, bounds.end ?? null, timezone, projectFilter]);
+    const queryKey = JSON.stringify([range, bounds.start ?? null, bounds.end ?? null, timezone, dayStartHour, projectFilter]);
     if (dataQueryKey.current === queryKey) {
       setRefreshing(true);
     } else {
@@ -137,7 +143,7 @@ export function useBehaviorAnalysis({
     if (!isCurrentRequest(requestId, id)) return;
     // This read covers every update seen so far.
     ledgerStale.current = false;
-    const day = selectedZoneDay(timezone);
+    const day = selectedZoneDay(timezone, new Date(), dayStartHour);
     try {
       // v1.2 project fields are checked here; a broken project section is dropped whole.
       const request: { query: Record<string, unknown>; projects?: string[] } = {
@@ -158,7 +164,7 @@ export function useBehaviorAnalysis({
       const response = parseBehaviorProjectFields(await invoke<BehaviorAnalysisResponse>('get_local_behavior_analysis', request));
       if (!isCurrentRequest(requestId, id)) return;
       dataQueryKey.current = queryKey;
-      loadedDay.current = { timezone, day };
+      loadedDay.current = { timezone, dayStartHour, day };
       setData((previous) => (sameBehaviorSnapshot(previous, response) ? previous : response));
       setUpdatedAt(new Date().toISOString());
       setError(null);
@@ -173,7 +179,7 @@ export function useBehaviorAnalysis({
         backgroundRefresh.current?.settled();
       }
     }
-  }, [active, customRange, projectFilter, range, scope, timezone]);
+  }, [active, customRange, dayStartHour, projectFilter, range, scope, timezone]);
 
   const reloadRef = useRef(reload);
   useEffect(() => { reloadRef.current = reload; }, [reload]);
@@ -213,7 +219,7 @@ export function useBehaviorAnalysis({
     };
     const newDay = () => {
       const loaded = loadedDay.current;
-      return loaded !== null && selectedZoneDay(loaded.timezone) !== loaded.day;
+      return loaded !== null && selectedZoneDay(loaded.timezone, new Date(), loaded.dayStartHour) !== loaded.day;
     };
     const onStatsUpdated = () => {
       ledgerStale.current = true;

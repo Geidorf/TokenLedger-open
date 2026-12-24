@@ -95,6 +95,8 @@ interface DashboardTabProps {
   /** 日期下钻：进入该日的单日复盘（审计 P0-1）。 */
   /** `entity` 只在热力图只看某个 Agent、模型或账号时传：单日明细同时按它筛选。 */
   onSelectDate?: (date: string, entity?: { tools: string[]; models: string[]; providers?: string[] }) => void;
+  /** 用户设的每天起始时刻，0–6 点。 */
+  dayStartHour?: number;
   /**
    * 额度详情在用量 · 额度子页时给出：概览只留额度要点，点开跳过去，
    * 不再在概览里重复渲染完整额度面板与恢复入口。
@@ -361,6 +363,7 @@ export function DashboardTab({
   onQuotaNotify,
   refreshCompletedAt,
   onSelectDate,
+  dayStartHour,
   onOpenAllowances,
   onOpenBudgetSettings,
 }: DashboardTabProps) {
@@ -922,7 +925,7 @@ export function DashboardTab({
                 }} />;
             case 'anomaly':
               // 异常只读本机账本，云端口径没有对应数据。
-              return scope === 'local' ? <UsageAnomalyPanel onSelectDate={onSelectDate} /> : null;
+              return scope === 'local' ? <UsageAnomalyPanel onSelectDate={onSelectDate} dayStartHour={dayStartHour} /> : null;
             case 'budget':
               return <Suspense fallback={null}><BudgetOverviewCard scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>;
             case 'insights':

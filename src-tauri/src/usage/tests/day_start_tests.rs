@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Local, TimeZone};
 use chrono_tz::Tz;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
 use crate::settings::{save_settings_file, AppSettings};
@@ -170,14 +170,67 @@ fn week_trend_covers_the_whole_week_before_mondays_day_start() {
     assert_eq!(trends[0]["date"], "2026-10-12");
 }
 
-/// 契约写明行为分析的今日从零点起；是否改为跟随起始时刻是产品问题。
+fn behavior(app: &AppContext, query: LocalStatsQuery, now: DateTime<Local>) -> Value {
+    local_behavior_analysis_at(app, query, None, now).unwrap()
+}
+
 #[test]
-fn behavior_analysis_keeps_the_calendar_day() {
+fn behavior_analysis_reads_the_same_today_and_week_as_the_overview() {
     let app = app_starting_at_four("day_start_behavior", &AROUND_MIDNIGHT);
-    let behavior: Value =
-        local_behavior_analysis_at(&app, query("today"), None, at(2026, 10, 20, 2)).unwrap();
-    assert_eq!(behavior["meta"]["recordCount"], 1);
-    assert_eq!(behavior["meta"]["start"], "2026-10-20");
+    let now = at(2026, 10, 20, 2);
+    let today = behavior(&app, query("today"), now);
+    assert_eq!(today["meta"]["recordCount"], 2);
+    assert_eq!(today["meta"]["start"], "2026-10-19");
+    assert_eq!(today["meta"]["end"], "2026-10-19");
+    assert_eq!(today["summary"]["activeDays"], 1);
+    // 小时仍是钟面小时，只有它归属的那一天变了。
+    assert_eq!(
+        today["dayHours"],
+        json!([
+            { "date": "2026-10-19", "hour": 1, "tokens": 100, "requests": 1 },
+            { "date": "2026-10-19", "hour": 12, "tokens": 100, "requests": 1 },
+        ])
+    );
+    assert_eq!(today["modelDays"].as_array().unwrap().len(), 1);
+    assert_eq!(today["meta"]["lastRecordAt"], "2026-10-20 01:00:00");
+
+    // 凌晨三点那条属于上一周的周日。
+    let week = behavior(&app, query("week"), now);
+    assert_eq!(week["meta"]["recordCount"], 2);
+    let all = behavior(&app, query("all"), now);
+    assert_eq!(all["meta"]["start"], "2026-10-18");
+    assert_eq!(all["summary"]["activeDays"], 2);
+}
+
+#[test]
+fn behavior_analysis_keeps_month_and_custom_windows_on_the_calendar() {
+    let app = app_starting_at_four(
+        "day_start_behavior_month",
+        &[
+            "2026-09-30 23:00:00",
+            "2026-10-01 02:00:00",
+            "2026-10-01 12:00:00",
+            "2026-10-02 02:00:00",
+            "2026-10-03 02:00:00",
+        ],
+    );
+    let custom = LocalStatsQuery {
+        start: Some("2026-10-01".into()),
+        end: Some("2026-10-02".into()),
+        ..query("custom")
+    };
+    for (query, records, days) in [(query("month"), 4, 2), (custom, 3, 1)] {
+        let analysis = behavior(&app, query, at(2026, 10, 3, 5));
+        assert_eq!(analysis["meta"]["recordCount"], records);
+        assert_eq!(analysis["meta"]["start"], "2026-10-01");
+        assert_eq!(analysis["summary"]["activeDays"], days);
+        let by_day = analysis["modelDays"].as_array().unwrap();
+        assert!(by_day
+            .iter()
+            .all(|day| day["date"].as_str() >= Some("2026-10-01")));
+        let plotted: i64 = by_day.iter().filter_map(|day| day["tokens"].as_i64()).sum();
+        assert_eq!(plotted, records * 100, "各日之和要等于合计");
+    }
 }
 
 #[test]

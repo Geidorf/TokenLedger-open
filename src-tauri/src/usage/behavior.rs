@@ -18,10 +18,9 @@ use crate::project_index::behavior_view::{
     CollectingView, ProjectEntry, ProjectIndexView, SessionPlace,
 };
 use crate::usage::{
-    append_stats_filters_with_entity, effective_tokens, gateway_overlay, midnight, overlay_row,
-    query_bounds, read_local_rows_filtered, resolve_wall_time, rows_in_timezone, BoundarySide,
-    DayStart, LocalStatsQuery, NormalizedStatsQuery, QueryBounds, StatRow, StatsRange,
-    MAX_CUSTOM_RANGE_DAYS,
+    append_stats_filters_with_entity, effective_tokens, gateway_overlay, overlay_row, query_bounds,
+    read_local_rows_filtered, resolve_wall_time, rows_in_timezone, BoundarySide, DayStart,
+    LocalStatsQuery, NormalizedStatsQuery, QueryBounds, StatRow, StatsRange, MAX_CUSTOM_RANGE_DAYS,
 };
 
 /// 聚合本机完整账本的行为分析数据。这里故意不复用 Stats v2 的 `history`
@@ -54,7 +53,8 @@ pub(super) fn local_behavior_analysis_at(
 ) -> Result<Value, String> {
     let query = NormalizedStatsQuery::from_query(raw_query)?;
     let zoned_now = now.with_timezone(&query.tz);
-    let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
+    let day_start = DayStart::from_settings(app);
+    let bounds = query_bounds(query.range, zoned_now, day_start)?;
     let db_path = app.db_path();
     db::init_db(&db_path).map_err(|error| error.to_string())?;
     let filter = BehaviorProjectFilter::from_request(projects);
@@ -78,6 +78,7 @@ pub(super) fn local_behavior_analysis_at(
         &query,
         &bounds,
         zoned_now,
+        day_start,
         view.zip(filter.as_ref()),
     )?;
     // The storage-time copy is a temporary: only the selected-zone rows stay alive.
@@ -117,14 +118,15 @@ pub(super) fn local_behavior_analysis_at(
     )
 }
 
-/// 行为分析实际扫描的区间。预设与自定义范围沿用 Stats v2 的 `query_bounds`（预设忽略
-/// start/end，按所选时区的本地日历取今日、本周一、本月 1 日、1 月 1 日起至当前时刻）；
-/// `all` 在行为分析里只覆盖截至今天的最近 `MAX_CUSTOM_RANGE_DAYS` 个本地日历日，
+/// 行为分析实际扫描的区间。预设与自定义范围沿用 Stats v2 的 `query_bounds`，所以同一范围的
+/// 合计与看板相同；`all` 在行为分析里只覆盖截至今天的最近 `MAX_CUSTOM_RANGE_DAYS` 天，
 /// 与自定义范围同一上限，避免对多年账本做无界全量聚合。
 pub(crate) struct BehaviorWindow {
     pub(crate) start: Option<DateTime<Tz>>,
     /// 仅 `all`：窗口之前仍有符合同一过滤条件的本机记录。
     pub(crate) truncated: bool,
+    /// 窗口内的记录按它归到某一天；小时始终是钟面小时。
+    pub(crate) day_start: DayStart,
 }
 
 fn behavior_window(
@@ -132,19 +134,26 @@ fn behavior_window(
     query: &NormalizedStatsQuery,
     bounds: &QueryBounds,
     now: DateTime<Tz>,
+    day_start: DayStart,
     projects: Option<(&CollectingView, &BehaviorProjectFilter)>,
 ) -> Result<BehaviorWindow, String> {
     if query.range != StatsRange::All {
         return Ok(BehaviorWindow {
             start: bounds.current_start,
             truncated: false,
+            day_start,
         });
     }
-    let first_day = now.date_naive() - Duration::days(MAX_CUSTOM_RANGE_DAYS - 1);
-    let start = resolve_wall_time(now.timezone(), midnight(first_day), BoundarySide::Start)?;
+    let first_day = day_start.day_of(now.naive_local()) - Duration::days(MAX_CUSTOM_RANGE_DAYS - 1);
+    let start = resolve_wall_time(
+        now.timezone(),
+        day_start.begins(first_day),
+        BoundarySide::Start,
+    )?;
     Ok(BehaviorWindow {
         start: Some(start),
         truncated: behavior_rows_exist_before(db_path, query, &start, projects)?,
+        day_start,
     })
 }
 
@@ -209,11 +218,11 @@ fn behavior_date_range(
         })
         .or_else(|| {
             first_record_at
-                .and_then(|timestamp| timestamp.get(..10))
-                .and_then(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+                .map(|timestamp| window.day_start.day_key(timestamp))
+                .and_then(|date| NaiveDate::parse_from_str(&date, "%Y-%m-%d").ok())
         })
-        .unwrap_or_else(|| now.date_naive());
-    let end = bounds.current_end.date_naive();
+        .unwrap_or_else(|| window.day_start.day_of(now.naive_local()));
+    let end = window.day_start.day_of(bounds.current_end.naive_local());
     (start, end.max(start))
 }
 
@@ -787,11 +796,11 @@ impl<'a> BehaviorAccumulator<'a> {
     fn add_row(
         &mut self,
         row: &'a StatRow,
+        date: String,
         pricer: &mut BehaviorPricer<'_, 'a>,
         project_view: Option<&CollectingView>,
     ) {
         let tokens = effective_tokens(row.input_tokens, row.output_tokens);
-        let date = row.timestamp.get(..10).unwrap_or_default().to_string();
         let hour = row
             .timestamp
             .get(11..13)
@@ -885,8 +894,12 @@ pub(crate) fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usiz
     let mut pricer = BehaviorPricer::new(prices);
     let project_view = projects.view();
     let mut acc = BehaviorAccumulator::new();
+    // 月、年与自定义范围从零点起：第一天零点到起始时刻之间的记录没有更早的一天可归，算进第一天，
+    // 各日之和才等于合计。
+    let first_day = range_start.format("%Y-%m-%d").to_string();
     for row in &rows {
-        acc.add_row(row, &mut pricer, project_view);
+        let date = window.day_start.day_key(&row.timestamp);
+        acc.add_row(row, date.max(first_day.clone()), &mut pricer, project_view);
     }
 
     let mut tool_rows: Vec<_> = acc

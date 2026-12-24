@@ -12,8 +12,9 @@ pub(crate) mod args;
 mod render;
 
 use crate::machine_report::{
-    budget_json, fmt_cost, fmt_percent, fmt_tokens, gateway_json, probe_gateway, quota_json,
-    stats_query, status_json, usage_json, window_remaining_percent, SCHEMA_VERSION,
+    budget_json, fmt_budget_percent, fmt_cost, fmt_count, fmt_remaining, fmt_tokens, gateway_json,
+    probe_gateway, quota_json, stats_query, status_json, usage_json, window_remaining_percent,
+    SCHEMA_VERSION,
 };
 use std::io::Write;
 
@@ -194,7 +195,7 @@ fn render_usage(value: &Value) -> String {
         ]);
     }
     table.row(vec!["预估费用".into(), fmt_cost(&summary["totalCost"])]);
-    table.row(vec!["请求数".into(), fmt_tokens(&summary["totalRequests"])]);
+    table.row(vec!["请求数".into(), fmt_count(&summary["totalRequests"])]);
     out.push_str(&table.render());
 
     if let Some(breakdown) = value.get("breakdown") {
@@ -232,7 +233,7 @@ fn render_usage(value: &Value) -> String {
                 fmt_tokens(&row["outputTokens"]),
                 fmt_tokens(&row["cachedTokens"]),
                 fmt_cost(&row["cost"]),
-                fmt_tokens(&row["requests"]),
+                fmt_count(&row["requests"]),
             ]);
         }
         out.push_str(&table.render());
@@ -255,7 +256,7 @@ fn append_snapshot_message(out: &mut String, value: &Value) {
 
 fn window_remaining_text(window: &Value) -> String {
     if let Some(percent) = window_remaining_percent(window) {
-        return format!("{} 剩余", fmt_percent(percent));
+        return format!("{} 剩余", fmt_remaining(percent));
     }
     if window["reasonCode"] == json!("credits_unlimited") {
         return "无限".to_string();
@@ -406,7 +407,7 @@ fn render_budget(value: &Value) -> String {
             amount(&status["limit"]),
             status["percent"]
                 .as_f64()
-                .map(fmt_percent)
+                .map(fmt_budget_percent)
                 .unwrap_or_else(|| "—".to_string()),
             level_label(status["level"].as_str().unwrap_or_default()).to_string(),
         ]);

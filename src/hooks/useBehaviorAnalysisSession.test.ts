@@ -34,7 +34,7 @@ function page(items: LogHistoryItem[], nextCursor: string | null = null): UsageD
 }
 
 // The analysed window of a 本周 result (meta.range/start/end/timezone).
-const WEEK: BehaviorAnalysedWindow = { range: 'week', start: '2026-09-21', end: '2026-09-24', timezone: 'Asia/Shanghai' };
+const WEEK: BehaviorAnalysedWindow = { range: 'week', start: '2026-09-21', end: '2026-09-24', timezone: 'Asia/Shanghai', dayStartHour: 0 };
 
 describe('supportsBehaviorSessionAnalysis', () => {
   it('offers per-turn analysis only for Claude and Codex, like the details table', () => {
@@ -48,7 +48,7 @@ describe('supportsBehaviorSessionAnalysis', () => {
 describe('findBehaviorSessionRecord', () => {
   it('asks the local details for that tool and session over the analysed dates and timezone', async () => {
     vi.mocked(invoke).mockResolvedValue(page([row(41, 'sess-1')]));
-    const found = await findBehaviorSessionRecord({ id: 'sess-1', tool: 'codex' }, { start: '2026-09-01', end: '2026-09-23', timezone: 'America/Los_Angeles' });
+    const found = await findBehaviorSessionRecord({ id: 'sess-1', tool: 'codex' }, { start: '2026-09-01', end: '2026-09-23', timezone: 'America/Los_Angeles', dayStartHour: 0 });
     expect(found).toEqual({ id: 41, sessionId: 'sess-1', tool: 'codex' });
     expect(invoke).toHaveBeenCalledWith('get_usage_details', {
       query: expect.objectContaining({
@@ -61,7 +61,7 @@ describe('findBehaviorSessionRecord', () => {
   it('looks a preset result up by its analysed dates, never by re-resolving the preset (review F2)', async () => {
     vi.mocked(invoke).mockResolvedValue(page([row(41, 'sess-1')]));
     // A 今日 result computed before midnight: the lookup still reads that day.
-    await findBehaviorSessionRecord({ id: 'sess-1', tool: 'codex' }, { start: '2026-09-23', end: '2026-09-23', timezone: 'Asia/Shanghai' });
+    await findBehaviorSessionRecord({ id: 'sess-1', tool: 'codex' }, { start: '2026-09-23', end: '2026-09-23', timezone: 'Asia/Shanghai', dayStartHour: 0 });
     const query = vi.mocked(invoke).mock.calls[0][1] as { query: Record<string, unknown> };
     expect(query.query).toMatchObject({ range: 'custom', start: '2026-09-23', end: '2026-09-23' });
   });
@@ -95,21 +95,21 @@ describe('findBehaviorSessionRecord', () => {
 describe('behaviorDrillRange (review F2)', () => {
   // Instants given with an explicit offset, so every case holds in any host TZ.
   const at = (iso: string) => new Date(iso);
-  const today = (day: string, timezone = 'Asia/Shanghai'): BehaviorAnalysedWindow => ({ range: 'today', start: day, end: day, timezone });
+  const today = (day: string, timezone = 'Asia/Shanghai'): BehaviorAnalysedWindow => ({ range: 'today', start: day, end: day, timezone, dayStartHour: 0 });
 
   it('keeps the current range while the preset still covers the analysed window', () => {
     expect(behaviorDrillRange(today('2026-09-23'), at('2026-09-23T23:59:00+08:00'))).toBeNull();
     expect(behaviorDrillRange(WEEK, at('2026-09-27T23:00:00+08:00'))).toBeNull();
-    expect(behaviorDrillRange({ range: 'month', start: '2026-09-01', end: '2026-09-24', timezone: 'Asia/Shanghai' }, at('2026-09-30T12:00:00+08:00'))).toBeNull();
-    expect(behaviorDrillRange({ range: 'year', start: '2026-01-01', end: '2026-09-24', timezone: 'Asia/Shanghai' }, at('2026-12-31T12:00:00+08:00'))).toBeNull();
+    expect(behaviorDrillRange({ range: 'month', start: '2026-09-01', end: '2026-09-24', timezone: 'Asia/Shanghai', dayStartHour: 0 }, at('2026-09-30T12:00:00+08:00'))).toBeNull();
+    expect(behaviorDrillRange({ range: 'year', start: '2026-01-01', end: '2026-09-24', timezone: 'Asia/Shanghai', dayStartHour: 0 }, at('2026-12-31T12:00:00+08:00'))).toBeNull();
   });
 
   it('hands over the analysed dates once the calendar has moved past the preset', () => {
     expect(behaviorDrillRange(today('2026-09-23'), at('2026-09-24T00:05:00+08:00'))).toEqual({ start: '2026-09-23', end: '2026-09-23' });
     // Monday 09-28 starts a new week.
     expect(behaviorDrillRange(WEEK, at('2026-09-28T08:00:00+08:00'))).toEqual({ start: '2026-09-21', end: '2026-09-24' });
-    expect(behaviorDrillRange({ range: 'month', start: '2026-09-01', end: '2026-09-30', timezone: 'Asia/Shanghai' }, at('2026-10-01T00:00:00+08:00'))).toEqual({ start: '2026-09-01', end: '2026-09-30' });
-    expect(behaviorDrillRange({ range: 'year', start: '2026-01-01', end: '2026-12-31', timezone: 'Asia/Shanghai' }, at('2027-01-01T09:00:00+08:00'))).toEqual({ start: '2026-01-01', end: '2026-12-31' });
+    expect(behaviorDrillRange({ range: 'month', start: '2026-09-01', end: '2026-09-30', timezone: 'Asia/Shanghai', dayStartHour: 0 }, at('2026-10-01T00:00:00+08:00'))).toEqual({ start: '2026-09-01', end: '2026-09-30' });
+    expect(behaviorDrillRange({ range: 'year', start: '2026-01-01', end: '2026-12-31', timezone: 'Asia/Shanghai', dayStartHour: 0 }, at('2027-01-01T09:00:00+08:00'))).toEqual({ start: '2026-01-01', end: '2026-12-31' });
   });
 
   it('reads the calendar of the analysed timezone', () => {
@@ -121,9 +121,35 @@ describe('behaviorDrillRange (review F2)', () => {
 
   it('keeps 全部 and custom ranges, which still contain the analysed window elsewhere', () => {
     const later = at('2027-03-01T12:00:00+08:00');
-    expect(behaviorDrillRange({ range: 'all', start: '2024-09-25', end: '2026-09-24', timezone: 'Asia/Shanghai' }, later)).toBeNull();
-    expect(behaviorDrillRange({ range: 'custom', start: '2026-09-01', end: '2026-09-10', timezone: 'Asia/Shanghai' }, later)).toBeNull();
-    expect(behaviorDrillRange({ range: 'today', start: 'not-a-day', end: '2026-09-23', timezone: 'Asia/Shanghai' }, later)).toBeNull();
+    expect(behaviorDrillRange({ range: 'all', start: '2024-09-25', end: '2026-09-24', timezone: 'Asia/Shanghai', dayStartHour: 0 }, later)).toBeNull();
+    expect(behaviorDrillRange({ range: 'custom', start: '2026-09-01', end: '2026-09-10', timezone: 'Asia/Shanghai', dayStartHour: 0 }, later)).toBeNull();
+    expect(behaviorDrillRange({ range: 'today', start: 'not-a-day', end: '2026-09-23', timezone: 'Asia/Shanghai', dayStartHour: 0 }, later)).toBeNull();
+  });
+});
+
+describe('with a day start after midnight', () => {
+  const four = { timezone: 'Asia/Shanghai', dayStartHour: 4 };
+  const today: BehaviorAnalysedWindow = { range: 'today', start: '2026-09-23', end: '2026-09-23', ...four };
+
+  it('keeps 今日 until the user’s day ends, then opens the calendar dates that contain it', () => {
+    expect(behaviorDrillRange(today, new Date('2026-09-24T03:59:00+08:00'))).toBeNull();
+    expect(behaviorDrillRange(today, new Date('2026-09-24T04:00:00+08:00'))).toEqual({ start: '2026-09-23', end: '2026-09-24' });
+  });
+
+  it('starts a new month at midnight and never opens days of the next one', () => {
+    const month: BehaviorAnalysedWindow = { range: 'month', start: '2026-09-01', end: '2026-09-30', ...four };
+    expect(behaviorDrillRange(month, new Date('2026-09-30T23:59:00+08:00'))).toBeNull();
+    expect(behaviorDrillRange(month, new Date('2026-10-01T00:00:00+08:00'))).toEqual({ start: '2026-09-01', end: '2026-09-30' });
+  });
+
+  it('looks a session up through the night after the last day, within the longest custom range', async () => {
+    vi.mocked(invoke).mockResolvedValue(page([row(41, 'sess-1')]));
+    const read = async (start: string) => {
+      await findBehaviorSessionRecord({ id: 'sess-1', tool: 'codex' }, { start, end: '2026-09-23', ...four });
+      return (vi.mocked(invoke).mock.lastCall?.[1] as { query: Record<string, unknown> }).query;
+    };
+    expect(await read('2026-09-23')).toMatchObject({ start: '2026-09-23', end: '2026-09-24' });
+    expect(await read('2024-09-23')).toMatchObject({ start: '2024-09-24', end: '2026-09-24' });
   });
 });
 

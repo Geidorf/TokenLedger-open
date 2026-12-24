@@ -32,6 +32,7 @@ pub(crate) fn local_usage_rows(
         ..Default::default()
     })?;
     let zoned_now = now.with_timezone(&query.tz);
+    // 读取窗口按日历日取，覆盖首日的起始时刻即可；记录属于哪一天由 `detect` 判断。
     let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
     let desktop_conn;
     let desktop_prices;

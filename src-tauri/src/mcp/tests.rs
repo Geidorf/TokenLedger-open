@@ -367,7 +367,8 @@ fn pace_prompt_levels_follow_threshold() {
         .as_str()
         .unwrap();
     assert!(text.contains("Level: conserve"), "{text}");
-    assert!(text.contains("15% left"), "{text}");
+    assert!(text.contains("15% left (critical)"), "{text}");
+    assert!(text.contains("今日 "), "{text}");
 
     let loose = request(
         &mut server,
@@ -375,13 +376,12 @@ fn pace_prompt_levels_follow_threshold() {
         "prompts/get",
         json!({ "name": "pace_usage", "arguments": { "threshold": "5" } }),
     );
+    // 自己放低阈值只推迟节制；界面仍算告急或偏紧的，照样提醒留意。
     let text = loose["result"]["messages"][0]["content"]["text"]
         .as_str()
         .unwrap();
-    assert!(text.contains("Level: normal"), "{text}");
+    assert!(text.contains("Level: watch"), "{text}");
 
-    let watch = pace_text(&json!({}), &json!({ "remainingPercent": 30.0 }), 20.0);
-    assert!(watch.contains("Level: watch"));
     // 用真实的序列化值，别和预算模块的枚举对不上。
     let over = serde_json::to_value(crate::budget::BudgetLevel::Over).unwrap();
     let budget = pace_text(
@@ -413,4 +413,28 @@ fn pacing_uses_the_most_severe_budget_not_the_fullest() {
     let text = pace_text(&json!({ "budget": pressing }), &Value::Null, 20.0);
     assert!(text.contains("Level: watch"), "{text}");
     assert!(most_pressing_budget(&json!({ "statuses": [] })).is_null());
+}
+
+#[test]
+fn pacing_levels_match_the_shared_quota_fixture() {
+    let golden: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/quota-display-v1/cases.json"
+    ))
+    .unwrap();
+    for case in golden["cases"].as_array().unwrap() {
+        let remaining = 100.0 - case["used"].as_f64().unwrap();
+        let text = pace_text(
+            &json!({}),
+            &json!({ "remainingPercent": remaining }),
+            f64::from(level::CRITICAL_BELOW),
+        );
+        let (level, word) = match case["level"].as_str().unwrap() {
+            "critical" => ("conserve", "critical"),
+            "warn" => ("watch", "tight"),
+            _ => ("normal", "plenty"),
+        };
+        let shown = format!("{}% left ({word})", case["available"]);
+        assert!(text.contains(&format!("Level: {level}.")), "{case}: {text}");
+        assert!(text.contains(&shown), "{case}: {text}");
+    }
 }

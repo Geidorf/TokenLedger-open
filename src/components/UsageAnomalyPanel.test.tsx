@@ -42,7 +42,7 @@ function renderView(props: Partial<Parameters<typeof UsageAnomalyView>[0]> = {})
       notifyError=""
       onNotifyChange={onNotifyChange}
       onSelectDate={onSelectDate}
-      today={today}
+      now={today}
       {...props}
     />,
   );
