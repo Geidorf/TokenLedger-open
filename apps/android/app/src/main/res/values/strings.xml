@@ -199,6 +199,7 @@
     <string name="entity_error_title">无法读取来源看板</string>
     <string name="entity_no_data_body">当前来源暂时没有可用数据。</string>
     <string name="common_retry">重试</string>
+    <string name="common_showing_last_result">读取失败，显示上次结果</string>
     <string name="entity_unsupported_title">来源下钻暂不可用</string>
     <string name="entity_unsupported_body">当前云端尚未返回 V2 来源看板能力，概览统计不会受影响。</string>
     <string name="entity_models_heading">模型组成</string>

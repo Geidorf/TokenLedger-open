@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -32,6 +32,9 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2SourceTile
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2FetchStateCard
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2HeldContent
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2LastResultNote
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
@@ -68,46 +71,54 @@ internal fun RhythmReadFailure.render(res: android.content.res.Resources): Strin
 /**
  * 「用量 › 会话」子页（对齐桌面「用量 › 会话」的云端可得部分）：总量、24 小时分布、
  * 星期 × 小时热力、Agent 与模型排行。独立用量维度由同页的其他卡片展示。
+ * 换了查询、新的还没到时，旧的几张卡跟着 [held] 变淡（[RhythmFeed.previous]）。
  */
-internal fun LazyListScope.v2RhythmItems(palette: MobileV2Palette, feed: RhythmFeed) {
+internal fun LazyListScope.v2RhythmItems(palette: MobileV2Palette, feed: RhythmFeed, held: State<Float>) {
     val rhythm = feed.rhythm
     if (rhythm == null) {
         item(key = "rhythm-state", contentType = "context") {
-            V2Card(palette) {
-                Text(
-                    feed.failure?.render(LocalContext.current.resources)
-                        ?: LocalContext.current.resources.getString(
-                            if (feed.signedIn) R.string.rhythm_state_loading else R.string.rhythm_state_signed_out
-                        ),
-                    color = palette.muted,
-                    fontSize = LedgerFont.label
-                )
-                if (feed.failure == RhythmReadFailure.Unavailable) {
-                    TextButton(onClick = feed.retry) { Text(stringResource(R.string.common_retry)) }
-                }
-            }
+            V2FetchStateCard(
+                palette = palette,
+                message = feed.failure?.render(LocalContext.current.resources)
+                    ?: LocalContext.current.resources.getString(
+                        if (feed.signedIn) R.string.rhythm_state_loading else R.string.rhythm_state_signed_out
+                    ),
+                pending = feed.loading,
+                onRetry = feed.retry.takeIf { feed.failure == RhythmReadFailure.Unavailable },
+                retrying = feed.reading
+            )
         }
         item(key = "rhythm-note", contentType = "context") { V2RhythmNote(palette) }
         return
     }
-    item(key = "rhythm-summary", contentType = "summary") { V2RhythmSummaryCard(palette, rhythm) }
+    item(key = "rhythm-summary", contentType = "summary") {
+        V2HeldContent(held) { V2RhythmSummaryCard(palette, rhythm, lastResult = feed.failure != null) }
+    }
     if (rhythm.summary.requests == 0L) {
         item(key = "rhythm-note", contentType = "context") { V2RhythmNote(palette) }
         return
     }
-    item(key = "rhythm-hours", contentType = "chart") { V2RhythmHourCard(palette, rhythm) }
-    item(key = "rhythm-weekday", contentType = "chart") { V2RhythmWeekdayCard(palette, rhythm) }
+    item(key = "rhythm-hours", contentType = "chart") {
+        V2HeldContent(held) { V2RhythmHourCard(palette, rhythm) }
+    }
+    item(key = "rhythm-weekday", contentType = "chart") {
+        V2HeldContent(held) { V2RhythmWeekdayCard(palette, rhythm) }
+    }
     item(key = "rhythm-tools", contentType = "sources") {
-        V2RhythmRanking(palette, "Agent", rhythm.tools.map { it.id to it.tokens }, rhythm.summary.tokens, agent = true)
+        V2HeldContent(held) {
+            V2RhythmRanking(palette, "Agent", rhythm.tools.map { it.id to it.tokens }, rhythm.summary.tokens, agent = true)
+        }
     }
     item(key = "rhythm-models", contentType = "sources") {
-        V2RhythmRanking(palette, stringResource(R.string.rhythm_models), rhythm.modelTotals, rhythm.summary.tokens, agent = false)
+        V2HeldContent(held) {
+            V2RhythmRanking(palette, stringResource(R.string.rhythm_models), rhythm.modelTotals, rhythm.summary.tokens, agent = false)
+        }
     }
     item(key = "rhythm-note", contentType = "context") { V2RhythmNote(palette) }
 }
 
 @Composable
-private fun V2RhythmSummaryCard(palette: MobileV2Palette, rhythm: ActivityRhythm) {
+private fun V2RhythmSummaryCard(palette: MobileV2Palette, rhythm: ActivityRhythm, lastResult: Boolean) {
     val res = LocalContext.current.resources
     val summary = rhythm.summary
     V2Card(palette) {
@@ -121,6 +132,7 @@ private fun V2RhythmSummaryCard(palette: MobileV2Palette, rhythm: ActivityRhythm
             color = palette.faint,
             fontSize = LedgerFont.caption
         )
+        V2LastResultNote(palette, lastResult)
         Spacer(Modifier.height(LedgerSpace.sm))
         Text(v2FormatTokens(summary.tokens), color = palette.text, fontSize = LedgerFont.displaySmall, fontWeight = FontWeight.SemiBold)
         Text(res.getString(R.string.rhythm_effective_tokens), color = palette.muted, fontSize = LedgerFont.caption)

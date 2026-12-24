@@ -76,3 +76,20 @@ internal fun hasEmptyUsageFilter(state: DashboardUiState, stats: StatsData): Boo
         DashboardQueryContract.canonical(echo) == DashboardQueryContract.canonical(state.query, timezone)
     }.getOrDefault(false)
 }
+
+/**
+ * 「筛空了」要读完才判得准（[hasEmptyUsageFilter]），所以同一份统计重读的途中沿用读完那一刻的结论。
+ * 不然在空状态上点一下刷新或「清除筛选」，会先换成一张全是 0 的卡，读完再换回来。
+ */
+internal class EmptyUsageFilterVerdict {
+    private var stats: StatsData? = null
+    private var empty = false
+
+    fun of(state: DashboardUiState, stats: StatsData): Boolean {
+        if (!state.dashboardLoading || stats !== this.stats) {
+            this.stats = stats
+            empty = hasEmptyUsageFilter(state, stats)
+        }
+        return empty
+    }
+}

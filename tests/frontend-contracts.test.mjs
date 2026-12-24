@@ -1373,7 +1373,7 @@ test('Android heatmap cards do not expose dead click actions', () => {
   // 日历卡那段连着月历网格一起切（点整月打开日期选择的断言就落在 V2CalendarMonthGrid 里）。
   const block = (...names) => androidUiDeclaration(...names);
   const entity = block('V2EntityContent', 'V2PaginationErrorCard');
-  assert.match(entity, /V2HeatmapCard\(palette, buildInsightCalendarAxis\(stats\.copy\(heatmap = entity\.heatmap\), state\.query\), compact = true, onClick = null\)/);
+  assert.match(entity, /V2HeatmapCard\(palette, buildInsightCalendarAxis\(stats\.copy\(heatmap = entity\.heatmap\), shown\.query\), compact = true, onClick = null\)/);
   const card = block('V2HeatmapCard');
   assert.match(card, /val cardModifier = onClick\?\.let \{ action ->[\s\S]*?\.clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = action\)[\s\S]*?\}\s*\?: Modifier/);
   assert.match(card, /if \(compact && onClick != null\) Icon\(\s*Icons\.Default\.ChevronRight/);
@@ -5889,8 +5889,8 @@ test('安卓换页只有一套写法：离开的一页点不到、不换内容�
   const screen = androidUiDeclaration('LedgerDashboardV2Screen');
   assert.match(screen, /val frame = rememberV2Held\([\s\S]*?keep = leaving\s*\)[\s\S]*?\.v2Leaving\(leaving\)\.v2PageLayer\(motion\)/u);
   const content = androidUiDeclaration('V2DestinationContent');
-  assert.match(content, /val pageState = rememberV2Held\(state, keep = leaving\)/u);
-  assert.match(content, /val pageStats = rememberV2Held\(stats, keep = leaving\)/u);
+  assert.match(content, /val liveState = rememberV2Held\(state, keep = leaving\)/u);
+  assert.match(content, /val pageShown = rememberV2Held\(shown, keep = leaving\)/u);
   assert.match(root, /val state = rememberV2Held\(state, keep = leaving\)[\s\S]*?\.v2Leaving\(leaving\)\.v2PageLayer\(motion\)/u);
 
   // 每个子页各有一条页签条，下划线在哪一格由列表外面的同一份说了算，不然换页时它总是直接出现在新位置。
@@ -5915,7 +5915,39 @@ test('安卓排名次的行按身份认：换了名次从原处滑过去，条�
   // 请求明细在长列表里：同一件事交给列表自己做，写法只有一处；关掉动画时整个不挂，不然每一行都会空一帧。
   assert.equal(count(/\.animateItem\(/gu), 1, '长列表的行应使用 V2ListRow');
   assert.match(androidUiDeclaration('LazyItemScope.V2ListRow'), /if \(!ledgerMotionEnabled\(palette\.isEInk\)\) Modifier else Modifier\.animateItem\(/u);
-  assert.equal(count(/V2ListRow\(palette\) \{\s*V2DetailRow\(/gu), 2);
+  assert.equal(count(/V2ListRow\(palette, held\) \{\s*V2DetailRow\(/gu), 2);
+});
+
+test('安卓换查询不清空：旧内容留在原位、按它自己的查询解释，过一阵才变淡，新的到了直接换上', () => {
+  const content = androidUiDeclaration('V2DestinationContent');
+  assert.match(content, /val held = rememberV2HeldFade\(palette, shown\.previous\)/u);
+  // 解释这份数（有没有筛选、日历可不可信）按它回答的那个查询；只有控件看人刚换的那个。
+  assert.match(content, /liveState\.copy\(query = pageShown\.query, calendarHeatmap = calendar\)/u);
+  const items = `${androidUiDeclaration('LazyListScope.v2OverviewItems')}\n${androidUiDeclaration('LazyListScope.v2InsightsItems')}`;
+  assert.match(items, /V2GlobalRangeControl\(palette, liveQuery,/u);
+  assert.match(items, /V2DetailSearch\(palette, liveQuery\.search,/u);
+  // 随查询变的卡一张不落地套上，同一拍变淡、同一拍亮回来；漏一张，它就会拿旧范围的数冒充新范围。
+  const pages = `${items}\n${androidUiDeclaration('V2EntityContent')}`;
+  for (const card of [
+    'V2HeroCard', 'V2ToolDistributionCard', 'V2TrendInsightCard', 'V2UsageSplitCard', 'V2InsightCalendarCard',
+    'V2DayReviewSummary', 'V2EntityHeroCard', 'V2EntityContextCard', 'V2EntityModelsCard', 'V2HeatmapCard',
+  ]) {
+    const uses = pages.match(new RegExp(`\\b${card}\\(`, 'gu')) ?? [];
+    const wrapped = pages.match(new RegExp(`V2HeldContent\\(\\w+\\) \\{\\s*${card}\\(`, 'gu')) ?? [];
+    assert.ok(uses.length > 0, `找不到 ${card} 的使用处`);
+    assert.equal(wrapped.length, uses.length, `${card} 有一处没套 V2HeldContent`);
+  }
+  // 变淡只淡卡片里面的内容：整张卡变半透明会按边界裁掉投影，页面骨架也跟着闪。
+  assert.match(androidUiDeclaration('V2Card'), /LocalV2HeldFade\.current/u);
+
+  // 页面自己去读的两块也不先清空：什么时候留、什么时候撤只由 V2Fetched 说了算。
+  for (const feed of ['rememberRhythmFeed', 'rememberDimensionsFeed']) {
+    const source = androidUiDeclaration(feed);
+    assert.match(source, /V2Fetched</u, `${feed} 没有用 V2Fetched`);
+    assert.match(source, /\.read\(asked,/u);
+    assert.match(source, /\.failed\(asked,/u);
+    assert.match(source, /previous = fetched\.isPreviousFor\(asked\)/u);
+  }
 });
 
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */

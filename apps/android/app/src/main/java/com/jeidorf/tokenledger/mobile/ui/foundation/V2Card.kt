@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -36,6 +37,15 @@ internal fun V2Card(
         color = Color.Transparent,
         contentColor = palette.text
     ) {
-        Column(Modifier.fillMaxWidth().padding(contentPadding), content = content)
+        val body = Modifier.fillMaxWidth().padding(contentPadding)
+        val held = LocalV2HeldFade.current
+        if (held == null) {
+            Column(body, content = content)
+        } else {
+            // 换查询时旧内容变淡（V2HeldContent）：只淡这一层，里面再有卡片也不重复变淡。
+            CompositionLocalProvider(LocalV2HeldFade provides null) {
+                Column(Modifier.v2HeldFade(held).then(body), content = content)
+            }
+        }
     }
 }

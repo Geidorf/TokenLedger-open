@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -80,17 +81,17 @@ internal fun <T> V2RankedRows(
 
 /**
  * 长列表（请求明细）里的一行：筛掉的淡出，新来的淡入，留下的滑到新位置。滚进屏幕的不算新来，第一次打开也不演。
- * 要直接写在 `items(…) { }` 里，那一项的 key 得稳定。
+ * 换查询时先跟着 [held] 变淡，见 [V2HeldContent]。要直接写在 `items(…) { }` 里，那一项的 key 得稳定。
  */
 @Composable
-internal fun LazyItemScope.V2ListRow(palette: MobileV2Palette, content: @Composable () -> Unit) {
+internal fun LazyItemScope.V2ListRow(palette: MobileV2Palette, held: State<Float>, content: @Composable () -> Unit) {
     // 关掉动画时整个不挂：时长归零的淡入仍会空一帧。
     val moves = if (!ledgerMotionEnabled(palette.isEInk)) Modifier else Modifier.animateItem(
         fadeInSpec = ledgerTween(LedgerMotion.UPDATE_MILLIS),
         placementSpec = ledgerTween(LedgerMotion.UPDATE_MILLIS),
         fadeOutSpec = ledgerTween(LedgerMotion.FAST_MILLIS)
     )
-    Box(moves) { content() }
+    Box(moves) { V2HeldContent(held, content) }
 }
 
 /** 一行上一次排第几、上沿在哪，以及这一次还差多少没滑到。 */

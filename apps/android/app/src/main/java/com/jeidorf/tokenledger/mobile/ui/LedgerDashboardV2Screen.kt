@@ -38,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -122,26 +123,30 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2CoveringPage
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2HeldContent
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2ListRow
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageMove
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageTurn
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStats
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStatsTracker
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Arrival
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageBackHandler
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageMotion
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FixedEdge
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2HeldFade
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Leaving
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageBelow
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageLayer
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SameTop
+import com.jeidorf.tokenledger.mobile.ui.hero.EmptyUsageFilterVerdict
 import com.jeidorf.tokenledger.mobile.ui.hero.V2HeroCard
-import com.jeidorf.tokenledger.mobile.ui.hero.hasEmptyUsageFilter
 import com.jeidorf.tokenledger.mobile.ui.hero.render as renderUsageCaption
 import com.jeidorf.tokenledger.mobile.ui.hero.usageStatusCaption
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
@@ -357,7 +362,9 @@ internal fun LedgerDashboardV2Screen(
     // 首次启动引导：从没见过、且云端一次桌面数据都没有时自动打开（与桌面端「账本为空才弹」一致）。
     var showGuide by rememberSaveable { mutableStateOf(initialGuideVisible) }
     val inspection = LocalInspectionMode.current
-    val desktopData = v2DesktopData(state, displayedData)
+    // 屏上这份数要按它自己回答的查询去解释：刚清掉筛选、新的还没到时，旧的一份仍是筛空的，不是云端没有数据。
+    val answeredState = state.copy(query = shownStats.query)
+    val desktopData = v2DesktopData(answeredState, displayedData)
     LaunchedEffect(desktopData, inspection) {
         if (!inspection && v2ShouldAutoOpenGuide(V2OnboardingStore.read(context), desktopData)) showGuide = true
     }
@@ -427,7 +434,7 @@ internal fun LedgerDashboardV2Screen(
                 val frame = rememberV2Held(
                     V2ScreenFrame(
                         state = state,
-                        displayedData = displayedData,
+                        shown = shownStats,
                         settings = showSettings,
                         entity = entityMode,
                         scrolledUnder = when {
@@ -440,7 +447,8 @@ internal fun LedgerDashboardV2Screen(
                 )
                 // 从这里往下只认这一页自己的内容：离开途中外面已经是下一页的了，退掉的要是人刚才看到的那一页。
                 @Suppress("NAME_SHADOWING") val state = frame.state
-                @Suppress("NAME_SHADOWING") val displayedData = frame.displayedData
+                @Suppress("NAME_SHADOWING") val shownStats = frame.shown
+                @Suppress("NAME_SHADOWING") val displayedData = shownStats.stats
                 @Suppress("NAME_SHADOWING") val showSettings = frame.settings
                 @Suppress("NAME_SHADOWING") val entityMode = frame.entity
                 val motion = rememberV2PageMotion(palette, screenTurn.move, leaving, screenPulled)
@@ -548,7 +556,7 @@ internal fun LedgerDashboardV2Screen(
                                     entityMode -> V2EntityContent(
                                         palette = palette,
                                         state = state,
-                                        displayedStats = displayedData,
+                                        shown = shownStats,
                                         arrangement = widePageArrangement,
                                         tokenDisplayMode = tokenDisplayMode,
                                         onTokenDisplayModeChange = onTokenDisplayModeChange,
@@ -567,7 +575,7 @@ internal fun LedgerDashboardV2Screen(
                                         ambientMode = ambientMode,
                                         tokenDisplayMode = tokenDisplayMode,
                                         state = state,
-                                        displayedStats = displayedData,
+                                        shown = shownStats,
                                         routingFeed = routingFeed,
                                         wide = wide,
                                         windowWidthDp = windowWidthDp,
@@ -620,7 +628,7 @@ internal fun LedgerDashboardV2Screen(
             V2CoveringPage(palette, visible = showGuide) {
                 V2FirstRunGuide(
                     palette = palette,
-                    state = state,
+                    state = answeredState,
                     stats = displayedData,
                     onRefresh = onRefresh,
                     onClose = closeGuide
@@ -676,7 +684,7 @@ internal fun LedgerDashboardV2Screen(
 /** 一整屏正在显示的内容，离开途中定住不变。 */
 private class V2ScreenFrame(
     val state: DashboardUiState,
-    val displayedData: StatsData?,
+    val shown: V2ShownStats,
     val settings: Boolean,
     val entity: Boolean,
     val scrolledUnder: Boolean
@@ -694,7 +702,7 @@ internal fun V2DestinationContent(
     ambientMode: AmbientMode,
     tokenDisplayMode: TokenDisplayMode,
     state: DashboardUiState,
-    displayedStats: StatsData?,
+    shown: V2ShownStats,
     routingFeed: RoutingFeed,
     wide: Boolean,
     windowWidthDp: Int,
@@ -727,15 +735,34 @@ internal fun V2DestinationContent(
     var trendMetric by rememberSaveable { mutableStateOf(ReportMetricMode.Tokens) }
     val trendCurrency = LocalDashboardCurrency.current
     val setTrendCurrency = LocalSetDashboardCurrency.current
-    val calendarAxis = remember(state.calendarHeatmap) { buildInsightCalendarAxis(state.calendarHeatmap) }
+    // 日历自己读自己的（自定义范围连刷新都会重读）：新的没到之前上一份留在原位，不先收成一句「正在加载」。
+    val calendarLoading = state.calendarHeatmap as? CalendarHeatmapUiState.Loading
+    val calendar = rememberV2Held(state.calendarHeatmap, keep = calendarLoading != null)
+    val calendarHeld = rememberV2HeldFade(
+        palette,
+        previous = calendarLoading != null && calendar is CalendarHeatmapUiState.Available &&
+            calendar.selectionQuery != calendarLoading.selectionQuery
+    )
+    val calendarAxis = remember(calendar) { buildInsightCalendarAxis(calendar) }
     val calendarGlobalQuery = state.dayReviewReturn?.query ?: state.query
     var calendarOpenedDate by rememberSaveable(calendarGlobalQuery) { mutableStateOf<String?>(null) }
     var calendarFocusPending by rememberSaveable(calendarGlobalQuery) { mutableStateOf(false) }
     val calendarFocusDate = calendarOpenedDate.takeIf { calendarFocusPending && state.dayReviewReturn == null }
+    // 新的覆盖范围没到之前点的日期先记着，到了再打开：那一天可不可信要由新的一份说了算。换了页就不算数了。
+    var dayWaiting by remember(destination, insightPane) { mutableStateOf<String?>(null) }
     val openCalendarDay: (String) -> Unit = { date ->
-        calendarOpenedDate = date
-        calendarFocusPending = true
-        onOpenDay(date)
+        if (calendarLoading != null) {
+            dayWaiting = date
+        } else {
+            calendarOpenedDate = date
+            calendarFocusPending = true
+            onOpenDay(date)
+        }
+    }
+    LaunchedEffect(dayWaiting, calendarLoading != null) {
+        val date = dayWaiting.takeIf { calendarLoading == null } ?: return@LaunchedEffect
+        dayWaiting = null
+        if (state.calendarHeatmap is CalendarHeatmapUiState.Available) openCalendarDay(date)
     }
     val overviewListState = rememberSaveable(saver = LazyListState.Saver, key = "v2_scroll_overview") { LazyListState() }
     val quotaListState = rememberSaveable(saver = LazyListState.Saver, key = "v2_scroll_quota") { LazyListState() }
@@ -825,14 +852,21 @@ internal fun V2DestinationContent(
     val activeListState = listStateFor(page)
     // 路由页与「我的」不依赖用量统计：统计还没到或读取失败时它们照常显示自己的内容。
     val routingIndependent = destination == MobileDestination.Routing || destination == MobileDestination.Me
-    val listShown = displayedStats != null || routingIndependent
+    val stats = shown.stats
+    val listShown = stats != null || routingIndependent
     val reportScrolledUnder by rememberUpdatedState(onScrolledUnderChange)
     LaunchedEffect(activeListState, listShown) {
         snapshotFlow { listShown && activeListState.v2ScrolledUnder() }.collect { reportScrolledUnder(it) }
     }
 
-    val stats = displayedStats
     val arrival = rememberV2Arrival(palette, present = listShown)
+    // 换了范围或筛选、新的还没到：旧内容留在原位，一阵之后变淡，到了亮回来。
+    val held = rememberV2HeldFade(palette, shown.previous)
+    // 会话页的两块各读各的，谁的新内容先到谁先亮。
+    val rhythmHeld = rememberV2HeldFade(palette, rhythmFeed.previous)
+    val dimensionsHeld = rememberV2HeldFade(palette, dimensionsFeed.previous)
+    val emptyFilterVerdict = remember { EmptyUsageFilterVerdict() }
+    val emptyFilter = stats != null && emptyFilterVerdict.of(state, stats)
     // 失败后点「重试」：说明留在原处，由按钮自己说在忙；换成转圈、再失败又换回来只会闪。换了查询就是另一次读取。
     val failure = key(state.query) {
         rememberV2Held(
@@ -886,8 +920,13 @@ internal fun V2DestinationContent(
         ) { target ->
             val leaving = target != page
             // 离开的一页带着自己的内容走完，不在淡出途中换成新一页的数。
-            val pageState = rememberV2Held(state, keep = leaving)
-            val pageStats = rememberV2Held(stats, keep = leaving)
+            val liveState = rememberV2Held(state, keep = leaving)
+            val pageShown = rememberV2Held(shown, keep = leaving)
+            val pageStats = pageShown.stats
+            // 内容按这份数自己回答的查询去解释；只有控件（范围条、搜索框）看人刚换的那个。
+            val pageState = remember(liveState, pageShown.query, calendar) {
+                liveState.copy(query = pageShown.query, calendarHeatmap = calendar)
+            }
             val motion = rememberV2PageMotion(palette, turn.move, leaving, pagePulled)
             val targetDestination = target.destination
             val targetPane = target.pane
@@ -931,7 +970,9 @@ internal fun V2DestinationContent(
                         v2InsightsItems(
                             palette,
                             pageState,
+                            liveState.query,
                             pageStats,
+                            held,
                             companionPane,
                             true,
                             tokenDisplayMode,
@@ -946,7 +987,7 @@ internal fun V2DestinationContent(
                             onReturnFromDay,
                             calendarOpenedDate,
                             trendMetric, trendCurrency,
-                            { trendMetric = it }, setTrendCurrency, onOpenTrendDay, calendarAxis,
+                            { trendMetric = it }, setTrendCurrency, onOpenTrendDay, calendarAxis, calendarHeld,
                             onRefresh,
                             showTabs = false,
                             calendarFocusDate = calendarFocusDate,
@@ -993,7 +1034,10 @@ internal fun V2DestinationContent(
                             MobileDestination.Usage -> if (targetPane == InsightPane.Overview) v2OverviewItems(
                                 palette,
                                 pageState,
+                                liveState.query,
                                 pageStats,
+                                held,
+                                emptyFilter,
                                 tokenDisplayMode,
                                 onRangeChange,
                                 onTokenDisplayModeChange,
@@ -1010,7 +1054,9 @@ internal fun V2DestinationContent(
                             ) else v2InsightsItems(
                                 palette,
                                 pageState,
+                                liveState.query,
                                 pageStats,
+                                held,
                                 targetPane,
                                 wide,
                                 tokenDisplayMode,
@@ -1025,10 +1071,12 @@ internal fun V2DestinationContent(
                                 onReturnFromDay,
                                 calendarOpenedDate,
                                 trendMetric, trendCurrency,
-                                { trendMetric = it }, setTrendCurrency, onOpenTrendDay, calendarAxis,
+                                { trendMetric = it }, setTrendCurrency, onOpenTrendDay, calendarAxis, calendarHeld,
                                 onRefresh,
                                 rhythmFeed = rhythmFeed,
+                                rhythmHeld = rhythmHeld,
                                 dimensionsFeed = dimensionsFeed,
+                                dimensionsHeld = dimensionsHeld,
                                 calendarFocusDate = calendarFocusDate,
                                 onCalendarFocusRestored = { calendarFocusPending = false }
                             )
@@ -1119,10 +1167,17 @@ internal fun V2DestinationStateShell(
     }
 }
 
+/**
+ * [state] 里的查询是 [stats] 回答的那个，[liveQuery] 是人现在选的那个；换了查询、新的还没到时两者不同，
+ * 随查询变的卡跟着 [held] 变淡。[v2InsightsItems] 同理。
+ */
 internal fun LazyListScope.v2OverviewItems(
     palette: MobileV2Palette,
     state: DashboardUiState,
+    liveQuery: DashboardQuery,
     stats: StatsData,
+    held: State<Float>,
+    emptyFilter: Boolean,
     tokenDisplayMode: TokenDisplayMode,
     onRangeChange: (RangeKey) -> Unit,
     onTokenDisplayModeChange: (TokenDisplayMode) -> Unit,
@@ -1140,7 +1195,7 @@ internal fun LazyListScope.v2OverviewItems(
         V2InsightStrip(palette, InsightPane.Overview, onOpenInsights)
     }
     item(key = "overview-range", contentType = "controls") {
-        V2GlobalRangeControl(palette, state.query, onRangeChange, onRequestCustomRange)
+        V2GlobalRangeControl(palette, liveQuery, onRangeChange, onRequestCustomRange)
     }
     // 新账户：云端还没有任何桌面数据，全零的英雄卡说明不了什么，换成接入说明。
     if (v2HasDesktopData(stats, state.hasActiveFilters) == false) {
@@ -1150,48 +1205,53 @@ internal fun LazyListScope.v2OverviewItems(
         return
     }
 
-    val emptyFilter = hasEmptyUsageFilter(state, stats)
     if (emptyFilter) {
         item(key = "overview-empty-filter", contentType = "empty") {
             val hasSearch = !state.query.search.isNullOrBlank()
             val facets = state.query.machines.isNotEmpty() || state.query.tools.isNotEmpty() ||
                 state.query.models.isNotEmpty()
-            V2EmptyState(
-                palette = palette,
-                icon = Icons.Default.FilterAltOff,
-                title = stringResource(R.string.dashboard_no_match_title),
-                body = stringResource(
-                    when {
-                        hasSearch && facets -> R.string.dashboard_empty_filter_search_and_facets
-                        hasSearch -> R.string.dashboard_empty_filter_search
-                        else -> R.string.dashboard_empty_filter_facets
+            V2HeldContent(held) {
+                V2EmptyState(
+                    palette = palette,
+                    icon = Icons.Default.FilterAltOff,
+                    title = stringResource(R.string.dashboard_no_match_title),
+                    body = stringResource(
+                        when {
+                            hasSearch && facets -> R.string.dashboard_empty_filter_search_and_facets
+                            hasSearch -> R.string.dashboard_empty_filter_search
+                            else -> R.string.dashboard_empty_filter_facets
+                        }
+                    ),
+                    primary = if (hasSearch) {
+                        V2EmptyAction(stringResource(R.string.dashboard_remove_search)) { onSearchChange(null) }
+                    } else {
+                        V2EmptyAction(stringResource(R.string.dashboard_adjust_filters), onClick = onFilter)
+                    },
+                    secondary = if (facets) {
+                        V2EmptyAction(stringResource(R.string.dashboard_clear_all_filters), onClick = onClearFilters)
+                    } else {
+                        null
                     }
-                ),
-                primary = if (hasSearch) {
-                    V2EmptyAction(stringResource(R.string.dashboard_remove_search)) { onSearchChange(null) }
-                } else {
-                    V2EmptyAction(stringResource(R.string.dashboard_adjust_filters), onClick = onFilter)
-                },
-                secondary = if (facets) {
-                    V2EmptyAction(stringResource(R.string.dashboard_clear_all_filters), onClick = onClearFilters)
-                } else {
-                    null
-                }
-            )
+                )
+            }
         }
     } else item(key = "overview-hero", contentType = "hero") {
-        V2HeroCard(palette, stats, tokenDisplayMode, onTokenDisplayModeChange, onOpenInsights)
+        V2HeldContent(held) {
+            V2HeroCard(palette, stats, tokenDisplayMode, onTokenDisplayModeChange, onOpenInsights)
+        }
     }
     if (showSources && !emptyFilter) item(key = "overview-tools", contentType = "chart") {
-        V2ToolDistributionCard(
-            palette = palette,
-            stats = stats,
-            tokenDisplayMode = tokenDisplayMode,
-            onOpenTool = onOpenTool,
-            onOpenRemainder = { onOpenInsights(InsightPane.Sources) },
-            limit = TODAY_SOURCE_LIMIT,
-            title = stringResource(R.string.dashboard_top_source)
-        )
+        V2HeldContent(held) {
+            V2ToolDistributionCard(
+                palette = palette,
+                stats = stats,
+                tokenDisplayMode = tokenDisplayMode,
+                onOpenTool = onOpenTool,
+                onOpenRemainder = { onOpenInsights(InsightPane.Sources) },
+                limit = TODAY_SOURCE_LIMIT,
+                title = stringResource(R.string.dashboard_top_source)
+            )
+        }
     }
     // 重构 R2：额度有了自己的一级分区，概览只在来源之后留一张摘要卡作入口，主区与参考设计同序。
     item(key = "overview-quota", contentType = "quota") {
@@ -1202,7 +1262,9 @@ internal fun LazyListScope.v2OverviewItems(
 internal fun LazyListScope.v2InsightsItems(
     palette: MobileV2Palette,
     state: DashboardUiState,
+    liveQuery: DashboardQuery,
     stats: StatsData,
+    held: State<Float>,
     pane: InsightPane,
     wide: Boolean,
     tokenDisplayMode: TokenDisplayMode,
@@ -1222,9 +1284,12 @@ internal fun LazyListScope.v2InsightsItems(
     onTrendCurrencyChange: (CurrencyUnit) -> Unit,
     onOpenTrendDay: (String, InsightPane) -> Unit,
     calendarAxis: InsightCalendarAxis,
+    calendarHeld: State<Float>,
     onRefresh: () -> Unit = {},
     rhythmFeed: RhythmFeed = RhythmFeed(signedIn = false),
+    rhythmHeld: State<Float> = held,
     dimensionsFeed: DimensionsFeed = DimensionsFeed(signedIn = false),
+    dimensionsHeld: State<Float> = held,
     showTabs: Boolean = true,
     calendarFocusDate: String? = null,
     onCalendarFocusRestored: () -> Unit = {}
@@ -1240,16 +1305,18 @@ internal fun LazyListScope.v2InsightsItems(
         // 概览由 v2OverviewItems 渲染，调用方不会以概览进入这里。
         InsightPane.Overview -> Unit
         InsightPane.Sessions -> {
-            v2RhythmItems(palette, rhythmFeed)
-            v2DimensionItems(palette, dimensionsFeed)
+            v2RhythmItems(palette, rhythmFeed, rhythmHeld)
+            v2DimensionItems(palette, dimensionsFeed, dimensionsHeld)
         }
         InsightPane.Trend -> {
             item(key = "insights-trend", contentType = "chart") {
-                V2TrendInsightCard(
-                    palette, stats, tokenDisplayMode, onTokenDisplayModeChange,
-                    trendMetric, trendCurrency, onTrendMetricChange, onTrendCurrencyChange,
-                    !state.dashboardLoading, includeDetails = true, onOpenBucket = onOpenTrendDay
-                )
+                V2HeldContent(held) {
+                    V2TrendInsightCard(
+                        palette, stats, tokenDisplayMode, onTokenDisplayModeChange,
+                        trendMetric, trendCurrency, onTrendMetricChange, onTrendCurrencyChange,
+                        includeDetails = true, onOpenBucket = onOpenTrendDay
+                    )
+                }
             }
         }
         InsightPane.Sources -> {
@@ -1257,52 +1324,59 @@ internal fun LazyListScope.v2InsightsItems(
                 TextButton(onClick = onReturnFromDay) { Text(stringResource(R.string.dashboard_back_to_overview)) }
             }
             item(key = "insights-sources", contentType = "sources") {
-                V2UsageSplitCard(
-                    palette, stats, tokenDisplayMode,
-                    machineFiltered = state.query.machines.isNotEmpty(),
-                    onOpenTool = onOpenTool,
-                    onOpenModel = onOpenModel
-                )
+                V2HeldContent(held) {
+                    V2UsageSplitCard(
+                        palette, stats, tokenDisplayMode,
+                        machineFiltered = state.query.machines.isNotEmpty(),
+                        onOpenTool = onOpenTool,
+                        onOpenModel = onOpenModel
+                    )
+                }
             }
         }
         InsightPane.Calendar -> {
             item(key = "insights-calendar-chart", contentType = "chart") {
-                V2InsightCalendarCard(
-                    palette, stats, onOpenDay, state.query, calendarOpenedDate,
-                    globalAxis = calendarAxis,
-                    calendarNotice = (state.calendarHeatmap as? CalendarHeatmapUiState.Available)?.let {
-                        it.warning?.let { notice ->
-                            calendarNoticeRes(notice)?.let { res -> stringResource(res) }
-                                ?: (notice as? CalendarNotice.Remote)?.message
-                        } ?: if (it.showingCachedData) stringResource(R.string.dashboard_cached_calendar) else null
-                    },
-                    restoreFocusDate = calendarFocusDate,
-                    onFocusRestored = onCalendarFocusRestored,
-                    calendarState = state.calendarHeatmap
-                )
+                V2HeldContent(calendarHeld) {
+                    V2InsightCalendarCard(
+                        palette, stats, onOpenDay, state.query, calendarOpenedDate,
+                        globalAxis = calendarAxis,
+                        calendarNotice = (state.calendarHeatmap as? CalendarHeatmapUiState.Available)?.let {
+                            it.warning?.let { notice ->
+                                calendarNoticeRes(notice)?.let { res -> stringResource(res) }
+                                    ?: (notice as? CalendarNotice.Remote)?.message
+                            } ?: if (it.showingCachedData) stringResource(R.string.dashboard_cached_calendar) else null
+                        },
+                        restoreFocusDate = calendarFocusDate,
+                        onFocusRestored = onCalendarFocusRestored,
+                        calendarState = state.calendarHeatmap
+                    )
+                }
             }
         }
         InsightPane.Details -> {
             if (state.dayReviewReturn != null && state.query.range == RangeKey.Custom && state.query.start == state.query.end) {
                 item(key = "insights-day-summary", contentType = "context") {
-                    V2DayReviewSummary(palette, state.query.start.orEmpty(), stats, onReturnFromDay)
+                    V2HeldContent(held) {
+                        V2DayReviewSummary(palette, state.query.start.orEmpty(), stats, onReturnFromDay)
+                    }
                 }
                 item(key = "insights-day-trend", contentType = "chart") {
-                    V2TrendInsightCard(
-                        palette, stats, tokenDisplayMode, onTokenDisplayModeChange,
-                        trendMetric, trendCurrency, onTrendMetricChange, onTrendCurrencyChange,
-                        !state.dashboardLoading
-                    )
+                    V2HeldContent(held) {
+                        V2TrendInsightCard(
+                            palette, stats, tokenDisplayMode, onTokenDisplayModeChange,
+                            trendMetric, trendCurrency, onTrendMetricChange, onTrendCurrencyChange
+                        )
+                    }
                 }
             }
             item(key = "insights-detail-search", contentType = "controls") {
-                V2DetailSearch(palette, state.query.search, stats.detailsPage?.granularity ?: "hour", onSearchChange)
+                V2DetailSearch(palette, liveQuery.search, stats.detailsPage?.granularity ?: "hour", onSearchChange)
             }
             val details = stats.detailsPage?.items ?: stats.history
             val listSummary = detailListSummary(stats.detailsPage, tokenDisplayMode)
             if (details.isNotEmpty() && listSummary != null) {
                 item(key = "insights-detail-summary", contentType = "context") {
-                    V2DetailListHeader(palette, listSummary)
+                    Box(Modifier.v2HeldFade(held)) { V2DetailListHeader(palette, listSummary) }
                 }
             }
             if (details.isEmpty()) {
@@ -1311,20 +1385,22 @@ internal fun LazyListScope.v2InsightsItems(
                         state.query.machines.isNotEmpty() ||
                         state.query.tools.isNotEmpty() ||
                         state.query.models.isNotEmpty()
-                    V2Card(palette) {
-                        Text(
-                            if (narrowed) stringResource(R.string.dashboard_no_details) else stringResource(R.string.dashboard_no_details_range),
-                            color = palette.text, fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            if (narrowed) stringResource(R.string.dashboard_no_details_hint) else stringResource(R.string.dashboard_no_details_hint_range),
-                            color = palette.muted, fontSize = LedgerFont.label
-                        )
+                    V2HeldContent(held) {
+                        V2Card(palette) {
+                            Text(
+                                if (narrowed) stringResource(R.string.dashboard_no_details) else stringResource(R.string.dashboard_no_details_range),
+                                color = palette.text, fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                if (narrowed) stringResource(R.string.dashboard_no_details_hint) else stringResource(R.string.dashboard_no_details_hint_range),
+                                color = palette.muted, fontSize = LedgerFont.label
+                            )
+                        }
                     }
                 }
             } else {
                 items(details, key = { "${it.timestamp}|${it.id}" }, contentType = { "detail" }) { detail ->
-                    V2ListRow(palette) {
+                    V2ListRow(palette, held) {
                         V2DetailRow(
                             palette,
                             detail,

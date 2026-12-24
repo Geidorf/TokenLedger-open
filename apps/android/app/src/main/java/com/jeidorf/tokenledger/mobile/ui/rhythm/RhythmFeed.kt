@@ -15,14 +15,22 @@ import com.jeidorf.tokenledger.mobile.rhythm.ActivityRhythm
 import com.jeidorf.tokenledger.mobile.rhythm.ActivityRhythmRepository
 import com.jeidorf.tokenledger.mobile.rhythm.ActivityRhythmSource
 import com.jeidorf.tokenledger.mobile.rhythm.RhythmReadFailure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Fetched
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 
-/** 「会话」子页读到的活动节律；[rhythm] 与 [failure] 互斥，都为空表示正在读。 */
+/**
+ * 「会话」子页读到的活动节律。[rhythm] 与 [failure] 都为空表示第一次读还没回来；
+ * 两个都有说明这一次没读成，屏上还是上次读到的那份。
+ */
 internal data class RhythmFeed(
     val signedIn: Boolean,
     val rhythm: ActivityRhythm? = null,
     val failure: RhythmReadFailure? = null,
+    /** [rhythm] 是换查询之前的，这个查询的还没到：留在原位，由页面变淡。 */
+    val previous: Boolean = false,
+    /** 正在读。只给失败后的「重试」用；屏上已有内容时重读不出声。 */
+    val reading: Boolean = false,
     val retry: () -> Unit = {}
 ) {
     val loading: Boolean get() = signedIn && rhythm == null && failure == null
@@ -52,8 +60,8 @@ internal fun cloudFeedRequestKey(
 ) = CloudFeedRequestKey(userId, query, timezone, refreshKey, attempt)
 
 /**
- * 只在「会话」子页可见时读；[CloudFeedRequestKey] 变了就重读。换查询时先清空旧结果，
- * 不把上一个范围的节律当成这个范围的。
+ * 只在「会话」子页可见时读；[CloudFeedRequestKey] 变了就重读。重读不先清空，旧的留在原位等新的到
+ * （规则见 [V2Fetched]）；它若是上一个查询的就标成 [RhythmFeed.previous]，不当成这个范围的。
  */
 @Composable
 internal fun rememberRhythmFeed(
@@ -66,14 +74,26 @@ internal fun rememberRhythmFeed(
     LocalRhythmFeedOverride.current?.let { return it }
     val userId = session?.userId
     var attempt by remember { mutableIntStateOf(0) }
-    var feed by remember(userId, query) { mutableStateOf(RhythmFeed(signedIn = session != null)) }
+    var fetched by remember(userId) { mutableStateOf(V2Fetched<ActivityRhythm, RhythmReadFailure>()) }
+    var reading by remember(userId) { mutableStateOf(false) }
     val key = cloudFeedRequestKey(userId, query, refreshKey, attempt)
+    val asked = query to key.timezone
     LaunchedEffect(active, key) {
         if (!active || session == null) return@LaunchedEffect
-        feed = RhythmFeed(signedIn = true)
-        feed = loadRhythmFeed(session, query, key.timezone, source)
+        reading = true
+        val read = loadRhythmFeed(session, query, key.timezone, source)
+        read.rhythm?.let { fetched = fetched.read(asked, it) }
+        read.failure?.let { fetched = fetched.failed(asked, it) }
+        reading = false
     }
-    return feed.copy(retry = { attempt++ })
+    return RhythmFeed(
+        signedIn = session != null,
+        rhythm = fetched.value,
+        failure = fetched.failureFor(asked),
+        previous = fetched.isPreviousFor(asked),
+        reading = reading,
+        retry = { attempt++ }
+    )
 }
 
 /** 读一次节律；每次调用都真的去取，不缓存（缓存与否只由上面的请求键决定）。 */

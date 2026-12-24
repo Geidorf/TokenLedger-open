@@ -26,6 +26,7 @@ import com.jeidorf.tokenledger.mobile.ui.dimensions.DimensionsPreviewKind
 import com.jeidorf.tokenledger.mobile.ui.dimensions.dimensionsPreviewFeed
 import com.jeidorf.tokenledger.mobile.ui.dimensions.v2DimensionItems
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 
 private fun dimensionNodes(node: SemanticsNode): List<SemanticsNode> =
@@ -99,12 +100,13 @@ private fun DimensionsCards(masked: Boolean) {
                         check(texts.none { Regex("[¥$]\\s*\\d").containsMatchIn(it) }) { "隐藏费用仍显示金额" }
                     }
                 }) {
+                    val held = rememberV2HeldFade(palette, previous = feed.previous)
                     LazyColumn(
                         Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        v2DimensionItems(palette, feed)
+                        v2DimensionItems(palette, feed, held)
                     }
                 }
             }

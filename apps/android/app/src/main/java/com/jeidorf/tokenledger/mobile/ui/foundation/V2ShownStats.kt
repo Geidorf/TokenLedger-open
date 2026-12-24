@@ -3,8 +3,11 @@ package com.jeidorf.tokenledger.mobile.ui.foundation
 import com.jeidorf.tokenledger.mobile.DashboardQuery
 import com.jeidorf.tokenledger.mobile.StatsData
 
-/** 这一帧屏上放的统计。[previous] 为真说明它是上一个查询读来的，新的还没到。 */
-internal data class V2ShownStats(val stats: StatsData?, val previous: Boolean)
+/**
+ * 这一帧屏上放的统计。[previous] 为真说明它是上一个查询读来的，新的还没到。
+ * [query] 是它回答的那个查询：解释这份数（有没有筛选、日历可不可信）要按它，不能按人刚换的那个。
+ */
+internal data class V2ShownStats(val stats: StatsData?, val previous: Boolean, val query: DashboardQuery)
 
 /**
  * 查询总是先换、数据后到。中间这一段屏上放什么：
@@ -37,7 +40,8 @@ internal class V2ShownStatsTracker {
             slot.value = null
         }
         val stats = dashboardDataForFrame(visibleData = own, retainedData = slot.value, dashboardLoading = loading)
-        return V2ShownStats(stats, previous = loading && stats != null && slot.query != query)
+        val answers = slot.query.takeIf { loading && stats != null } ?: query
+        return V2ShownStats(stats, previous = answers != query, query = answers)
     }
 
     private fun slotFor(page: String): V2RetainedDataHolder {

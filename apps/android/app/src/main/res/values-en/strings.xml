@@ -199,6 +199,7 @@
     <string name="entity_error_title">Cannot read the source dashboard</string>
     <string name="entity_no_data_body">No data available for this source right now.</string>
     <string name="common_retry">Retry</string>
+    <string name="common_showing_last_result">Read failed, showing the last result</string>
     <string name="entity_unsupported_title">Source drill-down unavailable</string>
     <string name="entity_unsupported_body">The cloud has not returned the V2 source dashboard capability yet; overview stats are unaffected.</string>
     <string name="entity_models_heading">Model composition</string>

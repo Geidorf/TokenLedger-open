@@ -4,6 +4,7 @@ import com.jeidorf.tokenledger.mobile.ui.controls.filterChoiceOptions
 import com.jeidorf.tokenledger.mobile.ui.controls.v2FilterOptions
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2TopStatus
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
+import com.jeidorf.tokenledger.mobile.ui.hero.EmptyUsageFilterVerdict
 import com.jeidorf.tokenledger.mobile.ui.hero.HeroMetricSlot
 import com.jeidorf.tokenledger.mobile.ui.hero.UsageStatusCaption
 import com.jeidorf.tokenledger.mobile.ui.hero.hasEmptyUsageFilter
@@ -62,6 +63,22 @@ class UsageReportPresentationTest {
         assertFalse(hasEmptyUsageFilter(state.copy(showingCachedData = true), data))
         assertFalse(hasEmptyUsageFilter(state.copy(error = DashboardUiError.Local(DashboardErrorKind.Network, R.string.dashboard_error_network)), data))
         assertFalse(hasEmptyUsageFilter(state, data.copy(meta = requireNotNull(data.meta).copy(stale = true))))
+    }
+
+    @Test
+    fun anEmptyFilterStaysEmptyWhileTheSameNumbersAreBeingReadAgain() {
+        val state = emptySearch()
+        val data = requireNotNull(state.data)
+        val rereading = state.copy(loadingMode = DashboardLoadingMode.Refreshing)
+        // 没读完过就不下结论。
+        assertFalse(EmptyUsageFilterVerdict().of(rereading, data))
+
+        val verdict = EmptyUsageFilterVerdict()
+        assertTrue(verdict.of(state, data))
+        assertTrue(verdict.of(rereading, data))
+        // 换上另一份就重新判：读的途中先到的那份不能沿用上一份的结论。
+        assertFalse(verdict.of(rereading, data.copy(summary = Summary(inputTokens = 5))))
+        assertTrue(verdict.of(state, data))
     }
 
     @Test

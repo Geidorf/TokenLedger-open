@@ -33,11 +33,36 @@ class V2ShownStatsTest {
         val waiting = tracker.frame(ROOT, week, old, loading = true)
         assertSame(old, waiting.stats)
         assertTrue(waiting.previous)
+        // 解释这份旧数要按它自己回答的查询，不能按人刚换的那个。
+        assertEquals(today, waiting.query)
 
         val fresh = stats(700)
         val arrived = tracker.frame(ROOT, week, fresh, loading = false)
         assertSame(fresh, arrived.stats)
         assertFalse(arrived.previous)
+        assertEquals(week, arrived.query)
+    }
+
+    @Test
+    fun changingBackBeforeTheNewNumbersArriveMakesTheOldOnesCurrentAgain() {
+        val tracker = V2ShownStatsTracker()
+        val old = stats(100)
+        tracker.frame(ROOT, today, old, loading = false)
+        assertTrue(tracker.frame(ROOT, week, old, loading = true).previous)
+
+        val back = tracker.frame(ROOT, today, old, loading = true)
+        assertSame(old, back.stats)
+        assertFalse(back.previous)
+        assertEquals(today, back.query)
+    }
+
+    @Test
+    fun withNothingToShowTheQueryIsAlwaysTheOneBeingAsked() {
+        val tracker = V2ShownStatsTracker()
+        assertEquals(today, tracker.frame(ROOT, today, null, loading = true).query)
+        val failed = tracker.frame(ROOT, week, null, loading = false)
+        assertEquals(week, failed.query)
+        assertFalse(failed.previous)
     }
 
     @Test

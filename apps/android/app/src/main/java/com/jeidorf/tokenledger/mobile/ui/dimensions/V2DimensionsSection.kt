@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +35,9 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2SourceTile
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2FetchStateCard
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2HeldContent
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2LastResultNote
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
@@ -60,36 +63,44 @@ internal fun DimensionsReadFailure.render(res: android.content.res.Resources): S
     }
 )
 
-/** 「用量 › 会话」子页里的三张维度卡；节律由既有 v2RhythmItems 单独渲染。 */
-internal fun LazyListScope.v2DimensionItems(palette: MobileV2Palette, feed: DimensionsFeed) {
+/**
+ * 「用量 › 会话」子页里的三张维度卡；节律由既有 v2RhythmItems 单独渲染。
+ * 换了查询、新的还没到时，旧的几张卡跟着 [held] 变淡（[DimensionsFeed.previous]）。
+ */
+internal fun LazyListScope.v2DimensionItems(palette: MobileV2Palette, feed: DimensionsFeed, held: State<Float>) {
     val dimensions = feed.dimensions
     if (dimensions == null) {
         if (!feed.signedIn) return
         item(key = "dimensions-state", contentType = "context") {
-            V2Card(palette) {
-                Text(stringResource(R.string.dimensions_sessions_title), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
-                Text(
-                    feed.failure?.render(LocalContext.current.resources)
-                        ?: LocalContext.current.resources.getString(R.string.dimensions_state_loading),
-                    color = palette.muted,
-                    fontSize = LedgerFont.label
-                )
-                if (feed.failure == DimensionsReadFailure.Unavailable) {
-                    TextButton(onClick = feed.retry) { Text(stringResource(R.string.common_retry)) }
-                }
-            }
+            V2FetchStateCard(
+                palette = palette,
+                title = stringResource(R.string.dimensions_sessions_title),
+                message = feed.failure?.render(LocalContext.current.resources)
+                    ?: LocalContext.current.resources.getString(R.string.dimensions_state_loading),
+                pending = feed.loading,
+                onRetry = feed.retry.takeIf { feed.failure == DimensionsReadFailure.Unavailable },
+                retrying = feed.reading
+            )
         }
         return
     }
-    item(key = "dimensions-sessions", contentType = "sources") { V2CloudSessionsCard(palette, dimensions) }
-    item(key = "dimensions-providers", contentType = "sources") { V2CloudProvidersCard(palette, dimensions) }
-    item(key = "dimensions-context", contentType = "chart") { V2CloudContextCard(palette, dimensions) }
+    item(key = "dimensions-sessions", contentType = "sources") {
+        V2HeldContent(held) { V2CloudSessionsCard(palette, dimensions, lastResult = feed.failure != null) }
+    }
+    item(key = "dimensions-providers", contentType = "sources") {
+        V2HeldContent(held) { V2CloudProvidersCard(palette, dimensions) }
+    }
+    item(key = "dimensions-context", contentType = "chart") {
+        V2HeldContent(held) { V2CloudContextCard(palette, dimensions) }
+    }
 }
 
 @Composable
-private fun V2DimensionHeader(palette: MobileV2Palette, title: String, subtitle: String) {
+private fun V2DimensionHeader(palette: MobileV2Palette, title: String, subtitle: String, lastResult: Boolean = false) {
     Text(title, color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
-    Text(subtitle, color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.padding(bottom = LedgerSpace.sm))
+    Text(subtitle, color = palette.muted, fontSize = LedgerFont.caption)
+    V2LastResultNote(palette, lastResult)
+    Spacer(Modifier.height(LedgerSpace.sm))
 }
 
 @Composable
@@ -122,20 +133,22 @@ private fun retentionNote(dimensions: UsageDimensions, res: android.content.res.
     }
 
 @Composable
-private fun V2CloudSessionsCard(palette: MobileV2Palette, dimensions: UsageDimensions) {
+private fun V2CloudSessionsCard(palette: MobileV2Palette, dimensions: UsageDimensions, lastResult: Boolean) {
     V2Card(palette) {
         when (val part = dimensions.sessions) {
             is DimensionPart.Ok -> V2CloudSessionsContent(
                 palette,
                 part.value,
-                retentionNote(dimensions, LocalContext.current.resources)
+                retentionNote(dimensions, LocalContext.current.resources),
+                lastResult
             )
             else -> {
                 V2DimensionHeader(
-                palette,
-                stringResource(R.string.dimensions_sessions_title),
-                stringResource(R.string.dimensions_metric_effective)
-            )
+                    palette,
+                    stringResource(R.string.dimensions_sessions_title),
+                    stringResource(R.string.dimensions_metric_effective),
+                    lastResult
+                )
                 V2DimensionNotice(palette, part, stringResource(R.string.dimensions_sessions_label))
             }
         }
@@ -143,11 +156,17 @@ private fun V2CloudSessionsCard(palette: MobileV2Palette, dimensions: UsageDimen
 }
 
 @Composable
-private fun V2CloudSessionsContent(palette: MobileV2Palette, sessions: CloudSessions, retention: String?) {
+private fun V2CloudSessionsContent(
+    palette: MobileV2Palette,
+    sessions: CloudSessions,
+    retention: String?,
+    lastResult: Boolean
+) {
     V2DimensionHeader(
         palette,
         stringResource(R.string.dimensions_sessions_title),
-        stringResource(R.string.dimensions_sessions_count, v2FormatNumber(sessions.sessionCount))
+        stringResource(R.string.dimensions_sessions_count, v2FormatNumber(sessions.sessionCount)),
+        lastResult
     )
     HorizontalDivider(color = palette.divider)
     val shown = sessions.rows.take(SESSIONS_SHOWN)

@@ -81,15 +81,18 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2HeldContent
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2ListRow
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStats
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Arrival
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
@@ -137,7 +140,7 @@ internal fun ModelCostShare.render(res: android.content.res.Resources): String =
 internal fun V2EntityContent(
     palette: MobileV2Palette,
     state: DashboardUiState,
-    displayedStats: StatsData?,
+    shown: V2ShownStats,
     arrangement: V2PaneArrangement,
     tokenDisplayMode: TokenDisplayMode,
     onTokenDisplayModeChange: (TokenDisplayMode) -> Unit,
@@ -149,7 +152,7 @@ internal fun V2EntityContent(
     onScrolledUnderChange: (Boolean) -> Unit = {}
 ) {
     val res = LocalContext.current.resources
-    val stats = displayedStats
+    val stats = shown.stats
     val entity = stats?.entityDashboard
     val split = arrangement == V2PaneArrangement.Split
     // 两个列表的状态放在布局分支外：切到单栏再切回双栏时，主栏仍从原位置继续。
@@ -165,6 +168,8 @@ internal fun V2EntityContent(
         snapshotFlow { primaryListState.v2ScrolledUnder() }.collect { reportScrolledUnder(it) }
     }
     val arrival = rememberV2Arrival(palette, present = stats != null)
+    // 换了范围或筛选、新的还没到：旧内容留在原位，一阵之后变淡，到了亮回来。
+    val held = rememberV2HeldFade(palette, shown.previous)
     // 失败后点「重试」：说明留在原处，由按钮自己说在忙。
     val failure = key(state.query) {
         rememberV2Held(
@@ -197,29 +202,33 @@ internal fun V2EntityContent(
         else -> {
             fun LazyListScope.primaryItems() {
                 item(key = "entity-hero", contentType = "hero") {
-                    V2EntityHeroCard(
-                        palette = palette,
-                        entity = entity,
-                        stats = stats,
-                        tokenDisplayMode = tokenDisplayMode,
-                        onTokenDisplayModeChange = onTokenDisplayModeChange
-                    )
+                    V2HeldContent(held) {
+                        V2EntityHeroCard(
+                            palette = palette,
+                            entity = entity,
+                            stats = stats,
+                            tokenDisplayMode = tokenDisplayMode,
+                            onTokenDisplayModeChange = onTokenDisplayModeChange
+                        )
+                    }
                 }
                 item(key = "entity-kpis", contentType = "metrics") {
                     // KPI 看左栏实际可用宽度，不拿整窗宽度强行排成四列。
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        V2KpiGrid(palette, stats, tokenDisplayMode, wide = maxWidth >= 560.dp)
+                    V2HeldContent(held) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            V2KpiGrid(palette, stats, tokenDisplayMode, wide = maxWidth >= 560.dp)
+                        }
                     }
                 }
                 item(key = "entity-context", contentType = "context") {
-                    V2EntityContextCard(palette, entity, tokenDisplayMode)
+                    V2HeldContent(held) { V2EntityContextCard(palette, entity, tokenDisplayMode) }
                 }
                 if (entity.entity.kind == DashboardEntity.TOOL && entity.composition.models.isNotEmpty()) {
                     item(key = "entity-models-heading", contentType = "heading") {
                         V2PlainSectionHeader(palette, res.getString(R.string.entity_models_heading), res.getString(R.string.entity_models_subtitle))
                     }
                     item(key = "entity-models", contentType = "sources") {
-                        V2EntityModelsCard(palette, entity, tokenDisplayMode, onOpenModel)
+                        V2HeldContent(held) { V2EntityModelsCard(palette, entity, tokenDisplayMode, onOpenModel) }
                     }
                 }
             }
@@ -229,7 +238,10 @@ internal fun V2EntityContent(
                     V2PlainSectionHeader(palette, res.getString(R.string.entity_calendar_heading), res.getString(R.string.entity_calendar_subtitle))
                 }
                 item(key = "entity-calendar", contentType = "chart") {
-                    V2HeatmapCard(palette, buildInsightCalendarAxis(stats.copy(heatmap = entity.heatmap), state.query), compact = true, onClick = null)
+                    // 按这份数自己回答的查询核对覆盖范围：按人刚换的那个去核对，旧日历会先闪成一句「不可得」。
+                    V2HeldContent(held) {
+                        V2HeatmapCard(palette, buildInsightCalendarAxis(stats.copy(heatmap = entity.heatmap), shown.query), compact = true, onClick = null)
+                    }
                 }
                 item(key = "entity-details-heading", contentType = "heading") {
                     V2PlainSectionHeader(
@@ -250,7 +262,7 @@ internal fun V2EntityContent(
                     key = { "entity-detail-${it.timestamp}|${it.id}" },
                     contentType = { "detail" }
                 ) { detail ->
-                    V2ListRow(palette) {
+                    V2ListRow(palette, held) {
                         V2DetailRow(
                             palette,
                             detail,
