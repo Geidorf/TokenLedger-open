@@ -5122,7 +5122,7 @@
   .quota-source-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-sm); background: var(--color-bg-subtle); color: var(--color-text-tertiary); }
   .quota-source-copy { display: grid; justify-items: start; min-width: 0; gap: 3px; }
   .quota-provider-title { display: grid; min-width: 0; gap: 2px; margin: 0; color: var(--color-text-primary); }
-  .quota-provider-title strong { font-size: var(--quota-font-title, 14px); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+  .quota-provider-title strong { display: -webkit-box; overflow: hidden; font-size: var(--quota-font-title, 14px); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .quota-account-name { color: var(--color-text-secondary); font-size: var(--quota-font-label, 12px); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
   .quota-sync-badge { border-radius: var(--radius-full); background: var(--color-bg-hover-strong); padding: 3px 8px; color: var(--color-text-secondary); font-size: 10px; font-weight: 500; }
 

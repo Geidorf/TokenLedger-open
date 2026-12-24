@@ -31,15 +31,17 @@ pub(crate) const MAX_NOTIFICATION_LABEL_CHARS: usize = 32;
 /// 注释靠「和预算那边一致」维持同步——新增一个可疑字符时漏改一处就等于放行。
 pub(crate) fn notification_label(value: &str) -> Option<String> {
     let trimmed = value.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > MAX_NOTIFICATION_LABEL_CHARS
-        || trimmed.chars().any(|ch| {
-            ch.is_control() || matches!(ch, '/' | '\\' | '@' | ':' | '$' | '¥' | '€' | '£' | '~')
-        })
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
+    let shown = !trimmed.is_empty()
+        && trimmed.chars().count() <= MAX_NOTIFICATION_LABEL_CHARS
+        && is_plain_label(trimmed);
+    shown.then(|| trimmed.to_string())
+}
+
+/// 不含控制字符，也不含可能标识路径 / URL / 账号 / 金额的符号。
+pub(crate) fn is_plain_label(value: &str) -> bool {
+    !value.chars().any(|ch| {
+        ch.is_control() || matches!(ch, '/' | '\\' | '@' | ':' | '$' | '¥' | '€' | '£' | '~')
+    })
 }
 
 /// An optional secret string as `Debug` shows it.

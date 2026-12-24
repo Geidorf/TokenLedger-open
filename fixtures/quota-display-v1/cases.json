@@ -1,13 +1,25 @@
 {
   "schema": "quota-display-v1",
   "title": "百分比额度窗口显示哪个数、画成哪一档，以及来源短名",
-  "rules": "可用 = 100 − round(已用)，半数进位，钳到 0–100；按显示出来的整数分档：低于 20 告急（critical），低于 50 偏紧（warn），其余充足（ok），都是严格小于。providerNames 是有短名的来源，其余来源用信封自带的 displayName。",
-  "consumers": ["src/utils/quotaOverview.test.ts：readQuotaWindow、quotaLevel、providerDisplayName", "src-tauri/src/quota/tightest.rs 的测试：tightest_quota、quota_badge、source_name（托盘与额度提醒）", "apps/android/app/src/test/.../QuotaWindowConsistencyTest.kt：应用、摆件、小组件与读屏", "extensions/vscode/test/view.test.js：quotaRows、statusBarModel"],
+  "rules": "可用 = 100 − round(已用)，半数进位，钳到 0–100；按显示出来的整数分档：低于 20 告急（critical），低于 50 偏紧（warn），其余充足（ok），都是严格小于。providerNames 是有短名的来源，其余来源用信封自带的 displayName。accountSuffixes 是 displayName 里用来分辨账号的那一段（去掉来源名与采集方式）；安卓总是显示，桌面只在同一来源不止一个账号时显示。",
+  "consumers": ["src/utils/quotaOverview.test.ts：readQuotaWindow、quotaLevel、providerDisplayName、quotaAccountSuffix", "src-tauri/src/quota/tightest.rs 的测试：tightest_quota、quota_badge、source_name、account_suffix（托盘与额度提醒）", "apps/android/app/src/test/.../QuotaWindowConsistencyTest.kt：应用、摆件、小组件与读屏", "extensions/vscode/test/view.test.js：quotaRows、statusBarModel"],
   "providerNames": {
     "openai-codex-local": "Codex",
     "anthropic-claude-consumer": "Claude",
     "google-antigravity-consumer": "Antigravity"
   },
+  "accountSuffixes": [
+    {"providerId": "openai-codex-local", "displayName": "Codex", "suffix": null},
+    {"providerId": "openai-codex-local", "displayName": "Codex account usage", "suffix": null},
+    {"providerId": "openai-codex-local", "displayName": "Codex local usage", "suffix": null},
+    {"providerId": "openai-codex-local", "displayName": "Codex Team A", "suffix": "Team A"},
+    {"providerId": "openai-codex-local", "displayName": "codex · 工作账号", "suffix": "工作账号"},
+    {"providerId": "openai-codex-local", "displayName": "工作账号", "suffix": "工作账号"},
+    {"providerId": "anthropic-claude-consumer", "displayName": "Claude Code", "suffix": null},
+    {"providerId": "anthropic-claude-consumer", "displayName": "Claude consumer usage", "suffix": null},
+    {"providerId": "anthropic-claude-consumer", "displayName": "Claude: 个人", "suffix": "个人"},
+    {"providerId": "google-antigravity-consumer", "displayName": "Antigravity - Team B", "suffix": "Team B"}
+  ],
   "cases": [
     {"used": 0, "available": 100, "level": "ok"},
     {"used": 0.4, "available": 100, "level": "ok"},

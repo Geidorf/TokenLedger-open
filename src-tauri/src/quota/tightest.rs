@@ -90,7 +90,7 @@ fn tightest_quota(
 ) -> Option<TightestQuota> {
     tightest_window(providers, now).map(|(provider, window, remaining)| TightestQuota {
         remaining,
-        source: source_name(provider),
+        source: source_name(provider, providers),
         window: window_name(window),
     })
 }
@@ -103,6 +103,7 @@ pub(crate) fn current_tightest_quota() -> Option<TightestQuota> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::quota::local_providers::account_suffix;
     use crate::quota::{
         QuotaCapability, QuotaMode, QuotaScope, QuotaSource, QuotaUnit, QuotaWindowStatus,
     };
@@ -292,9 +293,14 @@ mod tests {
             };
             assert_eq!(quota_badge(remaining).tone, tone, "used {used}");
         }
+        for case in golden["accountSuffixes"].as_array().unwrap() {
+            let mut item = provider(case["providerId"].as_str().unwrap(), Vec::new());
+            item.display_name = case["displayName"].as_str().unwrap().to_string();
+            assert_eq!(account_suffix(&item), case["suffix"].as_str(), "{case}");
+        }
         for (id, name) in golden["providerNames"].as_object().unwrap() {
             assert_eq!(
-                source_name(&provider(id, Vec::new())),
+                source_name(&provider(id, Vec::new()), &[]),
                 name.as_str().unwrap()
             );
         }

@@ -534,7 +534,7 @@ export function DashboardTab({
       const provider = byKey.get(id)!;
       return {
         id,
-        label: `${providerDisplayName(provider)} · ${QUOTA_SCOPE_LABELS[provider.scope]}`,
+        label: `${providerDisplayName(provider, quotaProviders)} · ${QUOTA_SCOPE_LABELS[provider.scope]}`,
         visible: effectiveVisible.has(id),
       };
     });

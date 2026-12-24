@@ -135,7 +135,7 @@ describe('挂件读额度', () => {
     if (quota.kind !== 'ready') throw new Error('expected ready');
     for (const window of windows) {
       const { groupLabel, label } = quotaWindowParts(window);
-      const item = quota.items.find((entry) => entry.key === `${ANTIGRAVITY}:${window.windowId}`);
+      const item = quota.items.find((entry) => entry.key === `${ANTIGRAVITY}:consumer-subscription:${window.windowId}`);
       expect(item).toMatchObject({ provider: 'Antigravity', group: groupLabel, label, window: `${groupLabel} ${label}` });
     }
     expect(quota.items.map((item) => item.window)).toEqual(['Claude / GPT 每周', 'Gemini 每周']);

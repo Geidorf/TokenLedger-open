@@ -340,6 +340,7 @@ describe('QuotaPanel empty provider actions', () => {
   it('将公司额度的安全存储失败解释为不会后台重复读取并可主动恢复', () => {
     render(
       <ProviderEmpty
+        name="Claude"
         provider={{
           ...CLAUDE_PROVIDER,
           providerId: 'company-openapi-testcompany',
@@ -366,7 +367,7 @@ describe('QuotaPanel empty provider actions', () => {
     });
     const onNotify = vi.fn();
 
-    render(<ProviderEmpty provider={CLAUDE_PROVIDER} onOpenSettings={vi.fn()} onNotify={onNotify} />);
+    render(<ProviderEmpty provider={CLAUDE_PROVIDER} name="Claude" onOpenSettings={vi.fn()} onNotify={onNotify} />);
 
     const button = screen.getByRole('button', { name: 'Claude：复制 /usage' });
     fireEvent.click(button);

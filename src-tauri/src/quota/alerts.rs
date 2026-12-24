@@ -271,6 +271,7 @@ pub(crate) fn plan_alerts(
         });
         let (title, body) = notification_text(
             candidate.provider,
+            providers,
             candidate.window,
             candidate.remaining,
             candidate.resets_at,
@@ -369,11 +370,12 @@ pub(crate) fn fresh_percent_reading(
 
 fn notification_text(
     provider: &QuotaProviderEnvelope,
+    siblings: &[QuotaProviderEnvelope],
     window: &QuotaWindowSnapshot,
     remaining: u8,
     resets_at: Option<DateTime<Utc>>,
 ) -> (String, String) {
-    let source = source_name(provider);
+    let source = source_name(provider, siblings);
     let title = format!("{source} 额度剩余 {remaining}%");
     let window_name = window_name(window);
     let body = match resets_at {
@@ -383,11 +385,33 @@ fn notification_text(
     (title, body)
 }
 
-pub(crate) fn source_name(provider: &QuotaProviderEnvelope) -> String {
-    match super::local_provider(&provider.provider_id) {
-        Some(local) => local.short_name.to_string(),
-        None => crate::redact::notification_label(&provider.display_name)
-            .unwrap_or_else(|| "额度来源".to_string()),
+/// 托盘与通知里放得下的账号后缀长度；更长的截断。
+const MAX_ACCOUNT_SUFFIX_CHARS: usize = 16;
+
+/// 来源名：平时是短名，`siblings` 里同一来源不止一个账号时带账号后缀（`Codex · Team A`）。
+/// 后缀同样过 `notification_label`：像邮箱、路径或金额的不写。
+pub(crate) fn source_name(
+    provider: &QuotaProviderEnvelope,
+    siblings: &[QuotaProviderEnvelope],
+) -> String {
+    let Some(local) = super::local_provider(&provider.provider_id) else {
+        return crate::redact::notification_label(&provider.display_name)
+            .unwrap_or_else(|| "额度来源".to_string());
+    };
+    let accounts = siblings
+        .iter()
+        .filter(|item| item.provider_id == provider.provider_id)
+        .count();
+    let suffix = super::local_providers::account_suffix(provider)
+        .filter(|_| accounts > 1)
+        .filter(|suffix| crate::redact::is_plain_label(suffix));
+    match suffix {
+        Some(suffix) if suffix.chars().count() > MAX_ACCOUNT_SUFFIX_CHARS => {
+            let head: String = suffix.chars().take(MAX_ACCOUNT_SUFFIX_CHARS - 1).collect();
+            format!("{} · {}…", local.short_name, head.trim_end())
+        }
+        Some(suffix) => format!("{} · {suffix}", local.short_name),
+        None => local.short_name.to_string(),
     }
 }
 
@@ -727,6 +751,29 @@ mod tests {
                 assert!(!text.contains(forbidden), "{forbidden} leaked into {text}");
             }
         }
+    }
+
+    #[test]
+    fn alerts_name_the_account_only_when_one_source_has_several() {
+        let mut team = provider(CODEX, vec![window(CODEX, "five-hour", 95.0)]);
+        team.display_name = "Codex Team A".to_string();
+        assert_eq!(source_name(&team, std::slice::from_ref(&team)), "Codex");
+
+        let mut other = provider(CODEX, vec![]);
+        other.scope = QuotaScope::ApiOrganization;
+        let both = [team.clone(), other.clone()];
+        assert_eq!(source_name(&team, &both), "Codex · Team A");
+        assert_eq!(source_name(&other, &both), "Codex");
+        let planned = plan_alerts(&enabled(&[20]), &mut AlertState::default(), &both, now());
+        assert_eq!(planned[0].title, "Codex · Team A 额度剩余 5%");
+
+        team.display_name = "Codex 一二三四五六七八九十一二三四五六七八九十".to_string();
+        assert_eq!(
+            source_name(&team, &both),
+            "Codex · 一二三四五六七八九十一二三四五…"
+        );
+        team.display_name = "Codex someone@example.com".to_string();
+        assert_eq!(source_name(&team, &both), "Codex");
     }
 
     #[test]

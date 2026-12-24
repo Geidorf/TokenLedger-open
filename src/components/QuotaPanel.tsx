@@ -135,12 +135,14 @@ function QuotaDetails({ windows, now, label, providerCapability }: {
 
 export function ProviderEmpty({
   provider,
+  name,
   onOpenSettings,
   onNotify,
   compact = false,
   reasonOverride,
 }: {
   provider: QuotaProviderEnvelope;
+  name: string;
   onOpenSettings: () => void;
   onNotify: (message: string) => void;
   compact?: boolean;
@@ -158,8 +160,8 @@ export function ProviderEmpty({
     : null;
   const actionAriaLabel = safeAction
     ? actionBusy
-      ? t('quota.empty.copyingAria', { name: providerDisplayName(provider) })
-      : t('quota.empty.actionAria', { name: providerDisplayName(provider), action: providerEmptyActionLabel(provider, safeAction) })
+      ? t('quota.empty.copyingAria', { name })
+      : t('quota.empty.actionAria', { name, action: providerEmptyActionLabel(provider, safeAction) })
     : null;
   const performAction = async () => {
     if (actionBusy) return;
@@ -202,7 +204,7 @@ export function ProviderEmpty({
           type="button"
           aria-label={actionAriaLabel || undefined}
           aria-busy={actionBusy || undefined}
-          title={actionBusy ? actionAriaLabel || undefined : t('quota.empty.actionAria', { name: providerDisplayName(provider), action: providerEmptyActionLabel(provider, safeAction) })}
+          title={actionBusy ? actionAriaLabel || undefined : t('quota.empty.actionAria', { name, action: providerEmptyActionLabel(provider, safeAction) })}
           onClick={performAction}
           disabled={actionBusy}
         >
@@ -217,6 +219,8 @@ export function ProviderEmpty({
 interface QuotaProviderView {
   provider: QuotaProviderEnvelope;
   presentationProvider: QuotaProviderEnvelope;
+  /** 同一来源有几个账号时带账号后缀。 */
+  name: string;
   companyProvider: boolean;
   companyWindows: QuotaWindowSnapshot[];
   hasRenderableWindows: boolean;
@@ -226,7 +230,7 @@ function QuotaProviderCard({ view, group, pending = false, now, onOpenSettings, 
   view: QuotaProviderView; group?: QuotaDisplayGroup; pending?: boolean; now: number;
   onOpenSettings: () => void; onNotify: (message: string) => void;
 }) {
-  const { provider, presentationProvider, companyProvider } = view;
+  const { provider, presentationProvider, companyProvider, name } = view;
   const providerHeadingId = useId();
   const windows = group?.windows || [];
   const states = windows.map(window => quotaWindowState(window, now));
@@ -234,7 +238,6 @@ function QuotaProviderCard({ view, group, pending = false, now, onOpenSettings, 
     ? states[0].effectiveStatus : undefined;
   const meters = windows.filter((_, i) => !states[i].hasAbsoluteValue);
   const balances = windows.filter((_, i) => states[i].hasAbsoluteValue);
-  const name = providerDisplayName(presentationProvider);
   const hasBrandLogo = !companyProvider && Boolean(resolveBrandIconKey(provider.providerId) || resolveBrandIconKey(name));
   const ProviderIcon = provider.providerId.includes('claude') ? Sparkles : Terminal;
   return (
@@ -249,7 +252,7 @@ function QuotaProviderCard({ view, group, pending = false, now, onOpenSettings, 
         </span>
         <div className="quota-source-copy">
           <h3 id={providerHeadingId} className="quota-provider-title">
-            <strong title={`${CAPABILITY_LABELS[provider.capability]} · ${SCOPE_LABELS[provider.scope]}`}>{name}</strong>
+            <strong title={`${name} · ${CAPABILITY_LABELS[provider.capability]} · ${SCOPE_LABELS[provider.scope]}`}>{name}</strong>
             {group?.label && <span className="quota-account-name">{group.label}</span>}
           </h3>
           {!pending && sharedStatus && sharedStatus !== 'ok' && <span className={`quota-status quota-status-${sharedStatus}`}>{t(sharedStatus === 'stale' ? 'quota.status.stale' : 'quota.status.unavailable')}</span>}
@@ -257,7 +260,7 @@ function QuotaProviderCard({ view, group, pending = false, now, onOpenSettings, 
             window={window} now={now} sharedStatus={sharedStatus} />)}</div>}
         </div>
       </header>
-      {pending ? <ProviderEmpty provider={presentationProvider} compact
+      {pending ? <ProviderEmpty provider={presentationProvider} name={name} compact
         reasonOverride={companyProvider ? t('quota.company.empty') : undefined}
         onOpenSettings={onOpenSettings} onNotify={onNotify} />
       : presentationProvider.status === 'ok' || presentationProvider.status === 'stale' ? <>
@@ -313,6 +316,7 @@ export function QuotaPanel({
     return {
       provider,
       presentationProvider,
+      name: providerDisplayName(presentationProvider, providers),
       companyProvider,
       companyWindows,
       hasRenderableWindows: quotaProviderHasRenderableWindows(presentationProvider),
@@ -442,9 +446,9 @@ export function QuotaPanel({
                 <div className="quota-pending-summary" id={pendingListId}>
                   <span
                     className="quota-pending-summary-names"
-                    title={pendingProviders.map((view) => providerDisplayName(view.presentationProvider)).join(' · ')}
+                    title={pendingProviders.map((view) => view.name).join(' · ')}
                   >
-                    {pendingProviders.map((view) => providerDisplayName(view.presentationProvider)).join(' · ')}
+                    {pendingProviders.map((view) => view.name).join(' · ')}
                   </span>
                   <div className="quota-pending-summary-actions">
                     <button type="button" className="ghost-inline" onClick={onOpenSettings}>{t('quota.pending.authorize')}</button>

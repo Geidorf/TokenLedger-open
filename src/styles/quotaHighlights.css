@@ -44,9 +44,11 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  max-width: 100%;
   color: var(--color-text-primary);
   font-size: 12px;
 }
+.quota-highlight-provider > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quota-highlight-provider > svg { flex: 0 0 auto; color: var(--color-text-tertiary); }
 .quota-highlight-title span, .quota-highlight-reset { color: var(--color-text-tertiary); font-size: 11px; }
 .quota-highlight-reading { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 11px; color: var(--color-text-secondary); }

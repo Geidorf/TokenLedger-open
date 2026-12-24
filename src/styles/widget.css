@@ -322,7 +322,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-qbars { display: flex; flex-direction: column; gap: 9px; margin: 8px 0 0; padding: 0; list-style: none; }
 .wl-qbar { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .wl-qbar-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.wl-qbar-name { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--wl-text); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.wl-qbar-name { display: flex; flex: 1 1 auto; min-width: 0; color: var(--wl-text); font-size: 12px; line-height: 16px; white-space: pre; }
 .wl-qbar-value { flex: none; color: var(--wl-text); font-size: 12px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
 .wl-qbar-track { height: 6px; overflow: hidden; border-radius: 3px; background: var(--wl-track); }
 .wl-qbar-track > i { display: block; height: 100%; border-radius: 3px; background: var(--wl-ok); transition: transform var(--motion-indicator) var(--ease-out-expo); }

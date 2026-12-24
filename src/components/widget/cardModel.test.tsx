@@ -277,6 +277,7 @@ describe('额度', () => {
     return {
       highlights: items.map(([providerId, windowId, remaining, status]): QuotaWindowHighlight => ({
         providerId,
+        scope: 'consumer-subscription',
         providerName: providerId === 'claude' ? 'Claude' : 'Codex',
         windowId,
         windowLabel: windowId === 'five-hour' ? '5 小时' : '每周',
@@ -286,7 +287,7 @@ describe('额度', () => {
         resetsAt: minutes(38),
       })),
       names: new Map([['claude', 'Claude'], ['codex', 'Codex']]),
-      parts: new Map([['claude:five-hour', { group: 'Claude Pro / Max', label: '5 小时', observedAt: minutes(-25) }]]),
+      parts: new Map([['claude:consumer-subscription:five-hour', { group: 'Claude Pro / Max', label: '5 小时', observedAt: minutes(-25) }]]),
     };
   }
 

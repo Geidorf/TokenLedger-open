@@ -77,11 +77,14 @@ export function describeRecentRoute(flow: SceneFlow): { path: string; outcome: '
 
 function QuotaBar({ item, now }: { item: CardQuotaItem; now: number }) {
   const tail = quotaStateTail(item, now);
-  const name = `${item.provider}${item.group ? ` · ${item.group}` : ''} ${item.label}`;
+  const source = `${item.provider}${item.group ? ` · ${item.group}` : ''}`;
   return (
     <li className="wl-qbar" data-level={item.level} data-stale={item.stale ? 'true' : undefined} aria-label={describeQuotaItem(item, now)}>
       <div className="wl-qbar-head" aria-hidden="true">
-        <span className="wl-qbar-name">{name}</span>
+        <span className="wl-qbar-name" title={`${source} ${item.label}`}>
+          <span className="wl-wname-head">{source}</span>
+          <span className="wl-wname-tail">{` ${item.label}`}</span>
+        </span>
         {tail && <span className="wl-qbar-tail">{tail}</span>}
         <span className="wl-qbar-value">{t('widgetPanel.quotaAvailable', { percent: item.available })}</span>
       </div>

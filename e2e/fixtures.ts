@@ -99,6 +99,12 @@ export async function openPage(page: Page, hash: string, query = '') {
   await expect(page.locator('main').first()).toBeVisible();
 }
 
+/** 打开托盘面板视图：它是独立窗口，没有主区域，等额度条画出来为止。 */
+export async function openWidget(page: Page) {
+  await page.goto('/?view=widget');
+  await expect(page.locator('.wl-qbar').first()).toBeVisible();
+}
+
 /**
  * 打开「模型接入」总开关（内置网关默认关闭）。
  *
