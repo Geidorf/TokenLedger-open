@@ -178,7 +178,7 @@ function ModelAccessCloseDialog({ items, closed, triggerRef, busy, onRetry, onRe
       sectionRef={dialogRef}
       overlayAttrs={{ 'data-gateway-modal': true }}
       footer={closed && hasResults ? (
-        <button className="primary-inline tl-arrive" type="button" onClick={onCancel}>{t('modelAccess.done')}</button>
+        <button key="done" className="primary-inline tl-arrive" type="button" onClick={onCancel}>{t('modelAccess.done')}</button>
       ) : (
         <>
           <button data-initial-focus className="ghost-inline" type="button" disabled={locked} onClick={onCancel}>{hasResults ? t('modelAccess.done') : t('modelAccess.cancel')}</button>

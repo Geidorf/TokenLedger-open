@@ -1,5 +1,5 @@
 /* 用量 · 报告（周报 / 月报）。沿用用量页工具栏与卡片的表面、圆角与字号阶梯。 */
-.period-report, .report-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.period-report, .report-body { display: flex; flex-direction: column; gap: 14px; }
 .report-toolbar .segmented { min-height: 36px; }
 .report-picker, .report-export-actions { display: flex; gap: 4px; align-items: center; min-width: 0; max-width: 100%; }
 .report-period-select .control-select { min-width: 220px; }
@@ -46,7 +46,7 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
-.report-highlights { display: grid; gap: 4px; overflow-wrap: anywhere; margin-top: 12px; padding: 0; list-style: none; color: var(--color-text-secondary); font-size: var(--type-body); }
+.report-highlights { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; margin-top: 12px; padding: 0; list-style: none; color: var(--color-text-secondary); font-size: var(--type-body); }
 .report-highlights li { position: relative; padding-left: 14px; }
 .report-highlights li::before { content: ""; position: absolute; left: 0; top: .6em; width: 6px; height: 6px; border-radius: 50%; background: var(--color-primary); }
 .report-hero-value { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: end; gap: 8px; }
@@ -66,7 +66,7 @@
 .report-kpi { display: grid; align-content: start; gap: 4px; padding: 14px 16px; }
 .report-kpi strong { font-size: 22px; font-weight: 700; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
 
-.report-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; }
+.report-card, .report-card > .tl-fold, .report-meters { display: flex; flex-direction: column; gap: 10px; }
 .report-card-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .report-card-header h2 { font-size: var(--font-size-lg); font-weight: 650; color: var(--color-text-primary); }
 .report-card-header > span:not(.info-tip) { color: var(--color-text-faint); font-size: var(--font-size-xs); }
@@ -99,7 +99,8 @@
 
 .report-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .report-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.report-rank, .report-meters, .report-sessions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.report-rank, .report-meters, .report-sessions { margin: 0; padding: 0; list-style: none; }
+.report-rank, .report-sessions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .report-rank-line { display: flex; justify-content: space-between; gap: 12px; font-size: var(--type-body); }
 .report-rank-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); font-weight: 550; }
 .report-rank-value { flex-shrink: 0; overflow-wrap: anywhere; max-width: 60%; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
@@ -116,7 +117,7 @@
 .report-session-hint { margin: 0; color: var(--color-text-faint); font-size: var(--font-size-xs); line-height: 1.45; }
 .report-session-cost { color: var(--color-text-primary); font-weight: 650; font-variant-numeric: tabular-nums; }
 
-.report-reminder { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.report-reminder { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .report-reminder > svg { color: var(--color-primary); }
 .report-reminder div { display: grid; gap: 2px; }
 .report-reminder strong { color: var(--color-text-primary); font-size: 13px; }

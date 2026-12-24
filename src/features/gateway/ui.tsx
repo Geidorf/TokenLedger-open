@@ -6,6 +6,7 @@ import { AlertCircle, Check, Copy, X } from 'lucide-react';
 import '../../styles/model-workspace.css';
 import './gateway.css';
 import { ActionLabel, IconSwap } from '../../components/ActionLabel';
+import { DisclosureNote } from '../../components/Disclosure';
 import { BrandIcon } from '../../components/kit';
 import { presetFor } from './presets';
 import { t, useLang } from '../../i18n';
@@ -134,11 +135,12 @@ export function CopyButton({ text, label, children }: { text: string; label: str
  */
 export function RevealCopyButton({ resolve, label, children }: { resolve: () => Promise<string>; label: string; children: ReactNode }) {
   useLang();
-  const [state, setState] = useState<'idle' | 'busy' | 'copied' | 'failed'>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | 'copied'>('idle');
+  // Stays until the next try has an answer, like every other error next to its button.
   const [error, setError] = useState('');
   useEffect(() => {
-    if (state !== 'copied' && state !== 'failed') return;
-    const timer = window.setTimeout(() => setState('idle'), state === 'copied' ? 1600 : 4000);
+    if (state !== 'copied') return;
+    const timer = window.setTimeout(() => setState('idle'), 1600);
     return () => window.clearTimeout(timer);
   }, [state]);
   const copy = async () => {
@@ -146,10 +148,10 @@ export function RevealCopyButton({ resolve, label, children }: { resolve: () => 
     try {
       const ok = await writeClipboard(await resolve());
       setError(ok ? '' : t('ui.copy.clipboardFailed'));
-      setState(ok ? 'copied' : 'failed');
+      setState(ok ? 'copied' : 'idle');
     } catch (cause) {
       setError(errorText(cause, t('ui.copy.readFailed')));
-      setState('failed');
+      setState('idle');
     }
   };
   return (
@@ -157,7 +159,7 @@ export function RevealCopyButton({ resolve, label, children }: { resolve: () => 
       <button type="button" className="mw-btn is-ghost" aria-label={label} title={label} disabled={state === 'busy'} onClick={() => { void copy(); }}>
         <ActionLabel icon={Copy} iconClassName="h-3.5 w-3.5" now={state === 'copied' && { text: t('ui.copy.copied'), icon: Check }}>{children}</ActionLabel>
       </button>
-      <span className="mw-caption" role="status" aria-live="polite">{state === 'failed' ? t('ui.copy.failed', { error }) : ''}</span>
+      <DisclosureNote className="mw-caption mw-copy-error" role="alert">{error && t('ui.copy.failed', { error })}</DisclosureNote>
     </>
   );
 }

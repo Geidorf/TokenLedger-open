@@ -6,7 +6,7 @@ import { useT } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { ActionLabel } from '../ActionLabel';
-import { DisclosureNote } from '../Disclosure';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 export interface DatabaseFileHealth {
   exists: boolean;
@@ -78,37 +78,33 @@ export function DatabaseHealthCard() {
   return (
     <SettingsCard title={t('dbHealth.title')} description={t('dbHealth.description')}>
       <SettingsGroup>
-        {report && (
-          <p className="settings-project-note" role="status">
-            {report.ok
-              ? t('dbHealth.ok', {
-                rows: report.ledgerRows === null ? '—' : formatNum(report.ledgerRows),
-                size: megabytes(report.ledger.bytes + report.ledger.walBytes),
-              })
-              : t('dbHealth.damaged', {
-                which: [!report.ledger.ok && t('dbHealth.ledger'), !report.gateway.ok && t('dbHealth.gateway')].filter(Boolean).join(', '),
-              })}
-          </p>
-        )}
-        {problems.length > 0 && (
+        <DisclosureNote className="settings-project-note" role="status">
+          {report && (report.ok
+            ? t('dbHealth.ok', {
+              rows: report.ledgerRows === null ? '—' : formatNum(report.ledgerRows),
+              size: megabytes(report.ledger.bytes + report.ledger.walBytes),
+            })
+            : t('dbHealth.damaged', {
+              which: [!report.ledger.ok && t('dbHealth.ledger'), !report.gateway.ok && t('dbHealth.gateway')].filter(Boolean).join(', '),
+            }))}
+        </DisclosureNote>
+        <Disclosure open={problems.length > 0}>
           <ul className="settings-peer-list" aria-label={t('dbHealth.problems')}>
             {problems.map((problem, index) => (
               <li key={`${index}-${problem}`} className="settings-peer-meta">{problem}</li>
             ))}
           </ul>
-        )}
+        </Disclosure>
         <DisclosureNote className="settings-project-note" role="status">{outcome?.fixed && t('dbHealth.fixed')}</DisclosureNote>
         <DisclosureNote className="settings-project-note" role="status">{pending && t('dbHealth.pending')}</DisclosureNote>
-        {last && (
-          <p className="settings-project-note">
-            {t(last.automatic ? 'dbHealth.lastAutomatic' : 'dbHealth.lastManual', {
-              at: formatLocalDateTime(last.at),
-              rows: formatNum(last.rowsRecovered),
-              lost: formatNum(last.rowsUnreadable),
-              path: last.damagedCopy,
-            })}
-          </p>
-        )}
+        <DisclosureNote className="settings-project-note">
+          {last && t(last.automatic ? 'dbHealth.lastAutomatic' : 'dbHealth.lastManual', {
+            at: formatLocalDateTime(last.at),
+            rows: formatNum(last.rowsRecovered),
+            lost: formatNum(last.rowsUnreadable),
+            path: last.damagedCopy,
+          })}
+        </DisclosureNote>
         <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void check()} disabled={busy !== null}>

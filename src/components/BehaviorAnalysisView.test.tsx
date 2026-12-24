@@ -141,6 +141,21 @@ describe('BehaviorAnalysisView chart option stability (T10.150 motion-bug regres
     }
   });
 
+  it('选了小时才有「清除小时筛选」；用键盘清除后焦点留在同一行', () => {
+    render(
+      <BehaviorAnalysisView data={buildData()} loading={false} error={null} scope="local" range="today" customRange={null}
+        onRangeChange={noop} onRetry={noop} onViewLocal={noop} />,
+    );
+    const clear = () => screen.queryByRole('button', { name: '清除小时筛选' });
+    expect(clear()).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^2026-09-24 10:00/ }));
+    expect(screen.getByText('10:00 已选择')).toBeInTheDocument();
+    fireEvent.click(clear()!, { detail: 0 });
+    expect(clear()).toBeNull();
+    expect(screen.getByLabelText('选择下钻日期')).toHaveFocus();
+  });
+
   it('sets animation from the live reduced-motion value on every chart, like other panels', () => {
     const data = buildData();
     render(

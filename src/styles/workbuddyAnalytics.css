@@ -140,9 +140,12 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 .behavior-applied-range { color:var(--color-text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
 .behavior-range-bar input[aria-invalid="true"] { border-color:var(--color-danger); }
 .behavior-heading-info { flex-wrap:wrap; }
-/* 标题行折行后刷新靠左排，忙时的文字放到按钮后面，不把按钮推走。 */
+/* 标题行折行后刷新靠左排，忙时的文字放到按钮后面，不把按钮推走。
+   日期自己占一行，选了小时才有用的「清除」就总有位置，按热力图不会把热力图推走。 */
 @media (max-width: 600px) {
   .behavior-refresh { flex:none; justify-content:flex-start; }
   .behavior-refresh-status, .behavior-held-range { order:1; }
   .behavior-held-range { text-align:start; }
+  .behavior-selection-bar label { flex:1 0 100%; }
+  .behavior-selection-bar select { flex:1; }
 }

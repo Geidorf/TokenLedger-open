@@ -14,6 +14,7 @@ import {
   type SplitMetric,
 } from '../../utils/usageSplit';
 import { BrandIcon } from '../brand/BrandIcon';
+import { Disclosure } from '../Disclosure';
 import { localized, t, useLang } from '../../i18n';
 
 export interface UsageSplitPanelProps {
@@ -130,7 +131,7 @@ export function UsageSplitPanel({
         </div>
       </div>
 
-      {focus && (
+      <Disclosure open={focus !== null}>{() => focus && (
         <div className="usage-split-focus" role="status">
           <span>{t('split.focusOnly', { dim: DIMENSION_LABEL[focus.dimension] })} <b>{focus.id}</b></span>
           <button type="button" className="usage-btn" onClick={() => onFocusChange(null)}>
@@ -138,7 +139,7 @@ export function UsageSplitPanel({
             {t('split.showAll')}
           </button>
         </div>
-      )}
+      )}</Disclosure>
       {result.focusIgnored && (
         <p className="usage-split-note">{t('split.stillAll', { reason: crossFocus?.dimension === 'account' || dimension === 'account' ? t('split.noCrossAccount') : t('split.noCrossDevice'), dim: DIMENSION_LABEL[dimension] })}</p>
       )}

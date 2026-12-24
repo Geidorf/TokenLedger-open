@@ -10,7 +10,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { memo, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { DisclosureChevron, DisclosureDetails } from './Disclosure';
+import { Disclosure, DisclosureChevron, DisclosureDetails } from './Disclosure';
 import { EChart } from './EChart';
 import { describeMetricChange, type MetricChange } from '../utils/metricChange';
 import {
@@ -27,6 +27,7 @@ import {
 } from '../utils/format';
 import type { DataScope, RangeKey, StatsData, ToolStat, TrendPoint, UsageComparison } from '../types';
 import { colorsForToolsInView } from '../types';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useTheme } from '../hooks/useTheme';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
@@ -1067,6 +1068,9 @@ function TrendPanelComponent(props: TrendPanelProps) {
     lang,
   ]);
 
+  // 双轨对比多出一项时，另外两项滑开让位。
+  const kpisRef = useRef<HTMLDivElement>(null);
+  useMovedItems(kpisRef, kpiCells.map((cell) => cell.key).join());
   const showViewToggle = !!comparison && dayBuckets;
   const showStrip = !!comparison && (showViewToggle || forecastLines.length > 0);
   // 没有同期对比时只绘制 Token；保留用户的对比视角偏好，但不把它写成当前图表指标。
@@ -1162,12 +1166,12 @@ function TrendPanelComponent(props: TrendPanelProps) {
       </div>
 
       {comparison && (
-        <div className={`comparison-kpis ${kpiCells.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="region" aria-label={t('trend.kpiAria')}>
+        <div ref={kpisRef} className={`comparison-kpis ${kpiCells.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="region" aria-label={t('trend.kpiAria')}>
           {kpiCells.map((cell) => <TrendKpiCell key={cell.key} cell={cell} />)}
         </div>
       )}
 
-      {showStrip && (
+      <Disclosure open={showStrip} ready={Boolean(comparison)} className="trend-insight-fold">
         <div className="trend-insight-strip is-justified" role="region" aria-label={t('trend.stripAria')}>
           <div className="trend-insight-strip-group min-w-0 flex-1">
             {forecastLines.map((line) => <ForecastLine key={line.key} line={line} />)}
@@ -1194,7 +1198,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
             </div>
           )}
         </div>
-      )}
+      </Disclosure>
 
       {comparisonContextNotes.length > 0 && contextNotesAlert && (
         <aside className="trend-context-notes" aria-label={t('trend.contextAria')}>

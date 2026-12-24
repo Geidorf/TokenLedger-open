@@ -3546,8 +3546,8 @@ test('phone cloud setup keeps the next verification action in the first viewport
   assert.match(cloud, /scrollToElement\(emailInputRef\.current, 'center'\)/);
   assert.match(cloud, /ref=\{emailInputRef\}/);
   assert.match(css, /@media \(max-width: 430px\)[\s\S]*?\.cloud-setup-steps li \{[\s\S]*?min-height:\s*44px;[\s\S]*?padding-block:\s*2px;/);
-  assert.match(css, /@media \(max-width: 340px\)[\s\S]*?#settings-cloud > \.settings-card:first-of-type > \.cloud-setup-steps \{[\s\S]*?order:\s*2/);
-  assert.match(css, /@media \(max-width: 340px\)[\s\S]*?#settings-cloud > \.settings-card:first-of-type > \.settings-action-row \{[\s\S]*?order:\s*1/);
+  assert.match(css, /@media \(max-width: 340px\)[\s\S]*?\.cloud-setup > \.cloud-setup-steps \{[\s\S]*?order:\s*2/);
+  assert.match(css, /@media \(max-width: 340px\)[\s\S]*?\.cloud-setup > \.settings-action-row \{[\s\S]*?order:\s*1/);
 });
 
 test('云端同步主动作会随首次同步完成状态切换文案', () => {

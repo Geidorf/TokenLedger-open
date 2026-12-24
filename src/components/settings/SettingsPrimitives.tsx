@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { Children, isValidElement, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { ShieldCheck, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Disclosure, DisclosureChevron } from '../Disclosure';
@@ -119,8 +119,11 @@ export function SettingsToggleRow({ label, hint, icon, checked, disabled, busy =
   );
 }
 
+/** 一行操作按钮：多出或少掉一个时，其余的滑到新位置，不从手下一下跳开。 */
 export function SettingsActionRow({ children, busy }: { children: React.ReactNode; busy?: boolean }) {
-  return <div className="settings-action-row" aria-busy={busy || undefined}>{children}</div>;
+  const row = useRef<HTMLDivElement>(null);
+  useMovedItems(row, Children.toArray(children).map((child) => (isValidElement(child) ? child.key : '')).join());
+  return <div ref={row} className="settings-action-row" aria-busy={busy || undefined}>{children}</div>;
 }
 
 interface InfoStatRowProps {

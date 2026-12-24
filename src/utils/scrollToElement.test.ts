@@ -22,6 +22,22 @@ describe('scrollToElement', () => {
     expect(far.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'auto' });
   });
 
+  it('嵌在自己会滚动的列表里时，列表和整页各算各的距离', () => {
+    const screens = (count: number) => window.innerHeight * count;
+    const list = document.createElement('div');
+    list.style.overflowY = 'auto';
+    Object.defineProperties(list, { scrollHeight: { value: screens(9) }, clientHeight: { value: screens(0.5) } });
+    list.getBoundingClientRect = () => ({ top: screens(1), bottom: screens(1.4) }) as DOMRect;
+    const near = at(screens(2.5));
+    const far = at(screens(4));
+    list.append(near.element, far.element);
+
+    scrollToElement(near.element, 'center');
+    expect(near.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+    scrollToElement(far.element, 'center');
+    expect(far.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+  });
+
   it('要求减少动态效果时近的也直接到', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     const near = at(10);

@@ -107,6 +107,12 @@ describe('GatewayPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '复制本地 token' }));
     expect(await screen.findByText('复制失败：网关设置只允许主窗口调用。')).toBeInTheDocument();
     expect(writeText).not.toHaveBeenCalled();
+
+    // 原因一直留到下一次有结果，成功了才收走。
+    vi.mocked(api.revealLocalToken).mockResolvedValue('tl-0123');
+    fireEvent.click(screen.getByRole('button', { name: '复制本地 token' }));
+    expect(screen.getByText('复制失败：网关设置只允许主窗口调用。')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/复制失败/)).not.toBeInTheDocument());
   });
 
   it('模型目录含路由组，最近请求有效 Token 只算输入加输出', async () => {

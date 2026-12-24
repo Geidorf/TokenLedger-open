@@ -1,5 +1,5 @@
 import { localDateKey, userDay } from '../utils/localDate';
-import { Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { ActionLabel, SpinIcon } from './ActionLabel';
 import { Disclosure, DisclosureNote } from './Disclosure';
@@ -11,6 +11,7 @@ import { quickRangeBounds, quickRangeOf, type QuickRange } from '../utils/behavi
 import { modelStackOption, singleBarOption } from '../utils/behaviorCharts';
 import { useTheme } from '../hooks/useTheme';
 import { useAwaited } from '../hooks/useAwaited';
+import { useHeldContent } from '../hooks/useDisclosure';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
@@ -285,6 +286,15 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     legendChoices.current = { ...current, [chart]: { ...(selected as Record<string, boolean>) } };
   };
   useEffect(() => { setSelectedDate(null); setSelectedHour(null); setSelectedModel(''); setDayOffset(0); }, [windowKey]);
+  const hourSelected = selectedHour !== null;
+  const hourNote = useHeldContent(hourSelected, hourSelected && t('behavior.hourSelected', { hour: selectedHour }));
+  // The button goes with the filter it clears; from the keyboard (a click without
+  // a pointer has no detail) focus stays in the same row.
+  const dateSelect = useRef<HTMLSelectElement>(null);
+  const clearHour = (event: MouseEvent) => {
+    if (event.detail === 0) dateSelect.current?.focus();
+    setSelectedHour(null);
+  };
   const dates = useMemo(() => data ? calendarDates(data.meta.start, data.meta.end) : [], [data]);
   const visibleDates = useMemo(() => dates.slice(Math.max(0, dates.length - 14 - dayOffset), dates.length - dayOffset), [dates, dayOffset]);
   const daily = useMemo(() => {
@@ -499,14 +509,14 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
             <div className="behavior-chart"><EChart option={dayOption} ariaLabel={t('behavior.dailyAria')} onEvents={{ click: (params: { name?: string }) => { if (params.name) setSelectedDate(params.name); } }} /></div>
           </div>
           <div className="panel behavior-chart-card">
-            <div className="workbuddy-card-header"><h2>{t('behavior.hourly')}<InfoTip label={t('behavior.hourlyInfoLabel')}>{t('behavior.hourlyInfo')}</InfoTip></h2>{selectedHour !== null && <span>{t('behavior.hourSelected', { hour: selectedHour })}</span>}</div>
+            <div className="workbuddy-card-header"><h2>{t('behavior.hourly')}<InfoTip label={t('behavior.hourlyInfoLabel')}>{t('behavior.hourlyInfo')}</InfoTip></h2><span className="tl-fade" data-open={hourSelected || undefined}>{hourNote}</span></div>
             <div className="behavior-chart"><EChart option={hourOption} ariaLabel={t('behavior.hourlyAria')} onEvents={{ click: (params: { dataIndex?: number }) => setSelectedHour(typeof params.dataIndex === 'number' ? params.dataIndex : null) }} /></div>
           </div>
         </div>
         <div className="behavior-selection-bar">
-          <label>{t('behavior.pickDate')} <select aria-label={t('behavior.pickDateAria')} value={selectedDateValue} onChange={event => setSelectedDate(event.target.value || null)}><option value="">{t('behavior.pickDatePlaceholder')}</option>{dates.map(date => <option key={date} value={date}>{date}</option>)}</select></label>
+          <label>{t('behavior.pickDate')} <select ref={dateSelect} aria-label={t('behavior.pickDateAria')} value={selectedDateValue} onChange={event => setSelectedDate(event.target.value || null)}><option value="">{t('behavior.pickDatePlaceholder')}</option>{dates.map(date => <option key={date} value={date}>{date}</option>)}</select></label>
           <button type="button" disabled={!selectedDateValue} onClick={() => selectedDateValue && onSelectDate?.(selectedDateValue)}>{t('behavior.viewDay')}</button>
-          {selectedHour !== null && <button type="button" onClick={() => setSelectedHour(null)}>{t('behavior.clearHour')}</button>}
+          <span className="tl-fade" data-open={hourSelected || undefined} aria-hidden={!hourSelected || undefined}><button type="button" onClick={clearHour}>{t('behavior.clearHour')}</button></span>
         </div>
         <div className="behavior-chart-grid">
           <div className="panel behavior-chart-card">

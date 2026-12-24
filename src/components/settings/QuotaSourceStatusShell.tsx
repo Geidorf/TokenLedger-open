@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { t } from '../../i18n';
 import { formatSourceAsOf } from '../../utils/quotaSourceView';
+import { Disclosure } from '../Disclosure';
 
 export type QuotaSourceTone = 'pending' | 'waiting' | 'ready' | 'blocked';
 
@@ -36,7 +37,7 @@ export function QuotaSourceStatusShell({
   name: string;
   /** 说明段里、句子之后的动作：安装入口、读取按钮。 */
   actions?: ReactNode;
-  /** 说明段之后的内容：额度窗口或余额列表。 */
+  /** 说明段之后的内容：额度窗口或余额列表。没有时为假值，读到了再展开。 */
   children?: ReactNode;
 }) {
   return (
@@ -58,7 +59,7 @@ export function QuotaSourceStatusShell({
         </p>
         {actions}
       </div>
-      {children}
+      <Disclosure open={Boolean(children)}>{children}</Disclosure>
     </div>
   );
 }

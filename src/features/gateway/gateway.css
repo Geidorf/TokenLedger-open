@@ -153,8 +153,8 @@
     width: 100%;
   }
 
-  .mw-code-head { flex-wrap: wrap; }
   .mw-code-head .mw-flex { display: none; }
+  .mw-code-head > .tl-fold { text-align: start; }
   .mw-code-head .mw-btn,
   .mw-copy-field .mw-btn {
     max-width: 100%;

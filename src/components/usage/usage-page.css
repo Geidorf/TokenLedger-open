@@ -101,10 +101,10 @@
 .usage-btn:disabled { opacity: 0.6; cursor: default; }
 
 /* 统一按维度拆分（Split by）：维度与指标两组分段、可点选的排行，选中项让其他维度与热力图收窄。 */
-.usage-split { display: grid; gap: 12px; }
+.usage-split { display: flex; flex-direction: column; gap: 12px; }
 .usage-split-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .usage-split-head .panel-title { margin-right: auto; }
-.usage-split-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--color-text-secondary); font-size: var(--font-size-sm); animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
+.usage-split-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 .usage-split-focus b { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
 .usage-split-note { margin: 0; color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 .usage-split-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }

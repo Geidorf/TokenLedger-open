@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useRef, useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Power } from 'lucide-react';
-import { DisclosurePanel, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
+import { stubWebAnimations } from '../../../tests/webAnimations';
+import { DisclosurePanel, SettingsActionRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
 
 describe('DisclosurePanel', () => {
   it('只在展开时声明已挂载的控制目标', () => {
@@ -154,6 +155,37 @@ function InlineDeleteHarness({
     </div>
   );
 }
+
+describe('SettingsActionRow', () => {
+  const animations = stubWebAnimations();
+  afterEach(() => {
+    animations.restore();
+    vi.restoreAllMocks();
+  });
+
+  it('多出一个按钮时原来的滑到新位置、新的淡入；只换说法不动', () => {
+    animations.install();
+    // 靠右排：越靠前的离右边越远。
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function place(this: Element) {
+      const after = this.parentElement!.childElementCount - Array.from(this.parentElement!.children).indexOf(this);
+      return { left: 500 - after * 100, right: 600 - after * 100, top: 0, bottom: 40, width: 100, height: 40 } as DOMRect;
+    });
+    const row = (editing: boolean) => (
+      <SettingsActionRow>
+        <button type="button">{editing ? '保存修改' : '添加'}</button>
+        {editing && <button type="button">取消编辑</button>}
+      </SettingsActionRow>
+    );
+    const view = render(row(false));
+    view.rerender(row(true));
+    const starts = animations.live().map(({ target, frames }) => [target.textContent, frames[0].transform ?? `opacity ${frames[0].opacity}`]);
+    expect(starts).toEqual([['保存修改', 'translate(100px, 0px)'], ['取消编辑', 'opacity 0']]);
+
+    const played = animations.all().length;
+    view.rerender(row(true));
+    expect(animations.all()).toHaveLength(played);
+  });
+});
 
 describe('useInlineDeleteConfirm', () => {
   it('异步删除挂起期间用户把焦点移到外部控件时，完成后不抢焦点', async () => {

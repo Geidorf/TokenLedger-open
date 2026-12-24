@@ -95,11 +95,9 @@ export function ExternalLedgerImportCard() {
   return (
     <SettingsCard title={translate('externalLedger.title')}>
       <SettingsGroup>
-        {status && !status.usageFound && (
-          <p className="settings-project-note" role="status">
-            {status.sourceFound ? translate('externalLedger.noUsage') : translate('externalLedger.notFound')}
-          </p>
-        )}
+        <DisclosureNote className="settings-project-note" role="status">
+          {status && !status.usageFound && translate(status.sourceFound ? 'externalLedger.noUsage' : 'externalLedger.notFound')}
+        </DisclosureNote>
         <DisclosureNote className="settings-project-note" role="status">{meta && externalLedgerImportSummary(meta)}</DisclosureNote>
         <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
         <SettingsActionRow busy={busy !== null}>

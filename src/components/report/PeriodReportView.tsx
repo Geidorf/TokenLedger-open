@@ -1,5 +1,5 @@
 import { errorMessage } from '../../utils/errorText';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, BellRing, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
 import type { DataScope, QuotaProviderEnvelope } from '../../types';
 import { selectedZoneDay } from '../../hooks/useBehaviorAnalysis';
@@ -31,7 +31,7 @@ import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage,
 import { budgetScopeName } from '../../utils/budgetDisplay';
 import { companyQuotaWindowLabel, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
-import { Disclosure, DisclosureChevron } from '../Disclosure';
+import { Disclosure, DisclosureChevron, DisclosureList } from '../Disclosure';
 import { ActionLabel, IconSwap, SpinIcon } from '../ActionLabel';
 import { InfoTip } from '../InfoTip';
 import { Meter } from '../Meter';
@@ -202,6 +202,11 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
   const { budgets, omitted, highlights } = report
     ? visibleReportBudgets(report, hideCosts, lang)
     : { budgets: [], omitted: false, highlights: [] };
+  // 隐藏费用只收起带费用的几块；换一期是整份换掉，不逐块开合。
+  const reportKey = report ? `${scope}:${timezone}:${report.period.start}:${report.period.kind}` : '';
+  const linksToSessions = scope === 'local' && !hideCosts && !!report?.sessions?.length;
+  const links = useRef<HTMLDivElement>(null);
+  useMovedItems(links, `${highlights.length > 0},${linksToSessions}`);
   const retry = (
     <button type="button" className="secondary-inline" onClick={() => void reread()} disabled={rereading} aria-busy={rereading || undefined}>
       <ActionLabel now={rereading && { text: t('periodReport.loading', { period: period.label }) }}>{t('periodReport.retry')}</ActionLabel>
@@ -267,14 +272,14 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               <span className="report-kicker" title={timezone}>{report.period.shortLabel}{report.period.complete ? '' : ` · ${t('periodReport.running')}`} · {t(scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local')} · {timezone === 'Asia/Shanghai' ? t('reportCopy.shanghai') : timezone}</span>
               <h2 id="report-title">{reportTitle(report.period, lang)}</h2>
               <p className="report-compare">{t('periodReport.compare', { period: report.period.previousLabel, start: report.period.previousStart.slice(5), end: report.period.previousEnd.slice(5) })}</p>
-              <div className="report-links" role="group" aria-label={t('reportCopy.sections')}>
+              <div ref={links} className="report-links" role="group" aria-label={t('reportCopy.sections')}>
                 {highlights.length > 0 && (
                   <button type="button" aria-expanded={expanded} aria-controls="report-highlights" onClick={() => setExpanded((open) => !open)}>
                     {t('reportCopy.summary')}<DisclosureChevron open={expanded} size={14} />
                   </button>
                 )}
                 <button type="button" onClick={() => jumpTo(rankings.current)}>{t('reportCopy.breakdown')}<ArrowDown size={14} aria-hidden="true" /></button>
-                {scope === 'local' && !hideCosts && !!report.sessions?.length && (
+                {linksToSessions && (
                   <button type="button" onClick={() => jumpTo(sessions.current)}>{t('periodReport.topSessions')}<ArrowDown size={14} aria-hidden="true" /></button>
                 )}
                 <button type="button" onClick={() => jumpTo(quotas.current)}>{t('periodReport.quotas.title')}<ArrowDown size={14} aria-hidden="true" /></button>
@@ -282,7 +287,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
             </div>
             <Disclosure open={expanded} id="report-highlights" className="report-highlights-region">
               <ul className="report-highlights">
-                {highlights.map((line) => <li key={line}>{line}</li>)}
+                <DisclosureList key={reportKey} as="li" items={highlights} idOf={(line) => `${highlights.indexOf(line)}`}>{(line) => line}</DisclosureList>
               </ul>
             </Disclosure>
             <div className="report-hero-number">
@@ -323,7 +328,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
             </div>
           </div>
 
-          <ReportDays key={`${scope}:${timezone}:${report.period.start}:${report.period.kind}`} report={report} />
+          <ReportDays key={reportKey} report={report} />
 
           <div className="report-grid" role="group" aria-label={t('reportCopy.breakdown')} ref={rankings} tabIndex={-1}>
             <Breakdown title={t('periodReport.byAgent')} rows={report.agents} hideCosts={hideCosts} empty={t('periodReport.emptyUsage')} />
@@ -334,10 +339,12 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
           <div className="report-grid report-grid-2">
             <section className="panel report-card" ref={sessions} tabIndex={-1} aria-label={t('periodReport.topSessions')}>
               <header className="report-card-header"><h2>{t('periodReport.topSessions')}</h2>{report.sessionsNote && <span>{report.sessionsNote}</span>}</header>
-              {hasOpenableSessions && !hideCosts && <p className="report-session-hint">{t('sessionDetail.fullHistoryHint')}</p>}
-              {!report.sessions ? <p className="report-empty">{t(scope === 'cloud' ? 'periodReport.sessions.cloudEmpty' : 'periodReport.sessions.unavailable')}</p>
-                : hideCosts && report.sessions.length ? <p className="report-empty">{t('reportCopy.hiddenSessions')}</p>
-                : report.sessions.length === 0 ? <p className="report-empty">{t('periodReport.sessions.empty')}</p> : (
+              {!report.sessions?.length ? (
+                <p className="report-empty">{t(report.sessions ? 'periodReport.sessions.empty' : scope === 'cloud' ? 'periodReport.sessions.cloudEmpty' : 'periodReport.sessions.unavailable')}</p>
+              ) : <Fragment key={reportKey}>
+                <Disclosure open={hideCosts}><p className="report-empty">{t('reportCopy.hiddenSessions')}</p></Disclosure>
+                <Disclosure open={!hideCosts}>
+                  {hasOpenableSessions && <p className="report-session-hint">{t('sessionDetail.fullHistoryHint')}</p>}
                   <ol className="report-sessions">
                     {report.sessions.map((session, index) => {
                       const canOpen = isRealSessionId(session.id) && session.toolId.trim().length > 0;
@@ -360,21 +367,22 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
                               </div>
                             )}
                           </div>
-                          <span className="report-session-cost">{cost(session.cost, hideCosts)}</span>
+                          <span className="report-session-cost">{cost(session.cost, false)}</span>
                         </li>
                       );
                     })}
                   </ol>
-                )}
+                </Disclosure>
+              </Fragment>}
             </section>
             <section className="panel report-card" ref={quotas} tabIndex={-1} aria-label={t('periodReport.quotas.title')}>
               <header className="report-card-header"><h2>{t('periodReport.quotas.title')}</h2><span>{t('periodReport.quotas.currentReading')}</span></header>
-              {omitted && <p className="report-empty">{t('reportCopy.hiddenBudgets')}</p>}
-              {!omitted && budgets.length === 0 && report.quotas.length === 0 && <p className="report-empty">{t('periodReport.quotas.empty')}</p>}
-              {budgets.length > 0 && (
-                <ul className="report-meters">
-                  {budgets.map((budget) => (
-                    <li key={budget.id}>
+              {report.budgets.length === 0 && report.quotas.length === 0 && <p className="report-empty">{t('periodReport.quotas.empty')}</p>}
+              {report.budgets.length > 0 && <Fragment key={reportKey}>
+                <Disclosure open={omitted}><p className="report-empty">{t('reportCopy.hiddenBudgets')}</p></Disclosure>
+                <Disclosure open={budgets.length > 0}>{() => <ul className="report-meters">
+                  <DisclosureList as="li" items={budgets} idOf={(budget) => budget.id}>
+                    {(budget) => <>
                       <div className="report-rank-line">
                         <span className="report-rank-name">{budgetScopeName(budget.rule)} · {BUDGET_METRIC_LABELS[budget.rule.metric]}</span>
                         <span className="report-rank-value">{budget.percent === null ? t('periodReport.unavailable') : budgetPercentText(budget, hideCosts)}</span>
@@ -384,10 +392,10 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
                         <span>{budget.rule.metric === 'cost' ? `${cost(budget.used, hideCosts)} / ${cost(budget.rule.limit, hideCosts)}` : `${formatTokens(budget.used)} / ${formatTokens(budget.rule.limit)}`}</span>
                         <span>{t(BUDGET_LEVEL_KEYS[budget.level])}</span>
                       </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                    </>}
+                  </DisclosureList>
+                </ul>}</Disclosure>
+              </Fragment>}
               {report.quotas.length > 0 && (
                 <ul className="report-meters report-quotas">
                   {report.quotas.slice(0, 6).map((quota) => (

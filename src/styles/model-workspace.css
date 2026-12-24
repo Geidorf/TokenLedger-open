@@ -268,13 +268,17 @@ button.mw-chip { cursor: pointer; }
 .mw-status-bar strong { color: var(--color-success-text); font-weight: var(--weight-semibold); }
 .mw-connect { display: grid; gap: 12px; }
 .mw-connect-fields { display: grid; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
-.mw-copy-field { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; }
+.mw-copy-field { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 6px 8px 6px 12px; }
 .mw-copy-field + .mw-copy-field { border-top: 1px solid var(--color-border-faint); }
 .mw-copy-label { color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 .mw-copy-value { overflow: hidden; color: var(--color-text-primary); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 .mw-copy-value.is-mono { font-family: var(--font-mono); font-size: var(--font-size-xs); }
+/* Why a copy failed unfolds on its own line, so the button that was pressed stays put. */
+.mw-copy-field > .tl-fold { grid-column: 2 / -1; }
+.mw-code-head > .tl-fold { flex: 1 0 100%; text-align: end; }
+.mw-copy-error { padding-block: 2px 6px; color: var(--color-danger-text); }
 .mw-code { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-code-bg); }
-.mw-code-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--color-border-faint); padding: 6px 8px; }
+.mw-code-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 8px; border-bottom: 1px solid var(--color-border-faint); padding: 6px 8px; }
 .mw-code pre { overflow-x: auto; padding: 12px 14px; color: var(--color-text-secondary); font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: 1.7; }
 .mw-catalog { display: grid; }
 .mw-catalog li { display: flex; align-items: center; gap: 12px; padding: 8px 2px; }

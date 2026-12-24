@@ -56,6 +56,6 @@ describe('额度来源状态卡外壳', () => {
     expect(message.firstElementChild?.tagName).toBe('P');
     expect(within(message).getByRole('button', { name: '读取' })).toBeInTheDocument();
     const root = container.querySelector('.quota-source-status') as HTMLElement;
-    expect(root.lastElementChild?.tagName).toBe('UL');
+    expect(root.lastElementChild).toContainElement(within(root).getByRole('list', { name: '窗口' }));
   });
 });

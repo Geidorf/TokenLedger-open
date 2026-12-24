@@ -626,7 +626,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                   <ActionLabel now={customEndpointSaveBusy && { text: t('qs.saving') }}>{customEditingId ? t('qs.custom.saveRefresh') : t('qs.custom.addRefresh')}</ActionLabel>
                 </button>
                 {customEditingId && (
-                  <button className="secondary-inline" type="button" disabled={customEndpointBusy} onClick={resetCustomEditor}>
+                  <button className="secondary-inline tl-arrive" type="button" disabled={customEndpointBusy} onClick={resetCustomEditor}>
                     {t('qs.custom.cancelEdit')}
                   </button>
                 )}

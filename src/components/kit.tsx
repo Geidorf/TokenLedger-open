@@ -10,7 +10,7 @@
 
 import { Route } from 'lucide-react';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
-import { brandIconSvg, type BrandIconId } from './brand/brandIcons';
+import { brandIconHtml, type BrandIconId } from './brand/brandIcons';
 
 export type { BrandIconId } from './brand/brandIcons';
 
@@ -21,11 +21,11 @@ export type { BrandIconId } from './brand/brandIcons';
  * `tl-brand-badge` 版本（`./brand/BrandIcon.tsx`）共用同一份数据。
  */
 export function BrandIcon({ id, fallback, size = 20 }: { id?: BrandIconId | null; fallback?: string; size?: number }) {
-  const svg = brandIconSvg(id);
-  if (!svg) {
+  const html = brandIconHtml(id);
+  if (!html) {
     return <span className="mw-brand is-fallback" style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }} aria-hidden="true">{fallback ?? '?'}</span>;
   }
-  return <span className="mw-brand" style={{ width: size, height: size }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <span className="mw-brand" style={{ width: size, height: size }} aria-hidden="true" dangerouslySetInnerHTML={html} />;
 }
 
 export function GroupIcon({ size = 20 }: { size?: number }) {

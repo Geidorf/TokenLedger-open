@@ -2052,6 +2052,7 @@
 
   .settings-peer-meta {
     color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
   }
 
   .settings-group {
@@ -6499,6 +6500,12 @@
   cursor: not-allowed;
 }
 
+.cloud-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .cloud-setup-steps {
   display: grid;
   margin: 0;
@@ -6610,11 +6617,11 @@
 
 @media (max-width: 340px) {
   /* On the smallest phones, surface the current action before the detail list. */
-  #settings-cloud > .settings-card:first-of-type > .cloud-setup-steps {
+  .cloud-setup > .cloud-setup-steps {
     order: 2;
   }
 
-  #settings-cloud > .settings-card:first-of-type > .settings-action-row {
+  .cloud-setup > .settings-action-row {
     order: 1;
   }
 }
@@ -8018,9 +8025,12 @@
 .quota-setup-stage-ready::before { background: var(--color-success); }
 
 /* 额度来源状态卡（T10.283）：状态一行、说明一句、窗口进度条，其余收进折叠。 */
+/* 动作放在两行字的右边，同时占这两行：有没有按钮，卡片一样高。 */
 .quota-source-status {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
   margin-bottom: 10px;
   border: 1px solid var(--color-border-faint);
   border-radius: var(--radius-md);
@@ -8045,18 +8055,23 @@
 }
 
 .quota-source-message {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
+  display: contents;
+}
+
+.quota-source-message > :not(p) {
+  grid-area: 1 / 2 / 3;
+}
+
+.quota-source-status > .tl-fold {
+  grid-column: 1 / -1;
 }
 
 .quota-source-message p {
-  display: inline-flex;
+  display: flex;
+  grid-column: 1;
   align-items: center;
   gap: 4px;
-  margin: 0;
+  margin: 8px 0 0;
   color: var(--color-text-secondary);
   font-size: 12px;
   line-height: 1.5;
@@ -8082,7 +8097,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 8px 14px;
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
