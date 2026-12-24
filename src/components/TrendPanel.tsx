@@ -4,13 +4,13 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Banknote,
-  ChevronDown,
   GitCompareArrows,
   Layers,
   Minus,
   TrendingUp,
 } from 'lucide-react';
 import { memo, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { DisclosureChevron, DisclosureDetails } from './Disclosure';
 import { EChart } from './EChart';
 import { describeMetricChange, type MetricChange } from '../utils/metricChange';
 import {
@@ -194,11 +194,13 @@ interface ForecastLineModel {
 /** 一行周期末预测：“预测”标签、数值、粗略范围与方法同时可见（D2），计算细节在行内展开；读屏读规则层的整句。 */
 function ForecastLine({ line }: { line: ForecastLineModel }) {
   return (
-    <details className="trend-forecast group min-w-0 basis-full">
-      <summary
-        aria-label={line.ariaLabel}
-        className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md text-xs text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
-      >
+    <DisclosureDetails
+      className="trend-forecast min-w-0 basis-full"
+      summaryProps={{
+        'aria-label': line.ariaLabel,
+        className: 'flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md text-xs text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden',
+      }}
+      summary={(open) => <>
         <span className="badge badge-subtle">{t('forecast.tag')}</span>
         <span className="font-medium">{line.title}</span>
         {line.metricLabel && <span>{line.metricLabel}</span>}
@@ -208,11 +210,12 @@ function ForecastLine({ line }: { line: ForecastLineModel }) {
         {line.caveats.map((caveat) => <span key={caveat} className="text-tertiary">{caveat}</span>)}
         <span className="inline-flex items-center gap-0.5 text-tertiary underline decoration-dotted underline-offset-2">
           {t('trend.howCalculated')}
-          <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" aria-hidden="true" />
+          <DisclosureChevron open={open} size={12} />
         </span>
-      </summary>
+      </>}
+    >
       <p className="mb-1 max-w-[72ch] text-xs leading-relaxed text-secondary">{line.detail}</p>
-    </details>
+    </DisclosureDetails>
   );
 }
 

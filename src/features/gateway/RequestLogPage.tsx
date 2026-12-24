@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Radio, RefreshCw, ScrollText, Search } from 'lucide-react';
+import { DisclosureChevron, DisclosureRow } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { InfoTip } from '../../components/InfoTip';
 import { Seg } from '../../components/kit';
@@ -362,7 +363,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
             {filtered && <button type="button" className="secondary-inline" onClick={() => { setSearchText(''); setFilters({ ...EMPTY_FILTERS, range: filters.range }); setOffset(0); }}>{t('requestLog.clearFilters')}</button>}
           </EmptyState>
         ) : (
-          <div className="mw-table-wrap">
+          <div className="tl-drawer-frame"><div className="mw-table-wrap">
             <table className="mw-table mw-log-table" aria-label={t('requestLog.table.aria')}>
               <thead>
                 <tr>
@@ -379,7 +380,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
                       <tr className={`mw-log-row${fresh.has(entry.id) ? ' is-fresh' : ''}${expanded ? ' is-open' : ''}`}>
                         <td>
                           <button type="button" className="mw-log-toggle" aria-expanded={expanded} aria-label={t(expanded ? 'requestLog.row.collapse' : 'requestLog.row.expand', { time: shortTime(entry.ts) })} onClick={() => toggleEntry(entry.id)}>
-                            {shortTime(entry.ts)}
+                            <DisclosureChevron open={expanded} leading size={14} />{shortTime(entry.ts)}
                           </button>
                         </td>
                         <td>{entry.agent ?? '—'}</td>
@@ -396,17 +397,13 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
                         <td className="is-num">{formatLatencyDetailed(entry.latencyMs)}</td>
                         <td className="is-num">{formatTps(entry.outputTps)}</td>
                       </tr>
-                      {expanded && (
-                        <tr className="mw-log-detail-row">
-                          <td colSpan={10}><EntryDetail entry={entry} health={health} sampling={contentSampling} /></td>
-                        </tr>
-                      )}
+                      <DisclosureRow open={expanded} colSpan={10} className="mw-log-detail-row"><EntryDetail entry={entry} health={health} sampling={contentSampling} /></DisclosureRow>
                     </Fragment>
                   );
                 })}
               </tbody>
             </table>
-          </div>
+          </div></div>
         )}
         {total > PAGE_SIZE && (
           <div className="mw-log-pager">

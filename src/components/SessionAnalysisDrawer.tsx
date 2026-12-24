@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronDown, RefreshCw, X } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 import { formatNum, formatTokens, localeForLang } from '../utils/format';
 import { effectiveTokenTotal } from '../types';
 import { sessionAnalysisReason, type SessionAnalysis, type SessionAnalysisRecord, type SessionTurn } from '../types/sessionAnalysis';
+import { DisclosureChevron, DisclosureDetails } from './Disclosure';
 import '../styles/sessionAnalysis.css';
 import { getLang, t, useLang } from '../i18n';
 
@@ -23,14 +24,17 @@ function formatTokenCount(value: number): string {
 
 function TurnRow({ turn, toolCallsKnown }: { turn: SessionTurn; toolCallsKnown: boolean }) {
   const splitKnown = turn.cacheReadTokens !== undefined && turn.cacheWriteTokens !== undefined;
-  return <details className="session-turn">
-    <summary aria-label={t('session.turn.aria', { n: turn.ordinal, requests: turn.requestCount })}>
+  return <DisclosureDetails
+    className="session-turn"
+    summaryProps={{ 'aria-label': t('session.turn.aria', { n: turn.ordinal, requests: turn.requestCount }) }}
+    summary={(open) => <>
       <span className="session-turn-identity"><strong>{t('session.turn.title', { n: turn.ordinal })}</strong><small>{timeLabel(turn.startedAt)}</small></span>
       <span className="session-turn-number"><small>{t('session.input')}</small>{formatTokenCount(turn.inputTokens)}</span>
       <span className="session-turn-number"><small>{t('session.output')}</small>{formatTokenCount(turn.outputTokens)}</span>
       <span className="session-turn-number session-turn-cache"><small>{t('session.cache')}</small>{formatTokenCount(turn.cachedTokens)}</span>
-      <ChevronDown size={16} aria-hidden="true" />
-    </summary>
+      <DisclosureChevron open={open} />
+    </>}
+  >
     <div className="session-turn-detail">
       <p>{t('session.turn.requests', { n: formatNum(turn.requestCount) })} · {t(turn.status === 'complete' ? 'session.turn.done' : turn.status === 'in_progress' ? 'session.turn.running' : 'session.turn.unknown')}</p>
       <dl>
@@ -40,7 +44,7 @@ function TurnRow({ turn, toolCallsKnown }: { turn: SessionTurn; toolCallsKnown: 
         {turn.endedAt && <div><dt>{t('session.endedAt')}</dt><dd>{timeLabel(turn.endedAt)}</dd></div>}
       </dl>
     </div>
-  </details>;
+  </DisclosureDetails>;
 }
 
 export default function SessionAnalysisDrawer({ record, onClose }: { record: SessionAnalysisRecord; onClose: () => void }) {

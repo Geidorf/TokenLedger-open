@@ -16,7 +16,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(240px, 1fr);
   align-items: start;
-  gap: 24px;
+  column-gap: 24px;
   border-radius: var(--radius-card);
   background: linear-gradient(110deg, var(--color-primary-subtle) 0%, transparent 55%), var(--color-bg-panel);
 }
@@ -38,19 +38,19 @@
   font-weight: var(--weight-label);
   cursor: pointer;
 }
-.report-links button[aria-expanded="true"] svg { transform: rotate(180deg); }
 .report-links button:hover, .report-peak:hover { background: var(--color-primary-soft-bg); }
 .period-report [tabindex="-1"] { scroll-margin-block-start: 14px; }
 .period-report :is(button, [tabindex="-1"]):focus-visible, .report-day-bars:focus-within {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
-.report-highlights[hidden] { display: none; }
 .report-highlights { display: grid; gap: 4px; overflow-wrap: anywhere; margin-top: 12px; padding: 0; list-style: none; color: var(--color-text-secondary); font-size: var(--type-body); }
 .report-highlights li { position: relative; padding-left: 14px; }
 .report-highlights li::before { content: ""; position: absolute; left: 0; top: .6em; width: 6px; height: 6px; border-radius: 50%; background: var(--color-primary); }
 .report-hero-value { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: end; gap: 8px; }
-.report-hero-number { align-self: center; display: grid; align-content: center; justify-items: end; gap: 4px; text-align: right; }
+/* 重点单独占一行：展开时只往下长，右边的总量不跟着移。 */
+.report-highlights-region { grid-column: 1; }
+.report-hero-number { grid-area: 1 / 2; align-self: center; display: grid; align-content: center; justify-items: end; gap: 4px; text-align: right; }
 .report-hero-number strong { font-size: 44px; line-height: 1.05; font-weight: 750; color: var(--color-text-primary); font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
 .report-label { color: var(--color-text-tertiary); font-size: var(--type-support); font-weight: 500; }
 .report-sub { display: flex; flex-wrap: wrap; justify-content: end; gap: 4px 10px; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
@@ -136,13 +136,12 @@
 }
 @media (max-width: 760px) {
   .report-hero, .report-grid, .report-grid-2 { grid-template-columns: minmax(0, 1fr); }
-  .report-hero-number { justify-items: start; text-align: left; }
+  .report-hero-number { grid-area: auto; justify-items: start; margin-top: 14px; text-align: left; }
   .report-hero-value, .report-sub { justify-content: start; }
   .report-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .report-links button { text-align: start; }
   .report-links svg { flex: none; }
   .report-export-privacy { margin-inline-start: 0; }
-  .report-hero { gap: 14px; }
   .report-hero-number strong { font-size: 34px; }
   .report-kpi { padding: 12px; overflow-wrap: anywhere; }
   .report-kpi strong { font-size: 18px; }

@@ -1,8 +1,10 @@
-import { Banknote, ChevronDown, ChevronRight, ChevronUp, LayoutDashboard } from 'lucide-react';
+import { Banknote, LayoutDashboard } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ModelStat } from '../types';
 import { formatCacheReuse, formatEstimatedUsd, formatTokens } from '../utils/format';
 import { modelCacheBreakdown, modelCostDistribution, type ModelCostRow } from '../utils/modelDistribution';
+import { ActionLabel } from './ActionLabel';
+import { Disclosure, DisclosureChevron } from './Disclosure';
 import { InfoTip } from './InfoTip';
 import '../styles/overviewDrill.css';
 import '../styles/modelCostDistribution.css';
@@ -96,7 +98,6 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
   const listId = useId();
   const rows = modelCostDistribution(models, totalCost);
   const collapsible = rows.length > MODEL_COST_DEFAULT_ROWS;
-  const visibleRows = collapsible && !showAllRows ? rows.slice(0, MODEL_COST_DEFAULT_ROWS) : rows;
   const hiddenRows = rows.slice(MODEL_COST_DEFAULT_ROWS);
   // 数据条按全部行的最大值归一，展开后已显示的行宽度不跳。
   const maxCost = rows.reduce((max, row) => Math.max(max, row.cost ?? 0), 0);
@@ -105,6 +106,112 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
   const showCoverageSummary = coverage.zero > 0 || coverage.unavailable > 0;
 
   if (rows.length === 0) return null;
+
+  const renderRow = (row: ModelCostRow, index: number) => {
+    const breakdown = modelCacheBreakdown(row.model);
+    const open = expanded === row.model.name;
+    const costState = modelCostState(row.cost);
+    return (
+      <div key={row.model.name} className="model-cost-item">
+        <div className="model-cost-row-wrapper">
+          <button
+            type="button"
+            className="model-cost-row-btn"
+            onClick={() => setExpanded(open ? null : row.model.name)}
+            aria-expanded={open}
+            title={t(open ? 'modelCost.collapseRow' : 'modelCost.expandRow', { model: row.model.name })}
+          >
+            {/* Unknown cost is not $0 (GLB-01): no cost rank and no zero-width
+                bar, only a dashed empty slot next to 「不可得」. */}
+            <span className="model-cost-rank" aria-hidden={row.cost === null || undefined}>
+              {row.cost === null ? '—' : index + 1}
+            </span>
+            <span className="model-cost-name">{row.model.name}</span>
+
+            {costState === 'unavailable' ? (
+              <span className="model-cost-meter is-unavailable" aria-hidden="true" />
+            ) : (
+              <span className={`model-cost-meter${costState === 'zero' ? ' is-zero' : ''}`} aria-hidden="true">
+                <i
+                  className="model-cost-meter-fill"
+                  style={{ width: `${row.cost !== null && maxCost > 0 ? (row.cost / maxCost) * 100 : 0}%` }}
+                />
+              </span>
+            )}
+
+            <span
+              className={`model-cost-amount is-${costState}`}
+              aria-label={t('modelCost.amountAria', { model: row.model.name, value: costState === 'unavailable' ? t('modelCost.na') : costState === 'zero' ? t('modelCost.knownZero') : formatEstimatedUsd(row.cost) })}
+            >
+              <span className="sr-only">{t('modelCost.costSr')}</span>
+              {costState === 'unavailable'
+                ? t('modelCost.na')
+                : costState === 'zero'
+                  ? <><small>{t('modelCost.knownZero')}</small><span>{formatEstimatedUsd(row.cost)}</span></>
+                  : formatEstimatedUsd(row.cost)}
+            </span>
+            <span className="model-cost-share">
+              {row.costSharePercent === null ? '—' : `${row.costSharePercent}%`}
+            </span>
+
+            <span className="model-cost-badge">
+              {breakdown.hasReadWriteSplit
+                ? t('modelCost.reuse', { pct: formatCacheReuse(row.cacheReuse) })
+                : t('modelCost.cacheTotal')}
+            </span>
+
+            <DisclosureChevron open={open} size={14} />
+          </button>
+
+          {onModelClick && (
+            <button
+              type="button"
+              className="model-cost-drilldown-btn"
+              onClick={() => onModelClick(row.model)}
+              title={t('modelCost.openDashboard', { model: row.model.name })}
+              aria-label={t('modelCost.openDashboard', { model: row.model.name })}
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="model-cost-drilldown-label">{t('modelCost.dashboard')}</span>
+            </button>
+          )}
+        </div>
+
+        <Disclosure open={open}>
+          {() => <div className="model-cache-drawer">
+            <div className="model-cache-drawer-header">
+              <span>
+                {t('modelCost.drawerHead', { model: row.model.name, cost: formatEstimatedUsd(row.cost), n: row.requests })}
+                {row.requests > 0 && row.effectiveTokens !== null && t('modelCost.drawerAvg', { tokens: formatTokens(Math.round(row.effectiveTokens / row.requests)) })}
+              </span>
+              {breakdown.hasReadWriteSplit && (
+                <span className="text-success font-medium">
+                  {t('modelCost.cacheReuse', { pct: formatCacheReuse(row.cacheReuse) })}
+                </span>
+              )}
+            </div>
+
+            {breakdown.segments.map((segment) => (
+              <div key={segment.kind} className="model-cache-segment-row">
+                <span className="model-cache-segment-label">{SEGMENT_LABELS[segment.kind]}</span>
+                <span className="model-cache-segment-meter" aria-hidden="true">
+                  <i
+                    className={`model-cache-segment-fill kind-${segment.kind}`}
+                    style={{
+                      width: `${breakdown.totalTokens > 0 ? (segment.tokens / breakdown.totalTokens) * 100 : 0}%`,
+                    }}
+                  />
+                </span>
+                <strong className="model-cache-segment-tokens">
+                  {formatTokens(segment.tokens)}
+                </strong>
+              </div>
+            ))}
+          </div>}
+        </Disclosure>
+      </div>
+    );
+  };
 
   return (
     <section className="panel model-cost-panel" aria-label={t('modelCost.title')}>
@@ -129,115 +236,12 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
         className="model-cost-list"
         aria-label={t('modelCost.listAria')}
       >
-        {visibleRows.map((row, index) => {
-          const breakdown = modelCacheBreakdown(row.model);
-          const open = expanded === row.model.name;
-          const costState = modelCostState(row.cost);
-          return (
-            <div key={row.model.name} className="model-cost-item">
-              <div className="model-cost-row-wrapper">
-                <button
-                  type="button"
-                  className="model-cost-row-btn"
-                  onClick={() => setExpanded(open ? null : row.model.name)}
-                  aria-expanded={open}
-                  title={t(open ? 'modelCost.collapseRow' : 'modelCost.expandRow', { model: row.model.name })}
-                >
-                  {/* Unknown cost is not $0 (GLB-01): no cost rank and no zero-width
-                      bar, only a dashed empty slot next to 「不可得」. */}
-                  <span className="model-cost-rank" aria-hidden={row.cost === null || undefined}>
-                    {row.cost === null ? '—' : index + 1}
-                  </span>
-                  <span className="model-cost-name">{row.model.name}</span>
-
-                  {costState === 'unavailable' ? (
-                    <span className="model-cost-meter is-unavailable" aria-hidden="true" />
-                  ) : (
-                    <span className={`model-cost-meter${costState === 'zero' ? ' is-zero' : ''}`} aria-hidden="true">
-                      <i
-                        className="model-cost-meter-fill"
-                        style={{ width: `${row.cost !== null && maxCost > 0 ? (row.cost / maxCost) * 100 : 0}%` }}
-                      />
-                    </span>
-                  )}
-
-                  <span
-                    className={`model-cost-amount is-${costState}`}
-                    aria-label={t('modelCost.amountAria', { model: row.model.name, value: costState === 'unavailable' ? t('modelCost.na') : costState === 'zero' ? t('modelCost.knownZero') : formatEstimatedUsd(row.cost) })}
-                  >
-                    <span className="sr-only">{t('modelCost.costSr')}</span>
-                    {costState === 'unavailable'
-                      ? t('modelCost.na')
-                      : costState === 'zero'
-                        ? <><small>{t('modelCost.knownZero')}</small><span>{formatEstimatedUsd(row.cost)}</span></>
-                        : formatEstimatedUsd(row.cost)}
-                  </span>
-                  <span className="model-cost-share">
-                    {row.costSharePercent === null ? '—' : `${row.costSharePercent}%`}
-                  </span>
-
-                  <span className="model-cost-badge">
-                    {breakdown.hasReadWriteSplit
-                      ? t('modelCost.reuse', { pct: formatCacheReuse(row.cacheReuse) })
-                      : t('modelCost.cacheTotal')}
-                  </span>
-
-                  {open ? (
-                    <ChevronDown className="h-3.5 w-3.5 text-faint flex-none" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5 text-faint flex-none" />
-                  )}
-                </button>
-
-                {onModelClick && (
-                  <button
-                    type="button"
-                    className="model-cost-drilldown-btn"
-                    onClick={() => onModelClick(row.model)}
-                    title={t('modelCost.openDashboard', { model: row.model.name })}
-                    aria-label={t('modelCost.openDashboard', { model: row.model.name })}
-                  >
-                    <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="model-cost-drilldown-label">{t('modelCost.dashboard')}</span>
-                  </button>
-                )}
-              </div>
-
-              {open && (
-                <div className="model-cache-drawer">
-                  <div className="model-cache-drawer-header">
-                    <span>
-                      {t('modelCost.drawerHead', { model: row.model.name, cost: formatEstimatedUsd(row.cost), n: row.requests })}
-                      {row.requests > 0 && row.effectiveTokens !== null && t('modelCost.drawerAvg', { tokens: formatTokens(Math.round(row.effectiveTokens / row.requests)) })}
-                    </span>
-                    {breakdown.hasReadWriteSplit && (
-                      <span className="text-success font-medium">
-                        {t('modelCost.cacheReuse', { pct: formatCacheReuse(row.cacheReuse) })}
-                      </span>
-                    )}
-                  </div>
-
-                  {breakdown.segments.map((segment) => (
-                    <div key={segment.kind} className="model-cache-segment-row">
-                      <span className="model-cache-segment-label">{SEGMENT_LABELS[segment.kind]}</span>
-                      <span className="model-cache-segment-meter" aria-hidden="true">
-                        <i
-                          className={`model-cache-segment-fill kind-${segment.kind}`}
-                          style={{
-                            width: `${breakdown.totalTokens > 0 ? (segment.tokens / breakdown.totalTokens) * 100 : 0}%`,
-                          }}
-                        />
-                      </span>
-                      <strong className="model-cache-segment-tokens">
-                        {formatTokens(segment.tokens)}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {rows.slice(0, MODEL_COST_DEFAULT_ROWS).map(renderRow)}
+        {collapsible && (
+          <Disclosure open={showAllRows} className="model-cost-more-rows">
+            {() => hiddenRows.map((row, index) => renderRow(row, MODEL_COST_DEFAULT_ROWS + index))}
+          </Disclosure>
+        )}
       </div>
       {collapsible && (
         <div className="model-cost-more">
@@ -248,14 +252,10 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
             aria-expanded={showAllRows}
             aria-controls={listId}
           >
-            {showAllRows
-              ? <ChevronUp className="h-4 w-4" aria-hidden="true" />
-              : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
-            {showAllRows ? t('modelCost.collapse') : t('modelCost.showAll', { n: rows.length })}
+            <DisclosureChevron open={showAllRows} />
+            <ActionLabel align="start" now={showAllRows && { text: t('modelCost.collapse'), icon: null }}>{t('modelCost.showAll', { n: rows.length })}</ActionLabel>
           </button>
-          {!showAllRows && (
-            <span className="model-cost-more-summary">{hiddenRowsSummary(hiddenRows, shareDenominator(rows, totalCost))}</span>
-          )}
+          <span className="model-cost-more-summary tl-fade" data-open={!showAllRows || undefined} aria-hidden={showAllRows || undefined}>{hiddenRowsSummary(hiddenRows, shareDenominator(rows, totalCost))}</span>
         </div>
       )}
       {unattributedNote && (

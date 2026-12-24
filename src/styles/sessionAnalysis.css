@@ -45,7 +45,6 @@
 .session-turn summary { list-style: none; display: grid; grid-template-columns: minmax(116px, 1.5fr) repeat(3, minmax(64px, 1fr)) 16px; align-items: center; gap: 12px; padding: 16px 0; cursor: pointer; }
 .session-turn summary::-webkit-details-marker { display: none; }
 .session-turn summary:hover { background: var(--color-bg-hover-soft); }
-.session-turn[open] summary > svg { transform: rotate(180deg); }
 .session-turn-identity { display: flex; flex-direction: column; gap: 5px; }
 .session-turn-identity strong { font-size: 14px; font-weight: 500; }
 .session-turn small { font-size: 11px; color: var(--color-text-tertiary); font-weight: 400; }

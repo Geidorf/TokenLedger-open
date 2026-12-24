@@ -93,7 +93,9 @@
 | 云端基线可信性判定 | `src/utils/comparisonBaseline.ts` | 单独成文件是为了让导出路径够不到预测模块（导入图不变量） |
 | 契约层的对外导入面 | `src/utils/frontendContracts.ts`（barrel） | 有契约理由的转发层，见 ADR-ARCH-014 |
 | 动效时长与曲线 | `src/styles/tokens.css`（`--motion-*`、`--ease-*`） | 一种状态变化一个时长一条曲线；别处写字面时长会被契约测试拦下。「减少动态效果」由 `src/index.css` 末尾一处统一压到 1ms，组件不各写一份 |
-| 画布与脚本里的动效、是否减少动态效果 | `src/utils/motion.ts` | 画布读不到 CSS 令牌，时长在这里定；数值补间与 `prefersReducedMotion()` 也在这里 |
+| 画布与脚本里的动效、是否减少动态效果 | `src/utils/motion.ts` | 画布读不到 CSS 令牌，时长在这里定；脚本动画用 `motionTiming()` 从令牌取时长与曲线；数值补间与 `prefersReducedMotion()` 也在这里 |
+| 展开与收起 | `src/components/Disclosure.tsx`（区块 `Disclosure`、原生折叠 `DisclosureDetails`、表格详情行 `DisclosureRow`、箭头 `DisclosureChevron`） | 出现又消失的提示行也用它。高度怎么走在 `src/hooks/useDisclosure.ts`，表格行怎么滑在 `src/utils/rowDrawers.ts`；调用方不自己写展开动画 |
+| 按钮里的图标与文字怎么换 | `src/components/ActionLabel.tsx`（`ActionLabel`、`IconSwap`、`SpinIcon`） | 忙、完成的说法盖在原位，按钮宽度不变；转圈停在整圈 |
 | 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |
 | 公历日算术（加减天、月界、自然周从周一开始） | `src/utils/civilDate.ts` | 预测与用量分析共用；`DAY_MS` 也只此一份 |
 | 把异常变成一句话 | `src/utils/errorText.ts` | `errorText` 用兜底句，`errorMessage` 转文本 |

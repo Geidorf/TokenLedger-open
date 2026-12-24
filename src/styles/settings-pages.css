@@ -27,7 +27,8 @@
 
 /* ----- Directory ----------------------------------------------------------- */
 .app-shell .settings-directory {
-  top: 8px;
+  /* 与内容同高：非 0 时，短页面与长页面之间切换，目录会上下错 8px。 */
+  top: 0;
   flex-basis: 216px;
   padding: 0;
 }

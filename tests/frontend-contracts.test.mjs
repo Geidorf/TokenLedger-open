@@ -3096,8 +3096,8 @@ test('quota dashboard is a continuous provider list without legacy hero, rings, 
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.doesNotMatch(source, /QuotaViewMode|tokenledger:quota-view-mode|localStorage|quota-hero|QuotaRing|collectQuotaHighlights|summarizeQuotaHighlights/);
   assert.doesNotMatch(css, /\.quota-ring|quota-ring-sweep|\.quota-hero|\.quota-view-switch/);
-  assert.match(source, /ChevronDown/);
-  assert.match(source, /<summary[^>]*aria-label=/);
+  assert.match(source, /<DisclosureChevron open=\{open\}/);
+  assert.match(source, /summaryProps=\{\{ 'aria-label': t\(/);
   assert.match(source, /t\('quota\.details\.sr'\)/);
   assert.match(source, /aria-label=\{t\('quota\.meterAria', \{ label: windowLabel \}\)\}/);
   assert.match(source, /<span style=\{\{ width: `\$\{100 - used\}%` \}\} \/>/);
@@ -3188,7 +3188,7 @@ test('quota dashboard keeps normal windows compact while preserving exceptional 
   // T10.159：行尾详情另收额度消耗速度的方法、区间与不预测的原因（T10.153 §5.2、§10 第 3 条），
   // 多一个可选的来源能力参数，交给 computeQuotaPace 判断。
   assert.match(source, /function QuotaDetails\(\{ windows, now, label(?:, providerCapability)? \}/);
-  assert.match(source, /<details className="quota-details">[\s\S]{0,180}<summary aria-label=\{t\('quota\.details\.aria', \{ label \}\)\}/);
+  assert.match(source, /<DisclosureDetails\s+className="quota-details"\s+summaryProps=\{\{ 'aria-label': t\('quota\.details\.aria', \{ label \}\)/);
   assert.match(source, /<QuotaDetails windows=\{windows\} now=\{now\} label=/);
   assert.match(source, /const sharedStatus = states\.length && states\.every\(state => state\.effectiveStatus === states\[0\]\.effectiveStatus\)[\s\S]{0,100}\? states\[0\]\.effectiveStatus : undefined;/);
   assert.match(source, /title=\{t\('quota\.panel\.titleHint'\)\}/);
@@ -3886,7 +3886,7 @@ test('phone detail rows surface effective tokens, cost and time before expansion
   assert.match(logs, /className="log-mobile-summary"[\s\S]*?t\('logs\.effectiveTokens'\)[\s\S]*?formatEstimatedUsd\(log\.cost, 'record'\)[\s\S]*?t\('logs\.row\.cost'\)[\s\S]*?t\('logs\.row\.cache'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.effectiveTokens': '有效 Token'[\s\S]*'logs\.row\.cost': '费用'[\s\S]*'logs\.row\.cache': '缓存'/);
   assert.match(logs, /<time className="log-mobile-time font-mono" dateTime=\{log\.timestamp\}>\{formatTimestamp\(log\.timestamp\)\}<\/time>/);
-  assert.match(logs, /<td colSpan=\{10\}>/);
+  assert.match(logs, /<DisclosureRow open=\{expanded\} colSpan=\{10\}/);
   assert.match(phoneBlock, /\.log-table \{[\s\S]*?min-width:\s*680px;[\s\S]*?table-layout:\s*auto;/);
   assert.match(phoneBlock, /\.log-table \.log-desktop-cell\.log-desktop-context \{[\s\S]*?display:\s*none;/);
   assert.match(phoneBlock, /\.log-table \.log-desktop-cell:not\(\.log-desktop-context\) \{[\s\S]*?display:\s*table-cell;/);
@@ -4110,7 +4110,7 @@ test('pricing settings default to a compact disclosure and reveal errors', () =>
     path.join(process.cwd(), 'src', 'components', 'settings', 'PricingSection.tsx'));
   assert.match(source, /const \[pricingExpanded, setPricingExpanded\] = useState\(false\)/);
   assert.match(source, /aria-expanded=\{pricingExpanded\}/);
-  assert.match(source, /pricingExpanded && <div className="settings-pricing-expanded"/);
+  assert.match(source, /<Disclosure open=\{pricingExpanded\} id="settings-pricing-editor">\{\(\) => <div className="settings-pricing-expanded"/);
   assert.match(source, /if \(props\.pricesError \|\| props\.pricesLoadError\) setPricingExpanded\(true\)/);
   // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
   assert.match(source, /pendingPriceCount[\s\S]*pricing\.summary\.pending/);

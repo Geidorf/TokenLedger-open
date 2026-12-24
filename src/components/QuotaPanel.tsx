@@ -1,4 +1,4 @@
-import { ChevronDown, Command, Gauge, LoaderCircle, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
+import { Command, Gauge, LoaderCircle, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { QuotaProviderEnvelope, QuotaSyncStatus, QuotaWindowSnapshot } from '../types';
 import { effectiveVisibleQuotaSourceKeys } from '../hooks/useDashboardDisplayPreferences';
@@ -29,6 +29,7 @@ import {
   selectCompanyQuotaWindows,
   type QuotaDisplayGroup,
 } from '../utils/quotaDisplay';
+import { Disclosure, DisclosureChevron, DisclosureDetails } from './Disclosure';
 import { EmptyState } from './EmptyState';
 import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
@@ -111,8 +112,11 @@ function QuotaDetails({ windows, now, label, providerCapability }: {
   /** 窗口所属 envelope 的能力；速度的方法、区间与不预测的原因放在这里（T10.153 §5.2、§10 第 3 条）。 */
   providerCapability?: QuotaProviderEnvelope['capability'];
 }) {
-  return <details className="quota-details">
-    <summary aria-label={t('quota.details.aria', { label })} title={t('quota.details.title')}><ChevronDown size={16} aria-hidden="true" /><span className="sr-only">{t('quota.details.sr')}</span></summary>
+  return <DisclosureDetails
+    className="quota-details"
+    summaryProps={{ 'aria-label': t('quota.details.aria', { label }), title: t('quota.details.title') }}
+    summary={(open) => <><DisclosureChevron open={open} /><span className="sr-only">{t('quota.details.sr')}</span></>}
+  >
     <div className="quota-details-content">
       {windows.map(window => {
         const state = quotaWindowState(window, now);
@@ -130,7 +134,7 @@ function QuotaDetails({ windows, now, label, providerCapability }: {
         </div>;
       })}
     </div>
-  </details>;
+  </DisclosureDetails>;
 }
 
 export function ProviderEmpty({
@@ -413,7 +417,6 @@ export function QuotaPanel({
             <section
               className="quota-pending-providers"
               aria-labelledby="quota-pending-title"
-              data-expanded={pendingExpanded ? 'true' : 'false'}
             >
               <div className="quota-pending-head">
                 <h3 id="quota-pending-title">{t('quota.pending.title')}</h3>
@@ -426,11 +429,11 @@ export function QuotaPanel({
                 >
                   <span>{t('quota.pending.count', { count: pendingProviders.length })}</span>
                   {t(pendingExpanded ? 'quota.pending.collapse' : 'quota.pending.expand')}
-                  <ChevronDown size={14} aria-hidden="true" />
+                  <DisclosureChevron open={pendingExpanded} size={14} />
                 </button>
               </div>
-              {pendingExpanded ? (
-                <div className="quota-pending-list" id={pendingListId}>
+              <Disclosure open={pendingExpanded} id={pendingListId}>
+                {() => <div className="quota-pending-list">
                   {pendingProviders.map((view) => (
                     <QuotaProviderCard
                       key={`${view.provider.providerId}:${view.provider.scope}`}
@@ -441,9 +444,10 @@ export function QuotaPanel({
                       onNotify={onNotify}
                     />
                   ))}
-                </div>
-              ) : (
-                <div className="quota-pending-summary" id={pendingListId}>
+                </div>}
+              </Disclosure>
+              <Disclosure open={!pendingExpanded}>
+                <div className="quota-pending-summary">
                   <span
                     className="quota-pending-summary-names"
                     title={pendingProviders.map((view) => view.name).join(' · ')}
@@ -454,7 +458,7 @@ export function QuotaPanel({
                     <button type="button" className="ghost-inline" onClick={onOpenSettings}>{t('quota.pending.authorize')}</button>
                   </div>
                 </div>
-              )}
+              </Disclosure>
             </section>
           )}
           {providers.length === 0 && !error && (

@@ -234,13 +234,10 @@ button.mw-chip { cursor: pointer; }
 .mw-row-arrow { width: 16px; height: 16px; flex-shrink: 0; color: var(--color-text-faint); }
 .mw-agent { padding: 12px 14px; }
 .mw-agent-soon { display: flex; align-items: center; gap: 10px; color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
-.mw-collapse { display: inline-flex; align-items: center; gap: 6px; margin: 14px 2px 8px; color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
+.mw-collapse { display: inline-flex; align-items: center; gap: 6px; margin: 14px 2px 8px; color: var(--color-text-tertiary); font-size: var(--font-size-xs); transition: color var(--motion-hover) var(--ease-out-quart); }
 .mw-collapse:hover { color: var(--color-text-primary); }
-.mw-collapse svg { transition: transform var(--motion-pop) var(--ease-out-quart); }
-.mw-collapse .is-closed { transform: rotate(-90deg); }
-.mw-advanced-id { display: grid; gap: 8px; }
-.mw-advanced-toggle { margin: 2px 0 0; justify-self: start; }
-.mw-advanced-body { animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
+.mw-advanced-id { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.mw-advanced-toggle { margin: 2px 0 0; align-self: flex-start; }
 
 .mw-field-col { position: relative; }
 .mw-value-btn { display: inline-flex; width: 270px; align-items: center; gap: 9px; border: 1px solid var(--color-border); border-radius: var(--radius-button); padding: 5px 10px; background: var(--color-bg-input); color: var(--color-text-secondary); text-align: left; }
@@ -264,9 +261,9 @@ button.mw-chip { cursor: pointer; }
    `features/gateway/gateway.css` 里定义：唯一 import 本文件的 `ui.tsx` 同时 import
    那一份且后加载，本文件里的同名规则**永不生效**（逐字相同的那条基础规则之外，th/td 的
    padding、边框与字重也不同——两份是同一组件的两套皮肤，权威版本在 gateway.css）。
-   下面保留的是本文件独有的补充规则（行分隔、悬停、is-time / is-cost），它们没有被覆盖。 */
-.mw-table tbody tr + tr td { border-top: 1px solid var(--color-border-faint); }
-.mw-table tbody tr:hover td { background: var(--color-bg-hover-soft); }
+   下面保留的是本文件独有的补充规则（悬停、is-time / is-cost），它们没有被覆盖。 */
+.mw-table tbody tr { transition: background-color var(--motion-hover) var(--ease-out-quart); }
+.mw-table tbody tr:not(.tl-drawer):hover { background: var(--color-bg-hover-soft); }
 .mw-table .is-num { text-align: right; }
 .mw-table .is-time { color: var(--color-text-tertiary); }
 .mw-table .is-cost { color: var(--color-success-text); }

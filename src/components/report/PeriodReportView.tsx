@@ -1,6 +1,6 @@
 import { errorMessage } from '../../utils/errorText';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, BellRing, ChevronDown, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
+import { ArrowDown, BellRing, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
 import type { DataScope, QuotaProviderEnvelope } from '../../types';
 import { selectedZoneDay } from '../../hooks/useBehaviorAnalysis';
 import { usePeriodReport, usePeriodReportSettings } from '../../hooks/usePeriodReport';
@@ -27,6 +27,7 @@ import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage,
 import { budgetScopeName } from '../../utils/budgetDisplay';
 import { companyQuotaWindowLabel, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
+import { Disclosure, DisclosureChevron } from '../Disclosure';
 import { InfoTip } from '../InfoTip';
 import { ReportDays } from './ReportDays';
 import '../../styles/periodReport.css';
@@ -241,7 +242,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               <div className="report-links" role="group" aria-label={t('reportCopy.sections')}>
                 {highlights.length > 0 && (
                   <button type="button" aria-expanded={expanded} aria-controls="report-highlights" onClick={() => setExpanded((open) => !open)}>
-                    {t('reportCopy.summary')}<ChevronDown size={14} aria-hidden="true" />
+                    {t('reportCopy.summary')}<DisclosureChevron open={expanded} size={14} />
                   </button>
                 )}
                 <button type="button" onClick={() => jumpTo(rankings.current)}>{t('reportCopy.breakdown')}<ArrowDown size={14} aria-hidden="true" /></button>
@@ -250,10 +251,12 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
                 )}
                 <button type="button" onClick={() => jumpTo(quotas.current)}>{t('periodReport.quotas.title')}<ArrowDown size={14} aria-hidden="true" /></button>
               </div>
-              <ul className="report-highlights" id="report-highlights" hidden={!expanded}>
+            </div>
+            <Disclosure open={expanded} id="report-highlights" className="report-highlights-region">
+              <ul className="report-highlights">
                 {highlights.map((line) => <li key={line}>{line}</li>)}
               </ul>
-            </div>
+            </Disclosure>
             <div className="report-hero-number">
               <span className="report-label">{t('periodReport.tokens')}</span>
               <div className="report-hero-value">

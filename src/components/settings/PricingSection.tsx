@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
+import { DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import type { BusyState, ModelsDevCandidate } from '../../types';
+import { Disclosure, DisclosureChevron } from '../Disclosure';
 import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
@@ -188,7 +189,7 @@ export function PricingSection(props: PricingSectionProps) {
                   : t('pricing.summary.noPending')}
               </small>
             </span>
-            <ChevronDown className={pricingExpanded ? 'is-expanded' : ''} />
+            <DisclosureChevron open={pricingExpanded} />
           </button>
         </SettingsRow>
         <PriceTableStatusRow refreshKey={props.pricesDirty ? 'dirty' : props.pricesText} />
@@ -219,7 +220,7 @@ export function PricingSection(props: PricingSectionProps) {
             </button>
           </div>
         )}
-        {pricingExpanded && <div className="settings-pricing-expanded" id="settings-pricing-editor">
+        <Disclosure open={pricingExpanded} id="settings-pricing-editor">{() => <div className="settings-pricing-expanded">
           <div className="settings-pricing-toolbar">
             <span className="settings-pricing-unit">{t('pricing.unit')}</span>
             <div ref={modeIndicatorRef} className="segmented settings-mode-toggle tl-seg" role="tablist" aria-label={t('pricing.mode.aria')}>
@@ -407,7 +408,7 @@ export function PricingSection(props: PricingSectionProps) {
             </button>
           </SettingsActionRow>
           </div>
-        </div>}
+        </div>}</Disclosure>
       </SettingsGroup>
       {modelsDevTarget && (
         <ModelsDevImportDialog

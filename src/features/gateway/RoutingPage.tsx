@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Plus, Split, Trash2 } from 'lucide-react';
+import { DisclosureChevron, DisclosureDetails } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
 import { useBusyAction } from '../../hooks/useBusyAction';
@@ -294,10 +295,12 @@ function DecisionList({ decisions }: { decisions: RouteDecision[] }) {
             </div>
           )}
           {decision.trace && decision.trace.length > 0 && (
-            <details className="mw-trace-toggle">
-              <summary>{t('routing.decisions.why', { count: decision.trace.length })}</summary>
+            <DisclosureDetails
+              className="mw-trace-toggle"
+              summary={(open) => <><DisclosureChevron open={open} leading size={14} />{t('routing.decisions.why', { count: decision.trace?.length ?? 0 })}</>}
+            >
               <DecisionTrace decision={decision} />
-            </details>
+            </DisclosureDetails>
           )}
         </li>
       ))}

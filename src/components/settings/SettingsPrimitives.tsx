@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { ChevronDown, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { Disclosure, DisclosureChevron } from '../Disclosure';
 import { t, useLang } from '../../i18n';
 import { watchOutsidePress } from '../../utils/outsidePress';
 
@@ -188,13 +189,11 @@ export function DisclosurePanel({ title = t('settings.disclosure.default'), aria
       >
         {!decorative && <ShieldCheck className="settings-disclosure-lead h-3.5 w-3.5" />}
         <span className="settings-disclosure-title">{title}</span>
-        <ChevronDown className={`settings-disclosure-caret ${open ? 'is-expanded' : ''}`} />
+        <DisclosureChevron open={open} />
       </button>
-      {open && (
-        <div className="settings-disclosure-body" id={bodyId}>
-          {children}
-        </div>
-      )}
+      <Disclosure open={open} id={bodyId}>
+        <div className="settings-disclosure-body">{children}</div>
+      </Disclosure>
     </div>
   );
 }

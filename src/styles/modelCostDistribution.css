@@ -70,8 +70,20 @@
   padding-top: 6px;
 }
 
-.model-cost-item + .model-cost-item {
+.model-cost-item + .model-cost-item,
+.model-cost-more-rows > .model-cost-item {
   border-top: 1px solid var(--color-border-row);
+}
+
+.model-cost-more-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 「展开全部」带出来的行随展开一起出现，条不再各自长一遍。 */
+.model-cost-more-rows .model-cost-meter-fill {
+  animation: none;
 }
 
 .model-cost-row-wrapper {
@@ -100,6 +112,10 @@
 
 .model-cost-row-btn:hover {
   background: var(--color-bg-hover-soft);
+}
+
+.model-cost-row-btn > .tl-chevron {
+  color: var(--color-text-faint);
 }
 
 .model-cost-row-btn:focus-visible {
@@ -249,7 +265,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 .model-cache-drawer-header {
@@ -291,8 +306,6 @@
   inset-block: 0;
   left: 0;
   border-radius: var(--radius-full);
-  transform-origin: left;
-  animation: tl-grow-x var(--motion-enter) var(--ease-out-expo) backwards;
 }
 
 .model-cache-segment-fill.kind-cacheRead {

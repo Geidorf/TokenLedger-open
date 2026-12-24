@@ -1,6 +1,7 @@
 import { emit } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronRight, KeyRound, Plug, Plus, Search, Wallet } from 'lucide-react';
+import { ChevronRight, KeyRound, Plug, Plus, Search, Wallet } from 'lucide-react';
+import { Disclosure, DisclosureChevron } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon } from '../../components/kit';
 import { useBusyAction } from '../../hooks/useBusyAction';
@@ -222,11 +223,11 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
             aria-label={t('providers.form.advancedToggleAria')}
             onClick={() => setAdvancedOpen((open) => !open)}
           >
-            <ChevronDown className={`h-4 w-4 ${advancedOpen ? '' : 'is-closed'}`} aria-hidden="true" />
+            <DisclosureChevron open={advancedOpen} leading />
             <span>{t('providers.form.advancedId', { id: form.id || initial.id })}</span>
           </button>
-          {advancedOpen && (
-            <label className="mw-field mw-advanced-body">
+          <Disclosure open={advancedOpen}>
+            <label className="mw-field">
               <span>ID</span>
               <input
                 value={form.id}
@@ -243,7 +244,7 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
               <small>{t('providers.form.idHint')}</small>
               {idError && <p className="mw-note is-danger" id="provider-id-error" role="alert">{idError}</p>}
             </label>
-          )}
+          </Disclosure>
         </div>
       )}
       {saveBlockedByList && (
@@ -501,9 +502,11 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
       {off.length > 0 && (
         <>
           <button type="button" className="mw-collapse" aria-expanded={showOff} onClick={() => setShowOff((value) => !value)}>
-            <ChevronDown className={`h-4 w-4 ${showOff ? '' : 'is-closed'}`} />{t('providers.disabled', { count: off.length })}
+            <DisclosureChevron open={showOff} leading />{t('providers.disabled', { count: off.length })}
           </button>
-          {showOff && <div className="mw-card mw-rows">{off.map((provider) => <ProviderRow key={provider.id} provider={provider} busy={busy || saving} onOpen={() => { editSession.current++; setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}</div>}
+          <Disclosure open={showOff}>
+            {() => <div className="mw-card mw-rows">{off.map((provider) => <ProviderRow key={provider.id} provider={provider} busy={busy || saving} onOpen={() => { editSession.current++; setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}</div>}
+          </Disclosure>
         </>
       )}
 

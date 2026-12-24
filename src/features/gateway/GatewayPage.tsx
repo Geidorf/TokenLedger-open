@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Boxes, RefreshCw, Search } from 'lucide-react';
+import { DisclosureChevron, DisclosureRow } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon, Seg } from '../../components/kit';
 import { formatTokens } from '../../utils/format';
@@ -178,7 +179,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
             {onOpenAgents && <button type="button" className="secondary-inline" onClick={onOpenAgents}>{t('empty.gatewayRequests.action')}</button>}
           </EmptyState>
         ) : (
-          <div className="mw-table-wrap">
+          <div className="tl-drawer-frame"><div className="mw-table-wrap">
             <table className="mw-table" aria-label={t('gateway.requests.title')}>
               <thead>
                 <tr>
@@ -201,7 +202,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
                           {record.member ?? `${record.provider}/${record.upstreamModel}`}
                           {decision && (
                             <button type="button" className="mw-chip-hit mw-trace-open" aria-expanded={open} aria-label={t(open ? 'gateway.requests.whyHide' : 'gateway.requests.whyShow')} onClick={() => setOpenTrace(open ? null : record.requestId)}>
-                              <span className={`mw-chip ${record.ok ? 'is-info' : 'is-warning'}`}>{why ?? t('gateway.requests.why')}</span>
+                              <span className={`mw-chip ${record.ok ? 'is-info' : 'is-warning'}`}>{why ?? t('gateway.requests.why')}<DisclosureChevron open={open} size={12} /></span>
                             </button>
                           )}
                         </td>
@@ -213,17 +214,13 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
                         <td className="is-num">{formatTokens(record.cacheWrite)}</td>
                         <td className="is-num">{(record.latencyMs / 1000).toFixed(1)} s</td>
                       </tr>
-                      {open && decision && (
-                        <tr className="mw-trace-row">
-                          <td colSpan={11}><DecisionTrace decision={decision} /></td>
-                        </tr>
-                      )}
+                      {decision && <DisclosureRow open={open} colSpan={11} className="mw-trace-row"><DecisionTrace decision={decision} /></DisclosureRow>}
                     </Fragment>
                   );
                 })}
               </tbody>
             </table>
-          </div>
+          </div></div>
         )}
       </div>
     </div>

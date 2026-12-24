@@ -1,5 +1,7 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
+import { ActionLabel, SpinIcon } from './ActionLabel';
+import { Disclosure, DisclosureChevron, DisclosureRow } from './Disclosure';
 import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKind, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
@@ -109,6 +111,105 @@ function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>):
   return `${log.id}-${log.sessionId}-${log.timestamp}`;
 }
 
+/** 展开行里的内容；收着的行不画它。 */
+function LogRowDetail({ log, scope, detailsGranularity, sessionCopyStatus, actions }: Pick<LogRowProps, 'log' | 'scope' | 'detailsGranularity' | 'sessionCopyStatus' | 'actions'>) {
+  useLang();
+  return (
+    <>
+      <div className="log-detail-grid">
+        <div><span>{t('logs.detail.input')}</span><strong>{formatNum(log.inputTokens)}</strong></div>
+        <div><span>{t('logs.detail.output')}</span><strong>{formatNum(log.outputTokens)}</strong></div>
+        {cacheDetailMetrics(log).map((metric) => (
+          <div key={metric.kind}>
+            <span>{t(CACHE_METRIC_LABEL_KEY[metric.kind])}</span>
+            <strong>{formatNum(metric.tokens)}</strong>
+          </div>
+        ))}
+        {(() => {
+          const hit = provenCacheReuse(log);
+          return hit === null ? null : <div><span>{t('logs.cacheHit')}</span><strong>{formatCacheReuse(hit)}</strong></div>;
+        })()}
+        {(() => {
+          const speed = outputTokensPerSecond(log.outputTokens, log.latencyMs);
+          return log.latencyMs ? (
+            <>
+              <div><span>{t('logs.detail.latency')}</span><strong>{formatLatency(log.latencyMs)}</strong></div>
+              {speed !== null && <div title={t('logs.speed.title')}><span>{t('logs.speed')}</span><strong>{speed.toFixed(1)} tok/s</strong></div>}
+            </>
+          ) : null;
+        })()}
+        <div><span>{t('logs.records')}</span><strong>{formatNum(log.requests || 1)}</strong></div>
+        <div><span>{t('logs.detail.granularity')}</span><strong>{rowGranularityLabel(log, { granularity: detailsGranularity })}</strong></div>
+        <div><span>{t('logs.detail.source')}</span><strong>{t(recordSourceLabelKey(log))}</strong></div>
+        {log.provider && <div className="log-detail-wide"><span>{t('logs.detail.provider')}</span><code title={log.provider}>{log.provider}</code></div>}
+        <div className="log-detail-wide"><span>{t('logs.detail.modelId')}</span><code title={log.model}>{log.model}</code></div>
+        {scope === 'local' && (
+          <div className="log-detail-wide"><span>Session ID</span><code title={log.sessionId || '—'}>{log.sessionId || '—'}</code></div>
+        )}
+        <div className="log-detail-wide"><span>{t('logs.detail.fullTime')}</span><code title={log.timestamp}>{log.timestamp}</code></div>
+        <ContextComposition log={log} />
+      </div>
+      <div className="log-detail-actions">
+        <span className="flex flex-wrap items-center gap-2">
+          {scope === 'local' && isRealSessionId(log.sessionId) && (
+            <button className="ghost-inline" type="button" aria-label={t('sessionDetail.openAria', { id: log.sessionId })} onClick={() => openSessionDetail({ sessionId: log.sessionId, tool: log.tool })}>{t('sessionDetail.open')}</button>
+          )}
+          {scope === 'local' && log.sessionId && Number.isSafeInteger(log.id) && log.id > 0 && ['claude', 'codex'].includes(log.tool.toLowerCase()) && (
+            <button className="ghost-inline" type="button" onClick={() => actions.analyze({ id: log.id, sessionId: log.sessionId, tool: log.tool })}>{t('logs.analyze')}</button>
+          )}
+        </span>
+        {scope !== 'local' && log.sessionId && <span className="text-xs text-muted">{t('logs.analyzeElsewhere')}</span>}
+        {isEstimatedLogItem(log) && <span className="estimated-badge">{t('logs.estimated')}</span>}
+        {scope === 'local' && log.sessionId && (
+          (() => {
+            const isSessionCopying = sessionCopyStatus === 'copying';
+            const isSessionCopyFailed = sessionCopyStatus === 'failed';
+            const isSessionCopied = sessionCopyStatus === 'copied';
+            return <button
+              className={`ghost-inline log-session-copy-action${isSessionCopyFailed ? ' is-failed' : ''}${isSessionCopied ? ' is-success' : ''}`}
+              type="button"
+              aria-label={isSessionCopying
+                ? t('logs.copy.busy')
+                : isSessionCopyFailed
+                  ? t('logs.copy.failedAria')
+                  : isSessionCopied
+                    ? t('logs.copy.done')
+                    : t('logs.copy.action')}
+              title={isSessionCopying ? t('logs.copy.busy') : isSessionCopyFailed ? t('logs.copy.failedTitle') : log.sessionId}
+              disabled={isSessionCopying}
+              aria-busy={isSessionCopying || undefined}
+              onClick={() => { if (!isSessionCopying) actions.copySession(log.sessionId!); }}
+            >
+              <ActionLabel
+                icon={Copy}
+                now={isSessionCopying
+                  ? { text: t('logs.copy.busyShort') }
+                  : isSessionCopied
+                    ? { text: t('logs.copy.doneShort'), icon: Check }
+                    : isSessionCopyFailed && { text: t('logs.copy.failedShort'), icon: Copy }}
+              >
+                {t('logs.copy.action')}
+              </ActionLabel>
+            </button>;
+          })()
+        )}
+        <span className="sr-only" role="status" aria-live="polite">
+          {sessionCopyStatus === 'copying'
+            ? t('logs.copy.busy')
+            : sessionCopyStatus === 'copied'
+              ? t('logs.copy.done')
+              : sessionCopyStatus === 'failed'
+                ? t('logs.copy.failedStatus')
+                : ''}
+        </span>
+        {sessionCopyStatus === 'failed' && (
+          <span className="log-session-copy-hint">{t('logs.copy.failedHint')}</span>
+        )}
+      </div>
+    </>
+  );
+}
+
 /**
  * 一条明细及其展开行。只接收这一行用到的值，搜索框打字、展开别的行、
  * 「加载更多」追加新行时，已画好的行不再重新渲染（行数上千时每次按键原本要重算全部行）。
@@ -128,7 +229,6 @@ const LogRow = memo(function LogRow({
   // Memoized rows subscribe on their own so a language switch still repaints them.
   useLang();
   const machine = log.machineId || 'localhost';
-  const cacheMetrics = cacheDetailMetrics(log);
   return (
     <>
       <tr className={expanded ? 'log-row-expanded' : ''}>
@@ -214,102 +314,13 @@ const LogRow = memo(function LogRow({
             aria-label={expanded ? t('logs.row.collapse') : t('logs.row.expand')}
             onClick={() => actions.toggleExpanded(rowKey)}
           >
-            {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            <DisclosureChevron open={expanded} />
           </button>
         </td>
       </tr>
-      {expanded && (
-        <tr className="log-detail-row">
-          <td colSpan={10}>
-            <div className="log-detail-grid">
-              <div><span>{t('logs.detail.input')}</span><strong>{formatNum(log.inputTokens)}</strong></div>
-              <div><span>{t('logs.detail.output')}</span><strong>{formatNum(log.outputTokens)}</strong></div>
-              {cacheMetrics.map((metric) => (
-                <div key={metric.kind}>
-                  <span>{t(CACHE_METRIC_LABEL_KEY[metric.kind])}</span>
-                  <strong>{formatNum(metric.tokens)}</strong>
-                </div>
-              ))}
-              {(() => {
-                const hit = provenCacheReuse(log);
-                return hit === null ? null : <div><span>{t('logs.cacheHit')}</span><strong>{formatCacheReuse(hit)}</strong></div>;
-              })()}
-              {(() => {
-                const speed = outputTokensPerSecond(log.outputTokens, log.latencyMs);
-                return log.latencyMs ? (
-                  <>
-                    <div><span>{t('logs.detail.latency')}</span><strong>{formatLatency(log.latencyMs)}</strong></div>
-                    {speed !== null && <div title={t('logs.speed.title')}><span>{t('logs.speed')}</span><strong>{speed.toFixed(1)} tok/s</strong></div>}
-                  </>
-                ) : null;
-              })()}
-              <div><span>{t('logs.records')}</span><strong>{formatNum(log.requests || 1)}</strong></div>
-              <div><span>{t('logs.detail.granularity')}</span><strong>{rowGranularityLabel(log, { granularity: detailsGranularity })}</strong></div>
-              <div><span>{t('logs.detail.source')}</span><strong>{t(recordSourceLabelKey(log))}</strong></div>
-              {log.provider && <div className="log-detail-wide"><span>{t('logs.detail.provider')}</span><code title={log.provider}>{log.provider}</code></div>}
-              <div className="log-detail-wide"><span>{t('logs.detail.modelId')}</span><code title={log.model}>{log.model}</code></div>
-              {scope === 'local' && (
-                <div className="log-detail-wide"><span>Session ID</span><code title={log.sessionId || '—'}>{log.sessionId || '—'}</code></div>
-              )}
-              <div className="log-detail-wide"><span>{t('logs.detail.fullTime')}</span><code title={log.timestamp}>{log.timestamp}</code></div>
-              <ContextComposition log={log} />
-            </div>
-            <div className="log-detail-actions">
-              <span className="flex flex-wrap items-center gap-2">
-                {scope === 'local' && isRealSessionId(log.sessionId) && (
-                  <button className="ghost-inline" type="button" aria-label={t('sessionDetail.openAria', { id: log.sessionId })} onClick={() => openSessionDetail({ sessionId: log.sessionId, tool: log.tool })}>{t('sessionDetail.open')}</button>
-                )}
-                {scope === 'local' && log.sessionId && Number.isSafeInteger(log.id) && log.id > 0 && ['claude', 'codex'].includes(log.tool.toLowerCase()) && (
-                  <button className="ghost-inline" type="button" onClick={() => actions.analyze({ id: log.id, sessionId: log.sessionId, tool: log.tool })}>{t('logs.analyze')}</button>
-                )}
-              </span>
-              {scope !== 'local' && log.sessionId && <span className="text-xs text-muted">{t('logs.analyzeElsewhere')}</span>}
-              {isEstimatedLogItem(log) && <span className="estimated-badge">{t('logs.estimated')}</span>}
-              {scope === 'local' && log.sessionId && (
-                (() => {
-                  const isSessionCopying = sessionCopyStatus === 'copying';
-                  const isSessionCopyFailed = sessionCopyStatus === 'failed';
-                  const isSessionCopied = sessionCopyStatus === 'copied';
-                  return <button
-                    className={`ghost-inline log-session-copy-action${isSessionCopyFailed ? ' is-failed' : ''}${isSessionCopied ? ' is-success' : ''}`}
-                    type="button"
-                    aria-label={isSessionCopying
-                      ? t('logs.copy.busy')
-                      : isSessionCopyFailed
-                        ? t('logs.copy.failedAria')
-                        : isSessionCopied
-                          ? t('logs.copy.done')
-                          : t('logs.copy.action')}
-                    title={isSessionCopying ? t('logs.copy.busy') : isSessionCopyFailed ? t('logs.copy.failedTitle') : log.sessionId}
-                    disabled={isSessionCopying}
-                    aria-busy={isSessionCopying || undefined}
-                    onClick={() => { if (!isSessionCopying) actions.copySession(log.sessionId!); }}
-                  >
-                    {isSessionCopying
-                      ? <LoaderCircle className="h-4 w-4 animate-spin" />
-                      : isSessionCopied
-                        ? <Check className="h-4 w-4" />
-                        : <Copy className="h-4 w-4" />}
-                    {isSessionCopying ? t('logs.copy.busyShort') : isSessionCopied ? t('logs.copy.doneShort') : isSessionCopyFailed ? t('logs.copy.failedShort') : t('logs.copy.action')}
-                  </button>;
-                })()
-              )}
-              <span className="sr-only" role="status" aria-live="polite">
-                {sessionCopyStatus === 'copying'
-                  ? t('logs.copy.busy')
-                  : sessionCopyStatus === 'copied'
-                    ? t('logs.copy.done')
-                    : sessionCopyStatus === 'failed'
-                      ? t('logs.copy.failedStatus')
-                      : ''}
-              </span>
-              {sessionCopyStatus === 'failed' && (
-                <span className="log-session-copy-hint">{t('logs.copy.failedHint')}</span>
-              )}
-            </div>
-          </td>
-        </tr>
-      )}
+      <DisclosureRow open={expanded} colSpan={10} className="log-detail-row">
+        <LogRowDetail log={log} scope={scope} detailsGranularity={detailsGranularity} sessionCopyStatus={sessionCopyStatus} actions={actions} />
+      </DisclosureRow>
     </>
   );
 });
@@ -410,7 +421,7 @@ function DetailSearch({
           title={detailSearch.ariaLabel}
           aria-busy={detailSearch.busy || undefined}
         >
-          {detailSearch.label}
+          <ActionLabel now={detailSearch.busy && { text: detailSearch.label }}>{t('logs.search.label')}</ActionLabel>
         </button>
       </div>
     </form>
@@ -711,14 +722,14 @@ export function LogsTable({
             onFilterChange={onFilterChange}
           />
         </div>
-        {!!details?.items.length && activeFilterCount > accountFilter.length && (
+        <Disclosure open={!!details?.items.length && activeFilterCount > accountFilter.length}>
           <AppliedFilters
             filters={{ ...filters, providers: [] }}
             loading={loading}
             onFilterChange={removeFilter}
           />
-        )}
-        {accountFilter.length > 0 && (
+        </Disclosure>
+        <Disclosure open={accountFilter.length > 0}>
           <div className="detail-account-filter" role="group" aria-label={t('logs.account.aria')}>
             <span className="detail-filter-label">{t('logs.account.label')}</span>
             {accountFilter.map((provider) => (
@@ -737,7 +748,7 @@ export function LogsTable({
             ))}
             <span className="detail-account-note">{t('logs.account.note')}</span>
           </div>
-        )}
+        </Disclosure>
       </section>
 
       {summary && (
@@ -812,8 +823,7 @@ export function LogsTable({
               aria-describedby={exportCount > 0 ? exportHintId : undefined}
               title={truncated ? exportScope : t('logs.export.title')}
             >
-              {exporting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-              {exporting ? t('logs.export.busy') : t('logs.export.action')}
+              <ActionLabel icon={Download} now={exporting && { text: t('logs.export.busy') }}>{t('logs.export.action')}</ActionLabel>
             </button>
           )}
         </div>
@@ -831,8 +841,7 @@ export function LogsTable({
               title={detailRetry.ariaLabel}
               aria-busy={detailRetry.busy || undefined}
             >
-              <RotateCcw className={`h-4 w-4 ${detailRetry.busy ? 'animate-spin' : ''}`} />
-              {detailRetry.label}
+              <ActionLabel icon={RotateCcw} now={detailRetry.busy && { text: detailRetry.label }}>{t('logs.retry.label')}</ActionLabel>
             </button>
           </div>
         ) : loading && !details ? (
@@ -844,7 +853,7 @@ export function LogsTable({
           <EmptyState variant="inset" icon={FolderSearch} title={t('logs.empty.title')} description={t('logs.empty.description')}>
             {onScan && (
               <button className="primary-inline" type="button" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}>
-                <RefreshCw className={`h-4 w-4 ${scanBusy ? 'animate-spin' : ''}`} />
+                <SpinIcon icon={RefreshCw} busy={scanBusy} />
                 {t('logs.empty.scan')}
               </button>
             )}
@@ -870,7 +879,7 @@ export function LogsTable({
           </div>
         ) : (
           <>
-            <div className="log-table-shell">
+            <div className="tl-drawer-frame">
               <div
                 ref={tableWrapRef}
                 id="detail-log-table"
@@ -929,8 +938,7 @@ export function LogsTable({
                   title={detailLoadMore.busy ? t('logs.more.retryBusyAria') : t('logs.more.retryAria')}
                   aria-busy={detailLoadMore.busy || undefined}
                 >
-                  {detailLoadMore.busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-                  {detailLoadMore.busy ? t('logs.loading') : t('logs.more.retry')}
+                  <ActionLabel icon={RotateCcw} now={detailLoadMore.busy && { text: t('logs.loading') }}>{t('logs.more.retry')}</ActionLabel>
                 </button>
               </div>
             )}
@@ -945,8 +953,7 @@ export function LogsTable({
                   title={detailLoadMore.ariaLabel}
                   aria-busy={detailLoadMore.busy || undefined}
                 >
-                  {detailLoadMore.busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ChevronDown className="h-4 w-4" />}
-                  {detailLoadMore.label}
+                  <ActionLabel icon={ChevronDown} now={detailLoadMore.busy && { text: detailLoadMore.label }}>{t('logs.more.label')}</ActionLabel>
                 </button>
               </div>
             )}

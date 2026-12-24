@@ -17,7 +17,7 @@ describe('DisclosurePanel', () => {
 
     fireEvent.click(trigger);
     const body = screen.getByText('仅在展开后读取的权限边界。');
-    expect(trigger).toHaveAttribute('aria-controls', body.parentElement?.id);
+    expect(trigger).toHaveAttribute('aria-controls', body.closest('[id]')?.id);
 
     fireEvent.click(trigger);
     expect(trigger).not.toHaveAttribute('aria-controls');

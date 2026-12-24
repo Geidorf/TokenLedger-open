@@ -218,6 +218,134 @@
     transform: scale(var(--press-scale));
   }
 
+  /* Disclosures (src/components/Disclosure.tsx). Height and opacity are driven
+     by script, so the region itself carries no padding, border or background:
+     those belong to its content and are clipped together with it. */
+  .tl-fold {
+    display: flow-root;
+    min-width: 0;
+  }
+
+  .tl-fold[data-moving] {
+    overflow: hidden;
+  }
+
+  /* Clip top and bottom only: a card inside keeps its shadow and focus rings at the sides. */
+  @supports (overflow: visible clip) {
+    .tl-fold[data-moving] {
+      overflow: visible clip;
+    }
+  }
+
+  .tl-chevron {
+    flex: none;
+    transition: transform var(--motion-pop) var(--ease-out-quart);
+  }
+
+  .tl-chevron[data-open] {
+    transform: rotate(180deg);
+  }
+
+  .tl-chevron.is-leading[data-open] {
+    transform: rotate(90deg);
+  }
+
+  /* Text that belongs to one state of a disclosure: it keeps its place and fades. */
+  .tl-fade {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--motion-pop) var(--ease-out-quart),
+      visibility var(--motion-pop);
+  }
+
+  .tl-fade[data-open] {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Two icons in one place, cross-faded (src/components/ActionLabel.tsx). */
+  .tl-swap {
+    display: inline-grid;
+    flex: none;
+  }
+
+  .tl-swap > svg {
+    grid-area: 1 / 1;
+    transition:
+      opacity var(--motion-hover) var(--ease-out-quart),
+      transform var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .tl-swap > svg:last-child,
+  .tl-swap[data-active] > svg:first-child {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+
+  .tl-swap[data-active] > svg:last-child {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* A button's icon and text. What it says while busy or done lies over the
+     resting label, which keeps the width. The overlay is one line high: when the
+     sentence does not fit next to the icon it wraps out of sight. */
+  .tl-action,
+  .tl-action-idle,
+  .tl-action-now {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: inherit;
+  }
+
+  .tl-action {
+    position: relative;
+    min-width: 0;
+  }
+
+  .tl-action-idle {
+    min-width: 0;
+    transition: opacity var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .tl-action[data-now] > .tl-action-idle {
+    opacity: 0;
+  }
+
+  .tl-action-now {
+    position: absolute;
+    inset: -4px -6px;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    row-gap: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
+  }
+
+  .tl-action[data-align="start"] > .tl-action-now {
+    inset-inline: 0;
+    justify-content: flex-start;
+  }
+
+  .tl-action-icon,
+  .tl-action-text {
+    display: inline-flex;
+    height: 100%;
+    align-items: center;
+  }
+
+  /* An action that returns at once should not flash its busy wording. */
+  .tl-action[data-now="busy"] > .tl-action-idle {
+    transition-delay: var(--motion-hover);
+  }
+
+  .tl-action[data-now="busy"] > .tl-action-now {
+    animation-delay: var(--motion-hover);
+  }
+
   .tl-live-dot {
     animation: tl-pulse-ring var(--motion-live) var(--ease-out-quart) infinite;
   }
@@ -228,6 +356,41 @@
 
 }
 
+/* The detail row of a table: the cell only holds the clip, whose content slides
+   against it (src/utils/rowDrawers.ts). The class is doubled so that no table's
+   own cell rule puts padding, a border or a background back on the cell. */
+tr.tl-drawer.tl-drawer > td {
+  position: static;
+  height: auto;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+/* Wraps the table's scroller. Its height follows the drawers, so what comes after
+   the table moves with the rows; sizing the scroller itself would repaint every row. */
+.tl-drawer-frame {
+  min-width: 0;
+}
+
+/* While it opens, the clip starts above the row; it must not catch the pointer there. */
+.tl-drawer-clip {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Not a scroll container, so sticky content inside keeps following the table's own scroll. */
+@supports (overflow: clip) {
+  .tl-drawer-clip {
+    overflow: clip;
+  }
+}
+
+.tl-drawer-sheet {
+  pointer-events: auto;
+}
+
 /* The one-time reveal (KPI rise, bar growth) belongs to page switches. A scope,
    device or account switch that has to reload unmounts the overview content
    and mounts it again; a switch to an uncached range keeps the shown content
@@ -236,7 +399,7 @@
    neither the remount nor rows mounted into the kept content replay the reveal
    (T10.150 QA F7). Unlayered, so it also wins over the unlayered bar rules in
    index.css. */
-.content-stack[data-entrance="settled"] :is(.metric-card, .quota-progress > span, .model-cost-meter-fill, .model-cache-segment-fill) {
+.content-stack[data-entrance="settled"] :is(.metric-card, .quota-progress > span, .model-cost-meter-fill) {
   animation: none;
 }
 

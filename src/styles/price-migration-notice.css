@@ -49,21 +49,18 @@
 }
 
 .price-migration-notice-changes {
-  display: grid;
-  gap: 2px;
-  margin: 0;
   padding: 8px 12px;
   border-radius: var(--radius-md);
   background: var(--color-bg-subtle);
-  list-style: none;
 }
 
-.price-migration-notice-changes li {
+.price-migration-notice-change {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
+  padding-block: 1px;
 }
 
 .price-migration-notice-model {
@@ -84,14 +81,6 @@
 .price-migration-notice-more {
   justify-self: start;
   margin-inline-start: -14px;
-}
-
-.price-migration-notice-chevron {
-  transition: transform var(--motion-pop) var(--ease-out-quart);
-}
-
-.price-migration-notice-more[aria-expanded='true'] .price-migration-notice-chevron {
-  transform: rotate(180deg);
 }
 
 .price-migration-notice-facts {

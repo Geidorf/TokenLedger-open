@@ -5,6 +5,7 @@ import { formatCacheReuse, formatEstimatedUsd, formatTokens } from '../utils/for
 import { formatCacheNetSavedUsd, provenCacheReuse, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { estimatedCostNote } from '../utils/costCopy';
 import { parseCacheSavings } from '../utils/contracts/statsQuery';
+import { DisclosureChevron, DisclosureDetails } from './Disclosure';
 import { InfoTip } from './InfoTip';
 import { t, useLang } from '../i18n';
 
@@ -158,10 +159,13 @@ function CacheFlowPanelComponent({ summary }: CacheFlowPanelProps) {
             <div className="cache-flow-step-label">{t('cacheFlow.combinedOnly')}</div>
             <div className="cache-flow-step-value num">{formatTokens(cache.total)}</div>
           </div>
-          <details className="text-xs text-muted">
-            <summary className="min-h-11 cursor-pointer py-3">{t('cacheFlow.whyTitle')}</summary>
+          <DisclosureDetails
+            className="text-xs text-muted"
+            summaryProps={{ className: 'flex min-h-11 cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden' }}
+            summary={(open) => <>{t('cacheFlow.whyTitle')}<DisclosureChevron open={open} size={14} /></>}
+          >
             <p>{t('cacheFlow.whyBody')}</p>
-          </details>
+          </DisclosureDetails>
         </div>
       )}
     </section>

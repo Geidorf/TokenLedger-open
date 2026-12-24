@@ -69,11 +69,14 @@
     linear-gradient(to left, color-mix(in srgb, var(--color-text-primary) 14%, transparent), transparent) right center / 14px 100% no-repeat scroll,
     var(--color-bg-panel);
 }
-.mw-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+/* 线画在下一行的上沿、边框不合并：展开行滑动时，线跟着它下面那一行走。 */
+.mw-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 .mw-table th { padding: 8px 10px; border-bottom: 1px solid var(--color-border); color: var(--color-text-tertiary); font-weight: var(--weight-semibold); text-align: left; white-space: nowrap; }
-.mw-table td { padding: 8px 10px; border-bottom: 1px solid var(--color-border-subtle, var(--color-border)); color: var(--color-text-secondary); white-space: nowrap; }
+/* 行高统一：行里有没有标签、点击区多高，都不影响它。 */
+.mw-table td { height: 40px; padding: 4px 10px; color: var(--color-text-secondary); white-space: nowrap; }
+.mw-table tbody tr + tr:not(.tl-drawer) > td { border-top: 1px solid var(--color-border-subtle); }
 .mw-table td.is-num, .mw-table th.is-num { text-align: right; }
-.mw-table tr:last-child td { border-bottom: none; }
+.mw-table .tl-drawer-sheet { padding: 0 10px 10px; }
 .mw-table .is-danger { color: var(--color-danger-text); }
 
 .mw-editor { display: grid; gap: 14px; padding: 0 20px 20px; overflow-y: auto; }
@@ -111,6 +114,8 @@
   background: transparent;
   cursor: pointer;
 }
+.mw-table .mw-chip-hit { margin-block: -7px; }
+.mw-chip-hit .mw-chip { transition: border-color var(--motion-hover) var(--ease-out-quart); }
 .mw-chip-hit:hover .mw-chip { border-color: var(--color-primary); }
 .mw-chip-hit:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 
