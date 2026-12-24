@@ -32,7 +32,7 @@ use rpc::{
 use crate::quota_sync_state::{
     binding_from_remote, binding_matches, build_projection, build_upsert_entries, coordinator,
     has_local_stop_pending, load_binding, load_binding_result, load_remote_cache,
-    normalize_pending_identity, prepare_and_apply_stop, prepare_and_apply_stop_unlocked,
+    normalize_cloud_identity, prepare_and_apply_stop, prepare_and_apply_stop_unlocked,
     provider_key, remote_cache_from_delete, remote_cache_from_get, remote_cache_from_upsert,
     rollback_enable_failure, save_binding, save_remote_cache, scope_key,
     stop_sync_locally_fail_closed, valid_string, with_local_state_lock,
@@ -105,7 +105,7 @@ async fn local_and_remote_providers(
 
 fn cloud_identity_from_config(config: &crate::cloud_session::CloudConfig) -> Option<CloudIdentity> {
     let session = config.session.as_ref()?;
-    normalize_pending_identity(&CloudIdentity {
+    normalize_cloud_identity(&CloudIdentity {
         origin: config.supabase_url.clone(),
         user_id: session.user_id.clone(),
     })
@@ -215,8 +215,7 @@ fn commit_enable_local_state_with_observer(
 ) -> Result<(), QuotaRpcError> {
     with_local_state_lock(app, || {
         // The local stop sentinel must exist before either file can describe
-        // a publishable state. Remote v1 clear markers are deliberately not
-        // consulted: transport v2 never treats enable/disable as deletion.
+        // a publishable state.
         write_local_stop_store_unlocked(app, true).map_err(|_| QuotaRpcError::InvalidResponse)?;
         before_publishable_write();
         save_binding(app, binding).map_err(|_| QuotaRpcError::InvalidResponse)?;
@@ -234,7 +233,7 @@ pub(crate) async fn prepare_for_sign_out_with_config(
     _captured_config: Option<&crate::cloud_session::CloudConfig>,
 ) -> (Option<String>, bool) {
     let (claim, preparation) = coordinator().begin_tombstone("quota_sync_signed_out", || {
-        prepare_and_apply_stop(app, Some(settings_state), None, false, Utc::now())
+        prepare_and_apply_stop(app, Some(settings_state))
     });
     let cleanup_pending = preparation.intent_error.is_some() || preparation.local_cleanup_pending;
     if coordinator()
@@ -269,13 +268,7 @@ impl QuotaSyncCoordinator {
         }
         context
             .commit_if_session_current(|| {
-                let preparation = prepare_and_apply_stop(
-                    app,
-                    Some(settings_state),
-                    Some(context.identity.clone()),
-                    false,
-                    Utc::now(),
-                );
+                let preparation = prepare_and_apply_stop(app, Some(settings_state));
                 state.generation = state.generation.wrapping_add(1);
                 state.in_flight = None;
                 state.sync_blocked = true;
@@ -337,9 +330,6 @@ impl QuotaSyncCoordinator {
                 Ok(prepare_and_apply_stop_unlocked(
                     app,
                     Some(settings_state),
-                    Some(context.identity.clone()),
-                    false,
-                    Utc::now(),
                     || {},
                 ))
             });
@@ -383,17 +373,15 @@ async fn enable_sync(
     .await;
     match result {
         Ok((context, binding, cache)) => {
-            let identity = context.identity.clone();
-            let commit =
-                coordinator().commit_reauthorized(app, claim, &identity, Utc::now(), || {
-                    context
-                        .commit_if_session_current(|| {
-                            save_remote_cache(app, &cache)
-                                .map_err(|_| QuotaRpcError::InvalidResponse)?;
-                            commit_enable_local_state(app, settings_state, &binding)
-                        })
-                        .map_err(|error| rollback_enable_failure(app, settings_state, error))
-                });
+            let commit = coordinator().commit_reauthorized(app, claim, || {
+                context
+                    .commit_if_session_current(|| {
+                        save_remote_cache(app, &cache)
+                            .map_err(|_| QuotaRpcError::InvalidResponse)?;
+                        commit_enable_local_state(app, settings_state, &binding)
+                    })
+                    .map_err(|error| rollback_enable_failure(app, settings_state, error))
+            });
             if let Err(error) = commit {
                 if error == QuotaRpcError::Superseded {
                     return Ok(get_quota_snapshot_sync_status_impl(app));
@@ -421,7 +409,7 @@ async fn disable_sync(
     settings_state: &Arc<Mutex<AppSettings>>,
 ) -> Result<QuotaSyncStatus, String> {
     let (claim, preparation) = coordinator().begin_tombstone("quota_sync_disabled", || {
-        prepare_and_apply_stop(app, Some(settings_state), None, false, Utc::now())
+        prepare_and_apply_stop(app, Some(settings_state))
     });
     let local_cleanup_pending =
         preparation.intent_error.is_some() || preparation.local_cleanup_pending;

@@ -2,22 +2,14 @@
 
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Utc};
-
 use super::error::{QuotaRpcError, ReauthorizationFailure};
-use super::local_state::{
-    persist_remote_clear_pending_at_under_local_state, with_local_state_lock,
-    write_local_stop_store_unlocked,
-};
-use super::model::CloudIdentity;
+use super::local_state::{with_local_state_lock, write_local_stop_store_unlocked};
 use super::persistence::{clear_binding_checked, clear_remote_cache, load_binding_result};
-use super::validation::binding_identity;
 use crate::app_paths::AppContext;
 use crate::settings::{self, AppSettings};
 
 #[derive(Debug)]
 pub(crate) struct StopPreparation {
-    pub(crate) identity: Option<CloudIdentity>,
     pub(crate) intent_error: Option<String>,
     pub(crate) local_cleanup_pending: bool,
 }
@@ -33,42 +25,20 @@ fn verify_local_stop_and_clear_sentinel_unlocked(app: &AppContext) -> Result<(),
 pub(crate) fn prepare_and_apply_stop(
     app: &AppContext,
     settings_state: Option<&Arc<Mutex<AppSettings>>>,
-    fallback_identity: Option<CloudIdentity>,
-    persist_remote_intent: bool,
-    now: DateTime<Utc>,
 ) -> StopPreparation {
-    prepare_and_apply_stop_with_observer(
-        app,
-        settings_state,
-        fallback_identity,
-        persist_remote_intent,
-        now,
-        || {},
-    )
+    prepare_and_apply_stop_with_observer(app, settings_state, || {})
 }
 
 pub(crate) fn prepare_and_apply_stop_with_observer(
     app: &AppContext,
     settings_state: Option<&Arc<Mutex<AppSettings>>>,
-    fallback_identity: Option<CloudIdentity>,
-    persist_remote_intent: bool,
-    now: DateTime<Utc>,
     before_local_mutation: impl FnOnce(),
 ) -> StopPreparation {
-    let fallback_after_lock_failure = fallback_identity.clone();
     match with_local_state_lock(app, || {
-        prepare_and_apply_stop_unlocked(
-            app,
-            settings_state,
-            fallback_identity,
-            persist_remote_intent,
-            now,
-            before_local_mutation,
-        )
+        prepare_and_apply_stop_unlocked(app, settings_state, before_local_mutation)
     }) {
         Ok(preparation) => preparation,
         Err(error) => StopPreparation {
-            identity: fallback_after_lock_failure,
             intent_error: Some(error),
             local_cleanup_pending: true,
         },
@@ -78,38 +48,18 @@ pub(crate) fn prepare_and_apply_stop_with_observer(
 pub(crate) fn prepare_and_apply_stop_unlocked(
     app: &AppContext,
     settings_state: Option<&Arc<Mutex<AppSettings>>>,
-    fallback_identity: Option<CloudIdentity>,
-    persist_remote_intent: bool,
-    now: DateTime<Utc>,
     before_local_mutation: impl FnOnce(),
 ) -> StopPreparation {
-    let old_binding = match load_binding_result(app) {
-        Ok(binding) => binding,
-        Err(error) => {
-            let sentinel_error = write_local_stop_store_unlocked(app, true).err();
-            return StopPreparation {
-                identity: fallback_identity,
-                intent_error: Some(sentinel_error.unwrap_or(error)),
-                local_cleanup_pending: true,
-            };
-        }
-    };
-    let identity = old_binding
-        .as_ref()
-        .map(binding_identity)
-        .or(fallback_identity);
-
-    let mut intent_error = write_local_stop_store_unlocked(app, true).err();
-    if intent_error.is_none() && persist_remote_intent {
-        if let Some(identity) = identity.as_ref() {
-            intent_error =
-                persist_remote_clear_pending_at_under_local_state(app, identity, now).err();
-        }
-    }
-    if intent_error.is_some() {
+    if let Err(error) = load_binding_result(app) {
+        let sentinel_error = write_local_stop_store_unlocked(app, true).err();
         return StopPreparation {
-            identity,
-            intent_error,
+            intent_error: Some(sentinel_error.unwrap_or(error)),
+            local_cleanup_pending: true,
+        };
+    }
+    if let Err(error) = write_local_stop_store_unlocked(app, true) {
+        return StopPreparation {
+            intent_error: Some(error),
             local_cleanup_pending: true,
         };
     }
@@ -120,7 +70,6 @@ pub(crate) fn prepare_and_apply_stop_unlocked(
     let _ = update_sync_setting(app, settings_state, false);
     let local_cleanup_pending = verify_local_stop_and_clear_sentinel_unlocked(app).is_err();
     StopPreparation {
-        identity,
         intent_error: None,
         local_cleanup_pending,
     }

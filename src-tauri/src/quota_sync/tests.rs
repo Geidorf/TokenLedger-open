@@ -11,7 +11,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Duration as ChronoDuration};
+use chrono::DateTime;
 use serde_json::Value;
 
 use super::display::*;
@@ -24,8 +24,6 @@ use crate::quota::{
 use crate::quota_sync_state::*;
 
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
-const PENDING_LOCK_WORKER_ROOT: &str = "TOKENLEDGER_PENDING_LOCK_WORKER_ROOT";
-const PENDING_LOCK_WORKER_ROLE: &str = "TOKENLEDGER_PENDING_LOCK_WORKER_ROLE";
 const LOCAL_STATE_WORKER_ROOT: &str = "TOKENLEDGER_LOCAL_STATE_WORKER_ROOT";
 const LOCAL_STATE_WORKER_ROLE: &str = "TOKENLEDGER_LOCAL_STATE_WORKER_ROLE";
 /// Cap on a holder worker's wait for its release marker. It must outlast
@@ -62,12 +60,6 @@ fn test_app() -> (AppContext, std::path::PathBuf) {
     ));
     let _ = fs::remove_dir_all(&root);
     (AppContext::for_test(root.clone()), root)
-}
-
-fn test_now() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-07-15T00:00:00Z")
-        .expect("fixed time")
-        .with_timezone(&Utc)
 }
 
 fn test_identity(name: &str) -> CloudIdentity {
@@ -311,10 +303,9 @@ fn local_state_cross_process_worker() {
             .expect("holder local-state lock");
         }
         "stop" => {
-            let preparation =
-                prepare_and_apply_stop_with_observer(&app, None, None, false, test_now(), || {
-                    fs::write(root.join("stop.entered"), b"entered").expect("stop entered");
-                });
+            let preparation = prepare_and_apply_stop_with_observer(&app, None, || {
+                fs::write(root.join("stop.entered"), b"entered").expect("stop entered");
+            });
             assert!(preparation.intent_error.is_none());
             assert!(!preparation.local_cleanup_pending);
         }
@@ -460,8 +451,6 @@ fn crashed_enable_keeps_restart_blocked_after_publishable_writes() {
     );
     assert!(settings::load_settings(&app).quota_snapshot_sync_enabled);
     assert!(has_local_stop_pending(&app));
-    let restarted = QuotaSyncCoordinator::default();
-    assert!(has_any_cleanup_pending_at(&app, &restarted, test_now()));
 
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -478,90 +467,51 @@ fn crashed_enable_keeps_restart_blocked_after_publishable_writes() {
     let _ = fs::remove_dir_all(root);
 }
 
+/// 旧版本留下的云端清除标记不再有人读写：内容坏了也不影响开启与停止，文件原样留着。
 #[test]
-fn v2_enable_does_not_consume_legacy_remote_clear_markers() {
+fn a_leftover_remote_clear_marker_is_ignored() {
     let (app, root) = test_app();
-    let identity = test_identity("pending-cas-race");
+    let marker = root.join("quota_remote_clear_pending_v1.json");
+    fs::write(&marker, b"{corrupt").expect("leftover marker");
     let settings_state = Arc::new(Mutex::new(AppSettings {
         quota_codex_local_enabled: true,
         ..AppSettings::default()
     }));
     settings::save_settings_file(&app, &settings_state.lock().expect("settings"))
         .expect("initial settings");
-    persist_remote_clear_pending_at(&app, &identity, Utc::now()).expect("old pending intent");
-    commit_enable_local_state(&app, &settings_state, &test_binding(&identity, 1))
-        .expect("v2 enable");
-    assert_eq!(
-        load_remote_clear_pending_at(&app, Utc::now())
-            .expect("legacy marker preserved")
-            .len(),
-        1
-    );
+    let binding = test_binding(&test_identity("leftover-marker"), 1);
+    commit_enable_local_state(&app, &settings_state, &binding).expect("v2 enable");
     assert!(!has_local_stop_pending(&app));
+
+    let preparation = prepare_and_apply_stop(&app, Some(&settings_state));
+    assert!(preparation.intent_error.is_none());
+    assert!(!preparation.local_cleanup_pending);
+    assert!(!has_local_stop_pending(&app));
+    assert_eq!(fs::read(&marker).expect("marker kept"), b"{corrupt");
     let _ = fs::remove_dir_all(root);
 }
 
+/// 登录失效时的本机停止：没停干净就给「清除没做完」的原因并留下停止标记，停干净了给调用方的原因。
 #[test]
-fn pending_cross_process_lock_worker() {
-    let Ok(root) = std::env::var(PENDING_LOCK_WORKER_ROOT) else {
-        return;
-    };
-    let role = std::env::var(PENDING_LOCK_WORKER_ROLE).expect("worker role");
-    let root = std::path::PathBuf::from(root);
-    fs::create_dir_all(&root).expect("worker root");
-    fs::write(root.join(format!("{role}.started")), b"started").expect("worker started");
-    let app = AppContext::for_test(root.clone());
-    with_remote_clear_pending_cross_process_lock(&app, || {
-        fs::write(root.join(format!("{role}.entered")), b"entered")
-            .map_err(|error| error.to_string())?;
-        if role == "holder" {
-            wait_for_path(&root.join("release"), WORKER_RELEASE_TIMEOUT);
-        }
-        Ok(())
-    })
-    .expect("cross-process pending lock");
-}
-
-fn pending_lock_worker_command(executable: &Path, root: &Path, role: &str) -> Command {
-    let mut command = Command::new(executable);
-    command
-        .args([
-            "--exact",
-            "quota_sync::tests::pending_cross_process_lock_worker",
-            "--nocapture",
-        ])
-        .env(PENDING_LOCK_WORKER_ROOT, root)
-        .env(PENDING_LOCK_WORKER_ROLE, role);
-    command
-}
-
-#[test]
-fn pending_rmw_lock_serializes_distinct_processes() {
+fn a_local_stop_reports_whether_it_finished() {
     let (app, root) = test_app();
-    fs::create_dir_all(&root).expect("app data");
-    let executable = std::env::current_exe().expect("current test executable");
-    let mut workers = WorkerProcesses::new(&root, "release");
-    workers.spawn(
-        "holder",
-        pending_lock_worker_command(&executable, app.app_data_dir(), "holder"),
-    );
-    workers.wait_for_marker("holder", &root.join("holder.entered"));
-    workers.spawn(
-        "waiter",
-        pending_lock_worker_command(&executable, app.app_data_dir(), "waiter"),
-    );
-    workers.wait_for_marker("waiter", &root.join("waiter.started"));
-    std::thread::sleep(Duration::from_millis(100));
-    workers.assert_blocked_by("holder", &root.join("waiter.entered"));
-
-    workers.release();
-    workers.wait_success("holder");
-    workers.wait_success("waiter");
-    assert!(
-        root.join("waiter.entered").exists(),
-        "waiter never entered the pending lock after the release"
-    );
-    drop(workers);
+    for (cleanup_pending, reason) in [
+        (true, REMOTE_CLEAR_INCOMPLETE),
+        (false, "quota_sync_auth_required"),
+    ] {
+        set_local_stop_active(&app, false).expect("clear stop marker");
+        let coordinator = QuotaSyncCoordinator::default();
+        let (claim, ()) = coordinator.begin_tombstone("quota_sync_auth_required", || ());
+        coordinator
+            .finish_local_tombstone(&app, claim, cleanup_pending, "quota_sync_auth_required")
+            .expect("current stop");
+        assert_eq!(
+            coordinator.runtime_snapshot(),
+            (false, Some(reason.to_string()))
+        );
+        assert!(coordinator.sync_is_blocked());
+        assert_eq!(has_local_stop_pending(&app), cleanup_pending);
+    }
     let _ = fs::remove_dir_all(root);
 }
 
@@ -1463,7 +1413,6 @@ fn clear_recovery_process_crash_after_server_clear_keeps_restart_stopped() {
     assert!(!settings::load_settings(&app).quota_snapshot_sync_enabled);
     assert!(load_binding(&app).is_none());
     assert!(!root.join(REMOTE_CACHE_FILE).exists());
-    assert!(!root.join(REMOTE_CLEAR_PENDING_FILE).exists());
     assert!(!restarted.sync_is_blocked());
     // The ordinary producer checks this persisted setting before get; a
     // fresh process cannot rebind automatically even with a newer epoch.
@@ -2485,214 +2434,8 @@ fn invalid_generation_cannot_finish_a_newer_operation() {
 }
 
 #[test]
-fn remote_clear_warning_survives_restart_and_is_identity_scoped() {
+fn the_stop_marker_is_durable_before_binding_or_settings_mutation() {
     let (app, root) = test_app();
-    let now = test_now();
-    let first = QuotaSyncCoordinator::default();
-    let identity_a = test_identity("project-a");
-    let identity_b = test_identity("project-b");
-    first.record_remote_clear_failure(&app, Some(&identity_a), now);
-    first.record_remote_clear_failure(&app, Some(&identity_b), now);
-    assert!(has_remote_clear_pending_at(&app, &first, now));
-
-    let persisted =
-        fs::read_to_string(root.join(REMOTE_CLEAR_PENDING_FILE)).expect("private pending state");
-    assert!(persisted.contains("pendingSince"));
-    assert!(persisted.contains("expiresAt"));
-    assert!(!persisted.contains("access_token"));
-    assert!(!persisted.contains("refresh_token"));
-
-    let restarted = QuotaSyncCoordinator::default();
-    assert!(has_remote_clear_pending_at(&app, &restarted, now));
-    let claim_b = restarted.begin().expect("B reauthorization claim");
-    let old_b_intent = with_local_state_lock(&app, || {
-        remote_clear_pending_intent_id_under_local_state(&app, &identity_b, now)
-    })
-    .expect("B local-state lock")
-    .expect("B pending intent");
-    with_local_state_lock(&app, || {
-        remove_remote_clear_pending_if_intent_matches_under_local_state(
-            &app,
-            &identity_b,
-            old_b_intent.as_deref(),
-            now,
-        )
-    })
-    .expect("B local-state cleanup lock")
-    .expect("B pending cleanup");
-    restarted
-        .commit_reauthorized(&app, claim_b, &identity_b, now, || Ok(()))
-        .expect("B reauthorization");
-    assert!(has_remote_clear_pending_at(&app, &restarted, now));
-    let entries_after_b = load_remote_clear_pending_at(&app, now).expect("pending after B");
-    assert_eq!(entries_after_b.len(), 1);
-    assert_eq!(entries_after_b[0].user_id, identity_a.user_id);
-
-    restarted.record_remote_clear_failure(&app, Some(&identity_b), now);
-    restarted.resolve_remote_clear(&app, &identity_a, now);
-    assert!(has_remote_clear_pending_at(&app, &restarted, now));
-    let entries_after_a_clear =
-        load_remote_clear_pending_at(&app, now).expect("pending after A clear");
-    assert_eq!(entries_after_a_clear.len(), 1);
-    assert_eq!(entries_after_a_clear[0].user_id, identity_b.user_id);
-    restarted.resolve_remote_clear(&app, &identity_b, now);
-    assert!(!has_remote_clear_pending_at(&app, &restarted, now));
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn corrupt_or_unsupported_pending_store_fails_closed_without_replacement() {
-    let (app, root) = test_app();
-    fs::create_dir_all(&root).expect("app data");
-    let path = root.join(REMOTE_CLEAR_PENDING_FILE);
-    let identity = test_identity("corrupt");
-
-    for bytes in [
-        b"{not-json".as_slice(),
-        br#"{"schemaVersion":2,"entries":[]}"#.as_slice(),
-    ] {
-        fs::write(&path, bytes).expect("write invalid pending store");
-        let restarted = QuotaSyncCoordinator::default();
-        assert!(has_remote_clear_pending_at(&app, &restarted, test_now()));
-        assert!(load_remote_clear_pending_at(&app, test_now()).is_err());
-        assert!(persist_remote_clear_pending_at(&app, &identity, test_now()).is_err());
-        assert!(remove_remote_clear_pending_at(&app, &identity, test_now()).is_err());
-        assert_eq!(fs::read(&path).expect("invalid store retained"), bytes);
-    }
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn clearing_last_pending_identity_atomically_commits_valid_empty_store() {
-    let (app, root) = test_app();
-    let identity = test_identity("empty-store");
-    persist_remote_clear_pending_at(&app, &identity, test_now()).expect("persist pending");
-    remove_remote_clear_pending_at(&app, &identity, test_now()).expect("clear pending");
-
-    let path = root.join(REMOTE_CLEAR_PENDING_FILE);
-    let bytes = fs::read(&path).expect("empty store remains as committed state");
-    let store: RemoteClearPendingStore = serde_json::from_slice(&bytes).expect("valid empty store");
-    assert_eq!(store.schema_version, REMOTE_CLEAR_PENDING_SCHEMA_VERSION);
-    assert!(store.entries.is_empty());
-    assert!(load_remote_clear_pending_at(&app, test_now())
-        .expect("load empty store")
-        .is_empty());
-    let lock_metadata =
-        fs::symlink_metadata(root.join(REMOTE_CLEAR_PENDING_LOCK_FILE)).expect("lock metadata");
-    assert!(lock_metadata.is_file());
-    assert!(!lock_metadata.file_type().is_symlink());
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(lock_metadata.permissions().mode() & 0o777, 0o600);
-    }
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn pending_store_rmw_uses_a_non_reentrant_process_mutex() {
-    let guard = remote_clear_pending_store_lock();
-    let mutex = REMOTE_CLEAR_PENDING_STORE_LOCK
-        .get()
-        .expect("pending store mutex initialized");
-    assert!(mutex.try_lock().is_err());
-    drop(guard);
-}
-
-#[test]
-fn remote_clear_warning_expires_after_25_hours() {
-    let (app, root) = test_app();
-    let now = test_now();
-    let identity = test_identity("expiry");
-    QuotaSyncCoordinator::default().record_remote_clear_failure(&app, Some(&identity), now);
-    let restarted = QuotaSyncCoordinator::default();
-    assert!(has_remote_clear_pending_at(
-        &app,
-        &restarted,
-        now + ChronoDuration::hours(24)
-    ));
-    assert!(!has_remote_clear_pending_at(
-        &app,
-        &restarted,
-        now + ChronoDuration::hours(25) + ChronoDuration::seconds(1)
-    ));
-    let store: RemoteClearPendingStore = serde_json::from_slice(
-        &fs::read(root.join(REMOTE_CLEAR_PENDING_FILE)).expect("expired empty store"),
-    )
-    .expect("valid expired empty store");
-    assert!(store.entries.is_empty());
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn local_stop_failure_remains_blocked_after_remote_ttl_expires() {
-    let (app, root) = test_app();
-    let now = test_now();
-    let identity = test_identity("permanent-local-stop");
-    set_local_stop_active(&app, true).expect("persist permanent local stop");
-    persist_remote_clear_pending_at(&app, &identity, now).expect("persist remote warning");
-
-    let restarted = QuotaSyncCoordinator::default();
-    let after_ttl = now + ChronoDuration::hours(26);
-    assert!(!has_remote_clear_pending_at(&app, &restarted, after_ttl));
-    assert!(has_local_stop_pending(&app));
-    assert!(has_any_cleanup_pending_at(&app, &restarted, after_ttl));
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn confirmed_remote_clear_does_not_turn_local_stop_failure_into_ttl_only_state() {
-    let (app, root) = test_app();
-    let now = test_now();
-    let identity = test_identity("local-only-stop");
-    set_local_stop_active(&app, true).expect("persist permanent local stop");
-    persist_remote_clear_pending_at(&app, &identity, now).expect("persist remote intent");
-    let coordinator = QuotaSyncCoordinator::default();
-    let (claim, ()) = coordinator.begin_tombstone("local-stop-failed", || ());
-
-    coordinator
-        .finish_tombstone(&app, claim, Some(&identity), false, now, || {
-            ((), false, true)
-        })
-        .expect("remote clear completion");
-
-    assert!(load_remote_clear_pending_at(&app, now)
-        .expect("load cleared remote marker")
-        .is_empty());
-    assert!(has_local_stop_pending(&app));
-    let (claim, blocked) = coordinator.begin_sync();
-    assert!(claim.is_none());
-    assert!(blocked);
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn failed_pending_marker_removal_keeps_permanent_local_stop() {
-    let (app, root) = test_app();
-    let identity = test_identity("failed-marker-removal");
-    fs::write(root.join(REMOTE_CLEAR_PENDING_FILE), b"{corrupt").expect("corrupt pending store");
-    let coordinator = QuotaSyncCoordinator::default();
-    let (claim, ()) = coordinator.begin_tombstone("remote-clear-confirmed", || ());
-
-    assert_eq!(
-        coordinator.finish_tombstone(&app, claim, Some(&identity), false, test_now(), || (
-            (),
-            false,
-            false
-        ),),
-        Err(QuotaRpcError::InvalidResponse)
-    );
-    assert!(has_local_stop_pending(&app));
-    let (claim, blocked) = coordinator.begin_sync();
-    assert!(claim.is_none());
-    assert!(blocked);
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn stop_intents_are_durable_before_binding_or_settings_mutation() {
-    let (app, root) = test_app();
-    let now = test_now();
     let identity = test_identity("ordered-stop");
     let managed = Arc::new(Mutex::new(AppSettings {
         quota_codex_local_enabled: true,
@@ -2703,25 +2446,19 @@ fn stop_intents_are_durable_before_binding_or_settings_mutation() {
     save_binding(&app, &test_binding(&identity, 12)).expect("save binding");
     let mut observed = false;
 
-    let preparation =
-        prepare_and_apply_stop_with_observer(&app, Some(&managed), None, true, now, || {
-            observed = true;
-            assert!(load_local_stop_active_unlocked(&app).unwrap());
-            assert!(has_remote_clear_pending_at(
-                &app,
-                &QuotaSyncCoordinator::default(),
-                now
-            ));
-            assert_eq!(
-                load_binding_result(&app).unwrap(),
-                Some(test_binding(&identity, 12))
-            );
-            assert!(
-                settings::load_settings_result(&app)
-                    .unwrap()
-                    .quota_snapshot_sync_enabled
-            );
-        });
+    let preparation = prepare_and_apply_stop_with_observer(&app, Some(&managed), || {
+        observed = true;
+        assert!(load_local_stop_active_unlocked(&app).unwrap());
+        assert_eq!(
+            load_binding_result(&app).unwrap(),
+            Some(test_binding(&identity, 12))
+        );
+        assert!(
+            settings::load_settings_result(&app)
+                .unwrap()
+                .quota_snapshot_sync_enabled
+        );
+    });
     assert!(observed);
     assert!(preparation.intent_error.is_none());
     assert!(!preparation.local_cleanup_pending);
@@ -2736,9 +2473,8 @@ fn stop_intents_are_durable_before_binding_or_settings_mutation() {
 }
 
 #[test]
-fn failed_remote_intent_prevents_local_stop_mutation() {
+fn an_unsaved_stop_marker_prevents_local_stop_mutation() {
     let (app, root) = test_app();
-    let now = test_now();
     let identity = test_identity("intent-failure");
     let managed = Arc::new(Mutex::new(AppSettings {
         quota_codex_local_enabled: true,
@@ -2747,13 +2483,12 @@ fn failed_remote_intent_prevents_local_stop_mutation() {
     }));
     settings::save_settings_file(&app, &managed.lock().expect("settings")).unwrap();
     save_binding(&app, &test_binding(&identity, 12)).expect("save binding");
-    fs::write(root.join(REMOTE_CLEAR_PENDING_FILE), b"{corrupt").expect("corrupt pending store");
+    fs::create_dir(root.join(LOCAL_STOP_FILE)).expect("block the stop marker");
     let mut local_mutation_started = false;
 
-    let preparation =
-        prepare_and_apply_stop_with_observer(&app, Some(&managed), None, true, now, || {
-            local_mutation_started = true
-        });
+    let preparation = prepare_and_apply_stop_with_observer(&app, Some(&managed), || {
+        local_mutation_started = true
+    });
     assert!(preparation.intent_error.is_some());
     assert!(!local_mutation_started);
     assert_eq!(
@@ -2783,14 +2518,10 @@ fn unconfirmed_binding_deletion_is_detected() {
 #[test]
 fn corrupt_binding_blocks_stop_mutation() {
     let (app, root) = test_app();
-    let identity = test_identity("corrupt-binding");
     let binding_path = root.join(BINDING_FILE);
     fs::write(&binding_path, b"{corrupt-binding").expect("corrupt binding");
     let mut mutation_started = false;
-    let preparation =
-        prepare_and_apply_stop_with_observer(&app, None, Some(identity), true, test_now(), || {
-            mutation_started = true
-        });
+    let preparation = prepare_and_apply_stop_with_observer(&app, None, || mutation_started = true);
     assert!(preparation.intent_error.is_some());
     assert!(!mutation_started);
     assert_eq!(fs::read(&binding_path).unwrap(), b"{corrupt-binding");
@@ -2816,27 +2547,6 @@ fn provider_revocation_preserves_cloud_binding_without_delete_intent() {
     let (_, saved) = settings::persist_general_settings_change(&app, &managed, changes)
         .expect("provider revocation is local-only");
     assert!(!saved.quota_codex_local_enabled);
-    let restarted = QuotaSyncCoordinator::default();
-    assert!(!has_remote_clear_pending_at(&app, &restarted, Utc::now()));
-    assert_eq!(load_binding(&app), Some(test_binding(&identity, 12)));
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn legacy_remote_clear_marker_does_not_block_v2_status() {
-    let (app, root) = test_app();
-    let identity = test_identity("restart-worker");
-    let settings = AppSettings {
-        quota_codex_local_enabled: true,
-        quota_snapshot_sync_enabled: true,
-        ..AppSettings::default()
-    };
-    settings::save_settings_file(&app, &settings).expect("save enabled settings");
-    save_binding(&app, &test_binding(&identity, 12)).expect("save binding");
-    persist_remote_clear_pending_at(&app, &identity, Utc::now()).expect("persist cleanup intent");
-
-    assert!(!has_local_stop_pending(&app));
-    assert!(!QuotaSyncCoordinator::default().sync_is_blocked());
     assert_eq!(load_binding(&app), Some(test_binding(&identity, 12)));
     let _ = fs::remove_dir_all(root);
 }
@@ -2925,7 +2635,7 @@ fn failed_reauthorization_rollback_blocks_runtime_and_restart() {
     let coordinator = QuotaSyncCoordinator::default();
     let claim = coordinator.begin().expect("reauthorization claim");
     assert_eq!(
-        coordinator.commit_reauthorized(&app, claim, &identity, test_now(), || {
+        coordinator.commit_reauthorized(&app, claim, || {
             Err::<(), _>(ReauthorizationFailure {
                 error: QuotaRpcError::InvalidResponse,
                 rollback_failed: true,
@@ -2939,8 +2649,6 @@ fn failed_reauthorization_rollback_blocks_runtime_and_restart() {
     assert!(settings::load_settings(&app).quota_snapshot_sync_enabled);
     assert!(load_binding_result(&app).unwrap().is_some());
 
-    let restarted = QuotaSyncCoordinator::default();
-    assert!(has_any_cleanup_pending_at(&app, &restarted, test_now()));
     let _ = fs::remove_dir_all(root);
 }
 
@@ -2960,7 +2668,7 @@ fn stale_precommit_enable_failure_preserves_newer_enabled_state() {
 
     let old_claim = coordinator.begin().expect("E1 awaiting remote response");
     let (disable_claim, preparation) = coordinator.begin_tombstone("quota_sync_disabled", || {
-        prepare_and_apply_stop(&app, Some(&settings_state), None, false, test_now())
+        prepare_and_apply_stop(&app, Some(&settings_state))
     });
     assert!(preparation.intent_error.is_none());
     assert!(!preparation.local_cleanup_pending);
@@ -2971,7 +2679,7 @@ fn stale_precommit_enable_failure_preserves_newer_enabled_state() {
     let new_claim = coordinator.begin().expect("E2 enable claim");
     let new_binding = test_binding(&new_identity, 2);
     coordinator
-        .commit_reauthorized(&app, new_claim, &new_identity, test_now(), || {
+        .commit_reauthorized(&app, new_claim, || {
             commit_enable_local_state(&app, &settings_state, &new_binding)
                 .map_err(|error| rollback_enable_failure(&app, &settings_state, error))
         })
@@ -3099,25 +2807,6 @@ fn precommit_enable_failure_propagates_failed_rollback_block() {
         coordinator.runtime_snapshot(),
         (false, Some(REMOTE_CLEAR_INCOMPLETE.to_string()))
     );
-    assert!(has_any_cleanup_pending_at(
-        &app,
-        &QuotaSyncCoordinator::default(),
-        test_now()
-    ));
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn remote_clear_warning_is_sticky_across_invalidate_and_failed_enable() {
-    let (app, root) = test_app();
-    let now = test_now();
-    let coordinator = QuotaSyncCoordinator::default();
-    let identity = test_identity("sticky");
-    coordinator.record_remote_clear_failure(&app, Some(&identity), now);
-    coordinator.invalidate(Some("quota_sync_auth_required"));
-    let failed_enable = coordinator.begin().expect("failed enable claim");
-    coordinator.finish(failed_enable, Some("quota_sync_transport_error"));
-    assert!(has_remote_clear_pending_at(&app, &coordinator, now));
     let _ = fs::remove_dir_all(root);
 }
 
@@ -3168,7 +2857,7 @@ fn tombstones_prevent_late_enable_and_replace_commits() {
         update_sync_setting(&app, Some(&settings_state), false).unwrap();
     });
     assert_eq!(
-        coordinator.commit_reauthorized(&app, enable_claim, &identity, test_now(), || {
+        coordinator.commit_reauthorized(&app, enable_claim, || {
             save_binding(&app, &test_binding(&identity, 1))
                 .map_err(|_| QuotaRpcError::InvalidResponse)?;
             enable_sync_setting_if_authorized(&app, &settings_state)?;
@@ -3179,14 +2868,12 @@ fn tombstones_prevent_late_enable_and_replace_commits() {
     assert!(load_binding(&app).is_none());
     assert!(!settings::load_settings(&app).quota_snapshot_sync_enabled);
     coordinator
-        .finish_tombstone(&app, sign_out_claim, None, false, test_now(), || {
-            ((), false, false)
-        })
+        .finish_device_stop(sign_out_claim, false, "quota_sync_signed_out")
         .expect("finish sign-out tombstone");
 
     let active_claim = coordinator.begin().expect("fresh enable claim");
     coordinator
-        .commit_reauthorized(&app, active_claim, &identity, test_now(), || {
+        .commit_reauthorized(&app, active_claim, || {
             save_binding(&app, &test_binding(&identity, 1))
                 .map_err(|_| QuotaRpcError::InvalidResponse)?;
             enable_sync_setting_if_authorized(&app, &settings_state)?;
@@ -3212,9 +2899,7 @@ fn tombstones_prevent_late_enable_and_replace_commits() {
     assert!(load_binding(&app).is_none());
     assert!(!settings::load_settings(&app).quota_snapshot_sync_enabled);
     coordinator
-        .finish_tombstone(&app, disable_claim, None, true, test_now(), || {
-            ((), false, false)
-        })
+        .finish_device_stop(disable_claim, true, "quota_sync_disabled")
         .expect("finish disable tombstone");
     let (blocked_claim, blocked) = coordinator.begin_sync();
     assert!(blocked_claim.is_none());
