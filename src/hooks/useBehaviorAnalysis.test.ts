@@ -289,6 +289,20 @@ describe('useBehaviorAnalysis refresh', () => {
     expect(pending).toHaveLength(3);
   });
 
+  it('turns month and year over at midnight whatever the day start is', async () => {
+    vi.setSystemTime(new Date('2026-09-30T22:00:00+08:00'));
+    renderHook(() => useBehaviorAnalysis({
+      scope: 'local', range: 'month', customRange: null, timezone: 'Asia/Shanghai', dayStartHour: 4,
+    }));
+    await elapse(0);
+    await settle(0, response(1));
+    await visibilityChanged('hidden');
+    vi.setSystemTime(new Date('2026-10-01T00:30:00+08:00'));
+    await visibilityChanged('visible');
+    await elapse(BEHAVIOR_REFRESH_DEBOUNCE_MS);
+    expect(pending).toHaveLength(2);
+  });
+
   it('runs one follow-up reload for updates that arrive while a reload is running', async () => {
     renderLive();
     await elapse(0);

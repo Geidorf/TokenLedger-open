@@ -99,6 +99,8 @@ pub(crate) struct PlannedAlert {
     /// 提醒所属的来源标识：预算规则 id / 额度 provider id / 异常发现 id。
     pub source_id: String,
     pub title: String,
+    /// 发到 webhook 的标题，只在与通知标题不同时给：webhook 可能是群聊，不带账号名。
+    pub webhook_title: Option<String>,
     pub body: String,
     /// 费用文本，只给「显式开启」的 webhook 用；永远不进桌面通知。
     /// 额度提醒没有费用数字，传 `None`。
@@ -120,7 +122,7 @@ pub(crate) fn deliver_alerts(
         crate::alert_webhook::forward(
             app_data_dir,
             kind,
-            &alert.title,
+            alert.webhook_title.as_deref().unwrap_or(&alert.title),
             &alert.body,
             alert.cost.as_deref(),
         );

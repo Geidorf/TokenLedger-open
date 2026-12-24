@@ -57,6 +57,13 @@ describe('首屏额度摘要', () => {
     act(() => vi.advanceTimersByTime(900_000));
     expect(screen.getByText('历史可用')).toBeInTheDocument();
   });
+  it('隐藏同一来源的另一个账号后，名字仍带账号', () => {
+    vi.useFakeTimers(); vi.setSystemTime(now);
+    const team = { ...provider(), displayName: 'Codex Team A' };
+    const other: QuotaProviderEnvelope = { ...provider(), scope: 'api-organization', displayName: 'Codex Team B' };
+    render(<QuotaHighlights providers={[team]} allProviders={[team, other]} refreshFailed={false} onOpen={() => {}} />);
+    expect(screen.getByText('Codex · Team A')).toBeInTheDocument();
+  });
   it('相同provider与窗口在不同scope分别保留', () => {
     const p = provider();
     show([p, { ...p, scope: 'api-organization', windows: p.windows.map(w => ({...w, scope: 'api-organization'})) }]);

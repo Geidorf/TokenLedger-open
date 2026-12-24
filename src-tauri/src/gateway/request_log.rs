@@ -4,7 +4,7 @@
 //! keeps request or response bodies.
 
 use std::collections::{BTreeSet, HashMap};
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::sync::Mutex;
@@ -40,10 +40,7 @@ pub(super) fn append_decision(dir: &Path, decision: &RouteDecision) -> Result<()
     let mut line =
         serde_json::to_vec(&StoredDecision::from(decision)).map_err(|error| error.to_string())?;
     line.push(b'\n');
-    OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
+    crate::private_app_data::open_append_private(&path)
         .and_then(|mut file| file.write_all(&line))
         .map_err(|error| format!("写入路由决策日志失败：{error}"))
 }

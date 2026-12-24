@@ -251,6 +251,10 @@ pub(crate) struct FiredEntry {
     /// Day start hour the id's date was computed with; files written before it existed used midnight.
     #[serde(default)]
     day_start_hour: u8,
+    /// Local wall clock when it was sent, so a later clock or time zone change cannot move it to
+    /// another day; missing in older files.
+    #[serde(default)]
+    fired_local: Option<NaiveDateTime>,
 }
 
 // ---------------------------------------------------------------------------
@@ -428,6 +432,7 @@ fn mark_delivered(
                         id: finding.id.clone(),
                         fired_at: now,
                         day_start_hour: report.day_start.hour() as u8,
+                        fired_local: Some(local_now),
                     });
                 }
             }
@@ -438,8 +443,9 @@ fn mark_delivered(
 }
 
 /// Day findings are remembered by date. When the day start changes, an alert already sent moves to
-/// the day it now belongs to: the same usage does not alert again under the other date, and a
-/// day that has yet to begin is not taken for one already reported.
+/// the day it was sent in under the new start: the same usage does not alert again under the other
+/// date. The other side is accepted: an alert sent after midnight but before the old start then
+/// counts for the new day, so that day does not alert a second time.
 fn follow_day_start(
     state: &mut AlertState,
     day_start: DayStart,
@@ -452,7 +458,9 @@ fn follow_day_start(
             continue;
         }
         entry.day_start_hour = day_start.hour() as u8;
-        let fired_at = local_now - (now - entry.fired_at);
+        let fired_at = entry
+            .fired_local
+            .unwrap_or_else(|| local_now - (now - entry.fired_at));
         let day = |start: DayStart| format!(":{}:", start.day_of(fired_at).format("%Y-%m-%d"));
         if let Some(at) = entry.id.find(&day(before)) {
             entry.id.replace_range(at..at + 12, &day(day_start));
@@ -504,12 +512,14 @@ pub(crate) fn plan_alerts(
             id: finding.id.clone(),
             fired_at: now,
             day_start_hour: report.day_start.hour() as u8,
+            fired_local: Some(local_now),
         });
         state.sent.push(now);
         let (title, body) = notification_text(finding, local_now.date());
         planned.push(PlannedAlert {
             source_id: finding.id.clone(),
             title,
+            webhook_title: None,
             body,
             cost: cost_text(finding),
         });

@@ -409,7 +409,7 @@ function quotaRows(providers: readonly QuotaProviderEnvelope[] | undefined, now:
         sourceNumber: sourceIndex + 1,
         windowNumber: windowIndex + 1,
         windowMinutes: window.windowMinutes,
-        provider: providerDisplayName(provider),
+        provider: providerDisplayName(provider, providers),
         window: labels.label(window, provider),
         remaining: reading.remaining,
         level: quotaLevel(reading.remaining),

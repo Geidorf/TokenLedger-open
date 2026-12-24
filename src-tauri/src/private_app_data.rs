@@ -122,6 +122,26 @@ pub(crate) fn create_private_temp_file(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
+/// 打开只追加的日志，只有当前用户可读写；原来权限更宽的旧文件，打开一次就收紧。
+pub(crate) fn open_append_private(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options.open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if file.metadata()?.permissions().mode() & 0o077 != 0 {
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
+    }
+    Ok(file)
+}
+
 /// 在 `target` 同目录新建一个名字唯一的临时文件；撞名（别的进程留下的）换个序号重试。
 fn create_sibling_temp(
     target: &Path,

@@ -560,6 +560,7 @@ pub(crate) fn plan_alerts(
         planned.push(PlannedAlert {
             source_id: rule.id.clone(),
             title,
+            webhook_title: None,
             body,
             cost: cost_text(rule, status),
         });

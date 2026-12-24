@@ -252,6 +252,7 @@ class FormatLayerBoundaryTest {
         )
         assertEquals("80.5%", cacheReuseRateLabel(summary(195, 805)))
         assertEquals("66.7%", cacheReuseRateLabel(summary(1, 2)))
+        assertEquals("28.8%", cacheReuseRateLabel(summary(57, 23)))
         assertEquals("100.0%", cacheReuseRateLabel(summary(0, 5)))
         assertEquals("0.0%", cacheReuseRateLabel(summary(10, 0)))
         assertEquals("0.0%", cacheReuseRateLabel(summary(10, 0, write = 7)))

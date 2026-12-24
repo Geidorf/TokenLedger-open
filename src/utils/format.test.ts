@@ -200,6 +200,8 @@ describe('formatCacheReuse', () => {
     expect(formatCacheReuse(1)).toBe('100.0%');
     expect(formatCacheReuse(0.8)).toBe('80.0%');
     expect(formatCacheReuse(0.0456)).toBe('4.6%');
+    // 28.75% 恰好在中间：与安卓一样进到 28.8%。
+    expect(formatCacheReuse(23 / 80)).toBe('28.8%');
   });
 
   it('只有算不出来时才写不可得', () => {

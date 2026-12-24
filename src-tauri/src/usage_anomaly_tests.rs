@@ -733,3 +733,20 @@ fn changing_the_day_start_neither_repeats_nor_swallows_an_alert() {
     assert_eq!(report.findings.len(), 1);
     assert!(plan_alerts(&settings, &mut state, &report, at(21, 9, 40), utc(9, 40)).is_empty());
 }
+
+#[test]
+fn an_alert_keeps_its_day_after_the_clocks_change() {
+    // Sent at 00:30; the clocks then go back an hour, so "local now minus elapsed" says 23:30.
+    let four = DayStart::from_hour(4);
+    let mut state: AlertState = serde_json::from_value(serde_json::json!({
+        "fired": [{
+            "id": "tokenSpike:2026-10-25:", "firedAt": "2026-10-24T22:30:00Z",
+            "firedLocal": "2026-10-25T00:30:00"
+        }],
+        "sent": []
+    }))
+    .unwrap();
+    let now = at(25, 2, 0).and_utc();
+    follow_day_start(&mut state, four, at(25, 3, 0), now);
+    assert_eq!(state.fired[0].id, "tokenSpike:2026-10-24:");
+}

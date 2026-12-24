@@ -896,6 +896,7 @@ export function DashboardTab({
             case 'quotaHighlights':
               return <QuotaHighlights
                 providers={quotaProviders.filter(provider => sourceOptions.some(source => source.id === quotaSourceKey(provider) && source.visible))}
+                allProviders={quotaProviders}
                 refreshFailed={Boolean(quotaError)}
                 onOpen={onOpenAllowances ?? (() => {
                   if (!cardVisible('quota')) { onOpenQuotaSettings(); return; }

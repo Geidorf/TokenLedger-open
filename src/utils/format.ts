@@ -109,7 +109,7 @@ export function formatSharePercent(share: number): string {
  * 界面、报告与导出都走这里；`lang` 只给固定中文的导出件传。
  */
 export function formatCacheReuse(rate: number | null, lang?: Lang): string {
-  return rate === null ? t('format.unavailable', undefined, lang) : `${(rate * 100).toFixed(1)}%`;
+  return rate === null ? t('format.unavailable', undefined, lang) : `${(Math.round(rate * 1000) / 10).toFixed(1)}%`;
 }
 
 // Token magnitudes: K keeps one decimal, M and B keep two (T10.161 added B, so

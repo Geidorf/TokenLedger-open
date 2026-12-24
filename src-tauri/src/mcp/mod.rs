@@ -675,7 +675,7 @@ pub(crate) fn pace_text(status: &Value, tightest_quota: &Value, threshold: f64) 
     }
 
     let advice = match level {
-        "conserve" => "Quota is critical or a budget is used up. Until it resets:\n\
+        "conserve" => "Quota is below the threshold or a budget is used up. Until it resets:\n\
 - Tell the user up front that quota is low and confirm before starting large or open-ended work.\n\
 - Prefer targeted reads (search, line ranges) over reading whole files or directories.\n\
 - Avoid repeating long outputs, regenerating whole files, or speculative exploration.\n\

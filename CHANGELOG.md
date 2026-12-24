@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android session revocation and shared-refresh coordination are now persisted, so a revoked session stays revoked across restarts.
 - Desktop animations now use one set of speeds, so panels, dialogs, switches and progress bars move alike. Turning on "reduce motion" in the system settings applies everywhere, including the jump to the cloud sign-in form.
 - The static wallpaper writes token counts the same way as the dashboard: billions are shown as B, and 999,999 reads 1.00M instead of 1000.0K. Chart axis labels follow the same rule.
-- `tokenledger-cli` tables and MCP text write numbers the way the app does (`1.6K`, `<$0.01`, `≈$0.75`) and use the same quota levels: below 20% is critical, below 50% is tight. The MCP `pace_usage` prompt follows these levels. Fields and numbers in `--json` are unchanged; scripts should read those.
+- `tokenledger-cli` tables and MCP text write numbers the way the app does (`1.6K`, `<$0.01`, `≈$0.75`) and use the same quota levels: below 20% is critical, below 50% is tight. The MCP `pace_usage` prompt follows these levels. Numbers and field names in `--json` are unchanged (only its ready-made `text` line follows the new style); scripts should read those.
 - Cache reuse is shown with one decimal everywhere, on desktop and Android.
 - When one quota source has several accounts, the desktop app names the account ("Codex · Team A").
 - Qwen Code, Copilot, Cline, Roo Code, Kilo Code and Goose have proper names and fixed chart colours. Qwen Code and Copilot sessions can be grouped by project.

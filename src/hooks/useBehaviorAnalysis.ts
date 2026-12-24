@@ -32,6 +32,9 @@ export function selectedZoneDay(timeZone: string, now = new Date(), dayStartHour
   }
 }
 
+/** Month and year turn over at midnight; the other ranges when the user's day starts. */
+const turnoverHour = (range: string, dayStartHour: number) => (range === 'month' || range === 'year' ? 0 : dayStartHour);
+
 /**
  * Date bounds sent with a behavior-analysis request. Only `custom` carries an
  * explicit inclusive local-date range. Presets keep the Stats v2 dashboard
@@ -86,7 +89,7 @@ export function useBehaviorAnalysis({
   // A ledger update arrived after the newest read began.
   const ledgerStale = useRef(false);
   // Selected-zone day (from the user's day start) the shown result was read on, to notice a new day.
-  const loadedDay = useRef<{ timezone: string; dayStartHour: number; day: string } | null>(null);
+  const loadedDay = useRef<{ timezone: string; turnover: number; day: string } | null>(null);
   // Settles once `stats-updated` is registered (or failed to register); every
   // read waits for it, so no update can slip in before the listener exists.
   const listenerReady = useRef<Promise<void>>(Promise.resolve());
@@ -143,7 +146,8 @@ export function useBehaviorAnalysis({
     if (!isCurrentRequest(requestId, id)) return;
     // This read covers every update seen so far.
     ledgerStale.current = false;
-    const day = selectedZoneDay(timezone, new Date(), dayStartHour);
+    const turnover = turnoverHour(range, dayStartHour);
+    const day = selectedZoneDay(timezone, new Date(), turnover);
     try {
       // v1.2 project fields are checked here; a broken project section is dropped whole.
       const request: { query: Record<string, unknown>; projects?: string[] } = {
@@ -164,7 +168,7 @@ export function useBehaviorAnalysis({
       const response = parseBehaviorProjectFields(await invoke<BehaviorAnalysisResponse>('get_local_behavior_analysis', request));
       if (!isCurrentRequest(requestId, id)) return;
       dataQueryKey.current = queryKey;
-      loadedDay.current = { timezone, dayStartHour, day };
+      loadedDay.current = { timezone, turnover, day };
       setData((previous) => (sameBehaviorSnapshot(previous, response) ? previous : response));
       setUpdatedAt(new Date().toISOString());
       setError(null);
@@ -219,7 +223,7 @@ export function useBehaviorAnalysis({
     };
     const newDay = () => {
       const loaded = loadedDay.current;
-      return loaded !== null && selectedZoneDay(loaded.timezone, new Date(), loaded.dayStartHour) !== loaded.day;
+      return loaded !== null && selectedZoneDay(loaded.timezone, new Date(), loaded.turnover) !== loaded.day;
     };
     const onStatsUpdated = () => {
       ledgerStale.current = true;

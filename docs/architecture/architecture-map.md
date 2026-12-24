@@ -140,6 +140,7 @@
 | 摘要、十六进制、内容指纹 | `stable_hash` | 手写 `{:02x}` |
 | 写公开内容的缓存与价目 | `private_app_data::write_atomic` | 固定名字的临时文件 |
 | 写含用量或地址的状态文件 | `private_app_data::write_atomic_private`（`0600`） | `write_atomic`：同机其他用户能读 |
+| 追加含用量的日志 | `private_app_data::open_append_private`（`0600`） | 自己用 `OpenOptions` 打开 |
 | 写含密钥或私人数据的文件 | `private_app_data::write_private_app_data_file`（`0600`、拒绝链接、写后同步目录） | `write_atomic`：它沿用系统默认权限 |
 | 改写别的软件的配置文件 | `gateway/config_file.rs`（版本号、遮密钥、差异、保留原权限） | 用上面两种：它们会改掉别人文件的权限 |
 | 跨进程互斥 | `cross_process_lock::CrossProcessLockSpec` | 自己开 `BEGIN EXCLUSIVE`；恢复旧版接管时锁的是旧程序的库，是例外 |

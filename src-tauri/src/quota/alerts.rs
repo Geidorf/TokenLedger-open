@@ -6,7 +6,9 @@
 //! tier`, at most once per source every 15 minutes and at most four times per
 //! hour overall. Settings and dedup state live only in the app data directory.
 //! Notification text carries the source name, window name, remaining percent
-//! and reset time — never an account, amount or path.
+//! and reset time — never an amount or path. With several accounts of one source
+//! the notification adds the account name; a webhook, which may be a group chat,
+//! never gets it.
 
 use super::level::shown_remaining;
 use super::MAX_FUTURE_CLOCK_SKEW_SECONDS;
@@ -271,15 +273,18 @@ pub(crate) fn plan_alerts(
             sent_at: now,
         });
         let (title, body) = notification_text(
-            candidate.provider,
-            providers,
+            &source_name(candidate.provider, providers),
             candidate.window,
             candidate.remaining,
             candidate.resets_at,
         );
+        // 群里可能有别人：webhook 只写来源短名，不带账号后缀。
+        let short_name = source_name(candidate.provider, &[]);
+        let webhook_title = Some(alert_title(&short_name, candidate.remaining));
         planned.push(PlannedAlert {
             source_id: provider_id.clone(),
             title,
+            webhook_title,
             body,
             // 额度提醒没有费用数字：webhook 里不带金额。
             cost: None,
@@ -368,15 +373,17 @@ pub(crate) fn fresh_percent_reading(
     Some((shown_remaining(used), resets_at))
 }
 
+fn alert_title(source: &str, remaining: u8) -> String {
+    format!("{source} 额度剩余 {remaining}%")
+}
+
 fn notification_text(
-    provider: &QuotaProviderEnvelope,
-    siblings: &[QuotaProviderEnvelope],
+    source: &str,
     window: &QuotaWindowSnapshot,
     remaining: u8,
     resets_at: Option<DateTime<Utc>>,
 ) -> (String, String) {
-    let source = source_name(provider, siblings);
-    let title = format!("{source} 额度剩余 {remaining}%");
+    let title = alert_title(source, remaining);
     let window_name = window_name(window);
     let body = match resets_at {
         Some(resets_at) => format!("{window_name} · {} 重置", reset_text(resets_at)),
@@ -766,6 +773,10 @@ mod tests {
         assert_eq!(source_name(&other, &both), "Codex");
         let planned = plan_alerts(&enabled(&[20]), &mut AlertState::default(), &both, now());
         assert_eq!(planned[0].title, "Codex · Team A 额度剩余 5%");
+        assert_eq!(
+            planned[0].webhook_title.as_deref(),
+            Some("Codex 额度剩余 5%")
+        );
 
         team.display_name = "Codex 一二三四五六七八九十一二三四五六七八九十".to_string();
         assert_eq!(

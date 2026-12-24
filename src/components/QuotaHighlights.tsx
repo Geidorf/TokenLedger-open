@@ -11,8 +11,10 @@ import { t, useLang } from '../i18n';
 import '../styles/quotaHighlights.css';
 
 /** 与完整额度列表共用契约与标签；仅呈现服务商直接提供的可用百分比。 */
-export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
+export function QuotaHighlights({ providers, allProviders = providers, refreshFailed, onOpen }: {
   providers: readonly QuotaProviderEnvelope[];
+  /** Every source including hidden ones, so a name does not change when a sibling account is hidden. */
+  allProviders?: readonly QuotaProviderEnvelope[];
   refreshFailed: boolean;
   onOpen: () => void;
 }) {
@@ -28,7 +30,7 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
         key: JSON.stringify([provider.providerId, provider.scope, window.windowId]),
         // 图标按来源认，不受账号后缀影响。
         iconName: providerDisplayName(provider),
-        providerName: providerDisplayName(provider, providers),
+        providerName: providerDisplayName(provider, allProviders),
         label: company ? companyQuotaWindowLabel(window.windowId)! : quotaWindowDisplayLabel(window),
         stale: refreshFailed || provider.status === 'stale' || reading.status === 'stale',
       }];
