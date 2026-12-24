@@ -1,0 +1,155 @@
+import type { Page } from '@playwright/test';
+import { expect, openPage, test } from './fixtures';
+
+/**
+ * 操作和等待期间画面稳不稳：别的东西不跳、不闪、不清空，按下的控件不从手下移开。
+ *
+ * 这些都取决于真实排版，组件测试量不到。每条用例在动作期间逐帧读一次，把出现过的取值全部留下，
+ * 所以「中间闪了一帧、结果又对了」也算不过。时长与曲线由 `tests/frontend-contracts.test.mjs` 管。
+ */
+type Watched = Window & { __watch: () => unknown[] };
+
+/** `read` 在页面里运行，不能引用外面的变量；返回它在动作期间给出过的不同取值，按先后排列。 */
+async function watch<T>(page: Page, read: () => T, act: () => Promise<unknown>, settle = 500): Promise<T[]> {
+  await page.evaluate(`(() => {
+    const read = ${read.toString()};
+    const seen = [];
+    let running = true;
+    const tick = () => {
+      const now = JSON.stringify(read() ?? null);
+      if (seen[seen.length - 1] !== now) seen.push(now);
+      if (running) requestAnimationFrame(tick);
+    };
+    tick();
+    window.__watch = () => { running = false; return seen.map((entry) => JSON.parse(entry)); };
+  })()`);
+  await act();
+  await page.waitForTimeout(settle);
+  return page.evaluate(() => (window as unknown as Watched).__watch()) as Promise<T[]>;
+}
+
+/** 让某个命令晚一点回来，看得见等待期间的样子。 */
+async function slow(page: Page, commands: string[], ms: number) {
+  await page.evaluate(([names, wait]) => {
+    const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, ...rest: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    const real = internals.invoke.bind(internals);
+    internals.invoke = async (cmd, ...rest) => {
+      if ((names as string[]).includes(cmd)) await new Promise((done) => setTimeout(done, wait as number));
+      return real(cmd, ...rest);
+    };
+  }, [commands, ms] as const);
+}
+
+test.describe('画面稳定', () => {
+  test('设置：保存一项时所有开关都不挪位，键盘焦点留在按下的那一个上', async ({ page }) => {
+    await openPage(page, 'settings-data');
+    const toggle = page.getByRole('switch', { name: '会话列表' });
+    await toggle.focus();
+    await slow(page, ['save_settings'], 300);
+    const seen = await watch(page, () => Array.from(document.querySelectorAll('.sf-switch'), (item) => Math.round(item.getBoundingClientRect().left)), async () => {
+      await page.keyboard.press('Space');
+      await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    });
+    expect(seen).toHaveLength(1);
+    await expect(toggle).toBeEnabled();
+    await expect(toggle).toBeFocused();
+  });
+
+  test('概览：换时间范围时旧数字留到新的到来，下面的卡片不跟着跳', async ({ page }) => {
+    await openPage(page, 'dashboard');
+    await expect(page.locator('.metric-value').first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await slow(page, ['get_cached_stats', 'get_usage_comparison'], 300);
+    const seen = await watch(page, () => {
+      const edge = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().top ?? NaN;
+      return {
+        values: document.querySelectorAll('.metric-value').length,
+        skeletons: document.querySelectorAll('.app-content [class*="skeleton"]').length,
+        // 数字卡片上方的摘要一缩一涨或者没了，整页就跟着跳。
+        top: Math.round(edge('.metric-card') - edge('.usage-summary')),
+      };
+    }, async () => {
+      await page.getByRole('button', { name: '本周', exact: true }).click();
+      await expect(page.getByRole('button', { name: '本周', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    }, 1200);
+    expect(new Set(seen.map(({ values }) => values))).toEqual(new Set([4]));
+    expect(new Set(seen.map(({ skeletons }) => skeletons))).toEqual(new Set([0]));
+    expect(new Set(seen.map(({ top }) => top)).size).toBe(1);
+  });
+
+  test('专属看板与战报：弹窗从出现到读完一样大', async ({ page }) => {
+    await openPage(page, 'dashboard');
+    await page.waitForLoadState('networkidle');
+    await slow(page, ['get_entity_dashboard'], 300);
+    const entity = await watch(page, () => (document.querySelector('.entity-dashboard-modal') as HTMLElement | null)?.offsetHeight, async () => {
+      await page.locator('.usage-summary').getByRole('button', { name: /codex.*专属看板/ }).click();
+      await expect(page.getByRole('dialog', { name: /codex/i }).locator('canvas').first()).toBeVisible();
+    });
+    expect(entity.filter(Boolean)).toHaveLength(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    const share = await watch(page, () => (document.querySelector('.share-modal-surface') as HTMLElement | null)?.offsetHeight, async () => {
+      await page.locator('.share-card-toggle').click();
+      await expect(page.getByRole('dialog').getByRole('img').first()).toBeVisible();
+    }, 900);
+    expect(share.filter(Boolean)).toHaveLength(1);
+  });
+
+  test('报告：换周报、月报时工具条上的控件不挪位', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 900 });
+    await openPage(page, 'reports');
+    await expect(page.getByRole('heading', { name: /^用量周报/ })).toBeVisible();
+    const seen = await watch(page, () => Array.from(document.querySelectorAll('.report-toolbar :is(button, select, [role="switch"])'), (item) => {
+      const { left, width } = item.getBoundingClientRect();
+      return Math.round(left + width / 2);
+    }), async () => {
+      await page.getByRole('button', { name: '月报' }).click();
+      await expect(page.getByRole('heading', { name: /^用量月报/ })).toBeVisible();
+    });
+    expect(seen).toHaveLength(1);
+  });
+
+  test('请求明细：手机宽度下把表格滚到头，导出按钮不挪位，整页也不跟着滚', async ({ page }) => {
+    await page.setViewportSize({ width: 420, height: 900 });
+    await openPage(page, 'logs');
+    const cue = page.getByRole('button', { name: '向右查看更多字段' });
+    await cue.scrollIntoViewIfNeeded();
+    const place = () => {
+      const { left, top } = document.querySelector('.logs-export')!.getBoundingClientRect();
+      return [Math.round(left), Math.round(top)];
+    };
+    const seen = await watch(page, place, async () => {
+      for (let press = 0; press < 6 && await cue.isVisible(); press += 1) {
+        await cue.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(700);
+      }
+    });
+    await expect(cue).toBeHidden();
+    await expect(page.getByRole('region', { name: /明细记录表格/ })).toBeFocused();
+    expect(seen).toHaveLength(1);
+  });
+
+  test('关闭模型接入：逐个工具报结果时弹窗大小不变', async ({ page }) => {
+    await openPage(page, 'settings-model-access');
+    const access = page.getByRole('switch', { name: '模型接入' });
+    await access.click();
+    await expect(access).toHaveAttribute('aria-checked', 'true');
+    // 接上三个工具，关闭时才有逐个还原可看。
+    await page.evaluate(async () => {
+      const { invoke } = (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
+      await invoke('gateway_codex_apply', { input: { model: 'coding', expectedVersion: 'v1' } });
+      for (const agent of ['opencode', 'zed']) await invoke('gateway_agent_apply', { input: { agent, model: 'coding', expectedVersion: 'v1' } });
+    });
+    await access.click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog.getByRole('listitem')).toHaveCount(3);
+    await slow(page, ['gateway_codex_restore', 'gateway_agent_restore', 'gateway_set_model_access'], 150);
+    const seen = await watch(page, () => (document.querySelector('[role="alertdialog"]') as HTMLElement | null)?.offsetHeight, async () => {
+      await dialog.locator('.primary-inline').click();
+      await expect(dialog.getByRole('button', { name: '完成' })).toBeVisible();
+    });
+    expect(seen.filter(Boolean)).toHaveLength(1);
+  });
+});

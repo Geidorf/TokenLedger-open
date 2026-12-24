@@ -101,6 +101,21 @@ describe('Disclosure', () => {
     expect(heights(live()[0])).toEqual(['200px', '0px']);
   });
 
+  it('纵列用间距隔开子项时，这道间距也一起收掉；隔着只管锁住的 fieldset 同样认得', () => {
+    withAnimations();
+    const page = (open: boolean) => (
+      <div style={{ display: 'flex', flexDirection: 'column', rowGap: '12px' }}>
+        <fieldset style={{ display: 'contents' }}>
+          <Disclosure open={open}>内容</Disclosure>
+          <p>后面的</p>
+        </fieldset>
+      </div>
+    );
+    const view = render(page(true));
+    view.rerender(page(false));
+    expect(live()[0].frames.map((frame) => frame.marginTop)).toEqual(['0px', '-12px']);
+  });
+
   it('只有写了 appear 的，挂载时就开着也播一次', () => {
     withAnimations();
     render(<><Disclosure open>原有</Disclosure><Disclosure open appear>新来</Disclosure></>);
@@ -264,6 +279,35 @@ describe('DisclosureRow', () => {
     finish();
     expect(screen.queryByText('甲的详情')).toBeNull();
     expect(screen.getByText('丙的详情')).toBeInTheDocument();
+  });
+
+  it('中途反向从走到的位置接着，不先跳到头', async () => {
+    withAnimations();
+    const view = render(table(null));
+    view.rerender(table('甲'));
+    await settle();
+    // 内容占 200：开到四分之一时又按了一次。
+    live().forEach((animation) => { animation.progress = 0.25; });
+    view.rerender(table(null));
+    await settle();
+    const below = live().filter((animation) => animation.target.textContent === '乙');
+    expect(below.map(({ frames }) => frames.map((frame) => frame.transform))).toEqual([['translateY(-150px)', 'translateY(-200px)']]);
+  });
+
+  it('收起的那一截在屏幕上方时，拿掉它就少滚同样多，眼前的行不跳', async () => {
+    withAnimations();
+    const view = render(table('甲'));
+    boxes.set(document.documentElement, { top: 0, height: window.innerHeight });
+    boxes.set(screen.getByText('甲的详情').closest('tr')!, { top: -150, height: 200 });
+    document.documentElement.scrollTop = 500;
+    view.rerender(table(null));
+    await settle();
+    // 看得见的只有下面 50：行只滑 50，上面那 150 等拿掉时用滚动补上。
+    const below = live().filter((animation) => animation.target.textContent === '乙');
+    expect(below.map(({ frames }) => frames.map((frame) => frame.transform))).toEqual([['translateY(0px)', 'translateY(-50px)']]);
+    finish();
+    expect(document.documentElement.scrollTop).toBe(350);
+    document.documentElement.scrollTop = 0;
   });
 
   it('整张表卸载时不留下动画', async () => {

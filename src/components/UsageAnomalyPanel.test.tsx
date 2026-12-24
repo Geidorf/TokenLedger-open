@@ -90,6 +90,10 @@ describe('UsageAnomalyView', () => {
     expect(screen.getAllByRole('button', { name: /Token 突增/ })).toHaveLength(6);
     fireEvent.click(screen.getByRole('button', { name: '再显示 2 项' }));
     expect(screen.getAllByRole('button', { name: /Token 突增/ })).toHaveLength(8);
+    const less = screen.getByRole('button', { name: '收起' });
+    expect(less).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(less);
+    expect(screen.getAllByRole('button', { name: /Token 突增/ })).toHaveLength(6);
   });
 
   it('marks a retained report as stale when a refresh fails', () => {
