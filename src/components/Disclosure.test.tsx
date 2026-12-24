@@ -5,7 +5,7 @@ import { Disclosure, DisclosureDetails, DisclosureList, DisclosureNote, Disclosu
 
 /** jsdom 也没有 `inert` 与布局；这里一并补上。 */
 const animations = stubWebAnimations();
-let boxes = new Map<Element, { top: number; height: number }>();
+let boxes = new Map<Element, { top: number; height: number; width?: number }>();
 const inertPrototype = HTMLElement.prototype as { inert?: unknown };
 
 function withAnimations() {
@@ -25,8 +25,8 @@ const heights = (animation: PlayedAnimation) => animation.frames.map((frame) => 
 beforeEach(() => {
   boxes = new Map();
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: Element) {
-    const { top, height } = boxOf(this);
-    return { x: 0, y: top, left: 0, right: 0, width: 0, top, height, bottom: top + height, toJSON: () => ({}) };
+    const { top, height, width = 0 } = boxOf(this) as { top: number; height: number; width?: number };
+    return { x: 0, y: top, left: 0, right: 0, width, top, height, bottom: top + height, toJSON: () => ({}) };
   });
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function offset(this: HTMLElement) { return boxOf(this).height; });
 });
@@ -90,6 +90,15 @@ describe('Disclosure', () => {
     const view = render(<Disclosure open={false}>很长</Disclosure>);
     view.rerender(<Disclosure open>很长</Disclosure>);
     expect(heights(live()[0])).toEqual(['0px', `${window.innerHeight - 300}px`]);
+  });
+
+  it('放在整体缩小的预览里，走到的仍是缩小前的高度', () => {
+    withAnimations();
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400);
+    const view = render(<Disclosure open>内容</Disclosure>);
+    boxes.set(screen.getByText('内容'), { top: 100, height: 50, width: 100 });
+    view.rerender(<Disclosure open={false}>内容</Disclosure>);
+    expect(heights(live()[0])).toEqual(['200px', '0px']);
   });
 
   it('只有写了 appear 的，挂载时就开着也播一次', () => {

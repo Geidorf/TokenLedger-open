@@ -45,6 +45,24 @@ describe('WallpaperPreview', () => {
     await waitFor(() => expect(screen.queryByText(/正在生成/)).toBeNull());
   });
 
+  it('换图与换呈现方式都是新的盖着旧的淡入，不露出空框', async () => {
+    const view = render(<WallpaperPreview dynamic={false} refreshKey="a" />);
+    const first = await screen.findByRole('img', { name: '静态壁纸效果预览' });
+    const next = { ...preview, dataUrl: 'data:image/png;base64,AAAA' };
+    vi.mocked(invoke).mockImplementation(async (command: string) => (command === 'preview_wallpaper' ? next : null));
+    view.rerender(<WallpaperPreview dynamic={false} refreshKey="b" />);
+    await waitFor(() => expect(screen.getByRole('img', { name: '静态壁纸效果预览' })).toHaveAttribute('src', next.dataUrl));
+    expect(first).toBeInTheDocument();
+
+    view.rerender(<WallpaperPreview dynamic refreshKey="b" />);
+    const stage = screen.getByRole('region', { name: '动态桌面效果预览' });
+    expect(stage).toHaveAttribute('data-open');
+    expect(first).toBeInTheDocument();
+    view.rerender(<WallpaperPreview dynamic={false} refreshKey="b" />);
+    expect(stage).toBeInTheDocument();
+    expect(stage).not.toHaveAttribute('data-open');
+  });
+
   it('生成失败时只给一行状态，不写系统壁纸', async () => {
     vi.mocked(invoke).mockRejectedValue('render failed');
     render(<WallpaperPreview dynamic={false} refreshKey="local" />);

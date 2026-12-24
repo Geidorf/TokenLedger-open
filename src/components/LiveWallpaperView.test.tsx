@@ -43,6 +43,41 @@ describe('LiveWallpaperView', () => {
     expect(screen.queryByText('100')).not.toBeInTheDocument();
   });
 
+  it('改别的设置触发重读时，数字留在原位，不先清空再读回来', async () => {
+    const reread = deferred<StatsData>();
+    let reads = 0;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'get_settings') return localSettings;
+      if (command !== 'get_cached_stats') return null;
+      reads += 1;
+      return reads === 1 ? stats(100) : reread.promise;
+    });
+    render(<LiveWallpaperView />);
+    await screen.findByText('100');
+    await act(async () => listeners.get('settings-updated')?.());
+    expect(reads).toBe(2);
+    expect(screen.getByText('100')).toBeInTheDocument();
+    expect(screen.queryByText('正在读取今日统计')).not.toBeInTheDocument();
+    await act(async () => reread.resolve(stats(200)));
+    expect(await screen.findByText('200')).toBeInTheDocument();
+  });
+
+  it('时钟在整分跳，不从打开的那一刻起数 60 秒', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-05T14:30:50'));
+    try {
+      render(<LiveWallpaperView />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });
+      expect(screen.getByText('14:30')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(screen.getByText('14:31')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(screen.getByText('14:32')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('迟到的旧请求不能覆盖新数据，卸载后也不会写回', async () => {
     const local = deferred<StatsData>();
     const cloud = deferred<StatsData>();

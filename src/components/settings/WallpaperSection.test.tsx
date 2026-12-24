@@ -4,7 +4,11 @@ import { DEFAULT_SETTINGS, type AppSettings, type BusyState } from '../../types'
 import { WallpaperSection } from './WallpaperSection';
 import { invoke } from '@tauri-apps/api/core';
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => null) }));
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(async (command: string) => (command === 'preview_wallpaper'
+    ? { dataUrl: 'data:image/png;base64,iVBORw0KGgo=', width: 960, height: 540, screenWidth: 1920, screenHeight: 1080 }
+    : null)),
+}));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => undefined) }));
 
 function busyState(settings = false): BusyState {

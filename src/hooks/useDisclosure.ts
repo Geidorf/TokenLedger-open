@@ -30,6 +30,12 @@ function columnGap(element: HTMLElement): number {
   return style.display.endsWith('flex') && style.flexDirection === 'column' ? Number.parseFloat(style.rowGap) || 0 : 0;
 }
 
+/** 整体缩小的预览里，量到的是缩小后的高度，写回去的要是原来的：返回两者之比，平常是 1。 */
+function scaleOf(element: HTMLElement, box: DOMRect): number {
+  const scale = box.width && element.offsetWidth ? box.width / element.offsetWidth : 1;
+  return Math.abs(scale - 1) > 0.02 ? scale : 1;
+}
+
 /**
  * 普通区块的展开与收起：高度从现在的位置走到终点，内容同时淡入淡出，下面的东西跟着连续移动。
  *
@@ -57,7 +63,8 @@ export function useDisclosure<T extends HTMLElement>(open: boolean, appear = fal
     delete element.dataset.moving;
     const timing = open || canHoldClosing() ? motionTiming() : null;
     const box = element.getBoundingClientRect();
-    const full = Math.min(box.height, window.innerHeight - box.top);
+    const scale = scaleOf(element, box);
+    const full = Math.min(box.height, window.innerHeight - box.top) / scale;
     if (!timing || full <= 0) {
       if (!open) setPresent(false);
       return;
@@ -70,7 +77,7 @@ export function useDisclosure<T extends HTMLElement>(open: boolean, appear = fal
     const arriving = open && awaited.current;
     if (!arriving) element.dataset.moving = '';
     const animation = element.animate(
-      arriving ? [{ opacity: 0 }, { opacity: 1 }] : [at(now ?? (open ? 0 : full)), at(open ? full : 0)],
+      arriving ? [{ opacity: 0 }, { opacity: 1 }] : [at(now === null ? (open ? 0 : full) : now / scale), at(open ? full : 0)],
       { ...timing, fill: 'both' },
     );
     running.current = animation;

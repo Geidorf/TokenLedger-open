@@ -113,7 +113,9 @@ export function WallpaperSection(props: WallpaperSectionProps) {
             ? t(dynamic ? 'wall.status.offDynamic' : 'wall.status.offStatic')
             : t(dynamic ? 'wall.status.dynamicNote' : 'wall.status.staticNote')}</p>
         </div>
-        <span className="wallpaper-state-badge">{busy.settings ? t('wall.saving') : t('wall.localPref')}</span>
+        <span className="wallpaper-state-badge">
+          <ActionLabel now={busy.settings && { text: t('wall.saving') }}>{t('wall.localPref')}</ActionLabel>
+        </span>
       </div>
       <DisclosureNote className="wallpaper-error" role="alert">{props.wallpaperError && t(desktopEnabled ? 'wall.error.retry' : 'wall.error.reopen', { error: props.wallpaperError })}</DisclosureNote>
       <SettingsCard title={t('wall.desktop.card')}>
@@ -128,7 +130,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
             onChange={(checked) => props.onSettingChange('wallpaper_desktop_enabled', checked)}
           />
           {props.showDynamicBackgroundControls && (
-            <fieldset className="wallpaper-mode-options" disabled={actionLocked || consentRequired}>
+            <fieldset className="wallpaper-mode-options tl-held" data-held={actionLocked || consentRequired || undefined} disabled={actionLocked || consentRequired}>
               <legend>{t('wall.style')}</legend>
               <label>
                 <input type="radio" name="wallpaper-mode" value="dynamic" checked={dynamic}
