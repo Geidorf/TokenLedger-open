@@ -6,7 +6,7 @@ Everything is counted on your computer first. Cloud sync, the model gateway and 
 
 ![Usage overview](../images/usage-overview.png)
 
-> The desktop UI is Chinese by default. Switch to English in **Settings › Data & help (数据与帮助) › Interface language**. The English UI is being filled in page by page, so some pages and screenshots in this guide still show Chinese. This guide gives the Chinese label in parentheses where it helps you find a control.
+> The desktop UI is Chinese by default. Switch to English in **Settings › General (通用) › Interface language**. The English UI is being filled in page by page, so some pages and screenshots in this guide still show Chinese. This guide gives the Chinese label in parentheses where it helps you find a control.
 
 ## Contents
 

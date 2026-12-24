@@ -16,7 +16,7 @@ Go to **System Settings › Privacy & Security** and click **Open Anyway**. See 
 ## Data and numbers
 
 **A tool's usage doesn't show up.**
-Check that the tool has run sessions on this computer, then click **Refresh scan**. If Codex lives in a non-default folder, add it under **Settings › Scan & startup › Extra Codex log folders**. The list of supported tools is in the repository [README](../../../README.md).
+Check that the tool has run sessions on this computer, then click **Refresh scan**. If Codex lives in a non-default folder, add it under **Settings › General › Extra Codex log folders**. The list of supported tools is in the repository [README](../../../README.md).
 
 **Why are my effective tokens lower than what the tool itself shows?**
 TokenLedger's effective tokens are input + output only; cache reads and writes are listed separately. Switch to "Including cache" to see the total with cache.
@@ -32,7 +32,7 @@ That number can't be read, for example because a model has no price yet so cost 
 
 ## Cloud and phone
 
-**The OS asks for a password when I click "Check account status".**
+**The OS asks for a password when I open Cloud account or click "Check again".**
 That's the system keychain asking for permission. Enter your computer's password, not your cloud account password.
 
 **Sign-in fails with `Could not find the function …`.**
@@ -58,7 +58,7 @@ When you turn off **Settings › Model access**, choose "Restore original config
 ## Other
 
 **How do I switch to English?**
-**Settings › Data & help › Interface language › English**, or use the language menu in the top-right corner of the first-run guide. The English UI is still being completed.
+**Settings › General › Interface language › English**, or use the language menu in the top-right corner of the first-run guide. The English UI is still being completed.
 
 **Where do I report a problem?**
 Open an issue on GitHub [Issues](https://github.com/Geidorf/TokenLedger-open/issues) with your OS version, TokenLedger version and steps to reproduce. Please don't paste API keys, account names or raw logs. Report security issues privately as described in [SECURITY.md](../../../SECURITY.md).

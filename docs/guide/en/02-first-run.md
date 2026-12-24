@@ -24,14 +24,14 @@ The guide only reads the number of local records, the gateway switch and status,
 
 ## After the first scan
 
-Once the scan finishes, **Usage › Overview** has data. From then on TokenLedger scans in the background about every 15 minutes. Change this in **Settings › Scan & startup (扫描与启动)**; the minimum is 1 minute.
+Once the scan finishes, **Usage › Overview** has data. From then on TokenLedger scans in the background about every 15 minutes. Change this in **Settings › General (通用)**; the minimum is 1 minute.
 
-![Settings › Scan & startup](../images/settings-scan.png)
+![Settings › General](../images/settings-scan.png)
 
 If a tool's data does not appear:
 
 - Make sure the tool has actually run sessions on this computer. TokenLedger only reads each tool's own logs and databases. The list of supported tools is in the repository [README](../../../README.md).
-- If Codex lives in a non-default folder (for example, managed by another app), add one Codex home or `sessions` folder per line in **Settings › Scan & startup › Extra Codex log folders**.
+- If Codex lives in a non-default folder (for example, managed by another app), add one Codex home or `sessions` folder per line in **Settings › General › Extra Codex log folders**.
 - Click the refresh button in the top bar, or **Refresh scan** on the Overview page, to scan right away.
 
 ## Empty states
