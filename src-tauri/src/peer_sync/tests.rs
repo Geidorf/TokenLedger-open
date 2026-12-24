@@ -300,6 +300,10 @@ fn config_keeps_secrets_in_the_keychain_only() {
     assert!(saved.has_password && saved.has_passphrase);
     let file = fs::read_to_string(dir.join(CONFIG_FILE)).unwrap();
     assert!(!file.contains("secret"));
+    // 里面有同步地址与用户名，同机其他用户不该读到。
+    crate::private_app_data::assert_rewrite_is_owner_only(&dir.join(CONFIG_FILE), || {
+        save_shared_selection(&dir, &[]).unwrap();
+    });
     // None keeps a saved secret; "" removes it.
     let kept = save_config(
         &dir,

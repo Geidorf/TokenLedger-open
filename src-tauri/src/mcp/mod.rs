@@ -14,6 +14,7 @@ use serde_json::{json, Map, Value};
 
 use crate::app_paths::AppContext;
 use crate::machine_report::{GatewayArgs, RangeArg, UsageArgs, UsageGroup};
+use crate::quota::level::{self, QuotaLevel};
 use crate::quota::QuotaProviderEnvelope;
 
 /// 支持的 MCP 协议版本，新的在前；客户端要的版本不在其中时回最新的。
@@ -28,7 +29,6 @@ const INVALID_PARAMS: i64 = -32602;
 
 const GATEWAY_LIMIT_DEFAULT: u64 = 10;
 const GATEWAY_LIMIT_MAX: u64 = 50;
-const PACE_THRESHOLD_DEFAULT: f64 = 20.0;
 
 const INSTRUCTIONS: &str = "TokenLedger is the user's local AI token ledger. \
 All tools are read-only and return JSON. Effective tokens = input + output; cached tokens are \
@@ -282,7 +282,7 @@ impl<'a> Server<'a> {
             return Err((INVALID_PARAMS, format!("unknown prompt: {name}")));
         }
         let threshold = match &params["arguments"]["threshold"] {
-            Value::Null => Some(PACE_THRESHOLD_DEFAULT),
+            Value::Null => Some(f64::from(level::CRITICAL_BELOW)),
             // 规范里提示词参数都是字符串；数字也收。
             Value::String(text) => text.trim().parse::<f64>().ok(),
             Value::Number(number) => number.as_f64(),
@@ -456,7 +456,7 @@ pub(crate) fn prompt_definitions() -> Vec<Value> {
         "description": "Reads the current quota and budget and tells the agent whether to work normally or conserve tokens.",
         "arguments": [{
             "name": "threshold",
-            "description": "Remaining quota percent at or below which to conserve (default 20).",
+            "description": "Remaining quota percent below which to conserve (default 20). Below 50% the level is watch.",
             "required": false,
         }],
     })]
@@ -626,20 +626,26 @@ pub(crate) fn most_pressing_budget(budget: &Value) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// 按最紧的额度窗口与预算给出节制建议。阈值以下为 conserve，两倍阈值以下为 watch。
+/// 按最紧的额度窗口与预算给出节制建议。额度按显示出来的整数比：低于阈值（默认即告急线）为
+/// conserve，界面上算告急或偏紧的其余情况为 watch。
 pub(crate) fn pace_text(status: &Value, tightest_quota: &Value, threshold: f64) -> String {
-    let quota_left = tightest_quota["remainingPercent"].as_f64();
+    let quota_left = tightest_quota["remainingPercent"]
+        .as_f64()
+        .map(|left| level::shown_remaining(100.0 - left));
     let budget = &status["budget"];
     let budget_level = budget["level"].as_str().unwrap_or("ok");
     let budget_percent = budget["percent"].as_f64();
 
-    let level = if quota_left.is_some_and(|left| left <= threshold) || budget_level == "over" {
-        "conserve"
-    } else if quota_left.is_some_and(|left| left <= threshold * 2.0) || budget_level == "warn" {
-        "watch"
-    } else {
-        "normal"
-    };
+    let level =
+        if quota_left.is_some_and(|left| f64::from(left) < threshold) || budget_level == "over" {
+            "conserve"
+        } else if quota_left.is_some_and(|left| QuotaLevel::of(left) != QuotaLevel::Plenty)
+            || budget_level == "warn"
+        {
+            "watch"
+        } else {
+            "normal"
+        };
 
     let mut facts = Vec::new();
     if let Some(left) = quota_left {
@@ -648,16 +654,18 @@ pub(crate) fn pace_text(status: &Value, tightest_quota: &Value, threshold: f64) 
             .map(|at| format!(", resets at {at}"))
             .unwrap_or_default();
         facts.push(format!(
-            "- Tightest quota window: {} {} has {left:.0}% left{reset}.",
+            "- Tightest quota window: {} {} has {left}% left ({}){reset}.",
             tightest_quota["provider"].as_str().unwrap_or("unknown"),
             tightest_quota["window"].as_str().unwrap_or(""),
+            QuotaLevel::of(left).word(),
         ));
     } else {
         facts.push("- No quota window with a known remaining percent.".to_string());
     }
     if let Some(percent) = budget_percent {
         facts.push(format!(
-            "- Most pressing budget: {percent:.0}% used (level {budget_level})."
+            "- Most pressing budget: {} used (level {budget_level}).",
+            crate::machine_report::fmt_budget_percent(percent)
         ));
     } else {
         facts.push("- No budget is set.".to_string());
@@ -667,16 +675,16 @@ pub(crate) fn pace_text(status: &Value, tightest_quota: &Value, threshold: f64) 
     }
 
     let advice = match level {
-        "conserve" => "Quota or budget is tight. Until it resets:\n\
+        "conserve" => "Quota is below the threshold or a budget is used up. Until it resets:\n\
 - Tell the user up front that quota is low and confirm before starting large or open-ended work.\n\
 - Prefer targeted reads (search, line ranges) over reading whole files or directories.\n\
 - Avoid repeating long outputs, regenerating whole files, or speculative exploration.\n\
 - Batch related edits, keep answers short, and stop at a good checkpoint rather than mid-change.\n\
 - Do not spawn subagents or parallel runs unless the user asks.",
-        "watch" => "Quota or budget is getting low. Work normally but economically:\n\
+        "watch" => "Quota is tight or a budget is near its limit. Work normally but economically:\n\
 - Keep context small: read only what the task needs.\n\
 - Mention remaining quota to the user before a long task, and check get_status again after it.",
-        _ => "Quota and budget are healthy. Work normally; call get_status again before a very long task.",
+        _ => "Quota is plentiful and budgets are within limits. Work normally; call get_status again before a very long task.",
     };
 
     format!(

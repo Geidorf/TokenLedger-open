@@ -75,7 +75,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Segment
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentedToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
+import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
@@ -484,7 +484,7 @@ internal fun V2WidgetPreview(
                 V2MetricDivider(palette)
                 V2MiniMetric(stringResource(R.string.hero_metric_records), v2FormatNumber(stats.summary.totalRequests), palette, Modifier.weight(1f))
                 V2MetricDivider(palette)
-                V2MiniMetric(stringResource(R.string.hero_metric_cache_reuse), v2CacheHit(stats.summary) ?: V2_METRIC_UNAVAILABLE, palette, Modifier.weight(1f))
+                V2MiniMetric(stringResource(R.string.hero_metric_cache_reuse), cacheReuseRateLabel(stats.summary) ?: V2_METRIC_UNAVAILABLE, palette, Modifier.weight(1f))
             }
             V2HeatmapChart(palette, stats.heatmap, Modifier.fillMaxWidth().height(90.dp), weeks = 12)
             if (showDailyQuote) {

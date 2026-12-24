@@ -61,7 +61,7 @@ import { downloadVisualDigest, generateVisualDigestHtml } from '../src/utils/rep
 import { rangeDisplayName } from '../src/utils/rangeDisplay.ts';
 import { modelCostDistribution, splitModelCacheRead } from '../src/utils/modelDistribution.ts';
 import { SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, SHARE_LAYOUTS, shareLayoutText } from '../src/utils/shareCardRenderer.ts';
-import { cacheDetailMetrics, resolveCacheBreakdown } from '../src/utils/cacheDisplay.ts';
+import { cacheDetailMetrics, provenCacheReuse, resolveCacheBreakdown } from '../src/utils/cacheDisplay.ts';
 import {
   handleWindowDragDoubleClick,
   handleWindowDragMouseDown,
@@ -110,7 +110,6 @@ import {
   validateCloudCredentials,
   normalizeCloudOrigin,
   resolveWallpaperConsentSettings,
-  calculateCacheEfficiency,
 } from '../src/utils/frontendContracts.ts';
 
 // 仓库在 Windows 上以 CRLF 检出（core.autocrlf=true，且没有 .gitattributes 归一化），
@@ -925,8 +924,6 @@ test('T10.178 review P1-1 fix round: every tool-coloured panel resolves colours 
 });
 
 test('Android dashboard action rows merge visible content into explicit TalkBack actions', () => {
-  // T10.143f 起看板界面拆进 ui/**；熵治理 261 删掉门面后只剩 ui/**，取源方式见 readAndroidDashboardUi。
-  const androidUi = readAndroidDashboardUi();
   // 守「筛选入口是按钮角色 + 带动作名」。动作名这一格是**已知例外**：ADR-ARCH-354 二分出
   // `onClickLabel` 改取资源会让 5 张顶栏预览集体 `initializationError`，所以它有意保留字面量；
   // `nav_open_filter` 资源键随旧的 `V2QueryContext` 一起删除（ADR-ARCH-408）。
@@ -936,10 +933,6 @@ test('Android dashboard action rows merge visible content into explicit TalkBack
   const sourceRow = androidUiDeclaration('V2SourceRow');
   assert.match(sourceRow, /clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
   assert.match(sourceRow, /semantics\(mergeDescendants = true\)[\s\S]*?contentDescription/);
-  assert.match(sourceRow, /selectionState[\s\S]*?selected =/);
-  // 动作名已进资源（ADR-ARCH-240）：守「选中与未选中是两句不同的资源键」。
-  assert.match(androidUi, /if \(isSelected\) \{[\s\S]{0,120}?sources_clear_tool_filter/);
-  assert.match(androidUi, /else \{[\s\S]{0,120}?sources_filter_tool/);
   // 文案已入资源（ADR-ARCH-379）：分三条守，而不是一条跨越整段代码的正则——
   // 跨函数/跨文件拼接时 `[\s\S]{0,400}` 很容易因为中间多一行就失配（这一条改过三次）。
   const heatmapCard = androidUiDeclaration('V2HeatmapCard');
@@ -1204,9 +1197,8 @@ test('Android quota provider identities remain readable at regular and large tex
 });
 
 test('Android source analysis keeps long tool and model identities readable', () => {
-  const androidUi = readAndroidDashboardUi();
   const sourceRow = androidUiDeclaration('V2SourceRow');
-  assert.match(androidUi, /V2SourceRow\([\s\S]*?label = tool\.name/);
+  assert.match(androidUiDeclaration('V2ToolDistributionCard'), /V2SourceRow\([\s\S]*?label = if \(opensEntity\) toolDisplayName\(item\.name, res\) else item\.name/);
   assert.match(sourceRow, /maxWidth < 280\.dp \|\| LocalDensity\.current\.fontScale > 1\.3f/);
   assert.match(sourceRow, /Text\(\s*label,[\s\S]{0,260}?maxLines = 3,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   // T10.118c 把窄屏分支的 note 从与数值同行改成独占一行，挤压数值的风险随之消失；
@@ -1219,7 +1211,7 @@ test('Android source analysis keeps long tool and model identities readable', ()
 
 test('Android drill-down and ambient quota identities keep long labels readable', () => {
   const detailBlock = androidUiDeclaration('V2DetailRow');
-  assert.match(detailBlock, /\$\{detail\.tool\} · \$\{detail\.model\}[\s\S]{0,260}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(detailBlock, /\$toolName · \$\{detail\.model\}[\s\S]{0,260}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   assert.match(detailBlock, /detail_time_and_device[\s\S]{0,400}?detail\.machineId[\s\S]{0,400}?maxLines = 3,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   const ambientPill = androidUiDeclaration('V2WidgetQuotaPill');
   assert.match(ambientPill, /Text\(\s*providerName,[\s\S]{0,220}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
@@ -1229,8 +1221,7 @@ test('Android drill-down and ambient quota identities keep long labels readable'
 
 test('Android quota windows and quota wall preserve long identities at every density', () => {
   // T10.143f 起额度页的窗口行由 V2ProviderCard.kt 里新写的 V2ProviderWindowRow 画，数值交给
-  // V2QuotaHeadlineValue；旧的 V2QuotaWindow 仍声明在 ui/quota/V2QuotaWindow.kt，却已没有任何调用方。
-  // 契约跟着真正渲染的那一份走，并先钉住这条调用链，免得换个名字又去守一段死代码。
+  // V2QuotaHeadlineValue。先钉住这条调用链，免得换个名字又去守一段死代码。
   assert.match(androidUiDeclaration('V2ProviderCard'), /V2ProviderWindowRow\(palette, provider, window\)/);
   const quotaWindow = androidUiDeclaration('V2ProviderWindowRow');
   // T10.118c 把窗口标签和重置时间提成了 name / resetText 局部量，重置文案也升级为
@@ -1962,7 +1953,7 @@ test('overview day drill opens a single-day review and model cost reports use ev
   assert.match(app, /onReturnFromDayDrill=\{dayDrill\.returnFromDayDrill\}/);
   const drill = readSource(path.join(process.cwd(), 'src', 'hooks', 'useDayDrill.ts'));
   // 整体日历清空筛选；只看某个 Agent / 模型的日历只带上这一项（用量拆分焦点）。
-  assert.match(drill, /changeRange\('custom', \{ start: date, end: date \}\);\s*setFilters\(entity\s*\? \{ \.\.\.EMPTY_DETAIL_FILTERS, tools: entity\.tools, models: entity\.models, \.\.\.\(entity\.providers\?\.length \? \{ providers: entity\.providers \} : \{\}\) \}\s*: EMPTY_DETAIL_FILTERS\);/);
+  assert.match(drill, /byDayStart \? \{ start: date, end: date, byDayStart: true \} : \{ start: date, end: date \};[\s\S]*?changeRange\('custom', bounds\);\s*setFilters\(entity\s*\? \{ \.\.\.EMPTY_DETAIL_FILTERS, tools: entity\.tools, models: entity\.models, \.\.\.\(entity\.providers\?\.length \? \{ providers: entity\.providers \} : \{\}\) \}\s*: EMPTY_DETAIL_FILTERS\);/);
   assert.match(drill, /setFilters\(originFiltersFor\(/);
   // Audit P0-2: only the token ranking chart keeps a top 8.
   assert.match(dashboardProps, /allModels=\{statsHook\.allModels\}/);
@@ -2086,7 +2077,7 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   assert.match(css, /\.comparison-kpi-main > b \{[\s\S]*flex:\s*1 1 auto;[\s\S]*min-width:\s*0;/);
   assert.match(css, /\.modal-content \.metrics-grid \{[\s\S]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/);
   assert.match(css, /@media \(max-width: 1240px\) \{[\s\S]*\.modal-content \.metrics-grid \{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
-  assert.match(css, /\.entity-modal-header \{[\s\S]*position:\s*sticky;[\s\S]*top:\s*calc\(-1 \* var\(--space-6\)\);[\s\S]*z-index:\s*2;[\s\S]*background:\s*var\(--color-bg-panel\);/);
+  assert.match(css, /\.entity-modal-header \{[\s\S]*position:\s*sticky;[\s\S]*top:\s*calc\(-1 \* var\(--space-6\)\);[\s\S]*z-index:\s*calc\(var\(--z-raised\) \+ 1\);[\s\S]*background:\s*var\(--color-bg-panel\);/);
   assert.match(css, /\.entity-dashboard-modal > \* \{[\s\S]*flex-shrink:\s*0;/);
   assert.match(css, /\.entity-modal-actions \{[\s\S]*gap:\s*6px;/);
   assert.match(css, /\.entity-modal-actions > \.ghost-inline,[\s\S]*\.entity-modal-actions > \.secondary-inline \{[\s\S]*white-space:\s*nowrap;/);
@@ -2438,7 +2429,7 @@ test('detail multi-select keeps explicit checkbox buttons above stacked panels',
   assert.match(componentSource, /role="dialog"[\s\S]*aria-describedby=\{selectionSummaryId\}/);
   assert.match(componentSource, /id=\{selectionSummaryId\}[\s\S]*role="status"[\s\S]*aria-live="polite"[\s\S]*aria-atomic="true"/);
   assert.doesNotMatch(componentSource, /<input[^>]*type="checkbox"/);
-  assert.match(cssSource, /\.detail-filter-panel\s*\{[^}]*z-index:\s*2;/);
+  assert.match(cssSource, /\.detail-filter-panel\s*\{[^}]*z-index:\s*calc\(var\(--z-raised\) \+ 1\);/);
   assert.match(cssSource, /\.detail-option-row\s*\{[^}]*min-height:\s*44px;/);
   assert.match(componentSource, /const \[alignTop, setAlignTop\]/);
   assert.match(componentSource, /getFilterPopoverPlacement\(/);
@@ -3938,7 +3929,7 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   assert.match(header, /controls\.addEventListener\('focusin', keepFocusedControlVisible\)/);
   assert.match(header, /controls\.removeEventListener\('focusin', keepFocusedControlVisible\)/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*pointer-events:\s*none;[\s\S]*cursor:\s*pointer[\s\S]*opacity:\s*0;/);
-  assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*z-index:\s*1;/);
+  assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*z-index:\s*var\(--z-raised\);/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*opacity:\s*1;/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*pointer-events:\s*auto;/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*border-left:\s*1px solid var\(--color-border\);[\s\S]*background:\s*var\(--color-bg-header-solid\);[\s\S]*color:\s*var\(--color-primary\);/);
@@ -4679,12 +4670,12 @@ test('external targets, non-left buttons, and prevented events reject window ges
 
 test('chart bundle budget accepts bounded core and renderer chunks', () => {
   const result = evaluateChartBundle([
-    { file: 'charts-hash.js', bytes: 376_795, gzipBytes: 130_211 },
-    { file: 'chart-renderer-hash.js', bytes: 176_068, gzipBytes: 58_405 },
+    { file: 'charts-hash.js', bytes: 358_050, gzipBytes: 123_060 },
+    { file: 'chart-renderer-hash.js', bytes: 175_900, gzipBytes: 58_380 },
   ]);
 
   assert.deepEqual(result.violations, []);
-  assert.deepEqual(result.aggregate, { bytes: 552_863, gzipBytes: 188_616 });
+  assert.deepEqual(result.aggregate, { bytes: 533_950, gzipBytes: 181_440 });
 });
 
 test('chart bundle budget rejects the previous monolithic chunk shape', () => {
@@ -4699,11 +4690,12 @@ test('chart bundle budget rejects the previous monolithic chunk shape', () => {
 
 test('chart bundle budget caps aggregate size even when individual chunks pass', () => {
   const result = evaluateChartBundle([
-    { file: 'charts-hash.js', bytes: 390_000, gzipBytes: 135_000 },
-    { file: 'chart-renderer-hash.js', bytes: 180_000, gzipBytes: 60_000 },
+    { file: 'charts-hash.js', bytes: 380_000, gzipBytes: 130_000 },
+    { file: 'chart-renderer-hash.js', bytes: 188_000, gzipBytes: 62_000 },
   ]);
 
-  assert.ok(result.violations.some((message) => message.includes('chart aggregate raw size')));
+  assert.equal(result.violations.length, 1);
+  assert.match(result.violations[0], /chart aggregate raw size/);
 });
 
 test('commit policy accepts Chinese subjects and rejects English-only history', () => {
@@ -4783,54 +4775,14 @@ test('cloud comparison refuses to present an empty previous window as verified z
   assert.equal(isCloudComparisonBaselineUnverified('cloud', comparison), false);
 });
 
-test('prompt cache efficiency calculates ratio and savings correctly', () => {
-  const empty = calculateCacheEfficiency(null);
-  assert.deepEqual(empty, {
-    kind: 'unavailable',
-    totalSavedUsd: null,
-  });
-
-  const zero = calculateCacheEfficiency({ inputTokens: 0, outputTokens: 0, cachedTokens: 0, totalCost: 0 });
-  assert.equal(zero.kind, 'unavailable');
-
-  const highEfficiency = calculateCacheEfficiency({
-    inputTokens: 200,
-    outputTokens: 50,
-    cachedTokens: 800,
-    cacheReadTokens: 800,
-    cacheWriteTokens: 0,
-    totalCost: 1.20,
-    cacheSavedUsd: 10.80,
-  });
-  assert.equal(highEfficiency.kind, 'split');
-  assert.equal(highEfficiency.cacheRatioPercent, 80);
-  assert.equal(highEfficiency.totalSavedUsd, 10.80);
-
-  const moderateEfficiency = calculateCacheEfficiency({
-    inputTokens: 700,
-    outputTokens: 100,
-    cachedTokens: 300,
-    cacheReadTokens: 300,
-    cacheWriteTokens: 0,
-    totalCost: 2.50,
-  });
-  assert.equal(moderateEfficiency.kind, 'split');
-  assert.equal(moderateEfficiency.cacheRatioPercent, 30);
-});
-
-test('cache efficiency prefers cacheReadTokens over combined cachedTokens', () => {
-  const result = calculateCacheEfficiency({
-    inputTokens: 200,
-    outputTokens: 50,
-    cachedTokens: 1300,
-    cacheReadTokens: 800,
-    cacheWriteTokens: 500,
-    totalCost: 1.20,
-  });
-
-  assert.equal(result.kind, 'split');
-  assert.equal(result.cacheRatioPercent, 80); // 800/(200+800)，写入缓存不计入复用
-  assert.equal(result.hasCachedData, true);
+test('cache reuse needs a proven read/write split and keeps writes out', () => {
+  const reuse = (fields) => provenCacheReuse({ inputTokens: 200, outputTokens: 50, totalCost: 1.2, ...fields });
+  assert.equal(reuse({ cachedTokens: 800, cacheReadTokens: 800, cacheWriteTokens: 0 }), 0.8);
+  assert.equal(reuse({ cachedTokens: 1300, cacheReadTokens: 800, cacheWriteTokens: 500 }), 0.8);
+  assert.equal(reuse({ cachedTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 500 }), 0);
+  assert.equal(reuse({ cachedTokens: 1300 }), null);
+  assert.equal(reuse({ cachedTokens: 1300, cacheReadTokens: 800, cacheWriteTokens: 400 }), null);
+  assert.equal(reuse({ inputTokens: 0, cachedTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }), null);
 });
 
 test('year heatmap wires onSelectDate drilldown to active day cells', () => {
@@ -6447,11 +6399,11 @@ test('弹窗与模态遮罩使用 Portal 挂载至根节点并保持最高层级
   const dashboardPrefSource = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardDisplayPreferencesDialog.tsx'));
   const confirmSource = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
 
-  // 模态遮罩层级必须高于侧边栏（macos .app-sidebar z-index: 2）
-  assert.match(css, /\.modal-overlay\s*\{[\s\S]*z-index:\s*1000;/);
-  assert.match(css, /\.confirm-overlay\s*\{[\s\S]*z-index:\s*1020;/);
+  // 模态遮罩用对话框层，确认框再高一档。
+  assert.match(css, /\.modal-overlay\s*\{[\s\S]*z-index:\s*var\(--z-modal\);/);
+  assert.match(css, /\.confirm-overlay\s*\{[\s\S]*z-index:\s*calc\(var\(--z-modal\) \+ 2\);/);
   // macOS app-main 不人为限定在低层叠上下文（z-index: 1）
-  assert.doesNotMatch(css, /:root\[data-platform='macos'\] \.app-main\s*\{[^}]*z-index:\s*1;/);
+  assert.doesNotMatch(css, /:root\[data-platform='macos'\] \.app-main\s*\{[^}]*z-index:/);
 
   // 设置页与首页弹窗均使用 createPortal 挂载至 document.body
   assert.match(modelsDevSource, /createPortal\(dialog,\s*document\.body\)/);
@@ -6630,9 +6582,7 @@ test('托盘悬停要先停留才弹出，停留时长两端同源', () => {
 });
 
 test('Android 空图表说人话，不画占位横线', () => {
-  // 旧切片从 V2TrendChart 切到 V2HeatmapChart，跨过了 V2DonutChart（与一个只有字段的数据类）；
-  // 拆分后这两个函数各占一个文件，且都没有再拆出辅助函数，这里原样一并取。
-  const chart = withoutComments(androidUiDeclaration('V2TrendChart', 'V2DonutChart'));
+  const chart = withoutComments(androidUiDeclaration('V2TrendChart'));
   assert.ok(chart.length > 0, '找不到趋势图实现');
 
   // 真机首屏抓到的：没有数据时这张图在正中横一条 divider 色的线，其余 82dp 全空。
@@ -6786,8 +6736,7 @@ test('Android 额度页外层只写到分钟，完整时间戳留在详情', () 
 });
 
 test('Android 额度窗口的重置与状态合成一行', () => {
-  // T10.143f 起额度页窗口行由 V2ProviderCard 调用的 V2ProviderWindowRow 画；旧 V2QuotaWindow
-  // 仍留在 ui/quota/V2QuotaWindow.kt 却已无调用方，守它等于守死代码。先钉住调用链再查实现。
+  // T10.143f 起额度页窗口行由 V2ProviderCard 调用的 V2ProviderWindowRow 画。先钉住调用链再查实现。
   assert.match(androidUiDeclaration('V2ProviderCard'), /V2ProviderWindowRow\(palette, provider, window\)/u,
     '额度卡不再由 V2ProviderWindowRow 画窗口行，契约需要跟着真正渲染的那一份走');
   const win = withoutComments(androidUiDeclaration('V2ProviderWindowRow'));
@@ -6889,11 +6838,8 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
     '复盘范围不得使用返回快照冒充当前日期');
 
   // 覆盖区间由「按日复盘」卡写（那里还带时区）。此前紧挨着的两张卡各写一遍。
-  assert.doesNotMatch(insights, /V2CalendarSummary\(|V2CalendarTable\(/u, '日历不得堆叠重复摘要和金额表');
-  // T10.143f 起在 ui/calendar/V2CalendarSummary.kt；旧切片（到 V2CalendarTable）恰好就是这一个函数。
-  const summary = withoutComments(androidUiDeclaration('V2CalendarSummary'));
-  assert.doesNotMatch(summary, /coverageLabel/u, '活跃日历卡又开始重复覆盖区间');
-  // 但「按日复盘」那一份必须还在，别把「只写一次」做成「一次都不写」。
+  assert.doesNotMatch(insights, /V2CalendarTable\(/u, '日历不得堆叠重复的金额表');
+  // 「按日复盘」那一份必须还在，别把「只写一次」做成「一次都不写」。
   // ADR-ARCH-326 起覆盖区间进了 `heatmap_year_summary` 模板，断言跟着断「五个占位符都在」。
   assert.match(
     calendarCard,
@@ -6926,24 +6872,6 @@ test('Android 明细点击提示按身份派生标题，两种身份指向不同
   // 点击提示必须由「模板 + 标题」组成，而不是自己再写一句。
   assert.match(row, /res\.getString\(R\.string\.detail_open\), v2DetailDialogTitle\(kind, res\)/u,
     '点击提示没有从弹窗标题派生');
-});
-
-test('Android 构成环没有来源时说「暂无构成」，不写「未显示 100%」', () => {
-  // T10.143f 起在 ui/charts/DonutChartCanvas.kt；旧切片（到 HeatmapCellSelection）恰好就是这一个函数。
-  const donut = withoutComments(androidUiDeclaration('V2DonutChart'));
-  assert.ok(donut.length > 0, '找不到构成环实现');
-
-  // segments 非空不等于「有构成」：一个来源都没有时仍会返回一段占满全圆的「未显示」，
-  // 于是画出整圈灰环、圆心写总量、脚注写「未显示 100%」，看着像还没加载完。
-  // 旧写法用的是 segments.isEmpty()，接不住这个状态。
-  assert.match(donut, /val hasBreakdown = presentation\.segments\.any \{ it\.sourceIndex != null \}/u,
-    '构成环没有区分「有段落」与「有构成」');
-  // 文案已进资源（ADR-ARCH-246）：守「空态走哪个键」，措辞归 resources。
-  assert.match(donut, /!hasBreakdown -> res\.getString\(R\.string\.donut_empty\)/u, '构成环圆心没有空态');
-  assert.match(donut, /!hasBreakdown -> res\.getString\(R\.string\.donut_a11y_empty\)/u, '构成环读屏描述没有空态');
-  assert.match(donut, /if \(hasBreakdown\) \{[\s\S]{0,400}?Text\(res\.getString\(R\.string\.donut_hidden/u,
-    '「未显示 X%」又会在没有构成时出现');
-  assert.doesNotMatch(donut, /presentation\.segments\.isEmpty\(\) ->/u, '构成环又用回了 segments.isEmpty()');
 });
 
 test('Android 设置页不替别的屏改口：断网时不写「已连接／已同步」', () => {

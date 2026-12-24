@@ -13,15 +13,42 @@ import { t } from '../i18n';
  */
 export type QuotaLevel = 'ok' | 'warn' | 'critical';
 
+type NamedQuotaProvider = Pick<QuotaProviderEnvelope, 'providerId' | 'displayName'> & Partial<Pick<QuotaProviderEnvelope, 'scope'>>;
+
+/** 采集方式与厂商的说法，不是账号名。 */
+const TECHNICAL_SUFFIXES: ReadonlySet<string> = new Set([
+  'account usage', 'local usage', 'consumer usage', 'openai codex', 'anthropic claude', 'google antigravity',
+]);
+
 /**
- * 来源在界面上的短名。看板、挂件与设置页必须叫同一个名字——用户在设置里钉住
- * 「Claude」，挂件上就得写「Claude」。
+ * 信封名里用来分辨账号的那一段：「Codex Team A」→「Team A」，「Codex account usage」→ null；
+ * 没以来源名开头的，整段都算。与安卓 `resolveDisplayLabel`、托盘与提醒的 `account_suffix` 同一规则，
+ * 用例在 `fixtures/quota-display-v1/cases.json` 的 `accountSuffixes`。
  */
-export function providerDisplayName(
-  provider: Pick<QuotaProviderEnvelope, 'providerId' | 'displayName'> & Partial<Pick<QuotaProviderEnvelope, 'scope'>>,
-): string {
-  return localQuotaProvider(provider.providerId)?.name
-    || (provider.scope === 'manual-budget' ? t('quota.manualBudget') : provider.displayName);
+export function quotaAccountSuffix(provider: NamedQuotaProvider): string | null {
+  const shortName = localQuotaProvider(provider.providerId)?.name;
+  if (!shortName) return null;
+  const raw = provider.displayName.trim();
+  const rest = raw.slice(shortName.length);
+  const named = raw.toLowerCase().startsWith(shortName.toLowerCase()) && (rest === '' || /^[\s·:—-]/.test(rest));
+  const suffix = named ? rest.replace(/^[\s·:—-]+/, '') : raw;
+  const normalized = suffix.toLowerCase().replace(/\s+/g, ' ');
+  const technical = TECHNICAL_SUFFIXES.has(normalized) || (shortName === 'Claude' && normalized === 'code');
+  return suffix && !technical ? suffix : null;
+}
+
+/**
+ * 来源在界面上的名字。看板、挂件与设置页必须叫同一个名字——用户在设置里钉住
+ * 「Claude」，挂件上就得写「Claude」。
+ *
+ * 平时是短名；`siblings`（同一屏的全部来源）里同一来源不止一个账号时才带账号后缀（`Codex · Team A`）。
+ */
+export function providerDisplayName(provider: NamedQuotaProvider, siblings: readonly NamedQuotaProvider[] = []): string {
+  const shortName = localQuotaProvider(provider.providerId)?.name;
+  if (!shortName) return provider.scope === 'manual-budget' ? t('quota.manualBudget') : provider.displayName;
+  const accounts = siblings.filter((item) => item.providerId === provider.providerId).length;
+  const suffix = accounts > 1 ? quotaAccountSuffix(provider) : null;
+  return suffix ? `${shortName} · ${suffix}` : shortName;
 }
 
 /** 可用低于这个百分比算告急；速度预测的「会偏紧」用同一条线。 */
@@ -72,10 +99,16 @@ export function readQuotaWindow(window: QuotaWindowSnapshot, now: number): Quota
 
 export interface QuotaWindowHighlight extends QuotaWindowReading {
   providerId: string;
+  scope: QuotaWindowSnapshot['scope'];
   providerName: string;
   windowId: string;
   windowLabel: string;
   level: QuotaLevel;
+}
+
+/** 同一来源的两个账号可能有同名窗口，所以键里带上范围。 */
+export function quotaHighlightKey({ providerId, scope, windowId }: Pick<QuotaWindowHighlight, 'providerId' | 'scope' | 'windowId'>): string {
+  return `${providerId}:${scope}:${windowId}`;
 }
 
 interface HighlightLabels {
@@ -111,6 +144,7 @@ export function collectQuotaHighlights(
       highlights.push({
         ...reading,
         providerId: provider.providerId,
+        scope: provider.scope,
         providerName: labels.providerName(provider),
         windowId: window.windowId,
         windowLabel,
@@ -119,5 +153,5 @@ export function collectQuotaHighlights(
     }
   }
   return highlights.sort((left, right) => compareQuotaReadings(left, right)
-    || `${left.providerId}:${left.windowId}`.localeCompare(`${right.providerId}:${right.windowId}`));
+    || quotaHighlightKey(left).localeCompare(quotaHighlightKey(right)));
 }

@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   computer keeps what was already uploaded. See `docs/contracts/peer-sync-v1.md` §6.
 - Settings › Data › Start of day: choose when a day begins (0–6). It decides which day
   late-night usage counts toward in today and this-week figures, daily and weekly budgets, exports by
-  range and the static wallpaper; no stored record is modified.
+  range, the behaviour page, usage anomalies and the static wallpaper; no stored record is modified.
 - Weekly and monthly usage reports under Usage › Reports: totals, cache reuse, splits by Agent, model and account, change against the previous period, the most expensive sessions, quota readings and budget results. Reports export as a share image, a single-file HTML page or a PDF via print, and an optional reminder posts a system notification every Monday (or on the 1st) at 09:00.
 - Unsigned Linux x64 packages (AppImage, deb, rpm) built by `unsigned-linux-packages.yml`, with `tokenledger-cli` bundled. Every build installs the deb and runs the AppImage under Xvfb to check the main window, tray registration, start-at-login entry, XDG data folder, first scan and single-instance handoff.
 - Start at login on Linux: the toggle in Settings › Scan & startup writes an XDG autostart entry (for the AppImage it points at the image file and follows it when moved). Windows and macOS still show it as unsupported.
@@ -47,12 +47,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android session revocation and shared-refresh coordination are now persisted, so a revoked session stays revoked across restarts.
 - Desktop animations now use one set of speeds, so panels, dialogs, switches and progress bars move alike. Turning on "reduce motion" in the system settings applies everywhere, including the jump to the cloud sign-in form.
 - The static wallpaper writes token counts the same way as the dashboard: billions are shown as B, and 999,999 reads 1.00M instead of 1000.0K. Chart axis labels follow the same rule.
+- `tokenledger-cli` tables and MCP text write numbers the way the app does (`1.6K`, `<$0.01`, `≈$0.75`) and use the same quota levels: below 20% is critical, below 50% is tight. The MCP `pace_usage` prompt follows these levels. Numbers and field names in `--json` are unchanged (only its ready-made `text` line follows the new style); scripts should read those.
+- Cache reuse is shown with one decimal everywhere, on desktop and Android.
+- When one quota source has several accounts, the desktop app names the account ("Codex · Team A").
+- Qwen Code, Copilot, Cline, Roo Code, Kilo Code and Goose have proper names and fixed chart colours. Qwen Code and Copilot sessions can be grouped by project.
+- Android shows the proper names of tools, and two quota messages now say what to do on the computer.
+- State files that contain usage or addresses are readable only by the current user.
 
 ### Fixed
 
 - A day that starts later than midnight (Settings › Data › Start of day) is now applied the same way to usage details, CLI exports by range, budget periods and alerts, the weekly trend and the static wallpaper. The wallpaper also counts gateway requests, so its totals match the dashboard. The tray's "today" figure rolls over at that hour too.
 - Changing a setting or dragging a slider no longer switches back something you just changed from the tray, the widget or another window. If the settings file cannot be read, the app says so and never saves over it.
 - Extra Codex folders entered in Settings › Scan & startup are now saved. Previously the list was dropped.
+- Codex usage is found when `CODEX_HOME` points somewhere else. `~/.codex` is still read, and nothing is counted twice.
+- Trae and DeepSeek desktop records without a model name are no longer filed under a real model. New records use `trae-unknown` and `deepseek-unknown`; estimated costs are unchanged.
+- Placeholder model names no longer appear in the list of models that need a price.
 - On Windows, settings and alert state are saved even while another program has the file open.
 - The cloud overview is no longer marked as an old snapshot when the numbers on screen are current (desktop and Android).
 - Your cloud key, sign-in tokens and synced data are no longer passed on when a cloud address redirects elsewhere. If your own cloud sits behind a redirect, enter the final address.

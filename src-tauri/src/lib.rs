@@ -41,6 +41,7 @@ mod cloud_session;
 mod cloud_snapshot;
 mod cloud_stats;
 mod cloud_sync;
+mod codex_home;
 mod cross_process_lock;
 mod generation;
 mod mcp;
@@ -458,7 +459,6 @@ pub fn run() {
             commands::restore_claude_statusline_setup,
             commands::get_claude_quota_setup,
             commands::detect_quota_sources,
-            commands::detect_scan_agents,
             commands::list_quota_balance_sources,
             commands::set_quota_balance_source,
             commands::list_quota_experimental_plans,

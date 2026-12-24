@@ -132,23 +132,13 @@ export function summaryEffectiveTokens(summary: Summary): number {
 /**
  * 缓存复用率（命中率）的**唯一算法**：缓存读 ÷（未命中输入 + 缓存读），0–1；没有输入时不可得。
  *
- * 写入缓存是新写入而非“复用”，不进分子分母。读写拆分能不能信、不可得时显示什么、
- * 舍入到几位，由各调用方决定。
+ * 写入缓存是新写入而非“复用”，不进分子分母。用量记录与汇总用
+ * `provenCacheReuse`（先核对读写拆分）；写成文字一律用 `formatCacheReuse`。
  */
 export function cacheHitRate(input: number | undefined, cacheRead: number | undefined): number | null {
   if (typeof cacheRead !== 'number' || !Number.isFinite(cacheRead)) return null;
   const denominator = (input || 0) + cacheRead;
   return denominator > 0 ? cacheRead / denominator : null;
-}
-
-/**
- * 汇总的缓存复用率；来源不能证明读写拆分时不可得，不按 0 显示。
- *
- * 与 `summaryEffectiveTokens` 同属 `Summary` 的派生口径，因此放在契约文件里：
- * 看板、周期总结都读这一个实现，不再由某个页面自己推导。
- */
-export function summaryCacheReuse(summary: Summary): number | null {
-  return cacheHitRate(summary.inputTokens, summary.cacheReadTokens);
 }
 
 /**
@@ -267,6 +257,7 @@ export interface StatsQueryContext {
   /** 仅 `range = 'custom'` 时存在的本地日期闭区间（YYYY-MM-DD，含两端）。 */
   start?: string;
   end?: string;
+  byDayStart?: true;
   /** Additive response aliases for pre-multi-filter v2 readers. */
   machine?: string | null;
   tool?: string | null;
@@ -687,21 +678,11 @@ export interface AppSettings {
    */
   readonly model_access_enabled?: boolean;
   readonly model_access_version?: number;
-  colorblind_palette: boolean;
-  reduced_motion: string;
   tray_click_action: string;
-  preferred_terminal: string;
-  panel_shortcut: string;
-  quota_display_mode: string;
-  quota_refresh_policy: string;
-  display_currency: string;
-  number_unit_style: string;
   day_rollover_hour: number;
   disabled_scan_tools: string[];
   known_scan_tools: string[];
   scan_auto_enable_new_agents: boolean;
-  peer_data_dir: string | null;
-  peer_auto_import_enabled: boolean;
   gateway_port: number;
   gateway_quit_protection: string;
   gateway_paused: boolean;
@@ -726,12 +707,6 @@ export type GeneralSettingKey = Exclude<keyof AppSettings, DedicatedSettingKey>;
 /** 交给 `save_settings` 的内容：只有用户改过的字段。 */
 export type SettingsChanges = Partial<Pick<AppSettings, GeneralSettingKey>>;
 
-export interface DetectedScanAgent {
-  id: string;
-  label: string;
-  detected: boolean;
-}
-
 export interface DbInfo {
   path: string;
   totalRecords: number;
@@ -749,6 +724,8 @@ export type RangeKey = 'today' | 'week' | 'month' | 'year' | 'all' | 'custom';
 export interface CustomDateRange {
   start: string;
   end: string;
+  /** 单日，且按用户的一天（每天的起始时刻起 24 小时）取数：从图表或异常点进某一天时用，仅本机。 */
+  byDayStart?: true;
 }
 export type DataScope = 'local' | 'cloud';
 export type StatsErrorAction = 'load' | 'scan';
@@ -1091,21 +1068,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   quota_antigravity_codexbar_enabled: false,
   quota_custom_endpoints: [],
   quota_snapshot_sync_enabled: false,
-  colorblind_palette: false,
-  reduced_motion: 'system',
   tray_click_action: 'panel',
-  preferred_terminal: 'auto',
-  panel_shortcut: '',
-  quota_display_mode: 'remaining',
-  quota_refresh_policy: 'auto',
-  display_currency: 'USD',
-  number_unit_style: 'en',
   day_rollover_hour: 0,
   disabled_scan_tools: [],
   known_scan_tools: [],
   scan_auto_enable_new_agents: true,
-  peer_data_dir: null,
-  peer_auto_import_enabled: true,
   gateway_port: 3462,
   gateway_quit_protection: 'ask',
   gateway_paused: false,

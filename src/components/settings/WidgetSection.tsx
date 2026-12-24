@@ -109,6 +109,10 @@ function WidgetContentGroup(props: ContentGroupProps) {
   const pinnedMissing =
     config.providerId !== null &&
     !quotaProviders.some((item) => item.providerId === config.providerId);
+  // 钉住的是来源：同一来源有几个账号时只列一次，选中后几个账号都显示。
+  const sources = quotaProviders.filter((item, index) => (
+    quotaProviders.findIndex((other) => other.providerId === item.providerId) === index
+  ));
   return (
     <SettingsGroup>
       <SettingsRow
@@ -189,7 +193,7 @@ function WidgetContentGroup(props: ContentGroupProps) {
           }
         >
           <option value="">{t('widgetSection.quotaSource.all')}</option>
-          {quotaProviders.map((item) => (
+          {sources.map((item) => (
             <option key={item.providerId} value={item.providerId}>
               {providerDisplayName(item)}
             </option>

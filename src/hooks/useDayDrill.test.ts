@@ -8,6 +8,7 @@ import { installDevMockTauri } from '../devMockTauri';
 import type { CustomDateRange, DataScope, RangeKey, StatsData, Tab, UsageDetailsResponse } from '../types';
 import {
   dayDrillCopy,
+  behaviorDayRange,
   isDayDrillQuery,
   originFiltersFor,
   useDayDrill,
@@ -159,6 +160,20 @@ describe('overview day drill-down (audit P0-1)', () => {
     expect(new Set(page.items.map((item) => item.tool)).size).toBeGreaterThan(1);
   });
 
+  it('reads the user day when the date was split at the day start', async () => {
+    await invoke('save_settings', { changes: { day_rollover_hour: 4 } });
+    const { result } = renderHook(() => useAppSlice('local'));
+    act(() => { result.current.drill.drillIntoDay(DRILL_DAY, undefined, true); });
+    expect(result.current.customRange).toEqual({ start: DRILL_DAY, end: DRILL_DAY, byDayStart: true });
+    const page = await loadDetails(result);
+    expect(page.items.length).toBeGreaterThan(0);
+    const from = new Date(`${DRILL_DAY}T04:00:00`).getTime();
+    expect(page.items.every((item) => {
+      const at = new Date(item.timestamp.replace(' ', 'T')).getTime();
+      return at >= from && at < from + 24 * 3_600_000;
+    })).toBe(true);
+  });
+
   it('narrows the day to the focused Agent when the drill comes from a focused calendar', () => {
     const { result } = renderHook(() => useAppSlice('local'));
     act(() => { result.current.drill.drillIntoDay(DRILL_DAY, { tools: ['codex'], models: [] }); });
@@ -285,6 +300,7 @@ describe('day drill and scope switches (T10.185: cloud can express a day too)', 
 describe('day drill helpers', () => {
   const drill = (range: RangeKey, customRange: CustomDateRange | null = null): DayDrill => ({
     date: '2026-09-12',
+    bounds: { start: '2026-09-12', end: '2026-09-12' },
     origin: { scope: 'local', tab: 'dashboard', range, customRange, filters: EMPTY_DETAIL_FILTERS },
   });
 
@@ -296,6 +312,27 @@ describe('day drill helpers', () => {
     expect(isDayDrillQuery(target, 'month', null, EMPTY_DETAIL_FILTERS)).toBe(false);
     expect(isDayDrillQuery(target, 'custom', day, { ...EMPTY_DETAIL_FILTERS, search: 'x' })).toBe(false);
     expect(isDayDrillQuery(target, 'custom', day, { ...EMPTY_DETAIL_FILTERS, machines: ['Studio-PC'] })).toBe(false);
+  });
+
+  it('leaves the drill when the same date is switched between the user day and the calendar day', () => {
+    const calendar = { start: '2026-09-12', end: '2026-09-12' };
+    const userDay = { ...calendar, byDayStart: true as const };
+    const target = { ...drill('month'), bounds: userDay };
+    expect(isDayDrillQuery(target, 'custom', userDay, EMPTY_DETAIL_FILTERS)).toBe(true);
+    expect(isDayDrillQuery(target, 'custom', calendar, EMPTY_DETAIL_FILTERS)).toBe(false);
+  });
+
+  it('opens a behavior day with the records its chart shows', () => {
+    const date = '2026-10-01';
+    const calendar = { start: date, end: date };
+    const userDay = { ...calendar, byDayStart: true as const };
+    // 当前范围只有这一天：手选的日历日与从异常进入的用户日都原样沿用。
+    expect(behaviorDayRange(date, 'custom', calendar, 4)).toEqual(calendar);
+    expect(behaviorDayRange(date, 'custom', userDay, 4)).toEqual(userDay);
+    // 从更长的范围点进来：起始时刻不是零点时取用户的那一天。
+    expect(behaviorDayRange(date, 'custom', { start: '2026-09-28', end: date }, 4)).toEqual(userDay);
+    expect(behaviorDayRange(date, 'month', null, 4)).toEqual(userDay);
+    expect(behaviorDayRange(date, 'month', null, 0)).toEqual(calendar);
   });
 
   it('names the day and the way back', () => {

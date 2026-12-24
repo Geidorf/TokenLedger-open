@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.sources
 
+import com.jeidorf.tokenledger.mobile.toolDisplayName
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -151,7 +152,7 @@ internal fun V2SourceAnalysis(
                 kotlin.math.abs(rows.sumOf { it.cost ?: 0.0 } - stats.summary.totalCost) < 0.000001
             sorted.firstOrNull()?.let { row ->
                 sourceCostStructureLabel(
-                    row.name,
+                    if (showModels) row.name else toolDisplayName(row.name, res),
                     row.cost,
                     stats.summary.totalCost,
                     row.effective,
@@ -175,7 +176,7 @@ internal fun V2SourceAnalysis(
             V2SourceRow(
                 palette,
                 if (showModels) palette.violet else listOf(palette.blue, palette.green, palette.amber, palette.violet)[stableToolColorIndex(row.name)],
-                row.name,
+                if (showModels) row.name else toolDisplayName(row.name, res),
                 value = if (showCost) costText else v2FormatTokens(row.tokens),
                 note = res.getString(
                     R.string.sources_row_note,

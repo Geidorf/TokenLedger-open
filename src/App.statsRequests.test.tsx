@@ -34,8 +34,8 @@ function answer(payload: Record<string, unknown>) {
   };
 }
 
-const echoSame = ({ range, timezone, machines, tools, models, search, tokenMode, start, end }: Record<string, unknown>) => ({
-  range, timezone, machines, tools, models, search, tokenMode, ...(start ? { start, end } : {}),
+const echoSame = ({ range, timezone, machines, tools, models, search, tokenMode, start, end, byDayStart }: Record<string, unknown>) => ({
+  range, timezone, machines, tools, models, search, tokenMode, ...(start ? { start, end } : {}), ...(byDayStart ? { byDayStart } : {}),
 }) as Partial<StatsQueryContext>;
 const echoOther = (payload: Record<string, unknown>) => ({ ...echoSame(payload), timezone: 'Pacific/Chatham' });
 
@@ -91,6 +91,17 @@ describe('get_cached_stats 五个调用方的请求', () => {
     await waitFor(() => expect(lastPayload()).toEqual({
       ...common, scope: 'cloud', range: 'custom', start: '2026-10-01', end: '2026-10-07', deviceFilter: 'studio', machines: ['studio'],
     }));
+  });
+
+  it('看板：按起始时刻分的一天随请求送出，回显对得上', async () => {
+    const { result } = renderStats();
+    await waitFor(() => expect(result.current.stats).not.toBeNull());
+    const day = { start: '2026-10-19', end: '2026-10-19', byDayStart: true as const };
+    act(() => result.current.changeRange('custom', day));
+    await waitFor(() => expect(lastPayload()).toMatchObject({ scope: 'local', range: 'custom', ...day }));
+    await waitFor(() => expect(result.current.statsLoading).toBe(false));
+    expect(result.current.statsError).toBe('');
+    expect(result.current.stats?.meta?.query).toMatchObject(day);
   });
 
   it('周期报告：本期与上一期各读一段', async () => {

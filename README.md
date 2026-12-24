@@ -117,7 +117,7 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 | 工具 | 数据源 | 记录条件或粒度 | `session_id` | `unique_key` |
 | --- | --- | --- | --- | --- |
 | Claude | Claude Code `~/.claude/projects/**/*.jsonl`；macOS `~/Library/Application Support/{Claude,Claude-3p}/local-agent-mode-sessions/**/*.jsonl`；Windows `%APPDATA%`/`%LOCALAPPDATA%` 同名目录及 `%LOCALAPPDATA%/Packages/Claude_*/LocalCache/Roaming/{Claude,Claude-3p}/local-agent-mode-sessions/**/*.jsonl`；Linux/XDG 同名 best-effort 目录 | `type == "assistant"` 且 `message.usage` 存在；所有已变化文件跨 CLI/Desktop/Cowork 根目录共用一次去重，未变化文件按 `claude-jsonl-v2` checkpoint 跳过 | 文件名 stem | `claude_{message.id}_{requestId}`；全局取最完整流式快照，后续更完整快照条件更新原行。无 `message.id` 的旧日志回退 `claude_{session_id}_{uuid或line_行号}` |
-| Codex | `~/.codex/sessions/**/rollout-*.jsonl` 与 `~/.codex/archived_sessions/rollout-*.jsonl`；以及 Multica Desktop 的任务级 `~/multica_workspaces_*/<workspace>/<task>/codex-home/{sessions,archived_sessions}/**/rollout-*.jsonl`（见下方 Multica 说明）；Cindy 桌面端的 `<userData>/codex-home` 与按账号分开的 `<userData>/codex-accounts/<owner>/<provider>`（见下方 Cindy 说明）；设置「扫描与启动」里填写的额外目录 | `type == "event_msg"` 且 `payload.type == "token_count"`；优先采用逐请求 `last_token_usage`，缺失时才对累计值求高水位增量；同计数 lane 最近一次或全局紧邻的完整 `total + last` 签名重复置零；fork/subagent 中与父任务截至分叉时刻匹配的有序回放前缀只恢复基线、不出账 | 文件名尾部 UUID，并与首个 `session_meta.payload.id` 交叉校验 | `codex_v2_{root_thread_uuid}_{非零事件序号}`；序号在文件内重复归零后、父回放过滤前分配，活动文件移入归档仍保持幂等 |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` 与 `~/.codex/archived_sessions/rollout-*.jsonl`；设置了绝对路径 `CODEX_HOME` 时另读该目录下的同名两处，`~/.codex` 照旧读取，同一目录只读一次；以及 Multica Desktop 的任务级 `~/multica_workspaces_*/<workspace>/<task>/codex-home/{sessions,archived_sessions}/**/rollout-*.jsonl`（见下方 Multica 说明）；Cindy 桌面端的 `<userData>/codex-home` 与按账号分开的 `<userData>/codex-accounts/<owner>/<provider>`（见下方 Cindy 说明）；设置「扫描与启动」里填写的额外目录 | `type == "event_msg"` 且 `payload.type == "token_count"`；优先采用逐请求 `last_token_usage`，缺失时才对累计值求高水位增量；同计数 lane 最近一次或全局紧邻的完整 `total + last` 签名重复置零；fork/subagent 中与父任务截至分叉时刻匹配的有序回放前缀只恢复基线、不出账 | 文件名尾部 UUID，并与首个 `session_meta.payload.id` 交叉校验 | `codex_v2_{root_thread_uuid}_{非零事件序号}`；序号在文件内重复归零后、父回放过滤前分配，活动文件移入归档仍保持幂等 |
 | OpenCode | `$XDG_DATA_HOME/opencode/opencode.db`（缺省 `~/.local/share`）的 `message` 表 | `data.tokens` 存在，且三类 Token 不全为 0 | `message.session_id`，缺失为 `unknown_session` | `opencode_{message.id}` |
 | Kilo | `$XDG_DATA_HOME/kilo/kilo.db`（缺省 `~/.local/share`）的 `message` 表 | 同 OpenCode | `message.session_id`，缺失为 `unknown_session` | `kilo_{message.id}` |
 | AntGravity | `~/.gemini/{antigravity,antigravity-cli}/brain/<会话>/.system_generated/logs/transcript.jsonl` | `MODEL/PLANNER_RESPONSE/DONE` 完整顶层用量；旧 App 无用量且无 status 的记录保留估算 | 根下合法会话目录名 | `antigravity_{session_id}_{step_index}` |
@@ -159,8 +159,8 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 | Qclaw Hermes 响应库 | `response.usage.input_tokens` | `response.usage.output_tokens` | `cache_read_input_tokens + cache_creation_input_tokens` | `response.model`，缺失为 `hermes-model` | 不落库 |
 | Hermes | `sessions.input_tokens` | `sessions.output_tokens` | `cache_read_tokens + cache_write_tokens` | `sessions.model` | `actual_cost_usd`，缺失用 `estimated_cost_usd` |
 | ReasoniX | `max(cacheMissTokens, promptTokens - cacheHitTokens)`：中转 provider 不一定回传缓存明细，只取 `cacheMissTokens` 会漏掉真实付费的输入 | `completionTokens`，旧格式 `totalCompletionTokens`（已含 `reasoningTokens`，不另计） | `cacheHitTokens` | 会话 `<id>.jsonl.meta` 的 `model`，缺失回退候选 `config.toml` 的 `default_model`、旧版 `config.json` 的 `model`，再缺失为 `reasonix-agent` | `sessionCostUsd`，旧格式 `totalCostUsd`；为 0 时视为「该 provider 未配置价格」并留空交给价格表 |
-| Trae | 当 `source != "llm_default"` 时为 `item_token_usage`，否则为 0 | 当 `source == "llm_default"` 时为 `item_token_usage`，否则为 0 | 固定 0 | 日志内转义 JSON 的 `model` 或 `model_name`，缺失为 `MiniMax-M2.7` | 不落库 |
-| DeepSeek GUI | `cacheMissTokens` 增量；缺失时由 `promptTokens - cacheHitTokens` 推导 | `completionTokens` 或 `completion_tokens` 的增量 | `cacheHitTokens`、`cachedTokens` 或 `cached_tokens` 的增量 | `data.model`，缺失为 `deepseek-v4-pro` | 不落库 |
+| Trae | 当 `source != "llm_default"` 时为 `item_token_usage`，否则为 0 | 当 `source == "llm_default"` 时为 `item_token_usage`，否则为 0 | 固定 0 | 日志内转义 JSON 的 `model` 或 `model_name`，缺失记占位名 `trae-unknown`，按 `minimax-m2.7` 估价 | 不落库 |
+| DeepSeek GUI | `cacheMissTokens` 增量；缺失时由 `promptTokens - cacheHitTokens` 推导 | `completionTokens` 或 `completion_tokens` 的增量 | `cacheHitTokens`、`cachedTokens` 或 `cached_tokens` 的增量 | `data.model`，缺失记占位名 `deepseek-unknown`，按 `deepseek-v4-pro` 估价 | 不落库 |
 | DeepSeek 官方 DSH | `data.usage.inputTokens`（已排除缓存读取） | `data.usage.outputTokens`；`reasoningTokens` 是其中的推理细分，不另行相加 | `data.usage.cacheReadTokens`；无缓存写字段，`cache_write_tokens = 0` | `data.message.source.model`，缺失回退最近 `request/header.data.header.config.model`，再缺失为 `dsh-unknown` | 不落库 |
 | Grok CLI | `max(prompt_tokens - cached_prompt_tokens, 0)`（`prompt_tokens` 含缓存读，落库前归一为净输入） | `completion_tokens`；`reasoning_tokens` 是其中的推理细分，不另行相加 | `cached_prompt_tokens`；无缓存写字段，`cache_write_tokens = 0` | 会话 `summary.json` 的 `current_model_id`（按 `sid` 映射，经 `clean_model_name`），缺失为 `grok-unknown` | 不落库 |
 | Gemini CLI | `tokens.input - tokens.cached`（官方 `promptTokenCount` 含缓存；必须满足 `total = input + output + thoughts`） | `tokens.output + tokens.thoughts`（官方 `candidatesTokenCount` 与 `thoughtsTokenCount` 均计入输出） | `tokens.cached`；无缓存写字段，`cache_write_tokens = 0` | 消息内 `model`（经 `clean_model_name`，是实际调用的模型而非 settings.json 配置），缺失为 `gemini-unknown` | 不落库 |
@@ -223,7 +223,8 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 | OpenCode / Kilo | 首条助手消息 `data.path.cwd`（`path.root` 作仓库根，只在 SQLite 内提取），缺失时取 `session.directory` |
 | Zcode | `session.directory`（旧库 `session.path`） |
 | MiniMax Code | v2 `local_runtime_sessions.project_workspace_dir`，缺失时取 `workspace_dir`，默认工作区归“托管会话”；旧库 `sessions.workspace_dir` |
-| WorkBuddy 项目日志 | JSONL 行顶层 `cwd` |
+| WorkBuddy 项目日志、Qwen Code | JSONL 行顶层 `cwd` |
+| GitHub Copilot CLI | `session.start` 事件的 `data.context.cwd` |
 | Qclaw JSONL / Pi | 会话头 `cwd` |
 | Hermes | `sessions.cwd`，`sessions.git_repo_root` 作仓库根，缺 `cwd` 时取仓库根 |
 | ReasoniX | meta 的 `workspace_root` / `workspace`，缺失时按同目录、编码核对一致的会话推断 |
@@ -232,7 +233,7 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 | Grok CLI | `summary.json` 的 `info.cwd`，`git_root_dir` 作仓库根，缺 `cwd` 时取仓库根 |
 | Gemini CLI | 会话所在 `tmp/<项目短名>/.project_root`，只取首个非空行，最多 4 KiB；另读会话文件开头的 `sessionId` 以定位会话 |
 | Kimi Code / Kimi Desktop | 依次取 `state.json.workDir`、`session_index.jsonl` 的 `workDir`、`state.json.cwd`、`workspaces.json` 的工作区 `root`（只接受字符串） |
-| Antigravity、腾讯 Marvis、Trae、WorkBuddy Agent 日志、Qclaw Hermes 响应库、Qwen Code（记录里有 `cwd`，项目索引暂未接入） | 无，显示为“未归属” |
+| Antigravity、腾讯 Marvis、Trae、WorkBuddy Agent 日志、Qclaw Hermes 响应库、Cline / Roo Code / Kilo Code、goose | 无，显示为“未归属” |
 
 ---
 

@@ -11,8 +11,10 @@ import { t, useLang } from '../i18n';
 import '../styles/quotaHighlights.css';
 
 /** 与完整额度列表共用契约与标签；仅呈现服务商直接提供的可用百分比。 */
-export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
+export function QuotaHighlights({ providers, allProviders = providers, refreshFailed, onOpen }: {
   providers: readonly QuotaProviderEnvelope[];
+  /** Every source including hidden ones, so a name does not change when a sibling account is hidden. */
+  allProviders?: readonly QuotaProviderEnvelope[];
   refreshFailed: boolean;
   onOpen: () => void;
 }) {
@@ -26,7 +28,9 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
       if (!reading) return [];
       return [{ ...reading,
         key: JSON.stringify([provider.providerId, provider.scope, window.windowId]),
-        providerName: providerDisplayName(provider),
+        // 图标按来源认，不受账号后缀影响。
+        iconName: providerDisplayName(provider),
+        providerName: providerDisplayName(provider, allProviders),
         label: company ? companyQuotaWindowLabel(window.windowId)! : quotaWindowDisplayLabel(window),
         stale: refreshFailed || provider.status === 'stale' || reading.status === 'stale',
       }];
@@ -45,8 +49,8 @@ export function QuotaHighlights({ providers, refreshFailed, onOpen }: {
       {highlights.slice(0, 3).map(item => <div key={item.key} className="quota-highlight" data-level={item.stale ? 'stale' : quotaLevel(item.remaining)}>
         <div className="quota-highlight-title">
           <span className="quota-highlight-provider">
-            {resolveBrandIconKey(item.providerName) ? <BrandIcon name={item.providerName} size={16} /> : <ProviderFallbackIcon name={item.providerName} size={16} />}
-            <strong>{item.providerName}</strong>
+            {resolveBrandIconKey(item.iconName) ? <BrandIcon name={item.iconName} size={16} /> : <ProviderFallbackIcon name={item.iconName} size={16} />}
+            <strong title={item.providerName}>{item.providerName}</strong>
           </span>
           <span>{item.label}</span>
         </div>

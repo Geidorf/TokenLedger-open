@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { cacheHitRate, effectiveTokenTotal, type BehaviorAnalysisResponse, type LogHistoryItem, type UsageDetailsEnvelope } from '../../types';
 import { isUnavailableEnvelope, normalizeStatsQuery } from '../../utils/frontendContracts';
-import { resolveCacheBreakdown } from '../../utils/cacheDisplay';
+import { provenCacheReuse, resolveCacheBreakdown } from '../../utils/cacheDisplay';
 import { contextComposition, CONTEXT_SEGMENTS, type ContextSegmentKey } from '../../utils/contextComposition';
 import { isKnownCost } from '../../utils/format';
 import type { SessionDetailRef } from './sessionDetailRoute';
@@ -78,12 +78,6 @@ export function requestCount(item: LogHistoryItem): number | null {
 }
 
 
-/** 只在读写拆分可证明时给命中率，与「请求」子页的展开行一致。 */
-function rowCacheHit(item: LogHistoryItem): number | null {
-  const split = resolveCacheBreakdown(item);
-  return split.kind === 'split' ? cacheHitRate(item.inputTokens, split.read) : null;
-}
-
 export interface TimelineEntry {
   item: LogHistoryItem;
   /** 会话内第几行（从 1 起）。 */
@@ -130,7 +124,7 @@ export function buildTimeline(items: LogHistoryItem[]): TimelineEntry[] {
     if (isKnownCost(item.cost)) running += item.cost;
     const switchedFrom = previousModel !== null && item.model !== previousModel ? previousModel : null;
     previousModel = item.model;
-    return { item, ordinal: index + 1, switchedFrom, cacheHit: rowCacheHit(item), cumulativeCost: running };
+    return { item, ordinal: index + 1, switchedFrom, cacheHit: provenCacheReuse(item), cumulativeCost: running };
   });
 }
 
@@ -248,7 +242,11 @@ export function peerWindow(lastDay: string, days = PEER_WINDOW_DAYS): { start: s
 }
 
 /** 同一工具其他会话的平均值；当前会话不计入。没有其他会话时为 null。 */
-export function peerAverage(response: BehaviorAnalysisResponse, self: { sessionId: string; tool: string }): PeerAverage | null {
+export function peerAverage(
+  response: BehaviorAnalysisResponse,
+  self: { sessionId: string; tool: string },
+  window: { start: string; end: string },
+): PeerAverage | null {
   const tool = self.tool.toLowerCase();
   const others = response.sessions.filter(session => session.tool.toLowerCase() === tool && session.id !== self.sessionId);
   if (!others.length) return null;
@@ -256,8 +254,8 @@ export function peerAverage(response: BehaviorAnalysisResponse, self: { sessionI
   const allCosts = costs.every(isKnownCost);
   return {
     tool: self.tool,
-    windowStart: response.meta.start,
-    windowEnd: response.meta.end,
+    windowStart: window.start,
+    windowEnd: window.end,
     sessions: others.length,
     topOnly: response.meta.sessionsTruncated,
     tokens: others.reduce((sum, session) => sum + num(session.tokens), 0) / others.length,
@@ -283,7 +281,7 @@ export async function loadPeerAverage(self: { sessionId: string; tool: string; l
       tokenMode: 'effective',
     },
   });
-  return peerAverage(response, self);
+  return peerAverage(response, self, window);
 }
 
 export interface WindowTotals {

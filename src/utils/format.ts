@@ -103,6 +103,15 @@ export function formatSharePercent(share: number): string {
   return `${(share * 100).toFixed(share >= 0.1 || share === 0 ? 0 : 1)}%`;
 }
 
+/**
+ * 缓存复用率（`cacheHitRate` 的 0–1 结果）的唯一写法：一律 1 位小数，缓存读为 0 写 `0.0%`；
+ * 只有 null（没有可信的读写拆分，或输入与缓存读都是 0）才写「不可得」。
+ * 界面、报告与导出都走这里；`lang` 只给固定中文的导出件传。
+ */
+export function formatCacheReuse(rate: number | null, lang?: Lang): string {
+  return rate === null ? t('format.unavailable', undefined, lang) : `${(Math.round(rate * 1000) / 10).toFixed(1)}%`;
+}
+
 // Token magnitudes: K keeps one decimal, M and B keep two (T10.161 added B, so
 // cache-inclusive totals no longer render as `3456.78M`). The unit follows the
 // absolute value and the sign is kept, so negative deltas abbreviate the same

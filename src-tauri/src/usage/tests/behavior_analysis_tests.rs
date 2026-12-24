@@ -1266,6 +1266,7 @@ fn behavior_pricing_benchmark() {
     let now = instant(SHANGHAI, "2026-09-29 12:00:00");
     let bounds = query_bounds(query.range, now, DayStart::CALENDAR).unwrap();
     let window = BehaviorWindow {
+        day_start: DayStart::CALENDAR,
         start: bounds.current_start,
         truncated: false,
     };

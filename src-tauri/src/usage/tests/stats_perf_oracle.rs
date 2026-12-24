@@ -840,6 +840,7 @@ fn get_usage_details_impl_at(
         token_mode: raw.token_mode.or_else(|| Some("effective".to_string())),
         start: raw.start,
         end: raw.end,
+        by_day_start: raw.by_day_start,
     })?;
     get_usage_details_normalized_at(
         app,

@@ -126,8 +126,9 @@ describe('时间线与概要', () => {
 });
 
 describe('同类会话平均', () => {
+  const window = { start: '2026-06-16', end: '2026-07-15' };
   const response = {
-    meta: { start: '2026-06-16', end: '2026-07-15', sessionsTruncated: false },
+    meta: { ...window, sessionsTruncated: false },
     sessions: [
       { id: 'sess-1', tool: 'claude', tokens: 9000, requests: 9, cost: 9 },
       { id: 'sess-2', tool: 'claude', tokens: 1000, requests: 2, cost: 1 },
@@ -137,13 +138,13 @@ describe('同类会话平均', () => {
   } as unknown as BehaviorAnalysisResponse;
 
   it('只平均同一工具的其他会话', () => {
-    expect(peerAverage(response, { sessionId: 'sess-1', tool: 'claude' })).toMatchObject({ sessions: 2, tokens: 2000, rows: 3, cost: 2, windowStart: '2026-06-16' });
+    expect(peerAverage(response, { sessionId: 'sess-1', tool: 'claude' }, window)).toMatchObject({ sessions: 2, tokens: 2000, rows: 3, cost: 2, windowStart: '2026-06-16' });
   });
 
   it('有会话费用不可得时平均费用不可得；没有其他会话时为 null', () => {
     const partial = { ...response, sessions: [...response.sessions, { id: 'sess-5', tool: 'claude', tokens: 2000, requests: 3, cost: null }] } as BehaviorAnalysisResponse;
-    expect(peerAverage(partial, { sessionId: 'sess-1', tool: 'claude' })?.cost).toBeNull();
-    expect(peerAverage(response, { sessionId: 'sess-4', tool: 'codex' })).toBeNull();
+    expect(peerAverage(partial, { sessionId: 'sess-1', tool: 'claude' }, window)?.cost).toBeNull();
+    expect(peerAverage(response, { sessionId: 'sess-4', tool: 'codex' }, window)).toBeNull();
   });
 
   it('本会话只算对比窗口内的部分', () => {

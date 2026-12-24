@@ -1,7 +1,5 @@
-//! 用户界面上的 Token 与预估费用写法（DESIGN §4.4）。托盘、菜单栏标题与壁纸共用，
-//! 与前端、Android 对同一份黄金用例。
-//!
-//! 命令行与 MCP 的数字写法是另一种格式，在 `machine_report`。
+//! 给人看的 Token、次数与预估费用写法（DESIGN §4.4）。托盘、菜单栏标题、壁纸、命令行与 MCP
+//! 的文字共用，与前端、Android 对同一份黄金用例。
 
 /// 读不到费用时的写法，与前端 `COST_UNAVAILABLE`（`src/utils/format.ts`）同字。
 pub(crate) const COST_UNAVAILABLE: &str = "不可得";
@@ -39,6 +37,16 @@ pub(crate) fn format_tokens(value: Option<i64>) -> String {
     }
     let sign = if value < 0 { "-" } else { "" };
     format!("{sign}{text}{}", UNITS[unit].2)
+}
+
+/// 次数：整数带千分位，与前端 `formatNum` 相同；读不到写「—」。
+pub(crate) fn format_count(value: Option<i64>) -> String {
+    let Some(value) = value else {
+        return "—".to_string();
+    };
+    let sign = if value < 0 { "-" } else { "" };
+    let digits = value.unsigned_abs().to_string();
+    format!("{sign}{}", group_thousands(digits.as_bytes()))
 }
 
 /// 图表刻度，与前端 `formatAxisTokens` 同一套单位与进位，去掉末尾的 0：`1.5M`、`2B`（不写 `2000M`）。
@@ -170,6 +178,14 @@ mod tests {
         serde_json::from_str::<GoldenCases<T>>(json)
             .expect("黄金用例是合法 JSON")
             .cases
+    }
+
+    #[test]
+    fn counts_are_grouped_like_the_dashboard() {
+        assert_eq!(format_count(Some(999)), "999");
+        assert_eq!(format_count(Some(1_234_567)), "1,234,567");
+        assert_eq!(format_count(Some(-1_000)), "-1,000");
+        assert_eq!(format_count(None), "—");
     }
 
     #[test]

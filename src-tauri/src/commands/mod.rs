@@ -21,7 +21,6 @@ use crate::pricing::{
     reset_prices_impl, save_prices_for_editor, PriceMigrationNoticeView,
 };
 use crate::quota::claude_setup;
-use crate::scanner;
 use crate::settings;
 use crate::usage::{
     export_db_csv_impl, export_usage_csv_impl, get_db_info_impl, get_local_behavior_analysis_impl,
@@ -391,11 +390,6 @@ pub fn cleanup_wallpaper(state: tauri::State<'_, Arc<AppContext>>) -> Result<Val
 }
 
 #[tauri::command]
-pub fn detect_scan_agents() -> Vec<scanner::DetectedScanAgent> {
-    scanner::detect_local_agents()
-}
-
-#[tauri::command]
 pub async fn reset_local_sync(state: tauri::State<'_, Arc<AppContext>>) -> Result<Value, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || ledger_maintenance::reset_local_sync_impl(&app))
@@ -632,6 +626,7 @@ pub async fn get_cached_stats(
     token_mode: Option<String>,
     start: Option<String>,
     end: Option<String>,
+    by_day_start: Option<bool>,
 ) -> Result<Value, String> {
     let app = state.inner().clone();
     get_cached_stats_query_impl(
@@ -648,6 +643,7 @@ pub async fn get_cached_stats(
             token_mode,
             start,
             end,
+            by_day_start: by_day_start.unwrap_or(false),
             ..Default::default()
         },
     )

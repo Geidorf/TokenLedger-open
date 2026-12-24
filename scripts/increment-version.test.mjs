@@ -22,7 +22,6 @@ function fixture(t) {
     'src-tauri/Cargo.toml': '[package]\nname = "tokenledger"\nversion = "1.2.77"\n',
     'src-tauri/Cargo.lock': '[[package]]\nname = "dependency"\nversion = "3.4.5"\n\n[[package]]\nname = "tokenledger"\nversion = "1.2.77"\n',
     'src-tauri/tauri.conf.json': JSON.stringify({ version: '1.2.77' }),
-    'src-tauri/tauri.legacy.conf.json': JSON.stringify({ version: '1.2.77' }),
   };
   for (const [file, contents] of Object.entries(files)) fs.writeFileSync(path.join(root, file), contents);
   return { root, files, run: args => spawnSync(process.execPath, [path.join(root, 'scripts/increment-version.mjs'), ...args], { encoding: 'utf8', timeout: 10000 }) };
@@ -34,7 +33,7 @@ test('explicit major target synchronizes all versions without changing dependenc
   const { root, run } = fixture(t);
   const result = run(['--explicit-release', '--version', '2.0.0']);
   assert.equal(result.status, 0, result.stderr);
-  for (const file of ['package.json', 'package-lock.json', 'src-tauri/tauri.conf.json', 'src-tauri/tauri.legacy.conf.json']) {
+  for (const file of ['package.json', 'package-lock.json', 'src-tauri/tauri.conf.json']) {
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')).version, '2.0.0');
   }
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8')).packages[''].version, '2.0.0');

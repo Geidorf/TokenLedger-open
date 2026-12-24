@@ -2,7 +2,6 @@
 //! 按筛选分页读取、按同一筛选导出 CSV。只读网关诊断日志与路由决策日志的元数据，
 //! 费用按本机生效价格表估算，与用量页同一口径。
 
-use std::fs;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -155,7 +154,8 @@ pub(crate) fn export_request_log(
     let path = app.app_data_dir().join(EXPORT_FILE);
     // 加 BOM，Excel 直接打开时中文不乱码。
     let body = format!("\u{feff}{}", request_log_csv(&entries));
-    fs::write(&path, body).map_err(|error| error.to_string())?;
+    crate::private_app_data::write_atomic_private(&path, body.as_bytes())
+        .map_err(|error| error.to_string())?;
     Ok(json!({
         "message": format!("已导出 {} 条请求", entries.len()),
         "path": path.to_string_lossy().to_string(),
@@ -202,6 +202,7 @@ pub async fn gateway_request_log_export(
 mod tests {
     use super::*;
     use crate::gateway::request_log::{RequestLogAttempt, StoredDecision, StoredTrace};
+    use std::fs;
     use std::path::Path;
 
     fn entry() -> RequestLogEntry {

@@ -10,6 +10,7 @@ import com.jeidorf.tokenledger.mobile.widget.formatCompactTokens as widgetCompac
 import com.jeidorf.tokenledger.mobile.widget.formatDeltaPercent
 import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaValue
 import com.jeidorf.tokenledger.mobile.widget.widgetRemainingValue
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -234,6 +235,46 @@ class FormatLayerBoundaryTest {
         assertEquals("不可得", formatSharePercent(Double.NaN))
         assertEquals(ModelCostShare.Value("50%"), modelCostShare(costMasked = false, sharePercent = 49.5))
         assertEquals(ModelCostShare.Unavailable, modelCostShare(costMasked = false, sharePercent = Double.NaN))
+    }
+
+    // endregion
+
+    // region 缓存复用率（一位小数，0 也写出来）
+
+    @Test
+    fun cacheReuseRateHasOneDecimalAndOnlyDisappearsWhenItCannotBeComputed() {
+        fun summary(input: Long, read: Long, write: Long = 0L) = Summary(
+            inputTokens = input,
+            cachedTokens = read + write,
+            cacheReadTokens = read,
+            cacheWriteTokens = write,
+            cacheSplitKnown = true
+        )
+        assertEquals("80.5%", cacheReuseRateLabel(summary(195, 805)))
+        assertEquals("66.7%", cacheReuseRateLabel(summary(1, 2)))
+        assertEquals("28.8%", cacheReuseRateLabel(summary(57, 23)))
+        assertEquals("100.0%", cacheReuseRateLabel(summary(0, 5)))
+        assertEquals("0.0%", cacheReuseRateLabel(summary(10, 0)))
+        assertEquals("0.0%", cacheReuseRateLabel(summary(10, 0, write = 7)))
+
+        assertNull("没有输入也没有读取", cacheReuseRateLabel(summary(0, 0)))
+        assertNull("来源没声明拆分", cacheReuseRateLabel(summary(10, 5).copy(cacheSplitKnown = false)))
+        assertNull("读写之和对不上", cacheReuseRateLabel(summary(10, 5).copy(cachedTokens = 9)))
+        assertNull("分母溢出", cacheReuseRateLabel(summary(Long.MAX_VALUE, 1)))
+    }
+
+    @Test
+    fun cacheReuseRateKeepsLatinDigitsInEveryLocale() {
+        val saved = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"))
+            val summary = Summary(
+                inputTokens = 195, cachedTokens = 805, cacheReadTokens = 805, cacheSplitKnown = true
+            )
+            assertEquals("80.5%", cacheReuseRateLabel(summary))
+        } finally {
+            Locale.setDefault(saved)
+        }
     }
 
     // endregion

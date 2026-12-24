@@ -113,14 +113,15 @@ private fun SemanticFixture(kind: String) {
             "sources" -> {
                 // 来源排行直接展示完整工具集，不再用环图余项表达被隐藏的工具。
                 stats.tools.values.forEach { tool ->
-                    check(all.any { it.startsWith("${tool.name}，${formatInteger(tool.effectiveTokens)} 有效 Token") && it.contains("打开 ${tool.name} 专属看板") }) { all.toString() }
+                    val name = toolDisplayName(tool.name, root.view.resources)
+                    check(all.any { it.startsWith("$name，${formatInteger(tool.effectiveTokens)} 有效 Token") && it.contains("打开 $name 专属看板") }) { all.toString() }
                 }
                 check(all.none { it.contains("来源构成") })
                 check(text.none { it.contains("未显示") })
             }
             "zero" -> {
-                check(all.any { it.startsWith("codex，60,000 有效 Token，30%") })
-                check(!unmergedText.contains("opencode"))
+                check(all.any { it.startsWith("Codex，60,000 有效 Token，30%") })
+                check(!unmergedText.contains("OpenCode"))
             }
             "allzero" -> {
                 check(unmergedText.any { it.contains("暂无 Token 构成") })
@@ -130,7 +131,7 @@ private fun SemanticFixture(kind: String) {
                 check(unmergedText.contains("暂无工具来源")) { unmergedText.toString() }
                 check(unmergedText.none { it.contains("未显示") }) { unmergedText.toString() }
             }
-            "tools" -> listOf("codex", "claude", "gemini", "cursor").forEach { name -> check(unmergedText.any { it.contains(name) }) }
+            "tools" -> listOf("Codex", "Claude", "Gemini", "Cursor").forEach { name -> check(unmergedText.any { it.contains(name) }) }
             "models" -> listOf("gpt-5-long-context", "claude-sonnet", "gemini-pro").forEach { check(unmergedText.contains(it)) }
             "masked" -> {
                 check(unmergedText.any { it.contains("***") })
@@ -264,8 +265,7 @@ private fun nativeChartStats(
     zeroTools: Set<String> = emptySet(),
     allZero: Boolean = false,
     // 有总量但一个来源都没有——真机上从离线缓存渲染时就是这个状态。
-    // 它与 allZero 不同：allZero 是「来源都在，值都是 0」，这里是「压根没有来源」，
-    // 于是 donutPresentation 会返回一段占满全圆的「未显示」，而不是空 segments。
+    // 它与 allZero 不同：allZero 是「来源都在，值都是 0」，这里是「压根没有来源」。
     noTools: Boolean = false
 ): StatsData {
     val names = if (noTools) emptyList() else listOf("codex", "claude", "gemini", "cursor", "aider", "opencode")

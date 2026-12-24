@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, RangeKey, Tab } from '../types';
-import { isoCalendarDayValue } from '../utils/frontendContracts';
+import { isoCalendarDayValue, sameCustomRange } from '../utils/frontendContracts';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { EMPTY_DETAIL_FILTERS } from './useUsageDetails';
 import { localized, t } from '../i18n';
@@ -27,14 +27,30 @@ export type DayDrillEntity = Pick<DetailFilters, 'tools' | 'models' | 'providers
 export interface DayDrill {
   /** 被复盘的本地日期 `YYYY-MM-DD`。 */
   date: string;
+  /** 下钻设下的实际范围。同一日期可以按起始时刻分天，也可以是日历日，两者不是同一次复盘。 */
+  bounds: CustomDateRange;
   origin: DayDrillOrigin;
   /** 从只看某个 Agent / 模型 / 账号的热力图点进来时带上的筛选；只要筛选还是它，复盘就仍有效。 */
   entity?: DayDrillEntity;
 }
 
-/** 当前查询是否仍是这次下钻设下的单日范围与空筛选；任何偏离都视为用户改了条件。 */
+/**
+ * 行为页点开某天要查的范围。图上的一天按起始时刻分，明细取同一个「一天」；当前范围
+ * 本来就只有这一天时，图上是什么记录就查什么记录，沿用原范围。
+ */
+export function behaviorDayRange(
+  date: string,
+  range: RangeKey,
+  customRange: CustomDateRange | null,
+  dayStartHour: number,
+): CustomDateRange {
+  if (range === 'custom' && customRange?.start === date && customRange.end === date) return customRange;
+  return dayStartHour > 0 ? { start: date, end: date, byDayStart: true } : { start: date, end: date };
+}
+
 const sameValues = (a: string[], b: string[]) => a.length === b.length && a.every((value, index) => value === b[index]);
 
+/** 当前查询是否仍是这次下钻设下的单日范围与空筛选；任何偏离都视为用户改了条件。 */
 export function isDayDrillQuery(
   drill: DayDrill,
   range: RangeKey,
@@ -42,8 +58,7 @@ export function isDayDrillQuery(
   filters: DetailFilters,
 ): boolean {
   return range === 'custom'
-    && customRange?.start === drill.date
-    && customRange.end === drill.date
+    && sameCustomRange(customRange, drill.bounds)
     && sameValues(filters.tools, drill.entity?.tools ?? [])
     && sameValues(filters.models, drill.entity?.models ?? [])
     && sameValues(filters.providers ?? [], drill.entity?.providers ?? [])
@@ -124,13 +139,14 @@ export function useDayDrill({
     if (drill && !matching) setDrill(null);
   }, [drill, matching]);
 
-  /** `entity`：从只看某个 Agent、模型或账号的热力图点进来时，明细同时按它筛选，结果与格子一致。 */
-  const drillIntoDay = useCallback((date: string, entity?: DayDrillEntity) => {
+  /** `byDayStart`：这个日期是按每天的起始时刻分出来的，明细取同一个「一天」。`entity`：从只看某个 Agent、模型或账号的热力图点进来时，明细同时按它筛选，结果与格子一致。 */
+  const drillIntoDay = useCallback((date: string, entity?: DayDrillEntity, byDayStart = false) => {
     if (isoCalendarDayValue(date) === null) return false;
     // A second drill keeps the first origin, so "back" still leads home.
     const origin = active?.origin ?? { scope, tab: activeTab, range, customRange, filters };
-    setDrill(entity ? { date, origin, entity } : { date, origin });
-    changeRange('custom', { start: date, end: date });
+    const bounds: CustomDateRange = byDayStart ? { start: date, end: date, byDayStart: true } : { start: date, end: date };
+    setDrill(entity ? { date, bounds, origin, entity } : { date, bounds, origin });
+    changeRange('custom', bounds);
     setFilters(entity
       ? { ...EMPTY_DETAIL_FILTERS, tools: entity.tools, models: entity.models, ...(entity.providers?.length ? { providers: entity.providers } : {}) }
       : EMPTY_DETAIL_FILTERS);

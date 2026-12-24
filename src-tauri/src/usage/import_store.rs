@@ -32,6 +32,26 @@ pub(super) fn write_atomic(path: &Path, body: &[u8], label: &str) -> Result<(), 
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("创建导入目录失败：{error}"))?;
     }
-    crate::private_app_data::write_atomic(path, body)
+    crate::private_app_data::write_atomic_private(path, body)
         .map_err(|error| format!("写入{label}失败：{error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imported_usage_is_readable_by_its_owner_only() {
+        let dir = std::env::temp_dir().join(format!(
+            "tokenledger-imported-usage-mode-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("peer-shared-v1.jsonl");
+        write_atomic(&path, b"{}", "共享用量").unwrap();
+        crate::private_app_data::assert_rewrite_is_owner_only(&path, || {
+            write_atomic(&path, b"{}", "共享用量").unwrap();
+        });
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

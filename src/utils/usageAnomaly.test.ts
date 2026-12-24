@@ -97,10 +97,17 @@ describe('bucketLabel and drill', () => {
     expect(bucketLabel({ bucket: '2026-10-19', granularity: 'day' }, today)).toBe('10-19');
   });
 
+  it('compares days with the day the user is still in, and hours with the clock', () => {
+    const night = new Date(2026, 9, 24, 2, 0);
+    expect(bucketLabel({ bucket: '2026-10-23', granularity: 'day' }, night, 4)).toBe('今天');
+    expect(bucketLabel({ bucket: '2026-10-23', granularity: 'day' }, night)).toBe('昨天');
+    expect(bucketLabel({ bucket: '2026-10-23 23:00', granularity: 'hour' }, night, 4)).toBe('昨天 23:00');
+  });
+
   it('drills hour and day findings into that day, with the entity for surges', () => {
-    expect(findingDrill(finding({}))).toEqual({ date: '2026-10-24', tools: [], models: [] });
+    expect(findingDrill(finding({}))).toEqual({ date: '2026-10-24', tools: [], models: [], userDay: false });
     expect(findingDrill(finding({ kind: 'toolSurge', granularity: 'day', bucket: '2026-10-22', subject: 'claude' })))
-      .toEqual({ date: '2026-10-22', tools: ['claude'], models: [] });
+      .toEqual({ date: '2026-10-22', tools: ['claude'], models: [], userDay: true });
     expect(findingDrill(finding({ kind: 'gatewayErrors' }))).toBeNull();
     expect(findingDrill(finding({ kind: 'expensiveSession', granularity: 'session' }))).toBeNull();
   });

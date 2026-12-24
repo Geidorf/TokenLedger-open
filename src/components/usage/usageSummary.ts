@@ -1,6 +1,7 @@
 import type { MessageKey } from '../../i18n';
 import type { LogHistoryItem, StatsData } from '../../types';
-import { effectiveTokens, summaryCacheReuse, summaryEffectiveTokens } from '../../types';
+import { effectiveTokens, summaryEffectiveTokens } from '../../types';
+import { provenCacheReuse } from '../../utils/cacheDisplay';
 import { projectActiveTools } from '../../utils/statsProjections';
 
 export interface UsageConclusion {
@@ -22,7 +23,7 @@ export function usageConclusion(stats: StatsData): UsageConclusion {
     deltaPercent: delta?.percent ?? null,
     deltaDirection: delta?.direction ?? null,
     leadTool: lead && effective > 0 ? { name: lead.name, share: leadEffective / effective } : null,
-    cacheReuse: summaryCacheReuse(stats.summary),
+    cacheReuse: provenCacheReuse(stats.summary),
   };
 }
 

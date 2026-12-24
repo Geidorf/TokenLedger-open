@@ -8,7 +8,6 @@ TokenLedger 使用根目录 `package.json` 的 `version` 作为唯一人工维�
 - `package-lock.json`：必须与 `package.json` 保持一致。
 - `src-tauri/Cargo.toml`：Rust/Tauri crate 版本必须与根版本一致。
 - `src-tauri/tauri.conf.json`：桌面安装包版本必须与根版本一致。
-- `src-tauri/tauri.legacy.conf.json`：历史配置仍保持同一版本，避免误用旧配置时产物版本漂移。
 - `apps/android/app/build.gradle.kts`：Android `versionName` 自动读取根版本，`versionCode` 由根版本计算。
 
 ## 开发检查与构建

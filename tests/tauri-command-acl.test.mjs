@@ -128,9 +128,9 @@ function validatePolicy(policy) {
   }
 }
 
-test('all 147 registered commands have generated permissions and exact per-window grants', () => {
+test('all 146 registered commands have generated permissions and exact per-window grants', () => {
   const policy = productionPolicy();
-  assert.equal(policy.registered.length, 147, 'review the surface matrix when adding or removing an application command');
+  assert.equal(policy.registered.length, 146, 'review the surface matrix when adding or removing an application command');
   validatePolicy(policy);
 });
 
@@ -221,6 +221,16 @@ function frontendInvocations(file) {
   // 统计读取统一走 `utils/readStats`，命令名写在那边。
   return /\breadStats\(/.test(source) ? [...commands, 'get_cached_stats'] : commands;
 }
+
+// 漏一个参数时原生端静默忽略，回显才对不上；模拟 IPC 看不出来。
+test('get_cached_stats sends exactly the arguments the native command declares', () => {
+  const [, params] = read('src-tauri/src/commands/mod.rs').match(/pub async fn get_cached_stats\(([\s\S]*?)\) ->/);
+  const native = [...params.matchAll(/^\s*([a-z_]+):/gm)].map((match) => match[1]).filter((name) => name !== 'state')
+    .map((name) => name.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase()));
+  const [, payload] = read('src/utils/readStats.ts').match(/'get_cached_stats', \{([\s\S]*?)\}\)/);
+  const sent = [...payload.matchAll(/^\s*([A-Za-z]+)[:,]/gm)].map((match) => match[1]);
+  assert.deepEqual(sorted(sent), sorted(native));
+});
 
 test('restricted grants cover actual widget and wallpaper callers and actual native labels', () => {
   const widgetCommands = new Set(frontendInvocations('src/components/WidgetView.tsx'));

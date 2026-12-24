@@ -54,8 +54,6 @@
 | `android-perf-probe.test.mjs` | android-perf-probe 的解析与统计判据测试 | `npm run test:android-perf-probe`、CI 工作流 |
 | `archive-tasks.mjs` | docs/TASKS.md 归档器（T10.211）。 | 手工执行 |
 | `archive-tasks.test.mjs` | `archive-tasks.mjs` 的判据测试 | `npm run test:release-security` |
-| `branch-audit.mjs` | 无头分支只读审计器（runbook：docs/runbooks/branch-hygiene.md） | `npm run branch:audit`、被 branch-audit.test.mjs 引用 |
-| `branch-audit.test.mjs` | `branch-audit.mjs` 的判据测试；要近两分钟，且核对只在内部仓库的 runbook，所以不进门禁清单 | 手工执行 |
 | `build-guide-site.mjs` | 把 docs/guide/ 整理成 GitHub Pages 用的 Jekyll 源目录（只发布用户手册，不发布 docs/ 其余内容）。 | CI 工作流、被 build-guide-site.test.mjs 引用 |
 | `build-guide-site.test.mjs` | build-guide-site 的链接重写判据测试 | 由 run-checks.mjs 执行（web 分组）、CI 工作流 |
 | `bundle-budget.mjs` | 包体预算的判据库（分组上限、余量计算）；CLI 包装是 check-bundle-budget.mjs | CI 工作流、被 check-bundle-budget.mjs、tests/frontend-contracts.test.mjs 引用 |
@@ -77,7 +75,7 @@
 | `check-bundle-budget.mjs` | 图表与聚合 chunk 的体积预算（余量低于 5% 时告警） | CI 工作流 |
 | `check-commit-message.mjs` | 单条提交信息的中文主题检查（run-checks 前的自检） | `npm run check:commits`、CI 工作流、被 tests/frontend-contracts.test.mjs 引用 |
 | `check-commit-message.test.mjs` | `check-commit-message.mjs` 的判据测试：空主题、纯英文、含单个汉字、注释行与首行语义、PR 标题复用、用法错误 | `npm run test:commit-message` |
-| `check-docs.mjs` | 协作文档门禁：状态枚举、DoD、台账双向一致 | `npm run check:docs`、CI 工作流、被 archive-tasks.mjs、branch-audit.mjs、check-docs.test.mjs、tests/frontend-contracts.test.mjs 引用 |
+| `check-docs.mjs` | 协作文档门禁：状态枚举、DoD、台账双向一致 | `npm run check:docs`、CI 工作流、被 archive-tasks.mjs、check-docs.test.mjs、tests/frontend-contracts.test.mjs 引用 |
 | `check-docs.test.mjs` | `check-docs.mjs` 的判据测试 | `npm run test:release-security` |
 | `check-macos-window-launch.mjs` | macOS 窗口启动契约检查（CI 的 macOS job） | `npm run check:native:macos`、`npm run check:native:macos:single-instance`、`npm run check:native:macos:reopen`、被 check-macos-window-launch.test.mjs 引用 |
 | `check-macos-window-launch.test.mjs` | `check-macos-window-launch.mjs` 的判据测试 | `npm run test:native:contract` |

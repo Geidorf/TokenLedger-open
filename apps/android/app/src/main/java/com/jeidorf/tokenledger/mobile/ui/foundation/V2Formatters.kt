@@ -39,27 +39,6 @@ internal fun v2FormatPercent(value: Double?, res: Resources): String =
 internal fun v2Share(value: Long, total: Long): String =
     if (total <= 0) "—" else formatSharePercentOrNull(value * 100.0 / total) ?: "—"
 
-/**
- * 缓存复用率（ADR-ARCH-255）：**不可证明时返回 `null`**，不再返回 `"—"` 让调用方去比字符串。
- *
- * 以前返回的是占位符 `"—"`，于是三处调用点各自写了 `takeUnless { it == "—" || it == "不可得" }`
- * 这类**拿渲染结果当条件**的判断——只要哪天占位符换成别的写法，这些判断会静默失效。
- * 「能不能算出这个比例」是语义问题，用 `null` 表达；「画成什么样」留给调用点。
- */
-internal fun v2CacheHit(summary: Summary): String? {
-    val read = summary.cacheReadTokens
-    val write = summary.cacheWriteTokens
-    if (!summary.cacheSplitKnown || read < 0L || write < 0L ||
-        runCatching { Math.addExact(read, write) }.getOrNull() != summary.cachedTokens
-    ) {
-        return null
-    }
-    val denominator = runCatching { Math.addExact(summary.inputTokens, read) }
-        .getOrNull()
-        ?: return null
-    return if (denominator <= 0L) null else formatSharePercentOrNull(read * 100.0 / denominator)
-}
-
 /** 指标缺失时统一的占位符（`—` 是符号，不进词表）。 */
 internal const val V2_METRIC_UNAVAILABLE = "—"
 
@@ -146,6 +125,8 @@ internal enum class QuotaReasonText {
     LocalAuthorization,
     AdminKey,
     ExperimentalConsent,
+    CodexSignIn,
+    ClaudeStatuslineMissing,
     RateLimited,
     UpstreamUnavailableOrg,
     UpstreamUnavailable,
@@ -164,6 +145,8 @@ internal fun quotaReasonText(reason: String?, scope: QuotaScope? = null): QuotaR
     "local_authorization_required", "claude_local_authorization_required" -> QuotaReasonText.LocalAuthorization
     "admin_key_required", "api_key_required" -> QuotaReasonText.AdminKey
     "experimental_consent_required" -> QuotaReasonText.ExperimentalConsent
+    "app_server_auth_required" -> QuotaReasonText.CodexSignIn
+    "claude_statusline_snapshot_missing" -> QuotaReasonText.ClaudeStatuslineMissing
     "rate_limited" -> QuotaReasonText.RateLimited
     "upstream_unavailable" -> QuotaReasonText.UpstreamUnavailableOrg
     "balance_unavailable" -> QuotaReasonText.BalanceUnavailable
@@ -197,6 +180,8 @@ internal fun QuotaReasonText.render(res: Resources): String = res.getString(
         QuotaReasonText.LocalAuthorization -> R.string.quota_reason_local_authorization
         QuotaReasonText.AdminKey -> R.string.quota_reason_admin_key
         QuotaReasonText.ExperimentalConsent -> R.string.quota_reason_experimental_consent
+        QuotaReasonText.CodexSignIn -> R.string.quota_reason_codex_sign_in
+        QuotaReasonText.ClaudeStatuslineMissing -> R.string.quota_reason_claude_statusline_missing
         QuotaReasonText.RateLimited -> R.string.quota_reason_rate_limited
         QuotaReasonText.UpstreamUnavailableOrg -> R.string.quota_reason_upstream_unavailable_org
         QuotaReasonText.UpstreamUnavailable -> R.string.quota_reason_upstream_unavailable

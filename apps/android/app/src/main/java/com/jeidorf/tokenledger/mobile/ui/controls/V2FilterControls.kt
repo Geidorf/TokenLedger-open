@@ -1,5 +1,9 @@
 package com.jeidorf.tokenledger.mobile.ui.controls
 
+import androidx.compose.ui.platform.LocalContext
+import com.jeidorf.tokenledger.mobile.toolDisplayName
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -69,8 +73,9 @@ internal fun V2FilterSheetContent(
     onDone: () -> Unit
 ) {
     val allMachines = stringResource(R.string.nav_all_devices)
-    val resolved = remember(displayedStats, state.query, allMachines) {
-        v2FilterOptions(displayedStats, state.query, allMachines)
+    val res = LocalContext.current.resources
+    val resolved = remember(displayedStats, state.query, allMachines, res) {
+        v2FilterOptions(displayedStats, state.query, allMachines, ResourceTextLookup(res))
     }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp),
@@ -176,7 +181,8 @@ internal data class V2FilterOptions(
 internal fun v2FilterOptions(
     stats: StatsData?,
     query: DashboardQuery = DashboardQuery(),
-    allMachinesLabel: String
+    allMachinesLabel: String,
+    look: TextLookup
 ): V2FilterOptions {
     val facets = stats?.detailsPage?.availableFilters
     fun options(facet: List<FilterOption>?, fallback: Collection<String>, selected: List<String>) =
@@ -185,7 +191,8 @@ internal fun v2FilterOptions(
         machines = listOf(DashboardQuery.ALL_MACHINES to allMachinesLabel) +
             options(facets?.machines, stats?.machines.orEmpty(), query.machines)
                 .filterNot { it.first == DashboardQuery.ALL_MACHINES },
-        tools = options(facets?.tools, stats?.tools?.keys.orEmpty(), query.tools),
+        tools = options(facets?.tools, stats?.tools?.keys.orEmpty(), query.tools)
+            .map { (id, _) -> id to toolDisplayName(id, look) },
         models = options(facets?.models, stats?.models?.keys.orEmpty(), query.models)
     )
 }

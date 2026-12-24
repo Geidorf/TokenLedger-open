@@ -13,21 +13,21 @@ import {
   toolColorMap,
 } from './types';
 
-/** The 18 canonical tool identities (excludes same-product aliases, tested separately below). */
+/** The 24 canonical tool identities (excludes same-product aliases, tested separately below). */
 const TOOL_IDENTITIES = ['antigravity', 'claude', 'codex', 'opencode', 'kilo', 'kimi', 'pi', 'minimax', 'qclaw', 'reasonix',
-  'trae', 'workbuddy', 'marvis', 'deepseek', 'hermes', 'zcode', 'grok', 'gemini'];
+  'trae', 'workbuddy', 'marvis', 'deepseek', 'hermes', 'zcode', 'grok', 'gemini', 'qwen', 'copilot', 'cline', 'roo', 'kilocode', 'goose'];
 /** Same-product spelling variants that must resolve to their canonical name's slot (T10.161, carried into T10.178; alias table is R-8(b)). */
 const ALIASES: Array<[string, string]> = [['kimidesktop', 'kimi'], ['mavis', 'marvis'], ['deepseekgui', 'deepseek'], ['dsh', 'deepseek']];
 /** Tool -> chart-slot table, shared with Android (android-visual-refresh-v2.md §3.8, user decision V-Q6). */
 const EXPECTED_SLOT: Record<string, number> = {
-  antigravity: 1, gemini: 1,
+  antigravity: 1, gemini: 1, copilot: 1,
   codex: 2, marvis: 2, mavis: 2, hermes: 2,
-  pi: 3,
+  pi: 3, qwen: 3, cline: 3,
   opencode: 4, workbuddy: 4,
-  reasonix: 5, deepseek: 5, deepseekgui: 5, dsh: 5, grok: 5,
+  reasonix: 5, deepseek: 5, deepseekgui: 5, dsh: 5, grok: 5, kilocode: 5,
   claude: 6, qclaw: 6,
   kilo: 7, kimi: 7, kimidesktop: 7, trae: 7,
-  minimax: 8, zcode: 8,
+  minimax: 8, zcode: 8, roo: 8, goose: 8,
 };
 /** One tool per primary slot 1..8, in slot order, none colliding — `colorsForToolsInView` on this list returns the 8 raw slot colours untouched. */
 const SLOT_PROBE = ['antigravity', 'codex', 'pi', 'opencode', 'reasonix', 'claude', 'kilo', 'minimax'];
@@ -193,7 +193,7 @@ describe('types / color palette', () => {
     expect(colorForTool('codex', 0, 'light')).toBe('#8972fe');
     expect(colorForTool('marvis', 0, 'dark')).toBe(colorForTool('codex', 0, 'dark'));
     expect(colorForTool('hermes', 0, 'light')).toBe(colorForTool('codex', 0, 'light'));
-    // slot 3 == --chart-3, the one tool alone in its slot
+    // slot 3 == --chart-3
     expect(colorForTool('pi', 0, 'dark')).toBe('#2dd4bf');
     expect(colorForTool('pi', 0, 'light')).toBe('#0d9488');
   });
@@ -244,11 +244,11 @@ describe('types / color palette', () => {
   it('R-8(a) fixed hash vectors (FNV-1a 32-bit over the normalised — trimmed, lower-cased — name, mod 8): Android copies this exact table to land on the same slot for the same name', () => {
     // Verified against this commit's implementation; a change here is a
     // cross-platform-visible behaviour change, not a refactor.
-    expect(['', 'x', 'some_future_tool', '未来工具', 'cursor', 'cline'].map(toolChartSlot)).toEqual([6, 8, 5, 1, 8, 1]);
+    expect(['', 'x', 'some_future_tool', '未来工具', 'cursor', 'aider'].map(toolChartSlot)).toEqual([6, 8, 5, 1, 8, 3]);
     // Leading/trailing whitespace does not change the slot: it is trimmed
     // before hashing, same as before alias/table lookup.
     expect(toolChartSlot('  cursor  ')).toBe(toolChartSlot('cursor'));
-    expect(toolChartSlot('\tcline\n')).toBe(toolChartSlot('cline'));
+    expect(toolChartSlot('\taider\n')).toBe(toolChartSlot('aider'));
   });
 
   // --- T10.178: same-view collision handling -------------------------------
@@ -330,7 +330,7 @@ describe('types / color palette', () => {
         }
         return copy;
       };
-      // The 21 known identities (18 canonical + 3 same-slot aliases already
+      // The known identities (24 canonical + 4 same-slot aliases already
       // covered by TOOL_IDENTITIES via their canonical spelling would be
       // redundant, so alias spellings are included directly here) plus a
       // handful of never-registered names, so both the table path and the

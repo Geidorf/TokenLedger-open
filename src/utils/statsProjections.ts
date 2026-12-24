@@ -17,7 +17,7 @@ import { effectiveTokenTotal, effectiveTokens } from '../types';
  */
 export function snapshotRangeKey(range: RangeKey, bounds: CustomDateRange | null, timezone: string): string {
   if (range !== 'custom') return `${range}::${timezone}`;
-  return bounds ? `custom:${bounds.start}..${bounds.end}::${timezone}` : 'custom:unset';
+  return bounds ? `custom:${bounds.start}..${bounds.end}${bounds.byDayStart ? ':day-start' : ''}::${timezone}` : 'custom:unset';
 }
 
 /**

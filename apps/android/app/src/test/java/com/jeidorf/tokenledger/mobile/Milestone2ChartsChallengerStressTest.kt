@@ -22,8 +22,7 @@ import kotlin.random.Random
  *    - Coincident and decreasing X points
  *    - 1,000 randomized profile fuzzing with Bernstein convexity oracles
  *    - Numerical stability and extreme values
- * 2. Donut Chart Canvas Angle Math & Arc Caps
- * 3. Composition & Quota Bar Edge Cases
+ * 2. Composition & Quota Bar Edge Cases
  */
 class Milestone2ChartsChallengerStressTest {
 
@@ -471,43 +470,7 @@ class Milestone2ChartsChallengerStressTest {
     }
 
     // =========================================================================
-    // 8. Donut Chart Canvas Angle Math & Arc Caps
-    // =========================================================================
-
-    @Test
-    fun verifyDonutAngleAndGapCalculations() {
-        // Case 1: Single segment (100%) - full 360 circle, 0 gap
-        val singleVal = listOf(100L)
-        val totalSingle = singleVal.sum()
-        val chartSingle = donutPresentation(singleVal, totalSingle)
-        assertEquals(1, chartSingle.segments.size)
-        assertEquals(-90f, chartSingle.segments[0].startDegrees, 0.001f)
-        assertEquals(360f, chartSingle.segments[0].sweepDegrees, 0.001f)
-
-        // Case 2: Multi-segment - gap degrees applied
-        val multiVals = listOf(50L, 50L)
-        val totalMulti = multiVals.sum()
-        val chartMulti = donutPresentation(multiVals, totalMulti)
-        assertEquals(2, chartMulti.segments.size)
-        assertEquals(-90f, chartMulti.segments[0].startDegrees, 0.001f)
-        assertEquals(180f, chartMulti.segments[0].sweepDegrees, 0.001f)
-        assertEquals(90f, chartMulti.segments[1].startDegrees, 0.001f)
-        assertEquals(180f, chartMulti.segments[1].sweepDegrees, 0.001f)
-
-        // With 6-degree gap, net sweep is 174f, start offset is 3f
-        val gap = 6f
-        val netSweep0 = (chartMulti.segments[0].sweepDegrees - gap).coerceAtLeast(0.1f)
-        assertEquals(174f, netSweep0, 0.001f)
-
-        // Case 3: Micro slice (< 6 degrees, e.g. 1 out of 1000 = 0.36 degrees)
-        val microVals = listOf(999L, 1L)
-        val chartMicro = donutPresentation(microVals, microVals.sum())
-        val microSweep = (chartMicro.segments[1].sweepDegrees - gap).coerceAtLeast(0.1f)
-        assertEquals("Micro slice must be clamped to 0.1f to prevent negative sweep", 0.1f, microSweep, 0.001f)
-    }
-
-    // =========================================================================
-    // 9. Composition & Quota Bar Edge Cases
+    // 8. Composition & Quota Bar Edge Cases
     // =========================================================================
 
     @Test

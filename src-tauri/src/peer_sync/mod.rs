@@ -149,7 +149,7 @@ pub fn save_config(
 fn write_config(app_dir: &Path, config: &SyncConfig) -> Result<(), String> {
     let body = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
     fs::create_dir_all(app_dir).map_err(|error| error.to_string())?;
-    crate::private_app_data::write_atomic(&config_path(app_dir), &body)
+    crate::private_app_data::write_atomic_private(&config_path(app_dir), &body)
         .map_err(|error| format!("保存外部网关同步设置失败：{error}"))
 }
 

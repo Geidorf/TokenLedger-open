@@ -1077,6 +1077,7 @@ fn details_phase_laps(
         token_mode: raw.token_mode,
         start: raw.start,
         end: raw.end,
+        by_day_start: raw.by_day_start,
     })
     .expect("normalize bench details");
     let bounds = query_bounds(

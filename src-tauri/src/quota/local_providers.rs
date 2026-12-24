@@ -19,7 +19,6 @@ use super::claude::{
 };
 use super::claude_usage_text::ClaudeNativeFailure;
 use super::codex_common::ScanFailure;
-use super::codex_launch::configured_codex_home;
 use super::envelopes::{codex_authorization_required, codex_error};
 use super::persisted_envelope::finalize_with_persisted_last_good;
 use super::types::{QuotaAction, QuotaProviderEnvelope};
@@ -137,6 +136,42 @@ pub(super) fn local_provider(provider_id: &str) -> Option<&'static LocalProvider
         .find(|provider| provider.id == provider_id)
 }
 
+/// 采集方式与厂商的说法，不是账号名。
+const TECHNICAL_SUFFIXES: [&str; 6] = [
+    "account usage",
+    "local usage",
+    "consumer usage",
+    "openai codex",
+    "anthropic claude",
+    "google antigravity",
+];
+
+fn is_name_separator(ch: char) -> bool {
+    ch.is_whitespace() || matches!(ch, '·' | ':' | '-' | '—')
+}
+
+/// 信封名里用来分辨账号的那一段：「Codex Team A」→「Team A」，「Codex account usage」→ `None`；
+/// 没以来源名开头的，整段都算。与看板 `quotaAccountSuffix`、安卓 `resolveDisplayLabel` 同一规则，
+/// 用例在 `fixtures/quota-display-v1/cases.json` 的 `accountSuffixes`。
+pub(super) fn account_suffix(provider: &QuotaProviderEnvelope) -> Option<&str> {
+    let short_name = local_provider(&provider.provider_id)?.short_name;
+    let raw = provider.display_name.trim();
+    let named = raw
+        .get(..short_name.len())
+        .filter(|head| head.eq_ignore_ascii_case(short_name))
+        .map(|_| &raw[short_name.len()..])
+        .filter(|rest| rest.is_empty() || rest.starts_with(is_name_separator));
+    let suffix = named.map_or(raw, |rest| rest.trim_start_matches(is_name_separator));
+    let normalized = suffix
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let technical = TECHNICAL_SUFFIXES.contains(&normalized.as_str())
+        || (provider.provider_id == CLAUDE_PROVIDER_ID && normalized == "code");
+    (!suffix.is_empty() && !technical).then_some(suffix)
+}
+
 /// 该来源是否被用户授权；不是内置本机来源时返回 `None`。
 pub(crate) fn local_provider_enabled(provider_id: &str, settings: &AppSettings) -> Option<bool> {
     local_provider(provider_id)
@@ -190,7 +225,7 @@ async fn read_codex(switches: &LocalQuotaSwitches, app_data_dir: &Path) -> Quota
     if !(CODEX.enabled)(switches) {
         return (CODEX.authorization_required)();
     }
-    let Some(root) = configured_codex_home() else {
+    let Some(root) = crate::codex_home::codex_home() else {
         return codex_error("source_not_found");
     };
     let fallback_root = root.clone();

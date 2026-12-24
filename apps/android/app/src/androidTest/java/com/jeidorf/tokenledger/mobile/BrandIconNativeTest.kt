@@ -57,7 +57,7 @@ class BrandIconNativeTest {
             longestStreakDays = null,
             peakLabel = null,
             peakTokens = null,
-            cacheReusePercent = null,
+            cacheReuseRate = null,
             costCny = null,
             netSavedCostCny = null,
             topTool = null,

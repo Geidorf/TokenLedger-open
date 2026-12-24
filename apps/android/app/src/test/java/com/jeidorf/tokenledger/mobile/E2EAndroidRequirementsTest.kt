@@ -184,7 +184,7 @@ class E2EAndroidRequirementsTest {
         val retained = dashboardDataForFrame(visibleData = null, retainedData = previous, dashboardLoading = true)
         assertEquals(previous, retained)
 
-        val options = v2FilterOptions(retained, allMachinesLabel = "全部设备")
+        val options = v2FilterOptions(retained, allMachinesLabel = "全部设备", look = rangeFixtures())
         assertTrue(options.machines.any { it.first == DashboardQuery.ALL_MACHINES })
         assertTrue(options.tools.isNotEmpty())
         assertTrue(options.models.isNotEmpty())
@@ -604,7 +604,7 @@ class E2EAndroidRequirementsTest {
         val cleared = dashboardDataForFrame(visibleData = null, retainedData = previous, dashboardLoading = false)
         assertNull(cleared)
 
-        val emptyOptions = v2FilterOptions(null, allMachinesLabel = "全部设备")
+        val emptyOptions = v2FilterOptions(null, allMachinesLabel = "全部设备", look = rangeFixtures())
         assertEquals(1, emptyOptions.machines.size)
         assertEquals(DashboardQuery.ALL_MACHINES, emptyOptions.machines.single().first)
         assertTrue(emptyOptions.tools.isEmpty())

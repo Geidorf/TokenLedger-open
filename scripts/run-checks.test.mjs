@@ -30,16 +30,11 @@ const steps = checks.map(({ group, args = [], env = {}, run }) => {
   return [group, run ? run.name : command, env.TZ].filter(Boolean).join(' | ');
 });
 
-/** 不进清单的脚本测试，每条写明原因。 */
-const TESTS_OUTSIDE_THE_LIST = {
-  'branch-audit.test.mjs': '要近两分钟，其中四条核对只在内部仓库的 runbook；改 branch-audit.mjs 时手工跑',
-};
-
-test('每个脚本测试都在 docs 或 web 分组里跑，例外要写明原因', () => {
+test('每个脚本测试都在 docs 或 web 分组里跑', () => {
   const listed = new Set(steps.filter((step) => /^(?:docs|web) /u.test(step)).flatMap((step) => step.match(/[\w.-]+\.test\.mjs/gu) ?? []));
   const files = fs.readdirSync(new URL('.', import.meta.url)).filter((name) => name.endsWith('.test.mjs'));
-  assert.deepEqual(files.filter((name) => !listed.has(name)), Object.keys(TESTS_OUTSIDE_THE_LIST),
-    '左边多出来的测试没有人跑：加进 run-checks.mjs 的 checks；右边多出来的已经在跑或已删除，从例外里去掉');
+  assert.deepEqual(files.filter((name) => !listed.has(name)), [],
+    '左边列出的测试没有人跑：加进 run-checks.mjs 的 checks');
 });
 
 /** 其余步骤逐条钉住，顺序不论。CI、本机与发布门禁读同一份清单，误删一行会让三处同时失守。 */

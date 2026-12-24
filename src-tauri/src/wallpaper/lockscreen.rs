@@ -275,12 +275,8 @@ pub(super) fn draw_lockscreen_scene_background(width: u32, height: u32, sf: f32)
     img
 }
 
-/// Visual weight of an hourly rhythm chart. The compact profile is what fits in
-/// the lock-screen summary card; the full profile is the standalone panel.
+/// Visual weight of an hourly rhythm chart, sized to fit the lock-screen summary card.
 pub(super) struct RhythmChartStyle {
-    show_value_axis: bool,
-    show_hour_labels: bool,
-    show_legend: bool,
     grid_rows: i32,
     today_stroke: f32,
     today_glow: f32,
@@ -296,9 +292,6 @@ pub(super) struct RhythmChartStyle {
 impl RhythmChartStyle {
     fn compact(sf: f32) -> Self {
         Self {
-            show_value_axis: false,
-            show_hour_labels: true,
-            show_legend: true,
             grid_rows: 3,
             today_stroke: 1.8 * sf,
             today_glow: 3.5 * sf,
@@ -313,26 +306,6 @@ impl RhythmChartStyle {
             outline_stroke: 1.0 * sf,
             current_dot_radius: 3.0 * sf,
             label_font: 10.0 * sf,
-        }
-    }
-
-    fn full(sf: f32) -> Self {
-        Self {
-            show_value_axis: true,
-            show_hour_labels: true,
-            show_legend: true,
-            grid_rows: 5,
-            today_stroke: 1.5 * sf,
-            today_glow: 3.5 * sf,
-            // 27, not 38 — same ratio as `compact`'s 42 -> 30 (T10.195 review
-            // open point 2: "full 按同比例降低").
-            yesterday_area_alpha: 27,
-            yesterday_outline_alpha: AXIS_ACCENT_ALPHA,
-            dash_len: 5.0 * sf,
-            dash_gap: 5.0 * sf,
-            outline_stroke: 1.2 * sf,
-            current_dot_radius: 3.5 * sf,
-            label_font: 14.0 * sf,
         }
     }
 }
@@ -455,24 +428,6 @@ pub(super) fn draw_hourly_rhythm_chart(
                     0.9 * sf,
                 );
             }
-            if style.show_value_axis {
-                let value = max_val * (style.grid_rows - row) as f64 / style.grid_rows as f64;
-                let label = if row == style.grid_rows {
-                    "0".to_string()
-                } else {
-                    crate::number_format::format_axis_tokens(value.round() as i64)
-                };
-                let lw = text_width(font, &label, style.label_font);
-                draw_text(
-                    img,
-                    font,
-                    &label,
-                    x1 - (14.0 * sf) as i32 - lw as i32,
-                    y + (style.label_font * 0.35) as i32,
-                    style.label_font,
-                    Rgba([178, 191, 214, 150]),
-                );
-            }
         }
     }
 
@@ -579,80 +534,76 @@ pub(super) fn draw_hourly_rhythm_chart(
         );
     }
 
-    if style.show_hour_labels {
-        for hour in [0_usize, 6, 12, 18, 24] {
-            let label = format!("{:02}", axis_clock_hour(hour));
-            let tw = text_width(font, &label, style.label_font);
-            let x = x1 as f32 + (hour as f32 / axis_span.max(1.0)) * (x2 - x1) as f32;
-            // Keep the first and last label inside the plot band.
-            let text_x = (x - tw / 2.0).max(x1 as f32).min(x2 as f32 - tw).round() as i32;
-            draw_text(
-                img,
-                font,
-                &label,
-                text_x,
-                y2 + (style.label_font * 1.15) as i32,
-                style.label_font,
-                Rgba([174, 196, 224, 118]),
-            );
-        }
-    }
-
-    if style.show_legend {
-        let legend_font = style.label_font;
-        let swatch = 18.0 * sf;
-        let gap = 6.0 * sf;
-        let today_label = "今日";
-        let yesterday_label = "昨日";
-        let today_w = text_width(font, today_label, legend_font);
-        let yesterday_w = text_width(font, yesterday_label, legend_font);
-        let total = swatch + gap + today_w + 14.0 * sf + swatch + gap + yesterday_w;
-        let mut cursor = x2 as f32 - total;
-        let legend_y = y1 as f32 - 7.0 * sf;
-
-        draw_line(
-            img,
-            cursor,
-            legend_y,
-            cursor + swatch,
-            legend_y,
-            ACCENT_PRIMARY,
-            style.today_stroke,
-        );
+    for hour in [0_usize, 6, 12, 18, 24] {
+        let label = format!("{:02}", axis_clock_hour(hour));
+        let tw = text_width(font, &label, style.label_font);
+        let x = x1 as f32 + (hour as f32 / axis_span.max(1.0)) * (x2 - x1) as f32;
+        // Keep the first and last label inside the plot band.
+        let text_x = (x - tw / 2.0).max(x1 as f32).min(x2 as f32 - tw).round() as i32;
         draw_text(
             img,
             font,
-            today_label,
-            (cursor + swatch + gap) as i32,
-            (legend_y + legend_font * 0.35) as i32,
-            legend_font,
-            Rgba([174, 196, 224, 170]),
-        );
-        cursor += swatch + gap + today_w + 14.0 * sf;
-
-        draw_dashed_polyline(
-            img,
-            &[(cursor, legend_y), (cursor + swatch, legend_y)],
-            Rgba([
-                ACCENT_AXIS[0],
-                ACCENT_AXIS[1],
-                ACCENT_AXIS[2],
-                style.yesterday_outline_alpha,
-            ]),
-            style.dash_len,
-            style.dash_gap,
-            style.outline_stroke,
-        );
-        draw_text(
-            img,
-            font,
-            yesterday_label,
-            (cursor + swatch + gap) as i32,
-            (legend_y + legend_font * 0.35) as i32,
-            legend_font,
-            Rgba([174, 196, 224, 170]),
+            &label,
+            text_x,
+            y2 + (style.label_font * 1.15) as i32,
+            style.label_font,
+            Rgba([174, 196, 224, 118]),
         );
     }
+
+    let legend_font = style.label_font;
+    let swatch = 18.0 * sf;
+    let gap = 6.0 * sf;
+    let today_label = "今日";
+    let yesterday_label = "昨日";
+    let today_w = text_width(font, today_label, legend_font);
+    let yesterday_w = text_width(font, yesterday_label, legend_font);
+    let total = swatch + gap + today_w + 14.0 * sf + swatch + gap + yesterday_w;
+    let mut cursor = x2 as f32 - total;
+    let legend_y = y1 as f32 - 7.0 * sf;
+
+    draw_line(
+        img,
+        cursor,
+        legend_y,
+        cursor + swatch,
+        legend_y,
+        ACCENT_PRIMARY,
+        style.today_stroke,
+    );
+    draw_text(
+        img,
+        font,
+        today_label,
+        (cursor + swatch + gap) as i32,
+        (legend_y + legend_font * 0.35) as i32,
+        legend_font,
+        Rgba([174, 196, 224, 170]),
+    );
+    cursor += swatch + gap + today_w + 14.0 * sf;
+
+    draw_dashed_polyline(
+        img,
+        &[(cursor, legend_y), (cursor + swatch, legend_y)],
+        Rgba([
+            ACCENT_AXIS[0],
+            ACCENT_AXIS[1],
+            ACCENT_AXIS[2],
+            style.yesterday_outline_alpha,
+        ]),
+        style.dash_len,
+        style.dash_gap,
+        style.outline_stroke,
+    );
+    draw_text(
+        img,
+        font,
+        yesterday_label,
+        (cursor + swatch + gap) as i32,
+        (legend_y + legend_font * 0.35) as i32,
+        legend_font,
+        Rgba([174, 196, 224, 170]),
+    );
 }
 
 pub(super) fn draw_lockscreen_summary_card(
@@ -859,34 +810,6 @@ pub(super) fn draw_lockscreen_summary_card(
     }
 }
 
-// Full-size standalone rhythm panel. Kept as a layout alternative for a future
-// user-selectable lock-screen mode; it now shares draw_hourly_rhythm_chart with
-// the summary card so the two can no longer drift apart.
-#[allow(dead_code)]
-pub(super) fn draw_lockscreen_main_trend(
-    img: &mut RgbaImage,
-    font: &FontRef,
-    bounds: PixelRect,
-    stats: &WallStats,
-    sf: f32,
-) {
-    let (x1, y1, x2, y2) = bounds;
-    draw_hourly_rhythm_chart(
-        img,
-        font,
-        x1,
-        y1,
-        x2,
-        y2,
-        &stats.hourly_trend,
-        &stats.yesterday_hourly_trend,
-        stats.elapsed_hours(),
-        |hour| stats.axis_clock_hour(hour),
-        &RhythmChartStyle::full(sf),
-        sf,
-    );
-}
-
 /// The lock-screen change pill. Colour is always `ACCENT_NEUTRAL`: never
 /// red/green for down/up (T10.190 plan §4 P9 / §6.8) — direction is conveyed
 /// only by `text` itself (T10.195 review P2-1: `text` is `ChangeBadge::text()`'s
@@ -931,322 +854,4 @@ pub(super) fn draw_lockscreen_badge(
     );
 
     w
-}
-
-#[allow(dead_code)]
-pub(super) fn draw_lockscreen_kpi_panel(
-    img: &mut RgbaImage,
-    font: &FontRef,
-    bounds: PixelRect,
-    stats: &WallStats,
-    sf: f32,
-) {
-    let (x1, y1, x2, y2) = bounds;
-    let pad = (24.0 * sf) as i32;
-    let dot = (8.0 * sf).max(6.0) as i32;
-
-    let f_label = 14.0 * sf;
-    let f_value = 30.0 * sf;
-    let f_body = 12.0 * sf;
-
-    let draw_section_title = |img_ref: &mut RgbaImage, y: i32, col: Rgba<u8>, title: &str| {
-        draw_dot_title(
-            img_ref,
-            font,
-            (x1 + pad, y),
-            (dot, (12.0 * sf) as i32),
-            title,
-            f_label,
-            (col, TEXT_PRIMARY),
-        );
-    };
-
-    // 1. Today Tokens
-    let val_y1 = y1 + (30.0 * sf) as i32;
-    draw_section_title(img, val_y1, ACCENT_PRIMARY, METRIC_LABEL_EFFECTIVE_TOKENS);
-
-    let value_y = y1 + (78.0 * sf) as i32;
-    let value_text = format_known_tokens(stats.today_total);
-    let fit_sz = fit_font_size(
-        font,
-        &value_text,
-        f_value,
-        x2 as f32 - x1 as f32 - pad as f32 * 2.0 - 70.0 * sf,
-        19.0 * sf,
-    );
-
-    draw_text(
-        img,
-        font,
-        &value_text,
-        x1 + pad,
-        value_y,
-        fit_sz,
-        TEXT_PRIMARY,
-    );
-    // No separate "Tokens" unit label (T10.195): title says 有效 Token
-    // already; see the identical fix in draw_lockscreen_summary_card.
-
-    let pct_txt = ChangeBadge::classify(stats.today_total, stats.yesterday_total).text();
-
-    let badge_w = draw_lockscreen_badge(
-        img,
-        font,
-        x1 + pad,
-        value_y + (48.0 * sf) as i32,
-        &pct_txt,
-        sf,
-    );
-    draw_text(
-        img,
-        font,
-        COMPARE_LABEL,
-        x1 + pad + badge_w + (12.0 * sf) as i32,
-        value_y + (53.0 * sf) as i32,
-        f_body,
-        TEXT_SECONDARY,
-    );
-
-    // Separator 1
-    let sep1 = y1 + (170.0 * sf) as i32;
-    draw_line(
-        img,
-        (x1 + pad) as f32,
-        sep1 as f32,
-        (x2 - pad) as f32,
-        sep1 as f32,
-        Rgba([70, 108, 150, 62]),
-        0.8 * sf,
-    );
-
-    // 2. Requests
-    let val_y2 = y1 + (205.0 * sf) as i32;
-    draw_section_title(img, val_y2, ACCENT_PRIMARY, METRIC_LABEL_RECORD_COUNT);
-
-    let req_y = y1 + (252.0 * sf) as i32;
-    let req_text = format_known_count(stats.today_requests);
-    let req_fit_sz = fit_font_size(
-        font,
-        &req_text,
-        f_value,
-        x2 as f32 - x1 as f32 - pad as f32 * 2.0,
-        19.0 * sf,
-    );
-    draw_text(
-        img,
-        font,
-        &req_text,
-        x1 + pad,
-        req_y,
-        req_fit_sz,
-        TEXT_PRIMARY,
-    );
-
-    let pct_r_txt = ChangeBadge::classify(stats.today_requests, stats.yesterday_requests).text();
-    let badge_w_r = draw_lockscreen_badge(
-        img,
-        font,
-        x1 + pad,
-        req_y + (48.0 * sf) as i32,
-        &pct_r_txt,
-        sf,
-    );
-    draw_text(
-        img,
-        font,
-        COMPARE_LABEL,
-        x1 + pad + badge_w_r + (12.0 * sf) as i32,
-        req_y + (53.0 * sf) as i32,
-        f_body,
-        TEXT_SECONDARY,
-    );
-
-    // Separator 2
-    let sep2 = y1 + (340.0 * sf) as i32;
-    draw_line(
-        img,
-        (x1 + pad) as f32,
-        sep2 as f32,
-        (x2 - pad) as f32,
-        sep2 as f32,
-        Rgba([70, 108, 150, 62]),
-        0.8 * sf,
-    );
-
-    // 3. Compact Trend Sparkline
-    let val_y3 = y1 + (372.0 * sf) as i32;
-    draw_section_title(img, val_y3, ACCENT_PRIMARY, "24 小时趋势");
-
-    let compact_vals = smooth_series(&bucket_hourly_values(&stats.hourly_trend, 2), 1);
-    let spark_x1 = x1 + pad;
-    let spark_y1 = y1 + (424.0 * sf) as i32;
-    let spark_x2 = x2 - pad;
-    let spark_y2 = y2 - (32.0 * sf) as i32;
-    let max_val = compact_vals
-        .iter()
-        .cloned()
-        .fold(f64::MIN, f64::max)
-        .max(1.0);
-
-    let pts = series_points(
-        &compact_vals,
-        spark_x1 as f32,
-        spark_y1 as f32,
-        spark_x2 as f32,
-        spark_y2 as f32,
-        max_val,
-    );
-    if pts.len() > 1 {
-        for i in 0..(pts.len() - 1) {
-            let p1 = pts[i];
-            let p2 = pts[i + 1];
-            draw_line(img, p1.0, p1.1, p2.0, p2.1, ACCENT_PRIMARY, 2.4 * sf);
-        }
-    }
-}
-
-#[allow(dead_code)]
-pub(super) fn draw_lockscreen_tool_distribution_panel(
-    img: &mut RgbaImage,
-    font: &FontRef,
-    bounds: PixelRect,
-    stats: &WallStats,
-    sf: f32,
-) {
-    let (x1, y1, x2, y2) = bounds;
-    let pad = (28.0 * sf) as i32;
-    let f_label = 14.0 * sf;
-    draw_text(
-        img,
-        font,
-        "工具分布",
-        x1 + pad,
-        y1 + (26.0 * sf) as i32,
-        f_label,
-        TEXT_PRIMARY,
-    );
-
-    let mut positive_tools = stats.tool_distribution.clone();
-    positive_tools.retain(|item| item.1 > 0);
-    let total: i64 = positive_tools.iter().map(|item| item.1).sum();
-
-    let f_body = 12.0 * sf;
-    let f_value = 17.0 * sf;
-    let f_small = 12.0 * sf;
-
-    if total <= 0 {
-        draw_text(
-            img,
-            font,
-            "暂无数据",
-            x1 + pad,
-            y1 + (88.0 * sf) as i32,
-            f_body,
-            TEXT_SECONDARY,
-        );
-        return;
-    }
-
-    let w = x2 - x1;
-    let h = y2 - y1;
-    let cx = x1 + (w as f32 * 0.67) as i32;
-    let cy = y1 + (h as f32 * 0.56) as i32;
-    let r_out = (38.0 * sf).max((w as f32 * 0.19).min(h as f32 * 0.33));
-    let r_in = r_out * 0.67;
-
-    // One same-view slot assignment for both the donut and its legend below
-    // (T10.187, R-8(c)); see draw_reference_tool_distribution for the same pattern.
-    let tool_names: Vec<String> = positive_tools.iter().map(|item| item.0.clone()).collect();
-    let tool_colors = hud_tool_colors_for_view(&tool_names);
-
-    // Draw donut
-    let mut slices = Vec::new();
-    for (idx, item) in positive_tools.iter().enumerate() {
-        slices.push((item.1 as f32, tool_colors[idx]));
-    }
-    draw_donut(img, cx, cy, r_in, r_out, &slices);
-
-    let total_text = format_tokens(total);
-    let fit_sz = fit_font_size(font, &total_text, f_value, r_in * 1.50, 11.0 * sf);
-    let value_w = text_width(font, &total_text, fit_sz);
-    // "有效 Token", not "Tokens" (T10.195 review P3-7 item 1): see the
-    // identical fix in draw_reference_tool_distribution. This panel is dead
-    // code (#[allow(dead_code)] above), but keeping its wording consistent
-    // costs nothing and avoids a stale string if it is ever revived.
-    let label = METRIC_LABEL_EFFECTIVE_TOKENS;
-    let label_w = text_width(font, label, f_small);
-
-    let value_h = fit_sz;
-    let label_h = f_small;
-    let group_h = value_h + (4.0 * sf) + label_h;
-    let value_y = cy - (group_h / 2.0) as i32;
-    let label_y = value_y + (value_h + 4.0 * sf) as i32;
-
-    draw_text(
-        img,
-        font,
-        &total_text,
-        cx - (value_w / 2.0) as i32,
-        value_y,
-        fit_sz,
-        TEXT_PRIMARY,
-    );
-    draw_text(
-        img,
-        font,
-        label,
-        cx - (label_w / 2.0) as i32,
-        label_y,
-        f_small,
-        TEXT_SECONDARY,
-    );
-
-    // Draw legend (Top 3 tools)
-    let legend_items: Vec<&(String, i64)> = positive_tools.iter().take(3).collect();
-    let legend_x = x1 + pad;
-    let legend_y = y1 + (82.0 * sf) as i32;
-    let row_gap = (32.0 * sf) as i32;
-    let dot = (9.0 * sf).max(6.0) as i32;
-    // right-align percentages at a fixed column so they don't overlap the donut
-    let pct_right = cx - (r_out as i32) - (12.0 * sf) as i32;
-
-    for (idx, item) in legend_items.iter().enumerate() {
-        let y = legend_y + idx as i32 * row_gap;
-        // legend_items is positive_tools' own first 3 entries (same order),
-        // so its index also indexes tool_colors (T10.187, R-8(c)).
-        let color = tool_colors[idx];
-        let pct = format!(
-            "{}%",
-            ((item.1 as f32 / total as f32) * 100.0).round() as i32
-        );
-
-        let display_name = tool_display_name(&item.0);
-
-        let dot_center_y = y - (f_body * 0.34) as i32;
-        draw_circle(img, legend_x + dot / 2, dot_center_y, dot / 2, color);
-        // name, truncated to fit before pct column
-        let name_max =
-            (pct_right - legend_x - dot - (28.0 * sf) as i32).max((32.0 * sf) as i32) as f32;
-        let name_trunc = truncate_text(font, &display_name, f_body, name_max);
-        draw_text(
-            img,
-            font,
-            &name_trunc,
-            legend_x + dot + (10.0 * sf) as i32,
-            y,
-            f_body,
-            TEXT_PRIMARY,
-        );
-        // pct right-aligned
-        let pct_w = text_width(font, &pct, f_body);
-        draw_text(
-            img,
-            font,
-            &pct,
-            pct_right - pct_w as i32,
-            y,
-            f_body,
-            TEXT_SECONDARY,
-        );
-    }
 }

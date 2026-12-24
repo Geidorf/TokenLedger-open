@@ -4,22 +4,28 @@
   "registered": {
     "antigravity": 1,
     "gemini": 1,
+    "copilot": 1,
     "codex": 2,
     "marvis": 2,
     "hermes": 2,
     "pi": 3,
+    "qwen": 3,
+    "cline": 3,
     "opencode": 4,
     "workbuddy": 4,
     "reasonix": 5,
     "deepseek": 5,
     "grok": 5,
+    "kilocode": 5,
     "claude": 6,
     "qclaw": 6,
     "kilo": 7,
     "kimi": 7,
     "trae": 7,
     "minimax": 8,
-    "zcode": 8
+    "zcode": 8,
+    "roo": 8,
+    "goose": 8
   },
   "aliases": {
     "deepseekgui": 5,
@@ -33,7 +39,7 @@
     "some_future_tool": 5,
     "未来工具": 1,
     "cursor": 8,
-    "cline": 1
+    "aider": 3
   },
   "collisionAndWrap": {
     "comment": "minimax and zcode both primary to slot 8; the unregistered name 'x' also hashes to slot 8. In rank order: minimax keeps 8, zcode collides and shifts to 1 (the 8 -> 1 wraparound), x collides on 8 then on 1 and lands on 2.",

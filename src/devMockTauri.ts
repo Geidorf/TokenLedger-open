@@ -213,8 +213,13 @@ function mockCustomBounds(raw: Record<string, unknown>): MockCustomBounds | null
   if (!start || !endDay || endDay < start) return null;
   const endOfRange = new Date(endDay);
   endOfRange.setHours(23, 59, 59, 999);
+  if (raw.byDayStart === true && calendarDayDistance(start, endDay) === 0) {
+    const hour = mockSettings.day_rollover_hour;
+    start.setHours(hour);
+    endOfRange.setHours(23 + hour);
+  }
   const end = endOfRange < mockNow ? endOfRange : new Date(mockNow);
-  const days = calendarDayDistance(start, endDay) + 1;
+  const days = calendarDayDistance(startOfLocalDay(start), endDay) + 1;
   return { start, end, days, hourly: days === 1 };
 }
 
@@ -684,7 +689,9 @@ function mockBehaviorWindow(range: MockRange, rawQuery: Record<string, unknown>,
     const startDay = isoCalendarDayValue(rawQuery.start) ?? today;
     const endDay = isoCalendarDayValue(rawQuery.end) ?? today;
     const endOfRange = new Date(mockZonedMidnight(endDay + MOCK_DAY_MS, timeZone).getTime() - 1);
-    return { ...from(startDay), end: endOfRange < now ? endOfRange : now };
+    const shift = rawQuery.byDayStart === true && startDay === endDay ? mockSettings.day_rollover_hour * 3_600_000 : 0;
+    const end = new Date(endOfRange.getTime() + shift);
+    return { start: new Date(from(startDay).start.getTime() + shift), end: end < now ? end : now, capped: false };
   }
   if (range === 'all') return from(today - (MOCK_BEHAVIOR_RANGE_DAY_LIMIT - 1) * MOCK_DAY_MS, true);
   if (range === 'week') return from(today - ((new Date(today).getUTCDay() + 6) % 7) * MOCK_DAY_MS);
@@ -2334,18 +2341,6 @@ export function installDevMockTauri() {
         return packageJson.version;
       case 'detect_quota_sources':
         return mockQuotaSourceDetections();
-      case 'detect_scan_agents':
-        return [
-          { id: 'claude', label: 'Claude Code', detected: true },
-          { id: 'codex', label: 'Codex', detected: true },
-          { id: 'opencode', label: 'OpenCode', detected: false },
-          { id: 'gemini', label: 'Gemini CLI', detected: false },
-          { id: 'kimi', label: 'Kimi CLI', detected: false },
-          { id: 'pi', label: 'Pi', detected: false },
-          { id: 'qwen', label: 'Qwen Code', detected: false },
-          { id: 'copilot', label: 'Copilot CLI', detected: false },
-          { id: 'goose', label: 'Goose', detected: false },
-        ];
       case 'list_quota_balance_sources':
         return mockBalanceSources;
       case 'set_quota_balance_source':

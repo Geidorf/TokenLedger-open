@@ -1,5 +1,5 @@
-import { formatEstimatedUsd, formatTokens } from './format';
-import { localDateKey } from './localDate';
+import { formatCacheReuse, formatEstimatedUsd, formatTokens } from './format';
+import { localDateKey, userDay } from './localDate';
 import { toolDisplayName } from './toolDisplayName';
 import { localized, t } from '../i18n';
 
@@ -147,8 +147,10 @@ function formatValue(value: number, unit: AnomalyUnit): string {
   return t('usageAnomaly.value.tokens', { tokens: formatTokens(value) });
 }
 
-/** `2026-10-24 15:00` → `今天 15:00`；`2026-10-23` → `昨天`；更早的保留 `10-21`（随界面语言）。 */
-export function bucketLabel(finding: Pick<AnomalyFinding, 'bucket' | 'granularity'>, today: Date = new Date()): string {
+/** `2026-10-24 15:00` → `今天 15:00`；`2026-10-23` → `昨天`；更早的保留 `10-21`（随界面语言）。
+ * 天与会话的日期按用户的起始时刻归日，和它的「今天」比；小时写的是钟面时间，和日历上的今天比。 */
+export function bucketLabel(finding: Pick<AnomalyFinding, 'bucket' | 'granularity'>, now: Date = new Date(), dayStartHour = 0): string {
+  const today = finding.granularity === 'hour' ? now : userDay(now, dayStartHour);
   const date = finding.bucket.slice(0, 10);
   const iso = (offset: number) =>
     localDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
@@ -166,7 +168,7 @@ export interface FindingCopy {
 }
 
 /** 一条异常的卡片文案：是什么、何时、多少、和平时比如何。 */
-export function describeFinding(finding: AnomalyFinding, today: Date = new Date()): FindingCopy {
+export function describeFinding(finding: AnomalyFinding, now: Date = new Date(), dayStartHour = 0): FindingCopy {
   const subject = finding.kind === 'toolSurge' || finding.kind === 'expensiveSession'
     ? toolDisplayName(finding.tool ?? finding.subject ?? '')
     : finding.subject ?? '';
@@ -175,7 +177,8 @@ export function describeFinding(finding: AnomalyFinding, today: Date = new Date(
     : finding.kind === 'expensiveSession'
       ? t('usageAnomaly.title.expensiveSession', { subject })
       : KIND_LABELS[finding.kind];
-  const baseline = formatValue(finding.baseline, finding.unit);
+  const write = (value: number) => finding.kind === 'cacheHitDrop' ? formatCacheReuse(value) : formatValue(value, finding.unit);
+  const baseline = write(finding.baseline);
   let comparison: string;
   if (finding.kind === 'cacheHitDrop') {
     comparison = t('usageAnomaly.comparison.rateDrop', { baseline, points: ((finding.baseline - finding.value) * 100).toFixed(1) });
@@ -185,18 +188,20 @@ export function describeFinding(finding: AnomalyFinding, today: Date = new Date(
     const usual = finding.kind === 'expensiveSession' ? 'usageAnomaly.comparison.session' : finding.granularity === 'hour' ? 'usageAnomaly.comparison.hour' : 'usageAnomaly.comparison.day';
     comparison = t(usual, { baseline }) + (finding.ratio !== null ? t('usageAnomaly.comparison.ratio', { ratio: `${finding.ratio}×` }) : '');
   }
-  const label = bucketLabel(finding, today);
+  const label = bucketLabel(finding, now, dayStartHour);
   const when = finding.inProgress ? t('usageAnomaly.when.inProgress', { when: label }) : label;
-  return { title, when, value: formatValue(finding.value, finding.unit), comparison };
+  return { title, when, value: write(finding.value), comparison };
 }
 
 /** 能下钻到某天明细的异常：小时与天按日期，Agent / 模型放量带上实体筛选。 */
-export function findingDrill(finding: AnomalyFinding): { date: string; tools: string[]; models: string[] } | null {
+export function findingDrill(finding: AnomalyFinding): { date: string; tools: string[]; models: string[]; userDay: boolean } | null {
   if (finding.granularity === 'session') return null;
   const date = finding.bucket.slice(0, 10);
   if (finding.kind === 'gatewayErrors') return null;
   return {
     date,
+    // 按天的发现用的是用户的一天；按小时的，日期就是那个钟点所在的日历日。
+    userDay: finding.granularity === 'day',
     tools: finding.kind === 'toolSurge' && finding.subject ? [finding.subject] : [],
     models: finding.kind === 'modelSurge' && finding.subject ? [finding.subject] : [],
   };

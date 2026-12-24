@@ -6,7 +6,7 @@ import { selectedZoneDay } from '../../hooks/useBehaviorAnalysis';
 import { usePeriodReport, usePeriodReportSettings } from '../../hooks/usePeriodReport';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { BUDGET_METRIC_LABELS } from '../../utils/contracts/budget';
-import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
+import { formatCacheReuse, formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
 import { t, useLang, type Lang } from '../../i18n';
 import { isRealSessionId, openSessionDetail } from '../../features/sessionDetail/sessionDetailRoute';
 import {
@@ -274,7 +274,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
             <div className="panel report-kpi"><span className="report-label">{t('periodReport.requests')}</span><strong>{formatNum(report.totals.requests)}</strong><DeltaBadge delta={report.deltas.requests} /></div>
             <div className="panel report-kpi">
               <span className="report-label">{t('periodReport.cacheReuse')}</span>
-              <strong>{percent(report.totals.cacheReuse)}</strong>
+              <strong>{formatCacheReuse(report.totals.cacheReuse)}</strong>
               <span className="report-delta" data-direction={report.deltas.cacheReusePoints === null ? 'flat' : report.deltas.cacheReusePoints >= 0 ? 'down' : 'up'}>
                 {report.deltas.cacheReusePoints === null
                   ? t('periodReport.cacheReused')

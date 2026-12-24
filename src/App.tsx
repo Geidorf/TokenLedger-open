@@ -52,7 +52,7 @@ import { legacySettingsRedirect } from './utils/settingsNavigation';
 import { directTabFromHash, useHashNavigation } from './hooks/useHashNavigation';
 import { openSessionDetail, useSessionDetailRoute } from './features/sessionDetail/sessionDetailRoute';
 import { errorMessage } from './utils/errorText';
-import { dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
+import { behaviorDayRange, dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
 import { useNativeEvents } from './hooks/useNativeEvents';
 import { focusWhenMounted } from './utils/focusWhenMounted';
@@ -304,6 +304,7 @@ function MainApp() {
     range: statsHook.range,
     customRange: statsHook.customRange,
     timezone: currentTimezone(),
+    dayStartHour: settings.appSettings.day_rollover_hour,
     active: activeTab === 'behavior',
   });
   const projectDimension = useProjectDimension(activeTab === 'behavior');
@@ -623,6 +624,7 @@ function MainApp() {
               overview={activeTab === 'dashboard' && (
                 <DashboardTab
                   hasPageTitle
+                  dayStartHour={settings.appSettings.day_rollover_hour}
                   stats={statsHook.stats}
                   statsLoading={statsHook.statsLoading}
                   statsError={statsHook.statsError}
@@ -721,6 +723,7 @@ function MainApp() {
                   scope={statsHook.dataScope}
                   range={statsHook.range}
                   customRange={statsHook.customRange}
+                  dayStartHour={settings.appSettings.day_rollover_hour}
                   onRangeChange={statsHook.changeRange}
                   onRetry={() => void behaviorAnalysis.reload()}
                   onViewLocal={statsHook.selectLocalScope}
@@ -736,7 +739,7 @@ function MainApp() {
                   scanBusy={busy.scan}
                   ledgerEmpty={localLedgerEmpty}
                   onSelectDate={(date) => {
-                    statsHook.changeRange('custom', { start: date, end: date });
+                    statsHook.changeRange('custom', behaviorDayRange(date, statsHook.range, statsHook.customRange, settings.appSettings.day_rollover_hour));
                     usageDetails.setDetailFilters(EMPTY_DETAIL_FILTERS);
                     changeTab('logs', true);
                   }}

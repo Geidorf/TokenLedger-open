@@ -4,12 +4,14 @@
 //! 开启「托盘显示数字」后把整枚图标换成一块带数字的徽章：今日预估费用或最紧额度的可用百分比。
 //! 这里只做纯计算（选文字、画像素），不碰窗口与托盘句柄，方便单测。
 
+use crate::quota::level::QuotaLevel;
+
 /// 徽章边长（逻辑像素）。系统按 DPI 缩到 16/20/24，32 在 100%–200% 缩放下都清楚。
 pub const BADGE_SIZE: u32 = 32;
 const PADDING: u32 = 3;
 const GLYPH_ROWS: usize = 5;
 
-/// 徽章底色，与看板额度档位同一组阈值（低于 20% 告急、低于 50% 偏紧）。
+/// 徽章底色；额度的档位见 `quota::level`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BadgeTone {
     Accent,
@@ -79,12 +81,10 @@ pub fn quota_badge(remaining: Option<u8>) -> BadgeSpec {
             tone: BadgeTone::Muted,
         };
     };
-    let tone = if remaining < 20 {
-        BadgeTone::Critical
-    } else if remaining < 50 {
-        BadgeTone::Warn
-    } else {
-        BadgeTone::Accent
+    let tone = match QuotaLevel::of(remaining) {
+        QuotaLevel::Critical => BadgeTone::Critical,
+        QuotaLevel::Tight => BadgeTone::Warn,
+        QuotaLevel::Plenty => BadgeTone::Accent,
     };
     BadgeSpec {
         candidates: vec![format!("{remaining}%"), format!("{remaining}")],

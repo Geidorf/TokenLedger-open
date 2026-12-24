@@ -132,12 +132,8 @@ impl LegacyRestore {
     }
 
     pub fn discover(data: &Path) -> Result<Self, String> {
-        let home = match std::env::var_os("CODEX_HOME") {
-            Some(p) => PathBuf::from(p),
-            None => dirs::home_dir()
-                .ok_or_else(|| "无法确定 Codex 配置目录。".to_string())?
-                .join(".codex"),
-        };
+        let home = crate::codex_home::codex_home()
+            .ok_or_else(|| "无法确定 Codex 配置目录。".to_string())?;
         if !home.is_absolute() {
             return Err("CODEX_HOME 必须是绝对路径。".into());
         }

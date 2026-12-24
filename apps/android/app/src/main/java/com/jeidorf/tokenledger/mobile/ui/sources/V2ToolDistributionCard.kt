@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.sources
 
+import com.jeidorf.tokenledger.mobile.toolDisplayName
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -92,7 +93,7 @@ internal fun V2ToolDistributionCard(
                     V2SourceRow(
                         palette = palette,
                         color = palette.tokens.chartSlot(item.slot),
-                        label = item.name,
+                        label = if (opensEntity) toolDisplayName(item.name, res) else item.name,
                         value = item.tokensLabel,
                         note = item.share,
                         barFraction = normalizedDataBarFraction(item.tokens, maximum),

@@ -72,7 +72,7 @@ pub(crate) fn initial_trends_at(
                 trends_map.insert(key.clone(), json!({ "date": key }));
             }
         }
-        StatsRange::Custom { start, end } => {
+        StatsRange::Custom { start, end, .. } => {
             if start == end {
                 for h in 0..24 {
                     let key = format!("{:02}:00", h);

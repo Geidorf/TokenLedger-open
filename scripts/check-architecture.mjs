@@ -2515,8 +2515,8 @@ export const PLACEMENT_RULES = [
   },
   {
     id: 'rust-short-number', scope: /^src-tauri\/src\//u, pattern: /(?:"|\})[KMB]"/gu,
-    allowed: [`${RUST}number_format.rs`, `${RUST}machine_report.rs`],
-    use: '带 K / M / B 的数字用 number_format；machine_report 是给机器读的另一种写法',
+    allowed: [`${RUST}number_format.rs`],
+    use: '带 K / M / B 的数字用 number_format',
   },
   {
     id: 'rust-cloud-rpc-wire', scope: /^src-tauri\/src\//u, pattern: /\bPGRST202\b|\brest\/v1\/rpc\//gu,
@@ -2716,11 +2716,11 @@ export const GOLDEN_FIXTURES = [
     surfaces: ['src', 'src-tauri/src', 'apps/android/app/src', 'extensions/vscode'],
   },
   {
-    // 工具显示名：看板与挂件（前端）+ 静态壁纸（Rust）。安卓不画工具名，不参与。
+    // 工具显示名：看板与挂件（前端）、静态壁纸（Rust）、安卓 ToolDisplayName.kt。
     name: 'tool-display-names-v1',
     file: 'names.json',
     casesKey: 'names',
-    surfaces: ['src', 'src-tauri/src'],
+    surfaces: ['src', 'src-tauri/src', 'apps/android/app/src'],
   },
   {
     // 模型成本分布：桌面与安卓是同一业务规则的两套实现（过滤、金额占比、三级排序逐行对应）。

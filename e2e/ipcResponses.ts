@@ -1,4 +1,4 @@
-import type { AppSettings, BehaviorAnalysisResponse, StatsData, UsageDetailsResponse } from '../src/types';
+import type { AppSettings, BehaviorAnalysisResponse, QuotaProviderEnvelope, StatsData, UsageDetailsResponse } from '../src/types';
 import type { AutostartStatus } from '../src/components/settings/ScanStartupSection';
 import type { LocalBackupApplyResult } from '../src/components/settings/LocalBackupCard';
 import type { PeerSharedListing } from '../src/components/settings/PeerSharedUsageCard';
@@ -27,6 +27,7 @@ export interface IpcResponses {
   get_budget_status: BudgetStatusReport;
   get_cached_stats: StatsData;
   get_local_behavior_analysis: BehaviorAnalysisResponse;
+  get_local_quota_providers: QuotaProviderEnvelope[];
   get_settings: AppSettings;
   get_usage_details: UsageDetailsResponse;
   local_backup_apply: LocalBackupApplyResult;

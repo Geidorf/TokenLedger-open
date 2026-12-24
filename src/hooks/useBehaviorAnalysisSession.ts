@@ -6,7 +6,8 @@ import type { DetailFilters } from '../types';
 import type { BehaviorAnalysisResponse, CustomDateRange, UsageDetailsEnvelope } from '../types';
 import type { SessionAnalysisRecord } from '../types/sessionAnalysis';
 import { isUnavailableEnvelope, normalizeStatsQuery } from '../utils/frontendContracts';
-import { beginRequest, invalidateRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
+import { beginRequest, invalidateRequest, isCurrentRequest, MAX_CUSTOM_RANGE_DAYS } from '../utils/contracts/statsQuery';
+import { addCivilDays, monthBounds } from '../utils/civilDate';
 import { selectedZoneDay } from './useBehaviorAnalysis';
 
 /**
@@ -31,7 +32,21 @@ export interface BehaviorSessionRef {
  * Presets are resolved by the backend at request time, so these dates, not the
  * current range selection, say which records the ranking counted.
  */
-export type BehaviorAnalysedWindow = Pick<BehaviorAnalysisResponse['meta'], 'range' | 'start' | 'end' | 'timezone'>;
+export type BehaviorAnalysedWindow = Pick<BehaviorAnalysisResponse['meta'], 'range' | 'start' | 'end' | 'timezone'> & {
+  /** Hour the user's day starts at: the last analysed day runs until that hour of the next calendar day. */
+  dayStartHour: number;
+};
+
+/**
+ * Calendar dates that contain the analysed days. Custom ranges in details are calendar days, so with
+ * a day start the usage after midnight sits on the date after `end`; `last` caps that extra date.
+ */
+function calendarCover({ start, end, dayStartHour }: Pick<BehaviorAnalysedWindow, 'start' | 'end' | 'dayStartHour'>, last: string): CustomDateRange {
+  const next = dayStartHour > 0 ? addCivilDays(end, 1) : null;
+  if (next === null || next > last) return { start, end };
+  const earliest = addCivilDays(next, 1 - MAX_CUSTOM_RANGE_DAYS);
+  return { start: earliest !== null && earliest > start ? earliest : start, end: next };
+}
 
 /** Details pages (50 rows each) scanned for one record of the session. */
 export const BEHAVIOR_SESSION_LOOKUP_PAGES = 4;
@@ -61,9 +76,14 @@ function presetStartDay(range: 'today' | 'week' | 'month' | 'year', today: strin
 export function behaviorDrillRange(analysed: BehaviorAnalysedWindow, now = new Date()): CustomDateRange | null {
   if (analysed.range === 'all' || analysed.range === 'custom') return null;
   if (!LOCAL_DAY.test(analysed.start) || !LOCAL_DAY.test(analysed.end) || analysed.end < analysed.start) return null;
-  return presetStartDay(analysed.range, selectedZoneDay(analysed.timezone, now)) <= analysed.start
-    ? null
-    : { start: analysed.start, end: analysed.end };
+  // Today and this week follow the user's day start; months and years start at midnight.
+  const calendar = analysed.range === 'month' || analysed.range === 'year';
+  const today = selectedZoneDay(analysed.timezone, now, calendar ? 0 : analysed.dayStartHour);
+  if (presetStartDay(analysed.range, today) <= analysed.start) return null;
+  const last = analysed.range === 'month' ? monthBounds(analysed.start)?.end
+    : analysed.range === 'year' ? `${analysed.start.slice(0, 4)}-12-31`
+      : undefined;
+  return calendarCover(analysed, last ?? selectedZoneDay(analysed.timezone, now));
 }
 
 /**
@@ -94,13 +114,26 @@ export interface BehaviorSessionDrill {
  */
 export async function findBehaviorSessionRecord(
   session: BehaviorSessionRef,
-  analysed: Pick<BehaviorAnalysedWindow, 'start' | 'end' | 'timezone'>,
+  analysed: Omit<BehaviorAnalysedWindow, 'range'>,
+): Promise<SessionAnalysisRecord | null> {
+  const cover = calendarCover(analysed, selectedZoneDay(analysed.timezone));
+  const found = await findSessionRecordWithin(session, cover, analysed.timezone);
+  // A window of the longest allowed span plus the night after it does not fit one query: the cover
+  // gave up the first day, so that day is looked up on its own.
+  return found || cover.start === analysed.start
+    ? found
+    : findSessionRecordWithin(session, { start: analysed.start, end: analysed.start }, analysed.timezone);
+}
+
+async function findSessionRecordWithin(
+  session: BehaviorSessionRef,
+  bounds: CustomDateRange,
+  timezone: string,
 ): Promise<SessionAnalysisRecord | null> {
   const canonical = normalizeStatsQuery({
     range: 'custom',
-    start: analysed.start,
-    end: analysed.end,
-    timezone: analysed.timezone,
+    ...bounds,
+    timezone,
     tools: [session.tool],
     search: session.id,
   });
@@ -143,7 +176,7 @@ function windowLabel(start: string, end: string): string {
  * reply never opens a drawer for a window the page has already left; a
  * refresh of the same window keeps it.
  */
-export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow, 'start' | 'end' | 'timezone'> | null) {
+export function useBehaviorSessionAnalysis(analysed: Omit<BehaviorAnalysedWindow, 'range'> | null) {
   const [record, setRecord] = useState<SessionAnalysisRecord | null>(null);
   const [locatingKey, setLocatingKey] = useState<string | null>(null);
   const [failure, setFailure] = useState<LocalizedText | null>(null);
@@ -151,6 +184,7 @@ export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow
   const start = analysed?.start ?? null;
   const end = analysed?.end ?? null;
   const timezone = analysed?.timezone ?? null;
+  const dayStartHour = analysed?.dayStartHour ?? 0;
 
   // A changed analysis window makes the record invalid. Run before paint so
   // the old drawer never briefly represents the newly selected window.
@@ -159,7 +193,7 @@ export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow
     setRecord(null);
     setLocatingKey(null);
     setFailure(null);
-  }, [start, end, timezone]);
+  }, [start, end, timezone, dayStartHour]);
 
   useEffect(() => () => { invalidateRequest(generation); }, []);
 
@@ -169,7 +203,7 @@ export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow
     setLocatingKey(behaviorSessionKey(session));
     setFailure(null);
     try {
-      const found = await findBehaviorSessionRecord(session, { start, end, timezone });
+      const found = await findBehaviorSessionRecord(session, { start, end, timezone, dayStartHour });
       if (!isCurrentRequest(generation, id)) return;
       if (found) setRecord(found);
       else {
@@ -185,7 +219,7 @@ export function useBehaviorSessionAnalysis(analysed: Pick<BehaviorAnalysedWindow
     } finally {
       if (isCurrentRequest(generation, id)) setLocatingKey(null);
     }
-  }, [end, start, timezone]);
+  }, [dayStartHour, end, start, timezone]);
 
   const close = useCallback(() => setRecord(null), []);
 

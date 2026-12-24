@@ -2,9 +2,10 @@
 
 use chrono::{DateTime, Local, TimeZone};
 use chrono_tz::Tz;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
+use crate::cloud_stats::get_cached_stats_query_impl;
 use crate::settings::{save_settings_file, AppSettings};
 use crate::usage::ledger_export::export_ledger_at;
 use crate::usage::overlay_test_support::{insert_scan, test_app};
@@ -170,14 +171,109 @@ fn week_trend_covers_the_whole_week_before_mondays_day_start() {
     assert_eq!(trends[0]["date"], "2026-10-12");
 }
 
-/// 契约写明行为分析的今日从零点起；是否改为跟随起始时刻是产品问题。
+fn behavior(app: &AppContext, query: LocalStatsQuery, now: DateTime<Local>) -> Value {
+    local_behavior_analysis_at(app, query, None, now).unwrap()
+}
+
 #[test]
-fn behavior_analysis_keeps_the_calendar_day() {
+fn behavior_analysis_reads_the_same_today_and_week_as_the_overview() {
     let app = app_starting_at_four("day_start_behavior", &AROUND_MIDNIGHT);
-    let behavior: Value =
-        local_behavior_analysis_at(&app, query("today"), None, at(2026, 10, 20, 2)).unwrap();
-    assert_eq!(behavior["meta"]["recordCount"], 1);
-    assert_eq!(behavior["meta"]["start"], "2026-10-20");
+    let now = at(2026, 10, 20, 2);
+    let today = behavior(&app, query("today"), now);
+    assert_eq!(today["meta"]["recordCount"], 2);
+    assert_eq!(today["meta"]["start"], "2026-10-19");
+    assert_eq!(today["meta"]["end"], "2026-10-19");
+    assert_eq!(today["summary"]["activeDays"], 1);
+    // 小时仍是钟面小时，只有它归属的那一天变了。
+    assert_eq!(
+        today["dayHours"],
+        json!([
+            { "date": "2026-10-19", "hour": 1, "tokens": 100, "requests": 1 },
+            { "date": "2026-10-19", "hour": 12, "tokens": 100, "requests": 1 },
+        ])
+    );
+    assert_eq!(today["modelDays"].as_array().unwrap().len(), 1);
+    assert_eq!(today["meta"]["lastRecordAt"], "2026-10-20 01:00:00");
+
+    // 凌晨三点那条属于上一周的周日。
+    let week = behavior(&app, query("week"), now);
+    assert_eq!(week["meta"]["recordCount"], 2);
+    let all = behavior(&app, query("all"), now);
+    assert_eq!(all["meta"]["start"], "2026-10-18");
+    assert_eq!(all["summary"]["activeDays"], 2);
+}
+
+#[test]
+fn behavior_analysis_keeps_month_and_custom_windows_on_the_calendar() {
+    let app = app_starting_at_four(
+        "day_start_behavior_month",
+        &[
+            "2026-09-30 23:00:00",
+            "2026-10-01 02:00:00",
+            "2026-10-01 12:00:00",
+            "2026-10-02 02:00:00",
+            "2026-10-03 02:00:00",
+        ],
+    );
+    let custom = LocalStatsQuery {
+        start: Some("2026-10-01".into()),
+        end: Some("2026-10-02".into()),
+        ..query("custom")
+    };
+    for (query, records, days) in [(query("month"), 4, 2), (custom, 3, 1)] {
+        let analysis = behavior(&app, query, at(2026, 10, 3, 5));
+        assert_eq!(analysis["meta"]["recordCount"], records);
+        assert_eq!(analysis["meta"]["start"], "2026-10-01");
+        assert_eq!(analysis["summary"]["activeDays"], days);
+        let by_day = analysis["modelDays"].as_array().unwrap();
+        assert!(by_day
+            .iter()
+            .all(|day| day["date"].as_str() >= Some("2026-10-01")));
+        let plotted: i64 = by_day.iter().filter_map(|day| day["tokens"].as_i64()).sum();
+        assert_eq!(plotted, records * 100, "各日之和要等于合计");
+    }
+}
+
+#[test]
+fn a_day_opened_from_a_chart_covers_that_user_day() {
+    let app = app_starting_at_four(
+        "day_start_drill",
+        &[
+            "2026-10-19 02:00:00",
+            "2026-10-19 12:00:00",
+            "2026-10-20 01:00:00",
+            "2026-10-20 05:00:00",
+        ],
+    );
+    let details = |by_day_start| {
+        let value = get_usage_details_impl_at(
+            &app,
+            UsageDetailsQuery {
+                scope: Some("local".into()),
+                range: "custom".into(),
+                start: Some("2026-10-19".into()),
+                end: Some("2026-10-19".into()),
+                by_day_start,
+                ..Default::default()
+            },
+            at(2026, 10, 21, 9),
+        )
+        .unwrap();
+        let mut times: Vec<String> = value["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["timestamp"].as_str().unwrap()[..16].to_string())
+            .collect();
+        times.sort();
+        (times, value["meta"]["query"]["byDayStart"].clone())
+    };
+    let (user_day, echo) = details(true);
+    assert_eq!(user_day, ["2026-10-19T12:00", "2026-10-20T01:00"]);
+    assert_eq!(echo, true);
+    let (calendar_day, echo) = details(false);
+    assert_eq!(calendar_day, ["2026-10-19T02:00", "2026-10-19T12:00"]);
+    assert!(echo.is_null());
 }
 
 #[test]
@@ -204,5 +300,76 @@ fn day_start_inside_a_dst_change_resolves_to_one_instant() {
         let now = DateTime::parse_from_rfc3339(now).unwrap();
         let fall = today(1, now.with_timezone(&new_york));
         assert_eq!(fall.current_start.to_rfc3339(), "2026-11-01T01:00:00-04:00");
+    }
+}
+
+/// 春季换挡日没有起始那一刻时，前一天止于后一天真正开始的前一秒，同期对比也用这条边界。
+#[test]
+fn neighbouring_user_days_never_share_an_instant_across_a_dst_change() {
+    let berlin: Tz = "Europe/Berlin".parse().unwrap();
+    let now = berlin.with_ymd_and_hms(2026, 4, 2, 12, 0, 0).unwrap();
+    for (hour, first_day_end) in [
+        (2, "2026-03-29T01:59:59+01:00"),
+        (3, "2026-03-29T01:59:59+01:00"),
+        (4, "2026-03-29T03:59:59+02:00"),
+    ] {
+        let day = |date: &str, now| {
+            let range = StatsRange::parse_with_bounds("custom", Some(date), Some(date))
+                .unwrap()
+                .following_day_start();
+            query_bounds(range, now, DayStart::from_hour(hour)).unwrap()
+        };
+        let days = ["2026-03-27", "2026-03-28", "2026-03-29", "2026-03-30"].map(|d| day(d, now));
+        assert_eq!(days[1].current_end.to_rfc3339(), first_day_end);
+        for pair in days.windows(2) {
+            let next_start = pair[1].current_start.unwrap();
+            assert_eq!((next_start - pair[0].current_end).num_seconds(), 1);
+            let previous = pair[1].comparison.as_ref().unwrap();
+            assert_eq!(Some(previous.previous_start), pair[0].current_start);
+            assert_eq!(previous.previous_end, pair[0].current_end);
+        }
+    }
+    // 进行中的一天：昨天的同一钟点落在不存在的那一小时，也不越过今天的开始。
+    let now = berlin.with_ymd_and_hms(2026, 3, 30, 2, 30, 0).unwrap();
+    let today = query_bounds(StatsRange::Today, now, DayStart::from_hour(3))
+        .unwrap()
+        .comparison
+        .unwrap();
+    assert!(today.previous_end < today.current_start);
+}
+
+/// 看板经缓存读统计：同一日期的日历日与用户日各存一份，回显与请求一致。
+#[test]
+fn cached_stats_keep_the_user_day_apart_from_the_calendar_day() {
+    let app = app_starting_at_four(
+        "day_start_cached",
+        &[
+            "2026-01-05 02:00:00",
+            "2026-01-06 02:00:00",
+            "2026-01-06 03:00:00",
+        ],
+    );
+    let read = |by_day_start| {
+        let query = LocalStatsQuery {
+            start: Some("2026-01-05".into()),
+            end: Some("2026-01-05".into()),
+            by_day_start,
+            ..query("custom")
+        };
+        let stats = tauri::async_runtime::block_on(get_cached_stats_query_impl(
+            &app,
+            "local".into(),
+            query,
+        ))
+        .unwrap();
+        (
+            stats["summary"]["totalRequests"].clone(),
+            stats["meta"]["query"]["byDayStart"].clone(),
+        )
+    };
+    // 各读两次，第二次来自缓存。
+    for _ in 0..2 {
+        assert_eq!(read(false), (json!(1), Value::Null));
+        assert_eq!(read(true), (json!(2), json!(true)));
     }
 }

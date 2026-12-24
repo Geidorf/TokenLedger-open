@@ -31,7 +31,6 @@ function fixture(version = '2.0.0', overrides = {}) {
     'src-tauri/Cargo.toml': `[package]\nname = "tokenledger"\nversion = "${version}"\n`,
     'src-tauri/Cargo.lock': `[[package]]\nname = "tokenledger"\nversion = "${version}"\n`,
     'src-tauri/tauri.conf.json': JSON.stringify({ version }, null, 2),
-    'src-tauri/tauri.legacy.conf.json': JSON.stringify({ version }, null, 2),
     'apps/android/app/build.gradle.kts': ANDROID_GRADLE,
     ...overrides,
   };

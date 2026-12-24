@@ -56,7 +56,6 @@
     "test:version-bump": "node --test scripts/increment-version.test.mjs",
     "test:android-perf-probe": "node --test scripts/android-perf-probe.test.mjs",
     "test:run-health": "node --test scripts/check-run-health.test.mjs",
-    "branch:audit": "node scripts/branch-audit.mjs --out cleanup-plan.json",
     "check:android:widget-previews": "node scripts/check-widget-preview-assets.mjs",
     "check:native:macos": "node scripts/check-macos-window-launch.mjs",
     "check:native:macos:single-instance": "node scripts/check-macos-window-launch.mjs --check-single-instance",

@@ -4,7 +4,7 @@
 //! dedupes against scanned logs (T10.264).
 
 use crate::poisoned_lock;
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -130,10 +130,7 @@ impl Ledger {
         }
         let mut line = serde_json::to_vec(record).map_err(|error| error.to_string())?;
         line.push(b'\n');
-        OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
+        crate::private_app_data::open_append_private(&self.path)
             .and_then(|mut file| file.write_all(&line))
             .map_err(|error| format!("写入网关记账失败：{error}"))
     }
@@ -323,6 +320,21 @@ mod tests {
             outcomes.iter().map(|o| o.1).collect::<Vec<_>>(),
             vec![true, false]
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn appended_logs_are_owner_only() {
+        let dir = std::env::temp_dir().join(format!("tl-gw-private-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("usage.jsonl");
+        fs::write(&path, "old\n").unwrap();
+        crate::private_app_data::assert_rewrite_is_owner_only(&path, || {
+            crate::private_app_data::open_append_private(&path)
+                .and_then(|mut file| file.write_all(b"new\n"))
+                .unwrap();
+        });
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old\nnew\n");
         let _ = fs::remove_dir_all(&dir);
     }
 

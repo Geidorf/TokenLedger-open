@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CustomDateRange, DataScope, RangeKey, StatsData } from '../../types';
 import { usageSubLabel, type UsageSub } from '../../utils/usageNavigation';
-import { formatEstimatedUsd, formatSignedPercent, formatTokens } from '../../utils/format';
+import { formatCacheReuse, formatEstimatedUsd, formatSignedPercent, formatTokens } from '../../utils/format';
 import { rangeDisplayName } from '../../utils/rangeDisplay';
 import { usageConclusion } from './usageSummary';
 import { t, useLang, useT } from '../../i18n';
@@ -60,7 +60,7 @@ function Conclusion({ stats, range, customRange, scope, onOpenLeadTool }: Conclu
         ) : <b className="usage-lead">{leadContent}</b>)}
         <div className="usage-reuse">
           <Repeat2 size={15} aria-hidden="true" />
-          <span>{translate('usage.summary.cacheReuseLabel')} <b>{cacheReuse === null ? translate('logs.summary.unavailable') : `${(cacheReuse * 100).toFixed(1)}%`}</b></span>
+          <span>{translate('usage.summary.cacheReuseLabel')} <b>{formatCacheReuse(cacheReuse)}</b></span>
           <span className="usage-reuse-note">{translate('usage.summary.cacheExcluded')}</span>
         </div>
       </div>

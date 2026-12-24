@@ -132,7 +132,7 @@ export function useStats({
   // 设备或账户在同一次渲染里进入加载态，只有真正失败才出错误面板（T10.200）。App 退出登录、换账户引起的身份
   // 变化走同一条路。这里只放 loadStats 依赖里的值：键一变 loadStats 必然换新，下面的 effect 必然发请求认领。
   const statsQueryKey = useMemo(
-    () => [dataScope, range, customRange?.start ?? '', customRange?.end ?? '', deviceFilter, activeCloudConfig.supabase_url, cloudStatus.userId].join('\u001f'),
+    () => [dataScope, range, customRange?.start ?? '', customRange?.end ?? '', customRange?.byDayStart ?? false, deviceFilter, activeCloudConfig.supabase_url, cloudStatus.userId].join('\u001f'),
     [activeCloudConfig.supabase_url, cloudStatus.userId, customRange, dataScope, deviceFilter, range],
   );
   const [claimedStatsQueryKey, setClaimedStatsQueryKey] = useState<string | null>(null);
@@ -158,6 +158,7 @@ export function useStats({
         range,
         start: bounds?.start,
         end: bounds?.end,
+        byDayStart: dataScope === 'local' && bounds?.byDayStart,
         timezone: currentTimezone(),
         machines: scopedMachine.machines,
       });

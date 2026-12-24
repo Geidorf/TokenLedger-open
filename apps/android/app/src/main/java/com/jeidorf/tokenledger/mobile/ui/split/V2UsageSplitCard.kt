@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.split
 
+import com.jeidorf.tokenledger.mobile.toolDisplayName
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -196,7 +197,11 @@ internal fun V2UsageSplitCard(
                     V2SplitRow(
                         palette = palette,
                         color = splitColor(palette, dimension, row.name),
-                        label = row.name,
+                        label = if (dimension == SplitDimension.Agent) {
+                            toolDisplayName(row.name, context.resources)
+                        } else {
+                            row.name
+                        },
                         value = format(value, metric),
                         note = listOfNotNull(
                             if (hideCost) null else share?.let(::formatSharePercent),

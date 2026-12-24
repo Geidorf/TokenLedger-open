@@ -180,10 +180,14 @@ impl Drop for CheckpointFixture {
 }
 
 fn write_rollout(path: &Path, sequence: i64) {
+    write_thread_rollout(path, ROOT_ID, sequence);
+}
+
+fn write_thread_rollout(path: &Path, thread_id: &str, sequence: i64) {
     let mut file = File::create(path).expect("create rollout fixture");
     write_json_line(
         &mut file,
-        session_meta(ROOT_ID, "2026-07-15T00:00:00Z", None, None, None),
+        session_meta(thread_id, "2026-07-15T00:00:00Z", None, None, None),
     );
     write_json_line(
         &mut file,
@@ -461,7 +465,7 @@ fn rebuild_accepts_multica_sessions_when_global_sessions_are_missing() {
     fs::create_dir_all(&multica_sessions).expect("create Multica sessions root");
     write_rollout(&rollout_path(&multica_sessions, ROOT_ID), 1);
     let mut roots = vec![global_sessions, global_archive];
-    roots.extend(discover_multica_codex_roots_in(&home));
+    roots.extend(discover_multica_codex_roots(&home).roots);
 
     let rebuild = scan_codex_roots_for_rebuild(&roots, &HashMap::new());
 
@@ -1282,7 +1286,7 @@ fn discovers_multica_task_scoped_codex_homes_in_both_directory_shapes() {
     let legacy = multica_task_home(&home, "5ddcee7f-d0b6-49f4-8048-084b579f8fec", "0ce1e6f2");
     fs::create_dir_all(legacy.join("sessions")).unwrap();
 
-    let roots = discover_multica_codex_roots_in(&home);
+    let roots = discover_multica_codex_roots(&home).roots;
 
     assert!(
         roots.contains(&current.join("sessions")),
@@ -1312,7 +1316,7 @@ fn ignores_unrelated_home_directories() {
     )
     .unwrap();
 
-    let roots = discover_multica_codex_roots_in(&home);
+    let roots = discover_multica_codex_roots(&home).roots;
 
     assert!(
         roots.is_empty(),
@@ -1328,8 +1332,10 @@ fn missing_or_empty_multica_workspace_yields_no_roots() {
     // Present but containing no prepared task yet.
     fs::create_dir_all(home.join(MULTICA_HOST_DIR)).unwrap();
 
-    assert!(discover_multica_codex_roots_in(&home).is_empty());
-    assert!(discover_multica_codex_roots_in(&home.join("does-not-exist")).is_empty());
+    assert!(discover_multica_codex_roots(&home).roots.is_empty());
+    assert!(discover_multica_codex_roots(&home.join("does-not-exist"))
+        .roots
+        .is_empty());
 
     fs::remove_dir_all(home).ok();
 }
@@ -1365,7 +1371,7 @@ fn multica_rollouts_are_scanned_through_the_standard_codex_parser() {
         ],
     );
 
-    let roots = discover_multica_codex_roots_in(&home);
+    let roots = discover_multica_codex_roots(&home).roots;
     let batch = scan_codex_roots_checkpointed(&roots, &HashMap::new(), false);
 
     assert!(batch.complete, "discovered Multica roots must scan cleanly");
@@ -1388,7 +1394,7 @@ fn vanished_multica_task_directory_is_not_a_scan_failure() {
     let home = temp_root("codex");
     let codex_home = multica_task_home(&home, "608dca51-1217-4d88-ae77-375428355246", "task-gone");
     fs::create_dir_all(codex_home.join("sessions")).unwrap();
-    let roots = discover_multica_codex_roots_in(&home);
+    let roots = discover_multica_codex_roots(&home).roots;
     assert!(!roots.is_empty());
     // The daemon garbage-collects finished tasks; the tree can disappear
     // between discovery and the rollout read.
@@ -1413,7 +1419,7 @@ fn vanished_multica_task_directory_is_not_a_scan_failure() {
 #[ignore = "requires a real Multica Desktop installation on this machine"]
 fn multica_real_machine_probe() {
     let home = get_home_dir();
-    let roots = discover_multica_codex_roots_in(&home);
+    let roots = discover_multica_codex_roots(&home).roots;
     let existing: Vec<&PathBuf> = roots.iter().filter(|root| root.is_dir()).collect();
     println!("discovered roots: {}", roots.len());
     println!("existing roots: {}", existing.len());
@@ -1469,7 +1475,7 @@ fn discovers_cindy_default_and_account_codex_homes() {
         .join("openai");
     fs::create_dir_all(account_home.join("sessions")).unwrap();
 
-    let roots = discover_codex_log_roots_in(&home, &[]);
+    let roots = discover_codex_log_roots_in(&home, &CodexEnvDirs::default());
 
     assert!(roots.contains(&home.join(".codex").join("sessions")));
     assert!(roots.contains(&default_home.join("sessions")));
@@ -1512,7 +1518,7 @@ fn cindy_rollouts_take_deltas_and_count_copied_threads_once() {
     copy.extend([first, second]);
     write_rollout_values(&rollout_path(&cindy_sessions, ROOT_ID), &copy);
 
-    let roots = discover_codex_log_roots_in(&home, &[])
+    let roots = discover_codex_log_roots_in(&home, &CodexEnvDirs::default())
         .into_iter()
         .filter(|root| root.starts_with(&home))
         .collect::<Vec<_>>();
@@ -1576,7 +1582,7 @@ fn cindy_fork_of_a_default_home_thread_skips_the_replayed_history() {
         ],
     );
 
-    let roots = discover_codex_log_roots_in(&home, &[]);
+    let roots = discover_codex_log_roots_in(&home, &CodexEnvDirs::default());
     let batch = scan_codex_roots_checkpointed(&roots, &HashMap::new(), false);
 
     assert!(batch.complete);
@@ -1627,6 +1633,73 @@ fn configured_codex_dirs_accept_homes_and_session_dirs() {
             plain,
         ]
     );
+    fs::remove_dir_all(home).ok();
+}
+
+/// 设了 `CODEX_HOME` 以后两处都读：新目录里的用量不漏，`~/.codex` 里的历史不丢。
+#[test]
+fn codex_home_and_the_default_home_are_both_scanned() {
+    let home = temp_root("codex_home");
+    let moved = home.join("moved/codex");
+    let codex_home = Some(moved.clone());
+    fs::create_dir_all(home.join(".codex/sessions")).unwrap();
+    fs::create_dir_all(moved.join("sessions")).unwrap();
+    write_rollout(&rollout_path(&home.join(".codex/sessions"), ROOT_ID), 1);
+    write_thread_rollout(
+        &rollout_path(&moved.join("sessions"), CHILD_ID),
+        CHILD_ID,
+        1,
+    );
+
+    let roots = discover_codex_log_roots_in(
+        &home,
+        &CodexEnvDirs {
+            codex_home,
+            ..CodexEnvDirs::default()
+        },
+    );
+    let mut logs = Vec::new();
+    let batch = scan_codex_roots(&roots, &mut logs);
+
+    assert!(batch.complete);
+    let sessions: HashSet<&str> = logs.iter().map(|log| log.session_id.as_str()).collect();
+    assert_eq!(sessions, HashSet::from([ROOT_ID, CHILD_ID]));
+    fs::remove_dir_all(home).ok();
+}
+
+/// `CODEX_HOME` 指到默认目录、编排器的隔离目录或它们的软链接时，同一批会话只读一次。
+#[test]
+fn a_codex_home_reached_by_two_paths_is_scanned_once() {
+    let home = temp_root("codex_alias");
+    let task = multica_task_home(&home, "workspace-id", "task-1234");
+    fs::create_dir_all(home.join(".codex/sessions")).unwrap();
+    fs::create_dir_all(task.join("sessions")).unwrap();
+    write_rollout(&rollout_path(&home.join(".codex/sessions"), ROOT_ID), 1);
+    write_thread_rollout(&rollout_path(&task.join("sessions"), CHILD_ID), CHILD_ID, 1);
+    let count = |codex_home: Option<PathBuf>| {
+        let roots = discover_codex_log_roots_in(
+            &home,
+            &CodexEnvDirs {
+                codex_home,
+                ..CodexEnvDirs::default()
+            },
+        );
+        let existing = roots.iter().filter(|root| root.is_dir()).count();
+        let mut logs = Vec::new();
+        scan_codex_roots(&roots, &mut logs);
+        (existing, logs.len())
+    };
+    let baseline = count(None);
+    assert_eq!(baseline, (2, 2));
+    assert_eq!(count(Some(home.join(".codex"))), baseline);
+    assert_eq!(count(Some(home.join(".codex/../.codex/"))), baseline);
+    assert_eq!(count(Some(task.clone())), baseline);
+    #[cfg(unix)]
+    for (name, target) in [("link-default", home.join(".codex")), ("link-task", task)] {
+        let link = home.join(name);
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        assert_eq!(count(Some(link)), baseline, "{name}");
+    }
     fs::remove_dir_all(home).ok();
 }
 

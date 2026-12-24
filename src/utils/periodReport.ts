@@ -1,7 +1,8 @@
 import type { BehaviorAnalysisResponse, DataScope, QuotaProviderEnvelope, QuotaWindowSnapshot, StatsData, ToolStat } from '../types';
-import { effectiveTokenTotal, summaryCacheReuse, summaryEffectiveTokens } from '../types';
+import { effectiveTokenTotal, summaryEffectiveTokens } from '../types';
 import type { BudgetRule, BudgetLevel } from './contracts/budget';
-import { formatSignedPercent } from './format';
+import { provenCacheReuse } from './cacheDisplay';
+import { formatCacheReuse, formatSignedPercent } from './format';
 import { toolDisplayName } from './toolDisplayName';
 import { validateQuotaProviderEnvelopeStructure } from './contracts/quota';
 import { providerDisplayName, quotaLevel, readQuotaWindow, type QuotaLevel } from './quotaOverview';
@@ -303,7 +304,7 @@ function totalsFor(stats: StatsData, start: string, end: string): ReportTotals {
     cachedTokens: summary.cachedTokens || 0,
     requests: summary.totalRequests || 0,
     cost: knownCost(summary.totalCost),
-    cacheReuse: summaryCacheReuse(summary),
+    cacheReuse: provenCacheReuse(summary),
     activeDays,
   };
 }
@@ -408,7 +409,7 @@ function quotaRows(providers: readonly QuotaProviderEnvelope[] | undefined, now:
         sourceNumber: sourceIndex + 1,
         windowNumber: windowIndex + 1,
         windowMinutes: window.windowMinutes,
-        provider: providerDisplayName(provider),
+        provider: providerDisplayName(provider, providers),
         window: labels.label(window, provider),
         remaining: reading.remaining,
         level: quotaLevel(reading.remaining),
@@ -496,7 +497,7 @@ function buildHighlights(report: Omit<PeriodReport, 'highlights'>, lang: Lang): 
   }
   if (totals.cacheReuse !== null) {
     const points = deltas.cacheReusePoints;
-    const base = say('periodReport.highlights.cacheReuse', { percent: (totals.cacheReuse * 100).toFixed(1) });
+    const base = say('periodReport.highlights.cacheReuse', { percent: formatCacheReuse(totals.cacheReuse) });
     lines.push(points !== null && Math.abs(points) >= 0.1
       ? say('periodReport.highlights.cacheChange', {
         base,

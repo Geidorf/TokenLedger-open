@@ -233,18 +233,11 @@ impl CodexConfig {
 
     /// `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`.
     pub fn discover(gateway_dir: &Path) -> Result<Self, String> {
-        let home = match std::env::var_os("CODEX_HOME") {
-            Some(value) => {
-                let home = PathBuf::from(value);
-                if !home.is_absolute() {
-                    return Err("CODEX_HOME 不是绝对路径，无法确定 Codex 配置位置。".to_string());
-                }
-                home
-            }
-            None => dirs::home_dir()
-                .ok_or_else(|| "找不到用户主目录。".to_string())?
-                .join(".codex"),
-        };
+        let home =
+            crate::codex_home::codex_home().ok_or_else(|| "找不到用户主目录。".to_string())?;
+        if !home.is_absolute() {
+            return Err("CODEX_HOME 不是绝对路径，无法确定 Codex 配置位置。".to_string());
+        }
         Ok(Self::new(home.join("config.toml"), gateway_dir))
     }
 

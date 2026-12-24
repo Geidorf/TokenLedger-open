@@ -77,7 +77,7 @@ import com.jeidorf.tokenledger.mobile.ui.charts.V2LineLegend
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
+import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
@@ -428,7 +428,7 @@ internal fun V2AmbientMetricTriple(
         V2MetricDivider(palette)
         V2MiniMetric(
             stringResource(R.string.hero_metric_cache_reuse),
-            v2CacheHit(stats.summary) ?: V2_METRIC_UNAVAILABLE,
+            cacheReuseRateLabel(stats.summary) ?: V2_METRIC_UNAVAILABLE,
             palette,
             Modifier.weight(1f)
         )

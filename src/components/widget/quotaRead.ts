@@ -1,6 +1,6 @@
 import type { QuotaProviderEnvelope } from '../../types';
 import { parseQuotaProviderEnvelopes } from '../../utils/contracts/quota';
-import { collectQuotaHighlights, providerDisplayName } from '../../utils/quotaOverview';
+import { collectQuotaHighlights, providerDisplayName, quotaHighlightKey } from '../../utils/quotaOverview';
 import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
 import { quotaWindowParts, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import type { WidgetQuotaRead } from './cardModel';
@@ -25,11 +25,11 @@ export function readWidgetQuota(response: unknown, now: number = Date.now()): Wi
     for (const provider of providers) {
       for (const window of provider.windows) {
         const { groupLabel, label } = quotaWindowParts(window);
-        parts.set(`${provider.providerId}:${window.windowId}`, { group: groupLabel, label, observedAt: window.observedAt });
+        parts.set(quotaHighlightKey({ providerId: provider.providerId, scope: provider.scope, windowId: window.windowId }), { group: groupLabel, label, observedAt: window.observedAt });
       }
     }
     const highlights = collectQuotaHighlights(providers, now, {
-      providerName: (provider) => providerDisplayName(provider),
+      providerName: (provider) => providerDisplayName(provider, providers),
       windowLabel: (window) => {
         const { groupLabel, label } = quotaWindowParts(window);
         return groupLabel ? `${groupLabel} ${label}` : label;

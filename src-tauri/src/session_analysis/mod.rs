@@ -38,7 +38,7 @@ fn roots_in(tool: &str, home: &std::path::Path) -> Vec<PathBuf> {
         "claude" => crate::scanner::claude::discover_claude_log_roots(),
         "codex" => crate::scanner::codex::discover_codex_log_roots_in(
             home,
-            &crate::scanner::cindy::cindy_env_app_data_dirs(),
+            &crate::scanner::codex::CodexEnvDirs::from_env(),
         ),
         _ => Vec::new(),
     }

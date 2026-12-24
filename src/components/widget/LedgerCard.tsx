@@ -78,7 +78,7 @@ function WindowName({ item, withProvider }: { item: CardQuotaItem; withProvider:
   const head = withProvider ? `${item.provider}${item.group ? ` · ${item.group}` : ''}` : item.group;
   const tail = head ? `${withProvider && !item.group ? ' · ' : ' '}${item.label}` : item.label;
   return (
-    <span className="wl-wname">
+    <span className="wl-wname" title={`${head}${tail}`}>
       {head && <span className="wl-wname-head">{head}</span>}
       <span className="wl-wname-tail">{tail}</span>
     </span>
@@ -129,7 +129,7 @@ function MiniRing({ item, now }: { item: CardQuotaItem; now: number }) {
       <span className="sr-only">{describeQuotaItem(item, now)}</span>
       <LedgerRing size={44} available={item.available} level={item.level} stale={item.stale} />
       <span className="wl-mini-text" aria-hidden="true">
-        <span className="wl-who">{`${item.provider} · ${item.window}`}</span>
+        <span className="wl-who" title={`${item.provider} · ${item.window}`}>{`${item.provider} · ${item.window}`}</span>
         <span className="wl-st"><TierWord item={item} />{tail && ` · ${tail}`}</span>
       </span>
     </li>
@@ -232,7 +232,7 @@ function QuotaCell({ item, now }: { item: CardQuotaItem; now: number }) {
     <li className="wl-cell">
       <span className="sr-only">{describeQuotaItem(item, now)}</span>
       <LedgerRing size={64} available={item.available} level={item.level} stale={item.stale} />
-      <span className="wl-who" aria-hidden="true">{item.provider}</span>
+      <span className="wl-who" aria-hidden="true" title={item.provider}>{item.provider}</span>
       <span className="wl-st" aria-hidden="true">
         <WindowName item={item} withProvider={false} />
         <span className="wl-st-tier">{' · '}<TierWord item={item} /></span>

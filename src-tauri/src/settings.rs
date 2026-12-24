@@ -219,24 +219,8 @@ pub struct AppSettings {
     /// 一次性迁移标记：0 表示托盘挂件还停在旧默认板式「用量详情」时，要换成新默认「托盘面板」。
     #[serde(default)]
     pub widget_panel_version: u32,
-    #[serde(default)]
-    pub colorblind_palette: bool,
-    #[serde(default = "default_reduced_motion")]
-    pub reduced_motion: String,
     #[serde(default = "default_tray_click_action")]
     pub tray_click_action: String,
-    #[serde(default = "default_preferred_terminal")]
-    pub preferred_terminal: String,
-    #[serde(default)]
-    pub panel_shortcut: String,
-    #[serde(default = "default_quota_display_mode")]
-    pub quota_display_mode: String,
-    #[serde(default = "default_quota_refresh_policy")]
-    pub quota_refresh_policy: String,
-    #[serde(default = "default_display_currency")]
-    pub display_currency: String,
-    #[serde(default = "default_number_unit_style")]
-    pub number_unit_style: String,
     #[serde(default)]
     pub day_rollover_hour: u8,
     #[serde(default)]
@@ -245,10 +229,6 @@ pub struct AppSettings {
     pub known_scan_tools: Vec<String>,
     #[serde(default = "default_scan_auto_enable_new_agents")]
     pub scan_auto_enable_new_agents: bool,
-    #[serde(default)]
-    pub peer_data_dir: Option<String>,
-    #[serde(default = "default_peer_auto_import_enabled")]
-    pub peer_auto_import_enabled: bool,
     #[serde(default = "default_gateway_port")]
     pub gateway_port: u16,
     #[serde(default = "default_gateway_quit_protection")]
@@ -292,63 +272,16 @@ pub const DEFAULT_POPOVER_LAYOUT: &str = "panel";
 pub const TRAY_TEXT_METRICS: [&str; 2] = ["cost", "quota"];
 pub const WIDGET_THEMES: [&str; 3] = ["system", "light", "dark"];
 pub const WIDGET_RANGES: [&str; 3] = ["today", "week", "month"];
-pub const REDUCED_MOTIONS: [&str; 3] = ["system", "on", "off"];
 pub const TRAY_CLICK_ACTIONS: [&str; 2] = ["panel", "window"];
-pub const PREFERRED_TERMINALS: [&str; 10] = [
-    "auto",
-    "wt",
-    "powershell",
-    "cmd",
-    "iterm2",
-    "terminal",
-    "warp",
-    "ghostty",
-    "kitty",
-    "alacritty",
-];
-pub const QUOTA_DISPLAY_MODES: [&str; 2] = ["remaining", "used"];
-pub const QUOTA_REFRESH_POLICIES: [&str; 2] = ["auto", "on_demand"];
-pub const DISPLAY_CURRENCIES: [&str; 2] = ["USD", "CNY"];
-pub const NUMBER_UNIT_STYLES: [&str; 2] = ["en", "zh"];
 pub const GATEWAY_QUIT_PROTECTIONS: [&str; 3] = ["ask", "restore", "keep"];
 pub const DEFAULT_GATEWAY_PORT: u16 = 3462;
 const SCAN_TOOL_LIST_MAX: usize = 64;
-const PEER_DATA_DIR_MAX_LEN: usize = 1024;
-const PANEL_SHORTCUT_MAX_BYTES: usize = 64;
-
-fn default_reduced_motion() -> String {
-    REDUCED_MOTIONS[0].to_string()
-}
 
 fn default_tray_click_action() -> String {
     TRAY_CLICK_ACTIONS[0].to_string()
 }
 
-fn default_preferred_terminal() -> String {
-    PREFERRED_TERMINALS[0].to_string()
-}
-
-fn default_quota_display_mode() -> String {
-    QUOTA_DISPLAY_MODES[0].to_string()
-}
-
-fn default_quota_refresh_policy() -> String {
-    QUOTA_REFRESH_POLICIES[0].to_string()
-}
-
-fn default_display_currency() -> String {
-    DISPLAY_CURRENCIES[0].to_string()
-}
-
-fn default_number_unit_style() -> String {
-    NUMBER_UNIT_STYLES[0].to_string()
-}
-
 fn default_scan_auto_enable_new_agents() -> bool {
-    true
-}
-
-fn default_peer_auto_import_enabled() -> bool {
     true
 }
 
@@ -436,21 +369,11 @@ impl Default for AppSettings {
             model_access_enabled: false,
             model_access_version: MODEL_ACCESS_VERSION,
             widget_panel_version: WIDGET_PANEL_VERSION,
-            colorblind_palette: false,
-            reduced_motion: default_reduced_motion(),
             tray_click_action: default_tray_click_action(),
-            preferred_terminal: default_preferred_terminal(),
-            panel_shortcut: String::new(),
-            quota_display_mode: default_quota_display_mode(),
-            quota_refresh_policy: default_quota_refresh_policy(),
-            display_currency: default_display_currency(),
-            number_unit_style: default_number_unit_style(),
             day_rollover_hour: 0,
             disabled_scan_tools: Vec::new(),
             known_scan_tools: Vec::new(),
             scan_auto_enable_new_agents: default_scan_auto_enable_new_agents(),
-            peer_data_dir: None,
-            peer_auto_import_enabled: default_peer_auto_import_enabled(),
             gateway_port: default_gateway_port(),
             gateway_quit_protection: default_gateway_quit_protection(),
             gateway_paused: false,
@@ -556,43 +479,14 @@ impl AppSettings {
             .widget_desktop_provider
             .take()
             .filter(|value| !value.trim().is_empty());
-        self.reduced_motion =
-            sanitize_enum(&self.reduced_motion, &REDUCED_MOTIONS, REDUCED_MOTIONS[0]);
         self.tray_click_action = sanitize_enum(
             &self.tray_click_action,
             &TRAY_CLICK_ACTIONS,
             TRAY_CLICK_ACTIONS[0],
         );
-        self.preferred_terminal = sanitize_enum(
-            &self.preferred_terminal,
-            &PREFERRED_TERMINALS,
-            PREFERRED_TERMINALS[0],
-        );
-        self.panel_shortcut = sanitize_panel_shortcut(&self.panel_shortcut);
-        self.quota_display_mode = sanitize_enum(
-            &self.quota_display_mode,
-            &QUOTA_DISPLAY_MODES,
-            QUOTA_DISPLAY_MODES[0],
-        );
-        self.quota_refresh_policy = sanitize_enum(
-            &self.quota_refresh_policy,
-            &QUOTA_REFRESH_POLICIES,
-            QUOTA_REFRESH_POLICIES[0],
-        );
-        self.display_currency = sanitize_enum(
-            &self.display_currency,
-            &DISPLAY_CURRENCIES,
-            DISPLAY_CURRENCIES[0],
-        );
-        self.number_unit_style = sanitize_enum(
-            &self.number_unit_style,
-            &NUMBER_UNIT_STYLES,
-            NUMBER_UNIT_STYLES[0],
-        );
         self.day_rollover_hour = self.day_rollover_hour.min(MAX_DAY_ROLLOVER_HOUR);
         self.disabled_scan_tools = sanitize_scan_tool_list(&self.disabled_scan_tools);
         self.known_scan_tools = sanitize_scan_tool_list(&self.known_scan_tools);
-        self.peer_data_dir = sanitize_peer_data_dir(self.peer_data_dir.take());
         if self.gateway_port < 1024 {
             self.gateway_port = DEFAULT_GATEWAY_PORT;
         }
@@ -602,19 +496,6 @@ impl AppSettings {
             GATEWAY_QUIT_PROTECTIONS[0],
         );
         self
-    }
-}
-
-fn sanitize_panel_shortcut(value: &str) -> String {
-    let trimmed = value.trim();
-    if trimmed.is_empty()
-        || !trimmed.is_ascii()
-        || trimmed.len() > PANEL_SHORTCUT_MAX_BYTES
-        || trimmed.chars().any(|ch| ch.is_control())
-    {
-        String::new()
-    } else {
-        trimmed.to_string()
     }
 }
 
@@ -635,20 +516,6 @@ fn sanitize_scan_tool_list(entries: &[String]) -> Vec<String> {
         }
     }
     kept
-}
-
-fn sanitize_peer_data_dir(value: Option<String>) -> Option<String> {
-    value.and_then(|raw| {
-        let trimmed = raw.trim();
-        if trimmed.is_empty()
-            || trimmed.chars().count() > PEER_DATA_DIR_MAX_LEN
-            || trimmed.contains('\0')
-        {
-            None
-        } else {
-            Some(trimmed.to_string())
-        }
-    })
 }
 
 const CODEX_EXTRA_DIRS_MAX: usize = 16;
@@ -1103,7 +970,6 @@ pub(crate) fn restored_settings(current: &AppSettings, incoming: AppSettings) ->
         desktop_widget_position,
         model_access_enabled,
         model_access_version,
-        peer_data_dir,
         gateway_port,
         gateway_paused,
     );

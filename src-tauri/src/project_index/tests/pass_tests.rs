@@ -612,6 +612,48 @@ fn state_row_constraints_keep_free_text_out() {
     }
 }
 
+/// Sessions stored while their source was unsupported are picked up by the
+/// next start; projects whose logs are gone meanwhile keep their name.
+#[test]
+fn a_newly_supported_source_is_indexed_without_losing_old_names() {
+    let fixture = Fixture::new("pass_new_source");
+    write_file(
+        &fixture.home().join(".qwen/projects/p/chats/qw-1.jsonl"),
+        jsonl(&[json!({"sessionId": "qw-1", "cwd": "/work/ProjLabelQwen"})]),
+    );
+    fixture.insert_log("qwen", "qw-1", "qwen_1");
+    fixture.insert_log("goose", "gs-1", "goose_1");
+    fixture.enable();
+    fixture.run(PassKind::Full);
+    let conn = store::open(&fixture.db).expect("open");
+    conn.execute(
+        "UPDATE local_session_projects SET source_family = 'unknown', project_kind = 'unresolved',
+             project_key = '', project_label = NULL, resolution = 'unsupported_source'
+         WHERE tool = 'qwen'",
+        [],
+    )
+    .expect("as stored by the previous version");
+    fs::remove_dir_all(fixture.home().join(".claude")).expect("clean up claude logs");
+
+    let resolved = match fixture.run(PassKind::Startup) {
+        PassOutcome::Completed { resolved, .. } => resolved,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(resolved, 1);
+    let label = |tool, session| {
+        store::project_of(&conn, tool, session)
+            .expect("read")
+            .expect("row")
+            .label
+    };
+    assert_eq!(label("qwen", "qw-1").as_deref(), Some("ProjLabelQwen"));
+    assert_eq!(
+        label("claude", "sess-alpha").as_deref(),
+        Some("ProjLabelAlpha")
+    );
+    assert_eq!(label("goose", "gs-1"), None);
+}
+
 #[test]
 fn d1_ledger_rows_checkpoints_and_cursors_are_unchanged() {
     let enabled = Fixture::new("pass_d1_on");

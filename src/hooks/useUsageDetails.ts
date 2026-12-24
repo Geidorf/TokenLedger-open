@@ -101,6 +101,7 @@ export function useUsageDetails({
       range,
       start: customRange?.start,
       end: customRange?.end,
+      byDayStart: dataScope === 'local' && customRange?.byDayStart,
       timezone: currentTimezone(),
       machines: inheritedMachines,
       tools: detailFilters.tools,

@@ -288,7 +288,7 @@
 .dashboard-jump > button[aria-expanded='true'] { background: var(--color-primary-subtle); }
 .dashboard-jump-panel {
   position: absolute;
-  z-index: 12;
+  z-index: var(--z-popover);
   inset-inline-start: 0;
   top: calc(100% + 2px);
   display: grid;

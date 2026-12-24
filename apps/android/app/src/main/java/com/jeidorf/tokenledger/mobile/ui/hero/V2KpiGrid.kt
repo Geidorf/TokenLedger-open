@@ -34,7 +34,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FittedValueText
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
+import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
@@ -155,7 +155,7 @@ internal fun V2KpiGrid(
             if (tokenDisplayMode == TokenDisplayMode.All) {
                 res.getString(R.string.kpi_share_of_all, v2Share(summary.cachedTokens, displayedTokens))
             } else {
-                res.getString(R.string.kpi_hit, v2CacheHit(summary) ?: V2_METRIC_UNAVAILABLE)
+                res.getString(R.string.kpi_hit, cacheReuseRateLabel(summary) ?: V2_METRIC_UNAVAILABLE)
             },
             palette.amber,
             if (tokenDisplayMode == TokenDisplayMode.All) (summary.cachedTokens.toFloat() / safeDisplayed).coerceIn(0f, 1f)

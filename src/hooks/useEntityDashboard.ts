@@ -90,6 +90,7 @@ export function useEntityDashboard({
       range,
       start: customRange?.start,
       end: customRange?.end,
+      byDayStart: dataScope === 'local' && customRange?.byDayStart,
       timezone: currentTimezone(),
       machines: entitySelection.filters.machines,
       tools: entitySelection.kind === 'tool' ? [] : entitySelection.filters.tools,

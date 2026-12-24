@@ -190,6 +190,25 @@ class QuotaWindowConsistencyTest {
     }
 
     @Test
+    fun `账号后缀与桌面相同`() {
+        val cases = golden.getJSONArray("accountSuffixes")
+        assertTrue(cases.length() > 0)
+        for (index in 0 until cases.length()) {
+            val case = cases.getJSONObject(index)
+            val label = provider(window(0.0, withRemaining = true)).copy(
+                providerId = case.getString("providerId"),
+                displayName = case.getString("displayName")
+            ).resolveDisplayLabel()
+            val suffix = when (label) {
+                is QuotaProviderLabel.CanonicalSuffixed -> label.suffix
+                is QuotaProviderLabel.Raw -> label.text
+                else -> null
+            }
+            assertEquals(case.getString("displayName"), if (case.isNull("suffix")) null else case.getString("suffix"), suffix)
+        }
+    }
+
+    @Test
     fun `读不到的额度不画成安全`() {
         assertEquals(null, quotaAvailablePercentForUsed(Double.NaN))
         assertEquals(null, quotaAvailablePercentForUsed(Double.POSITIVE_INFINITY))

@@ -73,10 +73,10 @@ class VisualReviewNativeTest {
             longestStreakDays = 9,
             peakLabel = "7月9日",
             peakTokens = 200_000_000L,
-            cacheReusePercent = null,
+            cacheReuseRate = null,
             costCny = null,
             netSavedCostCny = null,
-            topTool = "codex",
+            topTool = "Codex",
             topModel = "gpt-5",
             points = listOf(
                 SharePoint("2026-07-01", "7/1", "周三", 80_000_000L, 1),

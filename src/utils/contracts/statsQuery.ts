@@ -168,7 +168,7 @@ export const MAX_CUSTOM_RANGE_DAYS = 731;
  */
 export function sameCustomRange(left: CustomDateRange | null, right: CustomDateRange | null): boolean {
   if (!left || !right) return left === right;
-  return left.start === right.start && left.end === right.end;
+  return left.start === right.start && left.end === right.end && left.byDayStart === right.byDayStart;
 }
 
 export type CustomRangeErrorCode = 'missing' | 'format' | 'order' | 'future' | 'too-long';
@@ -221,7 +221,7 @@ function todayInRequestTimezone(timezone: string): string {
   }
 }
 
-function normalizeCustomBounds(value: Record<string, unknown>, timezone: string): { start: string; end: string } {
+function normalizeCustomBounds(value: Record<string, unknown>, timezone: string): CustomDateRange {
   const start = typeof value.start === 'string' ? trimAsciiQueryEdges(value.start) : '';
   const end = typeof value.end === 'string' ? trimAsciiQueryEdges(value.end) : '';
   // 契约按请求时区的今天判断未来日期；与 useStats 的提前校验保持一致，避免主机时区跨日时误拒。
@@ -236,7 +236,7 @@ function normalizeCustomBounds(value: Record<string, unknown>, timezone: string)
     };
     queryFailure('invalid-custom-range', message[validation.code]);
   }
-  return { start, end };
+  return value.byDayStart === true && start === end ? { start, end, byDayStart: true } : { start, end };
 }
 
 export class QueryContractError extends Error {

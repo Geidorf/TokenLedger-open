@@ -22,6 +22,7 @@ import type { QuotaWindowHighlight } from './quotaOverview';
 function highlight(providerId: string, remaining: number): QuotaWindowHighlight {
   return {
     providerId,
+    scope: 'consumer-subscription',
     providerName: providerId,
     windowId: 'five-hour',
     windowLabel: '5 小时',

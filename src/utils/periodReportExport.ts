@@ -1,5 +1,5 @@
 import { escapeHtml } from './frontendContracts';
-import { formatEstimatedUsd, formatNum, formatTokens, isKnownCost } from './format';
+import { formatCacheReuse, formatEstimatedUsd, formatNum, formatTokens, isKnownCost } from './format';
 import { estimatedCostNote } from './costCopy';
 import { reportDocumentOpen } from './reportHtml';
 import { t } from '../i18n';
@@ -168,7 +168,7 @@ export function generatePeriodReportHtml(report: PeriodReport, options: PeriodRe
         </div>
         <div class="kpi-card"><div class="kpi-label">预估费用</div><div class="kpi-value">${costText(totals.cost, hideCosts)}</div><div class="kpi-delta">${hideCosts ? '费用已隐藏' : `与上期比 ${escapeHtml(deltaText(deltas.cost))}`}</div></div>
         <div class="kpi-card"><div class="kpi-label">记录数</div><div class="kpi-value">${formatNum(totals.requests)}</div><div class="kpi-delta">与上期比 ${escapeHtml(deltaText(deltas.requests))}</div></div>
-        <div class="kpi-card"><div class="kpi-label">缓存复用率</div><div class="kpi-value">${percentText(totals.cacheReuse)}</div><div class="kpi-delta">${cachePoints === null ? '缓存另列，不计入有效 Token' : `${cachePoints >= 0 ? '+' : '−'}${Math.abs(cachePoints).toFixed(1)} 个百分点`}</div></div>
+        <div class="kpi-card"><div class="kpi-label">缓存复用率</div><div class="kpi-value">${formatCacheReuse(totals.cacheReuse, 'zh')}</div><div class="kpi-delta">${cachePoints === null ? '缓存另列，不计入有效 Token' : `${cachePoints >= 0 ? '+' : '−'}${Math.abs(cachePoints).toFixed(1)} 个百分点`}</div></div>
       </div>
       ${highlights.length ? `<ul class="highlights">${highlights.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}
       <h2 class="section-title">每日有效 Token</h2>
@@ -355,7 +355,7 @@ export function renderPeriodReportImage(report: PeriodReport, options: PeriodRep
   // 三个小格
   const tiles: Array<[string, string, string]> = [
     ['预估费用', costText(totals.cost, hideCosts), hideCosts ? '已隐藏' : deltaText(deltas.cost)],
-    ['缓存复用率', percentText(totals.cacheReuse), deltas.cacheReusePoints === null ? '缓存另列' : `${deltas.cacheReusePoints >= 0 ? '+' : '−'}${Math.abs(deltas.cacheReusePoints).toFixed(1)} pt`],
+    ['缓存复用率', formatCacheReuse(totals.cacheReuse, 'zh'), deltas.cacheReusePoints === null ? '缓存另列' : `${deltas.cacheReusePoints >= 0 ? '+' : '−'}${Math.abs(deltas.cacheReusePoints).toFixed(1)} pt`],
     [omitted && budgets.length ? t('periodReport.export.tokenBudget', undefined, 'zh') : '预算',
       budgets.length ? `${budgets.filter((b) => b.level === 'ok').length}/${budgets.length} 达成` : omitted ? '已隐藏' : '未设置',
       budgets.length ? budgetSummary(budgets) : ' '],

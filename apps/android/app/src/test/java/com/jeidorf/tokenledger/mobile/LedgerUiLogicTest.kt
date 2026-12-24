@@ -1180,7 +1180,7 @@ class LedgerUiLogicTest {
             retainedData = previous,
             dashboardLoading = true
         )
-        val options = v2FilterOptions(displayed, allMachinesLabel = "全部设备")
+        val options = v2FilterOptions(displayed, allMachinesLabel = "全部设备", look = rangeFixtures())
 
         assertEquals(
             listOf(DashboardQuery.ALL_MACHINES, "MacBook-Pro", "Windows-Workstation"),
@@ -1702,24 +1702,6 @@ class LedgerUiLogicTest {
     }
 
     @Test
-    fun donutSliceAtOffsetIdentifiesSliceByAngleAndRadialBounds() {
-        val sizePx = 200f // center at (100, 100), outer radius 100
-        val values = listOf(50L, 50L) // 2 equal slices of 180° each
-
-        // Inside center hole (dist < outerRadius * 0.2f = 20f) -> null
-        assertEquals(null, donutSliceAtOffset(100f, 100f, sizePx, values))
-
-        // Outside outer ring (dist > outerRadius * 1.2f = 120f) -> null
-        assertEquals(null, donutSliceAtOffset(250f, 100f, sizePx, values))
-
-        // Right side (150f, 100f): dx=50, dy=0. Angle is 0°, normalized with startAngleOffset -90 is 90° -> slice 0
-        assertEquals(0, donutSliceAtOffset(150f, 100f, sizePx, values))
-
-        // Left side (50f, 100f): dx=-50, dy=0. Angle is 180°, normalized with startAngleOffset -90 is 270° -> slice 1
-        assertEquals(1, donutSliceAtOffset(50f, 100f, sizePx, values))
-    }
-
-    @Test
     fun isLandscapeOrCompactHeightDetectsOrientationsProperly() {
         // Landscape / Compact height (< 500)
         assertTrue(isLandscapeOrCompactHeight(screenHeightDp = 390))
@@ -1959,27 +1941,4 @@ class LedgerUiLogicTest {
         , look = trendFixtures())
         assertTrue(descTokens.contains("有效 Token 5,000"))
     }
-
-    @Test
-    fun donutSliceAtOffsetDouble_detectsCorrectSlices() {
-        val values = listOf(10.0, 20.0, 30.0)
-        val sizePx = 200f
-
-        val slice0 = donutSliceAtOffsetDouble(140f, 30f, sizePx, values)
-        assertEquals(0, slice0)
-
-        val slice1 = donutSliceAtOffsetDouble(160f, 140f, sizePx, values)
-        assertEquals(1, slice1)
-
-        val slice2 = donutSliceAtOffsetDouble(30f, 100f, sizePx, values)
-        assertEquals(2, slice2)
-
-        val centerTap = donutSliceAtOffsetDouble(100f, 100f, sizePx, values)
-        assertNull(centerTap)
-
-        val outsideTap = donutSliceAtOffsetDouble(300f, 300f, sizePx, values)
-        assertNull(outsideTap)
-    }
-
-
 }

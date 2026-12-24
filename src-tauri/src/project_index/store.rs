@@ -9,6 +9,7 @@
 
 use super::label::{ProjectRef, Resolution};
 use super::PROJECT_DIMENSION_CONSENT_VERSION;
+use crate::scanner::catalog::SourceFamily;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::path::Path;
 use std::time::Duration;
@@ -520,7 +521,8 @@ pub(crate) fn session_pairs(
 }
 
 /// Sessions with ledger rows up to `through_id` but no index row at all, for
-/// example a session id corrected in place below the watermark. One read of
+/// example a session id corrected in place below the watermark, or one stored
+/// before the project index supported its source. One read of
 /// the ledger with a primary-key probe per row; no write lock.
 pub(crate) fn unindexed_pairs(
     conn: &Connection,
@@ -534,10 +536,12 @@ pub(crate) fn unindexed_pairs(
            AND TRIM(t.session_id) <> ''
            AND NOT EXISTS (
                SELECT 1 FROM local_session_projects p
-               WHERE p.tool = t.tool AND p.session_id = t.session_id)
+               WHERE p.tool = t.tool AND p.session_id = t.session_id
+                 AND p.source_family <> ?2)
          GROUP BY t.tool, t.session_id",
     )?;
-    let rows = statement.query_map(params![through_id], |row| {
+    let unknown = SourceFamily::Unknown.as_str();
+    let rows = statement.query_map(params![through_id, unknown], |row| {
         Ok(SessionPair {
             tool: row.get(0)?,
             session_id: row.get(1)?,

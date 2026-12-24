@@ -121,7 +121,7 @@
 | IPC | `commands/`（声明）与各领域模块里的 `#[tauri::command]` | 命令与它操作的领域状态同处一个模块；**注册统一在 `lib.rs`**；除 `lib.rs` 外谁都不许依赖 `commands`，由 `check:tauri-commands` 双向核对 |
 | 领域 | `scanner/`（含 `other_tools/` 按工具分文件）、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish/`、`budget.rs`、`usage/`、`pricing/`、`cloud_session/`、`cloud_stats/`、`cloud_sync/`、`wallpaper_update/`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs`、`usage_anomaly.rs`（用量异常：每条规则拿近期桶与上一周期中位数比）、`period_report.rs`（周报/月报的**到期判定**，报表本身由前端用同一份 Stats v2 快照生成）、`project_index.rs`（可选的本机项目维度，默认关闭）、`peer_live.rs`（读取对端网关的实时并发状态，供路由动画与 Android 壁纸） | 各自业务规则，不直接处理 UI |
 | 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`device_identity.rs`、`query_snapshot.rs`（把一次查询的结果以只读快照落盘，供明细/导出共用） | 存储、路径、身份 |
-| 共享口径 | `ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`number_format.rs`（界面上的 Token 与预估费用写法，托盘与壁纸共用，和前端、安卓对同一份样例；命令行与 MCP 是另一种写法，在 `machine_report.rs`）、`stable_hash.rs`（FNV-1a、SHA-256 与字节转十六进制：行 id、内容指纹、设备与版本标识）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
+| 共享口径 | `codex_home.rs`（Codex 主目录在哪：额度、网关接管、旧版恢复与扫描共用）、`ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`number_format.rs`（界面上的 Token 与预估费用写法，托盘、壁纸、命令行与 MCP 的文字共用，和前端、安卓对同一份样例；`--json` 的数值不经过它）、`quota/level.rs`（剩余额度分档：低于 20 告急、低于 50 偏紧）、`stable_hash.rs`（FNV-1a、SHA-256 与字节转十六进制：行 id、内容指纹、设备与版本标识）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
 | 共享机制 | `private_app_data.rs`（应用数据文件：路径安全、有界读取、两种原子写，见下）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥，四把锁共用）、`startup_lock.rs`（打开账本前的启动串行锁，避免升级期间第二次启动直接报数据库被占用）、`cloud_rpc.rs`（云端 RPC 的错误类型、有界读、失败归类）、`alert_throttle.rs`（告警一小时窗口与 `retain`）、`alert_state.rs`（三类提醒共用的去重状态与「一轮评估」骨架）、`alert_delivery.rs`（三类提醒共用的投递：系统通知出口与投递策略，通知失败只记日志、webhook 照常转发）、`alert_webhook/`（把提醒发到聊天平台：签名、有界读取、限流）、`app_windows.rs`（窗口标签与「只允许主窗口调用」的唯一判据）、`budget/publish.rs` / `routing_publish.rs`（本机 → 云端的两种小快照发布，各自一份契约）、`peer_wire.rs`（对端网关在磁盘与线上的名字：它是协议，只能有一处拼）、`poisoned_lock.rs`（锁中毒时取里面的数据继续：解毒语义只写一份）、`generation.rs`（延迟动作的世代号：begin 自增并返回、cancel_pending 让已排期的动作失效、owns 比较）、`bounded_http.rs`（带大小上限的 HTTP 响应体读取：先看 Content-Length、再在流式读取里累计，两道检查缺一不可）、`background_thread.rs`（后台线程让出前台）、`app_events.rs`（发给所有窗口的「某类数据变了」）、`blocking_task.rs`（在阻塞线程池跑同步代码并把 JoinError 映射成调用方给的说法） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040/166/177/179） |
 | 外部目录 | `models_dev.rs`（按需拉取模型价格目录，带缓存与超时；只在用户显式搜索时联网） | 外部事实源，失败不得影响本地统计 |
 | 平台适配 | `autostart/`、`autostart.rs`（登录启动的登记与可回滚设置）、`main_window.rs`（主窗口显示、隐藏、启动方式与 macOS 材质）、`tray.rs`（托盘图标与菜单，只公开 `install`）、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
@@ -138,11 +138,13 @@
 |---|---|---|
 | 读 HTTP 响应体 | `bounded_http::read_body` / `fetch_bounded_bytes` | 自己循环 `.chunk()`；告警投递是例外，它只读到够判断为止 |
 | 摘要、十六进制、内容指纹 | `stable_hash` | 手写 `{:02x}` |
-| 写普通状态文件 | `private_app_data::write_atomic` | 固定名字的临时文件 |
+| 写公开内容的缓存与价目 | `private_app_data::write_atomic` | 固定名字的临时文件 |
+| 写含用量或地址的状态文件 | `private_app_data::write_atomic_private`（`0600`） | `write_atomic`：同机其他用户能读 |
+| 追加含用量的日志 | `private_app_data::open_append_private`（`0600`） | 自己用 `OpenOptions` 打开 |
 | 写含密钥或私人数据的文件 | `private_app_data::write_private_app_data_file`（`0600`、拒绝链接、写后同步目录） | `write_atomic`：它沿用系统默认权限 |
 | 改写别的软件的配置文件 | `gateway/config_file.rs`（版本号、遮密钥、差异、保留原权限） | 用上面两种：它们会改掉别人文件的权限 |
 | 跨进程互斥 | `cross_process_lock::CrossProcessLockSpec` | 自己开 `BEGIN EXCLUSIVE`；恢复旧版接管时锁的是旧程序的库，是例外 |
-| 扫描哪些工具、怎么估价、装没装 | `scanner/catalog.rs` 的 `SCAN_TOOLS` | 在扫描、计价、项目索引里另列工具名 |
+| 扫描哪些工具、怎么估价 | `scanner/catalog.rs` 的 `SCAN_TOOLS` | 在扫描、计价、项目索引里另列工具名 |
 | 「现在属于哪一天、哪个周期」 | `usage/day_start.rs` 的 `DayStart` | 读设置里的小时自己算；有意按日历算的地方显式传 `DayStart::CALENDAR` |
 | 访问用户云端 | `cloud_session/http.rs`：客户端用 `cloud_client_builder`（不跟随重定向），登录后的身份头用 `authorized` | 自己建 `reqwest::Client`、自己拼 `apikey` |
 | 调用云端函数、判断「云端还没部署」 | `cloud_session/http.rs` 的 `rpc_request` 与 `is_function_not_found` | 自己拼 `/rest/v1/rpc/`、自己认错误码 |
@@ -208,7 +210,7 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 
 | 要加 | 依次改 | 谁会提醒漏了 |
 |---|---|---|
-| 扫描工具 | 三个 Rust 文件：`scanner/<工具>.rs` 写扫描函数、`scanner/mod.rs` 声明、`scanner/catalog.rs` 加一行。两份共享表：`fixtures/tool-display-names-v1/names.json`、`fixtures/tool-chart-slots-v1/slots.json`；安卓 `AuditPresentation.kt` 照抄槽位。新的兜底价加在 `src-tauri/prices.json`；要按项目统计再在 `project_index/sources.rs` 写怎么找工作目录。`README.md` 的来源表 | `scanner/tests/catalog.rs`、`scanner/fuzz_tests/catalog_rows.rs`（要补假数据）、三端槽位测试 |
+| 扫描工具 | 三个 Rust 文件：`scanner/<工具>.rs` 写扫描函数、`scanner/mod.rs` 声明、`scanner/catalog.rs` 加一行。两份共享表：`fixtures/tool-display-names-v1/names.json`、`fixtures/tool-chart-slots-v1/slots.json`；安卓 `AuditPresentation.kt` 照抄槽位、`ToolDisplayName.kt` 照抄显示名。新的兜底价加在 `src-tauri/prices.json`；要按项目统计再在 `project_index/sources.rs` 写怎么找工作目录。`README.md` 的来源表 | `scanner/tests/catalog.rs`、`scanner/fuzz_tests/catalog_rows.rs`（要补假数据）、三端槽位测试 |
 | 本机额度来源 | 先过 `docs/design/quota-source-compliance.md`。Rust 五个文件：`quota/<来源>.rs` 写适配；`quota/mod.rs` 声明、编号与 last-good 文件名；`quota/local_providers.rs` 加描述；`quota/detect.rs` 写怎么算装了；`settings.rs` 加开关。前端六个文件：`src/utils/quotaProviders.ts` 加一项，`src/types.ts` 加设置字段，`src/i18n/zh.ts`、`src/i18n/en.ts` 加文案，`src/devMockTauri.ts` 加示例数据，`src/components/settings/QuotaSection.tsx` 的「删除云端快照」名单。短名：`fixtures/quota-display-v1/cases.json`、`extensions/vscode/src/view.js`、安卓 `QuotaLabels.kt` 与 `LedgerQuotaLogic.kt`（次序）。设置默认值进 `fixtures/settings-defaults-v1/`，缓存文件登记 `state-files.md`。新原因码登记契约、在 `src/utils/quotaDisplay.ts` 配文案；要上云再加 `quota_sync_state/validation.rs` 与一份迁移。来源要手动读取就多一个命令，见下一行 | `tsc`（表写不全编不过）、`state-files.md` 清单、原因码判据、`AppSettings` 字段一致测试；「删除云端快照」名单与安卓次序没有测试提醒 |
 | Tauri 命令 | 写在拥有它的领域模块；登记 `lib.rs` 的 `generate_handler!`、`src-tauri/build.rs`、`src-tauri/capabilities/`；`src/devMockTauri.ts` 加分支 | `check:tauri-commands`、命令登记判据 |
 | 可接管的 Agent | `gateway/agents/<名字>.rs` 写配置位置、受管键与客户端自称；`gateway/agents.rs` 声明并加进 `AGENTS`；`src/features/gateway/agents.ts` 的 `SUPPORTED_AGENTS` 加一行；`src/features/gateway/devMock.ts` 加示例路径。有图标：SVG 放 `src/assets/brand/icons/`，名字加进 `src/components/brand/brandIcons.ts`。网关里的名字与扫描工具名不同，再改 `usage/overlay_row.rs` 与 `src/features/gateway/helpers.ts` 两处换名。读了新环境变量就登记 `environment.md` | 网关 Agent 测试、环境变量清单 |
