@@ -12,7 +12,7 @@ export function LanguageSelect({ className = 'settings-select' }: { className?: 
   const preference = useLangPreference();
   return (
     <select
-      className={className}
+      className={`tl-select ${className}`}
       aria-label={t('language.switch.label')}
       value={preference}
       onChange={(event) => setLangPreference(event.target.value as LangPreference)}

@@ -6,7 +6,8 @@ import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck 
 import { getLang, useT, type MessageKey } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
-import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
+import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup, SettingsSubmitNote } from './SettingsPrimitives';
+import { Select } from '../Select';
 
 export interface LocalBackupAutoView {
   enabled: boolean;
@@ -508,18 +509,18 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
         <div className="settings-form-grid">
           <label className="settings-field">
             <span>{t('backup.auto.enabled')}</span>
-            <select className="settings-input" value={autoEnabled ? 'on' : 'off'} onChange={(e) => setAutoEnabled(e.target.value === 'on')}>
+            <Select className="settings-select" value={autoEnabled ? 'on' : 'off'} onChange={(e) => setAutoEnabled(e.target.value === 'on')}>
               <option value="off">{t('backup.auto.off')}</option>
               <option value="on">{t('backup.auto.on')}</option>
-            </select>
+            </Select>
           </label>
           <label className="settings-field">
             <span>{t('backup.auto.interval')}</span>
-            <select className="settings-input" value={autoInterval} onChange={(e) => setAutoInterval(Number(e.target.value))}>
+            <Select className="settings-select" value={autoInterval} onChange={(e) => setAutoInterval(Number(e.target.value))}>
               {INTERVALS.map((option) => (
                 <option key={option.hours} value={option.hours}>{t(option.label)}</option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="settings-field">
             <span>{t('backup.auto.keep')}</span>
@@ -551,6 +552,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
           </p>
         )}
         <SettingsActionRow busy={busy !== null}>
+          <SettingsSubmitNote>{t('backup.auto.submitNote')}</SettingsSubmitNote>
           <button className="secondary-inline" type="button" onClick={() => void saveAuto()} disabled={autoDir.trim() === '' || busy !== null}>
             <Save className="h-4 w-4" />
             {busy === 'saveAuto' ? t('backup.saving') : t('backup.auto.save')}

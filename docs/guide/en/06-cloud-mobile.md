@@ -26,7 +26,7 @@ Open **Settings › Cloud account (云端账户)**:
 ![Settings › Cloud account](../images/settings-cloud.png)
 
 1. Enter the Supabase URL and Publishable Key and click **Save config**.
-2. Click **Check account status**. This reads the system keychain, so the OS may ask for permission. Enter **your computer's password**, not your cloud account password.
+2. After saving, this page reads your sign-in status once on its own (use **Check again** later if needed). This reads the system keychain, so the OS may ask for permission. Enter **your computer's password**, not your cloud account password.
 3. The first time, click **Register**; afterwards **Sign in** with the same email and password. One account can be used on several computers and phones.
 4. Click **Sync now** for the first sync.
 

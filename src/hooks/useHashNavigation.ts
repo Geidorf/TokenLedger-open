@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 import { MODEL_TABS, type ModelTab, type Tab } from '../types';
-import { legacySettingsRedirect, SETTINGS_DESTINATIONS } from '../utils/settingsNavigation';
+import { legacySettingsRedirect, resolveSettingsAnchor } from '../utils/settingsNavigation';
 import { usageTabFromHash } from '../utils/usageNavigation';
 
-/** 可直达的一级页锚点：用量子页、模型接入四页与已登记设置分区。 */
+/** 可直达的一级页锚点：用量子页、模型接入四页、已登记设置分区与分区内的卡片锚点。 */
 export function directTabFromHash(hash: string | null | undefined): Tab | null {
   const key = (hash ?? '').replace(/^#/, '').trim().toLowerCase();
   if ((MODEL_TABS as readonly string[]).includes(key)) return key as ModelTab;
-  if (SETTINGS_DESTINATIONS.some(destination => destination.id === key)) return 'settings';
+  if (resolveSettingsAnchor(key) && !legacySettingsRedirect(key)) return 'settings';
   return usageTabFromHash(key);
 }
 

@@ -57,7 +57,7 @@ function renderSection(onOpenShareCard?: () => void) {
 }
 
 describe('DataHelpSection', () => {
-  it('每天的起始时刻排在分区标题之后，和相邻卡片用同一种卡框', () => {
+  it('备份与同步、语言、起始时刻已搬走，这里只剩数据库、项目、导出与清理（评审 I11）', () => {
     render(
       <DataHelpSection
         dbInfo={null}
@@ -74,11 +74,14 @@ describe('DataHelpSection', () => {
         dayRollover={{ value: 0, onChange: vi.fn() }}
       />,
     );
-    const select = screen.getByRole('combobox', { name: '每天的起始时刻' });
     const section = document.getElementById('settings-data')!;
-    expect(section).toContainElement(select);
     expect(section.firstElementChild).toHaveTextContent('数据与帮助');
-    expect(select.closest('.settings-card > .settings-group')).not.toBeNull();
+    const titles = [...section.querySelectorAll('.settings-card-title')].map((title) => title.textContent);
+    for (const moved of ['界面语言', '每天的起始时刻', '备份与迁移', '外部网关 WebDAV 同步', '其他电脑的共享用量', '从外部账本导入']) {
+      expect(titles, moved).not.toContain(moved);
+    }
+    expect(titles).toEqual(expect.arrayContaining(['数据库概览', '导出与分享', '维护', '清理旧数据']));
+    expect(screen.queryByRole('combobox', { name: '每天的起始时刻' })).not.toBeInTheDocument();
   });
 
   it('把未同步记录和云端门槛合并为可执行的下一步', () => {

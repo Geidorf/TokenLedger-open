@@ -15,6 +15,7 @@ import { t } from '../i18n';
 import { useBusyTask } from './useBusyTask';
 import { useNativeEvents } from './useNativeEvents';
 import { useSettingsEdits } from './useSettingsEdits';
+import { takeInlineSaveFeedback } from '../utils/settingsSaveFeedback';
 
 export interface UseSettingsProps {
   showMessage: ShowMessage;
@@ -56,7 +57,10 @@ export function useSettings({
     onSavingChange: (saving) => setBusy((p) => ({ ...p, settings: saving })),
     onSaved: async (result, before) => {
       setWallpaperError(result.wallpaperWarning || '');
-      showMessage(result.wallpaperWarning ? 'warning' : result.quotaCleanupPending ? 'info' : 'success', result.wallpaperWarning || result.message);
+      // 设置行自己会在控件旁说「已保存」；这里只留需要多说一句的情况（壁纸没应用上、额度清理还在排队）。
+      const inlineFeedback = takeInlineSaveFeedback();
+      const type = result.wallpaperWarning ? 'warning' : result.quotaCleanupPending ? 'info' : 'success';
+      if (type !== 'success' || !inlineFeedback) showMessage(type, result.wallpaperWarning || result.message);
       if (localQuotaSettingsFingerprint(result.settings) !== localQuotaSettingsFingerprint(before)) {
         await loadQuotas();
         await loadQuotaSyncStatus();

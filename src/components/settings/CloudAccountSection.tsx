@@ -9,6 +9,7 @@ import {
   SettingsGroup,
   SettingsRow,
   SettingsSection,
+  SettingsSubmitNote,
 } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 
@@ -81,6 +82,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [activeAuthAction, setActiveAuthAction] = useState<AuthAction | null>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
+  const urlInputRef = useRef<HTMLInputElement>(null);
   const locked = props.cloudStatus.authenticated;
   const firstSyncHint = firstSyncActionHint(props.setup, props.busy.sync);
   const firstSyncHintId = firstSyncHint ? 'cloud-first-sync-hint' : undefined;
@@ -107,17 +109,52 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
     setActiveAuthAction(action);
     callback();
   };
+  const focusConfigField = () => {
+    urlInputRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+    urlInputRef.current?.focus({ preventScroll: true });
+  };
   const focusLoginField = () => {
     emailInputRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
     emailInputRef.current?.focus({ preventScroll: true });
   };
   // 解构出具体回调：规则无法把 `props.onClearPassword` 收窄成稳定引用，只会
   // 要求整个 props 进依赖数组，那会让任意一个 prop 变化都触发一次清空密码。
-  const { onClearPassword } = props;
+  const { onClearPassword, onCheckStatus } = props;
+  // 已经配置过云端的人进到这一页，就是想看连接状态：自动读一次，不再要求先点「检查账户状态」（评审 I7）。
+  // 每次进入只自动读一次；失败后不自己重试（留给「重试检查」），正在填配置时也不读——
+  // 那时 URL 与密钥只是草稿，保存配置的流程会自己读状态。
+  const autoChecked = useRef(false);
+  const [editingConfig, setEditingConfig] = useState(false);
+  const configured = props.setup.configured;
+  // `configured` 按输入框里的草稿算：从空白开始填的人，在保存成功之前都还算「没配置」。
+  const startedUnconfigured = useRef(!configured);
+  const configBusy = props.busy.config;
+  const configSaveFailed = !!props.configError;
+  const wasConfigBusy = useRef(configBusy);
+  useEffect(() => {
+    if (wasConfigBusy.current && !configBusy && !configSaveFailed) {
+      startedUnconfigured.current = false;
+      setEditingConfig(false);
+    }
+    wasConfigBusy.current = configBusy;
+  }, [configBusy, configSaveFailed]);
+  useEffect(() => {
+    if (autoChecked.current || editingConfig) return;
+    if (!configured || statusKnown || statusChecking || statusError || !onCheckStatus) return;
+    autoChecked.current = true;
+    onCheckStatus();
+  }, [configured, editingConfig, onCheckStatus, statusChecking, statusError, statusKnown]);
+  const changeConfig = (config: CloudConfig) => {
+    setEditingConfig(true);
+    props.onConfigChange(config);
+  };
   useEffect(() => () => onClearPassword(), [onClearPassword]);
   useEffect(() => {
     if (!props.busy.auth) setActiveAuthAction(null);
   }, [props.busy.auth]);
+  // 引导只给还没配置、也没登录的人看，填到一半也不撤走；配置保存成功后换成连接进度。
+  const showGuide = !props.setup.authenticated
+    && (!configured || (editingConfig && startedUnconfigured.current));
   const steps = [
     { label: t('cloud.step.config'), done: props.setup.configured, note: t('cloud.step.configNote') },
     { label: t('cloud.step.signIn'), done: props.setup.authenticated, note: t('cloud.step.signInNote') },
@@ -126,9 +163,30 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
   ];
 
   return (
-    <SettingsSection id="cloud" saveMode="explicit" title={t('cloud.title')}>
-      <SettingsCard title={t('cloud.progress')}>
-        {!statusKnown && (
+    <SettingsSection id="cloud" title={t('cloud.title')}>
+      <SettingsCard title={t(showGuide ? 'cloud.guide.card' : 'cloud.progress')}>
+        {showGuide && (
+          <SettingsGroup>
+            <div className="cloud-guide">
+              <p className="cloud-guide-lead">{t('cloud.guide.lead')}</p>
+              <ol className="cloud-guide-steps" aria-label={t('cloud.guide.aria')}>
+                <li><strong>{t('cloud.guide.step1')}</strong><span>{t('cloud.guide.step1Note')}</span></li>
+                <li><strong>{t('cloud.guide.step2')}</strong><span>{t('cloud.guide.step2Note')}</span></li>
+                <li><strong>{t('cloud.guide.step3')}</strong><span>{t('cloud.guide.step3Note')}</span></li>
+              </ol>
+            </div>
+            <SettingsActionRow>
+              <SettingsSubmitNote>{t('cloud.guide.alternative')}</SettingsSubmitNote>
+              <button className="secondary-inline" type="button" onClick={() => { window.location.hash = 'settings-backup'; }}>
+                {t('cloud.guide.openBackup')}
+              </button>
+              <button className="primary-inline" type="button" onClick={focusConfigField}>
+                {t('cloud.guide.start')}
+              </button>
+            </SettingsActionRow>
+          </SettingsGroup>
+        )}
+        {!showGuide && !statusKnown && (
           <div
             className="cloud-status-gate"
             role={statusError ? 'alert' : 'status'}
@@ -138,7 +196,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
             <div className="cloud-status-gate-copy">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
               <div>
-                <strong>{statusError ? t('cloud.status.unread') : t('cloud.status.unchecked')}</strong>
+                <strong>{statusError ? t('cloud.status.unread') : statusChecking ? t('cloud.status.reading') : t('cloud.status.unchecked')}</strong>
                 <p id={statusErrorId}>{statusError || t('cloud.status.note')}</p>
                 <p className="cloud-status-gate-hint">
                   {secureStorageAuthorizationHint()}
@@ -160,7 +218,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
             </button>
           </div>
         )}
-        {statusKnown && (
+        {!showGuide && statusKnown && (
           <>
             <ol className="cloud-setup-steps" aria-label={t('cloud.steps.aria')}>
               {steps.map((step, index) => (
@@ -177,7 +235,20 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
               ))}
             </ol>
             <SettingsActionRow busy={capabilityBusy || props.busy.sync}>
-              {firstSyncHint && <span className="settings-action-note" id={firstSyncHintId}>{firstSyncHint}</span>}
+              {firstSyncHint && <span className="settings-action-note" id={firstSyncHintId}><span className="settings-action-note-prefix">{t('cloud.hint.next')}</span>{firstSyncHint}</span>}
+              {props.onCheckStatus && (
+                <button
+                  className="ghost-inline"
+                  type="button"
+                  onClick={() => props.onCheckStatus?.()}
+                  disabled={statusChecking}
+                  aria-busy={statusChecking || undefined}
+                  title={t('cloud.status.recheckTitle')}
+                >
+                  <RefreshCw className={`h-4 w-4 ${statusChecking ? 'animate-spin' : ''}`} />
+                  {statusChecking ? t('cloud.status.checking') : t('cloud.status.recheck')}
+                </button>
+              )}
               {!props.setup.authenticated ? (
                 <button className="primary-inline" type="button" onClick={focusLoginField}>
                   {t('cloud.signInCloud')}
@@ -222,6 +293,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
           <SettingsGroup>
             <SettingsRow label="Supabase URL" hint={t('cloud.url.hint')} icon={Cloud}>
               <input
+                ref={urlInputRef}
                 className="settings-input"
                 type="url"
                 placeholder="https://your-project.supabase.co"
@@ -230,7 +302,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
                 aria-label="Supabase URL"
                 aria-invalid={!!props.configError}
                 aria-describedby={props.configError ? 'cloud-config-error' : undefined}
-                onChange={(event) => props.onConfigChange({ ...props.cloudConfig, supabase_url: event.target.value })}
+                onChange={(event) => changeConfig({ ...props.cloudConfig, supabase_url: event.target.value })}
               />
             </SettingsRow>
             <SettingsRow label="Publishable Key" hint={t('cloud.key.hint')} icon={KeyRound}>
@@ -243,7 +315,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
                 aria-label="Publishable Key"
                 aria-invalid={!!props.configError}
                 aria-describedby={props.configError ? 'cloud-config-error' : undefined}
-                onChange={(event) => props.onConfigChange({ ...props.cloudConfig, supabase_key: event.target.value })}
+                onChange={(event) => changeConfig({ ...props.cloudConfig, supabase_key: event.target.value })}
               />
               <button
                 className="settings-input-affix"
@@ -266,6 +338,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
               </p>
             )}
             <SettingsActionRow busy={props.busy.config || props.busy.sync}>
+              {!locked && <SettingsSubmitNote>{t('cloud.config.submitNote')}</SettingsSubmitNote>}
               {!locked ? (
                 <button
                   className="primary-inline"

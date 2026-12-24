@@ -23,6 +23,12 @@ describe('directTabFromHash', () => {
     expect(directTabFromHash('#records')).toBe('logs');
     expect(directTabFromHash('#behavior')).toBe('behavior');
     expect(directTabFromHash('#settings-cloud')).toBe('settings');
+    // 评审 I11：新分区与分区内的卡片锚点也能从别的页面直达。
+    expect(directTabFromHash('#settings-backup')).toBe('settings');
+    expect(directTabFromHash('#settings-local-backup')).toBe('settings');
+    expect(directTabFromHash('#settings-language')).toBe('settings');
+    // 旧锚点不算直达：它要先被改写成新地址。
+    expect(directTabFromHash('#settings-api-profiles')).toBeNull();
     expect(directTabFromHash('#settings-not-registered')).toBeNull();
     expect(directTabFromHash('')).toBeNull();
   });

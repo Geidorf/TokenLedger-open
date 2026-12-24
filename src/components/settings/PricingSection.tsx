@@ -5,7 +5,7 @@ import type { BusyState, ModelsDevCandidate } from '../../types';
 import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
-import { SettingsActionRow, SettingsGroup, SettingsRow, SettingsSection } from './SettingsPrimitives';
+import { SettingsActionRow, SettingsGroup, SettingsRow, SettingsSection, SettingsSubmitNote } from './SettingsPrimitives';
 import { localized, t } from '../../i18n';
 
 export interface PricingSectionProps {
@@ -166,7 +166,7 @@ export function PricingSection(props: PricingSectionProps) {
   };
 
   return (
-    <SettingsSection id="pricing" saveMode="explicit" title={t('pricing.section.title')}>
+    <SettingsSection id="pricing" title={t('pricing.section.title')}>
       <PriceMigrationNotice />
       <SettingsGroup>
         <SettingsRow
@@ -393,6 +393,7 @@ export function PricingSection(props: PricingSectionProps) {
             </p>
           )}
           <SettingsActionRow busy={pricesBusy}>
+            <SettingsSubmitNote>{t('pricing.action.submitNote')}</SettingsSubmitNote>
             <button
               className="primary-inline"
               type="button"

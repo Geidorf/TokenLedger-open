@@ -2317,8 +2317,7 @@
     line-height: 1.35;
   }
 
-  .settings-action-note::before {
-    content: "下一步：";
+  .settings-action-note-prefix {
     margin-right: 3px;
     color: var(--color-text-secondary);
     font-weight: var(--weight-label);

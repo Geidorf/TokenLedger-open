@@ -1,6 +1,7 @@
 import type {
-  AppSettings, BehaviorAnalysisResponse, CloudStatus, QuotaProviderEnvelope, StatsData, UsageDetailsResponse,
+  AppSettings, BehaviorAnalysisResponse, CloudConfig, CloudStatus, QuotaProviderEnvelope, StatsData, UsageDetailsResponse,
 } from '../src/types';
+import type { SettingsSaveResult } from '../src/hooks/useSettingsEdits';
 import type { AutostartStatus } from '../src/components/settings/ScanStartupSection';
 import type { LocalBackupApplyResult } from '../src/components/settings/LocalBackupCard';
 import type { PeerSharedListing } from '../src/components/settings/PeerSharedUsageCard';
@@ -28,6 +29,7 @@ export interface IpcResponses {
   get_budget_settings: BudgetSettings;
   get_budget_status: BudgetStatusReport;
   get_cached_stats: StatsData;
+  get_cloud_config: CloudConfig;
   get_cloud_status: CloudStatus;
   get_local_behavior_analysis: BehaviorAnalysisResponse;
   get_local_quota_providers: QuotaProviderEnvelope[];
@@ -38,6 +40,7 @@ export interface IpcResponses {
   peer_sync_shared_list: PeerSharedListing;
   refresh_scan: { message: string };
   routing_publish_status: RoutingPublishStatus;
+  save_settings: SettingsSaveResult;
   set_autostart_enabled: AppSettings;
   set_budget_settings: BudgetSettings;
   usage_dimensions_publish_status: UsageDimensionsStatus;

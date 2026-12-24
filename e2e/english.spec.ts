@@ -60,10 +60,13 @@ test.describe('英文界面', () => {
     await expect(page.locator('#settings-scan')).toContainText('Reads new local logs automatically at the chosen interval.');
   });
 
-  test('设置 › 数据与帮助里选 English，引导卡片跟着换', async ({ page }) => {
-    await page.goto('/#settings-data');
+  test('设置 › 通用里选 English，整页跟着换，引导卡片也是英文', async ({ page }) => {
+    await page.goto('/#settings-scan');
     await page.getByRole('combobox', { name: '界面语言' }).selectOption('en');
+    await expect(page.locator('#settings-scan .settings-section-title')).toHaveText('General');
+    await page.goto('/#settings-data');
     await expect(page.getByRole('button', { name: 'Open setup guide' })).toBeVisible();
+    await page.goto('/#settings-scan');
     await page.reload();
     await expect(page.getByRole('combobox', { name: 'Interface language' })).toHaveValue('en');
   });
@@ -268,7 +271,9 @@ test.describe('英文界面', () => {
     await openPage(page, 'settings-cloud', '?lang=en');
     await expect(page.getByRole('heading', { name: 'Cloud account' })).toBeVisible();
     await expect(page.getByText('Connection progress')).toBeVisible();
-    await expect(page.locator('#settings-cloud').getByText('After editing, select the corresponding Save button.')).toBeVisible();
+    // 保存方式不再写在标题下，而是在保存按钮旁说明（云端 mock 已登录，配置锁定时不显示）。
+    await expect(page.locator('.settings-save-note')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
     await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
     await openPage(page, 'settings-wallpaper', '?lang=en');
@@ -280,7 +285,8 @@ test.describe('英文界面', () => {
   });
 
   test('设置：手机动态壁纸与其他电脑的共享用量卡片是英文', async ({ page }) => {
-    await openPage(page, 'settings-data', '?lang=en');
+    await openPage(page, 'settings-backup', '?lang=en');
+    await expect(page.getByRole('heading', { name: 'Backup & sync' })).toBeVisible();
     await expect(page.getByText('Shared usage from other computers')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show computers sharing usage' })).toBeVisible();
     // 说明文案在英文下也要保留。旧的「只勾选没装 TokenLedger 的电脑，否则算两遍」警示
@@ -292,8 +298,9 @@ test.describe('英文界面', () => {
     await openPage(page, 'settings-budget', '?lang=en');
     await expect(page.getByRole('switch', { name: 'Alert when nearing or over budget' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add budget' })).toBeVisible();
-    await openPage(page, 'settings-data', '?lang=en');
+    await openPage(page, 'settings-backup', '?lang=en');
     await expect(page.getByText('External gateway WebDAV sync')).toBeVisible();
+    await openPage(page, 'settings-data', '?lang=en');
     await expect(page.getByRole('switch', { name: 'Count local usage by project' })).toBeVisible();
   });
 });

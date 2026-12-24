@@ -5,6 +5,7 @@ declare const process: { cwd(): string };
 import {
   findSettingsDestinations,
   legacySettingsRedirect,
+  resolveSettingsAnchor,
   settingsNavigationStatus,
   SETTINGS_DESTINATIONS,
   type SettingsNavigationState,
@@ -182,8 +183,22 @@ describe("settings destinations", () => {
   });
 
   it("搜「项目」「工作目录」「隐私」落到数据与帮助（TOKE-13）", () => {
-    for (const term of ["项目", "工作目录", "隐私", "按项目统计本机用量", "隐藏项目名", "起始时刻"]) {
+    for (const term of ["项目", "工作目录", "隐私", "按项目统计本机用量", "隐藏项目名"]) {
       expect(findSettingsDestinations(term).map((item) => item.id)).toContain("settings-data");
+    }
+  });
+
+  it("语言与起始时刻搬到第一个分区后，搜索跟着落到那里（评审 I11）", () => {
+    for (const term of ["起始时刻", "界面语言", "language", "跟随系统"]) {
+      expect(findSettingsDestinations(term).map((item) => item.id)).toEqual(["settings-scan"]);
+    }
+  });
+
+  it("备份、恢复与文件级同步搜得到「备份与同步」，不再落到数据与帮助（评审 I11）", () => {
+    for (const term of ["备份", "导出加密备份", "预览备份", "自动备份", "webdav", "共享用量", "外部账本"]) {
+      const ids = findSettingsDestinations(term).map((item) => item.id);
+      expect(ids, term).toContain("settings-backup");
+      expect(ids, term).not.toContain("settings-data");
     }
   });
 
@@ -207,5 +222,46 @@ describe("legacySettingsRedirect", () => {
     expect(legacySettingsRedirect("constructor")).toBeNull();
     expect(legacySettingsRedirect(undefined)).toBeNull();
     expect(SETTINGS_DESTINATIONS.some((item) => legacySettingsRedirect(item.id))).toBe(false);
+  });
+});
+
+describe("设置锚点解析（评审 I11：分区搬家后旧地址不能失效）", () => {
+  it("每个现有分区的锚点原样可达，带不带 # 都行", () => {
+    for (const destination of SETTINGS_DESTINATIONS) {
+      expect(resolveSettingsAnchor(destination.id)).toEqual({ section: destination.id });
+      expect(resolveSettingsAnchor(`#${destination.id}`)).toEqual({ section: destination.id });
+    }
+  });
+
+  it("这次调整之前就有的分区锚点一个不少", () => {
+    for (const id of [
+      "settings-scan", "settings-widget", "settings-wallpaper", "settings-cloud", "settings-quota",
+      "settings-budget", "settings-model-access", "settings-pricing", "settings-data",
+    ]) {
+      expect(resolveSettingsAnchor(id)?.section, id).toBe(id);
+    }
+  });
+
+  it("搬过家的卡片各有稳定地址，落到它现在所在的分区", () => {
+    expect(resolveSettingsAnchor("settings-language")).toEqual({ section: "settings-scan", item: "settings-language" });
+    expect(resolveSettingsAnchor("settings-day-start")).toEqual({ section: "settings-scan", item: "settings-day-start" });
+    for (const item of ["settings-local-backup", "settings-webdav-sync", "settings-peer-usage", "settings-external-ledger"]) {
+      expect(resolveSettingsAnchor(`#${item}`)).toEqual({ section: "settings-backup", item });
+    }
+  });
+
+  it("卡片锚点指向的分区都真实存在", () => {
+    const sections = new Set(SETTINGS_DESTINATIONS.map((destination) => destination.id));
+    for (const item of ["settings-language", "settings-day-start", "settings-local-backup", "settings-webdav-sync", "settings-peer-usage", "settings-external-ledger"]) {
+      expect(sections.has(resolveSettingsAnchor(item)!.section)).toBe(true);
+    }
+  });
+
+  it("旧 API 配置锚点仍进模型接入；认不出的返回 null", () => {
+    expect(resolveSettingsAnchor("settings-api-profiles")).toEqual({ section: "settings-model-access" });
+    expect(resolveSettingsAnchor("#api-profiles")).toEqual({ section: "settings-model-access" });
+    expect(resolveSettingsAnchor("settings-not-registered")).toBeNull();
+    expect(resolveSettingsAnchor("")).toBeNull();
+    expect(resolveSettingsAnchor(null)).toBeNull();
   });
 });

@@ -6,13 +6,13 @@ for (const [width, height] of [[1200, 800], [1280, 860]]) {
     await openPage(page, 'settings-quota');
     const directory = page.locator('.settings-directory-list');
     const quota = directory.getByRole('button', { name: /^订阅额度/ });
-    const data = directory.getByRole('button', { name: /^数据与帮助/ });
+    const backup = directory.getByRole('button', { name: /^备份与同步/ });
     const key = page.getByLabel('公司额度 API key', { exact: true });
     const name = page.getByLabel('公司额度来源名称', { exact: true });
     await name.fill('测试来源');
     await key.fill('fixture-draft');
     await expectNoHorizontalOverflow(page);
-    await data.click();
+    await backup.click();
     const path = page.getByLabel('备份文件', { exact: true });
     const password = page.getByLabel('WebDAV 密码', { exact: true });
     const passphrase = page.getByLabel('外部网关同步密码', { exact: true });
@@ -23,7 +23,7 @@ for (const [width, height] of [[1200, 800], [1280, 860]]) {
     await quota.click();
     await expect(key).toHaveValue('');
     await expect(name).toHaveValue('测试来源');
-    await data.click();
+    await backup.click();
     for (const field of [password, passphrase, backupPass]) await expect(field).toHaveValue('');
     await expect(path).toHaveValue('/backups/test.tlbackup');
   });
@@ -31,7 +31,7 @@ for (const [width, height] of [[1200, 800], [1280, 860]]) {
 
 test('备份恢复预览后可以确认，确认失败清除口令并要求重新预览', async ({ page, ipc }) => {
   await ipc.override('local_backup_apply', { error: '模拟恢复失败' });
-  await openPage(page, 'settings-data');
+  await openPage(page, 'settings-backup');
   const path = page.getByLabel('备份文件', { exact: true });
   const pass = page.getByLabel('备份密码', { exact: true }).last();
   const preview = page.getByRole('button', { name: '预览备份' });
@@ -49,7 +49,7 @@ test('备份恢复预览后可以确认，确认失败清除口令并要求重�
 });
 
 // 设置页今晚新增的两张卡片：「桌面挂件」里的手机动态壁纸开关（把实时路由同步到手机），
-// 「数据与帮助」里的其他电脑共享用量（按电脑勾选，默认一台都不统计）。
+// 「备份与同步」里的其他电脑共享用量（按电脑勾选，默认一台都不统计）。
 
 test.describe('设置：手机动态壁纸', () => {
   test('默认关闭；打开后保存设置并显示同步状态，关掉后说明会删除云端快照', async ({ page, ipc }) => {
@@ -91,7 +91,7 @@ test.describe('设置：手机动态壁纸', () => {
 
 test.describe('设置：其他电脑的共享用量', () => {
   test('列出电脑默认不勾选；勾选后统计，提交的只有选中的电脑', async ({ page, ipc }) => {
-    await openPage(page, 'settings-data');
+    await openPage(page, 'settings-backup');
     const card = page.locator('.settings-card, section').filter({ hasText: '其他电脑的共享用量' }).last();
     await card.getByRole('button', { name: '查看共享用量的电脑' }).scrollIntoViewIfNeeded();
     await card.getByRole('button', { name: '查看共享用量的电脑' }).click();
@@ -113,7 +113,7 @@ test.describe('设置：其他电脑的共享用量', () => {
 
   test('停止统计并清除不依赖服务器；读取失败时显示原因', async ({ page, ipc }) => {
     await ipc.override('peer_sync_shared_list', { error: 'WebDAV 连接失败：401' });
-    await openPage(page, 'settings-data');
+    await openPage(page, 'settings-backup');
     const card = page.locator('.settings-card, section').filter({ hasText: '其他电脑的共享用量' }).last();
     await card.getByRole('button', { name: '查看共享用量的电脑' }).scrollIntoViewIfNeeded();
     await card.getByRole('button', { name: '查看共享用量的电脑' }).click();
@@ -126,7 +126,7 @@ test.describe('设置：其他电脑的共享用量', () => {
 
   test('WebDAV 上没有其他电脑时给出说明', async ({ page, ipc }) => {
     await ipc.override('peer_sync_shared_list', { value: { computers: [], last: null } });
-    await openPage(page, 'settings-data');
+    await openPage(page, 'settings-backup');
     const card = page.locator('.settings-card, section').filter({ hasText: '其他电脑的共享用量' }).last();
     await card.getByRole('button', { name: '查看共享用量的电脑' }).scrollIntoViewIfNeeded();
     await card.getByRole('button', { name: '查看共享用量的电脑' }).click();
@@ -136,18 +136,19 @@ test.describe('设置：其他电脑的共享用量', () => {
 });
 
 for (const [width, height] of [[1200, 800], [1280, 860]]) {
-  test(`设置搜索可直达分区，保存提示跟随分区（${width}×${height}）`, async ({ page }) => {
+  test(`设置搜索可直达分区，标题下不再有保存方式的小字（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openPage(page, 'settings-scan');
     const search = page.getByRole('searchbox', { name: '搜索设置' });
-    await expect(page.locator('#settings-scan').getByText('这里的常用开关和间隔会自动保存。')).toBeVisible();
+    await expect(page.locator('#settings-scan .settings-section-title')).toHaveText('通用');
+    await expect(page.locator('.settings-save-note')).toHaveCount(0);
     await search.fill('锁屏');
     await expect(page.locator('#settings-directory-feedback')).toHaveText('找到 1 个分区，按回车打开。');
     await search.press('Enter');
     await expect(page).toHaveURL(/#settings-wallpaper$/);
     await expect(page.locator('#settings-wallpaper')).toBeFocused();
     await expect(search).toHaveValue('');
-    await expect(page.getByText(/首次应用需要你确认/)).toBeVisible();
+    await expect(page.locator('.settings-save-note')).toHaveCount(0);
     await search.fill('不存在的测试设置');
     await expect(page.locator('#settings-directory-feedback')).toContainText('当前设置页保持不变');
     await expect(page.locator('#settings-wallpaper')).toBeVisible();

@@ -1,4 +1,5 @@
 import { t, useLang } from '../../i18n';
+import { Select } from '../Select';
 
 /** 自定义值怎么写：整分钟、整小时写成分钟或小时，其余照实写秒，不四舍五入成一个不存在的档位。 */
 export function intervalDurationLabel(seconds: number): string {
@@ -34,7 +35,7 @@ export function IntervalSelect({
   useLang();
   const isPreset = presetMinutes.some((minutes) => minutes * 60 === seconds);
   return (
-    <select
+    <Select
       className="settings-select"
       aria-label={ariaLabel}
       value={seconds}
@@ -47,6 +48,6 @@ export function IntervalSelect({
       {!isPreset && (
         <option value={seconds}>{t('interval.custom', { duration: intervalDurationLabel(seconds) })}</option>
       )}
-    </select>
+    </Select>
   );
 }
