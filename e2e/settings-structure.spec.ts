@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
+import { expect, expectNoHorizontalOverflow, openPage, presetModelAccess, test } from './fixtures';
 
 // 评审第二批的设置页部分：分区调整后锚点不失效（I11）、自动保存在控件旁回应（I11）、
 // 设置行在窄窗下仍是左说明右控件（V7）、下拉只有一种外观（V4）、云端账户的引导与自动读状态（I7）。
@@ -266,6 +266,8 @@ test.describe('下拉只有一种外观（评审 V4）', () => {
 
   test('设置之外的下拉也都经 <Select> 渲染：同一个箭头、圆角与 44px 高度', async ({ page }) => {
     // 这几页各自的工具栏规则曾用 `padding`、`background` 简写盖掉箭头，逐页量一遍。
+    // 供应商与网关两页只在「模型接入」打开时存在；这几页之间只换 hash、不整页加载，所以一开始就预置。
+    await presetModelAccess(page, true);
     const places: Array<[string, string]> = [
       ['behavior', '.behavior-analysis-view select'],
       ['reports', 'select.control-select'],

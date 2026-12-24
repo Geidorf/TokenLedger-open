@@ -1,6 +1,6 @@
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { errorText } from '../../utils/errorText';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { getLang, useT, type MessageKey } from '../../i18n';
@@ -177,6 +177,10 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   const [autoPass, setAutoPass] = useState('');
   const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>({ isActive });
   const restoreGeneration = useRef(0);
+  // 路径字段的「浏览…」不放进 <label>：否则按钮上的字会并进文本框的可访问名称。
+  const dirId = useId();
+  const fileId = useId();
+  const autoDirId = useId();
 
   useLayoutEffect(() => {
     if (isActive) return () => { invalidateRequest(restoreGeneration); };
@@ -349,14 +353,14 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
       <SettingsGroup>
         <p className="settings-project-note">{t('backup.export.heading')}</p>
         <div className="settings-form-grid">
-          <label className="settings-field">
-            <span>{t('backup.field.dir')}</span>
+          <div className="settings-field">
+            <label htmlFor={dirId}>{t('backup.field.dir')}</label>
             {/* 文本框照旧可以手输；「浏览…」只是把系统选择框选中的路径填进来。 */}
             <span className="settings-path-field">
-              <input className="settings-input" type="text" value={dir} spellCheck={false} onChange={(e) => setDir(e.target.value)} />
+              <input id={dirId} className="settings-input" type="text" value={dir} spellCheck={false} onChange={(e) => setDir(e.target.value)} />
               <PathPickerButton kind="folder" onPick={setDir} ariaLabel={t('pathPicker.folderFor', { field: t('backup.field.dir') })} />
             </span>
-          </label>
+          </div>
           <label className="settings-field">
             <span>{t('backup.field.passphrase')}</span>
             <input
@@ -388,10 +392,11 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
       <SettingsGroup>
         <p className="settings-project-note">{t('backup.restore.heading')}</p>
         <div className="settings-form-grid">
-          <label className="settings-field">
-            <span>{t('backup.field.file')}</span>
+          <div className="settings-field">
+            <label htmlFor={fileId}>{t('backup.field.file')}</label>
             <span className="settings-path-field">
               <input
+                id={fileId}
                 className="settings-input"
                 type="text"
                 value={path}
@@ -407,7 +412,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
                 ariaLabel={t('pathPicker.fileFor', { field: t('backup.field.file') })}
               />
             </span>
-          </label>
+          </div>
           <label className="settings-field">
             <span>{t('backup.field.passphrase')}</span>
             <input className="settings-input" type="password" value={restorePass} disabled={busy === 'preview' || busy === 'apply'} autoComplete="current-password" onChange={(e) => {
@@ -539,13 +544,13 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             <span>{t('backup.auto.keep')}</span>
             <input className="settings-input" type="number" min={1} max={60} value={autoKeep} onChange={(e) => setAutoKeep(Math.max(1, Math.min(60, Number(e.target.value) || 1)))} />
           </label>
-          <label className="settings-field">
-            <span>{t('backup.field.dir')}</span>
+          <div className="settings-field">
+            <label htmlFor={autoDirId}>{t('backup.field.dir')}</label>
             <span className="settings-path-field">
-              <input className="settings-input" type="text" value={autoDir} spellCheck={false} onChange={(e) => setAutoDir(e.target.value)} />
+              <input id={autoDirId} className="settings-input" type="text" value={autoDir} spellCheck={false} onChange={(e) => setAutoDir(e.target.value)} />
               <PathPickerButton kind="folder" onPick={setAutoDir} ariaLabel={t('pathPicker.folderFor', { field: t('backup.auto.dirField') })} />
             </span>
-          </label>
+          </div>
           <label className="settings-field">
             <span>{t('backup.auto.passphrase')}</span>
             <input

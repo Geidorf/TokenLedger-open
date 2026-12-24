@@ -42,11 +42,13 @@ export interface IpcResponses {
   local_backup_apply: LocalBackupApplyResult;
   peer_live_snapshot: PeerLiveSnapshot;
   peer_sync_shared_list: PeerSharedListing;
+  pick_local_path: string | null;
   refresh_scan: { message: string };
   routing_publish_status: RoutingPublishStatus;
   save_settings: SettingsSaveResult;
   set_autostart_enabled: AppSettings;
   set_budget_settings: BudgetSettings;
+  set_update_check_enabled: UpdateCheckStatus;
   usage_dimensions_publish_status: UsageDimensionsStatus;
 }
 
