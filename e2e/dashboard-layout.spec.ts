@@ -226,9 +226,13 @@ test.describe('看板来源触控提示', () => {
     await source.tap();
     await expect(tip).toBeVisible();
     await expect(tip).toContainText('本机账本');
-    await source.tap();
+    // 后两次点按落在同一个位置上：按钮正从按下的样子弹回来时 locator.tap() 会先滚动页面再试，
+    // 而页面一滚说明就收起，点按反而又把它打开。
+    const box = (await source.boundingBox())!;
+    const tapAgain = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tapAgain();
     await expect(tip).toBeHidden();
-    await source.tap();
+    await tapAgain();
     await expect(tip).toBeVisible();
     await page.locator('.dashboard-layout .metric-label').filter({ hasText: /^记录数$/ }).tap();
     await expect(tip).toBeHidden();
