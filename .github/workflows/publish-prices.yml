@@ -8,10 +8,17 @@ name: Publish Price Table
 #   1. Settings › Environments 新建 `price-table-release`，勾选 Required reviewers，
 #      Deployment branches 只允许 `main`；
 #   2. 给 `prices` 分支加规则：禁止强推与删除。
-# `prices` 分支不存在时第一次运行会创建它；它只含这两份文件，每次发布一个提交。
+# `prices` 分支只含这两份文件，每次发布一个提交。分支还不存在的第一次发布要在触发时勾选
+# 「首次发布」：只有这时才跳过与已发布表的比较。分支已存在却勾了、或分支不存在却没勾，都失败；
+# 查询远端出错（不是「没有这个分支」）同样失败，不当作首次发布。
 
 on:
   workflow_dispatch:
+    inputs:
+      first_publish:
+        description: 首次发布：prices 分支还不存在，跳过与已发布表的比较
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -68,17 +75,38 @@ jobs:
 
       - name: Fetch the published table
         id: published
+        env:
+          FIRST_PUBLISH: ${{ inputs.first_publish }}
         run: |
           set -euo pipefail
-          if git ls-remote --exit-code --heads origin prices >/dev/null; then
-            git fetch --no-tags --depth=1 origin +refs/heads/prices:refs/remotes/origin/prices
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+          # ls-remote --exit-code：0 = 分支存在，2 = 没有这个分支，其余 = 查询本身出错。
+          STATUS=0
+          git ls-remote --exit-code --heads origin prices >/dev/null || STATUS=$?
+          case "$STATUS" in
+            0)
+              if [ "$FIRST_PUBLISH" = "true" ]; then
+                echo "::error::prices 分支已经存在，不是首次发布；去掉「首次发布」重新触发"
+                exit 1
+              fi
+              git fetch --no-tags --depth=1 origin +refs/heads/prices:refs/remotes/origin/prices
+              echo "exists=true" >> "$GITHUB_OUTPUT"
+              ;;
+            2)
+              if [ "$FIRST_PUBLISH" != "true" ]; then
+                echo "::error::远端没有 prices 分支。确认这是第一次发布，请勾选「首次发布」重新触发；否则先查清分支为什么不见了"
+                exit 1
+              fi
+              echo "exists=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::查询远端 prices 分支失败（git ls-remote 退出码 $STATUS），不发布"
+              exit 1
+              ;;
+          esac
 
-      # 与已发布的那一份比：摘要自洽、修订号变大、任一已有型号的单价变动不超过上限
+      # 与已发布的那一份比：摘要自洽、修订号变大、任一已有型号实际生效的单价变动不超过上限
       # （超过上限需先在 scripts/price-jump-exemptions.json 登记并合入 main）。
+      # 已发布的那一份读不出来（缺文件、版本信息坏了、修订号无效）时脚本失败，不退回「只查自洽」。
       - name: Validate against the published table
         env:
           PUBLISHED: ${{ steps.published.outputs.exists }}
@@ -88,7 +116,7 @@ jobs:
           if [ "$PUBLISHED" = "true" ]; then
             node scripts/check-price-table.mjs --base origin/prices --publish
           else
-            node scripts/check-price-table.mjs --no-base
+            node scripts/check-price-table.mjs --no-base --publish
           fi
 
       - name: Push to the prices branch
