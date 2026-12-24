@@ -244,11 +244,11 @@ class StatsJsonTest {
             root.put("tools", JSONObject().put("tool", item))
             val tool = StatsJson.parse(root.toString()).tools.getValue("tool")
             assertNull(tool.cost)
-            assertEquals(VALUE_UNAVAILABLE, formatCostForDisplay(tool.cost))
+            assertEquals(VALUE_UNAVAILABLE, formatCostForDisplay(tool.cost, exchangeRate = 7.2))
             assertNull(CompositionEntry("tool", 1).toToolStat().cost)
         }
         assertEquals(0.0, CompositionEntry("free", 1, cost = 0.0).toToolStat().cost)
-        assertEquals("¥0.00", formatCostForDisplay(0.0, currency = CurrencyUnit.CNY))
+        assertEquals("≈¥0.00", formatCostForDisplay(0.0, exchangeRate = 7.2, currency = CurrencyUnit.CNY))
     }
 
     @Test

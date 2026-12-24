@@ -196,7 +196,7 @@ internal fun V2ModelDistributionPreviewContent(
     appearance: LedgerAppearance,
     stats: StatsData,
     showCost: Boolean,
-    currency: CurrencyUnit = CurrencyUnit.CNY,
+    currency: CurrencyUnit = CurrencyUnit.DEFAULT,
     costMasked: Boolean = false
 ) {
     val palette = remember(appearance) { v2Palette(appearance) }

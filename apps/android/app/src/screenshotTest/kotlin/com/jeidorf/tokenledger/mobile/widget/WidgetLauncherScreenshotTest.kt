@@ -55,7 +55,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
             hiddenWindowCount = if(realRingFixture && index == 0) 1 else 0)
     }
     val usage = WidgetUsage(WidgetRange.Month, 987_600_000, 128640.34, 123, System.currentTimeMillis() - freshnessAgeMillis, null)
-    val cost = formatCny(usage.costCny, masked)
+    val cost = formatWidgetCost(usage.cost, usage.currency, masked)
     @Composable fun Label(text: String, size: Int = 11, color: Color = ink, bold: Boolean = false, lines: Int = 1) {
         Text(text, color = color, fontSize = size.sp, lineHeight = (size * 1.2f).sp,
             fontWeight = if(bold) FontWeight.Bold else FontWeight.Normal, maxLines = lines,

@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.calendar
 
+import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -46,8 +47,9 @@ internal fun V2CalendarTable(palette: MobileV2Palette, stats: StatsData, query: 
     val look = remember(calendarConfiguration) {
         ResourceTextLookup(calendarContext.createConfigurationContext(calendarConfiguration).resources)
     }
-    val tableRows = remember(stats, query, masked, currency, look) {
-        recentDailyActivityRows(stats, query, masked, currency, look = look)
+    val exchangeRate = LocalCnyExchangeRate.current
+    val tableRows = remember(stats, query, masked, currency, exchangeRate, look) {
+        recentDailyActivityRows(stats, query, masked, currency, exchangeRate, look = look)
     }
     V2Card(palette) {
         Text(

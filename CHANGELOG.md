@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scan and wallpaper refresh intervals are picked from minute presets instead of typed in seconds; a previously saved value that matches no preset stays as "Custom" until changed.
 - Start of day: the settings note and a line on the cloud view state that cloud totals and the phone always split days at midnight.
 - Single-bar charts on the Sessions page use the primary colour.
+- Android: every estimated cost now carries the `≈` mark, written exactly like the desktop (`≈$18.04`, `<$0.01`, `≈$0.00`); differences, chart axis ticks and the hidden-cost mask stay unmarked. This covers the dashboard, trend, sources, calendar, records, standby display, launcher widgets, the Quick Settings tile and share posters.
+- Android: the default currency is now USD, matching the desktop. Devices upgraded from an earlier version keep the currency they were showing (CNY unless USD was chosen); only new installs start in USD. Widgets, the Quick Settings tile, the standby display and share posters now follow the currency chosen in the app instead of always showing CNY.
+- Android: the CNY exchange rate is now visible and editable under Me › Currency when CNY is selected. The row shows the rate in use and whether it is the built-in default or set by you, and notes that CNY amounts are estimates converted at a fixed rate that is not updated online. Input must be a plain number between 1 and 20 with at most 4 decimal places; anything else is rejected with a message under the field and nothing is saved. The build-time rate (7.2 by default) is only the initial value.
 - The built-in model gateway now starts off on a fresh install instead of listening as soon as a
   provider exists, and Settings › Model access gains a runtime section: pause the listener without
   touching the master switch, change the listen port (1024–65535, listener restarts), and restore any

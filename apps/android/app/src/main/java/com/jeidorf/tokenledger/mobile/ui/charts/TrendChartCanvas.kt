@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui.charts
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatAxisMoney
+import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -91,7 +93,7 @@ internal fun V2TrendChart(
     normalizeRange: Boolean = false,
     metricMode: ReportMetricMode = ReportMetricMode.Tokens,
     isCostMasked: Boolean = false,
-    currency: CurrencyUnit = CurrencyUnit.CNY,
+    currency: CurrencyUnit = CurrencyUnit.DEFAULT,
     interactive: Boolean = false,
     honestEmptyState: Boolean = false,
     onOpenBucket: ((String, InsightPane) -> Unit)? = null
@@ -138,17 +140,19 @@ internal fun V2TrendChart(
     val chartRes = LocalContext.current.resources
     val metricLabel = metricMode.renderLabel(chartRes)
     val look = ResourceTextLookup(chartRes)
+    val exchangeRate = LocalCnyExchangeRate.current
     val readout = remember(comparison, fallback, scrubIndex, honestEmptyState, metricMode) {
         scrubIndex?.let { index -> scrubReadout(comparison, fallback, index, honestEmptyState, metricMode) }
     }
 
     val description = remember(
-        comparison, fallback, current, previous, metricMode, readout, isCostMasked, currency, honestEmptyState, look
+        comparison, fallback, current, previous, metricMode, readout, isCostMasked, currency, exchangeRate, honestEmptyState, look
     ) {
         if (readout != null) {
             formatScrubAccessibilityDescription(
                 readout,
                 metricMode,
+                exchangeRate = exchangeRate,
                 isCostMasked = isCostMasked,
                 currency = currency,
                 look = look
@@ -164,7 +168,7 @@ internal fun V2TrendChart(
                     look.text(
                         R.string.trend_peak_a11y,
                         it.bucket,
-                        trendTableValue(it, metricMode, currency, isCostMasked, look),
+                        trendTableValue(it, metricMode, currency, exchangeRate, isCostMasked, look),
                         formatInteger(it.requests)
                     )
                 },
@@ -192,7 +196,7 @@ internal fun V2TrendChart(
                     val formatted = if (metricMode == ReportMetricMode.Tokens) {
                         v2FormatTokens(it.toLong())
                     } else {
-                        v2FormatMoney(context, it.toDouble(), isCostMasked, currency)
+                        v2FormatMoney(context, it.toDouble(), isCostMasked, currency, exchangeRate = exchangeRate)
                     }
                     append(look.text(R.string.trend_peak_suffix, formatted))
                 }
@@ -423,10 +427,10 @@ internal fun V2TrendChart(
                         val maxLabel = if (metricMode == ReportMetricMode.Tokens) {
                             v2FormatTokens(maximum.toLong())
                         } else {
-                            v2FormatMoney(context, maximum.toDouble(), isCostMasked, currency)
+                            v2FormatAxisMoney(context, maximum.toDouble(), isCostMasked, currency, exchangeRate)
                         }
                         Text(maxLabel, color = palette.faint, fontSize = LedgerFont.caption, maxLines = 1, softWrap = false)
-                        val middleLabel = if (metricMode == ReportMetricMode.Tokens) v2FormatTokens((maximum / 2).toLong()) else v2FormatMoney(context, (maximum / 2).toDouble(), isCostMasked, currency)
+                        val middleLabel = if (metricMode == ReportMetricMode.Tokens) v2FormatTokens((maximum / 2).toLong()) else v2FormatAxisMoney(context, (maximum / 2).toDouble(), isCostMasked, currency, exchangeRate)
                         Text(middleLabel, color = palette.faint, fontSize = LedgerFont.caption, maxLines = 1)
                         Text("0", color = palette.faint, fontSize = LedgerFont.caption)
                     }
@@ -545,7 +549,7 @@ internal fun V2TrendChart(
                             val costLabel = readout.cost?.let {
                                 look.text(
                                     R.string.trend_cost_label,
-                                    v2FormatMoney(context, it, isCostMasked, currency)
+                                    v2FormatMoney(context, it, isCostMasked, currency, exchangeRate = exchangeRate)
                                 )
                             }
                             val primaryLabel = if (metricMode == ReportMetricMode.Tokens) tokenLabel else costLabel

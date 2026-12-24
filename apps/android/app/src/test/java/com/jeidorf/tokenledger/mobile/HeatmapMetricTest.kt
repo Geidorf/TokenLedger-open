@@ -90,8 +90,13 @@ class HeatmapMetricTest {
         assertEquals("9月1日，无记录", dayAccessibilityLabel(zero, heatmapFixtures(), HeatmapValueFormat(HeatmapMetric.Requests)))
         assertEquals("9月1日，无费用", dayAccessibilityLabel(zero, heatmapFixtures(), HeatmapValueFormat(HeatmapMetric.Cost)))
         assertEquals(
-            formatCostForDisplay(0.001234, currency = CurrencyUnit.USD),
+            formatCostForDisplay(0.001234, exchangeRate = 7.2, currency = CurrencyUnit.USD),
             HeatmapValueFormat(HeatmapMetric.Cost, CurrencyUnit.USD).format(1_234L, heatmapFixtures())
+        )
+        // 人民币用格式对象带着的汇率换算（界面传用户当前生效的值）：1.5 美元 × 7 = ≈¥10.50。
+        assertEquals(
+            "≈¥10.50",
+            HeatmapValueFormat(HeatmapMetric.Cost, CurrencyUnit.CNY, exchangeRate = 7.0).format(1_500_000L, heatmapFixtures())
         )
     }
 }

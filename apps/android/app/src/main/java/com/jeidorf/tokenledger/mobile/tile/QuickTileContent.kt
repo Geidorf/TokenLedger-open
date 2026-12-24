@@ -8,7 +8,7 @@ import com.jeidorf.tokenledger.mobile.widget.WidgetUsage
 import com.jeidorf.tokenledger.mobile.widget.formatWidgetWindowLabel
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.TextLookup
-import com.jeidorf.tokenledger.mobile.widget.formatCnyOrNull
+import com.jeidorf.tokenledger.mobile.widget.formatWidgetCostOrNull
 import com.jeidorf.tokenledger.mobile.widget.formatQuotaBarReset
 
 /**
@@ -52,7 +52,7 @@ internal fun quickTileContent(
         it.range == com.jeidorf.tokenledger.mobile.widget.WidgetRange.Today && isCurrentDay(it, todayStartEpochMs)
     }
     val cost = usage?.let {
-        look.text(R.string.tile_today_cost, formatCnyOrNull(it.costCny, costMasked) ?: look.text(R.string.common_unavailable))
+        look.text(R.string.tile_today_cost, formatWidgetCostOrNull(it.cost, it.currency, costMasked) ?: look.text(R.string.common_unavailable))
     }
     val tightest = tightestQuotaRow(ready.quota?.rows.orEmpty())
     if (tightest != null) {
@@ -124,7 +124,7 @@ private fun costSpoken(usage: WidgetUsage, costMasked: Boolean, look: TextLookup
     } else {
         look.text(
             R.string.tile_cost_a11y,
-            formatCnyOrNull(usage.costCny) ?: look.text(R.string.common_unavailable)
+            formatWidgetCostOrNull(usage.cost, usage.currency) ?: look.text(R.string.common_unavailable)
         )
     }
 

@@ -11,7 +11,7 @@ class DailyActivityCostsTest {
     private val query = DashboardQuery(range = RangeKey.Month)
     private fun fixture(): StatsData = StatsJson.parse(File("../../../fixtures/dashboard-stats-v2/daily-costs-v2.json").readText())
     private fun rows(stats: StatsData = fixture(), selected: DashboardQuery = query, masked: Boolean = false) =
-        recentDailyActivityRows(stats, selected, masked, exchangeRate = 7.2, look = formattingFixtures())
+        recentDailyActivityRows(stats, selected, masked, CurrencyUnit.CNY, exchangeRate = 7.2, look = formattingFixtures())
 
     @Test fun todayDoesNotBorrowYearActivityOutsideDailyCostCoverage() {
         val base = fixture()
@@ -23,14 +23,14 @@ class DailyActivityCostsTest {
                 days = base.dailyCosts.days.filter { it.date == "2026-07-15" }))
         val actual = rows(source, selected)
         assertEquals(listOf("2026-07-15"), actual.map { it.date })
-        assertEquals("¥5.98", actual.single().amount.text)
+        assertEquals("≈¥5.98", actual.single().amount.text)
     }
 
     @Test fun mapsSameResponseByDateAndKeepsEffectiveTokens() {
         val actual = rows()
         assertEquals(listOf("2026-07-15", "2026-07-14"), actual.map { it.date })
         assertEquals(listOf(400L, 500L), actual.map { it.effectiveTokens })
-        assertEquals(listOf("¥5.98", "¥3.02"), actual.map { it.amount.text })
+        assertEquals(listOf("≈¥5.98", "≈¥3.02"), actual.map { it.amount.text })
         assertEquals(listOf(0.8f, 1f), actual.map { it.fraction })
     }
 
@@ -74,7 +74,7 @@ class DailyActivityCostsTest {
         val base = fixture()
         val echo = base.meta!!.query!!.copy(machines = listOf("a", "b"), tools = listOf("codex"))
         val stats = base.copy(meta = base.meta.copy(query = echo))
-        assertEquals("¥5.98", rows(stats, query.copy(machines = listOf("b", "a", "a"), tools = listOf(" codex "))).first().amount.text)
+        assertEquals("≈¥5.98", rows(stats, query.copy(machines = listOf("b", "a", "a"), tools = listOf(" codex "))).first().amount.text)
     }
 
     @Test fun malformedOptionalWireKeepsOldCoreButNeverShowsAmount() {
@@ -94,33 +94,33 @@ class DailyActivityCostsTest {
     }
 
     @Test fun positiveSmallValuesNeverRoundToZeroInEitherCurrency() {
-        assertEquals("<¥0.01", dailyAmountLabel(0.0001, false, exchangeRate = 7.2, look = formattingFixtures()).text)
-        assertEquals("预估费用不足0.01元", dailyAmountLabel(0.0001, false, exchangeRate = 7.2, look = formattingFixtures()).accessibility)
-        assertEquals("预估费用8,888.83元", dailyAmountLabel(1234.56, false, exchangeRate = 7.2, look = formattingFixtures()).accessibility)
-        assertEquals("<$0.01", dailyAmountLabel(0.009, false, CurrencyUnit.USD, look = formattingFixtures()).text)
-        assertEquals("$0.01", dailyAmountLabel(0.01, false, CurrencyUnit.USD, look = formattingFixtures()).text)
-        assertEquals("¥8,888.83", dailyAmountLabel(1234.56, false, exchangeRate = 7.2, look = formattingFixtures()).text)
+        assertEquals("<¥0.01", dailyAmountLabel(0.0001, false, CurrencyUnit.CNY, exchangeRate = 7.2, look = formattingFixtures()).text)
+        assertEquals("预估费用不足0.01元", dailyAmountLabel(0.0001, false, CurrencyUnit.CNY, exchangeRate = 7.2, look = formattingFixtures()).accessibility)
+        assertEquals("预估费用8,888.83元", dailyAmountLabel(1234.56, false, CurrencyUnit.CNY, exchangeRate = 7.2, look = formattingFixtures()).accessibility)
+        assertEquals("<$0.01", dailyAmountLabel(0.009, false, CurrencyUnit.USD, exchangeRate = 7.2, look = formattingFixtures()).text)
+        assertEquals("≈$0.01", dailyAmountLabel(0.01, false, CurrencyUnit.USD, exchangeRate = 7.2, look = formattingFixtures()).text)
+        assertEquals("≈¥8,888.83", dailyAmountLabel(1234.56, false, CurrencyUnit.CNY, exchangeRate = 7.2, look = formattingFixtures()).text)
     }
 
     @Test fun invalidOrLegacyZeroAndInvalidConversionStayUnavailable() {
         listOf(null, 0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY).forEach {
-            assertEquals("不可得", dailyAmountLabel(it, false, look = formattingFixtures()).text)
+            assertEquals("不可得", dailyAmountLabel(it, false, CurrencyUnit.CNY, exchangeRate = 7.2, look = formattingFixtures()).text)
             // 读屏念全称（T10.154 §4.1 末行）。
-            assertEquals("预估费用不可得", dailyAmountLabel(it, false, look = formattingFixtures()).accessibility)
+            assertEquals("预估费用不可得", dailyAmountLabel(it, false, CurrencyUnit.CNY, exchangeRate = 7.2, look = formattingFixtures()).accessibility)
         }
         listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY).forEach {
-            assertEquals("不可得", dailyAmountLabel(1.0, false, exchangeRate = it, look = formattingFixtures()).text)
+            assertEquals("不可得", dailyAmountLabel(1.0, false, CurrencyUnit.CNY, exchangeRate = it, look = formattingFixtures()).text)
         }
-        assertEquals("不可得", dailyAmountLabel(Double.MAX_VALUE, false, exchangeRate = 7.2, look = formattingFixtures()).text)
-        assertEquals("$1.00", dailyAmountLabel(1.0, false, CurrencyUnit.USD, Double.NaN, look = formattingFixtures()).text)
+        assertEquals("不可得", dailyAmountLabel(Double.MAX_VALUE, false, CurrencyUnit.CNY, exchangeRate = 7.2, look = formattingFixtures()).text)
+        assertEquals("≈$1.00", dailyAmountLabel(1.0, false, CurrencyUnit.USD, Double.NaN, look = formattingFixtures()).text)
     }
 
     @Test fun maskingProjectsAwayAllRawAmountsBeforeRendering() {
         listOf(null, 0.0, 0.0001, 123456.78, Double.NaN).forEach { amount ->
-            val label = dailyAmountLabel(amount, true, exchangeRate = Double.NaN, look = formattingFixtures())
+            val label = dailyAmountLabel(amount, true, CurrencyUnit.CNY, exchangeRate = Double.NaN, look = formattingFixtures())
             assertEquals(DailyAmountLabel("¥***.*", "预估费用已隐藏"), label)
         }
         assertTrue(rows(masked = true).all { it.amount == DailyAmountLabel("¥***.*", "预估费用已隐藏") })
-        assertEquals("$***.*", dailyAmountLabel(0.8, true, CurrencyUnit.USD, look = formattingFixtures()).text)
+        assertEquals("$***.*", dailyAmountLabel(0.8, true, CurrencyUnit.USD, exchangeRate = 7.2, look = formattingFixtures()).text)
     }
 }

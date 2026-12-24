@@ -20,7 +20,7 @@ import com.jeidorf.tokenledger.mobile.share.SharePosterFileStore
 import com.jeidorf.tokenledger.mobile.share.SignalLowerRibbonLayout
 import com.jeidorf.tokenledger.mobile.share.buildShareSummary
 import com.jeidorf.tokenledger.mobile.share.formatCompactTokens
-import com.jeidorf.tokenledger.mobile.share.formatNetSavedCny
+import com.jeidorf.tokenledger.mobile.share.formatNetSaved
 import com.jeidorf.tokenledger.mobile.share.formatShareDelta
 import com.jeidorf.tokenledger.mobile.share.isPosterHourPoint
 import com.jeidorf.tokenledger.mobile.share.matchesShareRange
@@ -241,9 +241,9 @@ class SharePosterTest {
         val maskedSummary = buildShareSummary(stats, RangeKey.All, costMasked = true, generatedAt, look = shareFixtures())
 
         assertEquals("AI 协作里程碑", maskedSummary.title)
-        assertTrue(publicSummary.costCny != null)
-        assertNull(maskedSummary.costCny)
-        assertNull(maskedSummary.netSavedCostCny)
+        assertTrue(publicSummary.cost != null)
+        assertNull(maskedSummary.cost)
+        assertNull(maskedSummary.netSavedCost)
         assertTrue(maskedSummary.costMasked)
     }
 
@@ -275,9 +275,26 @@ class SharePosterTest {
         val source = requireNotNull(ledgerSnapshotFixture(RangeKey.Month).data)
         val stats = source.withDeclaredCacheSavings(source.summary.copy(cacheSavings = cacheSavingsFixture(3.5)))
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, currency = CurrencyUnit.CNY, cnyExchangeRate = 7.2, look = shareFixtures())
 
-        assertEquals(3.5 * 7.2, requireNotNull(result.netSavedCostCny), 1e-9)
+        assertEquals(3.5 * 7.2, requireNotNull(result.netSavedCost), 1e-9)
+        assertEquals(CurrencyUnit.CNY, result.currency)
+
+        // 默认币种是美元：不换算，金额就是美元净节省；手动改过的汇率直接决定人民币金额。
+        val usd = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, look = shareFixtures())
+        assertEquals(3.5, requireNotNull(usd.netSavedCost), 1e-9)
+        assertEquals(CurrencyUnit.USD, usd.currency)
+        val custom = buildShareSummary(
+            stats, RangeKey.Month, costMasked = false, generatedAt,
+            currency = CurrencyUnit.CNY, cnyExchangeRate = 6.9, look = shareFixtures()
+        )
+        assertEquals(3.5 * 6.9, requireNotNull(custom.netSavedCost), 1e-9)
+        // 汇率读不懂时是不可得，不再悄悄换成 7.2。
+        val broken = buildShareSummary(
+            stats, RangeKey.Month, costMasked = false, generatedAt,
+            currency = CurrencyUnit.CNY, cnyExchangeRate = Double.NaN, look = shareFixtures()
+        )
+        assertNull(broken.netSavedCost)
     }
 
     @Test
@@ -285,9 +302,9 @@ class SharePosterTest {
         val source = requireNotNull(ledgerSnapshotFixture(RangeKey.Month).data)
         val stats = source.withDeclaredCacheSavings(source.summary.copy(cacheSavings = cacheSavingsFixture(-1.2)))
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, currency = CurrencyUnit.CNY, cnyExchangeRate = 7.2, look = shareFixtures())
 
-        assertNull(result.netSavedCostCny)
+        assertNull(result.netSavedCost)
     }
 
     @Test
@@ -300,9 +317,9 @@ class SharePosterTest {
             source.summary.copy(cacheSavedUsd = 42.0, cacheSavings = null)
         )
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, currency = CurrencyUnit.CNY, cnyExchangeRate = 7.2, look = shareFixtures())
 
-        assertNull(result.netSavedCostCny)
+        assertNull(result.netSavedCost)
     }
 
     @Test
@@ -310,9 +327,9 @@ class SharePosterTest {
         val source = requireNotNull(ledgerSnapshotFixture(RangeKey.Month).data)
         val stats = source.withDeclaredCacheSavings(source.summary.copy(cacheSavings = cacheSavingsFixture(3.5)))
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = true, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = true, generatedAt, currency = CurrencyUnit.CNY, cnyExchangeRate = 7.2, look = shareFixtures())
 
-        assertNull(result.netSavedCostCny)
+        assertNull(result.netSavedCost)
     }
 
     @Test
@@ -323,9 +340,9 @@ class SharePosterTest {
         val source = requireNotNull(ledgerSnapshotFixture(RangeKey.Month).data)
         val stats = source.withDeclaredCacheSavings(source.summary.copy(cacheSavings = cacheSavingsFixture(0.0)))
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, currency = CurrencyUnit.CNY, cnyExchangeRate = 7.2, look = shareFixtures())
 
-        assertNull(result.netSavedCostCny)
+        assertNull(result.netSavedCost)
     }
 
     @Test
@@ -340,9 +357,9 @@ class SharePosterTest {
             )
         )
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, currency = CurrencyUnit.CNY, cnyExchangeRate = 7.2, look = shareFixtures())
 
-        assertNull(result.netSavedCostCny)
+        assertNull(result.netSavedCost)
     }
 
     @Test
@@ -355,9 +372,9 @@ class SharePosterTest {
             )
         )
 
-        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
+        val result = buildShareSummary(stats, RangeKey.Month, costMasked = false, generatedAt, currency = CurrencyUnit.CNY, cnyExchangeRate = 7.2, look = shareFixtures())
 
-        assertNull(result.netSavedCostCny)
+        assertNull(result.netSavedCost)
     }
 
     @Test
@@ -365,10 +382,10 @@ class SharePosterTest {
         // root R-36 P3-2（方案 §3.1）：0 < 净值 < ¥0.01 一律显示「<¥0.01」，不能四舍五入成
         // 「¥0.00」（说「节省」却是 0，自相矛盾）。0.004 四舍五入本会到 ¥0.00，0.009 四舍五入
         // 本会到 ¥0.01——两个方向的边界都必须落在「<¥0.01」，不是只修其中一个。
-        // formatNetSavedCny 是顶层函数（不是 SharePosterRenderer 的成员）：见其 KDoc——
+        // formatNetSaved 是顶层函数（不是 SharePosterRenderer 的成员）：见其 KDoc——
         // object 成员在离线 JVM 单测的桩 android.jar 下一碰就连带初始化 Paint 并崩溃。
-        assertEquals("<¥0.01", formatNetSavedCny(0.004))
-        assertEquals("<¥0.01", formatNetSavedCny(0.009))
+        assertEquals("<¥0.01", formatNetSaved(0.004, CurrencyUnit.CNY))
+        assertEquals("<¥0.01", formatNetSaved(0.009, CurrencyUnit.CNY))
     }
 
     @Test
@@ -379,17 +396,19 @@ class SharePosterTest {
             capabilities = source.capabilities.copy(cacheSavings = false)
         )
 
-        val result = buildShareSummary(objectOnly, RangeKey.Month, costMasked = false, generatedAt, cnyExchangeRate = 7.2, look = shareFixtures())
+        val result = buildShareSummary(objectOnly, RangeKey.Month, costMasked = false, generatedAt, currency = CurrencyUnit.CNY, cnyExchangeRate = 7.2, look = shareFixtures())
 
-        assertNull(result.netSavedCostCny)
+        assertNull(result.netSavedCost)
     }
 
     @Test
     fun netSavingsAtOrAboveOneCentRoundsNormally() {
-        assertEquals("¥0.01", formatNetSavedCny(0.01))
-        assertEquals("¥1.23", formatNetSavedCny(1.234))
+        assertEquals("≈¥0.01", formatNetSaved(0.01, CurrencyUnit.CNY))
+        assertEquals("≈¥1.23", formatNetSaved(1.234, CurrencyUnit.CNY))
         // T10.154 A21：与应用同一个金额格式，带千分位（此前 `¥%.2f` 写成 ¥12345.68）。
-        assertEquals("¥12,345.68", formatNetSavedCny(12_345.678))
+        assertEquals("≈¥12,345.68", formatNetSaved(12_345.678, CurrencyUnit.CNY))
+        // 海报与应用同一币种：选美元时写美元。
+        assertEquals("≈$12,345.68", formatNetSaved(12_345.678, CurrencyUnit.USD))
     }
 
     @Test

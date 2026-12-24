@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.trend
 
+import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -124,11 +125,13 @@ internal fun V2TrendTable(
             Text(resources.getString(R.string.trend_current), color = palette.faint, fontSize = LedgerFont.caption, textAlign = TextAlign.End, modifier = Modifier.weight(1.5f))
             Text(resources.getString(R.string.trend_previous), color = palette.faint, fontSize = LedgerFont.caption, textAlign = TextAlign.End, modifier = Modifier.weight(1.5f))
         }
+        val exchangeRate = LocalCnyExchangeRate.current
         visibleRows.forEachIndexed { index, row ->
             val currentLabel = trendTableValue(
                 row.current,
                 metricMode,
                 currency,
+                exchangeRate,
                 isCostMasked,
                 ResourceTextLookup(LocalContext.current.resources)
             )
@@ -136,6 +139,7 @@ internal fun V2TrendTable(
                 row.previous,
                 metricMode,
                 currency,
+                exchangeRate,
                 isCostMasked,
                 ResourceTextLookup(LocalContext.current.resources)
             )

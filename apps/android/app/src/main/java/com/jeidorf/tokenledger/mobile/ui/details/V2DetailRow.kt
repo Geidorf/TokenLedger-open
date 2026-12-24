@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.details
 
+import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
 import com.jeidorf.tokenledger.mobile.toolDisplayName
 import android.content.res.Resources
 
@@ -123,8 +124,8 @@ internal fun v2DetailOpenLabel(template: String, title: String): String =
     String.format(java.util.Locale.ROOT, template, title)
 
 // 列表与弹窗共用一份可见文本。隐藏时连读屏树都不构造费用节点。
-internal fun detailCostText(cost: Double?, masked: Boolean, currency: CurrencyUnit): String? =
-    if (masked) null else formatCostForDisplay(cost, currency = currency, precision = CostPrecision.Record)
+internal fun detailCostText(cost: Double?, masked: Boolean, currency: CurrencyUnit, exchangeRate: Double): String? =
+    if (masked) null else formatCostForDisplay(cost, exchangeRate, currency = currency, precision = CostPrecision.Record)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -140,7 +141,8 @@ internal fun V2DetailRow(
     val dialogKind = v2DetailDialogKind(granularity)
     val costMasked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
-    val cost = remember(detail.cost, costMasked, currency) { detailCostText(detail.cost, costMasked, currency) }
+    val exchangeRate = LocalCnyExchangeRate.current
+    val cost = remember(detail.cost, costMasked, currency, exchangeRate) { detailCostText(detail.cost, costMasked, currency, exchangeRate) }
     val total = displayedHistoryTokenCount(tokenDisplayMode, detail)
     val compactTotal = remember(total) { v2FormatTokens(total) }
     val requestLabel = remember(detail.requests, res) {

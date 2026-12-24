@@ -149,10 +149,10 @@ internal object SharePosterRenderer {
             summary.cacheReuseRate?.let {
                 add(resources.getString(R.string.hero_metric_cache_reuse) to it)
             }
-            summary.netSavedCostCny?.let {
+            summary.netSavedCost?.let {
                 add(
                     resources.getString(R.string.poster_net_cache_saved) to
-                        (formatNetSavedCnyOrNull(it) ?: resources.getString(R.string.common_unavailable))
+                        (formatNetSavedOrNull(it, summary.currency) ?: resources.getString(R.string.common_unavailable))
                 )
             }
             if (size < 3) add(resources.getString(R.string.hero_metric_records) to formatInteger(summary.totalRequests))
@@ -235,10 +235,10 @@ internal object SharePosterRenderer {
                         resources.getString(R.string.poster_days_value, it)
                 )
             }
-            summary.netSavedCostCny?.let {
+            summary.netSavedCost?.let {
                 add(
                     resources.getString(R.string.poster_net_cache_saved) to
-                        (formatNetSavedCnyOrNull(it) ?: resources.getString(R.string.common_unavailable))
+                        (formatNetSavedOrNull(it, summary.currency) ?: resources.getString(R.string.common_unavailable))
                 )
             }
             if (size < 3) {
