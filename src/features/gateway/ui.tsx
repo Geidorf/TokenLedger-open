@@ -27,7 +27,7 @@ export function Sheet({ title, subtitle, icon, onClose, children }: { title: str
         <header className="mw-sheet-head">
           {icon}
           <div className="mw-card-title"><strong id={titleId}>{title}</strong><span>{subtitle}</span></div>
-          <button type="button" className="mw-icon-btn" aria-label={t('ui.close')} onClick={onClose}><X className="h-4 w-4" /></button>
+          <button type="button" className="modal-close" aria-label={t('ui.close')} onClick={onClose}><X aria-hidden="true" /></button>
         </header>
         {children}
       </aside>

@@ -26,7 +26,7 @@ function TurnRow({ turn, toolCallsKnown }: { turn: SessionTurn; toolCallsKnown: 
   const splitKnown = turn.cacheReadTokens !== undefined && turn.cacheWriteTokens !== undefined;
   return <DisclosureDetails
     className="session-turn"
-    summaryProps={{ 'aria-label': t('session.turn.aria', { n: turn.ordinal, requests: turn.requestCount }) }}
+    summaryProps={{ className: 'tl-row', 'aria-label': t('session.turn.aria', { n: turn.ordinal, requests: turn.requestCount }) }}
     summary={(open) => <>
       <span className="session-turn-identity"><strong>{t('session.turn.title', { n: turn.ordinal })}</strong><small>{timeLabel(turn.startedAt)}</small></span>
       <span className="session-turn-number"><small>{t('session.input')}</small>{formatTokenCount(turn.inputTokens)}</span>
@@ -100,7 +100,7 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
   return <dialog ref={dialog} className="session-analysis-drawer" aria-labelledby="session-analysis-title">
     <header className="session-analysis-header">
       <div><span className="session-analysis-eyebrow">{t('session.eyebrow', { tool: record.tool })}</span><h2 id="session-analysis-title">{t('session.title')}</h2></div>
-      <button ref={closeButton} type="button" className="session-analysis-icon" onClick={onClose} aria-label={t('session.close')}><X size={20} /></button>
+      <button ref={closeButton} type="button" className="modal-close" onClick={onClose} aria-label={t('session.close')}><X aria-hidden="true" /></button>
     </header>
     <div className="session-analysis-content" aria-busy={loading}>
       <p className="session-analysis-intro">{t('session.intro')}</p>

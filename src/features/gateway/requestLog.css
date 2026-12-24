@@ -35,6 +35,10 @@
 .mw-log-attempt-error { color: var(--color-danger-text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .mw-log-facts { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 12px; font-size: var(--font-size-xs); }
 .mw-log-facts.is-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mw-log-line { grid-column: 1 / -1; }
+/* 按钮的 44px 命中区伸进上下空处，这一行只占它看得见的高度。 */
+.mw-log-line .mw-btn { margin: -6px 0 -6px 4px; }
+.mw-log-session-hint { display: block; margin-top: 2px; }
 .mw-log-facts dt { color: var(--color-text-tertiary); }
 .mw-log-facts dd { margin: 0; color: var(--color-text-primary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .mw-log-context-bar { display: flex; height: 8px; border-radius: var(--radius-xs); overflow: hidden; background: var(--color-bg-panel); }

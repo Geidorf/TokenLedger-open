@@ -135,6 +135,12 @@
   :where(button, a, summary)::after {
     transition: var(--tl-control-motion);
   }
+
+  /* And every button gives way while it is held. A control only says how far
+     (--press-scale); whole rows deepen their tint instead (.tl-row). */
+  :where(button, summary):active:not(:disabled) {
+    transform: scale(var(--press-scale));
+  }
 }
 
 /* ==========================================================================
@@ -440,9 +446,6 @@
     font-size: var(--font-size-md);
     font-weight: var(--weight-regular);
     text-align: left;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart);
   }
 
   .theme-menu-option > svg:first-child {
@@ -451,7 +454,7 @@
 
   .theme-menu-option:hover,
   .theme-menu-option:focus-visible {
-    background: var(--color-bg-hover-mid);
+    background: var(--shell-hover);
     color: var(--color-text-primary);
   }
 
@@ -494,9 +497,6 @@
 
   .primary-action:hover:not(:disabled) {
     background: var(--color-primary-fill-hover);
-    border-color: transparent;
-    box-shadow: var(--shadow-glow-primary);
-    transform: translateY(-1px);
   }
 
   .secondary-action {
@@ -505,9 +505,8 @@
     color: var(--color-text-secondary);
   }
 
-  .secondary-action:hover {
-    border-color: var(--color-success-soft-border);
-    background: var(--color-success-soft-bg);
+  .secondary-action:hover:not(:disabled) {
+    background: var(--shell-hover);
     color: var(--color-text-primary);
   }
 
@@ -516,8 +515,8 @@
      full 44px hit target, while the pill is drawn 3px inside it and reads
      as ~38px. With `tl-seg` + useSegmentedIndicator the pill is the track's
      ::before and slides (inset via --seg-inset-y); without it the selected
-     option paints the same inset pill on its own ::before. Hover uses the
-     same inset layer. Both paths read --seg-bg / --seg-shadow. */
+     option paints the same inset pill on its own ::before. Both paths read
+     --seg-bg / --seg-shadow. */
   .segmented {
     --seg-radius: var(--radius-button);
     --seg-inset-y: 3px;
@@ -572,20 +571,6 @@
   .segmented button > svg {
     color: var(--color-text-tertiary);
     transition: color var(--motion-hover) var(--ease-out-quart);
-  }
-
-  .segmented button:hover:not(.active):not([aria-pressed='true']):not([aria-selected='true']),
-  .segmented button[aria-expanded='true']:not(.active):not([aria-pressed='true']) {
-    color: var(--color-text-primary);
-  }
-
-  .segmented button:hover:not(.active):not([aria-pressed='true']):not([aria-selected='true'])::before,
-  .segmented button[aria-expanded='true']:not(.active):not([aria-pressed='true'])::before {
-    background: var(--color-bg-hover-soft);
-  }
-
-  .segmented button:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   .segmented button.active,
@@ -699,10 +684,6 @@
     background: var(--color-bg-hover-strong);
   }
 
-  .custom-range-presets .custom-range-preset:active {
-    transform: scale(var(--press-scale));
-  }
-
   .custom-range-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -782,10 +763,6 @@
     box-shadow: var(--shadow-primary);
   }
 
-  .custom-range-actions .custom-range-apply:active {
-    transform: scale(var(--press-scale));
-  }
-
   .control-select {
     min-height: 40px;
     border: 1px solid var(--color-border-strong);
@@ -839,9 +816,6 @@
     color: var(--color-text-secondary);
     font-size: var(--font-size-md);
     font-weight: var(--weight-label);
-    transition:
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .header-controls .icon-command::before {
@@ -852,7 +826,6 @@
     border-radius: var(--radius-button);
     background: transparent;
     pointer-events: none;
-    transition: background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .header-controls .icon-command > svg {
@@ -881,10 +854,6 @@
   .header-controls .icon-command:hover > svg,
   .header-controls .icon-command[aria-expanded='true'] > svg {
     color: var(--color-text-secondary);
-  }
-
-  .header-controls .icon-command:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   /* The cloud device filter sits on the same quiet 44px track as the segments. */
@@ -985,10 +954,6 @@
     color: var(--color-text-tertiary);
     cursor: pointer;
     position: relative;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .toast-dismiss::before {
@@ -1000,10 +965,6 @@
   .toast-dismiss:hover {
     background: var(--color-bg-hover-mid);
     color: var(--color-text-primary);
-  }
-
-  .toast-dismiss:active {
-    transform: scale(var(--press-scale-icon));
   }
 
   .toast-dismiss:focus-visible {
@@ -1624,7 +1585,7 @@
   }
 
   /* Clickable card: hover lifts via border + shadow, never a translate
-     (DESIGN 5.4). `.tl-press` (motion.css) supplies the :active scale. */
+     (DESIGN 5.4). */
   /* T10.206 (T10.187 review P3-5 item 2): `--color-bg-hover-soft` alone is a
      3%-ish translucent tint with no opaque backing, so on hover the chip's
      true backdrop was whatever sits behind it in paint order, not the panel
@@ -1664,6 +1625,12 @@
     line-height: 1.15;
   }
 
+  .tool-chip-count {
+    margin-top: 2px;
+    color: var(--color-text-caption);
+    font-size: var(--font-size-xs);
+  }
+
   /* ----- Logs table ---------------------------------------------------- */
   .logs-panel {
     display: flex;
@@ -1692,7 +1659,6 @@
     border-spacing: 0;
     color: var(--color-text-secondary);
     font-size: var(--font-size-reading);
-    line-height: var(--leading-normal);
   }
 
   .log-table th,
@@ -1771,7 +1737,7 @@
   }
 
   /* ----- Settings ------------------------------------------------------ */
-  /* Button primitives (spec §5.3): 10px corners, 500 weight and a 97% press.
+  /* Button primitives (spec §5.3): 10px corners, 500 weight.
      Height stays on the shared 44px content action floor declared with the
      touch-target list further down. */
   .primary-inline,
@@ -1784,12 +1750,6 @@
     font-size: var(--font-size-md);
     font-weight: var(--weight-label);
     white-space: nowrap;
-  }
-
-  .primary-inline:active:not(:disabled),
-  .secondary-inline:active:not(:disabled),
-  .ghost-inline:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   .primary-inline {
@@ -1900,10 +1860,6 @@
 
   .danger-inline:hover:not(:disabled) {
     background: var(--color-danger-soft-hover);
-  }
-
-  .danger-inline:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   .danger-inline:disabled {
@@ -2607,10 +2563,6 @@
     cursor: pointer;
   }
 
-  .settings-disclosure-trigger:hover {
-    background: var(--color-bg-hover-soft);
-  }
-
   .settings-disclosure-trigger:focus-visible {
     outline: none;
     box-shadow: inset 0 0 0 2px var(--color-primary-soft-bg);
@@ -2680,8 +2632,7 @@
   }
 
   .settings-pricing-disclosure:hover {
-    border-color: var(--color-primary-muted);
-    background: var(--color-bg-hover);
+    border-color: var(--color-border-strong);
   }
 
   .settings-pricing-disclosure > span {
@@ -2947,17 +2898,19 @@
     min-height: 0;
   }
 
+  /* The tint reaches past the words, which stay on the panel's own edge. */
   .quadrant-disclosure {
     display: flex;
-    width: 100%;
+    width: calc(100% + 16px);
     min-height: 44px;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+    margin-inline: -8px;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     background: transparent;
-    padding: 0;
+    padding: 0 8px;
     color: inherit;
     text-align: left;
     cursor: pointer;
@@ -3011,8 +2964,7 @@
     gap: 6px;
   }
 
-  /* T10.150：去掉每行自己的边框+底色（少一层框），改成细分隔线的列表；
-     可点击行仍用语义软底给出悬停反馈。 */
+  /* T10.150：去掉每行自己的边框+底色（少一层框），改成细分隔线的列表；可点击行的反馈见 .tl-row。 */
   .quadrant-model-summary-row {
     display: grid;
     grid-template-columns: minmax(150px, 1.1fr) minmax(130px, 0.8fr) minmax(150px, auto);
@@ -3035,11 +2987,6 @@
   .quadrant-model-summary-row.is-action {
     min-height: 44px;
     cursor: pointer;
-    transition: background-color var(--motion-hover) var(--ease-out-quart);
-  }
-
-  .quadrant-model-summary-row.is-action:hover {
-    background: var(--color-primary-soft-bg);
   }
 
   .quadrant-model-summary-row.is-action:focus-visible {
@@ -3127,7 +3074,6 @@
   .rhythm-cell:focus-visible {
     outline: 2px solid var(--color-border-strong);
     outline-offset: 1px;
-    transform: translateY(-1px);
   }
 
   .rhythm-cell:focus-visible { outline-color: var(--color-primary-focus); }
@@ -4283,10 +4229,6 @@
   cursor: pointer;
 }
 
-.models-dev-candidate:hover {
-  background: var(--color-bg-hover-soft);
-}
-
 .models-dev-candidate.selected {
   border-color: var(--color-primary-soft-border);
   background: var(--color-primary-soft-bg);
@@ -4554,22 +4496,29 @@
   justify-content: space-between;
 }
 
+/* The way out of every dialog, sheet and drawer, at its top right. */
 .modal-close {
   display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: none;
   align-items: center;
   justify-content: center;
-  background: transparent;
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-md);
+  background: transparent;
+  padding: 0;
   color: var(--color-text-secondary);
-  padding: 8px;
-  transition: background-color var(--motion-hover) var(--ease-out-quart),
-              color var(--motion-hover) var(--ease-out-quart);
   cursor: pointer;
 }
 
-.modal-close:hover {
-  background: var(--color-bg-hover-mid);
+.modal-close > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.modal-close:hover:not(:disabled) {
+  background: var(--shell-hover);
   color: var(--color-text-primary);
 }
 
@@ -4606,11 +4555,9 @@
 }
 
 /* ==========================================================================
-   Apple-style polish
+   Surface finish
    --------------------------------------------------------------------------
-   Visual upgrades layered on top of the existing class system. Keeps all
-   class names and props unchanged while bringing the layout in line with
-   the macOS Sonoma design language.
+   Corners, glass and numerals layered on top of the class system above.
 
    - Card-like surfaces (sidebar, panels, modals) get 14px corners.
    - Translucent glass surfaces use blur+ saturate for toolbars/sidebars.
@@ -4623,12 +4570,6 @@
 
   .panel {
     border-radius: var(--radius-card);
-  }
-
-  .primary-action:active:not(:disabled),
-  .secondary-action:active:not(:disabled),
-  .icon-command:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   /* Form controls */
@@ -5132,7 +5073,7 @@
   .quota-details { grid-column: 1 / -1; min-width: 0; font-size: var(--quota-font-label, 12px); line-height: 1.5; }
   .quota-details > summary { position: absolute; top: 24px; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-md); list-style: none; color: var(--color-text-tertiary); cursor: pointer; }
   .quota-details > summary::-webkit-details-marker { display: none; }
-  .quota-details > summary:hover { background: var(--color-bg-hover); color: var(--color-text-primary); }
+  .quota-details > summary:hover { background: var(--shell-hover); color: var(--color-text-primary); }
   .quota-details > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
   .quota-details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; margin-top: 16px; border-radius: var(--radius-md); padding: 16px; background: var(--color-bg-hover-soft); }
   .quota-detail-window { display: grid; gap: 4px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
@@ -5142,11 +5083,12 @@
   .quota-pending-providers { display: flex; flex-direction: column; gap: 12px; }
   .quota-pending-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
   .quota-pending-head h3 { margin: 0; color: var(--color-text-tertiary); font-size: 12px; font-weight: 500; }
-  .quota-pending-head span { color: var(--color-text-tertiary); font-size: 12px; text-align: right; }
+  .quota-pending-head span { font-size: 12px; text-align: right; }
   /* 它是真正的开合入口，之前只有 18px 高，低于 24px 的最小可点区（T10.128 P2）。 */
   .quota-pending-toggle { position: relative; display: inline-flex; align-items: center; min-height: 24px; padding-block: 3px; gap: 6px; flex-shrink: 0; color: var(--color-text-tertiary); font-size: 12px; }
   /* The link keeps its 24px line; a transparent layer extends the hit area to 44px (GLB-03). */
   .quota-pending-toggle::before { content: ""; position: absolute; inset: -10px 0; }
+  .quota-pending-toggle:hover { color: var(--color-text-primary); }
   .quota-pending-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 10px 14px; border-radius: var(--radius-lg); background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: 12px; }
   .quota-pending-summary-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .quota-pending-summary-actions { display: flex; flex-shrink: 0; gap: 6px; }
@@ -5219,7 +5161,6 @@
     align-items: center;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-full);
-    background: var(--color-bg-hover);
     padding: 2px 6px;
     color: var(--color-text-secondary) !important;
     font-size: 9.5px !important;
@@ -5349,7 +5290,7 @@
   .detail-account-chip button::after { content: ""; position: absolute; inset: -12px; }
 
   .detail-account-chip button:hover:not(:disabled) {
-    background: var(--color-bg-subtle);
+    background: var(--shell-hover);
     color: var(--color-text-primary);
   }
 
@@ -5520,10 +5461,6 @@
     font-size: 12px;
     text-align: left;
     cursor: pointer;
-  }
-
-  .detail-option-row:hover {
-    background: var(--color-bg-hover-soft);
   }
 
   .detail-option-row.is-disabled {
@@ -6253,11 +6190,6 @@
     padding: 4px;
     color: inherit;
     text-align: left;
-    transition: background-color var(--motion-hover) var(--ease-out-quart), transform var(--motion-hover) var(--ease-out-quart);
-  }
-  .entity-composition-button:hover {
-    background: var(--color-primary-soft-bg);
-    transform: translateX(2px);
   }
   .entity-composition-row > div:first-child { display: flex; min-width: 0; justify-content: space-between; gap: 8px; }
   .entity-composition-row strong {
@@ -6396,7 +6328,6 @@
 .ghost-inline,
 .danger-inline,
 .modal-close,
-.share-modal-close,
 .detail-multiselect-trigger,
 .detail-search-input,
 .table-entity-link,
@@ -6449,7 +6380,6 @@
 .settings-input-affix,
 .sf-switch,
 .modal-close,
-.share-modal-close,
 .log-detail-toggle,
 .detail-search-input > button:not(.detail-search-submit),
 .detail-option-search button {
@@ -6482,6 +6412,10 @@
   background: var(--color-toggle-off);
 }
 
+.sf-switch:hover:not(:disabled)::before {
+  background: var(--color-toggle-off-hover);
+}
+
 .sf-switch::after {
   content: "";
   position: absolute;
@@ -6494,6 +6428,7 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 1.5px 4px rgba(0, 0, 0, 0.15);
   transition:
     background-color var(--motion-hover) var(--ease-out-quart),
+    width var(--motion-indicator) var(--ease-out-expo),
     transform var(--motion-indicator) var(--ease-out-expo);
 }
 
@@ -6501,11 +6436,31 @@
   background: var(--color-primary-fill);
 }
 
+.sf-switch[aria-checked="true"]:hover:not(:disabled)::before {
+  background: var(--color-primary-fill-hover);
+}
+
 .sf-switch[aria-checked="true"]::after {
   transform: translateX(16px);
   /* The on-fill foreground keeps the thumb readable on either theme's fill
      (white on the light indigo, ink on the pale dark-theme indigo). */
   background: var(--color-text-on-primary);
+}
+
+/* Held, the thumb leans the way it is about to go; the track stays where it is.
+   Both sides move on one clock, so the edge that rests on the track does not budge. */
+.sf-switch:active:not(:disabled) {
+  transform: none;
+}
+
+.sf-switch:active:not(:disabled)::after {
+  width: 22px;
+  transition-duration: var(--motion-hover), var(--motion-press), var(--motion-press);
+  transition-timing-function: var(--ease-out-quart);
+}
+
+.sf-switch[aria-checked="true"]:active:not(:disabled)::after {
+  transform: translateX(12px);
 }
 
 .sf-switch:focus-visible {

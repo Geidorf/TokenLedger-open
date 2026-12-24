@@ -177,7 +177,7 @@ export function DisclosurePanel({ title = t('settings.disclosure.default'), aria
   return (
     <div className="settings-disclosure">
       <button
-        className="settings-disclosure-trigger"
+        className="settings-disclosure-trigger tl-row"
         type="button"
         aria-expanded={open}
         aria-controls={open ? bodyId : undefined}

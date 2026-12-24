@@ -63,7 +63,7 @@ export function DashboardJump() {
         <div className="dashboard-jump-panel" id={panelId} role="group" aria-label={title}>
           {!items.length && <span>{t('dashboard.jump.empty')}</span>}
           {items.map((id, index) => (
-            <button key={id} type="button" onClick={() => jump(id)}>
+            <button key={id} type="button" className="tl-row" onClick={() => jump(id)}>
               <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
               {DASHBOARD_CARDS[id].label}
             </button>

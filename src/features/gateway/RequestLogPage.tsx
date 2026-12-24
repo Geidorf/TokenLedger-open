@@ -186,7 +186,9 @@ function EntryDetail({ entry, health, sampling }: { entry: RequestLogEntry; heal
         <h3>{t('requestLog.section.request')}</h3>
         <dl className="mw-log-facts is-wide">
           <div><dt>{t('requestLog.fact.id')}</dt><dd className="mw-mono-text">{entry.id}</dd></div>
-          <div>
+          <div><dt>{t('requestLog.fact.started')}</dt><dd>{formatLocalDateTime(entry.startedAt)}</dd></div>
+          <div className="mw-log-line"><dt>{t('requestLog.fact.endpoint')}</dt><dd>{entry.endpoint}{entry.stream ? ` · ${t('requestLog.fact.stream')}` : ''} → {entry.wire}</dd></div>
+          <div className="mw-log-line">
             <dt>{t('requestLog.fact.session')}</dt>
             <dd>
               <span className="mw-mono-text">{entry.session ?? '—'}</span>
@@ -195,20 +197,17 @@ function EntryDetail({ entry, health, sampling }: { entry: RequestLogEntry; heal
                   {' '}
                   <button
                     type="button"
-                    className="secondary-inline"
+                    className="mw-btn is-ghost"
                     aria-label={t('sessionDetail.openAria', { id: sessionRef.sessionId })}
                     onClick={() => openSessionDetail(sessionRef)}
                   >
                     {t('sessionDetail.open')}
                   </button>
-                  {' '}
-                  <span className="mw-caption">{t('sessionDetail.fullHistoryHint')}</span>
+                  <span className="mw-caption mw-log-session-hint">{t('sessionDetail.fullHistoryHint')}</span>
                 </>
               )}
             </dd>
           </div>
-          <div><dt>{t('requestLog.fact.endpoint')}</dt><dd>{entry.endpoint}{entry.stream ? ` · ${t('requestLog.fact.stream')}` : ''} → {entry.wire}</dd></div>
-          <div><dt>{t('requestLog.fact.started')}</dt><dd>{formatLocalDateTime(entry.startedAt)}</dd></div>
         </dl>
       </section>
       {hasSample && <ContentSampleSection id={entry.id} />}

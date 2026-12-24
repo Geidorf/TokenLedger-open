@@ -170,7 +170,7 @@ function legendChoicesFor(choices: { key: string } & Record<LegendChart, Record<
 /** A ranking row's main target: a real button when it leads somewhere, plain text otherwise. */
 function RankRowMain({ onActivate, title, action, children }: { onActivate?: () => void; title?: string; action: string; children: ReactNode }) {
   if (!onActivate) return <div className="behavior-rank-main" title={title}>{children}</div>;
-  return <button type="button" className="behavior-rank-main" title={title} onClick={onActivate}>
+  return <button type="button" className="behavior-rank-main tl-row" title={title} onClick={onActivate}>
     {children}
     <ChevronRight className="behavior-rank-go" size={16} aria-hidden="true" />
     <span className="sr-only">{t('behavior.actionSr', { action })}</span>

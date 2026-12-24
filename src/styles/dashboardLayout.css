@@ -25,7 +25,6 @@
 /* 切换布局与「自定义」放在页头右侧。 */
 .dashboard-layout-switcher button[aria-checked='true'] { color: var(--color-text-primary); }
 .dashboard-layout-switcher:not(.tl-seg) button[aria-checked='true']::before { background: var(--seg-bg); box-shadow: var(--seg-shadow); }
-.dashboard-layout-switcher button:hover:not([aria-checked='true'])::before { background: var(--color-bg-hover-soft); }
 
 /* 编辑模式 */
 .dashboard-layout-toolbar {
@@ -100,7 +99,7 @@
 }
 .dashboard-layout-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-layout-chip > svg { width: 16px; height: 16px; color: var(--color-text-tertiary); flex: none; }
-.dashboard-layout-handle:hover { background: var(--color-bg-hover-soft); }
+.dashboard-layout-handle:hover { background: var(--shell-hover); }
 .dashboard-layout-handle:active, .dashboard-layout-card[data-dragging] .dashboard-layout-handle { cursor: grabbing; }
 .dashboard-layout-card[data-dragging] .dashboard-layout-handle { background: transparent; }
 .dashboard-layout-card[data-dragging] .dashboard-layout-chip { background: var(--color-bg-popover); box-shadow: var(--shadow-float); }
@@ -115,7 +114,7 @@
   border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-secondary); font: inherit; font-size: 13px;
 }
 .dashboard-layout-visibility svg { width: 15px; height: 15px; }
-.dashboard-layout-visibility:hover:not(:disabled) { background: var(--color-bg-hover-soft); color: var(--color-text-primary); }
+.dashboard-layout-visibility:hover:not(:disabled) { background: var(--shell-hover); color: var(--color-text-primary); }
 .dashboard-layout-visibility:disabled { opacity: 0.5; cursor: not-allowed; }
 .dashboard-layout-note { margin: 0; padding: var(--space-3) var(--space-3) var(--space-2); color: var(--color-text-tertiary); font-size: 13px; }
 

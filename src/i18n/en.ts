@@ -2327,6 +2327,7 @@ export const en: Record<MessageKey, string> = {
   'agents.restore.body': 'Go back to the backup from before the gateway was connected.',
   'agents.restore.bodyDelete': 'There was no config file before, so restoring deletes it.',
   'agents.restore.label': 'Restore',
+  'agents.restoring': 'Restoring…',
   'agents.toast.restored': '{name} config restored',
   'agents.reading': 'Reading config…',
   'agents.readFailed': 'Read failed',

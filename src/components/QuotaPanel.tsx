@@ -416,7 +416,7 @@ export function QuotaPanel({
                 <h3 id="quota-pending-title">{t('quota.pending.title')}</h3>
                 <button
                   type="button"
-                  className="link-inline quota-pending-toggle"
+                  className="quota-pending-toggle"
                   aria-expanded={pendingExpanded}
                   aria-controls={pendingListId}
                   onClick={() => setPendingExpanded((value) => !value)}

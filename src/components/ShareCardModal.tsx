@@ -265,8 +265,8 @@ export function ShareCardModal({
               <h2 id="share-modal-title" className="share-modal-title">{t('shareCard.dialogTitle')}</h2>
             </div>
           </div>
-          <button ref={closeButtonRef} className="icon-command share-modal-close" type="button" onClick={onClose} aria-label={t('shareCard.close')}>
-            <X className="h-4 w-4" />
+          <button ref={closeButtonRef} className="modal-close" type="button" onClick={onClose} aria-label={t('shareCard.close')}>
+            <X aria-hidden="true" />
           </button>
         </header>
 

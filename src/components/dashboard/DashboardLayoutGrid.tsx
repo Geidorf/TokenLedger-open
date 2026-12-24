@@ -9,6 +9,7 @@ import {
   type DashboardLayoutCard,
 } from '../../utils/dashboardLayout';
 import { useMovedItems } from '../../hooks/useMovedItems';
+import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { motionTiming } from '../../utils/motion';
 import { scrollToElement } from '../../utils/scrollToElement';
 import { localized, t, useT } from '../../i18n';
@@ -34,6 +35,24 @@ const WIDTH_SHORT: Record<DashboardCardWidth, string> = {
   half: '½',
   third: '⅓',
 };
+
+/** 一张卡片能选的几档宽度，选中的底块滑过去。 */
+function WidthOptions({ label, widths, width, onWidth }: {
+  label: string; widths: readonly DashboardCardWidth[]; width: DashboardCardWidth; onWidth: (width: DashboardCardWidth) => void;
+}) {
+  const indicatorRef = useSegmentedIndicator<HTMLDivElement>();
+  return (
+    <div ref={indicatorRef} className="segmented dashboard-layout-width tl-seg" role="group" aria-label={label}>
+      {widths.map(option => (
+        <button key={option} type="button" aria-pressed={option === width}
+          aria-label={DASHBOARD_CARD_WIDTH_LABELS[option]} title={DASHBOARD_CARD_WIDTH_LABELS[option]}
+          onClick={() => onWidth(option)}>
+          {WIDTH_SHORT[option]}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 // WebKit 在懒加载的卡片内容后到时不一定会重新计算 :has(:empty)。
 // 只监听单个 body 的直接子节点，不能让一次图表内部重绘触发整屏卡片扫描。
@@ -354,15 +373,8 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                     </span>
                   </button>
                   {item.visible && widths.length > 1 && (
-                    <div className="segmented dashboard-layout-width" role="group" aria-label={translate('layoutGrid.widthGroup', { label })}>
-                      {widths.map(width => (
-                        <button key={width} type="button" aria-pressed={item.width === width}
-                          aria-label={DASHBOARD_CARD_WIDTH_LABELS[width]} title={DASHBOARD_CARD_WIDTH_LABELS[width]}
-                          onClick={() => onWidth(id, width)}>
-                          {WIDTH_SHORT[width]}
-                        </button>
-                      ))}
-                    </div>
+                    <WidthOptions label={translate('layoutGrid.widthGroup', { label })} widths={widths} width={item.width}
+                      onWidth={width => onWidth(id, width)} />
                   )}
                   <button
                     type="button"

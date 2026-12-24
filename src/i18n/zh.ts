@@ -2375,6 +2375,7 @@ export const zh = {
   'agents.restore.body': '回到接入网关前的备份。',
   'agents.restore.bodyDelete': '接入前没有配置文件，恢复会删除它。',
   'agents.restore.label': '恢复',
+  'agents.restoring': '恢复中…',
   'agents.toast.restored': '{name} 配置已恢复',
   'agents.reading': '读取配置…',
   'agents.readFailed': '读取失败',

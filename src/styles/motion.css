@@ -209,11 +209,6 @@
     transition: none;
   }
 
-  /* Tactile press feedback for clickable cards. */
-  .tl-press:active:not(:disabled) {
-    transform: scale(var(--press-scale));
-  }
-
   /* Disclosures (src/components/Disclosure.tsx). Height and opacity are driven
      by script, so the region itself carries no padding, border or background:
      those belong to its content and are clipped together with it. */
@@ -300,6 +295,10 @@
     transform: none;
   }
 
+  .tl-swap[data-active="busy"] > svg {
+    transition-delay: var(--motion-hover);
+  }
+
   /* A button's icon and text. What it says while busy or done lies over the
      resting label, which keeps the width. The overlay is one line high: when the
      sentence does not fit next to the icon it wraps out of sight. */
@@ -375,6 +374,53 @@
   transition-delay: var(--motion-hover) !important;
 }
 
+/* How far a held control gives way (the base rule in index.css does the rest):
+   small targets more, wide ones less, everything else the default step. */
+.mw-icon-btn,
+.topbar-icon-btn,
+.toast-dismiss,
+.wl-icon-btn,
+.modal-close,
+.tl-info-button,
+.log-detail-toggle,
+.quota-details > summary,
+.dashboard-preference-move button {
+  --press-scale: var(--press-scale-icon);
+}
+
+.tool-chip,
+.anomaly-item-card,
+.metric-trend-link,
+.mw-preset,
+.mw-value-btn,
+.detail-multiselect-trigger,
+.settings-pricing-disclosure,
+.share-layout-btn,
+.usage-split-pick {
+  --press-scale: var(--press-scale-card);
+}
+
+/* A whole row that can be pressed, next to the row's own class: the tint says it
+   answers as one, and deepens instead of shrinking. Unlayered, so it wins over the
+   row's resting background; a row that paints its selection keeps that. */
+.tl-row:hover:not(:disabled, .is-current, .selected),
+.theme-menu-option:hover,
+.settings-directory-list > button:hover:not(.is-active) {
+  background: var(--shell-hover);
+}
+
+.tl-row:active:not(:disabled, .is-current, .selected),
+.theme-menu-option:active,
+.settings-directory-list > button:active:not(.is-active) {
+  background: var(--shell-press);
+}
+
+.tl-row:active:not(:disabled),
+.theme-menu-option:active,
+.settings-directory-list > button:active {
+  transform: none;
+}
+
 /* The detail row of a table: the cell only holds the clip, whose content slides
    against it (src/utils/rowDrawers.ts). The class is doubled so that no table's
    own cell rule puts padding, a border or a background back on the cell. */
@@ -430,6 +476,11 @@ tr.tl-drawer.tl-drawer > td {
 }
 
 @media (forced-colors: active) {
+  .tl-row:hover:not(:disabled) {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+
   .tl-seg::before {
     background: Highlight;
     box-shadow: none;

@@ -130,7 +130,7 @@ export function ModelsDevImportDialog({
             </p>
           </div>
           <button className="modal-close" type="button" onClick={onClose} disabled={saving} aria-label={t('modelsDev.close')}>
-            <X className="h-5 w-5" />
+            <X aria-hidden="true" />
           </button>
         </header>
 
@@ -190,7 +190,7 @@ export function ModelsDevImportDialog({
               result.candidates.map((candidate, index) => (
                 <button
                   key={`${candidate.providerId}:${candidate.modelId}`}
-                  className={`models-dev-candidate ${selectedIndex === index ? 'selected' : ''}`}
+                  className={`models-dev-candidate tl-row ${selectedIndex === index ? 'selected' : ''}`}
                   type="button"
                   aria-pressed={selectedIndex === index}
                   onClick={() => setSelectedIndex(index)}

@@ -32,7 +32,7 @@
 .usage-toolbar .control-select:hover { background-color: var(--color-bg-hover-mid); color: var(--color-text-primary); }
 .usage-toolbar .icon-command { min-height: 44px; gap: 6px; border-color: transparent; border-radius: var(--radius-button); background: transparent; padding: 0 12px; color: var(--color-text-secondary); font-size: var(--font-size-md); }
 .usage-toolbar .icon-command > svg { color: var(--color-text-tertiary); }
-.usage-toolbar .icon-command:hover { border-color: transparent; background: var(--color-bg-hover-mid); color: var(--color-text-primary); }
+.usage-toolbar .icon-command:hover { border-color: transparent; background: var(--shell-hover); color: var(--color-text-primary); }
 
 /* AI 账本洞察横幅：取代裸露段落，采用左品牌渐变饰条 + 右侧独立费用舱 */
 .usage-summary {
@@ -98,7 +98,6 @@
   background: var(--color-bg-hover-mid);
   color: var(--color-text-primary);
 }
-.usage-btn:active:not(:disabled) { transform: scale(var(--press-scale)); }
 .usage-btn:disabled { opacity: 0.6; cursor: default; }
 
 /* 统一按维度拆分（Split by）：维度与指标两组分段、可点选的排行，选中项让其他维度与热力图收窄。 */
@@ -125,8 +124,7 @@
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
-.usage-split-pick:hover { background: var(--color-bg-hover-soft); color: var(--color-text-primary); }
-.usage-split-pick:active:not(:disabled) { transform: scale(var(--press-scale-card)); }
+.usage-split-pick:hover { background: var(--shell-hover); color: var(--color-text-primary); }
 .usage-split-pick[aria-pressed="true"] { border-color: var(--color-primary-soft-border); background: var(--color-primary-soft-bg); color: var(--color-text-primary); box-shadow: inset 3px 0 0 var(--color-primary); }
 .usage-split-pick:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .usage-split-name { display: inline-flex; min-width: 0; align-items: center; gap: 7px; font-weight: var(--weight-medium); color: var(--color-text-primary); }

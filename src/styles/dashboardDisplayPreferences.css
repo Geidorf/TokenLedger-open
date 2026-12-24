@@ -1,26 +1,29 @@
-.modal-content.dashboard-preferences-dialog { width: min(560px, calc(100vw - 32px)); max-width: min(560px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 32px)); overflow: hidden; padding: 20px; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 14px; background: var(--color-bg-panel); }
+.modal-content.dashboard-preferences-dialog { width: min(560px, calc(100vw - 32px)); max-width: min(560px, calc(100vw - 32px)); height: min(720px, calc(100vh - 32px)); overflow: hidden; padding: 20px; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 14px; background: var(--color-bg-panel); }
 .dashboard-preferences-header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
 .dashboard-preferences-header > div { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; }
 .dashboard-preferences-dialog .dashboard-preferences-header h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; }
 .dashboard-preferences-header p { grid-column: 1 / -1; margin: 8px 0 0; color: var(--color-text-tertiary); font-size: 12px; }
 .dashboard-preferences-dialog section { display: grid; gap: 8px; }
 .dashboard-preferences-dialog h3 { margin: 0; font-size: 14px; font-weight: 600; }
-.dashboard-preferences-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border); }
-.dashboard-preferences-tabs [role='tab'] { min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-text-secondary); font-size: 13px; font-weight: 500; }
-.dashboard-preferences-tabs [role='tab'][aria-selected='true'] { border-bottom-color: var(--color-primary); color: var(--color-text-primary); }
+.dashboard-preferences-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border); --seg-bg: linear-gradient(var(--color-primary), var(--color-primary)) bottom / 100% 2px no-repeat; --seg-shadow: none; --seg-radius: 0; }
+.dashboard-preferences-tabs [role='tab'] { min-width: 44px; min-height: 44px; padding: 0 12px 2px; border: 0; background: transparent; color: var(--color-text-secondary); font-size: 13px; font-weight: 500; }
+.dashboard-preferences-tabs [role='tab']:is(:hover, [aria-selected='true']) { color: var(--color-text-primary); }
 .dashboard-preferences-panel { min-height: 0; overflow-y: auto; padding-right: 2px; align-content: start; }
+.dashboard-preferences-panel[data-switched] { animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
 .dashboard-preference-list { border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
-.dashboard-preference-row { min-height: 52px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 8px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-panel); transition: background-color var(--motion-hover) var(--ease-out-quart); }
+.dashboard-preference-row { min-height: 52px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 8px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-panel); }
 .dashboard-preference-row:last-child { border-bottom: 0; }
-.dashboard-preference-row:hover { background: var(--color-bg-hover-soft); }
+/* 两行互换时要盖得住对方，淡色叠在不透明的面板色上。 */
+.dashboard-preference-row:hover { background: linear-gradient(var(--color-bg-hover-soft), var(--color-bg-hover-soft)), var(--color-bg-panel); }
 .dashboard-preferences-dialog .dashboard-preference-toggle { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius-button); background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: 12px; }
 .dashboard-preference-toggle[aria-checked='true'] { color: var(--color-primary); }
+.dashboard-preferences-dialog .dashboard-preference-toggle:hover:not(:disabled) { background: var(--shell-hover); }
 .dashboard-preference-label { overflow-wrap: anywhere; grid-column: 2; }
 .dashboard-preference-width { grid-column: 3; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-button); background: var(--color-bg-input); color: var(--color-text-primary); font: inherit; font-size: 12px; box-shadow: inset 0 0 0 1px var(--color-border); }
 .dashboard-preferences-note { margin: 0; color: var(--color-text-tertiary); font-size: 12px; }
 .dashboard-preference-move { display: flex; gap: 2px; grid-column: 4; }
-.dashboard-preference-move button { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--color-text-secondary); }
-.dashboard-preference-move button:not(:disabled):hover { color: var(--color-primary); background: var(--color-bg-subtle); border-radius: var(--radius-md); }
+.dashboard-preference-move button { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-secondary); }
+.dashboard-preference-move button:not(:disabled):hover { background: var(--shell-hover); color: var(--color-text-primary); }
 .dashboard-preference-move svg { width: 17px; height: 17px; }
 .dashboard-preferences-empty { margin: 0; color: var(--color-text-secondary); font-size: 13px; }
 .dashboard-preferences-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--color-border); background: var(--color-bg-panel); }

@@ -3707,9 +3707,9 @@ test('danger settings actions preserve the shared 44px touch target', () => {
 
 test('share modal actions preserve a 44px hit target', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(css, /\.share-modal-close,[\s\S]*\.detail-multiselect-trigger,[\s\S]*min-block-size:\s*44px;/);
+  assert.match(css, /\.modal-close,[\s\S]*\.detail-multiselect-trigger,[\s\S]*min-block-size:\s*44px;/);
   assert.match(css, /\.share-action-copy,\s*\.share-action-download\s*\{[\s\S]*min-block-size:\s*44px;/);
-  assert.match(css, /\.modal-close,\s*\.share-modal-close,[\s\S]*min-inline-size:\s*44px;/);
+  assert.match(css, /\.modal-close,\s*\.log-detail-toggle,[\s\S]*min-inline-size:\s*44px;/);
 });
 
 test('price search inputs preserve the shared 44px hit target', () => {
@@ -7098,7 +7098,7 @@ test('settings pages draw compact controls inside a 44px target (GLB-03)', () =>
   assert.match(css, /\.settings-input-affix \{[^}]*width: 44px;[^}]*height: 44px;/);
   // 分享弹窗的紧凑控件已随它的样式表迁走（ADR-ARCH-016），触控下限仍要 44px。
   const shareCard = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
-  assert.match(shareCard, /\.share-modal-close \{[^}]*width: 44px;[^}]*height: 44px;/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'index.css')), /\n\.modal-close \{[^}]*width: 44px;[^}]*height: 44px;/);
   assert.match(shareCard, /\.share-privacy-toggle \{[^}]*min-height: 44px;/);
 });
 

@@ -288,7 +288,7 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
   return (
     <section className="panel cost-efficiency-quadrant-panel" aria-label={t('quadrant.title')}>
       <button
-        className="panel-header quadrant-disclosure"
+        className="panel-header quadrant-disclosure tl-row"
         type="button"
         onClick={() => setIsExpanded((current) => !current)}
         aria-expanded={isExpanded}
@@ -333,7 +333,7 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
               );
               return onModelClick ? (
                 <button
-                  className="quadrant-model-summary-row is-action"
+                  className="quadrant-model-summary-row is-action tl-row"
                   key={item.model.name}
                   type="button"
                   onClick={() => onModelClick(item.model)}

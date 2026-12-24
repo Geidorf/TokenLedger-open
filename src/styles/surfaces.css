@@ -51,8 +51,11 @@
   height: 14px;
 }
 
-.segmented button:hover:not(.active):not([aria-pressed='true']):not([aria-selected='true'])::before {
-  background: transparent;
+/* An option that is not the chosen one comes up to full ink under the pointer, or
+   while the menu it opened is showing. */
+.segmented button:hover,
+.segmented button[aria-expanded='true'] {
+  color: var(--color-text-primary);
 }
 
 /* Page toolbars: controls straight on the page. */

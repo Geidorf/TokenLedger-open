@@ -116,7 +116,7 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
         <div className="model-cost-row-wrapper">
           <button
             type="button"
-            className="model-cost-row-btn"
+            className="model-cost-row-btn tl-row"
             onClick={() => setExpanded(open ? null : row.model.name)}
             aria-expanded={open}
             title={t(open ? 'modelCost.collapseRow' : 'modelCost.expandRow', { model: row.model.name })}

@@ -160,7 +160,7 @@ export function BehaviorProjectPanel({
             <li className="behavior-rank-row">
               <button
                 type="button"
-                className="behavior-rank-main"
+                className="behavior-rank-main tl-row"
                 aria-pressed={projectFilter.includes(BEHAVIOR_UNATTRIBUTED_FILTER_KEY)}
                 onClick={() => select(BEHAVIOR_UNATTRIBUTED_FILTER_KEY)}
               >
@@ -196,7 +196,7 @@ function ProjectRow({
   const tool = project.tools[0]?.id;
   return (
     <li className={`behavior-rank-row${project.kind === 'named' ? '' : ' is-fixed-group'}`}>
-      <button type="button" className="behavior-rank-main" aria-pressed={pressed} onClick={onSelect}>
+      <button type="button" className="behavior-rank-main tl-row" aria-pressed={pressed} onClick={onSelect}>
         <span className="behavior-rank-name">{name}</span>
         <strong className="behavior-rank-value">{formatTokens(project.tokens)}<span className="sr-only">{t('projectPanel.tokensSr')}</span></strong>
         <span className="behavior-rank-meta">

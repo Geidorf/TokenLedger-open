@@ -29,16 +29,19 @@ export function SpinIcon({ icon: Icon = LoaderCircle, busy, className = 'h-4 w-4
   return <Icon ref={icon} className={turning ? `${className} animate-spin` : className} aria-hidden="true" />;
 }
 
-/** 一个图标换成另一个（复制变成对勾、眼睛变成划掉）：两层叠放着交叉淡入淡出，位置和宽度都不动。 */
-export function IconSwap({ icon: Icon, to, active, className = 'h-4 w-4' }: { icon: LucideIcon; to: LucideIcon; active: boolean; className?: string }) {
+/**
+ * 一个图标换成另一个（复制变成对勾、眼睛变成划掉）：两层叠放着交叉淡入淡出，位置和宽度都不动。
+ * `to` 不写是忙的转圈，等得久了才换过去。
+ */
+export function IconSwap({ icon: Icon, to, active, className = 'h-4 w-4' }: { icon: LucideIcon; to?: LucideIcon; active: boolean; className?: string }) {
   // 换回去的途中，正在淡出的仍是刚才那一个。
   const other = useRef(to);
   if (active) other.current = to;
   const Other = other.current;
   return (
-    <span className="tl-swap" data-active={active || undefined} aria-hidden="true">
+    <span className="tl-swap" data-active={active ? (to ? 'set' : 'busy') : undefined} aria-hidden="true">
       <Icon className={className} />
-      <Other className={className} />
+      {Other ? <Other className={className} /> : <SpinIcon busy={active} className={className} />}
     </span>
   );
 }

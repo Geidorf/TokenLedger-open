@@ -67,7 +67,6 @@
 .behavior-rank-row + .behavior-rank-row { border-top:1px solid var(--color-border-row); }
 .behavior-rank-main { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name value" "meta aside"; align-items:center; column-gap:.75rem; row-gap:2px; width:100%; min-height:44px; margin:2px 0; padding:.45rem 8px; border:0; border-radius:var(--radius-button); background:transparent; color:inherit; font:inherit; text-align:left; }
 button.behavior-rank-main { grid-template-columns:minmax(0,1fr) auto 16px; grid-template-areas:"name value go" "meta aside go"; cursor:pointer; }
-button.behavior-rank-main:hover { background:var(--color-bg-hover-soft); }
 .behavior-rank-main:focus-visible, .behavior-rank-action:focus-visible { outline:2px solid var(--color-primary); outline-offset:-2px; }
 .behavior-rank-name { grid-area:name; display:flex; align-items:center; gap:7px; min-width:0; color:var(--color-text-primary); font-size:13px; font-weight:var(--weight-label); }
 .behavior-rank-name > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -78,7 +77,7 @@ button.behavior-rank-main:hover { background:var(--color-bg-hover-soft); }
 .behavior-rank-go { grid-area:go; justify-self:end; color:var(--color-text-tertiary); }
 button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secondary); }
 .behavior-rank-action { display:inline-flex; justify-self:end; align-items:center; justify-content:center; gap:5px; min-width:44px; min-height:44px; margin-right:8px; padding:0 10px; border:0; border-radius:var(--radius-button); background:transparent; color:var(--color-text-secondary); font:inherit; font-size:12px; font-weight:var(--weight-label); white-space:nowrap; cursor:pointer; }
-.behavior-rank-action:hover { background:var(--color-bg-hover-mid); color:var(--color-text-primary); }
+.behavior-rank-action:hover { background:var(--shell-hover); color:var(--color-text-primary); }
 .behavior-rank-action[aria-busy="true"] { cursor:progress; }
 .behavior-rank-action-slot { display:block; }
 .behavior-request-sizes { padding:1rem; }

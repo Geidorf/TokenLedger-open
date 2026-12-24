@@ -109,7 +109,7 @@ function CompositionList({ title, icon: Icon, items, metric, onSelect, labelFor 
         <div className="entity-composition-list">
           {sorted.slice(0, 8).map((item) => (
             onSelect ? (
-            <button className="entity-composition-row entity-composition-button" type="button" key={item.value} onClick={() => onSelect(item)}>
+            <button className="entity-composition-row entity-composition-button tl-row" type="button" key={item.value} onClick={() => onSelect(item)}>
               <div>
                 <strong className="entity-composition-value" title={item.value}>{labelFor(item.value)}</strong>
                 <span>{describeCompositionItem(item, metric, total)}</span>
@@ -361,7 +361,7 @@ export function EntityDashboardModal({
               {t('entity.openDetails')}
             </button>
             <button ref={closeRef} className="modal-close" type="button" onClick={onClose} aria-label={t('entity.close')}>
-              <X className="h-5 w-5" />
+              <X aria-hidden="true" />
             </button>
           </div>
           {selection.kind === 'model' && modelCopyState === 'failed' && (

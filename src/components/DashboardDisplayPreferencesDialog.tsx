@@ -8,6 +8,8 @@ import { FOCUSABLE_SELECTOR, focusablesWithin } from '../utils/focusTrap';
 import { watchOutsidePress } from '../utils/outsidePress';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { useMovedItems } from '../hooks/useMovedItems';
+import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
+import { ActionLabel } from './ActionLabel';
 
 export interface DisplayPreferenceItem {
   id: string;
@@ -104,6 +106,9 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
   const resettingRef = useRef(false);
   const pendingResetFocusRef = useRef<'cancel' | 'trigger' | 'trigger-async' | 'restore-if-lost' | null>(null);
   const tabRefs = useRef<Record<PreferencePanel, HTMLButtonElement | null>>({ modules: null, sources: null });
+  const tabIndicatorRef = useSegmentedIndicator<HTMLDivElement>();
+  // 随弹窗一起出现的那一页不再单独入场。
+  const [switched, setSwitched] = useState(false);
 
   const { dialogRef, cancelRef: closeRef } = useModalDialogFocus({
     onEscape: () => (confirmingReset ? cancelResetConfirm() : onClose()),
@@ -215,6 +220,7 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
 
   const selectPanel = (panel: PreferencePanel, focus = false) => {
     if (focus) tabRefs.current[panel]?.focus();
+    setSwitched(true);
     setActivePanel(panel);
   };
   const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -225,8 +231,8 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
   const dialog = <div className="modal-overlay dashboard-preferences-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialogRef} className="modal-content dashboard-preferences-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboard-preferences-title" tabIndex={-1}>
       <header className="modal-header dashboard-preferences-header"><div><SlidersHorizontal aria-hidden="true" /><h2 id="dashboard-preferences-title">{t('displayPref.title')}</h2><p>{t('displayPref.description')}</p></div>
-        <button ref={closeRef} type="button" className="modal-close" aria-label={t('displayPref.close')} onClick={onClose}><X /></button></header>
-      <div className="dashboard-preferences-tabs" role="tablist" aria-label={t('displayPref.tabsAria')}>
+        <button ref={closeRef} type="button" className="modal-close" aria-label={t('displayPref.close')} onClick={onClose}><X aria-hidden="true" /></button></header>
+      <div ref={tabIndicatorRef} className="dashboard-preferences-tabs tl-seg" role="tablist" aria-label={t('displayPref.tabsAria')}>
         <button ref={element => { tabRefs.current.modules = element; }} type="button" role="tab" id="dashboard-preferences-modules-tab"
           aria-selected={activePanel === 'modules'} aria-controls="dashboard-preferences-modules-panel" tabIndex={activePanel === 'modules' ? 0 : -1}
           onClick={() => selectPanel('modules')} onKeyDown={handleTabKeyDown}>{t('displayPref.tab.modules')}</button>
@@ -234,7 +240,7 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
           aria-selected={activePanel === 'sources'} aria-controls="dashboard-preferences-sources-panel" tabIndex={activePanel === 'sources' ? 0 : -1}
           onClick={() => selectPanel('sources')} onKeyDown={handleTabKeyDown}>{t('displayPref.tab.sources')}</button>
       </div>
-      <section className="dashboard-preferences-panel" role="tabpanel" id={`dashboard-preferences-${activePanel}-panel`}
+      <section key={activePanel} className="dashboard-preferences-panel" data-switched={switched || undefined} role="tabpanel" id={`dashboard-preferences-${activePanel}-panel`}
         aria-labelledby={`dashboard-preferences-${activePanel}-tab`}>
         {activePanel === 'modules' ? <><h3>{t('displayPref.tab.modules')}</h3><p className="dashboard-preferences-note">{t('displayPref.modulesNote')}</p><PreferenceRows kind="card" items={props.modules} onVisible={(id, visible) => props.onModuleVisible(id as DashboardCardId, visible)} onMove={(id, direction) => props.onModuleMove(id as DashboardCardId, direction)} onWidth={(id, width) => props.onModuleWidth(id as DashboardCardId, width)} /></>
           : <><h3>{t('displayPref.tab.sources')}</h3>{props.sources.length ? <PreferenceRows kind="source" items={props.sources} onVisible={props.onSourceVisible} onMove={props.onSourceMove} /> : <p className="dashboard-preferences-empty">{t('displayPref.emptySources')}</p>}</>}
@@ -263,7 +269,7 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
               aria-busy={resetting || undefined}
               onClick={() => void handleConfirmReset()}
             >
-              {resetting ? t('displayPref.resetting') : t('displayPref.resetConfirm')}
+              <ActionLabel now={resetting && { text: t('displayPref.resetting') }}>{t('displayPref.resetConfirm')}</ActionLabel>
             </button>
           </span>
         ) : (
@@ -273,7 +279,7 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
             className="ghost-inline"
             onClick={requestResetConfirm}
           >
-            <RotateCcw />{t('displayPref.reset')}
+            <RotateCcw size={15} aria-hidden="true" />{t('displayPref.reset')}
           </button>
         )}
         <button ref={doneRef} type="button" className="secondary-inline" onClick={onClose}>{t('displayPref.done')}</button>

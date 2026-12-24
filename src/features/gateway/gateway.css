@@ -127,9 +127,9 @@
     max-width: 100%;
   }
 
-  .mw-agent .mw-field-col { width: 100%; }
-
-  /* 选择器独占一行，不再压在名称上。 */
+  /* 选择器换到名称下面一行铺满；有备份时与「恢复」并排，不把行撑高。 */
+  .mw-agent .mw-field-col { flex: 1 1 160px; }
+  .mw-agent .mw-value-btn { width: 100%; }
   .mw-agent { flex-wrap: wrap; }
   .mw-agent > .mw-row-title { flex-basis: calc(100% - 52px); }
 

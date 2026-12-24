@@ -72,22 +72,6 @@
   margin: 0;
 }
 
-.share-modal-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.share-modal-close:hover {
-  background: var(--color-bg-hover-mid);
-  color: var(--color-text-primary);
-}
-
 .share-modal-body {
   display: grid;
   grid-template-columns: minmax(320px, 1fr) 360px;
@@ -191,10 +175,6 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-}
-
-.share-layout-btn:active:not(:disabled) {
-  transform: scale(var(--press-scale-card));
 }
 
 .share-layout-btn:hover {
@@ -421,6 +401,10 @@
   width: 100%;
   padding: 10px 16px;
   font-size: 13px;
+}
+
+/* 主次由填色区分，两个次要动作一样轻。 */
+.share-modal-actions .secondary-action {
   font-weight: 500;
 }
 
@@ -569,19 +553,6 @@
 
 .share-modal-surface .share-modal-title {
   font-size: 15px;
-}
-
-.share-modal-surface .share-modal-close {
-  width: 44px;
-  height: 44px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.share-modal-surface .share-modal-close:hover {
-  background: transparent;
-  color: var(--color-text-primary);
 }
 
 @media (min-width: 769px) {

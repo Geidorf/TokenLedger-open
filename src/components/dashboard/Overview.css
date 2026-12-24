@@ -317,7 +317,7 @@
 }
 .dashboard-jump-panel button span { color: var(--color-text-tertiary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .dashboard-jump-panel button:hover,
-.dashboard-jump-panel button:focus-visible { background: var(--color-bg-hover-mid); color: var(--color-brand-1); }
+.dashboard-jump-panel button:focus-visible { color: var(--color-brand-1); }
 .dashboard-stack .dashboard-layout-card { scroll-margin-block-start: 18px; }
 .dashboard-stack .dashboard-layout-card[tabindex='-1'] { border-radius: var(--radius-card); }
 .dashboard-stack .dashboard-layout-card[tabindex='-1']:focus,
