@@ -47,6 +47,9 @@ export const MAX_PRICE_RATIO = 5;
 export const RATE_FIELDS = ['input', 'output', 'cache_input', 'cache_write'];
 const isRate = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+/** 型号键首尾不允许出现的字符；Rust 那边是 `char::is_whitespace` 加 U+FEFF。 */
+const EDGE_WHITESPACE = /^[\p{White_Space}\uFEFF]+|[\p{White_Space}\uFEFF]+$/gu;
+
 const numberOr = (value, fallback) => (typeof value === 'number' ? value : fallback);
 
 // ---- 客户端计价规则的 JS 版本（与 schedule.rs / rates.rs 逐条对应，见文件头的一致性说明）----
@@ -255,8 +258,10 @@ export function checkPriceTable({ current, base, exemptions = [], removedModels 
   // 里它会挑一个来用；判据按字面键逐个比，看不出实际生效的是哪个。所以规整后重复的键、带首尾空白的键都不收。
   const normalizedKeys = new Map();
   for (const model of Object.keys(prices)) {
-    const normalized = model.trim().toLowerCase();
-    if (model !== model.trim()) problems.push(`型号键 ${JSON.stringify(model)} 带首尾空白：客户端会把它当成 ${JSON.stringify(model.trim())}，去掉空白再提交`);
+    // 与 feed.rs 的 validate_table 用同一套规则：首尾空白 = Unicode White_Space 加 U+FEFF，大小写只折 ASCII。
+    const trimmed = model.replace(EDGE_WHITESPACE, '');
+    const normalized = trimmed.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
+    if (model !== trimmed) problems.push(`型号键 ${JSON.stringify(model)} 带首尾空白：客户端会把它当成 ${JSON.stringify(trimmed)}，去掉空白再提交`);
     if (normalizedKeys.has(normalized)) {
       problems.push(`型号键 ${JSON.stringify(normalizedKeys.get(normalized))} 与 ${JSON.stringify(model)} 在客户端看来是同一个型号（忽略大小写与首尾空白）：只能留一个`);
     } else {

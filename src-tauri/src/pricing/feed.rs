@@ -130,7 +130,9 @@ fn validate_table(prices: &Value) -> Result<(), String> {
         if model.trim().is_empty() || model.chars().count() > MAX_MODEL_KEY_CHARS {
             return Err(format!("型号键无效：{model}"));
         }
-        if model.trim() != model {
+        // 与发布检查（scripts/check-price-table.mjs）同一套规则：首尾空白 = Unicode White_Space 加 U+FEFF。
+        let trimmed = model.trim_matches(|edge: char| edge.is_whitespace() || edge == '\u{feff}');
+        if trimmed != model {
             return Err(format!("型号键带首尾空白：{model:?}"));
         }
         if !normalized_keys.insert(model.to_ascii_lowercase()) {
@@ -545,14 +547,26 @@ mod tests {
     #[test]
     fn keys_that_the_matcher_would_treat_as_the_same_model_are_rejected() {
         let hundredfold = json!({ "input": 200.0, "output": 400.0 });
-        for key in ["m ", " m", " M", "M"] {
+        for key in [
+            "m ",
+            " m",
+            " M",
+            "M",
+            "m\u{85}",
+            "m\u{feff}",
+            "m\u{a0}",
+            "m\u{3000}",
+        ] {
             let mut prices = table();
             prices[key] = hundredfold.clone();
             assert!(validate_table(&prices).is_err(), "{key:?} must be rejected");
         }
         // 只是大小写不同于别的键、自己不重名的键照常接受。
         let mut prices = table();
-        prices["Other-Model"] = hundredfold;
+        prices["Other-Model"] = hundredfold.clone();
+        // 大小写只折 ASCII：非 ASCII 字母大小写不同的两个键是两个型号。
+        prices["é"] = hundredfold.clone();
+        prices["É"] = hundredfold;
         validate_table(&prices).unwrap();
     }
 

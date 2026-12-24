@@ -54,6 +54,12 @@ test('规整后重复或带首尾空白的型号键不收：客户端会挑其�
   assert.match(cased[0], /同一个型号/u);
   // 没有基准（首次发布）时同样要查。
   assert.equal(checkPriceTable({ current: pair(table({ M: hundredfold }), 1), base: null }).length, 1);
+  // 与客户端同一套首尾空白：U+0085（JS 的 trim 不认）与 U+FEFF（Rust 的 trim 不认）两端都拒收。
+  for (const edge of ['\u0085', '\uFEFF', '\u00A0', '\u3000']) {
+    assert.equal(checkPriceTable({ current: pair(table({ [`m${edge}`]: hundredfold }), 5), base: pair(table(), 4) }).length, 2, JSON.stringify(edge));
+  }
+  // 大小写只折 ASCII：非 ASCII 字母大小写不同的两个键，客户端当作两个型号，这里也不算重名。
+  assert.deepEqual(checkPriceTable({ current: pair(table({ 'é': hundredfold, 'É': hundredfold }), 5), base: pair(table(), 4) }), []);
 });
 
 test('新增型号不算；删型号必须逐个登记，登记后不再按 default 比', () => {
