@@ -13,28 +13,31 @@ const samePlace = (a: DOMRect, b: DOMRect) => (['left', 'top', 'width', 'height'
  * - 排版一步到位，只用 transform 追上去；前后都在屏幕外的不动，减少动态效果时直接到位；
  * - 新来的正好顶了离开的那一项的位置（名次固定的几格换了人），就地换上，不先空一下；
  * - 项里多了或少了一截时，用 `anchorOf` 指出该对齐哪一部分（例如卡片上方多了工具条，对齐卡片正文）；
- * - 项自己变了大小时，排版同样一步到位，`resized` 可以让边框一类的装饰从原来的大小跟过来。
+ * - 项自己变了大小时，排版同样一步到位，`resized` 可以让边框一类的装饰从原来的大小跟过来；
+ * - 多一项、少一项会换行的小块（几格指标），写 `follow`：整块的高度一起走，下面的内容跟着移。
  *
  * 不经过渲染、直接改在文档上的变化（一张空着的卡片等来了内容），交给返回的函数去做，效果相同。
  */
 export function useMovedItems(
   container: RefObject<HTMLElement | null>,
   arrangement: string,
-  { anchorOf = () => null, resized }: {
+  { anchorOf = () => null, resized, follow = false }: {
     anchorOf?: (item: Element) => Element | null;
     resized?: (item: Element, was: DOMRect, now: DOMRect, timing: { duration: number; easing: string }) => void;
+    follow?: boolean;
   } = {},
 ) {
   const before = useRef<Map<Element, DOMRect> | null>(null);
   const shown = useRef(arrangement);
   const running = useRef(new Map<Element, Animation>());
-  const callbacks = useRef({ anchorOf, resized });
-  callbacks.current = { anchorOf, resized };
+  const options = useRef({ anchorOf, resized, follow });
+  options.current = { anchorOf, resized, follow };
 
   const measure = useCallback(() => {
     const places = new Map<Element, DOMRect>();
+    if (container.current && options.current.follow) places.set(container.current, container.current.getBoundingClientRect());
     for (const item of container.current?.children ?? []) {
-      const anchor = callbacks.current.anchorOf(item);
+      const anchor = options.current.anchorOf(item);
       for (const part of anchor ? [item, anchor] : [item]) places.set(part, part.getBoundingClientRect());
     }
     return places;
@@ -47,7 +50,7 @@ export function useMovedItems(
   }
 
   const play = useCallback((from: Map<Element, DOMRect>) => {
-    const { anchorOf, resized } = callbacks.current;
+    const { anchorOf, resized } = options.current;
     for (const animation of running.current.values()) animation.cancel();
     running.current.clear();
     const timing = motionTiming('--motion-indicator', '--ease-out-expo');
@@ -73,6 +76,10 @@ export function useMovedItems(
         plays.push([item, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]]);
       }
     }
+    const box = container.current;
+    const whole = box && from.get(box);
+    const height = box?.getBoundingClientRect().height ?? 0;
+    if (whole && Math.abs(whole.height - height) >= 0.5) plays.push([box, [{ height: `${whole.height}px` }, { height: `${height}px` }]]);
     for (const [item, frames] of plays) {
       const animation = item.animate(frames, timing);
       running.current.set(item, animation);

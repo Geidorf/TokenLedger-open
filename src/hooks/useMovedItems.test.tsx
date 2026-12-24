@@ -12,9 +12,9 @@ let offsets: Record<string, number> = {};
 const resized = vi.fn();
 let rearrange: (change: () => void) => void;
 
-function List({ items, note = '', heads = false }: { items: string[]; note?: string; heads?: boolean }) {
+function List({ items, note = '', heads = false, follow }: { items: string[]; note?: string; heads?: boolean; follow?: boolean }) {
   const ref = useRef<HTMLUListElement>(null);
-  rearrange = useMovedItems(ref, items.join() + (heads ? '|heads' : ''), { anchorOf: (item) => item.querySelector('.body'), resized });
+  rearrange = useMovedItems(ref, items.join() + (heads ? '|heads' : ''), { anchorOf: (item) => item.querySelector('.body'), resized, follow });
   if (items.length === 0) return null;
   return <ul ref={ref} data-heads={heads || undefined}>{items.map((item) => <li key={item} data-item={item}><p className="body">{item}{note}</p></li>)}</ul>;
 }
@@ -24,6 +24,7 @@ const moves = () => Object.fromEntries(animations.live().map(({ target, frames }
 beforeEach(() => {
   offsets = {};
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function place(this: Element) {
+    if (this.tagName === 'UL') return { top: 0, bottom: this.childElementCount * ROW, height: this.childElementCount * ROW + (offsets.整块 ?? 0) } as DOMRect;
     const item = this.closest<HTMLElement>('[data-item]')!;
     if (item.hidden) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
     const siblings = Array.from(item.parentElement!.children).filter((sibling) => !(sibling as HTMLElement).hidden);
@@ -115,6 +116,29 @@ describe('useMovedItems', () => {
     animations.live().forEach((animation) => { animation.cancelled = true; });
     rearrange(() => { second.hidden = false; });
     expect(moves()).toEqual({ 乙: 'opacity 0', 丙: 'translate(0px, -100px)' });
+  });
+
+  it('写了 follow，整块的高度一起走，中途再变从眼前的高度接着；没写的不动高度', () => {
+    animations.install();
+    const heights = () => animations.live().filter(({ target }) => target.tagName === 'UL').map(({ frames }) => frames.map(({ height }) => height));
+    const view = render(<List items={['甲', '乙']} follow />);
+    view.rerender(<List items={['乙', '甲']} follow />);
+    expect(heights()).toEqual([]);
+
+    view.rerender(<List items={['乙', '甲', '丙']} follow />);
+    expect(heights()).toEqual([['200px', '300px']]);
+    // 长到 240 时又收回：旧的那段一取消，量到的就是排好的 200。
+    offsets = { 整块: -60 };
+    for (const animation of animations.live()) {
+      const { cancel } = animation as typeof animation & { cancel: () => void };
+      Object.assign(animation, { cancel: () => { cancel(); offsets = {}; } });
+    }
+    view.rerender(<List items={['乙', '甲']} follow />);
+    expect(heights()).toEqual([['240px', '200px']]);
+
+    animations.live().forEach((animation) => { animation.cancelled = true; });
+    view.rerender(<List items={['甲']} />);
+    expect(heights()).toEqual([]);
   });
 
   it('前后都不在屏幕上的不播', () => {

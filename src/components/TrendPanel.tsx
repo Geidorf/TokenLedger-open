@@ -1070,7 +1070,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
 
   // 双轨对比多出一项时，另外两项滑开让位。
   const kpisRef = useRef<HTMLDivElement>(null);
-  useMovedItems(kpisRef, kpiCells.map((cell) => cell.key).join());
+  useMovedItems(kpisRef, kpiCells.map((cell) => cell.key).join(), { follow: true });
   const showViewToggle = !!comparison && dayBuckets;
   const showStrip = !!comparison && (showViewToggle || forecastLines.length > 0);
   // 没有同期对比时只绘制 Token；保留用户的对比视角偏好，但不把它写成当前图表指标。

@@ -3506,7 +3506,7 @@ test('phone detail filters default to a collapsed result-first frame', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(logs, /const \[mobileFiltersOpen, setMobileFiltersOpen\] = useState\(false\);/);
   assert.match(logs, /className="detail-filter-toggle"[\s\S]*aria-expanded=\{mobileFiltersOpen\}[\s\S]*aria-controls="detail-filter-controls"/);
-  assert.match(logs, /id="detail-filter-controls" className="detail-filter-grid"/);
+  assert.match(logs, /id="detail-filter-controls" className="detail-filter-grid tl-fold"/);
   assert.match(css, /\.detail-filter-toggle \{[\s\S]*min-height:\s*44px;/);
   assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.detail-filter-panel:not\(\.is-mobile-filters-open\) \.detail-filter-grid \{[\s\S]*display:\s*none;/);
 });
@@ -3864,7 +3864,7 @@ test('phone detail tables announce horizontally hidden fields and expose a keybo
   assert.match(logs, /role="region"[\s\S]*aria-label=\{t\('logs\.table\.aria'\)\}[\s\S]*tabIndex=\{0\}/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.table\.aria': '明细记录表格，可横向滚动查看更多字段'/);
   assert.match(logs, /scrollWidth - element\.clientWidth - element\.scrollLeft > 2/);
-  assert.match(logs, /className=\{`log-table-scroll-cue\$\{hasMoreTableColumns \? ' is-visible' : ''\}`\}/);
+  assert.match(logs, /className=\{`log-table-scroll-cue\$\{tableColumns === 'fit' \? '' : ' is-visible'\}`\}/);
   assert.match(logs, /aria-label=\{t\('logs\.table\.moreAria'\)\}[\s\S]*aria-controls="detail-log-table"/);
   assert.match(logs, /onClick=\{scrollTableColumnsForward\}[\s\S]*onKeyDown=\{handleTableScrollCueKeyDown\}/);
   assert.match(logs, /event\.key !== 'Enter' && event\.key !== ' '/);

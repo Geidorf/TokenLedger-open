@@ -12,6 +12,7 @@ import { formatCacheReuse, formatEstimatedUsd, formatLatency, formatLocalDateTim
 import { outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { useAwaited } from '../hooks/useAwaited';
+import { useDisclosure } from '../hooks/useDisclosure';
 import { useMovedItems } from '../hooks/useMovedItems';
 import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';
@@ -492,10 +493,14 @@ export function LogsTable({
   const [sessionCopyState, setSessionCopyState] = useState<SessionCopyState | null>(null);
   const [searchRevision, setSearchRevision] = useState(0);
   const filterPanelRef = useRef<HTMLElement>(null);
+  // 只有手机宽度下筛选才能收起；更宽时这几格一直在，样式不理会这里的开合。
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const { region: filtersRef, present: filtersPresent } = useDisclosure<HTMLDivElement>(mobileFiltersOpen);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const tableScrollCueRef = useRef<HTMLButtonElement>(null);
-  const [hasMoreTableColumns, setHasMoreTableColumns] = useState(false);
+  // 表格比窗口宽时「向右查看」一直占着那一行，滚到头只淡出：后面的「导出 CSV」不跟着换位置。
+  const [tableColumns, setTableColumns] = useState<'fit' | 'end' | 'more'>('fit');
+  const hasMoreTableColumns = tableColumns === 'more';
 
   useEffect(() => { setAnalysisRecord(null); }, [scope]);
 
@@ -544,16 +549,17 @@ export function LogsTable({
   useEffect(() => {
     const element = tableWrapRef.current;
     if (!element) {
-      setHasMoreTableColumns(false);
+      setTableColumns('fit');
       return undefined;
     }
 
     const update = () => {
       const hasMore = element.scrollWidth - element.clientWidth - element.scrollLeft > 2;
       if (!hasMore && document.activeElement === tableScrollCueRef.current) {
-        element.focus();
+        // 表格比一屏还高：交出焦点时不能把整页带走。
+        element.focus({ preventScroll: true });
       }
-      setHasMoreTableColumns(hasMore);
+      setTableColumns(hasMore ? 'more' : element.scrollWidth - element.clientWidth > 2 ? 'end' : 'fit');
     };
     update();
     element.addEventListener('scroll', update, { passive: true });
@@ -682,7 +688,7 @@ export function LogsTable({
       <section
         ref={filterPanelRef}
         tabIndex={-1}
-        className={`panel detail-filter-panel${mobileFiltersOpen ? ' is-mobile-filters-open' : ''}`}
+        className={`panel detail-filter-panel${filtersPresent ? ' is-mobile-filters-open' : ''}`}
         aria-label={t('logs.filter.aria')}
         aria-busy={loading || undefined}
       >
@@ -704,7 +710,7 @@ export function LogsTable({
             >
               <Filter className="h-4 w-4" aria-hidden="true" />
               {mobileFiltersOpen ? t('logs.filter.collapse') : t('logs.filter.expand')}
-              <ChevronDown className={`detail-filter-toggle-icon${mobileFiltersOpen ? ' is-open' : ''}`} aria-hidden="true" />
+              <DisclosureChevron open={mobileFiltersOpen} />
             </button>
             <button
               className="ghost-inline"
@@ -717,7 +723,7 @@ export function LogsTable({
             </button>
           </div>
         </div>
-        <div id="detail-filter-controls" className="detail-filter-grid">
+        <div ref={filtersRef} id="detail-filter-controls" className="detail-filter-grid tl-fold" inert={filtersPresent && !mobileFiltersOpen}>
           <FilterMultiSelect
             label={t('logs.col.tool')}
             values={filters.tools}
@@ -794,7 +800,7 @@ export function LogsTable({
           </div>
           <button
             ref={tableScrollCueRef}
-            className={`log-table-scroll-cue${hasMoreTableColumns ? ' is-visible' : ''}`}
+            className={`log-table-scroll-cue${tableColumns === 'fit' ? '' : ' is-visible'}`}
             type="button"
             aria-label={t('logs.table.moreAria')}
             title={t('logs.table.moreAria')}
