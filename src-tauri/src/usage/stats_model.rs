@@ -369,27 +369,40 @@ pub(crate) fn query_bounds(
     };
     let current_start = start_at(period_start)?;
     // 上一周期与本期等长、截到同一进度。按钟面平移整天，不减固定的 24 小时，
-    // 跨夏令时也对得上。
-    let shifted = |kind, bucket, current_end: DateTime<Tz>, days| {
+    // 跨夏令时也对得上。`progress` 是本期截到的钟面时间。换挡日上它平移后可能落进不存在的
+    // 一小时，被顺延到本期里面，所以上一周期最晚只到本期开始前一秒。
+    let shifted = |kind, bucket, current_end: DateTime<Tz>, progress: NaiveDateTime, days| {
         let back = Duration::days(days);
         Ok::<_, String>(ComparisonWindow {
             kind,
             bucket,
-            aligned_time: current_end.time(),
+            aligned_time: progress.time(),
             current_start,
             current_end,
             previous_start: start_at(period_start - back)?,
-            previous_end: end_at(current_end.naive_local() - back)?,
+            previous_end: end_at(progress - back)?.min(current_start - Duration::seconds(1)),
         })
     };
     let (current_end, comparison) = match range {
         StatsRange::Today => (
             now,
-            Some(shifted("dayOverDay", ComparisonBucket::Hour, now, 1)?),
+            Some(shifted(
+                "dayOverDay",
+                ComparisonBucket::Hour,
+                now,
+                now.naive_local(),
+                1,
+            )?),
         ),
         StatsRange::Week => (
             now,
-            Some(shifted("weekOverWeek", ComparisonBucket::Day, now, 7)?),
+            Some(shifted(
+                "weekOverWeek",
+                ComparisonBucket::Day,
+                now,
+                now.naive_local(),
+                7,
+            )?),
         ),
         StatsRange::Month => {
             let (previous_year, previous_month) = previous_month(now.year(), now.month());
@@ -417,22 +430,27 @@ pub(crate) fn query_bounds(
             end,
             by_day_start,
         } => {
-            // 闭区间取结束日的最后一秒；跨越“现在”的区间截到现在，沿用预设范围的
+            // 闭区间止于次日真正开始的前一秒，相邻两天不重叠也不留空；跨越“现在”的区间截到现在，沿用预设范围的
             // 进行中语义，上一区间按同一进度对齐。
             let next_day = if by_day_start {
                 day_start.begins(end + Duration::days(1))
             } else {
                 midnight(end + Duration::days(1))
             };
-            let end_of_range = end_at(next_day - Duration::seconds(1))?;
-            let current_end = end_of_range.min(now);
+            let last_second = Duration::seconds(1);
+            let end_of_range = start_at(next_day)? - last_second;
+            let (current_end, progress) = if end_of_range <= now {
+                (end_of_range, next_day - last_second)
+            } else {
+                (now, now.naive_local())
+            };
             let span_days = (end - start).num_days() + 1;
             let bucket = if span_days == 1 {
                 ComparisonBucket::Hour
             } else {
                 ComparisonBucket::Day
             };
-            let window = shifted("periodOverPeriod", bucket, current_end, span_days)?;
+            let window = shifted("periodOverPeriod", bucket, current_end, progress, span_days)?;
             (current_end, Some(window))
         }
         StatsRange::Year | StatsRange::All => (now, None),

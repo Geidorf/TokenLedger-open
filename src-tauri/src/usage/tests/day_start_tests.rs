@@ -301,3 +301,38 @@ fn day_start_inside_a_dst_change_resolves_to_one_instant() {
         assert_eq!(fall.current_start.to_rfc3339(), "2026-11-01T01:00:00-04:00");
     }
 }
+
+/// 春季换挡日没有起始那一刻时，前一天止于后一天真正开始的前一秒，同期对比也用这条边界。
+#[test]
+fn neighbouring_user_days_never_share_an_instant_across_a_dst_change() {
+    let berlin: Tz = "Europe/Berlin".parse().unwrap();
+    let now = berlin.with_ymd_and_hms(2026, 4, 2, 12, 0, 0).unwrap();
+    for (hour, first_day_end) in [
+        (2, "2026-03-29T01:59:59+01:00"),
+        (3, "2026-03-29T01:59:59+01:00"),
+        (4, "2026-03-29T03:59:59+02:00"),
+    ] {
+        let day = |date: &str, now| {
+            let range = StatsRange::parse_with_bounds("custom", Some(date), Some(date))
+                .unwrap()
+                .following_day_start();
+            query_bounds(range, now, DayStart::from_hour(hour)).unwrap()
+        };
+        let days = ["2026-03-27", "2026-03-28", "2026-03-29", "2026-03-30"].map(|d| day(d, now));
+        assert_eq!(days[1].current_end.to_rfc3339(), first_day_end);
+        for pair in days.windows(2) {
+            let next_start = pair[1].current_start.unwrap();
+            assert_eq!((next_start - pair[0].current_end).num_seconds(), 1);
+            let previous = pair[1].comparison.as_ref().unwrap();
+            assert_eq!(Some(previous.previous_start), pair[0].current_start);
+            assert_eq!(previous.previous_end, pair[0].current_end);
+        }
+    }
+    // 进行中的一天：昨天的同一钟点落在不存在的那一小时，也不越过今天的开始。
+    let now = berlin.with_ymd_and_hms(2026, 3, 30, 2, 30, 0).unwrap();
+    let today = query_bounds(StatsRange::Today, now, DayStart::from_hour(3))
+        .unwrap()
+        .comparison
+        .unwrap();
+    assert!(today.previous_end < today.current_start);
+}

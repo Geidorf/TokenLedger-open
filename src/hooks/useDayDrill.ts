@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, RangeKey, Tab } from '../types';
-import { isoCalendarDayValue } from '../utils/frontendContracts';
+import { isoCalendarDayValue, sameCustomRange } from '../utils/frontendContracts';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { EMPTY_DETAIL_FILTERS } from './useUsageDetails';
 import { localized, t } from '../i18n';
@@ -27,6 +27,8 @@ export type DayDrillEntity = Pick<DetailFilters, 'tools' | 'models' | 'providers
 export interface DayDrill {
   /** 被复盘的本地日期 `YYYY-MM-DD`。 */
   date: string;
+  /** 下钻设下的实际范围。同一日期可以按起始时刻分天，也可以是日历日，两者不是同一次复盘。 */
+  bounds: CustomDateRange;
   origin: DayDrillOrigin;
   /** 从只看某个 Agent / 模型 / 账号的热力图点进来时带上的筛选；只要筛选还是它，复盘就仍有效。 */
   entity?: DayDrillEntity;
@@ -42,8 +44,7 @@ export function isDayDrillQuery(
   filters: DetailFilters,
 ): boolean {
   return range === 'custom'
-    && customRange?.start === drill.date
-    && customRange.end === drill.date
+    && sameCustomRange(customRange, drill.bounds)
     && sameValues(filters.tools, drill.entity?.tools ?? [])
     && sameValues(filters.models, drill.entity?.models ?? [])
     && sameValues(filters.providers ?? [], drill.entity?.providers ?? [])
@@ -129,8 +130,9 @@ export function useDayDrill({
     if (isoCalendarDayValue(date) === null) return false;
     // A second drill keeps the first origin, so "back" still leads home.
     const origin = active?.origin ?? { scope, tab: activeTab, range, customRange, filters };
-    setDrill(entity ? { date, origin, entity } : { date, origin });
-    changeRange('custom', byDayStart ? { start: date, end: date, byDayStart: true } : { start: date, end: date });
+    const bounds: CustomDateRange = byDayStart ? { start: date, end: date, byDayStart: true } : { start: date, end: date };
+    setDrill(entity ? { date, bounds, origin, entity } : { date, bounds, origin });
+    changeRange('custom', bounds);
     setFilters(entity
       ? { ...EMPTY_DETAIL_FILTERS, tools: entity.tools, models: entity.models, ...(entity.providers?.length ? { providers: entity.providers } : {}) }
       : EMPTY_DETAIL_FILTERS);

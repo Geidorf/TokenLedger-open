@@ -299,6 +299,7 @@ describe('day drill and scope switches (T10.185: cloud can express a day too)', 
 describe('day drill helpers', () => {
   const drill = (range: RangeKey, customRange: CustomDateRange | null = null): DayDrill => ({
     date: '2026-09-12',
+    bounds: { start: '2026-09-12', end: '2026-09-12' },
     origin: { scope: 'local', tab: 'dashboard', range, customRange, filters: EMPTY_DETAIL_FILTERS },
   });
 
@@ -310,6 +311,14 @@ describe('day drill helpers', () => {
     expect(isDayDrillQuery(target, 'month', null, EMPTY_DETAIL_FILTERS)).toBe(false);
     expect(isDayDrillQuery(target, 'custom', day, { ...EMPTY_DETAIL_FILTERS, search: 'x' })).toBe(false);
     expect(isDayDrillQuery(target, 'custom', day, { ...EMPTY_DETAIL_FILTERS, machines: ['Studio-PC'] })).toBe(false);
+  });
+
+  it('leaves the drill when the same date is switched between the user day and the calendar day', () => {
+    const calendar = { start: '2026-09-12', end: '2026-09-12' };
+    const userDay = { ...calendar, byDayStart: true as const };
+    const target = { ...drill('month'), bounds: userDay };
+    expect(isDayDrillQuery(target, 'custom', userDay, EMPTY_DETAIL_FILTERS)).toBe(true);
+    expect(isDayDrillQuery(target, 'custom', calendar, EMPTY_DETAIL_FILTERS)).toBe(false);
   });
 
   it('names the day and the way back', () => {
