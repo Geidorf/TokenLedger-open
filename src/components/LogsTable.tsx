@@ -6,7 +6,8 @@ import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKin
 import { colorForTool, effectiveTokenTotal, isEstimatedLogItem, toolColorMap } from '../types';
 import { CACHE_METRIC_LABEL_KEY, cacheDetailMetrics, provenCacheReuse } from '../utils/cacheDisplay';
 import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGranularity';
-import { formatCacheReuse, formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
+import { toolDisplayName } from '../utils/toolDisplayName';
+import { formatCacheReuse, formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens, splitCostAtCents } from '../utils/format';
 import { outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { useTheme } from '../hooks/useTheme';
@@ -105,6 +106,21 @@ interface LogRowProps {
   actions: LogRowActions;
 }
 
+/** 金额列按小数点对齐：两位小数之后的位数放进固定宽度的尾巴里（见 `splitCostAtCents`）。 */
+function CostCell({ text }: { text: string }) {
+  const { head, tail } = splitCostAtCents(text);
+  // 「不可得」这类不是金额的写法没有小数点可对，原样右对齐。
+  if (!/\.\d{2}/u.test(head)) return <>{text}</>;
+  // 尾巴为空时两段连起来就是完整金额；有尾巴时给读屏一份没被拆开的写法。
+  return (
+    <span className="cost-aligned">
+      {tail && <span className="sr-only">{text}</span>}
+      <span aria-hidden={tail ? true : undefined}>{head}</span>
+      <span className="cost-aligned-tail" aria-hidden="true">{tail}</span>
+    </span>
+  );
+}
+
 function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>): string {
   return `${log.id}-${log.sessionId}-${log.timestamp}`;
 }
@@ -138,10 +154,10 @@ const LogRow = memo(function LogRow({
               className="table-entity-link log-mobile-tool capitalize"
               type="button"
               onClick={() => actions.openEntity('tool', log.tool)}
-              title={t('logs.openBoard', { name: log.tool })}
+              title={t('logs.openBoard', { name: toolDisplayName(log.tool) })}
             >
               <span className="entity-dot" style={{ color: toolColor }} />
-              {log.tool}
+              {toolDisplayName(log.tool)}
             </button>
             <time className="log-mobile-time font-mono" dateTime={log.timestamp}>{formatTimestamp(log.timestamp)}</time>
           </div>
@@ -164,11 +180,11 @@ const LogRow = memo(function LogRow({
             className="table-entity-link capitalize"
             type="button"
             onClick={() => actions.openEntity('tool', log.tool)}
-            title={t('logs.openBoard', { name: log.tool })}
+            title={t('logs.openBoard', { name: toolDisplayName(log.tool) })}
           >
             <BrandIcon name={log.tool} color={toolColor} size={15} />
             <span className="entity-dot" style={{ color: toolColor }} />
-            {log.tool}
+            {toolDisplayName(log.tool)}
           </button>
         </td>
         <td className="log-desktop-cell log-desktop-context">
@@ -187,7 +203,7 @@ const LogRow = memo(function LogRow({
           {log.cachedTokens ? formatNum(log.cachedTokens) : '—'}
         </td>
         <td className="log-desktop-cell text-right num">
-          {formatEstimatedUsd(log.cost, 'record')}
+          <CostCell text={formatEstimatedUsd(log.cost, 'record')} />
         </td>
         <td className="log-desktop-cell font-mono text-xs text-faint">{formatTimestamp(log.timestamp)}</td>
         <td className="log-desktop-cell">
@@ -768,6 +784,7 @@ export function LogsTable({
               <strong>{summaryOutputSpeed.toFixed(1)} tok/s</strong>
             </div>
           )}
+          <p className="details-summary-note">{t('logs.details.rowRelation')}</p>
         </div>
       )}
 

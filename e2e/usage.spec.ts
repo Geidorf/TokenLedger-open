@@ -11,8 +11,8 @@ test('用量拆分：选中 Agent 后模型列表收窄，热力图换成该 Age
   const split = page.locator('section.usage-split');
   await split.scrollIntoViewIfNeeded();
   await split.locator('.usage-split-pick', { hasText: 'codex' }).first().click();
-  await expect(split.getByRole('status')).toContainText('只看Agent codex');
-  await expect(page.getByText(/^codex · /).first()).toBeVisible();
+  await expect(split.getByRole('status')).toContainText('只看Agent Codex');
+  await expect(page.getByText(/^Codex · /).first()).toBeVisible();
 
   await split.getByRole('group', { name: '拆分维度' }).getByRole('button', { name: '模型' }).click();
   // Agent × 模型只有有效 Token，请求与费用指标此时禁用。
@@ -23,7 +23,7 @@ test('用量拆分：选中 Agent 后模型列表收窄，热力图换成该 Age
   await expect(split.getByRole('status')).toHaveCount(0);
 });
 
-test('请求子页导出 CSV：交给后端的是带表头的全部行', async ({ page, ipc }) => {
+test('明细子页导出 CSV：交给后端的是带表头的全部行', async ({ page, ipc }) => {
   await openPage(page, 'records');
   await page.getByRole('button', { name: '导出 CSV' }).click();
   await expect(page.getByText(/已导出 \d+ 条记录/)).toBeVisible();

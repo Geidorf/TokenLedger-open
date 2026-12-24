@@ -3,6 +3,7 @@ import { Check, ChevronDown, Search, X } from 'lucide-react';
 import type { FacetOption } from '../types';
 import { formatNum } from '../utils/format';
 import { t, useLang } from '../i18n';
+import { useExitTransition } from '../hooks/useExitTransition';
 
 interface FilterMultiSelectProps {
   label: string;
@@ -138,7 +139,9 @@ export function FilterMultiSelect({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionSearchInputRef = useRef<HTMLInputElement>(null);
   const optionListRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef(false);
+  useExitTransition(popoverRef, open);
   const listId = useId();
   const selectionSummaryId = `${listId}-selection-summary`;
   const selected = useMemo(() => new Set(draftValues), [draftValues]);
@@ -323,6 +326,7 @@ export function FilterMultiSelect({
       </button>
       {open && (
         <div
+          ref={popoverRef}
           id={listId}
           className={`detail-multiselect-popover${alignEnd ? ' align-end' : ''}${alignTop ? ' align-top' : ''}`}
           role="dialog"

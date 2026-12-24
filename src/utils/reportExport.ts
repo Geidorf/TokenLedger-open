@@ -300,7 +300,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
           <div class="kpi-value" style="color: var(--accent);">${formatCacheReuse(provenCacheReuse(summary), 'zh')}</div>
           <div class="kpi-sub">${cacheBreakdown.kind === 'split'
             ? '命中读 ÷（输入 + 命中读）'
-            : '来源未提供读写拆分，无法给出复用率'}</div>
+            : '来源未提供读写拆分，无法给出缓存复用率'}</div>
         </div>
       </div>
 
@@ -310,7 +310,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
           <div class="observation-desc">
             ${cacheBreakdown.kind === 'split'
               ? `命中缓存读 ${formatTokens(cacheBreakdown.read)} Tokens · 写入 ${formatTokens(cacheBreakdown.write)} Tokens。${escapeHtml(cacheBreakdownText)}（${estimatedCostNote('zh')}）。`
-              : `缓存合计 ${formatTokens(cacheBreakdown.total)} Tokens；来源未提供读写拆分，不显示流向、复用率或缓存净节省。`}
+              : `缓存合计 ${formatTokens(cacheBreakdown.total)} Tokens；来源未提供读写拆分，不显示流向、缓存复用率或缓存净节省。`}
           </div>
         </div>
         <div class="observation-facts">
@@ -348,7 +348,7 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
               <th scope="col" class="num">费用占比</th>
               <th scope="col" class="num">有效 Token</th>
               <th scope="col" class="num">缓存口径</th>
-              <th scope="col" class="num">复用率</th>
+              <th scope="col" class="num">缓存复用率</th>
             </tr>
           </thead>
           <tbody>

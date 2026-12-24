@@ -9,6 +9,7 @@ import { MAX_CUSTOM_RANGE_DAYS, validateCustomRange } from '../utils/frontendCon
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
 import { FOCUSABLE_SELECTOR, focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
 import { t, useLang, type MessageKey } from '../i18n';
+import { useExitTransition } from '../hooks/useExitTransition';
 
 const RANGE_OPTIONS: Array<[RangeKey, MessageKey]> = [
   ['today', 'range.today'],
@@ -120,6 +121,7 @@ export function RangeControl({ range, customRange = null, onRangeChange, now = d
   // One sliding selection pill per segmented group (T10.150); aria-pressed stays the source of truth.
   const rangeIndicatorRef = useSegmentedIndicator<HTMLDivElement>();
   const customPopoverStyle = useAnchoredPopover(customMenuOpen, customButtonRef, customPopoverRef, 10, 344);
+  useExitTransition(customPopoverRef, customMenuOpen);
 
   // 点外部或键盘移出关闭；Escape 关闭并把焦点还给触发按钮。
   useEffect(() => {

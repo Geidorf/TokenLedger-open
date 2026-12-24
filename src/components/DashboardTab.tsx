@@ -31,6 +31,7 @@ import { deriveInsightTimeContext } from '../utils/insightRules';
 import { classifyCloudFailure, type CloudFailureKind } from '../utils/frontendContracts';
 import { showsYearHeatmap } from '../utils/heatmapWindow';
 import { rangeControlLabel } from '../utils/rangeDisplay';
+import { registeredToolDisplayNames, toolDisplayName } from '../utils/toolDisplayName';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { useTheme } from '../hooks/useTheme';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
@@ -618,10 +619,18 @@ export function DashboardTab({
     stats, { dimension: splitDimension, focus: splitFocus }, showDeviceDistribution,
   );
   // 交叉时拆分面板只能显示 Token；热力图跟面板实际显示的指标走，不跟残留的选择。
+  // 热力图标题里的 Agent 与拆分面板用同一份展示名。
+  const splitFocusLabel = !activeSplitFocus ? undefined
+    : activeSplitFocus.dimension === 'agent' ? toolDisplayName(activeSplitFocus.id) : activeSplitFocus.id;
   const heatmapView = splitHeatmapView(stats, activeSplitFocus,
     effectiveSplitMetric(stats, activeSplitDimension, splitMetric, activeSplitFocus, showTotalTokens));
   const cloudRecovery = scope === 'cloud'
     ? cloudSyncRecoveryCopy({ authenticated: cloudAuthenticated, capabilityVerified: cloudCapabilityVerified })
+    : null;
+  // 日切只在本机生效，云端与手机一律按 0 点分天（评审 P4-A）。设了非 0 的起始时刻又在看云端的
+  // 「今日」「本周」时，两边切换会是两个数，在原位说明原因；其余范围本来就按自然日，不提。
+  const cloudDayNote = scope === 'cloud' && (dayStartHour ?? 0) > 0 && (rangeProp === 'today' || rangeProp === 'week')
+    ? <p className="cloud-day-note" role="note">{t('dashboard.cloudDayNote', { hour: dayStartHour ?? 0 })}</p>
     : null;
   if (isEmpty) {
     return (
@@ -644,6 +653,7 @@ export function DashboardTab({
           </div>
           <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />{t('dashboard.display.adjust')}</button>
         </div>
+        {cloudDayNote}
         {cloudRecovery && (
           <div className="cloud-recovery-banner" id="cloud-sync-recovery" role="status">
             <div>
@@ -730,36 +740,13 @@ export function DashboardTab({
                 <FolderSearch className="h-4 w-4 text-primary" />
                 <span>{t('dashboard.empty.defaultDirs')}</span>
               </div>
-              <div className="zero-data-paths-grid">
-                <div className="zero-data-path-chip">
-                  <strong>Claude Code</strong>
-                  <code>~/.claude</code>
-                </div>
-                <div className="zero-data-path-chip">
-                  <strong>Codex CLI</strong>
-                  <code>~/.codex</code>
-                </div>
-                <div className="zero-data-path-chip">
-                  <strong>Trae</strong>
-                  <code>~/.trae</code>
-                </div>
-                <div className="zero-data-path-chip">
-                  <strong>Antigravity</strong>
-                  <code>~/.antigravity</code>
-                </div>
-                <div className="zero-data-path-chip">
-                  <strong>OpenCode</strong>
-                  <code>~/.opencode</code>
-                </div>
-                <div className="zero-data-path-chip">
-                  <strong>Kimi / Desktop</strong>
-                  <code>~/.kimi</code>
-                </div>
-                <div className="zero-data-path-chip">
-                  <strong>MiniMax</strong>
-                  <code>~/.minimax</code>
-                </div>
-              </div>
+              {/* 只列工具名，不写目录：各工具的日志位置随系统与安装方式变，事实在后端的扫描清单里，
+                  前端再抄一份就会和扫描器对不上（评审 I8）。名字取自三端共用的显示名表。 */}
+              <ul className="zero-data-paths-grid">
+                {registeredToolDisplayNames().map((name) => (
+                  <li className="zero-data-path-chip" key={name}><strong>{name}</strong></li>
+                ))}
+              </ul>
               <p className="zero-data-diagnostics-tips">
                 {t('dashboard.empty.stillEmpty')}
               </p>
@@ -857,6 +844,7 @@ export function DashboardTab({
           </button>
         </div>
       )}
+      {cloudDayNote}
       {statsRecovery && (
         <div className="cloud-recovery-banner" role="alert" aria-busy={statsRecoveryBusy}>
           <div>
@@ -941,8 +929,8 @@ export function DashboardTab({
             case 'temporal':
               return <TemporalInsightsSection trends={stats.trends} context={insightTimeContext} comparison={stats.comparison ?? null} onSelectDate={onSelectDate} />;
             case 'heatmap':
-              return showHeatmap ? <HeatmapSection heatmap={heatmapView.heatmap} subject={heatmapView.focused && activeSplitFocus ? activeSplitFocus.id : undefined}
-                subjectUnavailable={activeSplitFocus && !heatmapView.focused ? activeSplitFocus.id : undefined}
+              return showHeatmap ? <HeatmapSection heatmap={heatmapView.heatmap} subject={heatmapView.focused ? splitFocusLabel : undefined}
+                subjectUnavailable={!heatmapView.focused ? splitFocusLabel : undefined}
                 metric={heatmapView.metric} metricFallback={heatmapView.metricFallback}
                 onSelectDate={!onSelectDate ? undefined : (date) => (heatmapView.focused && activeSplitFocus
                   ? onSelectDate(date, {

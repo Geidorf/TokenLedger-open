@@ -3,6 +3,7 @@ import { Activity, CheckCircle, TriangleAlert, X } from 'lucide-react';
 import type { ToastMessage, ToastType } from '../types';
 import { t, useLang } from '../i18n';
 import type { QueuedToast } from '../utils/toastQueue';
+import { useExitTransition } from '../hooks/useExitTransition';
 
 interface ToastProps {
   message: ToastMessage;
@@ -33,6 +34,7 @@ function isFocusableCandidate(element: HTMLElement | null): element is HTMLEleme
 export function Toast({ message, pendingCount = 0, onDismiss, onPauseChange }: ToastProps) {
   useLang();
   const rootRef = useRef<HTMLDivElement>(null);
+  useExitTransition(rootRef);
   const hoveredRef = useRef(false);
   const focusedRef = useRef(false);
   const pausedRef = useRef(false);

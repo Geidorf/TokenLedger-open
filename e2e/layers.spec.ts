@@ -30,7 +30,7 @@ test.describe('浮层次序', () => {
       const topbar = page.locator('.app-topbar');
       expect(await onTop(topbar)).toBe(true);
 
-      await page.locator('.usage-summary').getByRole('button', { name: /codex.*专属看板/ }).click();
+      await page.locator('.usage-summary').getByRole('button', { name: /Codex.*专属看板/ }).click();
       const dialog = page.getByRole('dialog', { name: /codex/i });
       await expect(dialog).toBeVisible();
       expect(await onTop(topbar)).toBe(false);

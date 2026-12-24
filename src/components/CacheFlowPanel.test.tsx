@@ -29,7 +29,7 @@ describe('CacheFlowPanel honesty contract', () => {
         })}
       />,
     );
-    expect(screen.getByText('复用率 34.8%')).toBeInTheDocument();
+    expect(screen.getByText('缓存复用率 34.8%')).toBeInTheDocument();
     expect(screen.getByText(/缓存命中读取/)).toBeInTheDocument();
     expect(screen.getByText(/未命中全价输入/)).toBeInTheDocument();
     expect(screen.getByText(/≈\$20.00/)).toBeInTheDocument();
@@ -47,7 +47,7 @@ describe('CacheFlowPanel honesty contract', () => {
         summary={summary({ cachedTokens: 200_000, cacheSavedUsd: 12 })}
       />,
     );
-    expect(screen.queryByText(/^复用率 \d/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^缓存复用率 \d/)).not.toBeInTheDocument();
     expect(screen.getByRole('group', { name: '缓存合计，读写未拆分' })).toBeInTheDocument();
     expect(screen.getByText('仅有缓存合计')).toBeVisible();
     const explanation = screen.getByText(/缺少可信的缓存读写拆分/);
@@ -57,7 +57,7 @@ describe('CacheFlowPanel honesty contract', () => {
     fireEvent.click(screen.getByText('为什么无法计算复用与节省？'));
     expect(explanation).not.toBeVisible();
     expect(screen.queryByText(/≈\$12\.00/)).not.toBeInTheDocument();
-    expect(explanation).toHaveTextContent('缺少可信的缓存读写拆分，无法计算流向、复用率或缓存净节省。');
+    expect(explanation).toHaveTextContent('缺少可信的缓存读写拆分，无法计算流向、缓存复用率或缓存净节省。');
   });
 
   it('rejects an inconsistent read/write split and shows only the combined total', () => {
@@ -70,7 +70,7 @@ describe('CacheFlowPanel honesty contract', () => {
         })}
       />,
     );
-    expect(screen.queryByText(/复用率 \d/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/缓存复用率 \d/)).not.toBeInTheDocument();
     expect(screen.getByText('仅有缓存合计')).toBeInTheDocument();
   });
 

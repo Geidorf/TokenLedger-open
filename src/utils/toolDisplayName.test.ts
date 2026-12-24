@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fixture from '../../fixtures/tool-display-names-v1/names.json';
 import { buildTools } from '../components/widget/cardModel';
 import type { ToolStat } from '../types';
-import { toolDisplayName } from './toolDisplayName';
+import { registeredToolDisplayNames, toolDisplayName } from './toolDisplayName';
 
 /** 与 src-tauri/src/wallpaper.rs 的 tool_display_name_tests 逐条相同。改一处必须改另一处。 */
 const GOLDEN: Array<[string, string]> = [
@@ -80,5 +80,13 @@ describe('toolDisplayName（看板 / 挂件 / 壁纸共用）', () => {
       ['deepseekgui', 'DeepSeek'],
       ['opencode', 'OpenCode'],
     ]);
+  });
+
+  it('登记在册的显示名按表内顺序给出，不重复（概览空状态用它说明会读哪些工具）', () => {
+    const names = registeredToolDisplayNames();
+    expect(names).toContain('Claude');
+    expect(names).toContain('Qwen Code');
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.every((name) => toolDisplayName(name) === name)).toBe(true);
   });
 });

@@ -8,6 +8,7 @@ import { formatEstimatedUsd, formatNum, formatTokens } from '../utils/format';
 import { buildShareSummary, COSTS_HIDDEN_NOTE, SHARE_DATA_UNAVAILABLE } from '../utils/shareSummary';
 import { focusablesWithin } from '../utils/focusTrap';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
+import { useExitTransition } from '../hooks/useExitTransition';
 import { downloadVisualDigest } from '../utils/reportExport';
 import { t } from '../i18n';
 import {
@@ -99,6 +100,7 @@ export function ShareCardModal({
     onEscape: onClose,
     tabSequence: visibleControls,
   });
+  useExitTransition(dialogRef);
 
   // Preview and export share the exact same Canvas renderer.
   useEffect(() => {

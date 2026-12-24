@@ -39,7 +39,7 @@ describe('SessionDetailPage', () => {
     expect(screen.getAllByText('切换')).toHaveLength(2);
     const top = screen.getByRole('heading', { name: /费用最高的记录/ }).closest('section')!;
     expect(top.querySelector('.session-detail-top button')?.textContent).toContain('≈$0.9000');
-    fireEvent.click(screen.getByRole('button', { name: /在请求明细中查看/ }));
+    fireEvent.click(screen.getByRole('button', { name: /在明细中查看/ }));
     expect(onOpenRequests).toHaveBeenCalledWith({ sessionId: 'sess-1', tool: 'claude', range: { start: '2026-07-15', end: '2026-07-15' } });
     expect(screen.getByText(/没有经过本机网关的请求/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /逐轮分析/ })).toBeTruthy();

@@ -292,13 +292,13 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   }, [data, selectedHour]);
   const hours = useMemo(() => sumBy(data?.modelHours || [], row => String(row.hour), row => row.tokens), [data]);
   const dayOption = useMemo(() => singleBarOption({
-    theme: chartTheme, color: palette[0], buckets: visibleDates, bucketLabel: shortDate, gridTop: 20, barMaxWidth: 36,
+    theme: chartTheme, color: chartTheme.primary, buckets: visibleDates, bucketLabel: shortDate, gridTop: 20, barMaxWidth: 36,
     data: visibleDates.map(date => ({ value: daily.get(date) || 0, date })),
-  }), [chartTheme, daily, visibleDates, palette]);
+  }), [chartTheme, daily, visibleDates]);
   const hourOption = useMemo(() => singleBarOption({
-    theme: chartTheme, color: palette[1], buckets: HOURS, gridTop: 20, barMaxWidth: 22,
+    theme: chartTheme, color: chartTheme.primary, buckets: HOURS, gridTop: 20, barMaxWidth: 22,
     data: HOURS.map(hour => hours.get(hour) || 0),
-  }), [chartTheme, hours, palette]);
+  }), [chartTheme, hours]);
   const heatValues = useMemo(() => new Map((data?.dayHours || []).map(row => [`${row.date}|${row.hour}`, row.tokens])), [data]);
   const heatPeak = useMemo(() => Math.max(1, ...(data?.dayHours || []).map(row => row.tokens)), [data]);
   // data.tools arrives ranked by effective tokens desc (t('behavior.toolRankInfo'));
@@ -326,10 +326,10 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const currentRequestModel = data?.requestSizes.find(item => item.model === selectedModel) || data?.requestSizes[0];
   const selectedDateValue = selectedDate && dates.includes(selectedDate) ? selectedDate : '';
   const requestSizeOption = useMemo(() => singleBarOption({
-    theme: chartTheme, color: palette[0], gridTop: 18, gridBottom: 38, barMaxWidth: 36, countLabel: formatNum,
+    theme: chartTheme, color: chartTheme.primary, gridTop: 18, gridBottom: 38, barMaxWidth: 36, countLabel: formatNum,
     buckets: currentRequestModel?.bins.map(bin => `${formatTokens(bin.lower)}–${formatTokens(bin.upper)}`) ?? [],
     data: currentRequestModel?.bins.map(bin => bin.requests) ?? [],
-  }), [chartTheme, currentRequestModel, palette]);
+  }), [chartTheme, currentRequestModel]);
   const rangeName = behaviorRangeName(range, preset);
   // `all` is capped to the latest `rangeDayLimit` local days (contract v1.1);
   // say so only when older local records were actually left out.

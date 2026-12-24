@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { FOCUSABLE_SELECTOR, focusablesWithin } from '../utils/focusTrap';
 import { watchOutsidePress } from '../utils/outsidePress';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
+import { useExitTransition } from '../hooks/useExitTransition';
 
 export interface DisplayPreferenceItem {
   id: string;
@@ -95,6 +96,8 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const doneRef = useRef<HTMLButtonElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useExitTransition(overlayRef);
   const resetTriggerRef = useRef<HTMLButtonElement>(null);
   const resetCancelRef = useRef<HTMLButtonElement>(null);
   const resetConfirmGroupRef = useRef<HTMLSpanElement>(null);
@@ -219,7 +222,7 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
     event.preventDefault();
     selectPanel(activePanel === 'modules' ? 'sources' : 'modules', true);
   };
-  const dialog = <div className="modal-overlay dashboard-preferences-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  const dialog = <div ref={overlayRef} className="modal-overlay dashboard-preferences-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialogRef} className="modal-content dashboard-preferences-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboard-preferences-title" tabIndex={-1}>
       <header className="modal-header dashboard-preferences-header"><div><SlidersHorizontal aria-hidden="true" /><h2 id="dashboard-preferences-title">{t('displayPref.title')}</h2><p>{t('displayPref.description')}</p></div>
         <button ref={closeRef} type="button" className="modal-close" aria-label={t('displayPref.close')} onClick={onClose}><X /></button></header>

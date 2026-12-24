@@ -52,7 +52,7 @@ for (const [width, height] of sizes) {
     await expect(range).toHaveCSS('flex-wrap', 'nowrap');
 
     const pages = page.getByRole('navigation', { name: en ? 'Usage pages' : '用量子页' });
-    const requests = pages.getByRole('button', { name: en ? 'Requests' : '请求', exact: true });
+    const requests = pages.getByRole('button', { name: en ? 'Records' : '明细', exact: true });
     await requests.click();
     await expect(requests).toHaveAttribute('aria-current', 'page');
     const table = page.locator('#detail-log-table .log-table');

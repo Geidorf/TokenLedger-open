@@ -53,9 +53,9 @@ describe('ModelCostDistributionPanel (audit P0-2)', () => {
     });
     render(<ModelCostDistributionPanel models={[split('some', 200, 800), split('none', 100, 0), split('empty', 0, 0), model('unsplit', 100, 10, 1)]} />);
     const badge = (name: string) => screen.getByText(name).closest('button')!.querySelector('.model-cost-badge')!.textContent;
-    expect(badge('some')).toBe('复用率 80.0%');
-    expect(badge('none')).toBe('复用率 0.0%');
-    expect(badge('empty')).toBe('复用率 不可得');
+    expect(badge('some')).toBe('缓存复用率 80.0%');
+    expect(badge('none')).toBe('缓存复用率 0.0%');
+    expect(badge('empty')).toBe('缓存复用率 不可得');
     expect(badge('unsplit')).toBe('缓存合计');
   });
 

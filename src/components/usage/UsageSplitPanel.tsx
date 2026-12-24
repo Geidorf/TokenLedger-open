@@ -15,6 +15,7 @@ import {
 } from '../../utils/usageSplit';
 import { BrandIcon } from '../brand/BrandIcon';
 import { localized, t, useLang } from '../../i18n';
+import { toolDisplayName } from '../../utils/toolDisplayName';
 
 export interface UsageSplitPanelProps {
   stats: StatsData;
@@ -46,6 +47,10 @@ function formatMetric(metric: SplitMetric, value: number | null): string {
   return formatEstimatedUsd(value);
 }
 
+/** 一行怎么称呼：工具走三端共用的显示名（与工具卡、请求表一致），其余维度就是它自己的 id。 */
+function splitRowLabel(dimension: SplitDimension, id: string): string {
+  return dimension === 'agent' ? toolDisplayName(id) : id;
+}
 
 /**
  * 用量拆分（按维度拆分，Split by）：同一份数据按 Agent、模型或设备拆，点一行即「只看这一项」，
@@ -132,7 +137,7 @@ export function UsageSplitPanel({
 
       {focus && (
         <div className="usage-split-focus" role="status">
-          <span>{t('split.focusOnly', { dim: DIMENSION_LABEL[focus.dimension] })} <b>{focus.id}</b></span>
+          <span>{t('split.focusOnly', { dim: DIMENSION_LABEL[focus.dimension] })} <b>{splitRowLabel(focus.dimension, focus.id)}</b></span>
           <button type="button" className="usage-btn" onClick={() => onFocusChange(null)}>
             <X className="h-3.5 w-3.5" aria-hidden="true" />
             {t('split.showAll')}
@@ -146,7 +151,7 @@ export function UsageSplitPanel({
         <p className="usage-split-note">{t('split.accountNote')}</p>
       )}
       {crossFocus && !result.focusIgnored && (
-        <p className="usage-split-note">{t('split.crossNote', { id: focus!.id, dim: DIMENSION_LABEL[dimension] })}</p>
+        <p className="usage-split-note">{t('split.crossNote', { id: splitRowLabel(focus!.dimension, focus!.id), dim: DIMENSION_LABEL[dimension] })}</p>
       )}
       {unavailableDimensionSummary.length > 0 && (
         <p className="usage-split-note usage-split-availability">
@@ -160,6 +165,7 @@ export function UsageSplitPanel({
         <ol className="usage-split-list" aria-label={t('split.listAria', { dim: DIMENSION_LABEL[dimension], metric: SPLIT_METRICS.find((m) => m.id === shownMetric)!.label })}>
           {result.rows.map((row) => {
             const selected = focus?.dimension === dimension && focus.id === row.id;
+            const label = splitRowLabel(dimension, row.id);
             const details = [
               // 份额未知时这一项整条不出现（原实现返回空串再被 filter(Boolean) 滤掉）。
               row.share === null ? '' : formatSharePercent(row.share),
@@ -171,12 +177,12 @@ export function UsageSplitPanel({
                   type="button"
                   className="usage-split-pick"
                   aria-pressed={selected}
-                  title={selected ? t('split.clickAgain') : t('split.onlyId', { id: row.id })}
+                  title={selected ? t('split.clickAgain') : t('split.onlyId', { id: label })}
                   onClick={() => onFocusChange(selected ? null : { dimension, id: row.id })}
                 >
                   <span className="usage-split-name">
                     {(dimension === 'agent' || dimension === 'model') && <BrandIcon name={row.id} size={15} />}
-                    <span>{row.id}</span>
+                    <span>{label}</span>
                   </span>
                   <span className="usage-split-bar" aria-hidden="true">
                     <i style={{ width: `${Math.max(0, Math.min(1, row.share ?? 0)) * 100}%` }} />
@@ -190,8 +196,8 @@ export function UsageSplitPanel({
                   <button
                     type="button"
                     className="usage-btn usage-split-open"
-                    aria-label={t('split.openDashboard', { id: row.id })}
-                    title={t('split.openDashboard', { id: row.id })}
+                    aria-label={t('split.openDashboard', { id: label })}
+                    title={t('split.openDashboard', { id: label })}
                     onClick={() => onOpenEntity(dimension === 'agent' ? 'tool' : 'model', row.id)}
                   >
                     <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />

@@ -140,7 +140,7 @@ describe('generateVisualDigestHtml', () => {
     expect(noSavings).toContain('<div class="kpi-sub">缓存净节省不可得</div>');
     expect(noSavings).toContain('缓存净节省明细不可得');
     const combined = report({ ...baseStats, summary: { ...baseStats.summary, cacheReadTokens: undefined, cacheWriteTokens: undefined } });
-    expect(combined).toContain('来源未提供读写拆分，不显示流向、复用率或缓存净节省。');
+    expect(combined).toContain('来源未提供读写拆分，不显示流向、缓存复用率或缓存净节省。');
   });
 
   it('简报页脚补方案 §4.9 第一句「预估费用按价格表估算，非账单」，隐藏费用时仍显示（T10.186 评审待定点 3）', () => {
