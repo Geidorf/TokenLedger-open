@@ -8,7 +8,7 @@
 
 1. **只经 `crate::private_app_data` 读写**：路径限定在应用数据目录下，拒绝符号链接与硬链接，
    有字节上限，写入是「唯一名字的临时文件 + 原子替换」。含密钥或私人数据的用
-   `write_private_app_data_file`（`0600`），普通状态用 `write_atomic`。**不要直接 `fs::write` 一个状态文件。**
+   `write_private_app_data_file`（`0600`），含用量或地址的用 `write_atomic_private`（`0600`），公开的缓存与价目用 `write_atomic`。**不要直接 `fs::write` 一个状态文件。**
 2. **JSON 状态用 `crate::private_state`**：读不出来就用默认值（状态文件只用来避免重复提醒，
    绝不能因为读失败而让主流程失败），写不进去只记一条警告。
 3. **可能被多个进程/多个窗口同时写的文件必须配一把跨进程锁**：用
@@ -69,8 +69,6 @@
 | `quota_local_state.lock.sqlite3` | `src-tauri\src\quota_sync_state\local_state.rs` | 本机停止标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
 | `quota_local_stop_v1.json` | `src-tauri\src\quota_sync_state\local_state.rs` | 本机已停止同步的标记（崩溃后仍需挡住重启） |  |
 | `quota_remote_cache_v2.json` | `src-tauri\src\quota_sync_state\persistence.rs` | 云端额度快照的本地镜像 |  |
-| `quota_remote_clear_pending_v1.json` | `src-tauri\src\quota_sync_state\local_state.rs` | 上次云端清除没做完的标记（25h TTL + intent id） | 只写只删：重启后不会据此续做，见 `backlog.md` |
-| `quota_remote_clear_pending_v1.lock.sqlite3` | `src-tauri\src\quota_sync_state\local_state.rs` | 云端清除标记的跨进程锁 | 跨进程锁（SQLite `BEGIN EXCLUSIVE`） |
 | `quota_sync_binding_v2.json` | `src-tauri\src\quota_sync_state\persistence.rs` | 本机与云端 epoch/revision 的绑定 |  |
 | `quota_alert_settings.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的阈值与开关 |  |
 | `quota_alert_state.json` | `src-tauri\src\quota\alerts.rs` | 额度告警的已发送记录 |  |
@@ -140,8 +138,6 @@
 - `quota_local_state.lock.sqlite3`
 - `quota_local_stop_v1.json`
 - `quota_remote_cache_v2.json`
-- `quota_remote_clear_pending_v1.json`
-- `quota_remote_clear_pending_v1.lock.sqlite3`
 - `quota_sync_binding_v2.json`
 - `route-decisions-v1.jsonl`
 - `routing-v1.json`
