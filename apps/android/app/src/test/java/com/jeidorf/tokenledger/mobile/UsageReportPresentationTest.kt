@@ -26,7 +26,8 @@ class UsageReportPresentationTest {
         val options = v2FilterOptions(
             base.copy(detailsPage = page.copy(availableFilters = facets)),
             query,
-            allMachinesLabel = "all-devices"
+            allMachinesLabel = "all-devices",
+            look = rangeFixtures()
         ).models
         assertTrue(options.indexOfFirst { it.first == "model-119" } > 32)
         assertSame(options, filterChoiceOptions(options, "  "))

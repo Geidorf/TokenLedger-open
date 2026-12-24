@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.rhythm
 
+import com.jeidorf.tokenledger.mobile.toolDisplayName
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -296,6 +297,7 @@ private fun V2RhythmRanking(
             } else {
                 palette.violet
             }
+            val label = if (agent) toolDisplayName(name, res) else name
             val share = v2Share(tokens, total)
             Row(
                 Modifier
@@ -303,16 +305,16 @@ private fun V2RhythmRanking(
                     .v2DataBarBackground(palette, color, tokens.toFloat() / maximum)
                     .semantics(mergeDescendants = true) { contentDescription = res.getString(
                         R.string.rhythm_ranking_row_a11y,
-                        name,
+                        label,
                         v2FormatTokens(tokens),
                         share
                     ) }
                     .padding(vertical = LedgerSpace.sm, horizontal = LedgerSpace.xs)
             ) {
-                V2SourceTile(palette, name, color)
+                V2SourceTile(palette, label, color)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(name, color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, maxLines = 2)
+                    Text(label, color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, maxLines = 2)
                     Text(share, color = palette.faint, fontSize = LedgerFont.caption)
                 }
                 Text(v2FormatTokens(tokens), color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.SemiBold)

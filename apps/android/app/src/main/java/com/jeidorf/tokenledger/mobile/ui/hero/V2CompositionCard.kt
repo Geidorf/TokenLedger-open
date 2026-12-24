@@ -8,17 +8,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,23 +28,11 @@ import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import kotlin.math.max
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
-
-@Composable
-internal fun V2SectionHeader(palette: MobileV2Palette, title: String, action: String, onAction: () -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = palette.text, fontSize = LedgerFont.subtitle, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        TextButton(onClick = onAction, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(action, color = palette.blue, fontSize = LedgerFont.caption)
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = palette.blue, modifier = Modifier.size(V2_ICON_INLINE))
-        }
-    }
-}
 
 @Composable
 internal fun V2CompositionCard(

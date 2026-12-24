@@ -18,7 +18,7 @@ import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
+import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 
@@ -44,8 +44,8 @@ internal fun detailListSummary(page: UsageDetailsPage?, mode: TokenDisplayMode):
     page ?: return null
     val summary = page.filteredSummary
     val tokens = displayedTokenCount(mode, summary.effectiveTokens, summary.cachedTokens)
-    // 不可证明时 `v2CacheHit` 返回 null（ADR-ARCH-255），不再靠比对占位符。
-    val rate = v2CacheHit(summary)
+    // 不可证明时 `cacheReuseRateLabel` 返回 null（ADR-ARCH-255），不再靠比对占位符。
+    val rate = cacheReuseRateLabel(summary)
     return DetailListSummary(
         recordCount = v2FormatNumber(summary.totalRequests),
         tokenCount = v2FormatTokens(tokens),

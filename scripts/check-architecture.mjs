@@ -2716,11 +2716,11 @@ export const GOLDEN_FIXTURES = [
     surfaces: ['src', 'src-tauri/src', 'apps/android/app/src', 'extensions/vscode'],
   },
   {
-    // 工具显示名：看板与挂件（前端）+ 静态壁纸（Rust）。安卓不画工具名，不参与。
+    // 工具显示名：看板与挂件（前端）、静态壁纸（Rust）、安卓 ToolDisplayName.kt。
     name: 'tool-display-names-v1',
     file: 'names.json',
     casesKey: 'names',
-    surfaces: ['src', 'src-tauri/src'],
+    surfaces: ['src', 'src-tauri/src', 'apps/android/app/src'],
   },
   {
     // 模型成本分布：桌面与安卓是同一业务规则的两套实现（过滤、金额占比、三级排序逐行对应）。

@@ -42,7 +42,7 @@ class DetailListSummaryTest {
         assertEquals("412", result.recordCount)
         assertEquals(v2FormatTokens(250_000), result.tokenCount)
         assertEquals(TokenDisplayMode.Effective, result.tokenMode)
-        assertEquals("80%", result.cacheReuseRate)
+        assertEquals("80.0%", result.cacheReuseRate)
     }
 
     @Test
@@ -65,7 +65,7 @@ class DetailListSummaryTest {
     @Test
     fun verifiedZeroReuseIsNotAnUnknownRate() {
         val noReads = split.copy(cacheReadTokens = 0, cacheWriteTokens = split.cachedTokens)
-        assertEquals("0%", detailListSummary(page(noReads), TokenDisplayMode.All)?.cacheReuseRate)
+        assertEquals("0.0%", detailListSummary(page(noReads), TokenDisplayMode.All)?.cacheReuseRate)
     }
 
     @Test

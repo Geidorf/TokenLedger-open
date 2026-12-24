@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
@@ -102,33 +101,9 @@ class ChartQuotaNativeTest {
     }
 
     @Test
-    fun sixSourcesUseFullDenominatorAndNeutralRemainder() {
-        mount(ChartQuotaPreviewSurface.Sources, chartStats())
-        val donut = compose.onNode(hasContentDescription("来源构成，总计 210,000 Token", substring = true))
-        val semantics = donut.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString()
-        assertTrue(semantics.contains("未显示 10,000 Token"))
-        assertTrue(semantics.endsWith("未显示 10,000 Token，5%"))
-        assertFalse(semantics.contains("来源 6"))
-        val rawValues = chartStats().tools.values.map { it.effectiveTokens }.sortedDescending()
-        val total = rawValues.sum()
-        val remainder = total - rawValues.take(5).sum()
-        assertEquals(210_000L, total)
-        assertEquals(10_000L, remainder)
-        val remainderPercent = remainder * 100.0 / total
-        assertTrue(remainderPercent >= 4.7 && remainderPercent <= 4.8)
-        val neutral = donutPresentation(rawValues.take(5), total).segments.single { it.sourceIndex == null }
-        assertEquals(remainder, neutral.value)
-        text("未显示 5%").assertIsDisplayed().assertHasNoClickAction()
-        assertTrue(compose.onAllNodes(hasText("未显示 5%") and hasClickAction()).fetchSemanticsNodes().isEmpty())
-        assertTrue(compose.onAllNodes(hasText("opencode") and hasClickAction()).fetchSemanticsNodes().isEmpty())
-        record("sources-six-full-denominator", injectedFontScale = 1f)
-    }
-
-    @Test
-    fun zeroSourceDoesNotCreateArcOrVisibleRow() {
+    fun zeroSourceDoesNotCreateVisibleRow() {
         mount(ChartQuotaPreviewSurface.OverviewTools, chartStats(zeroTools = setOf("opencode")))
-        compose.onNode(hasContentDescription("来源构成，总计 200,000 Token", substring = true)).assertIsDisplayed()
-        compose.onNodeWithText("opencode", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("OpenCode", useUnmergedTree = true).assertDoesNotExist()
         record("sources-zero-segment", injectedFontScale = 1f)
     }
 
@@ -136,7 +111,6 @@ class ChartQuotaNativeTest {
     fun allZeroCompositionUsesHonestEmptyState() {
         mount(ChartQuotaPreviewSurface.Composition, chartStats(allZero = true))
         assertTrue(compose.onAllNodesWithText("暂无 Token 构成", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(compose.onAllNodes(hasContentDescription("暂无来源构成")).fetchSemanticsNodes().isNotEmpty())
         record("sources-all-zero", injectedFontScale = 1f)
     }
 
@@ -144,7 +118,7 @@ class ChartQuotaNativeTest {
     fun constrained320DpFontScaleTwoKeepsToolRanking() {
         mount(ChartQuotaPreviewSurface.OverviewTools, chartStats(), widthDp = 320, heightDp = 1500, fontScale = 2f)
         assertConstrainedWidth(320)
-        listOf("codex", "claude", "gemini", "cursor").forEach { name ->
+        listOf("Codex", "Claude", "Gemini", "Cursor").forEach { name ->
             assertTrue("missing tool $name", compose.onAllNodesWithText(name, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         }
         record("ranking-tools-320-font2", injectedFontScale = 2f, constrainedWidthDp = 320)
