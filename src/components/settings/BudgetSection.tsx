@@ -33,6 +33,7 @@ import {
 import { AlertWebhookCard } from './AlertWebhookCard';
 import '../../styles/budget.css';
 import { localized, t, useLang } from '../../i18n';
+import { DisclosureNote } from '../Disclosure';
 
 interface Draft {
   id: string | null;
@@ -167,7 +168,7 @@ export function BudgetSection() {
             busy={saving}
             onChange={(syncToPhone) => { deleteConfirm.dismiss(); void save({ ...settings, syncToPhone }); }}
           />
-          {error && <p className="settings-error" role="alert">{error}</p>}
+          <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
         </SettingsGroup>
       </SettingsCard>
 
@@ -267,7 +268,7 @@ export function BudgetSection() {
               </div>
             );
           })}
-          {statusError && settings.rules.length > 0 && <p className="settings-error" role="alert">{statusError}</p>}
+          <DisclosureNote className="settings-error" role="alert">{statusError && settings.rules.length > 0 && statusError}</DisclosureNote>
         </SettingsGroup>
       </SettingsCard>
 
@@ -315,9 +316,9 @@ export function BudgetSection() {
                 )}
               </div>
             </SettingsRow>
-            {draft.scopeKind === 'provider' && report && !choices.providersAvailable && (
-              <p className="settings-action-hint" role="note">{t('budget.form.noGateway')}</p>
-            )}
+            <DisclosureNote className="settings-action-hint" role="note">
+              {draft.scopeKind === 'provider' && report && !choices.providersAvailable && t('budget.form.noGateway')}
+            </DisclosureNote>
             <SettingsRow label={t('budget.form.limitLabel')} hint={t('budget.form.limitHint')} wideControl>
               <div className="budget-form-fields">
                 <select
@@ -346,7 +347,7 @@ export function BudgetSection() {
                 </select>
               </div>
             </SettingsRow>
-            {formError && <p className="settings-error" role="alert">{formError}</p>}
+            <DisclosureNote className="settings-error" role="alert">{formError}</DisclosureNote>
             <SettingsActionRow>
               <button
                 type="submit"

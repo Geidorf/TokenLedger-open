@@ -2095,8 +2095,6 @@ export const en: Record<MessageKey, string> = {
   'budget.overview.missingStatus': 'No valid budget progress',
   'budget.overview.invalidStatus': 'Progress data is inconsistent; share is hidden',
 
-  'settings.toggle.savingAria': '{label}, saving',
-  'settings.toggle.savingTitle': '{label}: saving…',
   'settings.toggle.saving': 'Saving…',
   'settings.disclosure.default': 'Permissions and data boundaries',
   'settings.danger.default': 'Danger zone',
@@ -3926,6 +3924,7 @@ export const en: Record<MessageKey, string> = {
   'usageAnomaly.aria.day': '{title}, {when}, {value}, {comparison}. Activate to open that day\'s detail',
   'usageAnomaly.aria.session': '{title}, {when}, {value}, {comparison}. Activate to open the session details',
   'usageAnomaly.more': 'Show {n} more',
+  'usageAnomaly.less': 'Show fewer',
   'usageAnomaly.check.entry': '{kind}: {state}',
   'usageAnomaly.check.separator': '; ',
   'usageAnomaly.kind.tokenSpike': 'Token spike',

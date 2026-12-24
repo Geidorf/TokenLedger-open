@@ -92,7 +92,8 @@
 .content-sampling.is-compact .content-sampling-title p { display: none; }
 .content-sampling.is-compact .content-sampling-foot { padding: 7px 12px 9px; }
 .content-sampling.is-compact .content-sampling-foot > span:nth-of-type(n+3) { display: none; }
-.content-sampling-form { display: grid; gap: 14px; margin-top: 4px; text-align: left; }
+.content-sampling-form { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; text-align: left; }
+.content-sampling-form .content-sampling-form { margin-top: 0; }
 .content-sampling-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .content-sampling-field { display: grid; gap: 5px; color: var(--color-text-secondary); font-size: var(--font-size-xs); }
 .content-sampling-field input {

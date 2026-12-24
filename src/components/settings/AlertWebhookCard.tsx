@@ -15,6 +15,7 @@ import {
 import { localized, useLang, useT, type Lang } from '../../i18n';
 import { localeForLang } from '../../utils/format';
 import { SettingsActionRow, SettingsCard, SettingsGroup, SettingsRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 import '../../styles/alertWebhook.css';
 
 const PLATFORM_LABELS = localized<WebhookPlatform>({
@@ -190,11 +191,9 @@ export function AlertWebhookCard() {
           busy={busy}
           onChange={(enabled) => { deleteConfirm.dismiss(); void setEnabled(enabled); }}
         />
-        {silent.length > 0 && (
-          <p className="settings-hint alert-webhook-note" role="note">
-            {t('webhook.silentSources', { kinds: silent.map((kind) => KIND_LABELS[kind]).join(t('webhook.row.separator')) })}
-          </p>
-        )}
+        <DisclosureNote className="settings-hint alert-webhook-note" role="note">
+          {silent.length > 0 && t('webhook.silentSources', { kinds: silent.map((kind) => KIND_LABELS[kind]).join(t('webhook.row.separator')) })}
+        </DisclosureNote>
         {view.endpoints.length === 0 && loaded && (
           <SettingsRow label={t('webhook.empty.label')} hint={t('webhook.empty.hint')} icon={Send}>
             <span />
@@ -282,14 +281,10 @@ export function AlertWebhookCard() {
                 )}
               </div>
             </SettingsRow>
-            {testNote?.id === endpoint.id && (
-              <p className={testNote.ok ? 'settings-hint' : 'settings-error'} role="status" aria-live="polite">
-                {testNote.text}
-              </p>
-            )}
+            <DisclosureNote className={testNote?.ok ? 'settings-hint' : 'settings-error'} role="status">{testNote?.id === endpoint.id && testNote.text}</DisclosureNote>
           </div>
         ))}
-        {error && <p className="settings-error" role="alert">{error}</p>}
+        <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
       </SettingsGroup>
 
       <form className="alert-webhook-form" onSubmit={(event) => void submit(event)} aria-label={draft.id ? t('webhook.form.editTitle') : t('webhook.form.addTitle')}>
@@ -332,7 +327,7 @@ export function AlertWebhookCard() {
               onChange={(event) => setDraft({ ...draft, url: event.target.value })}
             />
           </SettingsRow>
-          {signed && (
+          <Disclosure open={signed} className="settings-fold">
             <SettingsRow
               label={t('webhook.form.secret')}
               hint={draft.platform === 'generic' ? t('webhook.form.secretHintGeneric') : t('webhook.form.secretHint')}
@@ -361,7 +356,7 @@ export function AlertWebhookCard() {
                 )}
               </div>
             </SettingsRow>
-          )}
+          </Disclosure>
           <SettingsRow label={t('webhook.form.kinds')} hint={t('webhook.form.kindsHint')} wideControl>
             <fieldset className="alert-webhook-kinds" aria-label={t('webhook.form.kinds')}>
               {ALERT_KINDS.map((kind) => {
@@ -390,7 +385,7 @@ export function AlertWebhookCard() {
               {t('webhook.form.costCheck')}
             </label>
           </SettingsRow>
-          {formError && <p className="settings-error" role="alert">{formError}</p>}
+          <DisclosureNote className="settings-error" role="alert">{formError}</DisclosureNote>
           <SettingsActionRow>
             <button
               type="submit"

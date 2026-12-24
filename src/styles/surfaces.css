@@ -364,7 +364,6 @@
   inset: 6px 0;
   border-radius: var(--radius-button);
   pointer-events: none;
-  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .mw-btn.is-ghost::before {

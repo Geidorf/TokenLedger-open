@@ -1,5 +1,6 @@
 import { Eye, EyeOff, FileText } from 'lucide-react';
 import { ActionLabel, IconSwap } from '../../components/ActionLabel';
+import { DisclosureNote } from '../../components/Disclosure';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { formatLocalDateTime } from '../../utils/format';
@@ -69,7 +70,7 @@ export function ContentSampleSection({ id, read = contentSamplingApi.read }: Con
         <div className="mw-log-sample-empty">
           <p>{t('requestLog.sample.lazy')}</p>
           <button type="button" className="secondary-inline" disabled={loading} onClick={() => void load()}><ActionLabel now={loading && { text: t('requestLog.sample.reading') }}>{t('requestLog.sample.read')}</ActionLabel></button>
-          {error && <p className="mw-caption is-danger" role="alert">{error}</p>}
+          <DisclosureNote className="mw-caption is-danger" role="alert">{error}</DisclosureNote>
         </div>
       ) : (
         <>

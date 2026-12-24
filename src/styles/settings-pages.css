@@ -239,7 +239,6 @@
   z-index: -1;
   inset: 6px;
   border-radius: var(--radius-button);
-  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-navigation-main .settings-input-affix:hover {
@@ -278,7 +277,6 @@
   inset: 6px 0;
   border-radius: var(--radius-button);
   pointer-events: none;
-  transition: background-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-navigation-main :is(.primary-inline, .secondary-inline, .ghost-inline, .danger-inline):hover:not(:disabled) {

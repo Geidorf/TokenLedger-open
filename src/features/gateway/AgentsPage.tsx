@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Check, ChevronDown, ClipboardList, FileDiff, LoaderCircle, Plus, Search, Undo2, Waypoints } from 'lucide-react';
 import { ActionLabel } from '../../components/ActionLabel';
+import { DisclosureNote } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon, GroupIcon } from '../../components/kit';
 import { useBusyAction } from '../../hooks/useBusyAction';
@@ -304,7 +305,7 @@ export function AgentsPage({ onNotify, onConfirm, supported = SUPPORTED_AGENTS, 
       <div className="mw-toolbar">
         <span className="mw-caption">{t('agents.toolbar', { count: options?.length ?? 0 })}</span>
       </div>
-      {loadError && <p className="mw-note is-danger" role="alert">{t('agents.loadFailed', { error: loadError })}</p>}
+      <DisclosureNote className="mw-note is-danger" role="alert">{loadError && t('agents.loadFailed', { error: loadError })}</DisclosureNote>
       {options?.length === 0 && (
         <EmptyState variant="banner" icon={Waypoints} title={t('empty.agents.title')} description={t('empty.agents.description')}>
           {onOpenProviders && <button type="button" className="mw-btn is-primary" onClick={onOpenProviders}><Plus className="h-4 w-4" />{t('empty.agents.action')}</button>}

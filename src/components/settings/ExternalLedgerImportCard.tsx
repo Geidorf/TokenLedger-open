@@ -8,6 +8,7 @@ import { formatNum } from '../../utils/format';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { t, useT } from '../../i18n';
 import { ActionLabel } from '../ActionLabel';
+import { DisclosureNote } from '../Disclosure';
 
 export interface ExternalLedgerImportCounts {
   lines: number;
@@ -99,8 +100,8 @@ export function ExternalLedgerImportCard() {
             {status.sourceFound ? translate('externalLedger.noUsage') : translate('externalLedger.notFound')}
           </p>
         )}
-        {meta && <p className="settings-project-note" role="status">{externalLedgerImportSummary(meta)}</p>}
-        {error && <p className="settings-project-note" role="alert">{error}</p>}
+        <DisclosureNote className="settings-project-note" role="status">{meta && externalLedgerImportSummary(meta)}</DisclosureNote>
+        <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
         <SettingsActionRow busy={busy !== null}>
           <button
             className="primary-inline"

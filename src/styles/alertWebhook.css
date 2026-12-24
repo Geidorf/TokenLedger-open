@@ -2,14 +2,14 @@
 .alert-webhook-endpoint + .alert-webhook-endpoint { border-top: 1px solid var(--color-border-faint); }
 .alert-webhook-endpoint .settings-row-hint { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .alert-webhook-endpoint[data-enabled="false"] .settings-row-hint { opacity: 0.55; }
-.alert-webhook-endpoint > .settings-hint,
-.alert-webhook-endpoint > .settings-error,
+.alert-webhook-endpoint .settings-hint,
+.alert-webhook-endpoint .settings-error,
 .alert-webhook-note {
   margin: 0 16px 10px 50px;
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
-.alert-webhook-endpoint > .settings-hint { color: var(--color-text-secondary); }
+.alert-webhook-endpoint .settings-hint { color: var(--color-text-secondary); }
 .alert-webhook-note { color: var(--color-warning); }
 .alert-webhook-form { margin-top: 12px; }
 .alert-webhook-form-title {

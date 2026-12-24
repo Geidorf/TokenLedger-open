@@ -9,6 +9,7 @@ import { t, useLang } from '../../i18n';
 import { WIRE_SHORT_LABEL } from '../../features/gateway/helpers';
 import type { WireApi } from '../../features/gateway/types';
 import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 export interface PeerSyncConfig {
   url: string;
@@ -171,8 +172,8 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
             />
           </label>
         </div>
-        {error && <p className="settings-project-note" role="alert">{error}</p>}
-        {note && <p className="settings-project-note" role="status">{note}</p>}
+        <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
+        <DisclosureNote className="settings-project-note" role="status">{note}</DisclosureNote>
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void save()} disabled={busy !== null}>
             <ActionLabel icon={Save} now={busy === 'save' && { text: t('peerSync.saving') }}>{t('peerSync.save')}</ActionLabel>
@@ -181,7 +182,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
             <ActionLabel icon={CloudDownload} now={busy === 'preview' && { text: t('peerSync.reading') }}>{t('peerSync.read')}</ActionLabel>
           </button>
         </SettingsActionRow>
-        {preview && (
+        <Disclosure open={Boolean(preview)}>{preview && (
           <div className="settings-peer-preview" aria-label={t('peerSync.previewAria')}>
             {!preview.carriesKeys && (
               <p className="settings-project-note" role="status">{t('peerSync.noKeys')}</p>
@@ -215,7 +216,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
               </button>
             </SettingsActionRow>
           </div>
-        )}
+        )}</Disclosure>
         <DisclosurePanel title={t('peerSync.details')}>
           <div className="settings-project-copy">
             <ul>

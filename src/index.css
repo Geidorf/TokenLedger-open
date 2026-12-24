@@ -127,6 +127,14 @@
     cursor: not-allowed;
     opacity: 0.58;
   }
+
+  /* Every control answers alike (motion.css), so a component sheet names a
+     transition only when something other than the control itself moves. */
+  :where(button, a, summary, input, select, textarea),
+  :where(button, a, summary)::before,
+  :where(button, a, summary)::after {
+    transition: var(--tl-control-motion);
+  }
 }
 
 /* ==========================================================================
@@ -381,12 +389,6 @@
     gap: var(--space-2);
     border: 1px solid transparent;
     border-radius: var(--radius-md);
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      border-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .theme-menu {
@@ -554,9 +556,6 @@
     font-weight: var(--weight-label);
     line-height: 1.2;
     white-space: nowrap;
-    transition:
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .segmented button::before {
@@ -568,9 +567,6 @@
     background: transparent;
     box-shadow: none;
     pointer-events: none;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
   .segmented button > svg {
@@ -683,9 +679,6 @@
     font-size: var(--font-size-sm);
     font-weight: var(--weight-label);
     box-shadow: none;
-    transition:
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .custom-range-presets .custom-range-preset::before {
@@ -696,7 +689,6 @@
     border-radius: var(--radius-input);
     background: var(--color-bg-hover-mid);
     pointer-events: none;
-    transition: background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .custom-range-presets .custom-range-preset:hover {
@@ -739,9 +731,6 @@
     font-variant-numeric: tabular-nums;
     outline: none;
     color-scheme: light dark;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
   .custom-range-field input:focus {
@@ -785,10 +774,6 @@
     font-weight: var(--weight-label);
     white-space: nowrap;
     box-shadow: none;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .custom-range-actions .custom-range-apply:hover {
@@ -1636,9 +1621,6 @@
     min-width: 0;
     padding: 13px 14px;
     cursor: pointer;
-    transition: border-color var(--motion-hover) var(--ease-out-quart),
-                background var(--motion-hover) var(--ease-out-quart),
-                box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
   /* Clickable card: hover lifts via border + shadow, never a translate
@@ -1789,9 +1771,9 @@
   }
 
   /* ----- Settings ------------------------------------------------------ */
-  /* Button primitives (spec §5.3): 10px corners, 500 weight, 160ms colour
-     transitions and a 97% press. Height stays on the shared 44px content
-     action floor declared with the touch-target list further down. */
+  /* Button primitives (spec §5.3): 10px corners, 500 weight and a 97% press.
+     Height stays on the shared 44px content action floor declared with the
+     touch-target list further down. */
   .primary-inline,
   .secondary-inline,
   .ghost-inline {
@@ -1836,13 +1818,11 @@
     color: var(--color-text-primary);
   }
 
-  /* Hover lays a tint over the resting fill instead of replacing it, so the
-     button brightens on both the page and a card. */
+  /* One solid step above the resting fill: a tint laid over it as an image
+     cannot ease and used to snap in while the border faded. */
   .secondary-inline:hover:not(:disabled) {
     border-color: var(--color-border-strong);
-    background:
-      linear-gradient(var(--color-bg-hover-mid), var(--color-bg-hover-mid)),
-      var(--color-bg-elevated);
+    background: var(--color-bg-elevated-3);
     color: var(--color-text-primary);
   }
 
@@ -1854,10 +1834,14 @@
 
   /* Light theme: --color-bg-elevated is only a 3% tint there, so the resting
      face turns white with a whisper of shadow to read as a raised button on
-     both the grey page and white cards (hover still layers its tint on top). */
+     both the grey page and white cards. */
   :root[data-theme="light"] .secondary-inline:not(:disabled) {
     background-color: var(--color-bg-panel);
     box-shadow: var(--shadow-xs);
+  }
+
+  :root[data-theme="light"] .secondary-inline:hover:not(:disabled) {
+    background-color: var(--color-bg-hover-mid);
   }
 
   .ghost-inline {
@@ -1912,11 +1896,6 @@
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      border-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .danger-inline:hover:not(:disabled) {
@@ -2130,6 +2109,8 @@
   }
 
   .settings-row + .settings-row,
+  .settings-row + .settings-fold > .settings-row,
+  .settings-fold + .settings-row,
   .settings-action-row,
   .settings-editor-row {
     border-top: 1px solid var(--color-border-faint);
@@ -2280,10 +2261,6 @@
     padding: 0 10px;
     font-size: var(--font-size-md);
     outline: none;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .settings-number {
@@ -2308,18 +2285,22 @@
   }
 
   .settings-toggle-control {
+    position: relative;
     display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    min-width: 0;
+    flex: none;
   }
 
+  /* Sits in the free strip under the 24px track, so the switch stays put and
+     the row keeps its text width while a save is running. */
   .settings-toggle-feedback {
+    position: absolute;
+    top: calc(50% + 15px);
+    left: 50%;
     color: var(--color-text-tertiary);
     font-size: 11px;
     line-height: 1;
     white-space: nowrap;
+    transform: translateX(-50%);
   }
 
   .settings-value {
@@ -2373,10 +2354,6 @@
     background: var(--color-bg-elevated);
     color: var(--color-text-tertiary);
     cursor: pointer;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart);
   }
 
   .settings-input-affix:hover {
@@ -2627,7 +2604,6 @@
     font-weight: var(--weight-label);
     text-align: left;
     cursor: pointer;
-    transition: background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .settings-disclosure-trigger:hover {
@@ -2700,9 +2676,6 @@
     padding: 7px 10px 7px 12px;
     text-align: left;
     cursor: pointer;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .settings-pricing-disclosure:hover {
@@ -2893,9 +2866,6 @@
     font-size: 11px;
     font-weight: var(--weight-label);
     cursor: pointer;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   /* A light tint, not the 50–55% focus tint: that pulled the 11px label to ~3:1. */
@@ -2920,10 +2890,6 @@
     padding: 0 8px;
     font-size: 12px;
     outline: none;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .price-field-input:focus {
@@ -3351,17 +3317,29 @@
     border-radius: var(--radius-md);
     background: var(--color-bg-subtle);
     border: 1px solid transparent;
-    transition: border-color var(--motion-hover) var(--ease-out-quart),
-                box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
+  /* A button centres its content, so a card with fewer lines than its neighbours
+     started lower; as a column every card starts at the top and its link sits on
+     the bottom line. */
   button.anomaly-item-card {
-    display: block;
+    display: flex;
     width: 100%;
+    flex-direction: column;
     text-align: left;
     font: inherit;
     color: inherit;
     cursor: pointer;
+  }
+
+  button.anomaly-item-card > * {
+    max-width: 100%;
+  }
+
+  button.anomaly-item-card > .anomaly-item-action {
+    margin-top: auto;
+    align-self: flex-start;
+    padding-top: 6px;
   }
 
   /* Clickable card: hover lifts via border + shadow, never a translate
@@ -5037,7 +5015,8 @@
   }
 
   .quota-panel {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 16px;
     min-width: 0;
     container: quota-panel / inline-size;
@@ -5390,7 +5369,7 @@
     background: var(--color-bg-input);
     padding: 0 10px;
     color: var(--color-text-primary);
-    transition: border-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
+    transition: var(--tl-control-motion);
   }
 
   .detail-multiselect-trigger {
@@ -6251,7 +6230,6 @@
     font-size: 11px;
     font-weight: 500;
     cursor: pointer;
-    transition: color var(--motion-hover) var(--ease-out-quart);
   }
   .entity-metric-toggle button[aria-pressed='true'] {
     color: var(--color-text-primary);
@@ -6501,7 +6479,6 @@
   height: 24px;
   border-radius: var(--radius-full);
   background: var(--color-toggle-off);
-  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .sf-switch::after {
@@ -6514,7 +6491,9 @@
   border-radius: var(--radius-full);
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 1.5px 4px rgba(0, 0, 0, 0.15);
-  transition: transform var(--motion-hover) var(--ease-out-quart);
+  transition:
+    background-color var(--motion-hover) var(--ease-out-quart),
+    transform var(--motion-indicator) var(--ease-out-expo);
 }
 
 .sf-switch[aria-checked="true"]::before {

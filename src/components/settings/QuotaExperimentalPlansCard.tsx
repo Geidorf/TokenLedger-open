@@ -16,6 +16,7 @@ import { t, useLang } from '../../i18n';
 import { DisclosurePanel, SettingsCard, SettingsGroup, SettingsToggleRow } from './SettingsPrimitives';
 import { QuotaSourceStatus } from './QuotaSourceStatus';
 import { ModalDialogShell } from '../ModalDialogShell';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
   plan: QuotaExperimentalPlanView;
@@ -137,13 +138,13 @@ export function QuotaExperimentalPlansCard({ quotaProviders, now, disabled, onCh
                     else void save(plan, checked);
                   }}
                 />
-                {plan.enabled && (
+                <Disclosure open={plan.enabled}>
                   <QuotaSourceStatus name={plan.displayName} view={view} />
-                )}
+                </Disclosure>
               </div>
             );
           })}
-          {error && <p className="settings-error" role="alert">{error}</p>}
+          <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
         </DisclosurePanel>
         <DisclosurePanel ariaLabel={t('qs.plan.boundary')}>
           <p>{t('qs.plan.boundary1')}</p>

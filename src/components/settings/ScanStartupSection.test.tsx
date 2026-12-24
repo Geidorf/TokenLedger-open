@@ -173,7 +173,10 @@ describe("ScanStartupSection", () => {
     );
     fireEvent.click(await screen.findByRole("switch", { name: "开机自动启动" }));
     expect(onSettingChange).toHaveBeenCalledWith("autostart_enabled", true);
-    expect(screen.getByRole("switch", { name: /开机自动启动.*保存中/ })).toBeDisabled();
+    const pressed = screen.getByRole("switch", { name: "开机自动启动" });
+    expect(pressed).toBeDisabled();
+    expect(pressed).toHaveAttribute("aria-busy", "true");
+    expect(pressed).toHaveAttribute("aria-checked", "true");
     expect(invokeMock.mock.calls.filter(([command]) => command === "get_autostart_status")).toHaveLength(1);
 
     finishSave?.(true);
@@ -188,7 +191,7 @@ describe("ScanStartupSection", () => {
         onSettingChange={onSettingChange}
       />,
     );
-    expect(screen.getByRole("switch", { name: /开机自动启动.*保存中/ })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "开机自动启动" })).toBeDisabled();
   });
 
   it("void 回调依赖 busy 结束兜底重读，不在保存前读取旧状态", async () => {
@@ -203,7 +206,8 @@ describe("ScanStartupSection", () => {
     fireEvent.click(await screen.findByRole("switch", { name: "开机自动启动" }));
     expect(onSettingChange).toHaveBeenCalledWith("autostart_enabled", true);
     expect(invokeMock.mock.calls.filter(([command]) => command === "get_autostart_status")).toHaveLength(1);
-    expect(screen.getByRole("switch", { name: /开机自动启动.*保存中/ })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "开机自动启动" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "开机自动启动" })).toHaveAttribute("aria-busy", "true");
 
     rerender(
       <ScanStartupSection

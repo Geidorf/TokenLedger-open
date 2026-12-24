@@ -6,6 +6,7 @@ import { useT } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { ActionLabel } from '../ActionLabel';
+import { DisclosureNote } from '../Disclosure';
 
 export interface DatabaseFileHealth {
   exists: boolean;
@@ -96,8 +97,8 @@ export function DatabaseHealthCard() {
             ))}
           </ul>
         )}
-        {outcome?.fixed && <p className="settings-project-note" role="status">{t('dbHealth.fixed')}</p>}
-        {pending && <p className="settings-project-note" role="status">{t('dbHealth.pending')}</p>}
+        <DisclosureNote className="settings-project-note" role="status">{outcome?.fixed && t('dbHealth.fixed')}</DisclosureNote>
+        <DisclosureNote className="settings-project-note" role="status">{pending && t('dbHealth.pending')}</DisclosureNote>
         {last && (
           <p className="settings-project-note">
             {t(last.automatic ? 'dbHealth.lastAutomatic' : 'dbHealth.lastManual', {
@@ -108,7 +109,7 @@ export function DatabaseHealthCard() {
             })}
           </p>
         )}
-        {error && <p className="settings-project-note" role="alert">{error}</p>}
+        <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void check()} disabled={busy !== null}>
             <ActionLabel icon={Stethoscope} now={busy === 'check' && { text: t('dbHealth.checking') }}>{t('dbHealth.check')}</ActionLabel>

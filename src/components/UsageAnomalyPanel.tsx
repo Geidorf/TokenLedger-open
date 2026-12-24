@@ -11,9 +11,12 @@ import {
   type AnomalyFinding,
   type AnomalyReport,
 } from '../utils/usageAnomaly';
+import { ActionLabel } from './ActionLabel';
 import { InfoTip } from './InfoTip';
 import { useT } from '../i18n';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
+import { Disclosure, DisclosureChevron, DisclosureNote } from './Disclosure';
+import { Switch } from './Switch';
 import '../styles/usageAnomaly.css';
 
 const VISIBLE_FINDINGS = 6;
@@ -92,8 +95,12 @@ export function UsageAnomalyView({ report, error, notify, notifySaving, notifyEr
   const [expanded, setExpanded] = useState(false);
   const titleId = useId();
   const notifyId = useId();
+  const restId = useId();
   const findings = report?.findings ?? [];
-  const visible = expanded ? findings : findings.slice(0, VISIBLE_FINDINGS);
+  const rest = findings.slice(VISIBLE_FINDINGS);
+  const cards = (items: AnomalyFinding[]) => items.map((finding) => (
+    <FindingCard key={finding.id} finding={finding} now={now} dayStartHour={dayStartHour} onSelectDate={onSelectDate} />
+  ));
   const skipped = (report?.checks ?? []).filter((check) => check.state !== 'evaluated');
   const ruleTip = (
     <InfoTip label={t('usageAnomaly.rules.label')}>
@@ -120,23 +127,12 @@ export function UsageAnomalyView({ report, error, notify, notifySaving, notifyEr
         <div className="usage-anomaly-notify">
           <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
           <span id={notifyId}>{t('usageAnomaly.notify.label')}</span>
-          <button
-            type="button"
-            role="switch"
-            className={`sf-switch${notifySaving ? ' is-busy' : ''}`}
-            aria-labelledby={notifyId}
-            aria-checked={notify}
-            aria-busy={notifySaving || undefined}
-            disabled={notifySaving}
-            onClick={() => onNotifyChange(!notify)}
-          />
+          <Switch aria-labelledby={notifyId} checked={notify} saving={notifySaving} onChange={onNotifyChange} />
         </div>
       </div>
-      {notifyError && <p className="usage-anomaly-note is-error" role="alert">{notifyError}</p>}
+      <DisclosureNote className="usage-anomaly-note is-error" role="alert">{notifyError}</DisclosureNote>
 
-      {error && report && (
-        <p className="usage-anomaly-note is-error" role="alert">{t('usageAnomaly.status.stale')}</p>
-      )}
+      <DisclosureNote className="usage-anomaly-note is-error" role="alert">{error && report && t('usageAnomaly.status.stale')}</DisclosureNote>
       {error && !report ? (
         <div className="anomaly-status-banner" role="status">
           <Activity className="h-4 w-4 text-tertiary flex-none" />
@@ -153,16 +149,24 @@ export function UsageAnomalyView({ report, error, notify, notifySaving, notifyEr
           <span>{t('usageAnomaly.status.clean', { hours: report.recentHours, days: report.recentDays, baselineDays: report.baselineDays })}</span>
         </div>
       ) : (
-        <div className="anomaly-items-grid">
-          {visible.map((finding) => (
-            <FindingCard key={finding.id} finding={finding} now={now} dayStartHour={dayStartHour} onSelectDate={onSelectDate} />
-          ))}
-          {findings.length > visible.length && (
-            <button type="button" className="anomaly-item-card is-more" onClick={() => setExpanded(true)}>
-              <span className="anomaly-date">{t('usageAnomaly.more', { n: findings.length - visible.length })}</span>
+        <>
+          <div className="anomaly-items-grid">{cards(findings.slice(0, VISIBLE_FINDINGS))}</div>
+          <Disclosure open={expanded && rest.length > 0} id={restId}>
+            <div className="anomaly-items-grid is-rest">{cards(rest)}</div>
+          </Disclosure>
+          {rest.length > 0 && (
+            <button
+              type="button"
+              className="ghost-inline usage-anomaly-more"
+              aria-expanded={expanded}
+              aria-controls={expanded ? restId : undefined}
+              onClick={() => setExpanded(!expanded)}
+            >
+              <DisclosureChevron open={expanded} />
+              <ActionLabel align="start" now={expanded && { text: t('usageAnomaly.less'), icon: null }}>{t('usageAnomaly.more', { n: rest.length })}</ActionLabel>
             </button>
           )}
-        </div>
+        </>
       )}
 
       {report && skipped.length > 0 && (

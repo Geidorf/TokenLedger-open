@@ -8,6 +8,7 @@ import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { t } from '../i18n';
 import { formatLocalDateTime } from '../utils/format';
 import { ActionLabel } from './ActionLabel';
+import { DisclosureNote } from './Disclosure';
 
 type CurrentPrice = Record<'input' | 'output' | 'cache_input' | 'cache_write', number>;
 type SearchAction = 'initial' | 'search' | 'refresh' | null;
@@ -172,14 +173,11 @@ export function ModelsDevImportDialog({
           </button>
         </div>
 
-        {error && <div className="models-dev-notice models-dev-notice-error" role="alert">{error}</div>}
-        {result?.warning && <div className="models-dev-notice models-dev-notice-warning" role="status" aria-live="polite">{result.warning}</div>}
-        {pricesDirty && (
-          <div className="models-dev-notice models-dev-notice-warning">
-            <AlertTriangle className="h-4 w-4" />
-            {t('modelsDev.saveHint')}
-          </div>
-        )}
+        <DisclosureNote className="models-dev-notice models-dev-notice-error" role="alert">{error}</DisclosureNote>
+        <DisclosureNote className="models-dev-notice models-dev-notice-warning" role="status">{result?.warning}</DisclosureNote>
+        <DisclosureNote className="models-dev-notice models-dev-notice-warning">
+          {pricesDirty && <><AlertTriangle className="h-4 w-4" />{t('modelsDev.saveHint')}</>}
+        </DisclosureNote>
 
         <div className="models-dev-body">
           <div className="models-dev-results tl-scrollbar" aria-busy={loading}>

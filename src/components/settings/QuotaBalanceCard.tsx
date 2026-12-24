@@ -28,6 +28,7 @@ import {
 } from './SettingsPrimitives';
 import { QuotaSourceStatusShell } from './QuotaSourceStatusShell';
 import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 const BALANCE_STATE_TONES: Record<BalanceCardState, 'pending' | 'waiting' | 'ready' | 'blocked'> = {
   off: 'pending',
@@ -155,8 +156,8 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
                 busy={busy}
                 onChange={(checked) => void save(source, checked)}
               />
-              {source.enabled && <BalanceSourceStatus name={name} view={view} />}
-              {isRelay && !editing && (
+              <Disclosure open={source.enabled}><BalanceSourceStatus name={name} view={view} /></Disclosure>
+              <Disclosure open={isRelay && !editing} className="settings-fold">
                 <SettingsRow
                   label={t('qs.relay.title')}
                   hint={source.relay ? t('qs.relay.summary', { url: source.relay.balanceUrl, path: source.relay.valuePath, currency: source.relay.currency }) : t('qs.relay.notConfigured')}
@@ -174,8 +175,8 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
                     {source.relay ? t('qs.relay.change') : t('qs.relay.configure')}
                   </button>
                 </SettingsRow>
-              )}
-              {isRelay && editing && relayDraft && (
+              </Disclosure>
+              <Disclosure open={isRelay && editing}>{editing && relayDraft && (
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
@@ -228,11 +229,11 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
                     </div>
                   </SettingsRow>
                 </form>
-              )}
+              )}</Disclosure>
             </div>
           );
         })}
-        {error && <p className="settings-error" role="alert">{error}</p>}
+        <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
         <DisclosurePanel ariaLabel={t('qs.balance.boundary')} openSignal={enabledCount}>
           <p>{t('qs.balance.boundary1')}</p>
           <p>{t('qs.balance.boundary2')}</p>

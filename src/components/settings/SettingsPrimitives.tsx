@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as 
 import { ShieldCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Disclosure, DisclosureChevron } from '../Disclosure';
+import { Switch } from '../Switch';
 import { t, useLang } from '../../i18n';
 import { watchOutsidePress } from '../../utils/outsidePress';
 
@@ -100,23 +101,18 @@ interface SettingsToggleRowProps {
 export function SettingsToggleRow({ label, hint, icon, checked, disabled, busy = false, onChange }: SettingsToggleRowProps) {
   useLang();
   const hintId = useId();
-  const actionLabel = busy ? t('settings.toggle.savingAria', { label }) : label;
   return (
-    <SettingsRow label={label} hint={hint} hintId={hint ? hintId : undefined} icon={icon} busy={busy}>
+    <SettingsRow label={label} hint={hint} hintId={hint ? hintId : undefined} icon={icon}>
       <div className="settings-toggle-control">
-        <button
-          className={`sf-switch${busy ? ' is-busy' : ''}`}
-          type="button"
-          role="switch"
-          aria-label={actionLabel}
+        <Switch
+          aria-label={label}
           aria-describedby={hint ? hintId : undefined}
-          aria-checked={checked}
-          aria-busy={busy || undefined}
-          title={busy ? t('settings.toggle.savingTitle', { label }) : undefined}
+          checked={checked}
           disabled={disabled}
-          onClick={() => onChange(!checked)}
+          saving={busy}
+          savingNote={t('settings.toggle.saving')}
+          onChange={onChange}
         />
-        {busy && <span className="settings-toggle-feedback" role="status" aria-live="polite">{t('settings.toggle.saving')}</span>}
       </div>
     </SettingsRow>
   );

@@ -8,6 +8,7 @@ import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 export interface LocalBackupAutoView {
   enabled: boolean;
@@ -369,9 +370,9 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             <input className="settings-input" type="password" value={exportConfirm} disabled={busy === 'export'} autoComplete="new-password" onChange={(e) => setExportConfirm(e.target.value)} />
           </label>
         </div>
-        {exportConfirm !== '' && exportConfirm !== exportPass && (
-          <p className="settings-project-note" role="status">{t('backup.export.mismatch')}</p>
-        )}
+        <DisclosureNote className="settings-project-note" role="status">
+          {exportConfirm !== '' && exportConfirm !== exportPass && t('backup.export.mismatch')}
+        </DisclosureNote>
         <SettingsActionRow busy={busy !== null}>
           <button className="primary-inline" type="button" onClick={() => void doExport()} disabled={!exportReady || busy !== null}>
             <ActionLabel icon={Archive} now={busy === 'export' && { text: t('backup.export.busy') }}>{t('backup.export.action')}</ActionLabel>
@@ -403,7 +404,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             }} />
           </label>
         </div>
-        {files !== null && (
+        <Disclosure open={files !== null}>{files !== null && (
           files.length === 0 ? (
             <p className="settings-project-note" role="status">{t('backup.restore.noFiles')}</p>
           ) : (
@@ -419,7 +420,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
               ))}
             </ul>
           )
-        )}
+        )}</Disclosure>
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void listFiles()} disabled={dir.trim() === '' || busy !== null}>
             <FolderSearch className="h-4 w-4" />
@@ -430,7 +431,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
           </button>
         </SettingsActionRow>
 
-        {preview && sections && (
+        <Disclosure open={Boolean(preview && sections)}>{preview && sections && (
           <div className="settings-peer-preview" aria-label={t('backup.preview.label')}>
             <p className="settings-project-note">
               {t('backup.preview.source', { created: shortTime(preview.created), version: preview.appVersion })}
@@ -468,9 +469,9 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
               </button>
             </SettingsActionRow>
           </div>
-        )}
+        )}</Disclosure>
 
-        {result && (
+        <Disclosure open={Boolean(result)}>{result && (
           <div className="settings-peer-preview" role="status" aria-label={t('backup.result.label')}>
             <p className="settings-project-note">
               {t('backup.result.summary', {
@@ -498,7 +499,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
               </SettingsActionRow>
             )}
           </div>
-        )}
+        )}</Disclosure>
       </SettingsGroup>
 
       <SettingsGroup>
@@ -540,14 +541,14 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             />
           </label>
         </div>
-        {auto && (auto.lastRunAt || auto.nextDue) && (
-          <p className="settings-project-note" role="status">
+        <DisclosureNote className="settings-project-note" role="status">
+          {auto && (auto.lastRunAt || auto.nextDue) && <>
             {auto.lastRunAt && (auto.lastError
               ? t('backup.auto.lastFailed', { at: shortTime(auto.lastRunAt), error: auto.lastError })
               : t('backup.auto.lastOk', { at: shortTime(auto.lastRunAt) }))}
             {auto.nextDue && ` ${t('backup.auto.next', { at: shortTime(auto.nextDue) })}`}
-          </p>
-        )}
+          </>}
+        </DisclosureNote>
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void saveAuto()} disabled={autoDir.trim() === '' || busy !== null}>
             <ActionLabel icon={Save} now={busy === 'saveAuto' && { text: t('backup.saving') }}>{t('backup.auto.save')}</ActionLabel>
@@ -557,8 +558,8 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
           </button>
         </SettingsActionRow>
 
-        {error && <p className="settings-project-note" role="alert">{error}</p>}
-        {note && <p className="settings-project-note" role="status">{note}</p>}
+        <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
+        <DisclosureNote className="settings-project-note" role="status">{note}</DisclosureNote>
 
         <DisclosurePanel title={t('backup.details.title')}>
           <div className="settings-project-copy">

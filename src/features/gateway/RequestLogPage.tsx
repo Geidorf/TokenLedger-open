@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Radio, RefreshCw, ScrollText, Search } from 'lucide-react';
 import { ActionLabel, SpinIcon } from '../../components/ActionLabel';
-import { DisclosureChevron, DisclosureRow } from '../../components/Disclosure';
+import { DisclosureChevron, DisclosureNote, DisclosureRow } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { InfoTip } from '../../components/InfoTip';
 import { Seg } from '../../components/kit';
@@ -355,7 +355,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
           {page ? <>{t('requestLog.summary.matched', { total })}{total > 0 && <>{t('requestLog.summary.showing', { from: offset + 1, to: pageEnd })}</>} · {t('requestLog.summary.retained', { count: page.retained })}{page.oldest && <>{t('requestLog.summary.oldest', { time: shortTime(page.oldest) })}</>}</> : t('requestLog.loading')}
           <InfoTip label={t('requestLog.info.label')}>{t('requestLog.info.body')}</InfoTip>
         </p>
-        {error && <p className="mw-caption is-danger" role="alert">{error}</p>}
+        <DisclosureNote className="mw-caption is-danger" role="alert">{error}</DisclosureNote>
         <ContentSamplingPanel compact controller={contentSampling} onNotify={onNotify} />
         {page && page.retained === 0 ? (
           <EmptyState variant="inset" icon={ScrollText} title={t('requestLog.empty.title')} description={t('requestLog.empty.body')} />

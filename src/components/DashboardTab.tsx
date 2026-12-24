@@ -3,6 +3,7 @@ import { Cloud, FolderSearch, LayoutGrid, RefreshCw, Settings, SlidersHorizontal
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
 import { ActionLabel } from './ActionLabel';
 import { CacheFlowPanel } from './CacheFlowPanel';
+import { Disclosure } from './Disclosure';
 import { UsageAnomalyPanel } from './UsageAnomalyPanel';
 import { CostEfficiencyQuadrantPanel } from './CostEfficiencyQuadrantPanel';
 import { HeatmapSection } from './HeatmapSection';
@@ -558,6 +559,7 @@ export function DashboardTab({
     onSourceVisible={(id, visible) => displayPreferences.setQuotaSourceVisible(id, visible, sourceOptions.map(source => source.id))}
     onSourceMove={(id, direction) => displayPreferences.moveQuotaSource(id, direction, sourceOptions.map(source => source.id))}
   />;
+  const hasUnsynced = scope === 'cloud' && unsyncedRecords !== null && unsyncedRecords > 0;
   const heldRangeStatus = (
     <div role="status">
       {heldRangeNotice ? <p className="page-subtitle">{heldRangeNotice}</p> : null}
@@ -641,7 +643,7 @@ export function DashboardTab({
           </div>
           <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />{t('dashboard.display.adjust')}</button>
         </div>
-        {cloudRecovery && (
+        <Disclosure open={Boolean(cloudRecovery)}>{cloudRecovery && (
           <div className="cloud-recovery-banner" id="cloud-sync-recovery" role="status">
             <div>
               <strong>{cloudRecovery.title}</strong>
@@ -649,8 +651,8 @@ export function DashboardTab({
             </div>
             <button className="secondary-inline" type="button" onClick={onOpenCloudSettings}>{t('dashboard.openSettings')}</button>
           </div>
-        )}
-        {scope === 'cloud' && unsyncedRecords !== null && unsyncedRecords > 0 && (
+        )}</Disclosure>
+        <Disclosure open={hasUnsynced}>{hasUnsynced && (
           <div className="data-coverage-banner" role="status">
             <TriangleAlert className="h-4 w-4" />
             <span>{t('dashboard.unsynced.anywhere', { count: formatNum(unsyncedRecords) })}</span>
@@ -666,8 +668,8 @@ export function DashboardTab({
               {cloudSyncButtonLabel}
             </button>
           </div>
-        )}
-        {statsRecovery && (
+        )}</Disclosure>
+        <Disclosure open={Boolean(statsRecovery)}>{statsRecovery && (
           <div className="cloud-recovery-banner" role="alert" aria-busy={statsRecoveryBusy}>
             <div>
               <strong>{statsRecovery.title}</strong>
@@ -675,14 +677,14 @@ export function DashboardTab({
             </div>
             {renderStatsRecoveryActions('banner')}
           </div>
-        )}
-        {cardVisible('quota') && quotaError && (
+        )}</Disclosure>
+        <Disclosure open={cardVisible('quota') && Boolean(quotaError)}>
           <QuotaRecoveryCue
             busy={quotaRecoveryBusy}
             onRefresh={onRefreshQuotas}
             onOpenSettings={onOpenQuotaSettings}
           />
-        )}
+        </Disclosure>
         {cardVisible('quota') && <QuotaPanel
           providers={quotaProviders}
           loading={quotaLoading}
@@ -825,7 +827,7 @@ export function DashboardTab({
         </div>
       </div>
 
-      {cloudRecovery && (
+      <Disclosure open={Boolean(cloudRecovery)}>{cloudRecovery && (
         <div className="cloud-recovery-banner" id="cloud-sync-recovery" role="status">
           <div>
             <strong>{cloudRecovery.title}</strong>
@@ -833,9 +835,9 @@ export function DashboardTab({
           </div>
           <button className="secondary-inline" type="button" onClick={onOpenCloudSettings}>{t('dashboard.openSettings')}</button>
         </div>
-      )}
+      )}</Disclosure>
 
-      {scope === 'cloud' && unsyncedRecords !== null && unsyncedRecords > 0 && (
+      <Disclosure open={hasUnsynced}>{hasUnsynced && (
         <div className="data-coverage-banner" role="status">
           <TriangleAlert className="h-4 w-4" />
           <span>{t('dashboard.unsynced.baseline', { count: formatNum(unsyncedRecords) })}</span>
@@ -851,8 +853,8 @@ export function DashboardTab({
             {cloudSyncButtonLabel}
           </button>
         </div>
-      )}
-      {statsRecovery && (
+      )}</Disclosure>
+      <Disclosure open={Boolean(statsRecovery)}>{statsRecovery && (
         <div className="cloud-recovery-banner" role="alert" aria-busy={statsRecoveryBusy}>
           <div>
             <strong>{statsRecovery.title}</strong>
@@ -860,7 +862,7 @@ export function DashboardTab({
           </div>
           {renderStatsRecoveryActions('banner')}
         </div>
-      )}
+      )}</Disclosure>
 
       {editingLayout && <DashboardLayoutToolbar
         layout={dashboardLayouts.layout}
@@ -903,7 +905,9 @@ export function DashboardTab({
                 overviewStats={stats} pendingUploads={unsyncedRecords} focusTrackRef={focusTrend} />;
             case 'quota':
               return <div ref={quotaSectionRef} tabIndex={-1} aria-label={t('dashboard.quotaDetail.aria')} className="dashboard-preference-module quota-details-anchor">
-                {quotaError && <QuotaRecoveryCue busy={quotaRecoveryBusy} onRefresh={onRefreshQuotas} onOpenSettings={onOpenQuotaSettings} />}
+                <Disclosure open={Boolean(quotaError)}>
+                  <QuotaRecoveryCue busy={quotaRecoveryBusy} onRefresh={onRefreshQuotas} onOpenSettings={onOpenQuotaSettings} />
+                </Disclosure>
                 <QuotaPanel providers={quotaProviders} loading={quotaLoading} error={quotaError} showRecoveryActions={false}
                   quotaSyncStatus={quotaSyncStatus} onRefresh={onRefreshQuotas} onSyncNow={onQuotaSyncNow}
                   onOpenSettings={onOpenQuotaSettings} onNotify={onQuotaNotify}

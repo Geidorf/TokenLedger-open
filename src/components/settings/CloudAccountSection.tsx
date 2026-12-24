@@ -12,6 +12,7 @@ import {
 } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 import { ActionLabel, IconSwap } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 export interface CloudAccountSectionProps {
   cloudConfig: CloudConfig;
@@ -209,7 +210,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
             </SettingsActionRow>
           </>
         )}
-        {props.setup.lastError && <p className="form-error cloud-setup-error" role="alert">{props.setup.lastError}</p>}
+        <DisclosureNote className="form-error cloud-setup-error" role="alert">{props.setup.lastError}</DisclosureNote>
       </SettingsCard>
 
       <SettingsCard title={t('cloud.config.card')}>
@@ -250,16 +251,12 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
                 <IconSwap icon={Eye} to={EyeOff} active={keyVisible} />
               </button>
             </SettingsRow>
-            {locked && (
+            <Disclosure open={locked} className="settings-fold">
               <SettingsRow label={t('cloud.config.edit')} hint={t('cloud.config.editHint')} icon={ShieldCheck}>
                 <span className="settings-value">{t('cloud.config.locked')}</span>
               </SettingsRow>
-            )}
-            {props.configError && (
-              <p className="form-error settings-form-feedback" id="cloud-config-error" role="alert">
-                {props.configError}
-              </p>
-            )}
+            </Disclosure>
+            <DisclosureNote className="form-error settings-form-feedback" id="cloud-config-error" role="alert">{props.configError}</DisclosureNote>
             <SettingsActionRow busy={props.busy.config || props.busy.sync}>
               {!locked ? (
                 <button
@@ -338,11 +335,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
               <IconSwap icon={Eye} to={EyeOff} active={passwordVisible} />
             </button>
           </SettingsRow>
-          {props.authError && (
-            <p className="form-error settings-form-feedback" id="cloud-auth-error" role="alert">
-              {props.authError}
-            </p>
-          )}
+          <DisclosureNote className="form-error settings-form-feedback" id="cloud-auth-error" role="alert">{props.authError}</DisclosureNote>
           <SettingsActionRow busy={props.busy.auth}>
             {!locked ? (
               <>

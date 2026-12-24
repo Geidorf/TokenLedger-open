@@ -6,7 +6,7 @@
 .dashboard-preferences-dialog section { display: grid; gap: 8px; }
 .dashboard-preferences-dialog h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .dashboard-preferences-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border); }
-.dashboard-preferences-tabs [role='tab'] { min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-text-secondary); font-size: 13px; font-weight: 500; transition: color var(--motion-hover) var(--ease-out-quart), border-color var(--motion-hover) var(--ease-out-quart); }
+.dashboard-preferences-tabs [role='tab'] { min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-text-secondary); font-size: 13px; font-weight: 500; }
 .dashboard-preferences-tabs [role='tab'][aria-selected='true'] { border-bottom-color: var(--color-primary); color: var(--color-text-primary); }
 .dashboard-preferences-panel { min-height: 0; overflow-y: auto; padding-right: 2px; align-content: start; }
 .dashboard-preference-list { border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
@@ -25,5 +25,5 @@
 .dashboard-preferences-empty { margin: 0; color: var(--color-text-secondary); font-size: 13px; }
 .dashboard-preferences-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--color-border); background: var(--color-bg-panel); }
 .dashboard-preferences-reset-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
-.dashboard-preference-module { display: grid; gap: var(--space-6); }
+.dashboard-preference-module { display: flex; min-width: 0; flex-direction: column; gap: var(--space-6); }
 @media (max-width: 420px) { .dashboard-preferences-dialog { width: calc(100vw - 16px); padding: 16px; } }

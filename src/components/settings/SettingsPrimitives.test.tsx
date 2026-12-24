@@ -27,25 +27,30 @@ describe('DisclosurePanel', () => {
 describe('SettingsToggleRow', () => {
   it('保存期间显示动作反馈并阻止重复切换', () => {
     const onChange = vi.fn();
-    render(
-      <SettingsToggleRow
-        label="开机自动启动"
-        hint="保存到当前设备"
-        icon={Power}
-        checked={false}
-        disabled
-        busy
-        onChange={onChange}
-      />,
-    );
+    function Row() {
+      const [busy, setBusy] = useState(false);
+      return (
+        <SettingsToggleRow
+          label="开机自动启动"
+          hint="保存到当前设备"
+          icon={Power}
+          checked={false}
+          disabled={busy}
+          busy={busy}
+          onChange={(checked) => { onChange(checked); setBusy(true); }}
+        />
+      );
+    }
+    render(<Row />);
+    const toggle = screen.getByRole('switch', { name: '开机自动启动' });
+    fireEvent.click(toggle);
 
-    const toggle = screen.getByRole('switch', { name: '开机自动启动，保存中' });
     expect(toggle).toBeDisabled();
     expect(toggle).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('status')).toHaveTextContent('保存中…');
 
     fireEvent.click(toggle);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledOnce();
   });
 
   it('空闲时用可见标签命名、关联说明并如实报告开关状态', () => {

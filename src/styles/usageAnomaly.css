@@ -12,6 +12,16 @@
   color: var(--color-warning);
   border: 1px solid var(--color-border);
 }
+/* At most three columns: the six cards shown first then always fill whole rows,
+   and the rest continue the same columns when they unfold below. */
+.usage-anomaly-panel .anomaly-items-grid {
+  grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 2 * var(--space-3)) / 3)), 1fr));
+}
+.usage-anomaly-panel .anomaly-items-grid.is-rest {
+  grid-template-columns: repeat(auto-fill, minmax(max(220px, calc((100% - 2 * var(--space-3)) / 3)), 1fr));
+}
+.usage-anomaly-more { margin-top: var(--space-1); padding-inline: var(--space-2); color: var(--color-primary); }
+.usage-anomaly-more:hover:not(:disabled) { color: var(--color-primary); }
 .usage-anomaly-notify {
   display: inline-flex;
   align-items: center;

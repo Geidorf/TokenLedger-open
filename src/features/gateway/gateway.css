@@ -79,7 +79,7 @@
 .mw-table .tl-drawer-sheet { padding: 0 10px 10px; }
 .mw-table .is-danger { color: var(--color-danger-text); }
 
-.mw-editor { display: grid; gap: 14px; padding: 0 20px 20px; overflow-y: auto; }
+.mw-editor { display: flex; flex-direction: column; gap: 14px; padding: 0 20px 20px; overflow-y: auto; }
 .mw-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mw-editor-row > .mw-flex { flex: 1; }
 .mw-editor .mw-members li { grid-template-columns: auto 1fr auto auto auto auto; }
@@ -171,8 +171,6 @@
 
 @media (max-width: 520px) {
   /* The longest example/code value must not size the grid track. */
-  .mw-page-stack.mw-gateway-stack,
-  .mw-gateway-stack .mw-panel,
   .mw-gateway-stack .mw-connect {
     min-width: 0;
     grid-template-columns: minmax(0, 1fr);

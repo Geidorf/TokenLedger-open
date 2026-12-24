@@ -20,6 +20,18 @@
      curves is in tokens.css.
    ========================================================================== */
 
+/* How any control answers: colour, fill, edge, shadow and dimming at the hover
+   step, the press at the press step. index.css gives it to every control. */
+:root {
+  --tl-control-motion:
+    color var(--motion-hover) var(--ease-out-quart),
+    background-color var(--motion-hover) var(--ease-out-quart),
+    border-color var(--motion-hover) var(--ease-out-quart),
+    box-shadow var(--motion-hover) var(--ease-out-quart),
+    opacity var(--motion-hover) var(--ease-out-quart),
+    transform var(--motion-press) var(--ease-out-quart);
+}
+
 @keyframes tl-enter-up {
   from {
     opacity: 0;
@@ -197,11 +209,7 @@
     transition: none;
   }
 
-  /* Tactile press feedback for buttons and clickable rows. */
-  .tl-press {
-    transition: transform var(--motion-press) var(--ease-out-quart);
-  }
-
+  /* Tactile press feedback for clickable cards. */
   .tl-press:active:not(:disabled) {
     transform: scale(var(--press-scale));
   }
@@ -355,6 +363,16 @@
   .tl-live-dot {
     animation: tl-pulse-ring var(--motion-live) var(--ease-out-quart) infinite;
   }
+}
+
+/* A control that is locked while its own action is saved keeps its looks at first:
+   most saves are over before the dimming would start, and a page of switches must
+   not blink because one of them was pressed. The switch's own pseudo-elements carry
+   its state, not the lock, so they answer at once. */
+:where(button, input, select, textarea):where(:disabled),
+:where(button:not([role="switch"])):where(:disabled)::before,
+:where(button:not([role="switch"])):where(:disabled)::after {
+  transition-delay: var(--motion-hover) !important;
 }
 
 /* The detail row of a table: the cell only holds the clip, whose content slides

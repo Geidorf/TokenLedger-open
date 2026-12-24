@@ -230,13 +230,13 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 /* ── 托盘挂件顶栏：范围分段 + 四个图标。视觉 30px，命中区 44×44（GLB-03）。 ── */
 .wl-bar { position: relative; z-index: var(--z-raised); display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 8px; height: 42px; padding: 12px 18px 0; }
 .wl-seg { display: flex; flex: none; padding: 2px; border-radius: 9px; background: var(--wl-seg); --seg-bg: var(--wl-seg-on); --seg-shadow: var(--wl-seg-on-shadow); --seg-radius: var(--radius-button); }
-.wl-seg-btn { position: relative; display: block; min-width: 44px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-button); background: transparent; color: var(--wl-text-3); font: inherit; font-size: 12px; font-weight: 500; line-height: 26px; text-align: center; white-space: nowrap; cursor: pointer; transition: color var(--motion-hover) var(--ease-out-quart); }
+.wl-seg-btn { position: relative; display: block; min-width: 44px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-button); background: transparent; color: var(--wl-text-3); font: inherit; font-size: 12px; font-weight: 500; line-height: 26px; text-align: center; white-space: nowrap; cursor: pointer; }
 /* 命中区向上扩到窗口顶边、向下扩 4px：44 高，不压下面的标题行。 */
 .wl-seg-btn::after { content: ''; position: absolute; top: -14px; right: 0; bottom: -4px; left: 0; }
 .wl-seg-btn[aria-pressed='true'], .wl-seg-btn[data-active='true'] { color: var(--wl-text); }
 .wl-seg:not(.tl-seg) .wl-seg-btn[data-active='true'] { background: var(--wl-seg-on); box-shadow: var(--wl-seg-on-shadow); }
 .wl-icons { display: flex; flex: none; gap: 14px; }
-.wl-icon-btn { position: relative; display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--wl-text-2); cursor: pointer; transition: background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart); }
+.wl-icon-btn { position: relative; display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--wl-text-2); cursor: pointer; }
 .wl-icon-btn:active:not(:disabled) { transform: scale(var(--press-scale-icon)); }
 .wl-icon-btn::after { content: ''; position: absolute; inset: -7px; }
 .wl-bar .wl-icon-btn::after { top: -12px; bottom: -2px; }
@@ -353,7 +353,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-recent .wl-meta { flex: none; }
 
 .wl-toggles { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.wl-toggle { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: var(--radius-lg); background: var(--wl-seg); color: var(--wl-text-3); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; transition: background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart); }
+.wl-toggle { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: var(--radius-lg); background: var(--wl-seg); color: var(--wl-text-3); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
 .wl-toggle:active:not(:disabled) { transform: scale(var(--press-scale)); }
 .wl-toggle:hover:not(:disabled) { background: var(--wl-hover); }
 .wl-toggle[data-on='true'] { background: color-mix(in srgb, var(--wl-ok) 16%, transparent); color: var(--wl-text); }

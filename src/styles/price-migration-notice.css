@@ -29,9 +29,10 @@
 }
 
 .price-migration-notice-body {
-  display: grid;
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
+  flex-direction: column;
   gap: 8px;
 }
 

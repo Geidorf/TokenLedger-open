@@ -15,13 +15,14 @@
 .behavior-range-note svg { flex:none; margin-top:.15rem; color:var(--behavior-accent); }
 /* T10.150：范围快选改用共享 .segmented 轨道 + 滑动选中指示（tl-seg），
    自身只负责跟自定义区间输入并排布局，不再自带边框/底色的外层小卡片。 */
-.behavior-range-bar { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+.behavior-range-bar { display:flex; flex-direction:column; gap:.6rem; }
+.behavior-range-segmented { align-self:flex-start; }
 .behavior-range-segmented.tl-seg button.active { background:transparent; box-shadow:none; }
-.behavior-custom-range { display:flex; align-items:center; gap:.4rem; margin-left:auto; color:var(--color-text-muted); font-size:.8rem; }
+.behavior-custom-range { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; color:var(--color-text-muted); font-size:.8rem; }
 .behavior-range-bar input, .behavior-analysis-view select { min-width:8.5rem; min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-input); padding:0 .6rem; color:var(--color-text-primary); background:var(--color-bg-input); }
 .behavior-custom-range .behavior-apply-range, .behavior-selection-bar button { min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-button); padding:.4rem .75rem; background:var(--color-bg-elevated); color:var(--color-text-primary); cursor:pointer; }
 .behavior-custom-range .behavior-apply-range:disabled, .behavior-selection-bar button:disabled { opacity:.5; cursor:not-allowed; }
-.behavior-range-error { margin:-.35rem 0 0; color:var(--color-danger); font-size:.8rem; }
+.behavior-range-error { margin:0; color:var(--color-danger); font-size:.8rem; }
 .behavior-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-4); }
 /* KPI tile consistent with the dashboard KPI spec: icon in a tinted 32px/8
    radius tile, 13/500 label, 20/600 value (5.4 规格，T10.150). */
@@ -51,7 +52,7 @@
 .behavior-rank-note { margin:0; padding:.45rem .65rem; border-radius:var(--radius-button); background:var(--color-bg-subtle); color:var(--color-text-secondary); font-size:12px; line-height:1.5; }
 .behavior-rank-note.is-attention { background:var(--color-warning-subtle); }
 /* 逐轮分析定位失败的播报区常驻（空时无高度），只更新其中文字，读屏才会可靠播报。 */
-.behavior-rank-live > .behavior-rank-note { margin-bottom:.4rem; }
+.behavior-rank-live .behavior-rank-note { margin-bottom:.4rem; }
 .behavior-rank-empty { margin:.4rem 0 0; color:var(--color-text-tertiary); font-size:.8rem; }
 /* position:relative contains the rows' .sr-only labels (absolute): without it
    they escape the page's scroll container and make the whole document scroll. */
@@ -65,7 +66,7 @@
 .behavior-rank-list.has-actions .behavior-rank-row { grid-template-columns:minmax(0,1fr) 6.25rem; }
 .behavior-rank-row + .behavior-rank-row { border-top:1px solid var(--color-border-row); }
 .behavior-rank-main { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name value" "meta aside"; align-items:center; column-gap:.75rem; row-gap:2px; width:100%; min-height:44px; margin:2px 0; padding:.45rem 8px; border:0; border-radius:var(--radius-button); background:transparent; color:inherit; font:inherit; text-align:left; }
-button.behavior-rank-main { grid-template-columns:minmax(0,1fr) auto 16px; grid-template-areas:"name value go" "meta aside go"; cursor:pointer; transition:background-color var(--motion-hover) var(--ease-out-quart); }
+button.behavior-rank-main { grid-template-columns:minmax(0,1fr) auto 16px; grid-template-areas:"name value go" "meta aside go"; cursor:pointer; }
 button.behavior-rank-main:hover { background:var(--color-bg-hover-soft); }
 .behavior-rank-main:focus-visible, .behavior-rank-action:focus-visible { outline:2px solid var(--color-primary); outline-offset:-2px; }
 .behavior-rank-name { grid-area:name; display:flex; align-items:center; gap:7px; min-width:0; color:var(--color-text-primary); font-size:13px; font-weight:var(--weight-label); }
@@ -76,7 +77,7 @@ button.behavior-rank-main:hover { background:var(--color-bg-hover-soft); }
 .behavior-rank-aside.is-unavailable { color:var(--color-text-tertiary); }
 .behavior-rank-go { grid-area:go; justify-self:end; color:var(--color-text-tertiary); }
 button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secondary); }
-.behavior-rank-action { display:inline-flex; justify-self:end; align-items:center; justify-content:center; gap:5px; min-width:44px; min-height:44px; margin-right:8px; padding:0 10px; border:0; border-radius:var(--radius-button); background:transparent; color:var(--color-text-secondary); font:inherit; font-size:12px; font-weight:var(--weight-label); white-space:nowrap; cursor:pointer; transition:background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart); }
+.behavior-rank-action { display:inline-flex; justify-self:end; align-items:center; justify-content:center; gap:5px; min-width:44px; min-height:44px; margin-right:8px; padding:0 10px; border:0; border-radius:var(--radius-button); background:transparent; color:var(--color-text-secondary); font:inherit; font-size:12px; font-weight:var(--weight-label); white-space:nowrap; cursor:pointer; }
 .behavior-rank-action:hover { background:var(--color-bg-hover-mid); color:var(--color-text-primary); }
 .behavior-rank-action[aria-busy="true"] { cursor:progress; }
 .behavior-rank-action-slot { display:block; }
@@ -118,7 +119,6 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 @media (max-width: 760px) {
   .behavior-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .behavior-chart-grid, .behavior-detail-grid { grid-template-columns:1fr; }
-  .behavior-custom-range { width:100%; margin-left:0; flex-wrap:wrap; }
   .behavior-range-bar input { flex:1; min-width:7rem; }
   .behavior-chart { height:15rem; }
   .behavior-heatmap-grid { grid-template-columns:64px repeat(24, 26px); min-width:760px; }
@@ -136,7 +136,6 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
   gap: 0.5rem;
 }
 
-.behavior-custom-range { margin-left:0; flex-basis:100%; flex-wrap:wrap; }
 .behavior-applied-range { color:var(--color-text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
 .behavior-range-bar input[aria-invalid="true"] { border-color:var(--color-danger); }
 .behavior-heading-info { flex-wrap:wrap; }

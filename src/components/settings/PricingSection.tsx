@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import type { BusyState, ModelsDevCandidate } from '../../types';
-import { Disclosure, DisclosureChevron } from '../Disclosure';
+import { Disclosure, DisclosureChevron, DisclosureNote } from '../Disclosure';
 import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
@@ -194,7 +194,7 @@ export function PricingSection(props: PricingSectionProps) {
           </button>
         </SettingsRow>
         <PriceTableStatusRow refreshKey={props.pricesDirty ? 'dirty' : props.pricesText} />
-        {(props.pricesLoadError || props.pricesLoading) && (
+        <Disclosure open={Boolean(props.pricesLoadError) || props.pricesLoading}>
           <div
             className="settings-pricing-load-error"
             role={props.pricesLoadError ? 'alert' : 'status'}
@@ -219,7 +219,7 @@ export function PricingSection(props: PricingSectionProps) {
               <ActionLabel icon={RefreshCw} now={props.pricesLoading && { text: t('pricing.reload.reading') }}>{t('pricing.reload.label')}</ActionLabel>
             </button>
           </div>
-        )}
+        </Disclosure>
         <Disclosure open={pricingExpanded} id="settings-pricing-editor">{() => <div className="settings-pricing-expanded">
           <div className="settings-pricing-toolbar">
             <span className="settings-pricing-unit">{t('pricing.unit')}</span>
@@ -387,11 +387,7 @@ export function PricingSection(props: PricingSectionProps) {
               aria-describedby={props.pricesError ? 'price-editor-error' : undefined}
             />
           )}
-          {props.pricesError && (
-            <p className="form-error" id="price-editor-error">
-              {props.pricesError}
-            </p>
-          )}
+          <DisclosureNote className="form-error" id="price-editor-error">{props.pricesError}</DisclosureNote>
           <SettingsActionRow busy={pricesBusy}>
             <button
               className="primary-inline"

@@ -30,7 +30,7 @@ import {
   selectCompanyQuotaWindows,
   type QuotaDisplayGroup,
 } from '../utils/quotaDisplay';
-import { Disclosure, DisclosureChevron, DisclosureDetails } from './Disclosure';
+import { Disclosure, DisclosureChevron, DisclosureDetails, DisclosureNote } from './Disclosure';
 import { EmptyState } from './EmptyState';
 import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
@@ -353,9 +353,7 @@ export function QuotaPanel({
             <span className="sr-only">{t('quota.panel.sr')}</span>
           </h2>
           <p className="quota-panel-subtitle">{t('quota.panel.subtitle')}</p>
-          {quotaSyncStatus.state === 'paused' && (
-            <p role="status">{t('quota.panel.paused')}</p>
-          )}
+          <DisclosureNote role="status">{quotaSyncStatus.state === 'paused' && t('quota.panel.paused')}</DisclosureNote>
         </div>
         <div className="quota-panel-actions">
           {(!error || showRecoveryActions) && (
@@ -374,7 +372,7 @@ export function QuotaPanel({
           )}
         </div>
       </div>
-      {error && (showRecoveryActions ? (
+      <Disclosure open={Boolean(error)}>{error && (showRecoveryActions ? (
         <div className="quota-panel-error" role="alert">
           <div className="quota-panel-error-copy">
             <strong>{t('quota.error.title')}</strong>
@@ -396,7 +394,7 @@ export function QuotaPanel({
             {hasProviderSnapshot && <span className="quota-panel-error-detail">{t('quota.error.snapshotTop')}</span>}
           </div>
         </div>
-      ))}
+      ))}</Disclosure>
       {providers.length === 0 && loading ? (
         <div className="quota-panel-loading">{t('quota.loading')}</div>
       ) : (

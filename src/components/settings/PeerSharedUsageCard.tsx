@@ -7,6 +7,7 @@ import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from 
 import { t, useLang } from '../../i18n';
 import { formatLocalDateTime } from '../../utils/format';
 import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 export interface PeerSharedComputer {
   id: string;
@@ -89,8 +90,8 @@ export function PeerSharedUsageCard() {
         <p className="settings-project-copy">
           {t('peer.intro')}
         </p>
-        {error && <p className="settings-project-note" role="alert">{error}</p>}
-        {note && <p className="settings-project-note" role="status">{note}</p>}
+        <DisclosureNote className="settings-project-note" role="alert">{error}</DisclosureNote>
+        <DisclosureNote className="settings-project-note" role="status">{note}</DisclosureNote>
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void list()} disabled={busy !== null}>
             <ActionLabel icon={Monitor} now={busy === 'list' && { text: t('peer.listing') }}>{t('peer.list')}</ActionLabel>
@@ -100,7 +101,7 @@ export function PeerSharedUsageCard() {
             <ActionLabel icon={Trash2} now={busy === 'clear' && { text: t('peer.clearing') }}>{t('peer.clear')}</ActionLabel>
           </button>
         </SettingsActionRow>
-        {listing && listing.computers.length > 0 && (
+        <Disclosure open={Boolean(listing?.computers.length)}>{listing && (
           <div className="settings-peer-preview" aria-label={t('peer.region')}>
             <ul className="settings-peer-list">
               {listing.computers.map((c) => (
@@ -115,11 +116,11 @@ export function PeerSharedUsageCard() {
             </ul>
             <SettingsActionRow busy={busy !== null}>
               <button className="primary-inline" type="button" onClick={() => void pull()} disabled={busy !== null}>
-                {busy === 'pull' ? t('peer.pulling') : picked.size > 0 ? t('peer.pullSome', { count: picked.size }) : t('peer.pullNone')}
+                <ActionLabel now={busy === 'pull' && { text: t('peer.pulling') }}>{picked.size > 0 ? t('peer.pullSome', { count: picked.size }) : t('peer.pullNone')}</ActionLabel>
               </button>
             </SettingsActionRow>
           </div>
-        )}
+        )}</Disclosure>
         <DisclosurePanel title={t('peer.details')}>
           <div className="settings-project-copy">
             <ul>

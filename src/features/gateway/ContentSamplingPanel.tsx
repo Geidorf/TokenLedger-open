@@ -1,5 +1,7 @@
 import { EyeOff, ShieldCheck, Trash2 } from 'lucide-react';
 import { IconSwap } from '../../components/ActionLabel';
+import { Disclosure, DisclosureNote } from '../../components/Disclosure';
+import { Switch } from '../../components/Switch';
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t, useLang } from '../../i18n';
@@ -204,7 +206,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
               <p>{detail}</p>
             </div>
           </div>
-          <button type="button" role="switch" aria-checked={authorized} aria-label={t('sampling.switchLabel')} disabled={!status || busy} className="sf-switch" onClick={() => (authorized ? openStop() : openEnable())} />
+          <Switch aria-label={t('sampling.switchLabel')} checked={authorized} disabled={!status || busy} onChange={(on) => (on ? openEnable() : openStop())} />
         </div>
         <div className="content-sampling-foot">
           <span className={`content-sampling-state${active ? ' is-active' : ''}`}>{stateLabel}</span>
@@ -214,7 +216,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
           {status && status.storedCount > 0 && <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={() => setDialog('delete')}><Trash2 className="h-3.5 w-3.5" />{t('sampling.deleteAll')}</button>}
           {!authorized && status && <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={openEnable}>{t('sampling.configure')}</button>}
         </div>
-        {sampling.error && <p className="mw-caption is-danger" role="alert">{sampling.error}</p>}
+        <DisclosureNote className="mw-caption is-danger" role="alert">{sampling.error}</DisclosureNote>
       </section>
 
       {dialog === 'enable' && (
@@ -227,10 +229,11 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
               label={t('sampling.mode.label')}
               size="sm"
             />
-            {mode === 'next' ? (
+            <Disclosure open={mode === 'next'}>
               <label className="content-sampling-field">{t('sampling.count')}<input type="number" min={1} max={200} value={count} onChange={(event) => setCount(Number(event.target.value))} /></label>
-            ) : (
-              <>
+            </Disclosure>
+            <Disclosure open={mode === 'filter'}>
+              <div className="content-sampling-form">
                 <p className="mw-caption">{t('sampling.agentGroupHint')}</p>
                 <div className="content-sampling-grid">
                   <label className="content-sampling-field">{t('sampling.agent')}<input value={agent} onChange={(event) => setAgent(event.target.value)} placeholder={t('sampling.any')} /></label>
@@ -238,8 +241,8 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
                   <label className="content-sampling-field">{t('sampling.duration')}<input type="number" min={1} max={24} value={durationHours} onChange={(event) => setDurationHours(Number(event.target.value))} /></label>
                 </div>
                 <label className="content-sampling-check"><input type="checkbox" checked={failuresOnly} onChange={(event) => setFailuresOnly(event.target.checked)} />{t('sampling.failuresOnly')}</label>
-              </>
-            )}
+              </div>
+            </Disclosure>
             <ul className="content-sampling-warning">
               <li>{t('sampling.warning.content')}</li>
               <li>{t('sampling.warning.context')}</li>
@@ -248,7 +251,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
               <li>{t('sampling.warning.limits')}</li>
             </ul>
             <label className="content-sampling-check is-confirm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />{t('sampling.confirm')}</label>
-            {formError && <p className="mw-caption is-danger" role="alert">{formError}</p>}
+            <DisclosureNote className="mw-caption is-danger" role="alert">{formError}</DisclosureNote>
             <footer className="confirm-dialog-actions">
               <button type="button" className="ghost-inline" disabled={busy} onClick={closeDialog}>{t('sampling.cancel')}</button>
               <button type="button" className="primary-inline" disabled={busy || !confirmed} onClick={enable}>{t('sampling.enable.action')}</button>
@@ -262,7 +265,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
           <div className="content-sampling-form">
             <label className="content-sampling-check"><input type="checkbox" checked={deleteExisting} onChange={(event) => setDeleteExisting(event.target.checked)} />{t('sampling.stop.deleteExisting')}</label>
             <p className="mw-caption">{deleteExisting ? t('sampling.stop.deleteHint') : t('sampling.stop.keepHint')}</p>
-            {formError && <p className="mw-caption is-danger" role="alert">{formError}</p>}
+            <DisclosureNote className="mw-caption is-danger" role="alert">{formError}</DisclosureNote>
             <footer className="confirm-dialog-actions">
               <button type="button" className="ghost-inline" disabled={busy} onClick={closeDialog}>{t('sampling.cancel')}</button>
               <button type="button" className={deleteExisting ? 'danger-inline' : 'primary-inline'} disabled={busy} onClick={stop}>{deleteExisting ? t('sampling.stop.actionDelete') : t('sampling.stop.actionKeep')}</button>
@@ -274,7 +277,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
       {dialog === 'delete' && (
         <Modal title={t('sampling.delete.title')} description={t('sampling.delete.lead')} busy={busy} onClose={closeDialog}>
           <div className="content-sampling-form">
-            {formError && <p className="mw-caption is-danger" role="alert">{formError}</p>}
+            <DisclosureNote className="mw-caption is-danger" role="alert">{formError}</DisclosureNote>
             <footer className="confirm-dialog-actions">
               <button type="button" className="ghost-inline" disabled={busy} onClick={closeDialog}>{t('sampling.cancel')}</button>
               <button type="button" className="danger-inline" disabled={busy} onClick={removeAll}>{t('sampling.delete.action')}</button>

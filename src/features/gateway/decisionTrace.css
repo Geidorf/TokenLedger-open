@@ -19,7 +19,7 @@
 .mw-trace-item.is-not_reached .mw-trace-member, .mw-trace-item.is-excluded .mw-trace-member,
 .mw-trace-item.is-not_reached .mw-trace-reasons, .mw-trace-item.is-excluded .mw-trace-reasons { color: var(--color-text-tertiary); }
 .mw-trace-toggle { margin-top: 4px; }
-.mw-trace-toggle > summary { display: inline-flex; min-height: 44px; align-items: center; gap: 4px; margin: -8px 0 -8px -2px; padding-inline-end: 8px; list-style: none; cursor: pointer; color: var(--color-text-secondary); font-size: var(--font-size-xs); transition: color var(--motion-hover) var(--ease-out-quart); }
+.mw-trace-toggle > summary { display: inline-flex; min-height: 44px; align-items: center; gap: 4px; margin: -8px 0 -8px -2px; padding-inline-end: 8px; list-style: none; cursor: pointer; color: var(--color-text-secondary); font-size: var(--font-size-xs); }
 .mw-trace-toggle > summary::-webkit-details-marker { display: none; }
 .mw-trace-toggle > summary:hover { color: var(--color-text-primary); }
 .mw-trace-toggle > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -8px; border-radius: var(--radius-xs); }

@@ -5,6 +5,7 @@ import { RoutingStage, RoutingStageEmpty } from '../../features/gateway/RoutingS
 import type { RoutingScene, SceneFlow } from '../../features/gateway/routingScene';
 import { describeQuotaItem, quotaStateTail, type CardModel, type CardQuotaItem } from './cardModel';
 import { ChangeChip, QuotaNotice, Status, type QuotaNoticeActions } from './LedgerCard';
+import { DisclosureNote } from '../Disclosure';
 import { meterFillTransform } from '../../utils/motion';
 import { t } from '../../i18n';
 
@@ -251,7 +252,7 @@ export function PanelCard({ model, now, scene, loaded, controls, noticeActions, 
         </>
       )}
       <Toggles controls={controls} staticPreview={staticPreview} showGateway={showGateway} />
-      {controls?.error && <span className="wl-meta is-error wl-panel-error" role="alert">{controls.error}</span>}
+      <DisclosureNote className="wl-meta is-error wl-panel-error" role="alert">{controls?.error}</DisclosureNote>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
 import { t, useLang } from '../../i18n';
 import { deviceOptionLabel, useLocalDeviceId } from '../../hooks/useLocalDeviceId';
 import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 export interface WallpaperSectionProps {
   appSettings: AppSettings;
@@ -71,7 +72,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
 
   return (
     <SettingsSection id="wallpaper" saveMode="wallpaper" title={t('wall.title')}>
-      {consentRequired && (
+      <Disclosure open={consentRequired}>
         <div className="wallpaper-consent" role="alert" aria-busy={activeAction !== null || undefined}>
           <ShieldAlert className="h-5 w-5" aria-hidden="true" />
           <div>
@@ -103,7 +104,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
             </button>
           </div>
         </div>
-      )}
+      </Disclosure>
       <div className="wallpaper-status" role="status" aria-live="polite">
         <div>
           <span className="wallpaper-status-eyebrow">{t('wall.status.eyebrow')}</span>
@@ -114,7 +115,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
         </div>
         <span className="wallpaper-state-badge">{busy.settings ? t('wall.saving') : t('wall.localPref')}</span>
       </div>
-      {props.wallpaperError && <p className="wallpaper-error" role="alert">{t(desktopEnabled ? 'wall.error.retry' : 'wall.error.reopen', { error: props.wallpaperError })}</p>}
+      <DisclosureNote className="wallpaper-error" role="alert">{props.wallpaperError && t(desktopEnabled ? 'wall.error.retry' : 'wall.error.reopen', { error: props.wallpaperError })}</DisclosureNote>
       <SettingsCard title={t('wall.desktop.card')}>
         <SettingsGroup>
           <SettingsToggleRow
@@ -141,13 +142,13 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               </label>
             </fieldset>
           )}
-          {!dynamic && <SettingsRow label={t('wall.interval')} hint={t('wall.interval.hint')} icon={Timer}>
+          <Disclosure open={!dynamic} className="settings-fold"><SettingsRow label={t('wall.interval')} hint={t('wall.interval.hint')} icon={Timer}>
             <input className="settings-number" type="number" min={15} max={86400}
               value={appSettings.desktop_interval_secs} aria-label={t('wall.interval.aria')}
               onChange={(event) => props.onSettingChangeDebounced('desktop_interval_secs', Number(event.target.value))}
               onBlur={() => props.onFlushSettingChange()} disabled={actionLocked || !desktopEnabled} />
-          </SettingsRow>}
-          {dynamic && <p className="wallpaper-note">{t('wall.dynamic.note')}</p>}
+          </SettingsRow></Disclosure>
+          <DisclosureNote className="wallpaper-note">{dynamic && t('wall.dynamic.note')}</DisclosureNote>
           <WallpaperPreview dynamic={dynamic}
             refreshKey={`${appSettings.wallpaper_use_cloud}|${appSettings.wallpaper_device_filter}`} />
           <div className="wallpaper-actions">
@@ -201,7 +202,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
             <p>{t(cloudUnavailable ? 'wall.source.stillCloud' : 'wall.source.useLocal', { hint: props.cloudWallpaperHint })}</p>
             {props.onOpenCloudSection && <button className="secondary-inline" type="button" onClick={props.onOpenCloudSection}>{t('wall.source.openCloud')}</button>}
           </div>}
-          {appSettings.wallpaper_use_cloud && (
+          <Disclosure open={appSettings.wallpaper_use_cloud} className="settings-fold">
             <SettingsRow label={t('wall.devices')} icon={Monitor}>
               <select
                 className="settings-select"
@@ -218,7 +219,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
                 ))}
               </select>
             </SettingsRow>
-          )}
+          </Disclosure>
         </SettingsGroup>
       </SettingsCard>
 

@@ -4,6 +4,7 @@ import { gatewayStatus, restoreConnectedAgents, setGatewayPaused, setGatewayPort
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import type { GatewayStatus } from './types';
+import { DisclosureNote } from '../../components/Disclosure';
 import { SettingsCard, SettingsGroup, SettingsRow, SettingsToggleRow } from '../../components/settings/SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 
@@ -130,7 +131,7 @@ export function GatewayRuntimeCard({ enabled, onNotify }: GatewayRuntimeCardProp
           </button>
         </SettingsRow>
       </SettingsGroup>
-      {portInvalid && <p className="settings-error" role="alert">{t('gatewayRuntime.port.invalid')}</p>}
+      <DisclosureNote className="settings-error" role="alert">{portInvalid && t('gatewayRuntime.port.invalid')}</DisclosureNote>
       {status && <p className="settings-action-hint" role="status">{gatewayRuntimeStatusText(status)}</p>}
     </SettingsCard>
   );

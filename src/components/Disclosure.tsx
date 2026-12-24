@@ -28,6 +28,13 @@ export function Disclosure({ open, appear, children, className, ...rest }: Discl
   );
 }
 
+type DisclosureNoteProps = Pick<ComponentProps<'p'>, 'className' | 'role' | 'id' | 'children'>;
+
+/** 时有时无的一行说明或错误：内容为空就收起，不把下面的按钮一下推开又拉回。 */
+export function DisclosureNote(note: DisclosureNoteProps) {
+  return <Disclosure open={Boolean(note.children)}><p {...note} /></Disclosure>;
+}
+
 interface DisclosureDetailsProps {
   className?: string;
   /** 标题行；箭头用 `DisclosureChevron`。 */

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Pencil, Plus, RefreshCw, Split, Trash2 } from 'lucide-react';
 import { ActionLabel, SpinIcon } from '../../components/ActionLabel';
-import { DisclosureChevron, DisclosureDetails } from '../../components/Disclosure';
+import { DisclosureChevron, DisclosureDetails, DisclosureNote } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
+import { Switch } from '../../components/Switch';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import type { RequestConfirmation } from '../../utils/confirmation';
@@ -215,7 +216,7 @@ function GroupCard({ group, busy, cooling, health, onEdit, onToggle, onDelete }:
         <span className="mw-flex" />
         <button type="button" className="mw-icon-btn" aria-label={t('routing.card.edit', { name: group.name })} onClick={onEdit}><Pencil className="h-3.5 w-3.5" /></button>
         <button type="button" className="mw-icon-btn" aria-label={t('routing.card.delete', { name: group.name })} disabled={busy} onClick={onDelete}><Trash2 className="h-3.5 w-3.5" /></button>
-        <button type="button" role="switch" aria-checked={group.enabled} aria-label={t('routing.card.enable', { name: group.name })} disabled={busy} className="sf-switch" onClick={onToggle} />
+        <Switch aria-label={t('routing.card.enable', { name: group.name })} checked={group.enabled} saving={busy} onChange={onToggle} />
       </div>
       <ol className="mw-members">
         {group.members.map((member, index) => (
@@ -380,7 +381,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
           </span>
           <button type="button" className="mw-btn is-primary" disabled={options.length === 0} title={options.length === 0 ? t('routing.toolbar.needProviders') : undefined} onClick={createNew}><Plus className="h-4 w-4" />{t('routing.toolbar.new')}</button>
         </div>
-        {loadError && <p className="mw-note is-danger" role="alert">{t('routing.loadError', { error: loadError })}</p>}
+        <DisclosureNote className="mw-note is-danger" role="alert">{loadError && t('routing.loadError', { error: loadError })}</DisclosureNote>
         {groups && groups.length === 0 && (
           <EmptyState
             icon={Split}

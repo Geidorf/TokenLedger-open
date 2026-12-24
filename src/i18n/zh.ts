@@ -2138,8 +2138,6 @@ export const zh = {
   'budget.overview.invalidStatus': '进度数据不一致，暂不显示比例',
 
   // 设置：通用组件
-  'settings.toggle.savingAria': '{label}，保存中',
-  'settings.toggle.savingTitle': '{label}：保存中…',
   'settings.toggle.saving': '保存中…',
   'settings.disclosure.default': '权限与数据边界',
   'settings.danger.default': '危险区',
@@ -4003,6 +4001,7 @@ export const zh = {
   'usageAnomaly.aria.day': '{title}，{when}，{value}，{comparison}。点击查看当日明细',
   'usageAnomaly.aria.session': '{title}，{when}，{value}，{comparison}。点击查看会话详情',
   'usageAnomaly.more': '再显示 {n} 项',
+  'usageAnomaly.less': '收起',
   'usageAnomaly.check.entry': '{kind}：{state}',
   'usageAnomaly.check.separator': '；',
   'usageAnomaly.kind.tokenSpike': 'Token 突增',

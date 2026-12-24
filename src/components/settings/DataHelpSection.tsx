@@ -23,6 +23,7 @@ import { LanguageCard } from './LanguageCard';
 import { UsageDimensionsCard } from './UsageDimensionsCard';
 import { t, useT } from '../../i18n';
 import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 export interface DataHelpSectionProps {
   /** 设置分区是否当前可见；隐藏时清理敏感表单草稿。 */
@@ -165,14 +166,14 @@ export function DataHelpSection(props: DataHelpSectionProps) {
   return (
     <SettingsSection id="data" title={t('dataHelp.section.title')}>
       <SettingsCard title={t('dataHelp.dbCard.title')}>
-        {props.dbInfoError && (
+        <Disclosure open={Boolean(props.dbInfoError)}>
           <div className="settings-data-error" role="alert">
             <span>{props.dbInfoError}</span>
             {hasDbInfoSnapshot && (
               <span className="settings-data-error-detail">{t('dataHelp.dbCard.staleHint')}</span>
             )}
           </div>
-        )}
+        </Disclosure>
         <div className="settings-info-grid">
           <InfoStatRow label={t('dataHelp.db.total')} value={dbInfo ? formatNum(dbInfo.totalRecords) : '—'} icon={Database} />
           <InfoStatRow label={t('dataHelp.db.unsynced')} value={dbInfo ? formatNum(dbInfo.unsyncedRecords) : '—'} icon={Cloud} />
@@ -185,7 +186,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
             icon={Timer}
           />
         </div>
-        {syncGuidance && (
+        <Disclosure open={Boolean(syncGuidance)}>{syncGuidance && (
           <div className={`settings-sync-gate settings-sync-gate-${syncGuidance.tone}`}>
             <div className="settings-sync-gate-copy" role="status" aria-live="polite">
               <strong>{syncGuidance.title}</strong>
@@ -195,7 +196,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
               {syncGuidance.actionLabel}
             </button>
           </div>
-        )}
+        )}</Disclosure>
       </SettingsCard>
 
       {props.dayRollover && <DayRolloverCard {...props.dayRollover} />}
@@ -298,13 +299,13 @@ export function DataHelpSection(props: DataHelpSectionProps) {
               </button>
             )}
           </SettingsActionRow>
-          {maintenanceHintReasons.length > 0 && (
-            <div className="settings-action-hint">
+          <DisclosureNote className="settings-action-hint">
+            {maintenanceHintReasons.length > 0 && <>
               {resetSyncDisabledReason && <span id={resetSyncReasonId}>{resetSyncDisabledReason}</span>}
               {resetSyncDisabledReason && onReclaimSpace && reclaimDisabledReason && ' · '}
               {onReclaimSpace && reclaimDisabledReason && <span id={reclaimReasonId}>{reclaimDisabledReason}</span>}
-            </div>
-          )}
+            </>}
+          </DisclosureNote>
           <p className="settings-action-hint">{t('dataHelp.maint.hint')}</p>
         </SettingsGroup>
       </SettingsCard>
@@ -334,9 +335,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
                 <ActionLabel icon={Trash2} now={activeAction === 'cleanup' && { text: t('dataHelp.cleanup.busyShort') }}>{t('dataHelp.cleanup.label')}</ActionLabel>
               </button>
             </SettingsActionRow>
-            {cleanupDisabledReason && (
-              <p className="settings-action-hint" id={cleanupReasonId}>{cleanupDisabledReason}</p>
-            )}
+            <DisclosureNote className="settings-action-hint" id={cleanupReasonId}>{cleanupDisabledReason}</DisclosureNote>
             <p className="settings-action-hint">{t('dataHelp.cleanup.hint')}</p>
           </DangerZone>
         </SettingsGroup>

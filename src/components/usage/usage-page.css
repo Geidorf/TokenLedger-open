@@ -92,11 +92,6 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-medium);
-  transition:
-    background-color var(--motion-hover) var(--ease-out-quart),
-    border-color var(--motion-hover) var(--ease-out-quart),
-    color var(--motion-hover) var(--ease-out-quart),
-    transform var(--motion-press) var(--ease-out-quart);
 }
 .usage-btn:hover:not(:disabled) {
   border-color: var(--color-border-strong);
@@ -129,11 +124,6 @@
   font-size: var(--font-size-md);
   text-align: left;
   font-variant-numeric: tabular-nums;
-  transition:
-    background-color var(--motion-hover) var(--ease-out-quart),
-    border-color var(--motion-hover) var(--ease-out-quart),
-    color var(--motion-hover) var(--ease-out-quart),
-    transform var(--motion-press) var(--ease-out-quart);
 }
 .usage-split-pick:hover { background: var(--color-bg-hover-soft); color: var(--color-text-primary); }
 .usage-split-pick:active:not(:disabled) { transform: scale(var(--press-scale-card)); }

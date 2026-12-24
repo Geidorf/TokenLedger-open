@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Switch } from '../../components/Switch';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { probeProviders, providerHealth, setHealthProbe } from './api';
@@ -64,7 +65,7 @@ export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSett
   });
   return (
     <div className="mw-probe-bar" role="group" aria-label={t('health.probe.group')}>
-      <button type="button" role="switch" aria-checked={current.enabled} aria-label={t('health.probe.title')} disabled={busy} className="sf-switch" onClick={() => void save({ ...current, enabled: !current.enabled })} />
+      <Switch aria-label={t('health.probe.title')} checked={current.enabled} saving={busy} onChange={(enabled) => void save({ ...current, enabled })} />
       <span className="mw-probe-text">
         <strong>{t('health.probe.title')}</strong>
         <small>{t('health.probe.hint')}</small>

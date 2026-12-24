@@ -8,7 +8,7 @@ import type {
 } from '../../types';
 import { isRecord } from '../../utils/typeGuards';
 import { formatLocalDateTime } from '../../utils/format';
-import { Disclosure, DisclosureChevron } from '../Disclosure';
+import { Disclosure, DisclosureChevron, DisclosureNote } from '../Disclosure';
 import '../../styles/price-migration-notice.css';
 import { localized, t, useLang } from '../../i18n';
 
@@ -223,11 +223,9 @@ export function PriceMigrationNotice() {
             </>
           )}
         </dl>
-        {dismissError && (
-          <p className="price-migration-notice-error" role="alert">
-            {t('priceMig.dismissError', { error: dismissError })}
-          </p>
-        )}
+        <DisclosureNote className="price-migration-notice-error" role="alert">
+          {dismissError && t('priceMig.dismissError', { error: dismissError })}
+        </DisclosureNote>
         <div className="price-migration-notice-actions">
           <button
             className="secondary-inline"

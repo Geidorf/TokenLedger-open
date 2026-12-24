@@ -107,7 +107,6 @@
   cursor: pointer;
   text-align: left;
   font: inherit;
-  transition: background var(--motion-hover) var(--ease-out-quart);
 }
 
 .model-cost-row-btn:hover {
@@ -234,9 +233,6 @@
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background var(--motion-hover) var(--ease-out-quart),
-              color var(--motion-hover) var(--ease-out-quart),
-              border-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .model-cost-drilldown-btn:hover {

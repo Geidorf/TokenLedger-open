@@ -191,12 +191,6 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition:
-    background-color var(--motion-hover) var(--ease-out-quart),
-    border-color var(--motion-hover) var(--ease-out-quart),
-    color var(--motion-hover) var(--ease-out-quart),
-    box-shadow var(--motion-hover) var(--ease-out-quart),
-    transform var(--motion-press) var(--ease-out-quart);
 }
 
 .share-layout-btn:active:not(:disabled) {

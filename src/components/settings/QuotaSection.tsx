@@ -43,6 +43,7 @@ import { quotaClearFeedback, quotaSyncCapacityMessage } from '../../utils/fronte
 import { QUOTA_ALERT_THRESHOLDS, toggleQuotaAlertThreshold, useQuotaAlertSettings } from '../../hooks/useQuota';
 import { t, useLang } from '../../i18n';
 import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 /** 只有 Claude 有一键接入与命令行探测，按这个 ID 往它的卡片里加内容。 */
 const CLAUDE_PROVIDER_ID: LocalQuotaProviderId = 'anthropic-claude-consumer';
@@ -163,7 +164,7 @@ function QuotaAlertsCard() {
             })}
           </div>
         </SettingsRow>
-        {error && <p className="settings-error" role="alert">{error}</p>}
+        <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
       </SettingsGroup>
     </SettingsCard>
   );
@@ -345,7 +346,7 @@ export function QuotaSection(props: QuotaSectionProps) {
           )}
         </div>
       </SettingsRow>
-      {claudeSetupError && <p className="settings-error" role="alert">{claudeSetupError}</p>}
+      <DisclosureNote className="settings-error" role="alert">{claudeSetupError}</DisclosureNote>
       <DisclosurePanel title={t('qs.claude.manual')} ariaLabel={t('qs.claude.manualAria')} decorative>
         <p>
           {claudeSetup?.settingsPath
@@ -370,20 +371,22 @@ export function QuotaSection(props: QuotaSectionProps) {
       </DisclosurePanel>
     </>
   );
-  const claudeProbeRow = appSettings.quota_claude_codexbar_enabled && (
-    <SettingsRow label={t('qs.claude.probe')} hint={t('qs.claude.probeHint')} wideControl>
-      {claudeSetup && claudeSetup.cliCandidates.length === 0 ? (
-        <span className="settings-value quota-setup-stage quota-setup-stage-blocked">
-          {t('qs.claude.noCli')}
-        </span>
-      ) : (
-        <ul className="quota-cli-candidates">
-          {(claudeSetup?.cliCandidates ?? []).map((candidate) => (
-            <li key={candidate}><code>{candidate}</code></li>
-          ))}
-        </ul>
-      )}
-    </SettingsRow>
+  const claudeProbeRow = (
+    <Disclosure open={appSettings.quota_claude_codexbar_enabled}>{() => (
+      <SettingsRow label={t('qs.claude.probe')} hint={t('qs.claude.probeHint')} wideControl>
+        {claudeSetup && claudeSetup.cliCandidates.length === 0 ? (
+          <span className="settings-value quota-setup-stage quota-setup-stage-blocked">
+            {t('qs.claude.noCli')}
+          </span>
+        ) : (
+          <ul className="quota-cli-candidates">
+            {(claudeSetup?.cliCandidates ?? []).map((candidate) => (
+              <li key={candidate}><code>{candidate}</code></li>
+            ))}
+          </ul>
+        )}
+      </SettingsRow>
+    )}</Disclosure>
   );
 
   return (
@@ -629,7 +632,7 @@ export function QuotaSection(props: QuotaSectionProps) {
               </div>
             </SettingsRow>
           </form>
-          {customEndpointError && <p className="settings-error" role="alert">{customEndpointError}</p>}
+          <DisclosureNote className="settings-error" role="alert">{customEndpointError}</DisclosureNote>
           <DisclosurePanel ariaLabel={t('qs.custom.boundary')} openSignal={customEndpoints.length + orphanedCustomProviders.length}>
             <p>{t('qs.custom.boundary1')}</p>
             <p>{t('qs.custom.boundary2')}</p>

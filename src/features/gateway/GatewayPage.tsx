@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Boxes, RefreshCw, Search } from 'lucide-react';
 import { SpinIcon } from '../../components/ActionLabel';
-import { DisclosureChevron, DisclosureRow } from '../../components/Disclosure';
+import { DisclosureChevron, DisclosureNote, DisclosureRow } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon, Seg } from '../../components/kit';
 import { formatTokens } from '../../utils/format';
@@ -93,7 +93,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
         {status && <span className="mw-caption">{t('gateway.summary', { enabled: status.enabledCount, total: status.providerCount, models: options.length })}</span>}
         <button type="button" className="mw-btn is-ghost" aria-busy={refreshing !== null || undefined} onClick={() => void run('refresh', load)}><SpinIcon icon={RefreshCw} busy={refreshing !== null} className="h-3.5 w-3.5" />{t('gateway.refresh')}</button>
       </div>
-      {loadError && <p className="mw-note is-danger" role="alert">{t('gateway.loadError', { error: loadError })}</p>}
+      <DisclosureNote className="mw-note is-danger" role="alert">{loadError && t('gateway.loadError', { error: loadError })}</DisclosureNote>
 
       <div className="mw-card mw-panel">
         <div className="mw-panel-head">

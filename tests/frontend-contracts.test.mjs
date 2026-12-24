@@ -312,7 +312,7 @@ test('额度失败在长趋势内容前提供可执行恢复入口', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(dashboard, /function QuotaRecoveryCue\([\s\S]*className="quota-recovery-cue cloud-recovery-banner"/);
   assert.match(dashboard, /className="quota-recovery-cue cloud-recovery-banner"[\s\S]*role="region"[\s\S]*aria-label=\{t\('dashboard\.quota\.recoveryAria'\)\}/);
-  assert.match(dashboard, /quotaError && \([\s\S]*<QuotaRecoveryCue[\s\S]*onRefresh=\{onRefreshQuotas\}[\s\S]*onOpenSettings=\{onOpenQuotaSettings\}/);
+  assert.match(dashboard, /<Disclosure open=\{[^>]*Boolean\(quotaError\)\}>\s*<QuotaRecoveryCue[\s\S]*onRefresh=\{onRefreshQuotas\}[\s\S]*onOpenSettings=\{onOpenQuotaSettings\}/);
   assert.match(dashboard, /dashboard\.quota\.unavailableHint/);
   assert.match(css, /\.quota-recovery-cue \{[\s\S]*display: flex;[\s\S]*var\(--color-danger-soft-bg\)/);
   assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.quota-recovery-cue \{[\s\S]*display: flex;/);
@@ -3394,11 +3394,12 @@ test('quota snapshots become stale in an open window and refresh on a bounded ca
 
 test('settings switches share the saved-state busy signal across system and quota sections', () => {
   const source = [
-    'SettingsPrimitives.tsx',
-    'ScanStartupSection.tsx',
-    'WallpaperSection.tsx',
-    'QuotaSection.tsx',
-  ].map((file) => readSource(path.join(process.cwd(), 'src', 'components', 'settings', file))).join('\n');
+    'settings/SettingsPrimitives.tsx',
+    'settings/ScanStartupSection.tsx',
+    'settings/WallpaperSection.tsx',
+    'settings/QuotaSection.tsx',
+    'Switch.tsx',
+  ].map((file) => readSource(path.join(process.cwd(), 'src', 'components', file))).join('\n');
   assert.match(source, /className=\"settings-toggle-control\"/);
   assert.match(source, /busy=\{busy\.settings\}/);
   assert.match(source, /settings-toggle-feedback/);

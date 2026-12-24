@@ -84,13 +84,11 @@ describe("WidgetSection", () => {
     ]);
   });
 
-  it("保存中时开关禁用并暴露 busy 语义", () => {
+  it("别处正在保存时这里的开关和下拉一起锁住，但不说是自己在保存", () => {
     renderSection({}, vi.fn(), { busy: { settings: true } });
-    const toggle = screen.getByRole("switch", {
-      name: "在桌面上常驻小组件，保存中",
-    });
+    const toggle = screen.getByRole("switch", { name: "在桌面上常驻小组件" });
     expect(toggle).toBeDisabled();
-    expect(toggle).toHaveAttribute("aria-busy", "true");
+    expect(toggle).not.toHaveAttribute("aria-busy");
     expect(screen.getByRole("combobox", { name: "托盘挂件板式" })).toBeDisabled();
   });
 

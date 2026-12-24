@@ -30,6 +30,7 @@ import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
 import { Disclosure, DisclosureChevron } from '../Disclosure';
 import { SpinIcon } from '../ActionLabel';
 import { InfoTip } from '../InfoTip';
+import { Switch } from '../Switch';
 import { ReportDays } from './ReportDays';
 import '../../styles/periodReport.css';
 
@@ -383,16 +384,13 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               <strong>{t(kind === 'week' ? 'periodReport.reminder.weeklyTitle' : 'periodReport.reminder.monthlyTitle')}</strong>
               <span>{t('periodReport.reminder.description')}</span>
             </div>
-            <button
-              type="button"
-              role="switch"
-              className="sf-switch"
+            <Switch
               aria-label={t(kind === 'week' ? 'periodReport.reminder.weeklyAria' : 'periodReport.reminder.monthlyAria')}
-              aria-checked={remindOn}
-              aria-busy={reminder.saving || undefined}
-              disabled={reminder.saving || !reminder.loaded}
+              checked={remindOn}
+              saving={reminder.saving}
+              disabled={!reminder.loaded}
               title={reminder.loaded ? undefined : t('periodReport.reminder.notLoaded')}
-              onClick={() => void reminder.save(kind === 'week' ? { ...reminder.settings, weekly: !remindOn } : { ...reminder.settings, monthly: !remindOn })}
+              onChange={(on) => void reminder.save({ ...reminder.settings, [kind === 'week' ? 'weekly' : 'monthly']: on })}
             />
           </section>
         </>

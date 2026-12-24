@@ -1,7 +1,8 @@
 import { localDateKey, userDay } from '../utils/localDate';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
-import { SpinIcon } from './ActionLabel';
+import { ActionLabel, SpinIcon } from './ActionLabel';
+import { Disclosure, DisclosureNote } from './Disclosure';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from '../utils/format';
@@ -405,6 +406,14 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     ? (session: BehaviorSessionRef) => onOpenSession({ session, filters: behaviorSessionDetailFilters(session), range: behaviorDrillRange(analysedWindow) })
     : undefined;
   if (scope === 'cloud') return <section className="content-stack behavior-analysis-view"><div className="panel empty-panel"><Database className="h-5 w-5" /><div>{hasPageTitle ? <h2>{t('behavior.cloud.title')}</h2> : <h1>{t('behavior.cloud.title')}</h1>}<p>{t('behavior.cloud.body')}</p><button className="primary-inline" type="button" onClick={onViewLocal}>{t('behavior.cloud.viewLocal')}</button></div></div></section>;
+  const openCustomRange = () => {
+    setCustomExpanded(true);
+    // 从眼前这一段改起，不让人对着两个空的日期框从头填。
+    if (data && !draftStart && !draftEnd) {
+      setDraftStart(data.meta.start);
+      setDraftEnd(data.meta.end);
+    }
+  };
   const choosePreset = (id: QuickRange) => {
     setCustomExpanded(false);
     setPreset(id);
@@ -416,15 +425,16 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     <div className="behavior-range-bar">
       <div className="segmented tl-seg behavior-range-segmented" role="group" aria-label={t('behavior.rangeAria')} ref={rangeSegRef}>
         {rangeOptions().map(([id, label]) => <button key={id} type="button" className={!showCustomRange && preset === id ? 'active' : ''} aria-pressed={!showCustomRange && preset === id} onClick={() => choosePreset(id)}>{label}</button>)}
-        <button type="button" className={showCustomRange ? 'active' : ''} aria-pressed={showCustomRange} onClick={() => setCustomExpanded(true)}>{t('behavior.custom')}</button>
+        <button type="button" className={showCustomRange ? 'active' : ''} aria-pressed={showCustomRange} onClick={openCustomRange}>{t('behavior.custom')}</button>
       </div>
-      {showCustomRange && <form className="behavior-custom-range" aria-label={t('behavior.customFormAria')} onSubmit={event => { event.preventDefault(); if (draftStart && draftEnd && !invalidDraftRange) onRangeChange('custom', { start: draftStart, end: draftEnd }); }}>
+      <Disclosure open={showCustomRange}><form className="behavior-custom-range" aria-label={t('behavior.customFormAria')} onSubmit={event => { event.preventDefault(); if (draftStart && draftEnd && !invalidDraftRange) onRangeChange('custom', { start: draftStart, end: draftEnd }); }}>
         <CalendarDays className="h-4 w-4" aria-hidden="true" />
         <input aria-label={t('behavior.customStart')} type="date" required aria-invalid={invalidDraftRange || undefined} aria-describedby={invalidDraftRange ? rangeErrorId : undefined} value={draftStart} onChange={event => setDraftStart(event.target.value)} />
         <span>{t('behavior.to')}</span>
         <input aria-label={t('behavior.customEnd')} type="date" required aria-invalid={invalidDraftRange || undefined} aria-describedby={invalidDraftRange ? rangeErrorId : undefined} value={draftEnd} onChange={event => setDraftEnd(event.target.value)} />
         <button type="submit" className="behavior-apply-range" disabled={!draftStart || !draftEnd || invalidDraftRange}>{t('behavior.applyRange')}</button>
-      </form>}
+      </form></Disclosure>
+      <DisclosureNote id={rangeErrorId} className="behavior-range-error" role="alert">{showCustomRange && invalidDraftRange && t('behavior.rangeError')}</DisclosureNote>
     </div>
     <div className="page-heading behavior-analysis-heading">
       {/* U-102：范围与记录数已在范围栏和指标卡里，口径行收进 ⓘ。 */}
@@ -439,11 +449,10 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         <button className="ghost-inline behavior-refresh-button" type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><SpinIcon icon={RefreshCw} busy={busy} />{t('behavior.refresh')}</button>
       </div>
     </div>
-    {showCustomRange && invalidDraftRange && <p id={rangeErrorId} className="behavior-range-error" role="alert">{t('behavior.rangeError')}</p>}
-    {rangeTruncated && data && <p className="behavior-range-note"><Info className="h-4 w-4" aria-hidden="true" /><span>{t('behavior.allTruncated', { days: formatNum(rangeDayLimit), start: data.meta.start })}</span></p>}
+    <DisclosureNote className="behavior-range-note">{rangeTruncated && data && <><Info className="h-4 w-4" aria-hidden="true" /><span>{t('behavior.allTruncated', { days: formatNum(rangeDayLimit), start: data.meta.start })}</span></>}</DisclosureNote>
     {/* A failed refresh keeps the previous result on screen; say it is not the latest. */}
     {/* One text column (review F5): the banner spreads its direct children apart. */}
-    {error && <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{renderLocalizedText(error, t)}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}
+    <Disclosure open={Boolean(error)}>{() => <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{error && renderLocalizedText(error, t)}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}</Disclosure>
     {loading && !data ? <div className="panel behavior-loading" role="status">{t('behavior.loading')}</div> : data && <>
       <div className="behavior-summary-grid">{([
         [t('behavior.stat.tokens'), formatTokens(data.summary.tokens), Activity, null],
@@ -535,7 +544,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
             {/* The live region exists before its text (review F3): a region inserted
                 together with its text is announced unreliably, and focus stays on
                 the pressed 逐轮分析 button. Empty, it takes no space. */}
-            <div className="behavior-rank-live" role="status">{sessionAnalysis.failure && <p className="behavior-rank-note is-attention">{renderLocalizedText(sessionAnalysis.failure, t)}</p>}</div>
+            <div className="behavior-rank-live" role="status"><DisclosureNote className="behavior-rank-note is-attention">{sessionAnalysis.failure && renderLocalizedText(sessionAnalysis.failure, t)}</DisclosureNote></div>
             {data.sessions.length === 0
               ? <p className="behavior-rank-empty">{t('behavior.noSessions')}</p>
               : <ol className={`behavior-rank-list tl-scrollbar${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{data.sessions.map(session => {
@@ -560,7 +569,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
                     />
                   )}
                   {supportsBehaviorSessionAnalysis(session.tool)
-                    ? <button type="button" className="behavior-rank-action" aria-busy={locating || undefined} onClick={() => { if (!locating) void sessionAnalysis.open(session); }}><ListTree size={15} aria-hidden="true" />{t(locating ? 'behavior.locating' : 'behavior.turns')}<span className="sr-only">{t('behavior.turnsSr', { id: session.id })}</span></button>
+                    ? <button type="button" className="behavior-rank-action" aria-busy={locating || undefined} onClick={() => { if (!locating) void sessionAnalysis.open(session); }}><ActionLabel icon={ListTree} iconClassName="h-[15px] w-[15px]" now={locating && { text: t('behavior.locating') }}>{t('behavior.turns')}</ActionLabel><span className="sr-only">{t('behavior.turnsSr', { id: session.id })}</span></button>
                     : sessionActions ? <span className="behavior-rank-action-slot" aria-hidden="true" /> : null}
                 </li>;
               })}</ol>}

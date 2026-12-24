@@ -21,7 +21,6 @@
   font-size: 12px;
   font-weight: var(--weight-medium);
   cursor: pointer;
-  transition: color var(--motion-hover) var(--ease-out-quart);
 }
 .quota-highlights-heading button:hover {
   color: var(--color-primary-hover);

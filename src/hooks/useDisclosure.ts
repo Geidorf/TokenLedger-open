@@ -19,9 +19,14 @@ export function useHeldContent(open: boolean, children: ReactNode | (() => React
 
 /** 弹性纵列用 `gap` 隔开子项：展开区收到 0 高时这道间距还在，要用负外边距一起收掉。 */
 function columnGap(element: HTMLElement): number {
-  const parent = element.parentElement;
+  let parent = element.parentElement;
   if (!parent || parent.childElementCount < 2) return 0;
-  const style = getComputedStyle(parent);
+  let style = getComputedStyle(parent);
+  // 表单里常见的 `<fieldset>` 只负责一起锁住，自己不占排版，真正的纵列在它外面。
+  while (style.display === 'contents' && parent.parentElement) {
+    parent = parent.parentElement;
+    style = getComputedStyle(parent);
+  }
   return style.display.endsWith('flex') && style.flexDirection === 'column' ? Number.parseFloat(style.rowGap) || 0 : 0;
 }
 
