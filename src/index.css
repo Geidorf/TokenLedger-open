@@ -176,7 +176,7 @@
     position: fixed;
     top: 8px;
     left: 8px;
-    z-index: 2000;
+    z-index: calc(var(--z-tooltip) + 1);
     transform: translateY(calc(-100% - 16px));
     border: 1px solid var(--color-primary-focus);
     border-radius: var(--radius-md);
@@ -228,7 +228,7 @@
     /* 页头自带 backdrop-filter 会形成层叠上下文；不给 z-index 时后续兄弟
        .app-content 会盖住主题菜单弹层（实测浅色/深色两项点不到）。 */
     position: relative;
-    z-index: 30;
+    z-index: var(--z-sticky);
     display: flex;
     min-height: 60px;
     align-items: center;
@@ -403,7 +403,7 @@
      dropping in from the trigger once per open. */
   .theme-menu-popover {
     position: fixed;
-    z-index: 40;
+    z-index: var(--z-popover);
     display: grid;
     min-width: 164px;
     overflow-y: auto;
@@ -643,7 +643,7 @@
 
   .custom-range-popover {
     position: fixed;
-    z-index: 40;
+    z-index: var(--z-popover);
     display: grid;
     width: min(344px, calc(100vw - 32px));
     overflow-y: auto;
@@ -930,7 +930,7 @@
     flex-direction: column;
     align-items: flex-end;
     pointer-events: none;
-    z-index: 50;
+    z-index: var(--z-toast);
   }
 
   .toast-region[data-edge='bottom'] .toast {
@@ -958,7 +958,6 @@
     align-self: flex-end;
     margin: 16px 22px;
     flex: none;
-    z-index: 50;
     display: flex;
     max-width: min(520px, calc(100vw - 40px));
     align-items: center;
@@ -1149,7 +1148,7 @@
 
   .metric-icon {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-raised);
     display: grid;
     width: 40px;
     height: 40px;
@@ -1586,13 +1585,13 @@
   button.heatmap-cell:hover {
     transform: scale(1.18);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-    z-index: 2;
+    z-index: calc(var(--z-raised) + 1);
   }
 
   button.heatmap-cell:focus-visible,
   .heatmap-cell[role="button"]:focus-visible {
     position: relative;
-    z-index: 3;
+    z-index: calc(var(--z-raised) + 2);
     outline: 2px solid var(--color-primary-focus);
     outline-offset: 1px;
   }
@@ -1735,7 +1734,7 @@
   .log-table th {
     position: sticky;
     top: 0;
-    z-index: 1;
+    z-index: var(--z-raised);
     background: var(--color-bg-panel);
     color: var(--color-text-tertiary);
     font-size: var(--type-support);
@@ -3204,7 +3203,7 @@
 
   .rhythm-tooltip-anchor {
     position: absolute;
-    z-index: 6;
+    z-index: calc(var(--z-raised) + 2);
     pointer-events: none;
     transform: translate(-50%, calc(-100% - 8px));
   }
@@ -3897,12 +3896,12 @@
   }
 
   .log-table th:last-child {
-    z-index: 3;
+    z-index: calc(var(--z-raised) + 2);
     background: var(--color-table-head-bg);
   }
 
   .log-table td:last-child {
-    z-index: 2;
+    z-index: calc(var(--z-raised) + 1);
   }
 }
 
@@ -4105,7 +4104,7 @@
   background: var(--color-bg-scrim);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  z-index: 1000;
+  z-index: var(--z-modal);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4129,7 +4128,7 @@
 }
 
 .confirm-overlay {
-  z-index: 1020;
+  z-index: calc(var(--z-modal) + 2);
   padding: 16px;
 }
 
@@ -4527,7 +4526,7 @@
 .models-dev-footer {
   position: sticky;
   bottom: 0;
-  z-index: 2;
+  z-index: calc(var(--z-raised) + 1);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5334,7 +5333,7 @@
   .detail-filter-panel {
     display: grid;
     position: relative;
-    z-index: 2;
+    z-index: calc(var(--z-raised) + 1);
     gap: 12px;
   }
 
@@ -5454,7 +5453,7 @@
 
   .detail-multiselect-popover {
     position: absolute;
-    z-index: 40;
+    z-index: var(--z-popover);
     top: calc(100% + 7px);
     left: 0;
     display: grid;
@@ -6003,7 +6002,7 @@
     gap: 10px 16px;
     position: sticky;
     top: calc(-1 * var(--space-6));
-    z-index: 2;
+    z-index: calc(var(--z-raised) + 1);
     margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) 0;
     border-bottom: 1px solid var(--color-border-faint);
     background: var(--color-bg-panel);
@@ -6261,7 +6260,7 @@
   }
   .entity-metric-toggle button {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-raised);
     min-width: 56px;
     height: 24px;
     padding: 0 10px;
@@ -7156,7 +7155,7 @@
     cursor: pointer;
     background: linear-gradient(90deg, transparent, var(--color-bg-header) 62%);
     color: var(--color-text-tertiary);
-    z-index: 1;
+    z-index: var(--z-raised);
     opacity: 0;
     visibility: hidden;
     transition: opacity var(--motion-hover) var(--ease-out-quart);
@@ -7390,7 +7389,7 @@
     position: sticky;
     inset-inline-end: 44px;
     margin-inline-end: 44px;
-    z-index: 2;
+    z-index: calc(var(--z-raised) + 1);
     background: var(--color-bg-header-solid);
     box-shadow: -8px 0 12px var(--color-bg-header-solid);
   }
@@ -7819,7 +7818,7 @@
     cursor: pointer;
     background: linear-gradient(90deg, transparent, var(--color-bg-header) 62%);
     color: var(--color-text-tertiary);
-    z-index: 1;
+    z-index: var(--z-raised);
     opacity: 0;
     visibility: hidden;
     transition: opacity var(--motion-hover) var(--ease-out-quart);

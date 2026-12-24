@@ -65,7 +65,7 @@
 /* 拖动落点：目标卡片朝落点一侧画一条强调色竖线或横线。 */
 .dashboard-layout[data-editing] .dashboard-layout-card { position: relative; }
 .dashboard-layout-card[data-drop]::after {
-  content: ""; position: absolute; z-index: 2; border-radius: var(--radius-full); background: var(--color-primary); pointer-events: none;
+  content: ""; position: absolute; z-index: calc(var(--z-raised) + 1); border-radius: var(--radius-full); background: var(--color-primary); pointer-events: none;
 }
 .dashboard-layout-card[data-drop-axis='y'][data-drop='before']::after { left: 8px; right: 8px; top: -14px; height: 4px; }
 .dashboard-layout-card[data-drop-axis='y'][data-drop='after']::after { left: 8px; right: 8px; bottom: -14px; height: 4px; }

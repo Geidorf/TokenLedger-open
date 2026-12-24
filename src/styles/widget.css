@@ -228,7 +228,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* ── 托盘挂件顶栏：范围分段 + 四个图标。视觉 30px，命中区 44×44（GLB-03）。 ── */
-.wl-bar { position: relative; z-index: 1; display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 8px; height: 42px; padding: 12px 18px 0; }
+.wl-bar { position: relative; z-index: var(--z-raised); display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 8px; height: 42px; padding: 12px 18px 0; }
 .wl-seg { display: flex; flex: none; padding: 2px; border-radius: 9px; background: var(--wl-seg); --seg-bg: var(--wl-seg-on); --seg-shadow: var(--wl-seg-on-shadow); --seg-radius: var(--radius-button); }
 .wl-seg-btn { position: relative; display: block; min-width: 44px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-button); background: transparent; color: var(--wl-text-3); font: inherit; font-size: 12px; font-weight: 500; line-height: 26px; text-align: center; white-space: nowrap; cursor: pointer; transition: color var(--motion-hover) var(--ease-out-quart); }
 /* 命中区向上扩到窗口顶边、向下扩 4px：44 高，不压下面的标题行。 */
@@ -245,7 +245,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .widget-root button:focus-visible { outline: 2px solid var(--wl-ok); outline-offset: 1px; }
 
 /* ── 桌面小组件悬停工具条（方案 §6.6）：平时隐藏；指针移入 120ms 淡入，盖住“更新于”，不盖大数字。 ── */
-.wl-toolbar { position: absolute; z-index: 2; top: 9px; right: 18px; display: flex; gap: 14px; opacity: 0; visibility: hidden; transition: opacity var(--motion-hover) var(--ease-out-quart), visibility 0s linear var(--motion-hover); }
+.wl-toolbar { position: absolute; z-index: calc(var(--z-raised) + 1); top: 9px; right: 18px; display: flex; gap: 14px; opacity: 0; visibility: hidden; transition: opacity var(--motion-hover) var(--ease-out-quart), visibility 0s linear var(--motion-hover); }
 .wl-toolbar[data-shown='true'] { opacity: 1; visibility: visible; transition: opacity var(--motion-hover) var(--ease-out-quart), visibility 0s linear 0s; }
 .wl-toolbar .wl-icon-btn { background: var(--wl-face); box-shadow: inset 0 0 0 1px var(--wl-hair); cursor: pointer; }
 .wl-toolbar .wl-icon-btn:hover { background: var(--wl-hover); }

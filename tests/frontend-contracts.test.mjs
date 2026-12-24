@@ -2085,7 +2085,7 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   assert.match(css, /\.comparison-kpi-main > b \{[\s\S]*flex:\s*1 1 auto;[\s\S]*min-width:\s*0;/);
   assert.match(css, /\.modal-content \.metrics-grid \{[\s\S]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/);
   assert.match(css, /@media \(max-width: 1240px\) \{[\s\S]*\.modal-content \.metrics-grid \{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
-  assert.match(css, /\.entity-modal-header \{[\s\S]*position:\s*sticky;[\s\S]*top:\s*calc\(-1 \* var\(--space-6\)\);[\s\S]*z-index:\s*2;[\s\S]*background:\s*var\(--color-bg-panel\);/);
+  assert.match(css, /\.entity-modal-header \{[\s\S]*position:\s*sticky;[\s\S]*top:\s*calc\(-1 \* var\(--space-6\)\);[\s\S]*z-index:\s*calc\(var\(--z-raised\) \+ 1\);[\s\S]*background:\s*var\(--color-bg-panel\);/);
   assert.match(css, /\.entity-dashboard-modal > \* \{[\s\S]*flex-shrink:\s*0;/);
   assert.match(css, /\.entity-modal-actions \{[\s\S]*gap:\s*6px;/);
   assert.match(css, /\.entity-modal-actions > \.ghost-inline,[\s\S]*\.entity-modal-actions > \.secondary-inline \{[\s\S]*white-space:\s*nowrap;/);
@@ -2437,7 +2437,7 @@ test('detail multi-select keeps explicit checkbox buttons above stacked panels',
   assert.match(componentSource, /role="dialog"[\s\S]*aria-describedby=\{selectionSummaryId\}/);
   assert.match(componentSource, /id=\{selectionSummaryId\}[\s\S]*role="status"[\s\S]*aria-live="polite"[\s\S]*aria-atomic="true"/);
   assert.doesNotMatch(componentSource, /<input[^>]*type="checkbox"/);
-  assert.match(cssSource, /\.detail-filter-panel\s*\{[^}]*z-index:\s*2;/);
+  assert.match(cssSource, /\.detail-filter-panel\s*\{[^}]*z-index:\s*calc\(var\(--z-raised\) \+ 1\);/);
   assert.match(cssSource, /\.detail-option-row\s*\{[^}]*min-height:\s*44px;/);
   assert.match(componentSource, /const \[alignTop, setAlignTop\]/);
   assert.match(componentSource, /getFilterPopoverPlacement\(/);
@@ -3937,7 +3937,7 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   assert.match(header, /controls\.addEventListener\('focusin', keepFocusedControlVisible\)/);
   assert.match(header, /controls\.removeEventListener\('focusin', keepFocusedControlVisible\)/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*pointer-events:\s*none;[\s\S]*cursor:\s*pointer[\s\S]*opacity:\s*0;/);
-  assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*z-index:\s*1;/);
+  assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*width:\s*44px;[\s\S]*min-width:\s*44px;[\s\S]*z-index:\s*var\(--z-raised\);/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*opacity:\s*1;/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*pointer-events:\s*auto;/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*border-left:\s*1px solid var\(--color-border\);[\s\S]*background:\s*var\(--color-bg-header-solid\);[\s\S]*color:\s*var\(--color-primary\);/);
@@ -6407,11 +6407,11 @@ test('弹窗与模态遮罩使用 Portal 挂载至根节点并保持最高层级
   const dashboardPrefSource = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardDisplayPreferencesDialog.tsx'));
   const confirmSource = readSource(path.join(process.cwd(), 'src', 'components', 'ConfirmDialog.tsx'));
 
-  // 模态遮罩层级必须高于侧边栏（macos .app-sidebar z-index: 2）
-  assert.match(css, /\.modal-overlay\s*\{[\s\S]*z-index:\s*1000;/);
-  assert.match(css, /\.confirm-overlay\s*\{[\s\S]*z-index:\s*1020;/);
+  // 模态遮罩用对话框层，确认框再高一档。
+  assert.match(css, /\.modal-overlay\s*\{[\s\S]*z-index:\s*var\(--z-modal\);/);
+  assert.match(css, /\.confirm-overlay\s*\{[\s\S]*z-index:\s*calc\(var\(--z-modal\) \+ 2\);/);
   // macOS app-main 不人为限定在低层叠上下文（z-index: 1）
-  assert.doesNotMatch(css, /:root\[data-platform='macos'\] \.app-main\s*\{[^}]*z-index:\s*1;/);
+  assert.doesNotMatch(css, /:root\[data-platform='macos'\] \.app-main\s*\{[^}]*z-index:/);
 
   // 设置页与首页弹窗均使用 createPortal 挂载至 document.body
   assert.match(modelsDevSource, /createPortal\(dialog,\s*document\.body\)/);

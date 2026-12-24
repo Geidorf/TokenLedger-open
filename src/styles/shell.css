@@ -42,7 +42,7 @@
 /* ----- Top bar ---------------------------------------------------------- */
 .app-topbar {
   position: relative;
-  z-index: 40;
+  z-index: calc(var(--z-sticky) + 1);
   display: grid;
   /* Equal side columns keep the switch centred; when the window is tight the
      brand side gives way first and the actions never shrink under their
