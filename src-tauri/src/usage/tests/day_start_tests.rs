@@ -5,6 +5,7 @@ use chrono_tz::Tz;
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
+use crate::cloud_stats::get_cached_stats_query_impl;
 use crate::settings::{save_settings_file, AppSettings};
 use crate::usage::ledger_export::export_ledger_at;
 use crate::usage::overlay_test_support::{insert_scan, test_app};
@@ -335,4 +336,40 @@ fn neighbouring_user_days_never_share_an_instant_across_a_dst_change() {
         .comparison
         .unwrap();
     assert!(today.previous_end < today.current_start);
+}
+
+/// 看板经缓存读统计：同一日期的日历日与用户日各存一份，回显与请求一致。
+#[test]
+fn cached_stats_keep_the_user_day_apart_from_the_calendar_day() {
+    let app = app_starting_at_four(
+        "day_start_cached",
+        &[
+            "2026-01-05 02:00:00",
+            "2026-01-06 02:00:00",
+            "2026-01-06 03:00:00",
+        ],
+    );
+    let read = |by_day_start| {
+        let query = LocalStatsQuery {
+            start: Some("2026-01-05".into()),
+            end: Some("2026-01-05".into()),
+            by_day_start,
+            ..query("custom")
+        };
+        let stats = tauri::async_runtime::block_on(get_cached_stats_query_impl(
+            &app,
+            "local".into(),
+            query,
+        ))
+        .unwrap();
+        (
+            stats["summary"]["totalRequests"].clone(),
+            stats["meta"]["query"]["byDayStart"].clone(),
+        )
+    };
+    // 各读两次，第二次来自缓存。
+    for _ in 0..2 {
+        assert_eq!(read(false), (json!(1), Value::Null));
+        assert_eq!(read(true), (json!(2), json!(true)));
+    }
 }

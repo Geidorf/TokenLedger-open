@@ -29,6 +29,7 @@ export async function readStats(
     range: query.range,
     start: query.start,
     end: query.end,
+    byDayStart: query.byDayStart,
     timezone: query.timezone,
     machines: query.machines,
     tools: query.tools,

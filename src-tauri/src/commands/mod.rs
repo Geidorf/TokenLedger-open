@@ -626,6 +626,7 @@ pub async fn get_cached_stats(
     token_mode: Option<String>,
     start: Option<String>,
     end: Option<String>,
+    by_day_start: Option<bool>,
 ) -> Result<Value, String> {
     let app = state.inner().clone();
     get_cached_stats_query_impl(
@@ -642,6 +643,7 @@ pub async fn get_cached_stats(
             token_mode,
             start,
             end,
+            by_day_start: by_day_start.unwrap_or(false),
             ..Default::default()
         },
     )
