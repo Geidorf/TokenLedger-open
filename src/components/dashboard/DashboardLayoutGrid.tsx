@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Eye, EyeOff, GripVertical } from 'lucide-react';
+import { IconSwap } from '../ActionLabel';
 import {
   DASHBOARD_CARDS,
   DASHBOARD_CARD_WIDTH_LABELS,
@@ -417,7 +418,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, emptyNote, onM
                       : translate(item.visible ? 'layoutGrid.hideCard' : 'layoutGrid.showCard', { label })}
                     onClick={() => onVisible(id, !item.visible)}
                   >
-                    {item.visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                    <IconSwap icon={Eye} to={EyeOff} active={item.visible} />
                     <span>{translate(item.visible ? 'layoutGrid.hide' : 'layoutGrid.show')}</span>
                   </button>
                 </div>

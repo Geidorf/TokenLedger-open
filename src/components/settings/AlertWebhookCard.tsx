@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Pencil, Send, Trash2, Webhook } from 'lucide-react';
+import { ActionLabel } from '../ActionLabel';
 import {
   ALERT_KINDS,
   SIGNED_PLATFORMS,
@@ -211,7 +212,7 @@ export function AlertWebhookCard() {
                   aria-label={t('webhook.action.testAria', { name: endpoint.name })}
                   onClick={() => { deleteConfirm.dismiss(); void runTest(endpoint); }}
                 >
-                  {testing === endpoint.id ? t('webhook.action.testing') : t('webhook.action.test')}
+                  <ActionLabel now={testing === endpoint.id && { text: t('webhook.action.testing') }}>{t('webhook.action.test')}</ActionLabel>
                 </button>
                 <button
                   type="button"

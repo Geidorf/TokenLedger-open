@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, Copy, Download, FileText, Image as ImageIcon, ShieldCheck, X } from 'lucide-react';
 import '../styles/shareCardModal.css';
+import { ActionLabel } from './ActionLabel';
 import { TokenLedgerIcon } from './brand/TokenLedgerIcon';
 import type { CustomDateRange, DataScope, RangeKey, StatsData } from '../types';
 import type { ShareLayoutKey } from '../utils/shareSummary';
@@ -365,8 +366,12 @@ export function ShareCardModal({
               aria-busy={exportAction === 'copy'}
               aria-describedby="share-privacy-export-summary"
             >
-              {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-              <span>{copied ? t('shareCard.action.copied') : exportAction === 'copy' ? t('shareCard.action.copying') : t('shareCard.action.copy')}</span>
+              <ActionLabel
+                icon={Copy}
+                now={copied ? { text: t('shareCard.action.copied'), icon: Check } : exportAction === 'copy' && { text: t('shareCard.action.copying') }}
+              >
+                {t('shareCard.action.copy')}
+              </ActionLabel>
             </button>
 
             <button
@@ -377,8 +382,7 @@ export function ShareCardModal({
               aria-busy={exportAction === 'download'}
               aria-describedby="share-privacy-export-summary"
             >
-              <Download className="h-4 w-4" />
-              <span>{exportAction === 'download' ? t('shareCard.action.rendering') : t('shareCard.action.save')}</span>
+              <ActionLabel icon={Download} now={exportAction === 'download' && { text: t('shareCard.action.rendering') }}>{t('shareCard.action.save')}</ActionLabel>
             </button>
 
             <button

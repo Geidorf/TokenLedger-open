@@ -2,10 +2,11 @@ import { toggleSetMember } from '../../utils/toggleSetMember';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Monitor, RefreshCw, Trash2 } from 'lucide-react';
+import { Monitor, Trash2 } from 'lucide-react';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 import { formatLocalDateTime } from '../../utils/format';
+import { ActionLabel } from '../ActionLabel';
 
 export interface PeerSharedComputer {
   id: string;
@@ -92,13 +93,11 @@ export function PeerSharedUsageCard() {
         {note && <p className="settings-project-note" role="status">{note}</p>}
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void list()} disabled={busy !== null}>
-            {busy === 'list' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Monitor className="h-4 w-4" />}
-            {busy === 'list' ? t('peer.listing') : t('peer.list')}
+            <ActionLabel icon={Monitor} now={busy === 'list' && { text: t('peer.listing') }}>{t('peer.list')}</ActionLabel>
           </button>
           {/* 不依赖服务器：离线或改了密码也能停止统计并删除本机副本。 */}
           <button className="secondary-inline" type="button" onClick={() => void clear()} disabled={busy !== null}>
-            <Trash2 className="h-4 w-4" />
-            {busy === 'clear' ? t('peer.clearing') : t('peer.clear')}
+            <ActionLabel icon={Trash2} now={busy === 'clear' && { text: t('peer.clearing') }}>{t('peer.clear')}</ActionLabel>
           </button>
         </SettingsActionRow>
         {listing && listing.computers.length > 0 && (

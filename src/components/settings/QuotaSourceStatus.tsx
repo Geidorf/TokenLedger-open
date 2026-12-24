@@ -3,11 +3,11 @@
 // 从 `QuotaSection.tsx` 拆出：设置页主体与「实验套餐」卡片都要渲染它，原先两边共用
 // 同一个文件里的私有组件，任何一个页面改样式都要动那个巨型文件。
 
-import { LoaderCircle } from 'lucide-react';
 import { t } from '../../i18n';
 import { type QuotaSourceCardState, type QuotaSourceCardView } from '../../utils/quotaSourceView';
 import { quotaLevel } from '../../utils/quotaOverview';
 import { QuotaSourceStatusShell } from './QuotaSourceStatusShell';
+import { ActionLabel } from '../ActionLabel';
 
 const SOURCE_STATE_TONES: Record<QuotaSourceCardState, 'pending' | 'waiting' | 'ready' | 'blocked'> = {
   'not-installed': 'pending',
@@ -50,8 +50,7 @@ export function QuotaSourceStatus({ name, view, installUrl, read }: {
               title={read.busy ? read.busyLabel : read.label}
               onClick={read.onRead}
             >
-              {read.busy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {read.busy ? t('qs.reading') : t('qs.readNow')}
+              <ActionLabel now={read.busy && { text: t('qs.reading') }}>{t('qs.readNow')}</ActionLabel>
             </button>
           )}
         </>

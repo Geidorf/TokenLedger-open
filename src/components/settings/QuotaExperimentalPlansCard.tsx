@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { FlaskConical } from 'lucide-react';
+import { ActionLabel } from '../ActionLabel';
 import type { QuotaExperimentalPlanView, QuotaProviderEnvelope } from '../../types';
 import { experimentalPlanCardView } from '../../utils/quotaSourceView';
 import { useModalDialogFocus } from '../../hooks/useModalDialogFocus';
@@ -44,7 +45,7 @@ function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
             {t('qs.cancel')}
           </button>
           <button className="primary-inline" type="button" onClick={onConfirm} disabled={busy} aria-busy={busy || undefined}>
-            {busy ? t('qs.plan.enabling') : t('qs.plan.confirmEnable')}
+            <ActionLabel now={busy && { text: t('qs.plan.enabling') }}>{t('qs.plan.confirmEnable')}</ActionLabel>
           </button>
         </>
       }

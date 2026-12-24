@@ -1,4 +1,5 @@
-import { Command, Gauge, LoaderCircle, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
+import { Command, Gauge, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
+import { ActionLabel } from './ActionLabel';
 import { useId, useState } from 'react';
 import type { QuotaProviderEnvelope, QuotaSyncStatus, QuotaWindowSnapshot } from '../types';
 import { effectiveVisibleQuotaSourceKeys } from '../hooks/useDashboardDisplayPreferences';
@@ -157,11 +158,7 @@ export function ProviderEmpty({
   const safeAction = validateQuotaAction(provider.providerId, provider.action);
   const showCommand = safeAction?.kind === 'show-command';
   const openUrl = safeAction?.kind === 'open-url';
-  const actionLabel = safeAction
-    ? actionBusy
-      ? t('quota.empty.copying')
-      : providerEmptyActionLabel(provider, safeAction)
-    : null;
+  const actionLabel = safeAction ? providerEmptyActionLabel(provider, safeAction) : null;
   const actionAriaLabel = safeAction
     ? actionBusy
       ? t('quota.empty.copyingAria', { name })
@@ -212,8 +209,7 @@ export function ProviderEmpty({
           onClick={performAction}
           disabled={actionBusy}
         >
-          {actionBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-          {actionLabel}
+          <ActionLabel now={actionBusy && { text: t('quota.empty.copying') }}>{actionLabel}</ActionLabel>
         </button>
       )}
     </div>
@@ -302,7 +298,6 @@ export function QuotaPanel({
   };
   const quotaSyncBusy = quotaSyncStatus.state === 'syncing';
   const quotaRefreshBusy = loading || quotaSyncBusy;
-  const quotaRefreshButtonLabel = t(loading ? 'quota.refresh.loading' : quotaSyncBusy ? 'quota.refresh.syncing' : 'quota.refresh');
   const quotaRefreshAriaLabel = t(loading ? 'quota.refresh.loadingAria' : quotaSyncBusy ? 'quota.refresh.syncingAria' : 'quota.refresh');
   const providerViews: QuotaProviderView[] = (providers || []).map((provider) => {
     const envelopeValid = validateQuotaProviderEnvelopeStructure(provider);
@@ -372,8 +367,9 @@ export function QuotaPanel({
               onClick={refreshQuota}
               disabled={quotaRefreshBusy}
             >
-              <RefreshCw className={`h-4 w-4 ${quotaRefreshBusy ? 'animate-spin' : ''}`} />
-              <span className="quota-refresh-label">{quotaRefreshButtonLabel}</span>
+              <ActionLabel icon={RefreshCw} now={quotaRefreshBusy && { text: t(loading ? 'quota.refresh.loading' : 'quota.refresh.syncing') }}>
+                <span className="quota-refresh-label">{t('quota.refresh')}</span>
+              </ActionLabel>
             </button>
           )}
         </div>

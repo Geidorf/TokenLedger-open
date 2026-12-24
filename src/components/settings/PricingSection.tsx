@@ -8,6 +8,7 @@ import { PriceMigrationNotice } from './PriceMigrationNotice';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
 import { SettingsActionRow, SettingsGroup, SettingsRow, SettingsSection } from './SettingsPrimitives';
 import { localized, t } from '../../i18n';
+import { ActionLabel } from '../ActionLabel';
 
 export interface PricingSectionProps {
   pricesText: string;
@@ -215,8 +216,7 @@ export function PricingSection(props: PricingSectionProps) {
               aria-label={props.pricesLoading ? t('pricing.reload.ariaReading') : t('pricing.reload.aria')}
               title={props.pricesLoading ? t('pricing.reload.ariaReading') : t('pricing.reload.aria')}
             >
-              <RefreshCw className={`h-4 w-4 ${props.pricesLoading ? 'animate-spin' : ''}`} />
-              {props.pricesLoading ? t('pricing.reload.reading') : t('pricing.reload.label')}
+              <ActionLabel icon={RefreshCw} now={props.pricesLoading && { text: t('pricing.reload.reading') }}>{t('pricing.reload.label')}</ActionLabel>
             </button>
           </div>
         )}
@@ -270,8 +270,7 @@ export function PricingSection(props: PricingSectionProps) {
                 aria-label={resetPricesLabel}
                 title={resetPricesLabel}
               >
-                <RefreshCw className={`h-4 w-4 ${pricesBusy ? 'animate-spin' : ''}`} />
-                {pricesBusy ? t('pricing.action.resetting') : t('pricing.action.reset')}
+                <ActionLabel icon={RefreshCw} now={pricesBusy && { text: t('pricing.action.resetting') }}>{t('pricing.action.reset')}</ActionLabel>
               </button>
             </div>
           </div>
@@ -403,8 +402,7 @@ export function PricingSection(props: PricingSectionProps) {
               aria-label={savePricesLabel}
               title={savePricesLabel}
             >
-              {pricesBusy && <RefreshCw className="h-4 w-4 animate-spin" />}
-              {pricesBusy ? t('pricing.action.saving') : t('pricing.action.save')}
+              <ActionLabel now={pricesBusy && { text: t('pricing.action.saving') }}>{t('pricing.action.save')}</ActionLabel>
             </button>
           </SettingsActionRow>
           </div>

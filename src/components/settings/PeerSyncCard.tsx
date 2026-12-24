@@ -3,11 +3,12 @@ import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { CloudDownload, RefreshCw, Save } from 'lucide-react';
+import { CloudDownload, Save } from 'lucide-react';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 import { WIRE_SHORT_LABEL } from '../../features/gateway/helpers';
 import type { WireApi } from '../../features/gateway/types';
+import { ActionLabel } from '../ActionLabel';
 
 export interface PeerSyncConfig {
   url: string;
@@ -174,12 +175,10 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
         {note && <p className="settings-project-note" role="status">{note}</p>}
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void save()} disabled={busy !== null}>
-            <Save className="h-4 w-4" />
-            {busy === 'save' ? t('peerSync.saving') : t('peerSync.save')}
+            <ActionLabel icon={Save} now={busy === 'save' && { text: t('peerSync.saving') }}>{t('peerSync.save')}</ActionLabel>
           </button>
           <button className="primary-inline" type="button" onClick={() => void readBackup()} disabled={!ready || busy !== null}>
-            {busy === 'preview' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />}
-            {busy === 'preview' ? t('peerSync.reading') : t('peerSync.read')}
+            <ActionLabel icon={CloudDownload} now={busy === 'preview' && { text: t('peerSync.reading') }}>{t('peerSync.read')}</ActionLabel>
           </button>
         </SettingsActionRow>
         {preview && (
@@ -212,7 +211,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
             </ul>
             <SettingsActionRow busy={busy !== null}>
               <button className="primary-inline" type="button" onClick={() => void importPicked()} disabled={picked.size === 0 || busy !== null}>
-                {busy === 'import' ? t('peerSync.importing') : t('peerSync.import', { count: picked.size })}
+                <ActionLabel now={busy === 'import' && { text: t('peerSync.importing') }}>{t('peerSync.import', { count: picked.size })}</ActionLabel>
               </button>
             </SettingsActionRow>
           </div>

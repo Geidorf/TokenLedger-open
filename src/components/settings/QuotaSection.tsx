@@ -1,6 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Cloud, FileDiff, KeyRound, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Bell, Check, Cloud, FileDiff, KeyRound, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type {
   AppSettings,
   BusyState,
@@ -42,6 +42,7 @@ import type { RequestConfirmation } from '../../utils/confirmation';
 import { quotaClearFeedback, quotaSyncCapacityMessage } from '../../utils/frontendContracts';
 import { QUOTA_ALERT_THRESHOLDS, toggleQuotaAlertThreshold, useQuotaAlertSettings } from '../../hooks/useQuota';
 import { t, useLang } from '../../i18n';
+import { ActionLabel } from '../ActionLabel';
 
 /** 只有 Claude 有一键接入与命令行探测，按这个 ID 往它的卡片里加内容。 */
 const CLAUDE_PROVIDER_ID: LocalQuotaProviderId = 'anthropic-claude-consumer';
@@ -100,7 +101,7 @@ function ClaudeSetupPreviewDialog({ preview, busy, onCancel, onConfirm }: {
             disabled={busy || !preview.changed}
             aria-busy={busy || undefined}
           >
-            {busy ? t('qs.writing') : t('qs.confirmWrite')}
+            <ActionLabel now={busy && { text: t('qs.writing') }}>{t('qs.confirmWrite')}</ActionLabel>
           </button>
         </>
       }
@@ -266,7 +267,6 @@ export function QuotaSection(props: QuotaSectionProps) {
     }
   })();
   const quotaSyncBusy = quotaSyncStatus.state === 'syncing';
-  const quotaSyncButtonLabel = quotaSyncBusy ? t('qs.sync.busy') : t('qs.sync.button');
   const quotaSyncButtonAriaLabel = quotaSyncBusy ? t('qs.sync.busyAria') : t('qs.sync.button');
   const quotaSyncActionDisabledReason = busy.settings
     ? t('qs.sync.savingWait')
@@ -329,8 +329,7 @@ export function QuotaSection(props: QuotaSectionProps) {
               aria-busy={claudeSetupAction === 'preview' || undefined}
               onClick={() => void previewClaudeSetup()}
             >
-              {claudeSetupAction === 'preview' && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {claudeSetupAction === 'preview' ? t('qs.reading') : t('qs.claude.setup')}
+              <ActionLabel now={claudeSetupAction === 'preview' && { text: t('qs.reading') }}>{t('qs.claude.setup')}</ActionLabel>
             </button>
           )}
           {claudeBackup && (
@@ -341,8 +340,7 @@ export function QuotaSection(props: QuotaSectionProps) {
               aria-busy={claudeSetupAction === 'restore' || undefined}
               onClick={() => void restoreClaudeSetup()}
             >
-              {claudeSetupAction === 'restore' && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {claudeSetupAction === 'restore' ? t('qs.claude.restoring') : t('qs.claude.restoreOriginal')}
+              <ActionLabel now={claudeSetupAction === 'restore' && { text: t('qs.claude.restoring') }}>{t('qs.claude.restoreOriginal')}</ActionLabel>
             </button>
           )}
         </div>
@@ -361,7 +359,13 @@ export function QuotaSection(props: QuotaSectionProps) {
           onClick={copyClaudeStatuslineCommand}
           disabled={!claudeStatuslineReady}
         >
-          {statuslineCopyState === 'copied' ? t('qs.copied') : statuslineCopyState === 'manual' ? t('qs.copyManually') : t('qs.copyAll')}
+          <ActionLabel
+            now={statuslineCopyState === 'copied'
+              ? { text: t('qs.copied'), icon: Check }
+              : statuslineCopyState === 'manual' && { text: t('qs.copyManually'), icon: null }}
+          >
+            {t('qs.copyAll')}
+          </ActionLabel>
         </button>
       </DisclosurePanel>
     </>
@@ -487,8 +491,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                   aria-busy={toggleBusy || undefined}
                   title={toggleBusy ? `${toggleBusyLabel} ${endpoint.displayName}` : `${toggleLabel} ${endpoint.displayName}`}
                 >
-                  {toggleBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {toggleBusy ? t('qs.working') : toggleLabel}
+                  <ActionLabel now={toggleBusy && { text: t('qs.working') }}>{toggleLabel}</ActionLabel>
                 </button>
                 <button
                   className="secondary-inline"
@@ -513,8 +516,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                   aria-busy={cloudDeleteBusy || undefined}
                   title={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: endpoint.displayName })}
                 >
-                  {cloudDeleteBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {cloudDeleteBusy ? t('qs.deleting') : t('qs.cloudDelete.button')}
+                  <ActionLabel now={cloudDeleteBusy && { text: t('qs.deleting') }}>{t('qs.cloudDelete.button')}</ActionLabel>
                 </button>
                 <button
                   className="danger-inline"
@@ -525,8 +527,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                   aria-busy={deleteBusy || undefined}
                   title={t(deleteBusy ? 'qs.localDelete.busyAria' : 'qs.localDelete.aria', { name: endpoint.displayName })}
                 >
-                  {deleteBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {deleteBusy ? t('qs.deleting') : t('qs.localDelete.button')}
+                  <ActionLabel now={deleteBusy && { text: t('qs.deleting') }}>{t('qs.localDelete.button')}</ActionLabel>
                 </button>
               </div>
               </SettingsRow>
@@ -557,8 +558,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                     aria-busy={cloudDeleteBusy || undefined}
                     title={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: provider.displayName })}
                   >
-                    {cloudDeleteBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                    {cloudDeleteBusy ? t('qs.deleting') : t('qs.orphan.delete')}
+                    <ActionLabel now={cloudDeleteBusy && { text: t('qs.deleting') }}>{t('qs.orphan.delete')}</ActionLabel>
                   </button>
                 </div>
               </SettingsRow>
@@ -619,8 +619,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                   aria-label={customEndpointSaveLabel}
                   title={customEndpointSaveTitle}
                 >
-                  {customEndpointSaveBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {customEndpointSaveBusy ? t('qs.saving') : customEditingId ? t('qs.custom.saveRefresh') : t('qs.custom.addRefresh')}
+                  <ActionLabel now={customEndpointSaveBusy && { text: t('qs.saving') }}>{customEditingId ? t('qs.custom.saveRefresh') : t('qs.custom.addRefresh')}</ActionLabel>
                 </button>
                 {customEditingId && (
                   <button className="secondary-inline" type="button" disabled={customEndpointBusy} onClick={resetCustomEditor}>
@@ -680,8 +679,7 @@ export function QuotaSection(props: QuotaSectionProps) {
               title={quotaSyncButtonTitle}
               disabled={busy.settings || !appSettings.quota_snapshot_sync_enabled || quotaSyncBusy}
             >
-              <RefreshCw className={`h-4 w-4 ${quotaSyncBusy ? 'animate-spin' : ''}`} />
-              {quotaSyncButtonLabel}
+              <ActionLabel icon={RefreshCw} now={quotaSyncBusy && { text: t('qs.sync.busy') }}>{t('qs.sync.button')}</ActionLabel>
             </button>
           </SettingsRow>
           <DisclosurePanel ariaLabel={t('qs.sync.boundary')} openSignal={syncSignal}>
@@ -715,8 +713,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                       aria-busy={cloudDeleteBusy || undefined}
                       title={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: displayName })}
                     >
-                      {cloudDeleteBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                      {cloudDeleteBusy ? t('qs.deleting') : t('qs.cloudDelete.aria', { name: displayName })}
+                      <ActionLabel now={cloudDeleteBusy && { text: t('qs.deleting') }}>{t('qs.cloudDelete.aria', { name: displayName })}</ActionLabel>
                     </button>
                   );
                 })}
@@ -729,8 +726,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                   aria-busy={quotaSnapshotAllBusy || undefined}
                   title={quotaSnapshotAllBusy ? t('qs.snapshots.deletingAll') : t('qs.snapshots.deleteAll')}
                 >
-                  {quotaSnapshotAllBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {quotaSnapshotAllBusy ? t('qs.deleting') : t('qs.snapshots.deleteAll')}
+                  <ActionLabel now={quotaSnapshotAllBusy && { text: t('qs.deleting') }}>{t('qs.snapshots.deleteAll')}</ActionLabel>
                 </button>
               </div>
             </SettingsRow>

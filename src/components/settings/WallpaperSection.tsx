@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { WallpaperPreview } from './WallpaperPreview';
 import '../../styles/wallpaper-settings.css';
-import { Cloud, Image as ImageIcon, LoaderCircle, Monitor, ShieldAlert, Timer, Trash2 } from 'lucide-react';
+import { Cloud, Image as ImageIcon, Monitor, ShieldAlert, Timer, Trash2 } from 'lucide-react';
 import type { AppSettings, BusyState, GeneralSettingKey, SettingChange } from '../../types';
 import {
   SettingsActionRow,
@@ -13,6 +13,7 @@ import {
 } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 import { deviceOptionLabel, useLocalDeviceId } from '../../hooks/useLocalDeviceId';
+import { ActionLabel } from '../ActionLabel';
 
 export interface WallpaperSectionProps {
   appSettings: AppSettings;
@@ -87,8 +88,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               title={restoreConsentBusy ? t('wall.consent.restoringAria') : t('wall.consent.restore')}
               onClick={() => void runAction('restore-consent', () => props.onConsentDecision(true))}
             >
-              {restoreConsentBusy && <LoaderCircle className="h-4 w-4 animate-spin" />}
-              {restoreConsentBusy ? t('wall.consent.confirming') : t('wall.consent.restore')}
+              <ActionLabel now={restoreConsentBusy && { text: t('wall.consent.confirming') }}>{t('wall.consent.restore')}</ActionLabel>
             </button>
             <button
               className="secondary-inline"
@@ -99,8 +99,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               title={disableConsentBusy ? t('wall.consent.disablingAria') : t('wall.consent.disable')}
               onClick={() => void runAction('disable-consent', () => props.onConsentDecision(false))}
             >
-              {disableConsentBusy && <LoaderCircle className="h-4 w-4 animate-spin" />}
-              {disableConsentBusy ? t('wall.consent.disabling') : t('wall.consent.disable')}
+              <ActionLabel now={disableConsentBusy && { text: t('wall.consent.disabling') }}>{t('wall.consent.disable')}</ActionLabel>
             </button>
           </div>
         </div>
@@ -155,7 +154,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
             {props.onRefreshWallpaper && <button className="primary-inline" type="button"
               disabled={actionLocked || !desktopEnabled || cloudUnavailable}
               onClick={() => void props.onRefreshWallpaper?.()}>
-              {busy.wallpaper ? t('wall.applying') : t('wall.apply')}
+              <ActionLabel now={busy.wallpaper && { text: t('wall.applying') }}>{t('wall.apply')}</ActionLabel>
             </button>}
           </div>
         </SettingsGroup>
@@ -236,8 +235,12 @@ export function WallpaperSection(props: WallpaperSectionProps) {
                 aria-label={cleanupPending ? t('wall.cleanup.pending') : cleanupBusy ? t('wall.cleanup.busyAria') : t('wall.cleanup')}
                 title={cleanupPending ? t('wall.cleanup.pending') : cleanupBusy ? t('wall.cleanup.busyAria') : t('wall.cleanup')}
               >
-                {cleanupBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                {cleanupPending ? t('wall.cleanup.pendingShort') : cleanupBusy ? t('wall.cleanup.busy') : t('wall.cleanup')}
+                <ActionLabel
+                  icon={Trash2}
+                  now={cleanupPending ? { text: t('wall.cleanup.pendingShort'), icon: Trash2 } : cleanupBusy && { text: t('wall.cleanup.busy') }}
+                >
+                  {t('wall.cleanup')}
+                </ActionLabel>
               </button>
             </SettingsActionRow>
           </div>

@@ -1,4 +1,5 @@
 import { EyeOff, ShieldCheck, Trash2 } from 'lucide-react';
+import { IconSwap } from '../../components/ActionLabel';
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t, useLang } from '../../i18n';
@@ -197,7 +198,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
       <section className={`${compact ? '' : 'mw-card mw-panel '}content-sampling${compact ? ' is-compact' : ''}${active ? ' is-active' : ''}`} aria-label={t('sampling.title')}>
         <div className="content-sampling-head">
           <div className="content-sampling-title">
-            <span className="content-sampling-mark" aria-hidden="true">{active ? <EyeOff className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}</span>
+            <span className="content-sampling-mark" aria-hidden="true"><IconSwap icon={ShieldCheck} to={EyeOff} active={active} /></span>
             <div>
               <h2>{t('sampling.title')}</h2>
               <p>{detail}</p>

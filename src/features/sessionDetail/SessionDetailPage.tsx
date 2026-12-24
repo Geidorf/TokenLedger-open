@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Coins, Database, GitBranch, ListTree, RefreshCw, Rows3, Timer, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { SpinIcon } from '../../components/ActionLabel';
 import { EChart } from '../../components/EChart';
 import { InfoTip } from '../../components/InfoTip';
 import { t as translate, useLang, useT, type Lang } from '../../i18n';
@@ -259,7 +260,7 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
             <button type="button" className="ghost-inline" onClick={() => setTurnRecord({ id: firstRecord.id, sessionId: firstRecord.sessionId, tool: firstRecord.tool })}><ListTree className="h-4 w-4" aria-hidden="true" />{t('sessionDetail.action.turns')}</button>
           )}
           <button type="button" className="ghost-inline" onClick={() => onOpenRequests({ sessionId: sessionRef.sessionId, tool, range: requestsRange })}><Rows3 className="h-4 w-4" aria-hidden="true" />{t('sessionDetail.action.requests')}</button>
-          <button type="button" className="ghost-inline" aria-disabled={state.status === 'loading' || undefined} onClick={() => { if (state.status !== 'loading') setRevision(value => value + 1); }}><RefreshCw className={`h-4 w-4 ${state.status === 'loading' ? 'animate-spin' : ''}`} aria-hidden="true" />{t('sessionDetail.action.refresh')}</button>
+          <button type="button" className="ghost-inline" aria-disabled={state.status === 'loading' || undefined} onClick={() => { if (state.status !== 'loading') setRevision(value => value + 1); }}><SpinIcon icon={RefreshCw} busy={state.status === 'loading'} />{t('sessionDetail.action.refresh')}</button>
         </div>
       </div>
 

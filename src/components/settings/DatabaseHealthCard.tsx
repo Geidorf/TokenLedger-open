@@ -1,10 +1,11 @@
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { LogOut, RefreshCw, Stethoscope, Wrench } from 'lucide-react';
+import { LogOut, Stethoscope, Wrench } from 'lucide-react';
 import { useT } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
+import { ActionLabel } from '../ActionLabel';
 
 export interface DatabaseFileHealth {
   exists: boolean;
@@ -110,13 +111,11 @@ export function DatabaseHealthCard() {
         {error && <p className="settings-project-note" role="alert">{error}</p>}
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void check()} disabled={busy !== null}>
-            {busy === 'check' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Stethoscope className="h-4 w-4" />}
-            {busy === 'check' ? t('dbHealth.checking') : t('dbHealth.check')}
+            <ActionLabel icon={Stethoscope} now={busy === 'check' && { text: t('dbHealth.checking') }}>{t('dbHealth.check')}</ActionLabel>
           </button>
           {report && !report.ok && !pending && (
             <button className="primary-inline" type="button" onClick={() => void repair()} disabled={busy !== null}>
-              {busy === 'repair' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Wrench className="h-4 w-4" />}
-              {busy === 'repair' ? t('dbHealth.repairing') : t('dbHealth.repair')}
+              <ActionLabel icon={Wrench} now={busy === 'repair' && { text: t('dbHealth.repairing') }}>{t('dbHealth.repair')}</ActionLabel>
             </button>
           )}
           {pending && (

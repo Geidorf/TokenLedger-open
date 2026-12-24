@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ActionLabel } from '../../components/ActionLabel';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { legacyInspect, legacyRestore } from './api';
 import { useBusyAction } from '../../hooks/useBusyAction';
@@ -70,7 +71,7 @@ export function LegacyRestoreCard({ onConfirm, onResolved, allowGatewayChoice = 
       ) : view && <p className="mw-caption">{t('legacy.kept', { n: view.profileCount, state: view.state === 'kept' ? t('legacy.state.kept') : view.state === 'restored' ? t('legacy.state.restored') : t('legacy.state.none') })}</p>}
       {result && <p className="mw-note" role="status">{result}</p>}
       {error && <p className="mw-note is-danger" role="alert">{error}</p>}
-      {(pending || error) && <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={() => void inspect()}>{busy ? t('legacy.checking') : t('legacy.recheck')}</button>}
+      {(pending || error) && <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={() => void inspect()}><ActionLabel now={busy && { text: t('legacy.checking') }}>{t('legacy.recheck')}</ActionLabel></button>}
     </section>
   );
 }

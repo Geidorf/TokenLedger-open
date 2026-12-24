@@ -6,7 +6,7 @@
 import { userFacingErrorText } from '../../utils/errorText';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { LoaderCircle, Wallet } from 'lucide-react';
+import { Wallet } from 'lucide-react';
 import type {
   QuotaBalanceSourceView,
   QuotaBalanceVendor,
@@ -27,6 +27,7 @@ import {
   SettingsToggleRow,
 } from './SettingsPrimitives';
 import { QuotaSourceStatusShell } from './QuotaSourceStatusShell';
+import { ActionLabel } from '../ActionLabel';
 
 const BALANCE_STATE_TONES: Record<BalanceCardState, 'pending' | 'waiting' | 'ready' | 'blocked'> = {
   off: 'pending',
@@ -211,8 +212,7 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
                     />
                     <div className="settings-inline-actions">
                       <button className="secondary-inline" type="submit" disabled={disabled || busyId !== null} aria-busy={busy || undefined}>
-                        {busy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                        {busy ? t('qs.saving') : t('qs.relay.saveEnable')}
+                        <ActionLabel now={busy && { text: t('qs.saving') }}>{t('qs.relay.saveEnable')}</ActionLabel>
                       </button>
                       <button
                         className="secondary-inline"

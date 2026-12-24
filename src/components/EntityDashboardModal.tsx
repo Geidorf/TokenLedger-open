@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, DollarSign, Layers3, LoaderCircle, Monitor, PieChart, TableProperties, X } from 'lucide-react';
+import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, DollarSign, Layers3, LoaderCircle, Monitor, PieChart, RefreshCw, TableProperties, X } from 'lucide-react';
 import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type DataScope, type EntityDashboard, type EntityKind, type RangeKey, type StatsQueryContext } from '../types';
 import type { EntitySelection as HookEntitySelection } from '../hooks/useEntityDashboard';
 import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
@@ -15,6 +15,7 @@ import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { getLang, t, useLang } from '../i18n';
 import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparability';
+import { ActionLabel } from './ActionLabel';
 
 /**
  * 只取 `useEntityDashboard` 的 `EntitySelection` 里本组件真正读到的三个字段。
@@ -343,14 +344,16 @@ export function EntityDashboardModal({
                   }
                 }}
               >
-                {modelCopyState === 'copying'
-                  ? <LoaderCircle className="h-4 w-4 animate-spin" />
-                  : modelCopyState === 'copied'
-                    ? <Check className="h-4 w-4" />
-                    : modelCopyState === 'failed'
-                      ? <AlertCircle className="h-4 w-4" />
-                      : <Copy className="h-4 w-4" />}
-                {modelCopyState === 'copying' ? t('entity.copy.copying') : modelCopyState === 'copied' ? t('entity.copy.copied') : modelCopyState === 'failed' ? t('entity.copy.failed') : t('entity.copy.action')}
+                <ActionLabel
+                  icon={Copy}
+                  now={modelCopyState === 'copying'
+                    ? { text: t('entity.copy.copying') }
+                    : modelCopyState === 'copied'
+                      ? { text: t('entity.copy.copied'), icon: Check }
+                      : modelCopyState === 'failed' && { text: t('entity.copy.failed'), icon: AlertCircle }}
+                >
+                  {t('entity.copy.action')}
+                </ActionLabel>
               </button>
             )}
             <button className="secondary-inline" type="button" onClick={() => onOpenDetails()}>
@@ -397,8 +400,7 @@ export function EntityDashboardModal({
               aria-busy={loading}
               title={loading ? t('entity.reloadingTitle') : t('entity.reloadTitle')}
             >
-              <LoaderCircle className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              {loading ? t('entity.reloading') : t('entity.reload')}
+              <ActionLabel icon={RefreshCw} now={loading && { text: t('entity.reloading') }}>{t('entity.reload')}</ActionLabel>
             </button>
           </div>
         ) : data ? (

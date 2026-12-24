@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Plus, Split, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Pencil, Plus, RefreshCw, Split, Trash2 } from 'lucide-react';
+import { ActionLabel, SpinIcon } from '../../components/ActionLabel';
 import { DisclosureChevron, DisclosureDetails } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon } from '../../components/kit';
@@ -185,7 +186,7 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
       </label>
 
       <div className="mw-form-actions">
-        <button type="submit" className="mw-btn is-primary" disabled={busy || group.members.length === 0}>{busy ? t('routing.editor.saving') : t('routing.editor.save')}</button>
+        <button type="submit" className="mw-btn is-primary" disabled={busy || group.members.length === 0}><ActionLabel now={busy && { text: t('routing.editor.saving') }}>{t('routing.editor.save')}</ActionLabel></button>
       </div>
     </form>
   );
@@ -316,6 +317,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
   const [loadError, setLoadError] = useState('');
   const { busy: busyAction, run } = useBusyAction<'save' | 'delete'>({ onError: (message) => onNotify('error', message) });
   const busy = busyAction !== null;
+  const { busy: refreshing, run: runRefresh } = useBusyAction<'refresh'>();
   const [editing, setEditing] = useState<{ group: RoutingGroup; isNew: boolean } | null>(null);
   // Labels here read the current language directly; subscribing re-renders the page when it changes.
   const lang = useLang();
@@ -402,7 +404,7 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
         ))}
       </div>
       <section className="mw-card mw-decisions" aria-label={t('routing.decisions.region')}>
-        <div className="mw-panel-head"><h2>{t('routing.decisions.title')}</h2><button type="button" className="mw-btn is-ghost" onClick={() => void load()}>{t('routing.decisions.refresh')}</button></div>
+        <div className="mw-panel-head"><h2>{t('routing.decisions.title')}</h2><button type="button" className="mw-btn is-ghost" aria-busy={refreshing !== null || undefined} onClick={() => void runRefresh('refresh', load)}><SpinIcon icon={RefreshCw} busy={refreshing !== null} className="h-3.5 w-3.5" />{t('routing.decisions.refresh')}</button></div>
         {cooling.length > 0 && (
           <section className="mw-cooling" aria-label={t('routing.cooling.region')}>
             <h3>{t('routing.cooling.title')}</h3>

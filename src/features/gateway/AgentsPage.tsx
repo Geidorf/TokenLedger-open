@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Check, ChevronDown, ClipboardList, FileDiff, LoaderCircle, Plus, Search, Undo2, Waypoints } from 'lucide-react';
+import { ActionLabel } from '../../components/ActionLabel';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon, GroupIcon } from '../../components/kit';
 import { useBusyAction } from '../../hooks/useBusyAction';
@@ -105,7 +106,7 @@ function DiffSheet({ agent, model, preview, busy, onApply, onClose }: {
         ) : <p className="mw-note">{t('agents.diff.unchanged')}</p>}
         <div className="mw-form-actions">
           <button type="button" className="mw-btn is-ghost" onClick={onClose}>{t('agents.cancel')}</button>
-          <button type="button" className="mw-btn is-primary" disabled={busy || !preview.changed} onClick={onApply}>{busy ? t('agents.writing') : t('agents.write')}</button>
+          <button type="button" className="mw-btn is-primary" disabled={busy || !preview.changed} onClick={onApply}><ActionLabel now={busy && { text: t('agents.writing') }}>{t('agents.write')}</ActionLabel></button>
         </div>
       </div>
     </Sheet>
@@ -191,9 +192,9 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
       </span>
       <div ref={pickerContainerRef} className="mw-field-col">
         <button ref={pickerTriggerRef} type="button" className={`mw-value-btn ${pickerOpen ? 'is-open' : ''}`} aria-expanded={pickerOpen} aria-label={t('agents.modelAria', { name: agent.name })} disabled={busy || !inspection} onClick={() => setPickerOpen((open) => !open)}>
-          {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : currentOption?.isGroup ? <GroupIcon size={18} /> : null}
+          {currentOption?.isGroup ? <GroupIcon size={18} /> : null}
           <span><strong>{current ? currentOption?.label ?? current : t('agents.pickModel')}</strong><small>{current ?? t('agents.viaGateway')}</small></span>
-          <ChevronDown className="h-3.5 w-3.5" />
+          {busy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
         </button>
         {pickerOpen && <ModelPicker agentName={agent.name} options={options} current={current} containerRef={pickerContainerRef} onPick={(value) => void pick(value)} onClose={closePicker} />}
       </div>

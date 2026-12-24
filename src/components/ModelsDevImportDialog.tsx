@@ -2,11 +2,12 @@ import { userFacingErrorText } from '../utils/errorText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { AlertTriangle, Check, Database, RefreshCw, Search, X } from 'lucide-react';
+import { AlertTriangle, Check, Database, LoaderCircle, RefreshCw, Search, X } from 'lucide-react';
 import type { ModelsDevCandidate, ModelsDevSearchResponse } from '../types';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { t } from '../i18n';
 import { formatLocalDateTime } from '../utils/format';
+import { ActionLabel } from './ActionLabel';
 
 type CurrentPrice = Record<'input' | 'output' | 'cache_input' | 'cache_write', number>;
 type SearchAction = 'initial' | 'search' | 'refresh' | null;
@@ -157,8 +158,7 @@ export function ModelsDevImportDialog({
             aria-busy={loadingAction === 'search'}
             title={loadingAction === 'search' ? t('modelsDev.search.busyTitle') : t('modelsDev.search.title')}
           >
-            <Search className={`h-4 w-4 ${loadingAction === 'search' ? 'animate-spin' : ''}`} />
-            {loadingAction === 'search' ? t('modelsDev.search.busy') : t('modelsDev.search.label')}
+            <ActionLabel icon={Search} now={loadingAction === 'search' && { text: t('modelsDev.search.busy') }}>{t('modelsDev.search.label')}</ActionLabel>
           </button>
           <button
             className="ghost-inline"
@@ -168,8 +168,7 @@ export function ModelsDevImportDialog({
             aria-busy={loadingAction === 'refresh'}
             title={loadingAction === 'refresh' ? t('modelsDev.refresh.busyTitle') : t('modelsDev.refresh.title')}
           >
-            <RefreshCw className={`h-4 w-4 ${loadingAction === 'refresh' ? 'animate-spin' : ''}`} />
-            {loadingAction === 'refresh' ? t('modelsDev.refresh.busy') : t('modelsDev.refresh.label')}
+            <ActionLabel icon={RefreshCw} now={loadingAction === 'refresh' && { text: t('modelsDev.refresh.busy') }}>{t('modelsDev.refresh.label')}</ActionLabel>
           </button>
         </div>
 
@@ -186,7 +185,7 @@ export function ModelsDevImportDialog({
           <div className="models-dev-results tl-scrollbar" aria-busy={loading}>
             {loading ? (
               <div className="models-dev-empty">
-                <RefreshCw className="h-5 w-5 animate-spin" />
+                <LoaderCircle className="h-5 w-5 animate-spin" />
                 {t('modelsDev.loading')}
               </div>
             ) : result && result.candidates.length > 0 ? (
@@ -289,8 +288,7 @@ export function ModelsDevImportDialog({
               aria-busy={saving}
               title={saving ? t('modelsDev.save.busyTitle') : t('modelsDev.save.title')}
             >
-              {saving && <RefreshCw className="h-4 w-4 animate-spin" />}
-              {saving ? t('modelsDev.save.busy') : t('modelsDev.save.label')}
+              <ActionLabel now={saving && { text: t('modelsDev.save.busy') }}>{t('modelsDev.save.label')}</ActionLabel>
             </button>
           </div>
         </footer>

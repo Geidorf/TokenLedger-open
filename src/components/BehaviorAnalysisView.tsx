@@ -1,6 +1,7 @@
 import { localDateKey, userDay } from '../utils/localDate';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
+import { SpinIcon } from './ActionLabel';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from '../utils/format';
@@ -431,11 +432,11 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
       <div className="behavior-refresh">
         {/* Text, not only the spinner, carries the state: reduced motion stops the spin. */}
         {/* 刷新中的文字要看得见（reduced motion 下不转圈）；完成后的「更新于」与顶栏重复，只留给读屏（U-102）。 */}
-        <span className="behavior-refresh-status">{refreshing ? t('behavior.refreshing') : !loading && receivedAt ? <time className="sr-only" dateTime={updatedAt ?? undefined}>{t('behavior.updatedAt', { time: receivedAt })}</time> : null}</span>
+        <span className="behavior-refresh-status">{refreshing ? <span className="tl-late">{t('behavior.refreshing')}</span> : !loading && receivedAt ? <time className="sr-only" dateTime={updatedAt ?? undefined}>{t('behavior.updatedAt', { time: receivedAt })}</time> : null}</span>
         <span className="sr-only" role="status">{refreshAnnouncementText(refreshAnnouncement)}</span>
         {/* aria-disabled keeps keyboard focus on the button while it works; a
             repeated press is ignored and the shown result stays on screen. */}
-        <button className="ghost-inline behavior-refresh-button" type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />{t('behavior.refresh')}</button>
+        <button className="ghost-inline behavior-refresh-button" type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><SpinIcon icon={RefreshCw} busy={busy} />{t('behavior.refresh')}</button>
       </div>
     </div>
     {showCustomRange && invalidDraftRange && <p id={rangeErrorId} className="behavior-range-error" role="alert">{t('behavior.rangeError')}</p>}
@@ -466,7 +467,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         </EmptyState>
       ) : (
         <EmptyState icon={FolderSearch} title={t('empty.sessions.title')} description={t('empty.sessions.description')}>
-          {onScan && <button type="button" className="primary-inline" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}><RefreshCw className={`h-4 w-4 ${scanBusy ? 'animate-spin' : ''}`} />{t('empty.sessions.action')}</button>}
+          {onScan && <button type="button" className="primary-inline" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}><SpinIcon icon={RefreshCw} busy={scanBusy} />{t('empty.sessions.action')}</button>}
         </EmptyState>
       )) : <>
         <div className="behavior-day-pager" aria-label={t('behavior.dayPagerAria')}>

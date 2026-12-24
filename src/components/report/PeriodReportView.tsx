@@ -28,6 +28,7 @@ import { budgetScopeName } from '../../utils/budgetDisplay';
 import { companyQuotaWindowLabel, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
 import { Disclosure, DisclosureChevron } from '../Disclosure';
+import { SpinIcon } from '../ActionLabel';
 import { InfoTip } from '../InfoTip';
 import { ReportDays } from './ReportDays';
 import '../../styles/periodReport.css';
@@ -200,7 +201,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               ))}
             </select>
           </label>
-          <button type="button" className="icon-command" aria-label={t('periodReport.refreshAria')} title={t('periodReport.refreshAria')} onClick={() => void reload()} disabled={loading}><RefreshCw size={16} aria-hidden="true" /></button>
+          <button type="button" className="icon-command" aria-label={t('periodReport.refreshAria')} title={t('periodReport.refreshAria')} onClick={() => void reload()} disabled={loading}><SpinIcon icon={RefreshCw} busy={loading} /></button>
         </div>
         <span className="usage-flex" />
         <div className="report-export-privacy">

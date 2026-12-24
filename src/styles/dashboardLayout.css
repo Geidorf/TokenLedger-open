@@ -93,7 +93,7 @@
   flex: none; min-height: 36px; display: inline-flex; align-items: center; gap: 5px; padding: 0 10px;
   border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-secondary); font: inherit; font-size: 13px;
 }
-.dashboard-layout-visibility > svg { width: 15px; height: 15px; }
+.dashboard-layout-visibility svg { width: 15px; height: 15px; }
 .dashboard-layout-visibility:hover:not(:disabled) { background: var(--color-bg-hover-soft); color: var(--color-text-primary); }
 .dashboard-layout-visibility:disabled { opacity: 0.5; cursor: not-allowed; }
 .dashboard-layout-note { margin: 0; padding: var(--space-3) var(--space-3) var(--space-2); color: var(--color-text-tertiary); font-size: 13px; }

@@ -22,6 +22,7 @@ import { DayRolloverCard, type DayRolloverCardProps } from './DayRolloverCard';
 import { LanguageCard } from './LanguageCard';
 import { UsageDimensionsCard } from './UsageDimensionsCard';
 import { t, useT } from '../../i18n';
+import { ActionLabel } from '../ActionLabel';
 
 export interface DataHelpSectionProps {
   /** 设置分区是否当前可见；隐藏时清理敏感表单草稿。 */
@@ -247,8 +248,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
               aria-label={activeAction === 'export' ? t('dataHelp.export.csvBusy') : t('dataHelp.export.csv')}
               title={activeAction === 'export' ? t('dataHelp.export.csvBusy') : t('dataHelp.export.csv')}
             >
-              {activeAction === 'export' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              {activeAction === 'export' ? t('dataHelp.export.csvBusyShort') : t('dataHelp.export.csv')}
+              <ActionLabel icon={Download} now={activeAction === 'export' && { text: t('dataHelp.export.csvBusyShort') }}>{t('dataHelp.export.csv')}</ActionLabel>
             </button>
           </SettingsActionRow>
           {props.onOpenShareCard && (
@@ -269,8 +269,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
               aria-label={activeAction === 'refresh' ? t('dataHelp.refresh.busy') : t('dataHelp.refresh.label')}
               title={activeAction === 'refresh' ? t('dataHelp.refresh.busy') : t('dataHelp.refresh.title')}
             >
-              <RefreshCw className={`h-4 w-4 ${activeAction === 'refresh' ? 'animate-spin' : ''}`} />
-              {activeAction === 'refresh' ? t('dataHelp.refresh.busyShort') : t('dataHelp.refresh.label')}
+              <ActionLabel icon={RefreshCw} now={activeAction === 'refresh' && { text: t('dataHelp.refresh.busyShort') }}>{t('dataHelp.refresh.label')}</ActionLabel>
             </button>
             <button
               className="secondary-inline"
@@ -282,8 +281,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
               aria-label={activeAction === 'reset' ? t('dataHelp.resetSync.busy') : t('dataHelp.resetSync.label')}
               title={activeAction === 'reset' ? t('dataHelp.resetSync.busy') : (resetSyncDisabledReason ?? t('dataHelp.resetSync.title'))}
             >
-              {activeAction === 'reset' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-              {activeAction === 'reset' ? t('dataHelp.resetSync.busyShort') : t('dataHelp.resetSync.label')}
+              <ActionLabel icon={RotateCcw} now={activeAction === 'reset' && { text: t('dataHelp.resetSync.busyShort') }}>{t('dataHelp.resetSync.label')}</ActionLabel>
             </button>
             {onReclaimSpace && (
               <button
@@ -296,8 +294,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
                 aria-label={activeAction === 'reclaim' ? t('dataHelp.reclaim.busy') : t('dataHelp.reclaim.label')}
                 title={activeAction === 'reclaim' ? t('dataHelp.reclaim.titleBusy') : (reclaimDisabledReason ?? t('dataHelp.reclaim.title'))}
               >
-                {activeAction === 'reclaim' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <HardDrive className="h-4 w-4" />}
-                {activeAction === 'reclaim' ? t('dataHelp.reclaim.busyShort') : t('dataHelp.reclaim.label')}
+                <ActionLabel icon={HardDrive} now={activeAction === 'reclaim' && { text: t('dataHelp.reclaim.busyShort') }}>{t('dataHelp.reclaim.label')}</ActionLabel>
               </button>
             )}
           </SettingsActionRow>
@@ -334,8 +331,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
                 aria-label={activeAction === 'cleanup' ? t('dataHelp.cleanup.busy') : t('dataHelp.cleanup.label')}
                 title={activeAction === 'cleanup' ? t('dataHelp.cleanup.busy') : (cleanupDisabledReason ?? t('dataHelp.cleanup.label'))}
               >
-                {activeAction === 'cleanup' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                {activeAction === 'cleanup' ? t('dataHelp.cleanup.busyShort') : t('dataHelp.cleanup.label')}
+                <ActionLabel icon={Trash2} now={activeAction === 'cleanup' && { text: t('dataHelp.cleanup.busyShort') }}>{t('dataHelp.cleanup.label')}</ActionLabel>
               </button>
             </SettingsActionRow>
             {cleanupDisabledReason && (

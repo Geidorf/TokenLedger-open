@@ -1,10 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Boxes, RefreshCw, Search } from 'lucide-react';
+import { SpinIcon } from '../../components/ActionLabel';
 import { DisclosureChevron, DisclosureRow } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon, Seg } from '../../components/kit';
 import { formatTokens } from '../../utils/format';
 import { gatewayStatus, listProviders, listRoutingGroups, recentRequests, recentRouteDecisions, revealLocalToken } from './api';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import { codeSample, DEFAULT_BASE_URL, effectiveTokens, modelOptions, shortTime, traceHeadline, type ModelOption, type SampleApi, type SampleLang } from './helpers';
 import type { GatewayStatus, LedgerRecord, ProviderView, RouteDecision, RoutingGroup } from './types';
@@ -73,6 +75,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  const { busy: refreshing, run } = useBusyAction<'refresh'>();
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `uiLang` re-derives the translated section labels
   const options = useMemo(() => (data ? modelOptions(data.providers, data.groups) : []), [data, uiLang]);
@@ -88,7 +91,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
         <GatewayStatusBar status={status} />
         <span className="mw-flex" />
         {status && <span className="mw-caption">{t('gateway.summary', { enabled: status.enabledCount, total: status.providerCount, models: options.length })}</span>}
-        <button type="button" className="mw-btn is-ghost" onClick={() => void load()}><RefreshCw className="h-3.5 w-3.5" />{t('gateway.refresh')}</button>
+        <button type="button" className="mw-btn is-ghost" aria-busy={refreshing !== null || undefined} onClick={() => void run('refresh', load)}><SpinIcon icon={RefreshCw} busy={refreshing !== null} className="h-3.5 w-3.5" />{t('gateway.refresh')}</button>
       </div>
       {loadError && <p className="mw-note is-danger" role="alert">{t('gateway.loadError', { error: loadError })}</p>}
 

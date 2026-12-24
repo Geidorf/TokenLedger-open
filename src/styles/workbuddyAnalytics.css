@@ -140,3 +140,7 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 .behavior-applied-range { color:var(--color-text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
 .behavior-range-bar input[aria-invalid="true"] { border-color:var(--color-danger); }
 .behavior-heading-info { flex-wrap:wrap; }
+/* 标题行折行后刷新靠左排，忙时的文字放到按钮后面，不把按钮推走。 */
+@media (max-width: 600px) {
+  .behavior-refresh-status { order:1; }
+}

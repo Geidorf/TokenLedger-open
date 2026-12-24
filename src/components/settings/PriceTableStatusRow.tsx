@@ -11,6 +11,7 @@ import {
 import { SettingsRow, SettingsToggleRow } from './SettingsPrimitives';
 import { t } from '../../i18n';
 import { useNativeEvents } from '../../hooks/useNativeEvents';
+import { ActionLabel } from '../ActionLabel';
 
 /**
  * 设置 → 模型价格：默认价格表的出处（内置或在线更新）、修订与核验日期，以及每日在线
@@ -75,8 +76,7 @@ export function PriceTableStatusRow({ refreshKey = '' }: {
           aria-busy={checking || undefined}
           title={describePriceTableCheck(status)}
         >
-          <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
-          {checking ? t('priceTable.checking') : t('priceTable.checkUpdate')}
+          <ActionLabel icon={RefreshCw} now={checking && { text: t('priceTable.checking') }}>{t('priceTable.checkUpdate')}</ActionLabel>
         </button>
       </SettingsRow>
       <SettingsToggleRow

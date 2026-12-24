@@ -5,6 +5,7 @@ import { useModalFocus } from './useModalFocus';
 import { AlertCircle, Check, Copy, X } from 'lucide-react';
 import '../../styles/model-workspace.css';
 import './gateway.css';
+import { ActionLabel, IconSwap } from '../../components/ActionLabel';
 import { BrandIcon } from '../../components/kit';
 import { presetFor } from './presets';
 import { t, useLang } from '../../i18n';
@@ -119,11 +120,7 @@ export function CopyButton({ text, label, children }: { text: string; label: str
           });
         }}
       >
-        {feedback.status === 'copied'
-          ? <Check className="h-3.5 w-3.5 tl-check-pop" aria-hidden="true" />
-          : feedback.status === 'failed'
-            ? <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+        <IconSwap icon={Copy} to={feedback.status === 'failed' ? AlertCircle : Check} active={feedback.status !== 'idle'} className="h-3.5 w-3.5" />
         {children}
       </button>
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
@@ -158,8 +155,7 @@ export function RevealCopyButton({ resolve, label, children }: { resolve: () => 
   return (
     <>
       <button type="button" className="mw-btn is-ghost" aria-label={label} title={label} disabled={state === 'busy'} onClick={() => { void copy(); }}>
-        {state === 'copied' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-        {state === 'copied' ? t('ui.copy.copied') : children}
+        <ActionLabel icon={Copy} iconClassName="h-3.5 w-3.5" now={state === 'copied' && { text: t('ui.copy.copied'), icon: Check }}>{children}</ActionLabel>
       </button>
       <span className="mw-caption" role="status" aria-live="polite">{state === 'failed' ? t('ui.copy.failed', { error }) : ''}</span>
     </>

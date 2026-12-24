@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { Cloud, FolderSearch, LayoutGrid, RefreshCw, Settings, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react';
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
+import { ActionLabel } from './ActionLabel';
 import { CacheFlowPanel } from './CacheFlowPanel';
 import { UsageAnomalyPanel } from './UsageAnomalyPanel';
 import { CostEfficiencyQuadrantPanel } from './CostEfficiencyQuadrantPanel';
@@ -316,7 +317,7 @@ function QuotaRecoveryCue({
           title={busy ? t('dashboard.quota.rereading') : t('dashboard.quota.reread')}
           aria-busy={busy || undefined}
         >
-          {busy ? t('dashboard.quota.rereadingShort') : t('dashboard.quota.reread')}
+          <ActionLabel now={busy && { text: t('dashboard.quota.rereadingShort') }}>{t('dashboard.quota.reread')}</ActionLabel>
         </button>
         <button className="ghost-inline" type="button" onClick={onOpenSettings} disabled={busy}>
           {t('dashboard.quota.openSources')}
@@ -454,9 +455,7 @@ export function DashboardTab({
   const onStatsRecoveryRetry = statsErrorAction === 'scan' && onScan ? onScan : onRetryStats;
   const statsRecoveryLabel = statsErrorAction === 'scan' ? t('dashboard.stats.retryScan') : t('dashboard.stats.retryLoad');
   const statsRecoveryBusy = statsErrorAction === 'scan' ? scanBusy : statsLoading;
-  const statsRecoveryButtonLabel = statsRecoveryBusy
-    ? statsErrorAction === 'scan' ? t('dashboard.action.scanning') : t('dashboard.action.cloudLoading')
-    : statsRecoveryLabel;
+  const statsRecoveryBusyLabel = statsErrorAction === 'scan' ? t('dashboard.action.scanning') : t('dashboard.action.cloudLoading');
   const statsRecoveryButtonAriaLabel = statsRecoveryBusy
     ? statsErrorAction === 'scan' ? t('dashboard.stats.scanningAria') : t('dashboard.stats.loadingAria')
     : statsRecoveryLabel;
@@ -489,8 +488,7 @@ export function DashboardTab({
               title={statsRecoveryButtonAriaLabel}
               aria-busy={statsRecoveryBusy || undefined}
             >
-              {variant === 'panel' && <RefreshCw className={`h-4 w-4 ${statsRecoveryBusy ? 'animate-spin' : ''}`} />}
-              {statsRecoveryButtonLabel}
+              <ActionLabel icon={variant === 'panel' ? RefreshCw : undefined} now={statsRecoveryBusy && { text: statsRecoveryBusyLabel }}>{statsRecoveryLabel}</ActionLabel>
             </button>
           );
         }
@@ -505,9 +503,8 @@ export function DashboardTab({
     ? t('dashboard.syncNow.busyAria')
     : cloudSyncDisabledReasonText || t('dashboard.syncNow.aria');
   const emptyActionBusy = scope === 'cloud' ? syncBusy : scanBusy;
-  const emptyActionLabel = scope === 'cloud'
-    ? syncBusy ? t('dashboard.action.cloudSyncing') : t('dashboard.syncNow.busyLabel')
-    : scanBusy ? t('dashboard.action.scanning') : t('dashboard.scanNow.label');
+  const emptyActionLabel = scope === 'cloud' ? t('dashboard.syncNow.busyLabel') : t('dashboard.scanNow.label');
+  const emptyActionBusyLabel = scope === 'cloud' ? t('dashboard.action.cloudSyncing') : t('dashboard.action.scanning');
   const emptyActionAriaLabel = scope === 'cloud'
     ? cloudSyncButtonAriaLabel
     : scanBusy ? t('dashboard.scanNow.busyAria') : t('dashboard.scanNow.label');
@@ -718,10 +715,7 @@ export function DashboardTab({
             aria-describedby={scope === 'cloud' ? cloudSyncDescriptionId : undefined}
             aria-busy={emptyActionBusy || undefined}
           >
-            {scope === 'cloud'
-              ? <Cloud className={`h-4 w-4 ${syncBusy ? 'animate-pulse' : ''}`} />
-              : <RefreshCw className={`h-4 w-4 ${scanBusy ? 'animate-spin' : ''}`} />}
-            {emptyActionLabel}
+            <ActionLabel icon={scope === 'cloud' ? Cloud : RefreshCw} now={emptyActionBusy && { text: emptyActionBusyLabel }}>{emptyActionLabel}</ActionLabel>
           </button>
 
           {scope === 'local' && (
@@ -819,8 +813,9 @@ export function DashboardTab({
             aria-describedby={scope === 'cloud' ? cloudSyncDescriptionId : undefined}
             aria-busy={dashboardRefresh.busy || undefined}
           >
-            <RefreshCw className={`h-4 w-4 ${dashboardRefresh.busy ? 'animate-spin' : ''}`} />
-            {dashboardRefresh.label}
+            <ActionLabel icon={RefreshCw} now={dashboardRefresh.busy && { text: dashboardRefresh.label }}>
+              {t(scope === 'cloud' ? 'dashboard.action.cloudSync' : 'dashboard.action.scan')}
+            </ActionLabel>
           </button>
           {refreshCompletedAt && (
             <time className="sr-only" dateTime={refreshCompletedAt}>

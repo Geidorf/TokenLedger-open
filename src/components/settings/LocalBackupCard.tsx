@@ -2,11 +2,12 @@ import { useBusyAction } from '../../hooks/useBusyAction';
 import { errorText } from '../../utils/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { Archive, FolderSearch, LogOut, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { getLang, useT, type MessageKey } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
+import { ActionLabel } from '../ActionLabel';
 
 export interface LocalBackupAutoView {
   enabled: boolean;
@@ -373,8 +374,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
         )}
         <SettingsActionRow busy={busy !== null}>
           <button className="primary-inline" type="button" onClick={() => void doExport()} disabled={!exportReady || busy !== null}>
-            {busy === 'export' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />}
-            {busy === 'export' ? t('backup.export.busy') : t('backup.export.action')}
+            <ActionLabel icon={Archive} now={busy === 'export' && { text: t('backup.export.busy') }}>{t('backup.export.action')}</ActionLabel>
           </button>
         </SettingsActionRow>
       </SettingsGroup>
@@ -426,8 +426,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             {t('backup.restore.list')}
           </button>
           <button className="primary-inline" type="button" onClick={() => void doPreview()} disabled={path.trim() === '' || restorePass === '' || busy !== null}>
-            {busy === 'preview' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-            {busy === 'preview' ? t('backup.restore.previewBusy') : t('backup.restore.preview')}
+            <ActionLabel icon={ShieldCheck} now={busy === 'preview' && { text: t('backup.restore.previewBusy') }}>{t('backup.restore.preview')}</ActionLabel>
           </button>
         </SettingsActionRow>
 
@@ -465,8 +464,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             </div>
             <SettingsActionRow busy={busy !== null}>
               <button className="primary-inline" type="button" onClick={() => void doApply()} disabled={!anyPicked || busy !== null}>
-                {busy === 'apply' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-                {busy === 'apply' ? t('backup.restore.applyBusy') : t('backup.restore.apply')}
+                <ActionLabel icon={RotateCcw} now={busy === 'apply' && { text: t('backup.restore.applyBusy') }}>{t('backup.restore.apply')}</ActionLabel>
               </button>
             </SettingsActionRow>
           </div>
@@ -552,12 +550,10 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
         )}
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void saveAuto()} disabled={autoDir.trim() === '' || busy !== null}>
-            <Save className="h-4 w-4" />
-            {busy === 'saveAuto' ? t('backup.saving') : t('backup.auto.save')}
+            <ActionLabel icon={Save} now={busy === 'saveAuto' && { text: t('backup.saving') }}>{t('backup.auto.save')}</ActionLabel>
           </button>
           <button className="secondary-inline" type="button" onClick={() => void runAuto()} disabled={!auto?.hasPassphrase || busy !== null}>
-            {busy === 'runAuto' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />}
-            {t('backup.auto.runNow')}
+            <ActionLabel icon={Archive} now={busy === 'runAuto' && { text: t('backup.export.busy') }}>{t('backup.auto.runNow')}</ActionLabel>
           </button>
         </SettingsActionRow>
 

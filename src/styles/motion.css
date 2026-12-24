@@ -52,18 +52,6 @@
   }
 }
 
-/* Confirmation icon settle (copy check, saved tick): subtle, no overshoot. */
-@keyframes tl-check-pop {
-  from {
-    opacity: 0.4;
-    transform: scale(0.82);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* Dialogs and sheets: rise and settle from 98%. */
 @keyframes tl-enter-scale {
   from {
@@ -264,6 +252,11 @@
     visibility: visible;
   }
 
+  /* Says that something is still going on, which is only news once it has lasted. */
+  .tl-late {
+    animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) var(--motion-hover) backwards;
+  }
+
   /* The question changed and its answer is not here yet: the last answer keeps its
      place and only pales once it is late, so a quick query never blinks. */
   .tl-held {
@@ -311,8 +304,10 @@
     gap: inherit;
   }
 
+  /* Grows in a button wider than its label, so the overlay may use that room too. */
   .tl-action {
     position: relative;
+    flex: 1 1 auto;
     min-width: 0;
   }
 
@@ -360,11 +355,6 @@
   .tl-live-dot {
     animation: tl-pulse-ring var(--motion-live) var(--ease-out-quart) infinite;
   }
-
-  .tl-check-pop {
-    animation: tl-check-pop var(--motion-enter) var(--ease-out-expo) backwards;
-  }
-
 }
 
 /* The detail row of a table: the cell only holds the clip, whose content slides

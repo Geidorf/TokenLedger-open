@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Radio, RefreshCw, ScrollText, Search } from 'lucide-react';
+import { ActionLabel, SpinIcon } from '../../components/ActionLabel';
 import { DisclosureChevron, DisclosureRow } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { InfoTip } from '../../components/InfoTip';
@@ -346,8 +347,8 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
             <button type="button" className={`mw-btn ${tail ? 'is-primary' : 'is-ghost'}`} aria-pressed={tail} onClick={toggleTail}>
               <Radio className={`h-3.5 w-3.5 ${tail ? 'mw-log-live' : ''}`} aria-hidden="true" />{tail ? t('requestLog.tail.on') : t('requestLog.tail.off')}
             </button>
-            <button type="button" className="mw-btn is-ghost" onClick={() => void load()} disabled={loading}><RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />{t('requestLog.refresh')}</button>
-            <button type="button" className="mw-btn is-ghost" onClick={() => void runExport()} disabled={exporting || total === 0}><Download className="h-3.5 w-3.5" aria-hidden="true" />{exporting ? t('requestLog.exporting') : t('requestLog.export')}</button>
+            <button type="button" className="mw-btn is-ghost" onClick={() => void load()} disabled={loading}><SpinIcon icon={RefreshCw} busy={loading} className="h-3.5 w-3.5" />{t('requestLog.refresh')}</button>
+            <button type="button" className="mw-btn is-ghost" onClick={() => void runExport()} disabled={exporting || total === 0}><ActionLabel icon={Download} iconClassName="h-3.5 w-3.5" now={exporting && { text: t('requestLog.exporting') }}>{t('requestLog.export')}</ActionLabel></button>
           </div>
         </div>
         <p className="mw-caption mw-log-summary" aria-live="polite">

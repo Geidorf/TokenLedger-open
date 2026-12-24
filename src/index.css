@@ -6611,9 +6611,9 @@
 }
 
 .cloud-setup-steps li:last-child { border-bottom: 0; }
-.cloud-setup-steps li.is-complete > svg,
+.cloud-setup-steps li.is-complete > .tl-swap,
 .cloud-setup-steps li.is-complete em { color: var(--color-success); }
-.cloud-setup-steps li > span { display: grid; gap: 3px; }
+.cloud-setup-steps li > span:not(.tl-swap) { display: grid; gap: 3px; }
 .cloud-setup-steps strong { color: var(--color-text-primary); font-size: 13px; font-weight: var(--weight-title); }
 .cloud-setup-steps small { color: var(--color-text-tertiary); font-size: 11.5px; line-height: 1.45; }
 .cloud-setup-steps em { color: var(--color-text-tertiary); font-size: 11px; font-style: normal; font-weight: var(--weight-label); }

@@ -376,7 +376,8 @@ test('统计恢复错误详情在窄屏可收缩并对长路径任意断行', ()
 test('统计恢复动作在重试期间暴露忙碌语义并更新可见动作文案', () => {
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboard, /const statsRecoveryBusy = statsErrorAction === 'scan' \? scanBusy : statsLoading;/);
-  assert.match(dashboard, /const statsRecoveryButtonLabel = statsRecoveryBusy[\s\S]*dashboard\.action\.scanning[\s\S]*dashboard\.action\.cloudLoading/);
+  assert.match(dashboard, /const statsRecoveryBusyLabel = [^;]*dashboard\.action\.scanning[^;]*dashboard\.action\.cloudLoading/);
+  assert.match(dashboard, /now=\{statsRecoveryBusy && \{ text: statsRecoveryBusyLabel \}\}>\{statsRecoveryLabel\}<\/ActionLabel>/);
   assert.match(dashboard, /role="alert" aria-busy=\{statsRecoveryBusy\}/);
   assert.match(dashboard, /disabled=\{statsRecoveryBusy\}/);
 });
@@ -2792,9 +2793,9 @@ test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重�
   assert.match(source, /const runClearQuotaSnapshots = async/);
   assert.match(source, /aria-label=\{t\(cloudDeleteBusy \? 'qs\.cloudDelete\.busyAria'/);
   assert.match(source, /aria-busy=\{cloudDeleteBusy \|\| undefined\}/);
-  assert.match(source, /\{cloudDeleteBusy \? t\('qs\.deleting'\) : t\('qs\.cloudDelete\.button'\)\}/);
+  assert.match(source, /now=\{cloudDeleteBusy && \{ text: t\('qs\.deleting'\) \}\}>\{t\('qs\.cloudDelete\.button'\)\}/);
   assert.match(source, /aria-busy=\{quotaSnapshotAllBusy \|\| undefined\}/);
-  assert.match(source, /\{quotaSnapshotAllBusy \? t\('qs\.deleting'\) : t\('qs\.snapshots\.deleteAll'\)\}/);
+  assert.match(source, /now=\{quotaSnapshotAllBusy && \{ text: t\('qs\.deleting'\) \}\}>\{t\('qs\.snapshots\.deleteAll'\)\}/);
   // 标题改走词表：钩子里应传 `quotaSync.delete*.title`，措辞在 zh.ts 里对应那两行。
   assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: t\('quotaSync\.deleteSource\.title'\)/);
   assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: t\('quotaSync\.deleteAll\.title'\)/);
@@ -3198,7 +3199,7 @@ test('quota dashboard keeps normal windows compact while preserving exceptional 
   assert.doesNotMatch(source, /effectiveStatus === 'ok' \? '最新'/);
   assert.doesNotMatch(source, /\{usedDisplay\}% 已使用/);
   assert.match(source, /const quotaRefreshBusy = loading \|\| quotaSyncBusy;/);
-  assert.match(source, /const quotaRefreshButtonLabel = t\(loading \? 'quota\.refresh\.loading' : quotaSyncBusy \? 'quota\.refresh\.syncing' : 'quota\.refresh'\);/);
+  assert.match(source, /now=\{quotaRefreshBusy && \{ text: t\(loading \? 'quota\.refresh\.loading' : 'quota\.refresh\.syncing'\) \}\}>\s*<span className="quota-refresh-label">\{t\('quota\.refresh'\)\}<\/span>/);
   assert.match(source, /const quotaRefreshAriaLabel = t\(loading \? 'quota\.refresh\.loadingAria' : quotaSyncBusy \? 'quota\.refresh\.syncingAria' : 'quota\.refresh'\);/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.refresh\.loading': '读取中…',\s*'quota\.refresh\.syncing': '同步中…',\s*'quota\.refresh': '刷新额度',\s*'quota\.refresh\.loadingAria': '正在读取额度',\s*'quota\.refresh\.syncingAria': '正在同步额度'/);
   assert.match(source, /aria-label=\{quotaRefreshAriaLabel\}/);
@@ -3220,8 +3221,7 @@ test('quota dashboard keeps normal windows compact while preserving exceptional 
 test('额度刷新在读取或同步期间暴露进行中状态并禁用重复点击', () => {
   const source = readSource(path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
   assert.match(source, /disabled=\{quotaRefreshBusy\}/);
-  assert.match(source, /className=\{`h-4 w-4 \$\{quotaRefreshBusy \? 'animate-spin' : ''\}`\}/);
-  assert.match(source, /\{quotaRefreshButtonLabel\}/);
+  assert.match(source, /<ActionLabel icon=\{RefreshCw\} now=\{quotaRefreshBusy && /);
 });
 
 test('quota dashboard uses one continuous provider list with a shared two-column window grid', () => {
@@ -3552,7 +3552,7 @@ test('phone cloud setup keeps the next verification action in the first viewport
 test('云端同步主动作会随首次同步完成状态切换文案', () => {
   const cloud = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
-  assert.match(cloud, /firstSyncActionLabel\(props\.setup, props\.busy\.sync\)/);
+  assert.match(cloud, /now=\{props\.busy\.sync && \{ text: firstSyncActionLabel\(props\.setup, true\) \}\}>\{firstSyncActionLabel\(props\.setup, false\)\}/);
   assert.match(cloud, /firstSyncCompleted \? t\('cloud\.sync\.latest'\) : t\('cloud\.sync\.first'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'cloud\.sync\.latest': '同步最新数据',\s*'cloud\.sync\.first': '执行首次同步'/);
 });
@@ -3563,17 +3563,15 @@ test('云端连接动作在验证或同步期间暴露进行中语义并统一�
   const primitives = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'SettingsPrimitives.tsx'));
   assert.match(cloud, /const capabilityBusy = props\.setup\.validating;/);
-  assert.match(cloud, /const capabilityButtonLabel = capabilityBusy \? t\('cloud\.verify\.busy'\) : capabilityActionLabel\(props\.setup\);/);
+  assert.match(cloud, /<ActionLabel icon=\{ShieldCheck\} now=\{capabilityBusy && \{ text: t\('cloud\.verify\.busy'\) \}\}>/);
   assert.match(cloud, /aria-label=\{capabilityButtonAriaLabel\}/);
   assert.match(cloud, /aria-busy=\{capabilityBusy \|\| undefined\}/);
   assert.match(cloud, /disabled=\{!props\.setup\.authenticated \|\| capabilityBusy \|\| props\.busy\.sync\}/);
-  assert.match(cloud, /className=\{`h-4 w-4 \$\{capabilityBusy \? 'animate-pulse' : ''\}`\}/);
   assert.match(cloud, /<SettingsActionRow busy=\{capabilityBusy \|\| props\.busy\.sync\}>/);
   assert.match(cloud, /const firstSyncButtonAriaLabel = props\.busy\.sync/);
   assert.match(cloud, /aria-label=\{firstSyncButtonAriaLabel\}/);
-  assert.match(cloud, /const quickSyncButtonLabel = props\.busy\.sync \? t\('cloud\.sync\.busy'\) : t\('cloud\.sync\.now'\);/);
+  assert.match(cloud, /now=\{props\.busy\.sync && \{ text: t\('cloud\.sync\.busy'\) \}\}>\{t\('cloud\.sync\.now'\)\}/);
   assert.match(cloud, /aria-label=\{quickSyncButtonAriaLabel\}/);
-  assert.match(cloud, /\{quickSyncButtonLabel\}/);
   assert.match(primitives, /settings-action-row" aria-busy=\{busy \|\| undefined\}/);
 });
 

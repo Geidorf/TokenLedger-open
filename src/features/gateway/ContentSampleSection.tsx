@@ -1,4 +1,5 @@
 import { Eye, EyeOff, FileText } from 'lucide-react';
+import { ActionLabel, IconSwap } from '../../components/ActionLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { formatLocalDateTime } from '../../utils/format';
@@ -59,7 +60,7 @@ export function ContentSampleSection({ id, read = contentSamplingApi.read }: Con
         <span className="mw-chip is-info">{t('requestLog.sample.local')}</span>
         {sample && (
           <button type="button" className="mw-btn is-ghost" aria-pressed={revealed} onClick={() => setRevealed((value) => !value)}>
-            {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            <IconSwap icon={Eye} to={EyeOff} active={revealed} className="h-3.5 w-3.5" />
             {revealed ? t('requestLog.sample.hide') : t('requestLog.sample.reveal')}
           </button>
         )}
@@ -67,7 +68,7 @@ export function ContentSampleSection({ id, read = contentSamplingApi.read }: Con
       {!sample ? (
         <div className="mw-log-sample-empty">
           <p>{t('requestLog.sample.lazy')}</p>
-          <button type="button" className="secondary-inline" disabled={loading} onClick={() => void load()}>{loading ? t('requestLog.sample.reading') : t('requestLog.sample.read')}</button>
+          <button type="button" className="secondary-inline" disabled={loading} onClick={() => void load()}><ActionLabel now={loading && { text: t('requestLog.sample.reading') }}>{t('requestLog.sample.read')}</ActionLabel></button>
           {error && <p className="mw-caption is-danger" role="alert">{error}</p>}
         </div>
       ) : (

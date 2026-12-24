@@ -2,11 +2,12 @@ import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Download, RefreshCw, Trash2 } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { formatNum } from '../../utils/format';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 import { t, useT } from '../../i18n';
+import { ActionLabel } from '../ActionLabel';
 
 export interface ExternalLedgerImportCounts {
   lines: number;
@@ -108,8 +109,7 @@ export function ExternalLedgerImportCard() {
             disabled={!canImport || busy !== null}
             aria-busy={busy === 'import' || undefined}
           >
-            {busy === 'import' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            {busy === 'import' ? translate('externalLedger.importing') : status?.imported ? translate('externalLedger.reimport') : translate('externalLedger.import')}
+            <ActionLabel icon={Download} now={busy === 'import' && { text: translate('externalLedger.importing') }}>{status?.imported ? translate('externalLedger.reimport') : translate('externalLedger.import')}</ActionLabel>
           </button>
           {status?.imported && (
             <button
