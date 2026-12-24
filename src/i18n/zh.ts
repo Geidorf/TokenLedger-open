@@ -795,8 +795,6 @@ export const zh = {
   'shareCard.htmlFailed': 'HTML 简报导出失败，请重试',
   'shareCard.privacy.hideCosts': '隐藏费用',
   'shareCard.privacy.hint': '预览、复制、保存与 HTML 简报导出始终使用同一设置',
-  'shareCard.privacy.on': '已开启',
-  'shareCard.privacy.off': '已关闭',
   'shareCard.dialogTitle': '周期总结海报',
   'shareCard.close': '关闭弹窗',
   'share.label.activeDaysCount': '{days} 活跃天',

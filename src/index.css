@@ -128,6 +128,12 @@
     opacity: 0.58;
   }
 
+  /* Beside a long label it is the text that wraps; an icon keeps its shape.
+     (The icon library puts the class on, so it is matched as an attribute.) */
+  svg[class~='lucide'] {
+    flex-shrink: 0;
+  }
+
   /* Every control answers alike (motion.css), so a component sheet names a
      transition only when something other than the control itself moves. */
   :where(button, a, summary, input, select, textarea),

@@ -5141,7 +5141,7 @@ test('share modal uses only defined dual-theme surface tokens', () => {
   // 提金额——读屏、键盘和触屏用户都要能看到这句披露，不只是鼠标悬停可见。
   assert.match(source, /id="share-privacy-export-summary"[\s\S]*shareCard\.footer\.hidden/);
   // T10.154 D54、D56：开关叫「隐藏费用」；关闭时按布局写这张图实际画了哪些费用，不再笼统写「会包含金额」。
-  assert.match(source, /<strong>\{t\('shareCard\.privacy\.hideCosts'\)\}<\/strong>/);
+  assert.match(source, /<strong id=\{[^}]*\}-\$\{place\}-label`\}>\{t\('shareCard\.privacy\.hideCosts'\)\}<\/strong>/);
   // 披露摘要要覆盖三个导出动作（图片与 HTML 简报），三条键缺一不可；
   // 顺序在实现里是 html → included/excluded 嵌套，所以不按顺序断言。
   const costFacts = tailFrom(source, 'shareCardCostFacts(layout,');
@@ -5153,7 +5153,7 @@ test('share modal uses only defined dual-theme surface tokens', () => {
   assert.match(source, /<button ref=\{closeButtonRef\}[^>]*type="button"[^>]*aria-label=\{t\('shareCard\.close'\)\}/);
   assert.match(source, /role="dialog"[\s\S]*aria-busy=\{exporting \|\| undefined\}/);
   assert.match(source, /role="radio"[\s\S]*disabled=\{exporting\}/);
-  assert.match(source, /role="switch"[\s\S]*disabled=\{exporting\}/);
+  assert.match(source, /<Switch[\s\S]*disabled=\{exporting\}/);
   assert.match(source, /share-preview-retry[\s\S]*disabled=\{exporting\}/);
   assert.match(shareStyles, /\.share-modal-footer\s*\{[\s\S]*border-top:\s*1px solid var\(--color-border-subtle\);/);
   assert.match(shareStyles, /\.share-export-privacy\s*\{[\s\S]*color: var\(--color-text-secondary\);/);

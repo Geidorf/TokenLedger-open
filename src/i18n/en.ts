@@ -773,8 +773,6 @@ export const en: Record<MessageKey, string> = {
   'shareCard.htmlFailed': 'HTML brief export failed. Try again.',
   'shareCard.privacy.hideCosts': 'Hide cost',
   'shareCard.privacy.hint': 'Preview, copy, save and HTML export always use the same setting',
-  'shareCard.privacy.on': 'On',
-  'shareCard.privacy.off': 'Off',
   'shareCard.dialogTitle': 'Period summary poster',
   'shareCard.close': 'Close dialog',
   'share.label.activeDaysCount': '{days} active days',
