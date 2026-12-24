@@ -260,14 +260,17 @@ internal fun formatCurrencyMagnitudeOrNull(
     val value = amount!!
     val symbol = currency.symbol
     if (value == 0.0) return "${symbol}0.00"
+    // 两位小数只有函数末尾那一个出口；单条记录进位到 1 时把进位后的值交给它，不另写一份格式串。
+    var twoDecimalValue = value
     if (precision == CostPrecision.Record && value < 1.0) {
         if (value < 0.00005) return "<${symbol}0.0001"
         val rounded4 = String.format(Locale.US, "%.4f", value)
-        return if (rounded4.toDouble() >= 1.0) String.format(Locale.US, "%s%,.2f", symbol, rounded4.toDouble())
-        else symbol + rounded4
+        if (rounded4.toDouble() < 1.0) return symbol + rounded4
+        twoDecimalValue = rounded4.toDouble()
+    } else if (value < 0.01) {
+        return "<${symbol}0.01"
     }
-    if (value < 0.01) return "<${symbol}0.01"
-    return String.format(Locale.US, "%s%,.2f", symbol, value)
+    return String.format(Locale.US, "%s%,.2f", symbol, twoDecimalValue)
 }
 
 /**
