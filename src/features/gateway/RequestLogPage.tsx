@@ -9,6 +9,7 @@ import { contextComposition } from '../../utils/contextComposition';
 import { formatEstimatedUsd, formatLatencyDetailed, formatLocalDateTime, formatTokens } from '../../utils/format';
 import { t, useLang } from '../../i18n';
 import { useAwaited } from '../../hooks/useAwaited';
+import { useHeldScroll } from '../../hooks/useHeldScroll';
 import { useMovedItems } from '../../hooks/useMovedItems';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { exportRequestLog, requestLog } from './api';
@@ -246,6 +247,8 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
   const [fresh, setFresh] = useState<{ ids: Set<string>; batch: number }>({ ids: new Set(), batch: 0 });
   const rows = useRef<HTMLTableSectionElement>(null);
   useMovedItems(rows, String(fresh.batch));
+  const outer = useRef<HTMLDivElement>(null);
+  useHeldScroll(outer, page);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -335,7 +338,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
   };
 
   return (
-    <div className="mw-page-stack mw-log-page">
+    <div ref={outer} className="mw-page-stack mw-log-page">
       <div className="mw-card mw-panel">
         <div className="mw-log-toolbar" role="search" aria-label={t('requestLog.filter.aria')}>
           <Seg value={filters.range} options={RANGES} onChange={(range) => update({ range })} label={t('requestLog.filter.range')} size="sm" />

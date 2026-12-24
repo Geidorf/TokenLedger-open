@@ -1,13 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubWebAnimations } from '../../../tests/webAnimations';
 import { RoutingPage } from './RoutingPage';
 import * as api from './api';
-import type { RoutingGroup } from './types';
+import type { GatewayStatus, RoutingGroup } from './types';
 
 vi.mock('./api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api')>();
   return {
     ...actual,
+    gatewayStatus: vi.fn(),
+    recentRequests: vi.fn(),
     listRoutingGroups: vi.fn(),
     listProviders: vi.fn(),
     recentRouteDecisions: vi.fn(),
@@ -31,6 +34,8 @@ const coding: RoutingGroup = {
 describe('RoutingPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.gatewayStatus).mockRejectedValue(new Error('网关没有开'));
+    vi.mocked(api.recentRequests).mockResolvedValue([]);
     vi.mocked(api.listRoutingGroups).mockResolvedValue([coding]);
     vi.mocked(api.listProviders).mockResolvedValue([
       { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', wire: 'responses', models: ['gpt-5'], enabled: true, hasKey: true },
@@ -207,6 +212,33 @@ describe('RoutingPage', () => {
     render(<RoutingPage onNotify={vi.fn()} onConfirm={confirm} />);
     fireEvent.click(await screen.findByRole('button', { name: '删除 编码主力' }));
     await waitFor(() => expect(api.deleteRoutingGroup).toHaveBeenCalledWith('coding'));
+  });
+
+  it('第一条请求来了，画面从零高推开，不一帧把下面的路由组挤走', async () => {
+    const animations = stubWebAnimations();
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 200, width: 0 } as DOMRect);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(api.gatewayStatus).mockResolvedValue({ running: true } as GatewayStatus);
+      vi.mocked(api.recentRouteDecisions).mockResolvedValue([]);
+      render(<RoutingPage onNotify={vi.fn()} onConfirm={vi.fn()} />);
+      const card = await screen.findByRole('region', { name: '实时路由' });
+      expect(await within(card).findByRole('status')).toBeInTheDocument();
+
+      animations.install();
+      vi.mocked(api.recentRouteDecisions).mockResolvedValue([
+        { ts: new Date().toISOString(), requestId: 'r2', group: 'coding', session: 's2', reason: 'priority', detail: '按顺序', chosen: 'openai/gpt-5', attempts: [{ member: 'openai/gpt-5', outcome: 'ok', status: 200 }] },
+      ]);
+      await act(() => vi.advanceTimersByTimeAsync(1_600));
+      const picture = within(card).getByRole('img');
+      const opening = animations.live().find(({ target }) => target.contains(picture));
+      expect(opening?.frames.map(({ height }) => height)).toEqual(['0px', '200px']);
+      expect(within(card).queryByRole('status')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      animations.restore();
+      box.mockRestore();
+    }
   });
 
   it('回到窗口时立刻重读冷却名单', async () => {

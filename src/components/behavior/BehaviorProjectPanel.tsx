@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { useMovedItems } from '../../hooks/useMovedItems';
+import { DisclosureNote } from '../Disclosure';
 import type { BehaviorAnalysisResponse, BehaviorProject, BehaviorProjectKind } from '../../types';
 import { formatEstimatedUsd, formatNum, formatTokens } from '../../utils/format';
 import {
@@ -26,7 +27,7 @@ function formatShare(share: number | null | undefined): string {
   return `${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`;
 }
 
-
+const rowClass = (pressed: boolean) => `behavior-rank-main tl-row${pressed ? ' is-current' : ''}`;
 
 export interface BehaviorProjectPanelProps {
   data: BehaviorAnalysisResponse;
@@ -59,8 +60,19 @@ export function BehaviorProjectPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data.projects, data.sessions, hideNames, lang],
   );
+  const projects = data.projects ?? [];
+  const unattributed = data.unattributed;
+  const needle = query.trim().toLocaleLowerCase();
+  const visible = projects.filter((project) => {
+    if (!needle) return true;
+    return projectDisplayName(project, aliases, hideNames).toLocaleLowerCase().includes(needle);
+  });
+  const remainder = !needle && data.projectsRemainder?.projectCount ? data.projectsRemainder : null;
+  const showUnattributed = Boolean(unattributed?.tokens) && (!needle || t('projectPanel.unattributed').toLocaleLowerCase().includes(needle));
+  const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLOListElement>(null);
-  useMovedItems(list, (data.projects ?? []).map((project) => project.key).join());
+  // 边打字边搜、只看一个项目，行数都会变：列表的高度一起走，下面整页图表不一帧提上来。
+  useMovedItems(list, [...visible.map((project) => project.key), remainder && 'rest', showUnattributed && 'none'].join(), { follow: true });
 
   if (!dimension) return null;
 
@@ -80,15 +92,8 @@ export function BehaviorProjectPanel({
     );
   }
 
-  const projects = data.projects ?? [];
-  const unattributed = data.unattributed;
-  const needle = query.trim().toLocaleLowerCase();
-  const visible = projects.filter((project) => {
-    if (!needle) return true;
-    return projectDisplayName(project, aliases, hideNames).toLocaleLowerCase().includes(needle);
-  });
-  const showUnattributed = !needle || t('projectPanel.unattributed').toLocaleLowerCase().includes(needle);
-  const allUnattributed = dimension.state === 'ready' && projects.length === 0 && (unattributed?.tokens ?? 0) > 0;
+  // 只看某个项目时别的项目本来就不在结果里，不能据此说「都没有归属」。
+  const allUnattributed = dimension.state === 'ready' && dimension.filter.length === 0 && projects.length === 0 && (unattributed?.tokens ?? 0) > 0;
   const indexingCopy = dimension.state === 'indexing'
     ? (backfill && backfill.total > 0
       ? t('projectPanel.indexingDone', { done: backfill.done, total: backfill.total })
@@ -112,7 +117,7 @@ export function BehaviorProjectPanel({
       <div className="behavior-project-tools">
         <label>
           {t('projectPanel.search')}
-          <input aria-label={t('projectPanel.search')} value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input ref={search} aria-label={t('projectPanel.search')} value={query} onChange={(event) => setQuery(event.target.value)} />
         </label>
         <button
           className="ghost-inline"
@@ -124,23 +129,34 @@ export function BehaviorProjectPanel({
           {t('projectPanel.hideNames')}
         </button>
         {projectFilter.length > 0 && (
-          <button className="ghost-inline" type="button" onClick={() => onProjectFilterChange?.([])}>{t('projectPanel.clearFilter')}</button>
+          <button
+            className="ghost-inline tl-arrive"
+            type="button"
+            onClick={(event) => {
+              // 按完它自己就没了：键盘按的把焦点交给同一行的搜索框。
+              if (event.detail === 0) search.current?.focus();
+              onProjectFilterChange?.([]);
+            }}
+          >
+            {t('projectPanel.clearFilter')}
+          </button>
         )}
       </div>
-      {indexingCopy && <p className="behavior-rank-note" role="status">{indexingCopy}</p>}
-      {dimension.state === 'failed' && (
-        <p className="behavior-rank-note is-attention" role="alert">
-          {projectFailureCopy(dimension.lastFailure)}
-          {onRebuild && <button className="secondary-inline" type="button" onClick={onRebuild}>{t('projectPanel.retry')}</button>}
-        </p>
-      )}
-      {allUnattributed && (
-        <p className="behavior-rank-note">{t('projectPanel.allUnattributed')}</p>
-      )}
+      <DisclosureNote className="behavior-rank-note" role="status">{indexingCopy}</DisclosureNote>
+      <DisclosureNote className="behavior-rank-note is-attention" role="alert">
+        {dimension.state === 'failed' && (
+          <>
+            {projectFailureCopy(dimension.lastFailure)}
+            {onRebuild && <button className="secondary-inline" type="button" onClick={onRebuild}>{t('projectPanel.retry')}</button>}
+          </>
+        )}
+      </DisclosureNote>
+      <DisclosureNote className="behavior-rank-note">{allUnattributed && t('projectPanel.allUnattributed')}</DisclosureNote>
       {data.summary.requests === 0 ? (
         <p className="behavior-rank-empty">{t('projectPanel.empty')}</p>
       ) : (
         <ol ref={list} className="behavior-rank-list" role="list" aria-labelledby={titleId}>
+          {visible.length === 0 && !remainder && !showUnattributed && <li className="behavior-rank-empty">{t('projectPanel.noMatch')}</li>}
           {visible.map((project, index) => (
             <ProjectRow
               key={hideNames ? `row-${index}` : project.key}
@@ -151,20 +167,20 @@ export function BehaviorProjectPanel({
               onSelect={() => select(project.key)}
             />
           ))}
-          {data.projectsRemainder && data.projectsRemainder.projectCount > 0 && !needle && (
+          {remainder && (
             <li className="behavior-rank-row">
               <div className="behavior-rank-main">
-                <span className="behavior-rank-name">{t('projectPanel.other', { count: data.projectsRemainder.projectCount })}</span>
-                <strong className="behavior-rank-value">{formatTokens(data.projectsRemainder.tokens)}<span className="sr-only">{t('projectPanel.tokensSr')}</span></strong>
-                <span className="behavior-rank-meta">{formatShare(data.projectsRemainder.share)} · {t('projectPanel.sessions', { count: formatNum(data.projectsRemainder.sessionCount) })}</span>
+                <span className="behavior-rank-name">{t('projectPanel.other', { count: remainder.projectCount })}</span>
+                <strong className="behavior-rank-value">{formatTokens(remainder.tokens)}<span className="sr-only">{t('projectPanel.tokensSr')}</span></strong>
+                <span className="behavior-rank-meta">{formatShare(remainder.share)} · {t('projectPanel.sessions', { count: formatNum(remainder.sessionCount) })}</span>
               </div>
             </li>
           )}
-          {showUnattributed && unattributed && unattributed.tokens > 0 && (
+          {showUnattributed && unattributed && (
             <li className="behavior-rank-row">
               <button
                 type="button"
-                className="behavior-rank-main tl-row"
+                className={rowClass(projectFilter.includes(BEHAVIOR_UNATTRIBUTED_FILTER_KEY))}
                 aria-pressed={projectFilter.includes(BEHAVIOR_UNATTRIBUTED_FILTER_KEY)}
                 onClick={() => select(BEHAVIOR_UNATTRIBUTED_FILTER_KEY)}
               >
@@ -200,7 +216,7 @@ function ProjectRow({
   const tool = project.tools[0]?.id;
   return (
     <li className={`behavior-rank-row${project.kind === 'named' ? '' : ' is-fixed-group'}`}>
-      <button type="button" className="behavior-rank-main tl-row" aria-pressed={pressed} onClick={onSelect}>
+      <button type="button" className={rowClass(pressed)} aria-pressed={pressed} onClick={onSelect}>
         <span className="behavior-rank-name">{name}</span>
         <strong className="behavior-rank-value">{formatTokens(project.tokens)}<span className="sr-only">{t('projectPanel.tokensSr')}</span></strong>
         <span className="behavior-rank-meta">

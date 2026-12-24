@@ -3,7 +3,7 @@ import { prefersReducedMotion } from './motion';
 /** 超过这么多屏就直接到，不让整页内容从眼前飞过去。 */
 const FAR_SCREENS = 1.5;
 
-const isFar = (distance: number) => Math.abs(distance) > window.innerHeight * FAR_SCREENS;
+export const isFar = (distance: number) => Math.abs(distance) > window.innerHeight * FAR_SCREENS;
 
 /** 嵌在自己会滚动的列表里时，列表和整页各走各的，各算各的距离：有一层太远就算远。 */
 function isFarAway(element: Element): boolean {
@@ -22,4 +22,12 @@ function isFarAway(element: Element): boolean {
 export function scrollToElement(element: Element | null | undefined, block: ScrollLogicalPosition = 'start') {
   if (!element) return;
   element.scrollIntoView?.({ block, behavior: prefersReducedMotion() || isFarAway(element) ? 'auto' : 'smooth' });
+}
+
+/** 正在滚动的那一层：从这个元素自己往外找，都没有就是整个文档。 */
+export function verticalScroller(start: Element | null | undefined): Element {
+  for (let node = start; node && node !== document.body; node = node.parentElement) {
+    if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/u.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return document.scrollingElement ?? document.documentElement;
 }

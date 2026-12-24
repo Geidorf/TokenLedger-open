@@ -602,7 +602,7 @@ export function DashboardTab({
     // here; its actions depend on the failure kind (statsRecoveryActions).
     return (
       <div className="content-stack">
-        <section className="panel empty-panel details-state-error" role="alert" aria-busy={statsRecoveryBusy}>
+        <section className="panel empty-panel details-state-error tl-arrive" role="alert" aria-busy={statsRecoveryBusy}>
           <div className="empty-icon"><TriangleAlert className="h-5 w-5" /></div>
           <div>
             <h2>{t('dashboard.error.title')}</h2>

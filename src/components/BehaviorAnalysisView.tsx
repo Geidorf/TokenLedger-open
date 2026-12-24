@@ -13,6 +13,7 @@ import { useTheme } from '../hooks/useTheme';
 import { useAwaited } from '../hooks/useAwaited';
 import { useHeldContent } from '../hooks/useDisclosure';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
+import { useHeldScroll } from '../hooks/useHeldScroll';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
   behaviorDrillRange,
@@ -249,6 +250,9 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   );
   const { frame, held } = useHeldFrame(currentFrame, { identity: scope, failed: Boolean(error), range, customRange, filter });
   const data = frame?.data ?? null;
+  // 在会话列表里点一下项目，几张卡一起变矮：滚动位置留住，页尾再收上来。
+  const page = useRef<HTMLElement>(null);
+  useHeldScroll(page, data);
   const rangeSwitchPending = held && frame !== null && (frame.range !== range || !sameCustomRange(frame.customRange, customRange));
   const heldRangeNotice = rangeSwitchPending
     ? heldRangeNoticeCopy(behaviorRangeSwitchLabel(range, customRange), behaviorRangeSwitchLabel(frame.range, frame.customRange))
@@ -353,13 +357,11 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   // say so only when older local records were actually left out.
   const rangeTruncated = data?.meta.range === 'all' && data.meta.rangeTruncated === true;
   const rangeDayLimit = data?.meta.rangeDayLimit ?? 731;
-  const coverage = data?.meta
-    ? [
-      rangeTruncated ? t('behavior.coverage.truncated', { name: rangeName, days: formatNum(rangeDayLimit) }) : rangeName,
-      data.meta.start === data.meta.end ? data.meta.start : t('behavior.rangeSpan', { start: data.meta.start, end: data.meta.end }),
-      t('behavior.coverage.records', { count: formatNum(data.meta.recordCount) }),
-    ].join(' · ')
-    : t('behavior.coverage.default', { name: rangeName });
+  const coverage = data && [
+    rangeTruncated ? t('behavior.coverage.truncated', { name: rangeName, days: formatNum(rangeDayLimit) }) : rangeName,
+    data.meta.start === data.meta.end ? data.meta.start : t('behavior.rangeSpan', { start: data.meta.start, end: data.meta.end }),
+    t('behavior.coverage.records', { count: formatNum(data.meta.recordCount) }),
+  ].join(' · ');
   // Records whose source carries no session ID are real usage but not a
   // session (contract v1.1). A missing field means an older backend: no note.
   const unknownSessionRecords = data?.summary.unknownSessionRecords ?? 0;
@@ -437,7 +439,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     if (id === 'today') return onRangeChange('today');
     onRangeChange('custom', quickRangeBounds(id, new Date(), dayStartHour));
   };
-  return <section className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
+  return <section ref={page} className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
     {/* 范围栏是第一行，与概览/记录的页内工具行同一位置；页名由侧栏与子标签给出，这里不再写可见大标题（T10.276）。 */}
     <div className="behavior-range-bar">
       <div className="segmented tl-seg behavior-range-segmented" role="group" aria-label={t('behavior.rangeAria')} ref={rangeSegRef}>
@@ -455,7 +457,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     </div>
     <div className="page-heading behavior-analysis-heading">
       {/* U-102：范围与记录数已在范围栏和指标卡里，口径行收进 ⓘ。 */}
-      <div className="behavior-heading-info">{!hasPageTitle && <h1 className="sr-only">{t('behavior.title')}</h1>}{data && <span className="behavior-applied-range">{t('behavior.applied', { start: data.meta.start, end: data.meta.end })}</span>}{!(loading && !data) && <InfoTip label={t('behavior.scopeInfo')}><span>{coverage}</span><span>{t('behavior.tokenDef')}</span></InfoTip>}</div>
+      <div className="behavior-heading-info">{!hasPageTitle && <h1 className="sr-only">{t('behavior.title')}</h1>}{data && <><span className="behavior-applied-range">{t('behavior.applied', { start: data.meta.start, end: data.meta.end })}</span><InfoTip label={t('behavior.scopeInfo')}><span>{coverage}</span><span>{t('behavior.tokenDef')}</span></InfoTip></>}</div>
       <div className="behavior-refresh">
         {/* Text, not only the spinner, carries the state: reduced motion stops the spin. */}
         {/* 刷新中的文字要看得见（reduced motion 下不转圈）；完成后的「更新于」与顶栏重复，只留给读屏（U-102）。 */}

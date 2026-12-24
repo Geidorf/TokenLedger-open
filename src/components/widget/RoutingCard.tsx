@@ -31,7 +31,8 @@ export function RoutingCard({ scene, loaded, toolbar }: { scene: RoutingScene | 
         <span className={`wl-meta wl-under-toolbar${waiting ? ' tl-late' : entry}`}>{summary}</span>
       </div>
       {toolbar}
-      <div className={`wl-routing${entry}`}>
+      {/* 第一条请求来了、网关停了，图和说明互相替换：换上来的那一个淡入。 */}
+      <div key={scene?.empty ? 'empty' : 'stage'} className={`wl-routing${entry}`}>
         {!scene ? (
           <div className="rs-empty is-compact" role="note">
             <b>{t('widget.routing.chain')}</b>

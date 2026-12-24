@@ -5874,25 +5874,29 @@
     margin-top: 9px;
   }
 
-  .log-session-copy-action.is-success {
+  /* 结果写在刚按下的按钮上，指针还停在那儿：不让悬停的底色盖掉。 */
+  .ghost-inline:is(.entity-copy-action, .log-session-copy-action).is-success {
     border-color: var(--color-success-soft-border);
     background: var(--color-success-soft-bg);
     color: var(--color-success);
   }
 
-  .log-session-copy-action.is-failed {
+  .ghost-inline:is(.entity-copy-action, .log-session-copy-action).is-failed {
     border-color: var(--color-danger-soft-border);
     background: var(--color-danger-soft-bg);
     color: var(--color-text-danger);
   }
 
   .log-session-copy-hint {
+    margin-left: auto;
     color: var(--color-text-danger);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     line-height: 1.35;
+    text-align: right;
   }
 
   .estimated-badge {
+    margin-right: auto;
     border-radius: var(--radius-full);
     background: var(--color-warning-subtle);
     padding: 4px 8px;
@@ -5923,14 +5927,20 @@
   .entity-modal-header {
     min-width: 0;
     flex-wrap: wrap;
-    gap: 10px 16px;
+    gap: 0 16px;
     position: sticky;
     top: calc(-1 * var(--space-6));
     z-index: calc(var(--z-raised) + 1);
     margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) 0;
     border-bottom: 1px solid var(--color-border-faint);
     background: var(--color-bg-panel);
-    padding: var(--space-6) var(--space-6) 12px;
+    padding: calc(var(--space-6) - 10px) var(--space-6) 12px;
+  }
+
+  /* 行距写在每一行自己身上，不用 `gap`：复制失败时展开的那一行才能从 0 高长出来，不先空出一道。 */
+  .entity-modal-header > :not(.tl-fold),
+  .entity-copy-fallback {
+    margin-top: 10px;
   }
 
   .entity-breadcrumb-nav {
@@ -6034,6 +6044,57 @@
     flex: 0 0 auto;
     max-width: 100%;
     flex-wrap: wrap;
+  }
+
+  /* 复制不了时在标题栏里另起一行，给出可以手动选中的全名。 */
+  .entity-copy-fold {
+    width: 100%;
+  }
+
+  .entity-copy-fallback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    border: 1px solid var(--color-danger-soft-border);
+    border-radius: var(--radius-md);
+    background: var(--color-danger-soft-bg);
+    padding: 8px 10px;
+  }
+
+  .entity-copy-fallback > div {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .entity-copy-fallback strong {
+    color: var(--color-text-danger);
+    font-size: var(--font-size-sm);
+  }
+
+  .entity-copy-fallback span {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+    line-height: 1.35;
+  }
+
+  .entity-copy-fallback input {
+    min-width: 0;
+    min-height: 44px;
+    flex: 1 1 180px;
+    border: 1px solid var(--color-danger-muted);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-panel);
+    padding: 0 8px;
+    color: var(--color-text-primary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+  }
+
+  .entity-copy-fallback input:focus-visible {
+    outline: 2px solid var(--color-primary-focus);
+    outline-offset: 1px;
   }
 
   .entity-kind-icon {
@@ -6879,80 +6940,6 @@
     padding-inline: 8px;
     font-size: 12px;
     white-space: nowrap;
-  }
-
-  .entity-copy-fallback {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-    align-items: center;
-    gap: 8px;
-    border: 1px solid var(--color-danger-soft-border);
-    border-radius: var(--radius-md);
-    background: var(--color-danger-soft-bg);
-    padding: 8px 10px;
-  }
-
-  .entity-copy-fallback > div {
-    display: grid;
-    min-width: 0;
-    flex: 0 1 auto;
-    gap: 2px;
-  }
-
-  .entity-copy-fallback strong {
-    color: var(--color-text-danger);
-    font-size: 11px;
-  }
-
-  .entity-copy-fallback span {
-    color: var(--color-text-secondary);
-    font-size: 10px;
-    line-height: 1.35;
-  }
-
-  .entity-copy-fallback input {
-    min-width: 0;
-    min-height: 34px;
-    flex: 1 1 180px;
-    border: 1px solid var(--color-danger-muted);
-    border-radius: var(--radius-sm);
-    background: var(--color-bg-panel);
-    padding: 0 8px;
-    color: var(--color-text-primary);
-    font-family: var(--font-mono);
-    font-size: 11px;
-  }
-
-  .entity-copy-fallback input:focus-visible {
-    outline: 2px solid var(--color-primary-focus);
-    outline-offset: 1px;
-  }
-
-  .entity-copy-action.is-success {
-    border-color: var(--color-success-soft-border);
-    background: var(--color-success-soft-bg);
-    color: var(--color-success);
-  }
-
-  .entity-copy-action.is-failed {
-    border-color: var(--color-danger-soft-border);
-    background: var(--color-danger-soft-bg);
-    color: var(--color-text-danger);
-  }
-
-  .entity-copy-action.is-success:hover,
-  .entity-copy-action.is-failed:hover {
-    background: var(--color-bg-hover-soft);
-  }
-
-  .entity-modal-header.has-copy-fallback {
-    align-items: stretch;
-  }
-
-  .entity-modal-header.has-copy-fallback .entity-modal-heading,
-  .entity-modal-header.has-copy-fallback .entity-modal-actions {
-    width: 100%;
   }
 
   .comparison-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

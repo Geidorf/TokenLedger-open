@@ -13,6 +13,7 @@ import { outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { useAwaited } from '../hooks/useAwaited';
 import { useDisclosure } from '../hooks/useDisclosure';
+import { useHeldScroll } from '../hooks/useHeldScroll';
 import { useMovedItems } from '../hooks/useMovedItems';
 import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';
@@ -30,7 +31,7 @@ import { prefersReducedMotion } from '../utils/motion';
 
 type SessionCopyState = {
   id: string;
-  status: 'copying' | 'copied' | 'failed';
+  status: 'copying' | 'retrying' | 'copied' | 'failed';
 };
 
 interface LogsTableProps {
@@ -117,6 +118,10 @@ function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>):
 /** 展开行里的内容；收着的行不画它。 */
 function LogRowDetail({ log, scope, detailsGranularity, sessionCopyStatus, actions }: Pick<LogRowProps, 'log' | 'scope' | 'detailsGranularity' | 'sessionCopyStatus' | 'actions'>) {
   useLang();
+  const copied = sessionCopyStatus === 'copied';
+  const copying = sessionCopyStatus === 'copying' || sessionCopyStatus === 'retrying';
+  // 再试一次期间，上一次没成的说明还写着，有了结果再换。
+  const copyFailed = sessionCopyStatus === 'failed' || sessionCopyStatus === 'retrying';
   return (
     <>
       <div className="log-detail-grid">
@@ -163,51 +168,33 @@ function LogRowDetail({ log, scope, detailsGranularity, sessionCopyStatus, actio
         </span>
         {scope !== 'local' && log.sessionId && <span className="text-xs text-muted">{t('logs.analyzeElsewhere')}</span>}
         {isEstimatedLogItem(log) && <span className="estimated-badge">{t('logs.estimated')}</span>}
+        {/* 写在按钮左边的空位里：按钮留在原处，好再按一次。 */}
+        {copyFailed && <span className="log-session-copy-hint tl-arrive">{t('logs.copy.failedHint')}</span>}
         {scope === 'local' && log.sessionId && (
-          (() => {
-            const isSessionCopying = sessionCopyStatus === 'copying';
-            const isSessionCopyFailed = sessionCopyStatus === 'failed';
-            const isSessionCopied = sessionCopyStatus === 'copied';
-            return <button
-              className={`ghost-inline log-session-copy-action${isSessionCopyFailed ? ' is-failed' : ''}${isSessionCopied ? ' is-success' : ''}`}
-              type="button"
-              aria-label={isSessionCopying
-                ? t('logs.copy.busy')
-                : isSessionCopyFailed
-                  ? t('logs.copy.failedAria')
-                  : isSessionCopied
-                    ? t('logs.copy.done')
-                    : t('logs.copy.action')}
-              title={isSessionCopying ? t('logs.copy.busy') : isSessionCopyFailed ? t('logs.copy.failedTitle') : log.sessionId}
-              disabled={isSessionCopying}
-              aria-busy={isSessionCopying || undefined}
-              onClick={() => { if (!isSessionCopying) actions.copySession(log.sessionId!); }}
+          <button
+            className={`ghost-inline log-session-copy-action${copyFailed ? ' is-failed' : ''}${copied ? ' is-success' : ''}`}
+            type="button"
+            aria-label={t(copying ? 'logs.copy.busy' : copyFailed ? 'logs.copy.failedAria' : copied ? 'logs.copy.done' : 'logs.copy.action')}
+            title={copying ? t('logs.copy.busy') : copyFailed ? t('logs.copy.failedTitle') : log.sessionId}
+            disabled={copying}
+            aria-busy={copying || undefined}
+            onClick={() => { if (!copying) actions.copySession(log.sessionId!); }}
+          >
+            <ActionLabel
+              icon={Copy}
+              now={copying
+                ? { text: t('logs.copy.busyShort') }
+                : copied
+                  ? { text: t('logs.copy.doneShort'), icon: Check }
+                  : copyFailed && { text: t('logs.copy.failedShort'), icon: Copy }}
             >
-              <ActionLabel
-                icon={Copy}
-                now={isSessionCopying
-                  ? { text: t('logs.copy.busyShort') }
-                  : isSessionCopied
-                    ? { text: t('logs.copy.doneShort'), icon: Check }
-                    : isSessionCopyFailed && { text: t('logs.copy.failedShort'), icon: Copy }}
-              >
-                {t('logs.copy.action')}
-              </ActionLabel>
-            </button>;
-          })()
+              {t('logs.copy.action')}
+            </ActionLabel>
+          </button>
         )}
         <span className="sr-only" role="status" aria-live="polite">
-          {sessionCopyStatus === 'copying'
-            ? t('logs.copy.busy')
-            : sessionCopyStatus === 'copied'
-              ? t('logs.copy.done')
-              : sessionCopyStatus === 'failed'
-                ? t('logs.copy.failedStatus')
-                : ''}
+          {copying ? t('logs.copy.busy') : copied ? t('logs.copy.done') : copyFailed ? t('logs.copy.failedStatus') : ''}
         </span>
-        {sessionCopyStatus === 'failed' && (
-          <span className="log-session-copy-hint">{t('logs.copy.failedHint')}</span>
-        )}
       </div>
     </>
   );
@@ -492,6 +479,8 @@ export function LogsTable({
   const [analysisRecord, setAnalysisRecord] = useState<SessionAnalysisRecord | null>(null);
   const [sessionCopyState, setSessionCopyState] = useState<SessionCopyState | null>(null);
   const [searchRevision, setSearchRevision] = useState(0);
+  const pageRef = useRef<HTMLDivElement>(null);
+  useHeldScroll(pageRef, details);
   const filterPanelRef = useRef<HTMLElement>(null);
   // 只有手机宽度下筛选才能收起；更宽时这几格一直在，样式不理会这里的开合。
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -528,7 +517,7 @@ export function LogsTable({
       const settle = (status: SessionCopyState['status']) => {
         if (attempt === latestCopy.current) setSessionCopyState({ id: sessionId, status });
       };
-      settle('copying');
+      setSessionCopyState((last) => ({ id: sessionId, status: last?.id === sessionId && last.status === 'failed' ? 'retrying' : 'copying' }));
       try {
         if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
         await navigator.clipboard.writeText(sessionId);
@@ -645,7 +634,7 @@ export function LogsTable({
   const detailLoadMore = detailActionCopy('loadMore', loadingMore);
 
   return (
-    <div className="content-stack details-page">
+    <div ref={pageRef} className="content-stack details-page">
       <div className="page-heading">
         <div>
           {hasPageTitle
@@ -665,25 +654,28 @@ export function LogsTable({
         </div>
       </div>
 
-      {dayDrill && onReturnFromDayDrill && (
-        <div className="details-day-drill" role="group" aria-label={t('logs.drill.aria', { day: dayDrill.day })}>
-          <CalendarDays className="details-day-drill-icon h-4 w-4" aria-hidden="true" />
-          <span className="details-day-drill-text">
-            {t('logs.drill.viewing', { day: dayDrill.day })}
-            <span className="details-day-drill-origin">{t('logs.drill.from', { origin: dayDrill.origin })}</span>
-          </span>
-          <button
-            type="button"
-            className="secondary-inline details-day-drill-return"
-            onClick={onReturnFromDayDrill}
-            aria-label={dayDrill.returnAriaLabel}
-            title={dayDrill.returnAriaLabel}
-          >
-            <Undo2 className="h-4 w-4" aria-hidden="true" />
-            {dayDrill.returnLabel}
-          </button>
-        </div>
-      )}
+      {/* 换了时间段或筛选，这一条就过时了：收起来，不把下面整页一帧提上去。 */}
+      <Disclosure open={Boolean(dayDrill && onReturnFromDayDrill)}>
+        {() => dayDrill && (
+          <div className="details-day-drill" role="group" aria-label={t('logs.drill.aria', { day: dayDrill.day })}>
+            <CalendarDays className="details-day-drill-icon h-4 w-4" aria-hidden="true" />
+            <span className="details-day-drill-text">
+              {t('logs.drill.viewing', { day: dayDrill.day })}
+              <span className="details-day-drill-origin">{t('logs.drill.from', { origin: dayDrill.origin })}</span>
+            </span>
+            <button
+              type="button"
+              className="secondary-inline details-day-drill-return"
+              onClick={onReturnFromDayDrill}
+              aria-label={dayDrill.returnAriaLabel}
+              title={dayDrill.returnAriaLabel}
+            >
+              <Undo2 className="h-4 w-4" aria-hidden="true" />
+              {dayDrill.returnLabel}
+            </button>
+          </div>
+        )}
+      </Disclosure>
 
       <section
         ref={filterPanelRef}
@@ -780,7 +772,8 @@ export function LogsTable({
         </Disclosure>
       </section>
 
-      {(summary || waiting) && (
+      {/* 读失败时没有数字可写，收起来；再试一次期间也不先撑开，免得把按下的按钮推走。 */}
+      <Disclosure open={Boolean(summary || (waiting && !error))}>{() => (
         <div className="details-summary tl-held" data-held={held} aria-live="polite">
           {summaryCells.map(({ label, title, value }, index) => (
             <div key={index} title={title}>
@@ -790,7 +783,7 @@ export function LogsTable({
             </div>
           ))}
         </div>
-      )}
+      )}</Disclosure>
 
       <section className="panel logs-panel" aria-busy={loading || loadingMore}>
         <div className="logs-panel-head">
@@ -839,7 +832,7 @@ export function LogsTable({
         </div>
 
         {error && !details ? (
-          <div className="details-state details-state-error" role="alert">
+          <div className="details-state details-state-error tl-arrive" role="alert">
             <strong>{t('logs.error.title')}</strong>
             <span>{error}</span>
             <button

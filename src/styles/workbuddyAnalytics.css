@@ -22,7 +22,7 @@
 .behavior-range-segmented { align-self:flex-start; }
 .behavior-range-segmented.tl-seg button.active { background:transparent; box-shadow:none; }
 .behavior-custom-range { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; color:var(--color-text-muted); font-size:.8rem; }
-.behavior-range-bar input, .behavior-analysis-view select { min-width:8.5rem; min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-input); padding:0 .6rem; color:var(--color-text-primary); background:var(--color-bg-input); }
+.behavior-range-bar input, .behavior-project-tools input, .behavior-analysis-view select { min-width:8.5rem; min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-input); padding:0 .6rem; color:var(--color-text-primary); background:var(--color-bg-input); }
 .behavior-custom-range .behavior-apply-range, .behavior-selection-bar button { min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-button); padding:.4rem .75rem; background:var(--color-bg-elevated); color:var(--color-text-primary); cursor:pointer; }
 .behavior-custom-range .behavior-apply-range:disabled, .behavior-selection-bar button:disabled { opacity:.5; cursor:not-allowed; }
 .behavior-range-error { margin:0; color:var(--color-danger); font-size:.8rem; }
@@ -57,6 +57,7 @@
 /* 逐轮分析定位失败的播报区常驻（空时无高度），只更新其中文字，读屏才会可靠播报。 */
 .behavior-rank-live .behavior-rank-note { margin-bottom:.4rem; }
 .behavior-rank-empty { margin:.4rem 0 0; color:var(--color-text-tertiary); font-size:.8rem; }
+.behavior-rank-list > .behavior-rank-empty { padding:0 8px; }
 /* position:relative contains the rows' .sr-only labels (absolute): without it
    they escape the page's scroll container and make the whole document scroll. */
 .behavior-rank-list { position:relative; max-height:24rem; overflow:auto; margin:0 -8px; padding:0; list-style:none; }
@@ -70,6 +71,7 @@
 .behavior-rank-row + .behavior-rank-row { border-top:1px solid var(--color-border-row); }
 .behavior-rank-main { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name value" "meta aside"; align-items:center; column-gap:.75rem; row-gap:2px; width:100%; min-height:44px; margin:2px 0; padding:.45rem 8px; border:0; border-radius:var(--radius-button); background:transparent; color:inherit; font:inherit; text-align:left; }
 button.behavior-rank-main { grid-template-columns:minmax(0,1fr) auto 16px; grid-template-areas:"name value go" "meta aside go"; cursor:pointer; }
+.behavior-rank-main.is-current { background:var(--color-primary-soft-bg); }
 .behavior-rank-main:focus-visible, .behavior-rank-action:focus-visible { outline:2px solid var(--color-primary); outline-offset:-2px; }
 .behavior-rank-name { grid-area:name; display:flex; align-items:center; gap:7px; min-width:0; color:var(--color-text-primary); font-size:13px; font-weight:var(--weight-label); }
 .behavior-rank-name > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -110,7 +112,10 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 .behavior-project-panel { padding:1rem; }
 .behavior-project-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:0 0 .6rem; }
 .behavior-project-tools label { display:flex; align-items:center; gap:.4rem; color:var(--color-text-secondary); font-size:.8rem; }
-.behavior-project-tools input { min-height:44px; }
+/* 窄窗口里也给「清除项目筛选」留得下位置：它出现时不换行，列表不被推下去。 */
+.behavior-project-tools input { width:clamp(8.5rem, 22vw, 13.75rem); }
+/* 这张卡的行不通往别处，没有箭头那一格：数字与数据条右端对齐。 */
+.behavior-project-panel button.behavior-rank-main { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name value" "meta aside"; }
 .behavior-project-meter { grid-column:1 / -1; height:4px; }
 .behavior-rank-list.has-projects .behavior-rank-row { grid-template-columns:minmax(0,1fr) auto; }
 .behavior-rank-list.has-actions.has-projects .behavior-rank-row { grid-template-columns:minmax(0,1fr) auto 6.25rem; }

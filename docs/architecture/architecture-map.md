@@ -105,6 +105,7 @@
 | 按下、悬停、锁住时的样子 | `src/index.css` 的基础规则 + `src/styles/motion.css`（`--tl-control-motion`、`--press-scale`、整行 `.tl-row`） | 组件不自己写 `:active` 与过渡；弹窗、抽屉的关闭按钮用 `.modal-close` |
 | 控件因保存被锁住后把键盘焦点还回去 | `src/utils/keepFocusThroughLocks.ts` | 整个应用装一次（`main.tsx`） |
 | 页内跳到某处 | `src/utils/scrollToElement.ts` | 近的滑、远的直接到；嵌套滚动层各算各的距离 |
+| 列表换成更短的一批时留住滚动位置 | `src/hooks/useHeldScroll.ts` | 筛选、换时间段把整页变矮时用（请求、会话、网关请求日志）；行当场换，页尾再收上来。概览的卡片自己会滑，不叠用 |
 | 列表行里的「删除 → 确认」 | `src/components/settings/SettingsPrimitives.tsx::DeletableRowActions` | 预算与推送端点共用；两步在同一处换，行宽不变 |
 | 按钮里的图标与文字怎么换 | `src/components/ActionLabel.tsx`（`ActionLabel`、`IconSwap`、`SpinIcon`） | 忙、完成的说法盖在原位，按钮宽度不变；转圈停在整圈 |
 | 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |

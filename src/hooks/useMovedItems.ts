@@ -85,9 +85,12 @@ export function useMovedItems(
     const was = box ? from.get(box)?.height : undefined;
     if (box && was !== undefined) {
       const change = was - spanOf(box);
-      const settled = follow === 'after' ? Number.parseFloat(getComputedStyle(box).marginBottom) || 0 : box.getBoundingClientRect().height;
+      const style = getComputedStyle(box);
+      const settled = follow === 'after' ? Number.parseFloat(style.marginBottom) || 0 : box.getBoundingClientRect().height;
       const property = follow === 'after' ? 'marginBottom' : 'height';
-      if (Math.abs(change) >= 0.5) plays.push([box, [{ [property]: `${settled + change}px` }, { [property]: `${settled}px` }]]);
+      // 自己会滚动、最后又放得下的列表，长高的途中不闪一下滚动条。
+      const clip = box.scrollHeight <= box.clientHeight && /auto|scroll/u.test(style.overflowY) ? { overflow: 'hidden' } : {};
+      if (Math.abs(change) >= 0.5) plays.push([box, [{ ...clip, [property]: `${settled + change}px` }, { ...clip, [property]: `${settled}px` }]]);
     }
     for (const [item, frames] of plays) {
       const animation = item.animate(frames, timing);

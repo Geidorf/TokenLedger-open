@@ -19,7 +19,7 @@ import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { getLang, t, useLang } from '../i18n';
 import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparability';
 import { ActionLabel, IconSwap } from './ActionLabel';
-import { DisclosureNote } from './Disclosure';
+import { Disclosure, DisclosureNote } from './Disclosure';
 import { Meter } from './Meter';
 
 /**
@@ -175,7 +175,11 @@ export function EntityDashboardModal({
     resetKey: shownPlace,
   });
   useLayoutEffect(() => { dialogRef.current?.scrollTo?.({ top: 0 }); }, [dialogRef, shownPlace]);
-  const [modelCopyState, setModelCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
+  const [modelCopyState, setModelCopyState] = useState<'idle' | 'copying' | 'retrying' | 'copied' | 'failed'>('idle');
+  const copying = modelCopyState === 'copying' || modelCopyState === 'retrying';
+  const copied = modelCopyState === 'copied';
+  // 再试一次期间，上一次没成的说明与全名还留着，有了结果再换。
+  const copyFailed = modelCopyState === 'failed' || modelCopyState === 'retrying';
   const copyResetRef = useRef<number | null>(null);
   const titleId = `entity-dashboard-${selection.kind}-title`;
   const contextLabel = selection.kind === 'tool' ? t('entity.context.tool') : t('entity.context.model');
@@ -278,7 +282,7 @@ export function EntityDashboardModal({
         aria-labelledby={titleId}
         aria-busy={loading}
       >
-        <header className={`modal-header entity-modal-header${modelCopyState === 'failed' ? ' has-copy-fallback' : ''}`}>
+        <header className="modal-header entity-modal-header">
           {history.length > 0 && (
             <nav className="entity-breadcrumb-nav" aria-label={t('entity.historyNav')}>
               <button
@@ -327,15 +331,15 @@ export function EntityDashboardModal({
           <div className="entity-modal-actions">
             {selection.kind === 'model' && (
               <button
-                className={`ghost-inline entity-copy-action${modelCopyState === 'failed' ? ' is-failed' : ''}${modelCopyState === 'copied' ? ' is-success' : ''}`}
+                className={`ghost-inline entity-copy-action${copyFailed ? ' is-failed' : ''}${copied ? ' is-success' : ''}`}
                 type="button"
-                aria-label={modelCopyState === 'copying' ? t('entity.copy.copyingAria') : modelCopyState === 'failed' ? t('entity.copy.failedAria') : modelCopyState === 'copied' ? t('entity.copy.copiedAria') : t('entity.copy.action')}
-                title={modelCopyState === 'copying' ? t('entity.copy.copyingAria') : modelCopyState === 'failed' ? t('entity.copy.failedTitle') : selection.name}
-                disabled={modelCopyState === 'copying'}
-                aria-busy={modelCopyState === 'copying' || undefined}
+                aria-label={t(copying ? 'entity.copy.copyingAria' : copyFailed ? 'entity.copy.failedAria' : copied ? 'entity.copy.copiedAria' : 'entity.copy.action')}
+                title={copying ? t('entity.copy.copyingAria') : copyFailed ? t('entity.copy.failedTitle') : selection.name}
+                disabled={copying}
+                aria-busy={copying || undefined}
                 onClick={async () => {
-                  if (modelCopyState === 'copying') return;
-                  setModelCopyState('copying');
+                  if (copying) return;
+                  setModelCopyState(copyFailed ? 'retrying' : 'copying');
                   try {
                     const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
                     if (!clipboard?.writeText) throw new Error('clipboard unavailable');
@@ -355,11 +359,11 @@ export function EntityDashboardModal({
               >
                 <ActionLabel
                   icon={Copy}
-                  now={modelCopyState === 'copying'
+                  now={copying
                     ? { text: t('entity.copy.copying') }
-                    : modelCopyState === 'copied'
+                    : copied
                       ? { text: t('entity.copy.copied'), icon: Check }
-                      : modelCopyState === 'failed' && { text: t('entity.copy.failed'), icon: AlertCircle }}
+                      : copyFailed && { text: t('entity.copy.failed'), icon: AlertCircle }}
                 >
                   {t('entity.copy.action')}
                 </ActionLabel>
@@ -373,7 +377,7 @@ export function EntityDashboardModal({
               <X aria-hidden="true" />
             </button>
           </div>
-          {selection.kind === 'model' && modelCopyState === 'failed' && (
+          <Disclosure className="entity-copy-fold" open={selection.kind === 'model' && copyFailed}>
             <div className="entity-copy-fallback" role="status" aria-live="polite">
               <div>
                 <strong>{t('entity.clipboard.title')}</strong>
@@ -388,7 +392,7 @@ export function EntityDashboardModal({
                 onClick={(event) => event.currentTarget.select()}
               />
             </div>
-          )}
+          </Disclosure>
         </header>
 
         {held && <p className="sr-only" role="status">{t('entity.loading.title')}</p>}

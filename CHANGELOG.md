@@ -88,6 +88,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Closing model access shows what happened to each tool, offers a retry only after something has failed, and no longer reports success as an error.
 - Data bars show their reading in the Windows high contrast mode, where some always looked full.
 - Charts no longer go blank for a moment when the time range changes, and a tooltip you are reading stays open while new usage arrives.
+- Filtering requests, sessions or the gateway log while scrolled down no longer throws the page to another place.
+- When a copy fails, the button you pressed stays where it is and the reason appears next to it. In the model dashboard the message used to lose its styling at normal window sizes and push the close button to the middle.
+- When the first request arrives on the routing page, the route groups below it slide down instead of jumping.
+- The project card on the sessions page: the search field has a visible box, the project you are looking at is highlighted, a search without results says so, and filtering by "Unattributed" no longer claims that nothing in the range has a project.
 
 ### Removed
 

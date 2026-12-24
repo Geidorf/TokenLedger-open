@@ -1,4 +1,5 @@
 import { motionTiming } from './motion';
+import { verticalScroller } from './scrollToElement';
 
 /**
  * 表格里可展开的一行（「抽屉行」）怎么开合。
@@ -35,13 +36,6 @@ interface Drawer extends DrawerParts {
 }
 
 const shift = (px: number) => ({ transform: `translateY(${px}px)` });
-
-function verticalScroller(start: Element | null | undefined): Element {
-  for (let node = start; node && node !== document.body; node = node.parentElement) {
-    if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/u.test(getComputedStyle(node).overflowY)) return node;
-  }
-  return document.scrollingElement ?? document.documentElement;
-}
 
 class TableDrawers {
   private readonly drawers = new Map<Element, Drawer>();

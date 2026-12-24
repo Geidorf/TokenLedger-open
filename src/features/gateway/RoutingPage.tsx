@@ -293,10 +293,10 @@ function LiveRoutingCard() {
           </dl>
         )}
       </div>
-      <div style={{ minHeight: loaded ? undefined : stageHeight }}>
-        <Disclosure open={loaded} ready={loaded || stageHeight === 0}>
-          <div ref={stage}>{scene.empty ? <RoutingStageEmpty scene={scene} /> : <RoutingStage scene={scene} />}</div>
-        </Disclosure>
+      {/* 第一条请求来了、网关停了：图和说明一个收一个开，下面的路由组跟着移，不一帧跳过去。 */}
+      <div ref={stage} style={{ minHeight: loaded ? undefined : stageHeight }}>
+        <Disclosure open={loaded && !scene.empty} ready={loaded || stageHeight === 0}><RoutingStage scene={scene} /></Disclosure>
+        <Disclosure open={loaded && Boolean(scene.empty)} ready={loaded || stageHeight === 0}><RoutingStageEmpty scene={scene} /></Disclosure>
       </div>
     </section>
   );

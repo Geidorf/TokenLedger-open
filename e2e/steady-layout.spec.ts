@@ -131,6 +131,52 @@ test.describe('画面稳定', () => {
     expect(seen).toHaveLength(1);
   });
 
+  test('请求明细：滚在下面时筛掉大半，行换掉的那一刻画面不被拽走', async ({ page }) => {
+    await openPage(page, 'logs');
+    const devices = page.locator('.machine-filter-button');
+    await expect(devices.first()).toBeVisible();
+    const all = await devices.count();
+    const start = await page.evaluate(() => {
+      const scroller = document.querySelector('.app-content')!;
+      scroller.scrollTop = scroller.scrollHeight;
+      return Math.round(scroller.scrollTop);
+    });
+    expect(start).toBeGreaterThan(100);
+    const seen = await watch(page, () => ({
+      rows: document.querySelectorAll('.machine-filter-button').length,
+      top: Math.round(document.querySelector('.app-content')!.scrollTop),
+    }), () => devices.last().click());
+    // 行已经少了，滚动位置还在；之后才跟着页尾收上来。
+    expect(seen.find(({ rows }) => rows < all)!.top).toBeGreaterThanOrEqual(start - 1);
+    expect(seen.at(-1)!.top).toBeLessThan(start - 100);
+  });
+
+  test('复制失败：说明出现时，按下的按钮和它旁边的都留在原位', async ({ page }) => {
+    await openPage(page, 'logs');
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } }));
+    await page.locator('.log-detail-toggle').first().click();
+    const session = page.locator('.log-session-copy-action');
+    await session.scrollIntoViewIfNeeded();
+    const inRow = await watch(page, () => Math.round(document.querySelector('.log-session-copy-action')!.getBoundingClientRect().left), async () => {
+      await session.click();
+      await expect(page.locator('.log-session-copy-hint')).toBeVisible();
+    });
+    expect(inRow).toHaveLength(1);
+
+    await page.locator('.table-model-link:visible').first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('canvas').first()).toBeVisible();
+    const inDialog = await watch(page, () => Array.from(document.querySelectorAll('.entity-modal-actions button'), (item) => Math.round(item.getBoundingClientRect().left)), async () => {
+      await dialog.locator('.entity-copy-action').click();
+      await expect(dialog.locator('.entity-copy-fallback')).toBeVisible();
+    });
+    expect(inDialog).toHaveLength(1);
+    // 另起一行、占满标题栏，不挤在按钮旁边。
+    const [notice, actions] = await Promise.all(['.entity-copy-fallback', '.entity-modal-actions'].map((selector) => dialog.locator(selector).boundingBox()));
+    expect(notice!.y).toBeGreaterThanOrEqual(actions!.y + actions!.height);
+    expect(notice!.x + notice!.width).toBeCloseTo(actions!.x + actions!.width, 0);
+  });
+
   test('关闭模型接入：逐个工具报结果时弹窗大小不变', async ({ page }) => {
     await openPage(page, 'settings-model-access');
     const access = page.getByRole('switch', { name: '模型接入' });

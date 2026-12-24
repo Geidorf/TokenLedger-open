@@ -193,7 +193,17 @@ describe('LogsTable', () => {
       writeText.mockRejectedValueOnce(new Error('clipboard denied'));
       fireEvent.click(screen.getByRole('button', { name: '已复制 Session ID' }));
       await waitFor(() => expect(screen.getByRole('button', { name: '复制失败，点击重试 Session ID' })).toBeInTheDocument());
-      expect(screen.getByText('剪贴板不可用，可选择上方完整 ID 后手动复制。')).toBeInTheDocument();
+      // 说明写在按钮左边：按钮留在原处。再试一次期间说明还在，有了结果才换。
+      const hint = screen.getByText('剪贴板不可用，可选择上方完整 ID 后手动复制。');
+      const retry = screen.getByRole('button', { name: '复制失败，点击重试 Session ID' });
+      expect(hint.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      let done = () => {};
+      writeText.mockReturnValueOnce(new Promise<void>((resolve) => { done = resolve; }));
+      fireEvent.click(retry);
+      expect(screen.getByRole('button', { name: '正在复制 Session ID' })).toHaveClass('is-failed');
+      expect(hint).toBeInTheDocument();
+      await act(async () => { done(); });
+      expect(hint).not.toBeInTheDocument();
     } finally {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: originalClipboard });
     }
@@ -367,6 +377,18 @@ describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
     expectBusy('正在加载消耗明细', '加载中…');
     expect(button('正在加载消耗明细').querySelector('.animate-spin')).toBeTruthy();
     expectBusy('正在应用明细搜索', '应用中…');
+  });
+
+  it('读失败时数字那一条收掉；再试期间不先撑开，免得把按下的按钮推走', () => {
+    const view = render(<LogsTable {...baseProps} details={details} />);
+    const figures = () => view.container.querySelector('.details-summary');
+    expect(figures()).toBeInTheDocument();
+    view.rerender(<LogsTable {...baseProps} details={null} error="读取失败" />);
+    expect(figures()).toBeNull();
+    view.rerender(<LogsTable {...baseProps} details={null} error="读取失败" loading />);
+    expect(figures()).toBeNull();
+    view.rerender(<LogsTable {...baseProps} details={details} />);
+    expect(figures()).toBeInTheDocument();
   });
 
   it('换条件时旧行留在原位并变淡，页头仍写它们的时间段，筛选还能接着改', () => {

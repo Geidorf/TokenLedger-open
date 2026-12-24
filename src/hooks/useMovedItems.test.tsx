@@ -141,6 +141,20 @@ describe('useMovedItems', () => {
     expect(heights()).toEqual([]);
   });
 
+  it('自己会滚动的列表，最后放得下就在途中先裁掉，不闪一下滚动条；放不下的滚动条一直在', () => {
+    animations.install();
+    const frames = () => animations.live().filter(({ target }) => target.tagName === 'UL').map((animation) => animation.frames[0]).pop();
+    const view = render(<List items={['甲']} follow />);
+    const box = view.container.querySelector('ul')!;
+    box.style.overflowY = 'auto';
+    view.rerender(<List items={['甲', '乙']} follow />);
+    expect(frames()).toEqual({ height: '100px', overflow: 'hidden' });
+
+    vi.spyOn(box, 'scrollHeight', 'get').mockReturnValue(900);
+    view.rerender(<List items={['甲', '乙', '丙']} follow />);
+    expect(frames()).toEqual({ height: '200px' });
+  });
+
   it('写了 follow: after，块一步到位，只让下面的内容从原处滑开', () => {
     animations.install();
     const glides = () => animations.live().filter(({ target }) => target.tagName === 'UL').map(({ frames }) => frames);

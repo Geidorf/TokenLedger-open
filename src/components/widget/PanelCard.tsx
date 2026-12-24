@@ -242,7 +242,7 @@ export function PanelCard({ model, now, scene, loaded, controls, noticeActions, 
               <span className="wl-cap">{t('widgetPanel.gatewayCap')}</span>
               <span className="wl-gw-state" data-tone={gateway.tone}><i aria-hidden="true" />{gateway.text}</span>
             </div>
-            <div className={`wl-panel-stage${stageEntry}`}>
+            <div key={scene?.empty ? 'empty' : 'stage'} className={`wl-panel-stage${stageEntry}`}>
               {!scene ? (
                 <div className="rs-empty is-compact" role="note">
                   <b>{t('widgetPanel.stageEmptyTitle')}</b>

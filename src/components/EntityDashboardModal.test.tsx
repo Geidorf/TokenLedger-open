@@ -104,6 +104,19 @@ describe('EntityDashboardModal model ID copy action', () => {
     expect(screen.getByRole('textbox', { name: '模型 ID（手动复制）' })).toHaveValue('gpt-5-codex');
   });
 
+  it('再试一次期间，上一次的说明与全名还在，复制成了才收', async () => {
+    renderModal();
+    fireEvent.click(screen.getByRole('button', { name: '复制模型 ID' }));
+    const retry = await screen.findByRole('button', { name: '复制失败，点击重试模型 ID' });
+    let done = () => {};
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => new Promise<void>((resolve) => { done = resolve; }) } });
+    fireEvent.click(retry);
+    expect(screen.getByRole('button', { name: '正在复制模型 ID' })).toBeDisabled();
+    expect(screen.getByText('剪贴板不可用')).toBeInTheDocument();
+    await act(async () => { done(); });
+    expect(screen.queryByText('剪贴板不可用')).not.toBeInTheDocument();
+  });
+
   it('复制成功时显示短暂的成功状态并写入完整模型 ID', async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });

@@ -2,6 +2,7 @@ import { Activity } from 'lucide-react';
 import type { CustomDateRange, RangeKey } from '../types';
 import { formatEstimatedUsd, formatNum } from '../utils/format';
 import type { SplitMetric } from '../utils/usageSplit';
+import { DisclosureNote } from './Disclosure';
 import { YearHeatmap } from './YearHeatmap';
 import { heatmapCoverageNote, resolveHeatmapWindow, type HeatmapSnapshotCutoff } from '../utils/heatmapWindow';
 import { t, useLang, type MessageKey } from '../i18n';
@@ -66,9 +67,9 @@ export function HeatmapSection({ heatmap, onSelectDate, range, customRange, time
           )}
         </div>
       </div>
-      {coverageNote && <p className="heatmap-coverage">{coverageNote}</p>}
-      {subjectUnavailable && <p className="heatmap-coverage">{t('heatmap.subjectUnavailable', { subject: subjectUnavailable })}</p>}
-      {metricFallback && <p className="heatmap-coverage">{t('heatmap.metricFallback')}</p>}
+      <DisclosureNote className="heatmap-coverage">{coverageNote}</DisclosureNote>
+      <DisclosureNote className="heatmap-coverage">{subjectUnavailable && t('heatmap.subjectUnavailable', { subject: subjectUnavailable })}</DisclosureNote>
+      <DisclosureNote className="heatmap-coverage">{metricFallback && t('heatmap.metricFallback')}</DisclosureNote>
       <YearHeatmap heatmap={heatmap} onSelectDate={onSelectDate} year={year} coverage={coverage} today={today} formatValue={METRIC_FORMAT[metric]} />
     </section>
   );
