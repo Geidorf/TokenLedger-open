@@ -358,6 +358,9 @@ fn collect_hours_flags_superseded_scans_and_skips_untouched_hours() {
     );
     save_state(&db_path, &plan.next_state).unwrap();
     assert_eq!(load_state(&db_path), plan.next_state);
+    crate::private_app_data::assert_rewrite_is_owner_only(&state_path(&db_path), || {
+        save_state(&db_path, &plan.next_state).unwrap();
+    });
     let _ = fs::remove_dir_all(root);
 }
 

@@ -69,14 +69,6 @@ impl ScanOptions {
     }
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct DetectedScanAgent {
-    pub id: String,
-    pub label: String,
-    pub detected: bool,
-}
-
 #[derive(Debug, Default, Clone)]
 pub struct ScanOutcome {
     pub inserted: usize,

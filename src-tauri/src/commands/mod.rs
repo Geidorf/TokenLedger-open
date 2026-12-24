@@ -21,7 +21,6 @@ use crate::pricing::{
     reset_prices_impl, save_prices_for_editor, PriceMigrationNoticeView,
 };
 use crate::quota::claude_setup;
-use crate::scanner;
 use crate::settings;
 use crate::usage::{
     export_db_csv_impl, export_usage_csv_impl, get_db_info_impl, get_local_behavior_analysis_impl,
@@ -388,11 +387,6 @@ pub fn cleanup_wallpaper(state: tauri::State<'_, Arc<AppContext>>) -> Result<Val
         "wallpaperRemoved": wallpaper_removed,
         "lockscreenRemoved": lockscreen_removed
     }))
-}
-
-#[tauri::command]
-pub fn detect_scan_agents() -> Vec<scanner::DetectedScanAgent> {
-    scanner::detect_local_agents()
 }
 
 #[tauri::command]

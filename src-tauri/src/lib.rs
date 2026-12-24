@@ -459,7 +459,6 @@ pub fn run() {
             commands::restore_claude_statusline_setup,
             commands::get_claude_quota_setup,
             commands::detect_quota_sources,
-            commands::detect_scan_agents,
             commands::list_quota_balance_sources,
             commands::set_quota_balance_source,
             commands::list_quota_experimental_plans,

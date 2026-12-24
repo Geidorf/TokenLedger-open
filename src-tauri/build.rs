@@ -84,7 +84,6 @@ fn main() {
         "get_device_id",
         "get_claude_quota_setup",
         "detect_quota_sources",
-        "detect_scan_agents",
         "list_quota_balance_sources",
         "set_quota_balance_source",
         "list_quota_experimental_plans",

@@ -208,24 +208,6 @@ pub(crate) struct CloudIdentity {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct RemoteClearPendingEntry {
-    pub(crate) supabase_origin: String,
-    pub(crate) user_id: String,
-    #[serde(default)]
-    pub(crate) intent_id: String,
-    pub(crate) pending_since: String,
-    pub(crate) expires_at: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct RemoteClearPendingStore {
-    pub(crate) schema_version: u8,
-    pub(crate) entries: Vec<RemoteClearPendingEntry>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct LocalStopStore {
     pub(crate) schema_version: u8,
     pub(crate) active: bool,

@@ -1,18 +1,9 @@
 //! 额度同步的协调器：同一时刻只有一次操作，停止与重新授权都让在途的旧操作失效。
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
-
 use super::error::{QuotaRpcError, ReauthorizationFailure, REMOTE_CLEAR_INCOMPLETE};
-#[cfg(test)]
-use super::local_state::remove_remote_clear_pending_at;
-use super::local_state::{
-    normalize_pending_identity, persist_remote_clear_pending_at, set_local_stop_active,
-    REMOTE_CLEAR_PENDING_TTL_HOURS,
-};
-use super::model::CloudIdentity;
+use super::local_state::set_local_stop_active;
 use super::stop::{prepare_and_apply_stop, rollback_enable_failure};
 use crate::app_paths::AppContext;
 use crate::poisoned_lock;
@@ -31,7 +22,6 @@ pub(crate) struct CoordinatorState {
     pub(crate) in_flight: Option<u64>,
     pub(crate) last_reason_code: Option<String>,
     pub(crate) sync_blocked: bool,
-    pub(crate) remote_clear_pending: HashMap<CloudIdentity, i64>,
 }
 
 #[derive(Default)]
@@ -127,52 +117,6 @@ impl QuotaSyncCoordinator {
         result
     }
 
-    #[cfg(test)]
-    pub(crate) fn finish_tombstone<T>(
-        &self,
-        app: &AppContext,
-        claim: OperationClaim,
-        identity: Option<&CloudIdentity>,
-        remote_cleanup_pending: bool,
-        now: DateTime<Utc>,
-        mutation: impl FnOnce() -> (T, bool, bool),
-    ) -> Result<T, QuotaRpcError> {
-        let mut state = self.lock();
-        if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
-            return Err(QuotaRpcError::Superseded);
-        }
-        let (result, allow_sync, local_cleanup_pending) = mutation();
-        let cleanup_pending = remote_cleanup_pending || local_cleanup_pending;
-        state.in_flight = None;
-        state.sync_blocked = cleanup_pending || !allow_sync;
-        state.last_reason_code = cleanup_pending.then(|| REMOTE_CLEAR_INCOMPLETE.to_string());
-        let mut durable_store_failed = false;
-        if let Some(identity) = identity.and_then(normalize_pending_identity) {
-            if remote_cleanup_pending {
-                let expires_at = now + ChronoDuration::hours(REMOTE_CLEAR_PENDING_TTL_HOURS);
-                state
-                    .remote_clear_pending
-                    .insert(identity.clone(), expires_at.timestamp());
-                durable_store_failed =
-                    persist_remote_clear_pending_at(app, &identity, now).is_err();
-            } else {
-                match remove_remote_clear_pending_at(app, &identity, now) {
-                    Ok(()) => {
-                        state.remote_clear_pending.remove(&identity);
-                    }
-                    Err(_) => durable_store_failed = true,
-                }
-            }
-        }
-        if durable_store_failed {
-            let _ = set_local_stop_active(app, true);
-            state.sync_blocked = true;
-            state.last_reason_code = Some(REMOTE_CLEAR_INCOMPLETE.to_string());
-            return Err(QuotaRpcError::InvalidResponse);
-        }
-        Ok(result)
-    }
-
     pub(crate) fn finish_device_stop(
         &self,
         claim: OperationClaim,
@@ -200,10 +144,8 @@ impl QuotaSyncCoordinator {
         &self,
         app: &AppContext,
         claim: OperationClaim,
-        identity: Option<&CloudIdentity>,
         cleanup_pending: bool,
         reason_code: &str,
-        now: DateTime<Utc>,
     ) -> Result<(), QuotaRpcError> {
         let mut state = self.lock();
         if state.generation != claim.generation || state.in_flight != Some(claim.request_id) {
@@ -220,16 +162,9 @@ impl QuotaSyncCoordinator {
             .to_string(),
         );
         if cleanup_pending {
-            if let Some(identity) = identity.and_then(normalize_pending_identity) {
-                let expires_at = now + ChronoDuration::hours(REMOTE_CLEAR_PENDING_TTL_HOURS);
-                state
-                    .remote_clear_pending
-                    .insert(identity.clone(), expires_at.timestamp());
-                if persist_remote_clear_pending_at(app, &identity, now).is_err() {
-                    let _ = set_local_stop_active(app, true);
-                    return Err(QuotaRpcError::InvalidResponse);
-                }
-            }
+            // Same retry as `record_reauthorization_failure`: keep the stop
+            // durable if storage recovered; the runtime block holds either way.
+            let _ = set_local_stop_active(app, true);
         }
         Ok(())
     }
@@ -242,52 +177,10 @@ impl QuotaSyncCoordinator {
         state.last_reason_code = reason_code.map(str::to_string);
     }
 
-    #[cfg(test)]
-    pub(crate) fn record_remote_clear_failure(
-        &self,
-        app: &AppContext,
-        identity: Option<&CloudIdentity>,
-        now: DateTime<Utc>,
-    ) {
-        let mut state = self.lock();
-        state.generation = state.generation.wrapping_add(1);
-        state.in_flight = None;
-        state.last_reason_code = Some(REMOTE_CLEAR_INCOMPLETE.to_string());
-        state.sync_blocked = true;
-        if let Some(identity) = identity.and_then(normalize_pending_identity) {
-            let expires_at = now + ChronoDuration::hours(REMOTE_CLEAR_PENDING_TTL_HOURS);
-            state
-                .remote_clear_pending
-                .insert(identity.clone(), expires_at.timestamp());
-            let _ = persist_remote_clear_pending_at(app, &identity, now);
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn resolve_remote_clear(
-        &self,
-        app: &AppContext,
-        identity: &CloudIdentity,
-        now: DateTime<Utc>,
-    ) {
-        let mut state = self.lock();
-        state.generation = state.generation.wrapping_add(1);
-        state.in_flight = None;
-        state.last_reason_code = None;
-        let Some(identity) = normalize_pending_identity(identity) else {
-            return;
-        };
-        if remove_remote_clear_pending_at(app, &identity, now).is_ok() {
-            state.remote_clear_pending.remove(&identity);
-        }
-    }
-
     pub(crate) fn commit_reauthorized<T>(
         &self,
         app: &AppContext,
         claim: OperationClaim,
-        identity: &CloudIdentity,
-        _now: DateTime<Utc>,
         mutation: impl FnOnce() -> Result<T, ReauthorizationFailure>,
     ) -> Result<T, QuotaRpcError> {
         let mut state = self.lock();
@@ -299,13 +192,6 @@ impl QuotaSyncCoordinator {
                 state.in_flight = None;
                 state.last_reason_code = None;
                 state.sync_blocked = false;
-                if let Some(identity) = normalize_pending_identity(identity) {
-                    // The disk CAS already ran inside the enable local-state
-                    // critical section. Never perform a second unconditional
-                    // remove here: another process may have written a newer
-                    // stop intent after local enable committed.
-                    state.remote_clear_pending.remove(&identity);
-                }
                 Ok(value)
             }
             Err(failure) => {
@@ -365,15 +251,6 @@ impl QuotaSyncCoordinator {
     pub(crate) fn sync_is_blocked(&self) -> bool {
         self.lock().sync_blocked
     }
-
-    #[cfg(test)]
-    pub(crate) fn has_runtime_remote_clear_pending(&self, now: DateTime<Utc>) -> bool {
-        let mut state = self.lock();
-        state
-            .remote_clear_pending
-            .retain(|_, expires_at| *expires_at > now.timestamp());
-        !state.remote_clear_pending.is_empty()
-    }
 }
 
 static QUOTA_SYNC_COORDINATOR: OnceLock<QuotaSyncCoordinator> = OnceLock::new();
@@ -391,18 +268,10 @@ pub(crate) fn background_sync_is_suppressed() -> bool {
 }
 
 pub(crate) fn stop_sync_locally_fail_closed(app: &AppContext, reason_code: &str) -> bool {
-    let (claim, preparation) = coordinator().begin_tombstone(reason_code, || {
-        prepare_and_apply_stop(app, None, None, false, Utc::now())
-    });
+    let (claim, preparation) =
+        coordinator().begin_tombstone(reason_code, || prepare_and_apply_stop(app, None));
     let cleanup_pending = preparation.intent_error.is_some() || preparation.local_cleanup_pending;
-    let _ = coordinator().finish_local_tombstone(
-        app,
-        claim,
-        preparation.identity.as_ref(),
-        cleanup_pending,
-        reason_code,
-        Utc::now(),
-    );
+    let _ = coordinator().finish_local_tombstone(app, claim, cleanup_pending, reason_code);
     cleanup_pending
 }
 

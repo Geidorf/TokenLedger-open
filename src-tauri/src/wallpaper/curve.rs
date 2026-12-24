@@ -2,7 +2,7 @@
 //!
 //! 从 `wallpaper/mod.rs` 切出的第四块。两块内容：
 //!
-//! 1. **坐标轴**：`nice_axis_max`（把峰值抬到「好看」的刻度上限）、`bucket_hourly_values`（把逐小时值合并成桶）；
+//! 1. **坐标轴**：`nice_axis_max`（把峰值抬到「好看」的刻度上限）；
 //! 2. **曲线**：`smooth_series` 的滑动平均、单调三次 Hermite 插值（`monotone_*`，保证曲线
 //!    不越过数据点、不出现假峰）、Catmull-Rom 样条（`smooth_curve_points`）、以及面积填充。
 //!
@@ -36,20 +36,6 @@ pub(super) fn smooth_series(values: &[i64], passes: usize) -> Vec<f64> {
         current = next;
     }
     current
-}
-
-pub(super) fn bucket_hourly_values(values: &[i64], bucket_hours: usize) -> Vec<i64> {
-    let mut res = Vec::new();
-    for chunk in values.chunks(bucket_hours) {
-        let sum: i64 = chunk.iter().sum();
-        let avg = if chunk.is_empty() {
-            0
-        } else {
-            sum / chunk.len() as i64
-        };
-        res.push(avg);
-    }
-    res
 }
 
 pub(super) fn series_points(

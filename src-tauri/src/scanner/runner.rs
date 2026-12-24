@@ -9,10 +9,9 @@ use super::antigravity::scan_antigravity;
 use super::catalog::{ScanFlow, SCAN_TOOLS};
 use super::claude::scan_claude;
 use super::codex::scan_codex;
-use super::helpers::{get_home_dir, xdg_config_home, xdg_data_home};
 use super::types::{
     AntigravityRecordProvenance, AntigravityUsageProvenance, CheckpointScanStats,
-    CoordinatedScanOutcome, DetectedScanAgent, LogRecord, ScanOptions, ScanOutcome,
+    CoordinatedScanOutcome, LogRecord, ScanOptions, ScanOutcome,
 };
 use crate::ledger_identity::clean_model_name;
 use crate::poisoned_lock;
@@ -317,30 +316,6 @@ pub fn run_scan_with_options(db_path: &Path, options: &ScanOptions) -> Result<Sc
         0
     };
     Ok(outcome)
-}
-
-/// Read-only non-intrusive probe of common local agent data/config directories.
-/// Never spawns subprocesses or reads credential contents.
-pub fn detect_local_agents() -> Vec<DetectedScanAgent> {
-    detect_local_agents_in(&get_home_dir(), &xdg_config_home(), &xdg_data_home())
-}
-
-pub(crate) fn detect_local_agents_in(
-    home: &Path,
-    config_home: &Path,
-    data_home: &Path,
-) -> Vec<DetectedScanAgent> {
-    SCAN_TOOLS
-        .iter()
-        .map(|tool| DetectedScanAgent {
-            id: tool.id.to_string(),
-            label: tool.label.to_string(),
-            detected: tool
-                .detect
-                .iter()
-                .any(|path| path.exists(home, config_home, data_home)),
-        })
-        .collect()
 }
 
 #[cfg(test)]

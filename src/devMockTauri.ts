@@ -2334,18 +2334,6 @@ export function installDevMockTauri() {
         return packageJson.version;
       case 'detect_quota_sources':
         return mockQuotaSourceDetections();
-      case 'detect_scan_agents':
-        return [
-          { id: 'claude', label: 'Claude Code', detected: true },
-          { id: 'codex', label: 'Codex', detected: true },
-          { id: 'opencode', label: 'OpenCode', detected: false },
-          { id: 'gemini', label: 'Gemini CLI', detected: false },
-          { id: 'kimi', label: 'Kimi CLI', detected: false },
-          { id: 'pi', label: 'Pi', detected: false },
-          { id: 'qwen', label: 'Qwen Code', detected: false },
-          { id: 'copilot', label: 'Copilot CLI', detected: false },
-          { id: 'goose', label: 'Goose', detected: false },
-        ];
       case 'list_quota_balance_sources':
         return mockBalanceSources;
       case 'set_quota_balance_source':

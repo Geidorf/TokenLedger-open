@@ -188,9 +188,30 @@ pub(crate) fn binding_matches(binding: &QuotaSyncBinding, identity: &CloudIdenti
         && binding.user_id == identity.user_id
 }
 
-pub(super) fn binding_identity(binding: &QuotaSyncBinding) -> CloudIdentity {
-    CloudIdentity {
-        origin: binding.supabase_origin.clone(),
-        user_id: binding.user_id.clone(),
+/// 云端身份只认干净的来源地址（协议、主机、端口）和正常的用户 id；其余一律当作没有登录。
+pub(crate) fn normalize_cloud_identity(identity: &CloudIdentity) -> Option<CloudIdentity> {
+    if !valid_string(&identity.user_id, MAX_STRING_BYTES, false)
+        || identity.user_id.chars().any(char::is_control)
+    {
+        return None;
     }
+    let url = reqwest::Url::parse(&identity.origin).ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.path() != "/"
+    {
+        return None;
+    }
+    let origin = url.origin().ascii_serialization();
+    if !valid_string(&origin, MAX_STRING_BYTES, false) {
+        return None;
+    }
+    Some(CloudIdentity {
+        origin,
+        user_id: identity.user_id.clone(),
+    })
 }

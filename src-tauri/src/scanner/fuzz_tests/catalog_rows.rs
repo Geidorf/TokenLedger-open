@@ -6,7 +6,6 @@
 
 use super::{join, render, targets, write_file, Target, TempDir};
 use crate::scanner::catalog::SCAN_TOOLS;
-use crate::scanner::detect_local_agents;
 use crate::scanner::goose::goose_db_candidates;
 use crate::scanner::helpers::{
     get_home_dir, opencode_like_db_path, xdg_config_home, xdg_data_home,
@@ -341,35 +340,8 @@ fn rescan_keeps_rows_with_an_invented_model() {
     }
 }
 
-fn detected() -> Vec<String> {
-    detect_local_agents()
-        .into_iter()
-        .filter(|agent| agent.detected)
-        .map(|agent| agent.id)
-        .collect()
-}
-
-/// 只有配置、没有扫描器要读的数据时不算装了；数据一出现就查得到。
-fn check_detection_follows_the_scanned_paths() {
-    assert_eq!(detected(), Vec::<String>::new());
-    let home = get_home_dir();
-    for config_only in [".config/goose", ".kimi", ".kimidesktop"] {
-        fs::create_dir_all(home.join(config_only)).unwrap();
-    }
-    assert_eq!(detected(), Vec::<String>::new());
-    write_home(true);
-    let found = detected();
-    for id in ["codex", "kimi", "kimidesktop", "goose"] {
-        assert!(found.iter().any(|agent| agent == id), "{id}: {found:?}");
-    }
-}
-
 fn check_home(models: bool) {
-    if models {
-        check_detection_follows_the_scanned_paths();
-    } else {
-        write_home(models);
-    }
+    write_home(models);
     if !models {
         rescan_keeps_rows_with_an_invented_model();
     }
