@@ -3,7 +3,7 @@ import { createLocalStore } from './localStore';
 import { isRecord } from './typeGuards';
 
 /** 发布页只认这个前缀；后端已经校验过，这里在把地址交给浏览器之前再看一次。 */
-export const RELEASE_PAGE_PREFIX = 'https://github.com/Geidorf/TokenLedger-open/';
+const RELEASE_PAGE_PREFIX = 'https://github.com/Geidorf/TokenLedger-open/';
 
 const optionalString = (value: unknown): value is string | null => value === null || typeof value === 'string';
 

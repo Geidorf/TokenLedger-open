@@ -8,7 +8,7 @@ import { SettingsRow, SettingsToggleRow } from './SettingsPrimitives';
 import '../../styles/updateNotice.css';
 
 /** 当前版本、查到的最新版本、上次什么时候查的，写成一句话。 */
-export function describeUpdateCheck(status: UpdateCheckStatus): string {
+function describeUpdateCheck(status: UpdateCheckStatus): string {
   const current = t('updateCheck.current', { version: status.currentVersion });
   if (!status.enabled) return `${current} · ${t('updateCheck.off')}`;
   if (!status.lastCheckedAt) return `${current} · ${t('updateCheck.pending')}`;
