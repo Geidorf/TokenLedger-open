@@ -9,7 +9,7 @@ import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 type Current = { label: string };
 const PAGES: { hash: string; current: Current; marker: string }[] = [
   { hash: 'dashboard', current: { label: '概览' }, marker: '有效 Token' },
-  { hash: 'records', current: { label: '请求' }, marker: '精确筛选' },
+  { hash: 'records', current: { label: '明细' }, marker: '精确筛选' },
   { hash: 'behavior', current: { label: '会话' }, marker: '会话数' },
   { hash: 'allowances', current: { label: '额度' }, marker: '订阅额度' },
   { hash: 'settings-scan', current: { label: '设置与云端' }, marker: '扫描与启动' },
@@ -59,7 +59,7 @@ for (const width of WIDTHS) {
 test('顶栏与用量页头分段在主要页面之间切换', async ({ page }) => {
   await openPage(page, 'dashboard');
   const steps: Current[] = [
-    { label: '请求' },
+    { label: '明细' },
     { label: '会话' },
     { label: '额度' },
     { label: '供应商' },

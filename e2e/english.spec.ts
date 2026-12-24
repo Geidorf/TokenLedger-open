@@ -49,7 +49,7 @@ test.describe('英文界面', () => {
     await openPage(page, 'settings-wallpaper', '?lang=en');
     await expect(page.locator('#settings-wallpaper')).toContainText('finish the first sync first. You can use');
     await openPage(page, 'settings-scan', '?lang=en');
-    await expect(page.locator('#settings-scan')).toContainText('Scans about every 15 minutes');
+    await expect(page.locator('#settings-scan')).toContainText('Reads new local logs automatically at the chosen interval.');
   });
 
   test('设置 › 数据与帮助里选 English，引导卡片跟着换', async ({ page }) => {
@@ -238,7 +238,7 @@ test.describe('英文界面', () => {
     await split.scrollIntoViewIfNeeded();
     await expect(split).toContainText('Usage split');
     await split.locator('.usage-split-pick', { hasText: 'codex' }).first().click();
-    await expect(split.getByRole('status')).toContainText('Only Agent codex');
+    await expect(split.getByRole('status')).toContainText('Only Agent Codex');
     await split.getByRole('group', { name: 'Split by' }).getByRole('button', { name: 'Model' }).click();
     await expect(split.getByRole('group', { name: 'Split metric' }).getByRole('button', { name: 'Cost' })).toBeDisabled();
     await split.getByRole('button', { name: 'Show all' }).click();

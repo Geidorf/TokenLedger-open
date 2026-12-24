@@ -3420,9 +3420,9 @@ test('settings form fields expose explicit accessible names', () => {
     'Publishable Key',
     '邮箱',
     '密码',
-    '扫描间隔（秒）',
-    '桌面壁纸刷新间隔（秒）',
-    '锁屏壁纸刷新间隔（秒）',
+    '扫描间隔',
+    '桌面壁纸刷新间隔',
+    '锁屏壁纸刷新间隔',
     '壁纸统计设备范围',
     '清理截止日期',
     '模型价格 JSON',
@@ -3977,10 +3977,12 @@ test('background scan defaults to fifteen minutes and prevents sub-minute pollin
     path.join(process.cwd(), 'src', 'components', 'settings', 'ScanStartupSection.tsx'));
   assert.equal(DEFAULT_SETTINGS.scan_interval_secs, 900);
   assert.equal(DEFAULT_SETTINGS.scan_policy_version, 1);
-  assert.match(source, /scanFrequencyHint\(appSettings.scan_interval_secs\)/);
+  // 间隔直接选分钟档位（评审 I7）：最小一档 5 分钟，界面上选不出一分钟以内的轮询；后端仍夹在 60 秒以上。
+  assert.match(source, /const SCAN_INTERVAL_MINUTES = \[5, 15, 30, 60\] as const;/);
+  assert.match(source, /<IntervalSelect\s+seconds=\{appSettings\.scan_interval_secs\}\s+presetMinutes=\{SCAN_INTERVAL_MINUTES\}/);
   // 文案归 i18n：断言用的是哪条键（ADR-ARCH-115）。
   assert.match(source, /scanStartup\.startMinimized\.hint/);
-  assert.match(source, /min=\{60\}/);
+  assert.doesNotMatch(source, /type="number"/);
 });
 
 test('cold-start scans do not trigger idle cloud sync without local changes', () => {
@@ -4861,7 +4863,7 @@ test('visual digest report export generates valid self-contained HTML with escap
   // T10.253：没有可信读写拆分/净节省契约时保持不可得，旧毛值不能冒充净值。
   assert.match(html, /缓存净节省不可得/);
   assert.doesNotMatch(html, /缓存(?:净|读取)节省 ≈\$7\.20/);
-  assert.match(html, /来源未提供读写拆分，不显示流向、复用率或缓存净节省/);
+  assert.match(html, /来源未提供读写拆分，不显示流向、缓存复用率或缓存净节省/);
   assert.doesNotMatch(html, /节省估算|节省金额/);
   // 单文件离线简报仍提供打印样式，但不依赖按钮脚本、远端资源或内联事件。
   assert.match(html, /@media print/);
@@ -4942,7 +4944,7 @@ test('visual digest drops the reuse rate when the cache split cannot be proven',
 
   // Without an explicit read/write split the reuse KPI must read 来源未提供读写拆分
   // rather than claiming a percentage built from the combined total.
-  assert.match(html, /来源未提供读写拆分，无法给出复用率/);
+  assert.match(html, /来源未提供读写拆分，无法给出缓存复用率/);
   assert.doesNotMatch(html, /Prompt 缓存复用率<\/div>\s*<div class="kpi-value"[^>]*>\d+/);
 });
 

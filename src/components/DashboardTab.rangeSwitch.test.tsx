@@ -197,7 +197,6 @@ const HOOK_PROPS: UseStatsProps = {
   setDetails: vi.fn(),
   setEntitySelection: vi.fn(),
   showTotalTokens: false,
-  changeTab: vi.fn(),
   openSettings: vi.fn(),
   setBusy: vi.fn(),
   currentTimezone: () => 'Asia/Shanghai',

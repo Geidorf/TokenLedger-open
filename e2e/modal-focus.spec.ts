@@ -2,9 +2,9 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, openPage, test } from './fixtures';
 
 /**
- * 四个业务弹窗的入场动画与焦点：正常与「减少动态效果」两种系统设置下各走一遍。
+ * 四个业务弹窗的入场、退场动画与焦点：正常与「减少动态效果」两种系统设置下各走一遍。
  *
- * 单元测试的 jsdom 不跑动画也不实现 Tab，这里用真实浏览器守住：四个弹窗共用同一组入场动画，
+ * 单元测试的 jsdom 不跑动画也不实现 Tab，这里用真实浏览器守住：四个弹窗共用同一组入场、退场动画，
  * 焦点归还不依赖动画，后台刷新不抢走焦点。
  */
 interface DialogCase {
@@ -20,7 +20,7 @@ interface DialogCase {
 const CASES: DialogCase[] = [
   {
     name: '专属看板', hash: 'dashboard', close: '关闭专属看板',
-    opener: async (page) => page.locator('.usage-summary').getByRole('button', { name: /codex.*专属看板/ }),
+    opener: async (page) => page.locator('.usage-summary').getByRole('button', { name: /Codex.*专属看板/ }),
     overlay: '.modal-overlay', surface: '.entity-dashboard-modal',
   },
   {
@@ -92,9 +92,26 @@ test.describe('业务弹窗：入场动画与焦点', () => {
         await page.keyboard.press('Tab');
         await expect(close).toBeFocused();
 
+        // 关闭：真节点立刻卸载、焦点立刻归还；留下一份不可交互的副本播完退场再移除。
+        // 「减少动态效果」下不留副本。副本只存在一百多毫秒，用变更观察器记下它出现过。
+        await page.evaluate(() => {
+          const seen = { count: 0 };
+          (window as unknown as { __leaving: typeof seen }).__leaving = seen;
+          new MutationObserver((records) => {
+            for (const record of records) {
+              for (const node of record.addedNodes) {
+                if (node instanceof Element && node.matches('[data-leaving]')) seen.count += 1;
+              }
+            }
+          }).observe(document.body, { childList: true, subtree: true });
+        });
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
         await expect(opener).toBeFocused();
+        const leaving = () => page.evaluate(() => (window as unknown as { __leaving: { count: number } }).__leaving.count);
+        if (reducedMotion === 'reduce') expect(await leaving()).toBe(0);
+        else await expect.poll(leaving).toBeGreaterThan(0);
+        await expect(page.locator('[data-leaving]')).toHaveCount(0);
       });
     }
   }

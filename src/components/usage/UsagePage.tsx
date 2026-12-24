@@ -3,6 +3,7 @@ import type { CustomDateRange, DataScope, RangeKey, StatsData } from '../../type
 import { usageSubLabel, type UsageSub } from '../../utils/usageNavigation';
 import { formatCacheReuse, formatEstimatedUsd, formatSignedPercent, formatTokens } from '../../utils/format';
 import { rangeDisplayName } from '../../utils/rangeDisplay';
+import { toolDisplayName } from '../../utils/toolDisplayName';
 import { usageConclusion } from './usageSummary';
 import { t, useLang, useT } from '../../i18n';
 import { ArrowUpRight, CalendarDays, Repeat2 } from 'lucide-react';
@@ -35,7 +36,7 @@ function Conclusion({ stats, range, customRange, scope, onOpenLeadTool }: Conclu
     : deltaPercent !== null && Number.isFinite(deltaPercent)
       ? formatSignedPercent(deltaPercent) : null;
   const lead = leadTool && translate('usage.summary.leadCompact', {
-    tool: leadTool.name,
+    tool: toolDisplayName(leadTool.name),
     pct: (leadTool.share * 100).toFixed(0),
   });
   const canOpen = scope === 'local' || (scope === 'cloud' && hasCloudCapability(stats, 'entityDashboard'));

@@ -73,7 +73,7 @@ describe('UsageAnomalyView', () => {
 
   it('lists checks that could not run', () => {
     renderView({ report: report([], [{ kind: 'gatewayErrors', state: 'unavailable' }, { kind: 'cacheHitDrop', state: 'insufficientBaseline' }]) });
-    expect(screen.getByText('网关错误率突增：本机没有这类数据；缓存命中率骤降：历史不足，暂不评估')).toBeInTheDocument();
+    expect(screen.getByText('网关错误率突增：本机没有这类数据；缓存复用率骤降：历史不足，暂不评估')).toBeInTheDocument();
   });
 
   it('toggles notifications through a labelled switch, off by default', () => {
