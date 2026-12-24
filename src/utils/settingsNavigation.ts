@@ -38,6 +38,11 @@ export interface SettingsDestination {
   itemKeys: MessageKey[];
   /** 少数没有独立消息键的检索词（如「扫描间隔」这类说法），仍然写字面量。 */
   extraTerms?: string[];
+  /**
+   * 用户按「想做的事」去搜时会用、但界面上没有印着的说法（恢复、换电脑、价格……），
+   * 一条消息里用空格隔开，中英各写各的（模拟用户评审）。
+   */
+  searchTermsKey?: MessageKey;
   icon: SettingsDestinationIcon;
 }
 
@@ -52,7 +57,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     extraTerms: ["扫描间隔", "今天的预估费用"],
     labelKey: 'settingsNav.scan.label',
     descriptionKey: 'settingsNav.scan.description',
-    keywords: ["常用", "日志", "托盘", "菜单栏", "开机", "语言", "中文", "英文", "language", "english", "chinese"],
+    keywords: ["常用", "日志", "托盘", "菜单栏", "开机", "language", "english", "chinese"],
+    searchTermsKey: 'settingsNav.scan.searchTerms',
     icon: "Sliders",
   },
   {
@@ -131,7 +137,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     ],
     labelKey: 'settingsNav.pricing.label',
     descriptionKey: 'settingsNav.pricing.description',
-    keywords: ["数据", "费用", "美元", "价格", "单价", "计费", "models.dev"],
+    keywords: ["数据", "费用", "美元", "models.dev"],
+    searchTermsKey: 'settingsNav.pricing.searchTerms',
     icon: "DollarSign",
   },
   {
@@ -143,7 +150,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     ],
     labelKey: 'settingsNav.backup.label',
     descriptionKey: 'settingsNav.backup.description',
-    keywords: ["webdav", "tlbackup", "backup", "restore", "恢复", "还原", "导入", "导出", "迁移", "换电脑", "同步"],
+    keywords: ["webdav", "tlbackup", "backup", "restore"],
+    searchTermsKey: 'settingsNav.backup.searchTerms',
     icon: "Archive",
   },
   {
@@ -222,6 +230,7 @@ export function findSettingsDestinations(query: string): SettingsDestination[] {
       ...destination.keywords,
       ...destination.itemKeys.map((key) => t(key)),
       ...(destination.extraTerms ?? []),
+      destination.searchTermsKey ? t(destination.searchTermsKey) : '',
     ]
       .join(" ")
       .toLocaleLowerCase()
