@@ -8,14 +8,9 @@ use std::fs::{self};
 use std::path::PathBuf;
 use std::time::Duration;
 
-pub(crate) fn scan_tencent_marvis(
-    logs: &mut Vec<LogRecord>,
-    cursors: &SourceCursorMap,
-    pending_cursors: &mut Vec<crate::db::ScanSourceCursor>,
-) -> usize {
-    const SOURCE_KIND: &str = "tencent-marvis-token-usage-v1";
-    const PARSER_VERSION: i64 = 1;
-    let marvis_user_dir = if cfg!(target_os = "windows") {
+/// 腾讯 Marvis 的用户数据目录，每个登录用户一个子目录。
+pub(crate) fn tencent_marvis_user_dir() -> PathBuf {
+    if cfg!(target_os = "windows") {
         std::env::var_os("APPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| get_home_dir().join("AppData/Roaming"))
@@ -24,7 +19,17 @@ pub(crate) fn scan_tencent_marvis(
         get_home_dir().join("Library/Application Support/com.tencent.mac.marvis/MarvisData/User")
     } else {
         xdg_config_home().join("Tencent/Marvis/User")
-    };
+    }
+}
+
+pub(crate) fn scan_tencent_marvis(
+    logs: &mut Vec<LogRecord>,
+    cursors: &SourceCursorMap,
+    pending_cursors: &mut Vec<crate::db::ScanSourceCursor>,
+) -> usize {
+    const SOURCE_KIND: &str = "tencent-marvis-token-usage-v1";
+    const PARSER_VERSION: i64 = 1;
+    let marvis_user_dir = tencent_marvis_user_dir();
 
     if !marvis_user_dir.exists() {
         return 0;

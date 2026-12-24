@@ -139,6 +139,7 @@ fn main() {
         "cleanup_db",
         "reset_local_sync",
         "refresh_scan",
+        "get_scan_inventory",
         "get_usage_details",
         "get_local_behavior_analysis",
         "get_project_dimension_status",

@@ -73,6 +73,7 @@
     "allow-cleanup-db",
     "allow-reset-local-sync",
     "allow-refresh-scan",
+    "allow-get-scan-inventory",
     "allow-get-usage-details",
     "allow-get-local-behavior-analysis",
     "allow-get-project-dimension-status",

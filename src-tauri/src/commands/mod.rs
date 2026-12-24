@@ -30,6 +30,7 @@ use crate::wallpaper_update::{cleanup_history_files_strict, perform_wallpaper_up
 use crate::{account_sign_out, ledger_maintenance, ledger_scan};
 
 pub mod alert_webhooks;
+pub mod scan_inventory;
 
 #[cfg(target_os = "windows")]
 static EVENT_LOCKSCREEN_REFRESH_PENDING: AtomicBool = AtomicBool::new(false);

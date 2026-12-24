@@ -2,6 +2,7 @@ import { localDateKey } from './utils/localDate';
 import { emit } from '@tauri-apps/api/event';
 import { mockUsageAnomalyCommand } from './devMockUsageAnomaly';
 import { mockAlertWebhookCommand, resetMockAlertWebhooks } from './devMockAlertWebhook';
+import { mockDesktopHelperCommand } from './devMockDesktopHelpers';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import packageJson from '../package.json';
 import bundledPrices from '../src-tauri/prices.json';
@@ -2115,6 +2116,8 @@ export function installDevMockTauri() {
     if (anomaly.handled) return anomaly.value;
     const webhook = mockAlertWebhookCommand(cmd, payload);
     if (webhook.handled) return webhook.value;
+    const helper = mockDesktopHelperCommand(cmd, payload, mockFreshInstall);
+    if (helper.handled) return helper.value;
     switch (cmd) {
       case 'get_device_id':
         return 'Studio-PC';

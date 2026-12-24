@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The usage sub-page formerly labelled "Requests" is now "Records", and its wording says "records" throughout. A line under the summary explains how "Matching rows" relates to "Records".
 - The cache ratio is called "Cache reuse" everywhere (records, sessions, anomalies, exports) instead of mixing "cache hit" and "cache reuse".
 - Agent names in the usage split, its heatmap title and the records table use the same display names as the rest of the app (for example "Codex" rather than "codex").
-- The first-run empty state lists the supported tools by name instead of example folder paths.
+- The empty overview now shows which supported tools were found on this computer and the folders the scanner actually reads for them (home folder shortened to `~`). When nothing is found it lists where the scan looks for every supported tool, with "Scan again" and "Add another folder". The locations come from the scanner itself rather than a hand-written list.
 - Scan and wallpaper refresh intervals are picked from minute presets instead of typed in seconds; a previously saved value that matches no preset stays as "Custom" until changed.
 - Start of day: the settings note and a line on the cloud view state that cloud totals and the phone always split days at midnight.
 - Single-bar charts on the Sessions page use the primary colour.

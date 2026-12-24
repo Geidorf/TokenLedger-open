@@ -16,11 +16,8 @@ use walkdir::WalkDir;
 
 pub(crate) const TRAE_CHECKPOINT_SOURCE_KIND: &str = "trae-ai-agent-log-v1";
 
-pub(crate) fn scan_trae(
-    logs: &mut Vec<LogRecord>,
-    checkpoints: &HashMap<String, crate::db::ScanCheckpoint>,
-    pending_checkpoints: &mut Vec<crate::db::ScanCheckpoint>,
-) -> usize {
+/// Trae 各发行版的应用数据目录都在这些目录下，目录名以 `Trae` 开头（不分大小写）。
+fn trae_base_dirs() -> Vec<PathBuf> {
     let mut base_dirs = Vec::new();
     if cfg!(target_os = "macos") {
         base_dirs.push(get_home_dir().join("Library/Application Support"));
@@ -36,7 +33,11 @@ pub(crate) fn scan_trae(
     } else {
         base_dirs.push(xdg_config_home());
     }
+    base_dirs
+}
 
+/// 本机已有的 `<基目录>/Trae*/logs`。
+fn trae_log_dirs(base_dirs: &[PathBuf]) -> Vec<PathBuf> {
     let mut trae_paths = Vec::new();
     for base_dir in base_dirs {
         if base_dir.exists() {
@@ -53,6 +54,28 @@ pub(crate) fn scan_trae(
             }
         }
     }
+    trae_paths
+}
+
+/// 扫描会读的日志目录；本机一个都没有时，给出会去找的写法（`<基目录>/Trae*/logs`）。
+pub(crate) fn trae_locations() -> Vec<PathBuf> {
+    let base_dirs = trae_base_dirs();
+    let found = trae_log_dirs(&base_dirs);
+    if !found.is_empty() {
+        return found;
+    }
+    base_dirs
+        .into_iter()
+        .map(|base| base.join("Trae*").join("logs"))
+        .collect()
+}
+
+pub(crate) fn scan_trae(
+    logs: &mut Vec<LogRecord>,
+    checkpoints: &HashMap<String, crate::db::ScanCheckpoint>,
+    pending_checkpoints: &mut Vec<crate::db::ScanCheckpoint>,
+) -> usize {
+    let trae_paths = trae_log_dirs(&trae_base_dirs());
 
     if trae_paths.is_empty() {
         return 0;

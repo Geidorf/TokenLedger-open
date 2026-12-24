@@ -509,6 +509,7 @@ pub fn run() {
             commands::cleanup_db,
             commands::reset_local_sync,
             commands::refresh_scan,
+            commands::scan_inventory::get_scan_inventory,
             commands::get_usage_details,
             commands::get_local_behavior_analysis,
             project_index::get_project_dimension_status,

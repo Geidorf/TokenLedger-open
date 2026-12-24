@@ -4191,6 +4191,18 @@ export const zh = {
   'periodReport.export.quotaTitle': '额度使用（生成时读数，来源与窗口已匿名）',
   'periodReport.export.activeDays': '活跃 {days} 天 · ',
   'periodReport.export.tokenBudget': 'Token 预算',
+  'scanInventory.detectedTitle': '在本机找到 {count} 个工具的数据位置',
+  'scanInventory.detectedAria': '本机找到的工具与位置',
+  'scanInventory.noneTitle': '没有在本机找到受支持工具的数据',
+  'scanInventory.noneHint': '扫描只读各工具留在本机的日志。还没装过这些工具，或者把数据放在了别的目录时，这里就找不到；Codex 的其他目录可以手动添加。',
+  'scanInventory.allSummary': '会去这些位置找（{count} 个受支持的工具）',
+  'scanInventory.missingSummary': '另外 {count} 个受支持的工具没有找到，会去这些位置找',
+  'scanInventory.missingAria': '没有找到的工具与会去找的位置',
+  'scanInventory.morePaths': '还有 {count} 处',
+  'scanInventory.disabled': '已在设置里关闭',
+  'scanInventory.rescan': '重新扫描',
+  'scanInventory.rescanning': '正在扫描',
+  'scanInventory.addDirectory': '添加额外目录',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof zh;

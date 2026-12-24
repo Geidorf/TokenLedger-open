@@ -227,6 +227,21 @@ fn discover_codex_roots(home: &Path, env: &CodexEnvDirs) -> CodexRootDiscovery {
     }
 }
 
+/// 一次扫描要读的全部 Codex 会话根：自动发现的，加上设置里的附加目录。
+pub(crate) fn codex_scan_roots(
+    home: &Path,
+    env: &CodexEnvDirs,
+    extra_codex_dirs: &[String],
+) -> CodexRootDiscovery {
+    let discovered = discover_codex_roots(home, env);
+    let mut roots = discovered.roots;
+    roots.extend(configured_codex_roots(extra_codex_dirs, home));
+    CodexRootDiscovery {
+        roots: unique_roots(roots),
+        complete: discovered.complete,
+    }
+}
+
 /// 同一个目录可能经环境变量、软链接或设置里的附加目录几条路进来，只留第一条。
 fn unique_roots(roots: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
@@ -1254,11 +1269,8 @@ pub(crate) fn scan_codex(
     Option<crate::db::CodexRebuildPlan>,
     bool,
 )> {
-    let home = get_home_dir();
-    let discovered = discover_codex_roots(&home, &CodexEnvDirs::from_env());
-    let mut roots = discovered.roots;
-    roots.extend(configured_codex_roots(extra_codex_dirs, &home));
-    let roots = unique_roots(roots);
+    let discovered = codex_scan_roots(&get_home_dir(), &CodexEnvDirs::from_env(), extra_codex_dirs);
+    let roots = discovered.roots;
     let machine_id = crate::device_identity::for_db_or_unknown(db_path);
     let conn = crate::db::get_connection(db_path)?;
     let rebuild_pending = crate::db::codex_rebuild_pending(&conn, &machine_id)?;
