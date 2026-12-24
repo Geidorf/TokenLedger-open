@@ -26,6 +26,7 @@ declare
   v_registered integer;
   v_relay_left integer;
   v_provenance jsonb;
+  v_summary jsonb;
   v_step record;
 begin
   if public.sync_shared_usage_v1('ab', relay, rows, false) <> 3
@@ -86,7 +87,7 @@ begin
     raise exception 'Direct write takeover crossed a day boundary';
   end if;
 
-  -- cache_write_known：带上时原样保存；不带时为 null，旧客户端覆盖后也回到 null。
+  -- cache_write_known：带上时原样保存，看板据此决定给不给拆分；不带时为 null，旧客户端覆盖后也回到 null。
   perform set_config('request.headers', '{"x-tokenledger-cache-provenance":"1"}', true);
   v_provenance := day18_rows -> 0 || '{"timestamp":"2026-11-20 10:00:00","cached_tokens":4}';
   for v_step in select * from (values
@@ -106,6 +107,23 @@ begin
        or (select cache_write_known from public.token_logs where machine_id = 'peer:ba') is distinct from v_step.stored then
       raise exception 'Relay cache provenance step % (%) failed', v_step.step, v_step.label;
     end if;
+    v_summary := public.get_dashboard_stats_v2('10a00000-0000-4000-8000-000000000001',
+      '{"range":"custom","start":"2026-11-20","end":"2026-11-20","timezone":"UTC","machines":[],"tools":[],"models":[],"search":null,"tokenMode":"effective"}') -> 'summary';
+    if (v_summary ->> 'cachedTokens')::bigint is distinct from 4
+       or (v_summary ->> 'cacheReadTokens')::bigint is distinct from (case when v_step.stored then 4 end)
+       or (v_summary ->> 'cacheWriteTokens')::bigint is distinct from (case when v_step.stored then 0 end) then
+      raise exception 'Relay cache split step % (%) is wrong: %', v_step.step, v_step.label, v_summary;
+    end if;
+  end loop;
+  -- 只带字段、漏带请求头：触发器会清掉标记，必须报错而不是悄悄丢失。
+  foreach v_provenance in array array[v_provenance || '{"cache_write_known":true}',
+    v_provenance || '{"cached_tokens":0,"cache_write_known":false}'] loop
+    begin
+      perform public.sync_shared_usage_v1('ba', relay, jsonb_build_array(v_provenance), false);
+      raise exception 'Relay accepted cache provenance without its header';
+    exception when raise_exception then
+      if sqlerrm <> 'Shared usage cache provenance requires its request header' then raise; end if;
+    end;
   end loop;
   perform set_config('request.headers', '', true);
 

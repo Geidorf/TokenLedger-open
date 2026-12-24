@@ -47,11 +47,24 @@
 **线上尚未部署，执行前须由所有者单独同意。** 迁移 `migrations/20261224021500_direct_takeover_index_and_freshness.sql` 只替换三个函数体，签名、权限、表与已有的行都不变：
 
 - `prefer_direct_usage_v1()`：按当天首尾的时间戳区间删代传行，能走 `(user_id, machine_id, timestamp)` 索引。本地 2 万行代传数据，每写 500 行从 2.2 秒降到 0.07 秒，删掉的行与旧写法相同。
-- `sync_shared_usage_v1(...)`：多认一个可选的 `cache_write_known`，写进 `token_logs` 同名列。不带它的旧客户端仍得到 null。先部署迁移，再发会带这个字段的客户端。
+- `sync_shared_usage_v1(...)`：多认一个可选的 `cache_write_known`，写进 `token_logs` 同名列。不带它的旧客户端仍得到 null；写入量本身仍须是数字，不能传 null。字段必须和请求头 `x-tokenledger-cache-provenance: 1` 一起发，漏带请求头会报错（`token_logs` 的触发器会清掉没有这个头的标记）。先部署迁移，再发会带这个字段的客户端。
 - `get_dashboard_stats_v2` 的底层函数：不再读 `sync_state`，`meta.stale` 固定为 `false`，`meta.lastRefreshedAt` 为 `null`；其余字段逐个相等。
-- 回归：`shared_usage_cloud_regression.sql`（月末、跨年、当天首尾；来源字段带与不带）与 `stats_v2_regression.sql`。
+- 回归：`shared_usage_cloud_regression.sql`（月末、跨年、当天首尾；来源字段带与不带、漏带请求头、看板拆分）与 `stats_v2_regression.sql`。
 
-回滚不丢数据：重新执行 `20261118020000_shared_usage_day_takeover.sql`，再执行下面这段恢复看板函数。恢复后与部署前逐字相同，之后可以重新执行本迁移：
+复核索引是否用上（时间戳上下界应出现在 `Index Cond` 里）：
+
+```sql
+explain delete from public.token_logs
+  where user_id = '<用户>' and machine_id = 'peer:<来源>'
+    and timestamp >= '2026-12-24 00:00:00' and timestamp <= '2026-12-24 99:99:99';
+```
+
+部署与回滚都要在**一个事务**里执行、遇错停止（`psql -v ON_ERROR_STOP=1 --single-transaction`）。逐句自动提交时，看板函数对不上会报错，但前两个函数已经换掉了。
+
+**回滚只适用于会带 `cache_write_known` 的客户端发布之前。** 发布后旧函数不会更新这个标记，新写入可能沿用上一份数据的标记，那时只能向前修复。
+
+回滚不丢数据：重新执行 `20261118020000_shared_usage_day_takeover.sql`，再执行下面这段恢复看板函数，两段放在同一个事务里。恢复后三个函数与部署前逐字相同。
+只还原函数不会撤回迁移版本：还要用 `supabase migration repair --status reverted 20261224021500` 改版本记录，否则 `db push` 会当它已经执行过，发版核对也看不出差别。回滚与再部署后，都要分别核对版本记录和三个函数的实际定义（`pg_get_functiondef`）。
 
 ```sql
 do $rollback$

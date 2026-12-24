@@ -27,7 +27,9 @@ end;
 $$;
 
 -- 2) 代传多认一个可选字段 cache_write_known，写进 token_logs 的同名列：来源没给缓存写入时，
---    客户端可以说明「不知道」，不再只能写 0。没带这个字段的请求仍是 null，按原来的规则推断。
+--    客户端可以说明「不知道」。写入量本身仍须是数字。没带这个字段的请求仍是 null，按原来的规则推断。
+--    token_logs 的触发器会清掉不带 x-tokenledger-cache-provenance 请求头的来源标记，
+--    所以只带字段、漏带请求头时直接报错，不让标记悄悄丢失。
 create or replace function public.sync_shared_usage_v1(
   p_source text, p_device text, p_rows jsonb, p_direct boolean
 ) returns integer
@@ -87,6 +89,13 @@ begin
       or r.requests is null or r.requests < 1 or r.cost_usd is null
       or r.cost_usd < 0 or r.cost_usd >= 'Infinity'::double precision) then
     raise exception 'Invalid shared usage aggregate';
+  end if;
+
+  if coalesce(pg_catalog.current_setting('request.headers', true), '') <> ''
+     and (pg_catalog.current_setting('request.headers', true)::jsonb ->> 'x-tokenledger-cache-provenance') is distinct from '1'
+     and exists (select 1 from jsonb_to_recordset(p_rows) as r(cache_write_known boolean)
+       where r.cache_write_known is not null) then
+    raise exception 'Shared usage cache provenance requires its request header';
   end if;
 
   insert into public.token_logs as stored (
