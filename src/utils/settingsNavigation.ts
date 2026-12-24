@@ -155,7 +155,7 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     ],
     labelKey: 'settingsNav.data.label',
     descriptionKey: 'settingsNav.data.description',
-    keywords: ["数据", "csv", "回收", "战报", "项目", "工作目录", "隐私", "更新", "升级", "update", "version", "release"],
+    keywords: ["数据", "csv", "回收", "战报", "项目", "工作目录", "隐私", "update", "version", "release"],
     icon: "Database",
   },
 ];
