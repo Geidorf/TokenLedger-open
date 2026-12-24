@@ -103,24 +103,17 @@ fn placeholder_models_never_enter_price_discovery() {
         "goose-unknown",
         "trae-unknown",
         "deepseek-unknown",
-    ] {
-        assert_eq!(model_discovery_key(placeholder), None, "{placeholder}");
-    }
-    // 扫描器也会写出这些占位名，但它们至今没有被过滤，会作为待定价型号出现在价格表里。
-    for unfiltered in [
         "dsh-unknown",
         "minimax-unknown",
         "marvis-unknown",
         "hermes-model",
         "qclaw-model",
         "workbuddy-model",
-        "workbuddy-agent",
+        "workbuddy-workbuddy-agent",
+        "opencode-model",
+        "kilo-model",
     ] {
-        assert_eq!(
-            model_discovery_key(unfiltered).as_deref(),
-            Some(unfiltered),
-            "{unfiltered}"
-        );
+        assert_eq!(model_discovery_key(placeholder), None, "{placeholder}");
     }
 }
 

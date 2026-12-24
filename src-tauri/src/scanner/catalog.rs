@@ -233,7 +233,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         ],
         ledger: &[OPENCODE],
         sources: &[source("opencode_", SourceFamily::OpenCode)],
-        placeholder_models: &[],
+        placeholder_models: &["opencode-model"],
         flow: ScanFlow::Cursored(scan_opencode),
     },
     ScanTool {
@@ -242,7 +242,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         detect: &[DetectPath::Config("kilo"), DetectPath::Data("kilo/kilo.db")],
         ledger: &[KILO],
         sources: &[source("kilo_", SourceFamily::Kilo)],
-        placeholder_models: &[],
+        placeholder_models: &["kilo-model"],
         flow: ScanFlow::Cursored(scan_kilo),
     },
     ScanTool {
@@ -261,7 +261,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         // 来源报的 0 视为没报，账本里的金额全部来自估算。
         ledger: &[estimated("minimax", "minimax-model"), OPENCODE, KILO],
         sources: &[source("mavis_", SourceFamily::MiniMax)],
-        placeholder_models: &["minimax-model"],
+        placeholder_models: &["minimax-unknown", "minimax-model"],
         flow: ScanFlow::Cursored(scan_minimax),
     },
     ScanTool {
@@ -270,7 +270,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         detect: &[DetectPath::Home(".marvis")],
         ledger: &[estimated("marvis", "minimax-model")],
         sources: &[source("marvis_tencent_", SourceFamily::MarvisTencent)],
-        placeholder_models: &[],
+        placeholder_models: &["marvis-unknown"],
         flow: ScanFlow::Cursored(scan_tencent_marvis),
     },
     ScanTool {
@@ -283,7 +283,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
             source("workbuddy_project_", SourceFamily::WorkBuddyProject),
             source("workbuddy_", SourceFamily::WorkBuddyAgent),
         ],
-        placeholder_models: &[],
+        placeholder_models: &["workbuddy-model", "workbuddy-workbuddy-agent"],
         flow: ScanFlow::Checkpointed(WORKBUDDY_PROJECT_CHECKPOINT_SOURCE_KIND, scan_workbuddy),
     },
     ScanTool {
@@ -292,7 +292,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         detect: &[DetectPath::Home(".qclaw")],
         ledger: &[may_report_cost("qclaw", "default"), HERMES],
         sources: &[source("qclaw_jsonl_", SourceFamily::Qclaw), HERMES_ROWS],
-        placeholder_models: &[],
+        placeholder_models: &["qclaw-model", "hermes-model"],
         flow: ScanFlow::Full(scan_qclaw),
     },
     ScanTool {
@@ -340,7 +340,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         detect: &[DetectPath::Home(".dsh")],
         ledger: &[estimated("dsh", "default")],
         sources: &[source("dsh_", SourceFamily::Dsh)],
-        placeholder_models: &[],
+        placeholder_models: &["dsh-unknown"],
         flow: ScanFlow::Checkpointed(DSH_CHECKPOINT_SOURCE_KIND, scan_dsh),
     },
     ScanTool {

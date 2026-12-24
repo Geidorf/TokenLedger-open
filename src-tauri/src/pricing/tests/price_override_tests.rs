@@ -138,6 +138,47 @@ fn unnamed_models_cost_the_same_as_the_model_once_written_for_them() {
     }
 }
 
+/// 旧版本已经把这些占位名记进发现目录：它们不再列为待核价，估价仍取工具的兜底价。
+#[test]
+fn placeholders_leave_the_pending_list_and_keep_the_tool_fallback_price() {
+    let app = test_app("placeholders");
+    let names = [
+        ("opencode", "opencode-model"),
+        ("kilo", "kilo-model"),
+        ("minimax", "minimax-unknown"),
+        ("marvis", "marvis-unknown"),
+        ("workbuddy", "workbuddy-model"),
+        ("workbuddy", "workbuddy-workbuddy-agent"),
+        ("qclaw", "qclaw-model"),
+        ("hermes", "hermes-model"),
+        ("dsh", "dsh-unknown"),
+    ];
+    for (tool, model) in names {
+        discover(&app, tool, model);
+        discover(&app, tool, &format!("future-{model}"));
+    }
+    let prices = load_prices(&app);
+    for (tool, model) in names {
+        assert!(prices.get(model).is_none(), "{model}");
+        let pending = format!("future-{model}");
+        assert_eq!(prices[&pending]["_meta"]["status"], "auto_discovered");
+        let cost = |model| {
+            estimate_cost_at(
+                &prices,
+                tool,
+                model,
+                "2026-12-20 03:00:00",
+                900_000,
+                40_000,
+                700_000,
+                0,
+            )
+        };
+        assert_eq!(cost(model), cost(&pending), "{model}");
+    }
+    let _ = fs::remove_dir_all(app.app_data_dir());
+}
+
 fn test_app(label: &str) -> AppContext {
     let path = std::env::temp_dir().join(format!(
         "tokenledger_price_overrides_{label}_{}_{}",

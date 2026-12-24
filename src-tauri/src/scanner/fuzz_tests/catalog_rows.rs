@@ -306,19 +306,6 @@ fn scan_home() -> BTreeMap<&'static str, Written> {
     all
 }
 
-/// 扫描器会写、但有意没登记的占位名（`tests/catalog.rs` 说明了现状）。
-const UNLISTED_PLACEHOLDERS: [&str; 9] = [
-    "dsh-unknown",
-    "minimax-unknown",
-    "marvis-unknown",
-    "hermes-model",
-    "qclaw-model",
-    "workbuddy-model",
-    "workbuddy-workbuddy-agent",
-    "opencode-model",
-    "kilo-model",
-];
-
 /// 登记了、但现在的扫描器不再写的占位名：只为过滤旧账本里的行。
 const LEGACY_PLACEHOLDERS: [&str; 3] = ["gemini-3.5-flash-agent", "minimax-model", "hermes-agent"];
 
@@ -378,12 +365,7 @@ fn check_home(models: bool) {
             }
         } else {
             let registered: BTreeSet<&str> = tool.placeholder_models.iter().copied().collect();
-            let seen: BTreeSet<&str> = written
-                .models
-                .iter()
-                .map(String::as_str)
-                .filter(|model| !UNLISTED_PLACEHOLDERS.contains(model))
-                .collect();
+            let seen: BTreeSet<&str> = written.models.iter().map(String::as_str).collect();
             let missing: Vec<&&str> = registered
                 .difference(&seen)
                 .filter(|model| !LEGACY_PLACEHOLDERS.contains(model))
