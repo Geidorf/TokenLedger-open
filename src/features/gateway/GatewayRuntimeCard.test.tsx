@@ -63,6 +63,28 @@ describe('网关运行时', () => {
     await waitFor(() => expect(api.gatewayStatus).toHaveBeenCalledTimes(2));
   });
 
+  it('暂停后停在拨到的位置，读到新状态才算完，不弹回去', async () => {
+    render(<GatewayRuntimeCard enabled onNotify={() => {}} />);
+    const toggle = await screen.findByRole('switch', { name: /临时暂停/ });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    let read: (value: GatewayStatus) => void = () => {};
+    vi.mocked(api.gatewayStatus).mockReturnValue(new Promise((resolve) => { read = resolve; }));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(api.gatewayStatus).toHaveBeenCalledTimes(2));
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(toggle).toBeDisabled();
+    read(status({ paused: true, running: false }));
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('页面重新渲染不会把状态再读一遍', async () => {
+    const { rerender } = render(<GatewayRuntimeCard enabled onNotify={() => {}} />);
+    await screen.findByText(/正在监听/);
+    rerender(<GatewayRuntimeCard enabled onNotify={() => {}} />);
+    expect(api.gatewayStatus).toHaveBeenCalledTimes(1);
+  });
+
   it('非法端口不发请求，直接报错', async () => {
     const onNotify = vi.fn();
     render(<GatewayRuntimeCard enabled onNotify={onNotify} />);

@@ -9,6 +9,7 @@ import { contextComposition } from '../../utils/contextComposition';
 import { formatEstimatedUsd, formatLatencyDetailed, formatLocalDateTime, formatTokens } from '../../utils/format';
 import { t, useLang } from '../../i18n';
 import { useAwaited } from '../../hooks/useAwaited';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { exportRequestLog, requestLog } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
@@ -235,13 +236,16 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const seen = useRef<Set<string>>(new Set());
+  /** 上一次答案：问的是什么、有哪些行。 */
+  const answered = useRef<{ filters: LogFilters; offset: number; ids: Set<string> } | null>(null);
   // Only the latest load may apply its result: an older, slower query must not
   // overwrite the page after the filters changed.
   const generation = useRef(0);
   // 尾随轮询时上一次读取还没回来就跳过这一拍，避免慢读取被不断作废。
   const inFlight = useRef(false);
-  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [fresh, setFresh] = useState<{ ids: Set<string>; batch: number }>({ ids: new Set(), batch: 0 });
+  const rows = useRef<HTMLTableSectionElement>(null);
+  useMovedItems(rows, String(fresh.batch));
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -263,11 +267,12 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
         setOffset(Math.floor((next.total - 1) / PAGE_SIZE) * PAGE_SIZE);
         return;
       }
-      // 尾随时新到的行短暂高亮；首次加载不算新。
-      const ids = next.entries.map((entry) => entry.id);
-      const arrived = seen.current.size === 0 ? new Set<string>() : new Set(ids.filter((id) => !seen.current.has(id)));
-      ids.forEach((id) => seen.current.add(id));
-      setFresh(arrived);
+      // 新到的行短暂高亮，下面的行让开一格；第一次读、换条件与翻页读到的都不算新到。
+      const ids = new Set(next.entries.map((entry) => entry.id));
+      const last = answered.current;
+      const arrived = last?.filters === filters && last.offset === offset ? [...ids].filter((id) => !last.ids.has(id)) : [];
+      answered.current = { filters, offset, ids };
+      setFresh(({ batch }) => ({ ids: new Set(arrived), batch: arrived.length > 0 ? batch + 1 : batch }));
       setPage(next);
       setShownQuery({ filters, offset });
       setError(null);
@@ -386,13 +391,13 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
                   <th className="is-num">{t('requestLog.col.tokens')}</th><th className="is-num">{t('requestLog.col.cost')}</th><th className="is-num">{t('requestLog.col.firstToken')}</th><th className="is-num">{t('requestLog.filter.latency')}</th><th className="is-num">{t('requestLog.fact.speed')}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={rows}>
                 {page.entries.map((entry) => {
                   const expanded = open === entry.id;
                   const why = routeSummary(entry);
                   return (
                     <Fragment key={entry.id}>
-                      <tr className={`mw-log-row${fresh.has(entry.id) ? ' is-fresh' : ''}${expanded ? ' is-open' : ''}`}>
+                      <tr className={`mw-log-row${fresh.ids.has(entry.id) ? ' is-fresh' : ''}${expanded ? ' is-open' : ''}`}>
                         <td>
                           <button type="button" className="mw-log-toggle" aria-expanded={expanded} aria-label={t(expanded ? 'requestLog.row.collapse' : 'requestLog.row.expand', { time: shortTime(entry.ts) })} onClick={() => toggleEntry(entry.id)}>
                             <DisclosureChevron open={expanded} leading size={14} />{shortTime(entry.ts)}

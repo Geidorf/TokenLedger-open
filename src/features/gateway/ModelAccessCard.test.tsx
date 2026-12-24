@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../types';
 import { ModelAccessCard } from './ModelAccessCard';
@@ -33,6 +34,8 @@ function renderCard(agents: AgentAdapter[]) {
   fireEvent.click(screen.getByRole('switch', { name: '模型接入' }));
   return { onChanged, onNotify };
 }
+
+const row = (name: string) => screen.getByText(name).closest('li');
 
 describe('ModelAccessCard（U-112）', () => {
   beforeEach(() => {
@@ -125,9 +128,9 @@ describe('关闭预检与部分恢复', () => {
     const c = adapter('c', 'Third', true);
     renderCard([a, b, c]);
     fireEvent.click(await screen.findByRole('button', { name: '恢复原配置并关闭' }));
-    await waitFor(() => expect(screen.getByText(/Second · 恢复失败/)).toBeInTheDocument());
-    expect(screen.getByText(/First · 已恢复 · 已离开网关/)).toBeInTheDocument();
-    expect(screen.getByText(/Third · 已恢复 · 已离开网关/)).toBeInTheDocument();
+    await waitFor(() => expect(row('Second')).toHaveTextContent('恢复失败'));
+    expect(row('First')).toHaveTextContent('已恢复 · 已离开网关');
+    expect(row('Third')).toHaveTextContent('已恢复 · 已离开网关');
     expect(api.setModelAccess).not.toHaveBeenCalled();
     vi.mocked(b.restore).mockImplementation(async () => { vi.mocked(b.inspect).mockResolvedValue({ configPath: '/tmp/b', exists: true, version: 'v3', pointsToGateway: false, warnings: [] }); return { configPath: '/tmp/b', removed: false, version: 'v3' }; });
     fireEvent.click(screen.getByRole('button', { name: '重试失败项并关闭' }));
@@ -135,7 +138,42 @@ describe('关闭预检与部分恢复', () => {
     expect(a.restore).toHaveBeenCalledTimes(1);
     expect(c.restore).toHaveBeenCalledTimes(1);
     expect(b.restore).toHaveBeenCalledTimes(2);
-    expect(screen.getByText(/Second · 已恢复 · 已离开网关/)).toBeInTheDocument();
+    expect(row('Second')).toHaveTextContent('已恢复 · 已离开网关');
     expect(screen.getByRole('status')).toHaveFocus();
+  });
+
+  it('逐个恢复的途中只有各行在变：说法和按钮等做完才换，没接网关的不列出来，成功不弹红条', async () => {
+    const first = adapter('a', 'First', true);
+    const second = adapter('b', 'Second', true);
+    let finishSecond: () => void = () => {};
+    const restoreSecond = vi.mocked(second.restore).getMockImplementation()!;
+    vi.mocked(second.restore).mockImplementation(async (force) => { await new Promise<void>((resolve) => { finishSecond = resolve; }); return restoreSecond(force); });
+    const onNotify = vi.fn();
+    const onNotifyResult = vi.fn();
+    function Page() {
+      const [enabled, setEnabled] = useState<boolean | undefined>(true);
+      return <ModelAccessCard enabled={enabled} onChanged={(settings) => setEnabled(settings.model_access_enabled)} onNotify={onNotify} onNotifyResult={onNotifyResult} agents={[first, adapter('pi', 'Pi', false), second]} />;
+    }
+    render(<Page />);
+    fireEvent.click(screen.getByRole('switch', { name: '模型接入' }));
+    const dialog = await screen.findByRole('alertdialog');
+    const summary = () => dialog.querySelector('.model-access-summary [data-open]');
+    fireEvent.click(within(dialog).getByRole('button', { name: '恢复原配置并关闭' }));
+
+    await waitFor(() => expect(row('First')).toHaveTextContent('已恢复 · 已离开网关'));
+    expect(row('Second')).toHaveTextContent('未恢复 · 仍指向网关');
+    expect(summary()).toHaveTextContent('仍指向本地网关');
+    expect(within(dialog).queryByText('重试失败项并关闭')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '取消' })).toBeDisabled();
+
+    finishSecond();
+    await waitFor(() => expect(summary()).toHaveTextContent('恢复结果'));
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(2);
+    // 已经关上了，只剩看结果。
+    await waitFor(() => expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toEqual(['完成']));
+    expect(onNotifyResult).toHaveBeenCalledWith('success', expect.stringContaining('原配置已恢复'));
+    expect(onNotify).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });

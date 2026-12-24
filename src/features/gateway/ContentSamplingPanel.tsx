@@ -1,5 +1,5 @@
 import { EyeOff, ShieldCheck, Trash2 } from 'lucide-react';
-import { IconSwap } from '../../components/ActionLabel';
+import { ActionLabel, IconSwap } from '../../components/ActionLabel';
 import { Disclosure, DisclosureNote } from '../../components/Disclosure';
 import { Switch } from '../../components/Switch';
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
@@ -175,6 +175,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
     void run(() => contentSamplingApi.remove(null), t('sampling.notify.deleted'));
   };
 
+  const stopLabel = deleteExisting ? t('sampling.stop.actionDelete') : t('sampling.stop.actionKeep');
   const stateLabel = status?.paused
     ? t('sampling.state.paused')
     : active
@@ -254,7 +255,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
             <DisclosureNote className="mw-caption is-danger" role="alert">{formError}</DisclosureNote>
             <footer className="confirm-dialog-actions">
               <button type="button" className="ghost-inline" disabled={busy} onClick={closeDialog}>{t('sampling.cancel')}</button>
-              <button type="button" className="primary-inline" disabled={busy || !confirmed} onClick={enable}>{t('sampling.enable.action')}</button>
+              <button type="button" className="primary-inline" disabled={busy || !confirmed} onClick={enable}><ActionLabel now={busy && { text: t('sampling.enable.action') }}>{t('sampling.enable.action')}</ActionLabel></button>
             </footer>
           </div>
         </Modal>
@@ -268,7 +269,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
             <DisclosureNote className="mw-caption is-danger" role="alert">{formError}</DisclosureNote>
             <footer className="confirm-dialog-actions">
               <button type="button" className="ghost-inline" disabled={busy} onClick={closeDialog}>{t('sampling.cancel')}</button>
-              <button type="button" className={deleteExisting ? 'danger-inline' : 'primary-inline'} disabled={busy} onClick={stop}>{deleteExisting ? t('sampling.stop.actionDelete') : t('sampling.stop.actionKeep')}</button>
+              <button type="button" className={deleteExisting ? 'danger-inline' : 'primary-inline'} disabled={busy} onClick={stop}><ActionLabel now={busy && { text: stopLabel }}>{stopLabel}</ActionLabel></button>
             </footer>
           </div>
         </Modal>
@@ -280,7 +281,7 @@ export function ContentSamplingPanel({ compact = false, controller, onNotify }: 
             <DisclosureNote className="mw-caption is-danger" role="alert">{formError}</DisclosureNote>
             <footer className="confirm-dialog-actions">
               <button type="button" className="ghost-inline" disabled={busy} onClick={closeDialog}>{t('sampling.cancel')}</button>
-              <button type="button" className="danger-inline" disabled={busy} onClick={removeAll}>{t('sampling.delete.action')}</button>
+              <button type="button" className="danger-inline" disabled={busy} onClick={removeAll}><ActionLabel now={busy && { text: t('sampling.delete.action') }}>{t('sampling.delete.action')}</ActionLabel></button>
             </footer>
           </div>
         </Modal>

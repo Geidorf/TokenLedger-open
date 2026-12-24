@@ -517,6 +517,52 @@
   padding: 2px 14px 8px;
 }
 
+/* ----- Closing model access: the tools still on the gateway ----------------- */
+.model-access-summary {
+  display: grid;
+}
+
+.model-access-summary > span {
+  grid-area: 1 / 1;
+}
+
+.model-access-agents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.model-access-agents > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  border-top: 1px solid var(--color-border-faint);
+  padding: 7px 0;
+}
+
+.model-access-agents > li > strong {
+  flex: 1 1 auto;
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.model-access-agents > li > .tl-fold {
+  flex-basis: 100%;
+}
+
+.model-access-agents [data-tone="success"] {
+  color: var(--color-success-text);
+}
+
+.model-access-agents [data-tone="danger"],
+.model-access-error {
+  color: var(--color-danger-text);
+}
+
 @media (forced-colors: active) {
   .app-shell .settings-directory-search::before,
   .app-shell .settings-navigation-main :is(.primary-inline, .secondary-inline, .ghost-inline, .danger-inline)::before {

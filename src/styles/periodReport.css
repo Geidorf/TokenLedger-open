@@ -39,6 +39,8 @@
   cursor: pointer;
 }
 .report-links button:hover, .report-peak:hover { background: var(--color-primary-soft-bg); }
+.report-peak { display: inline-grid; justify-items: end; }
+.report-peak > span { display: inline-flex; grid-area: 1 / 1; align-items: center; gap: 6px; }
 .period-report [tabindex="-1"] { scroll-margin-block-start: 14px; }
 .period-report :is(button, [tabindex="-1"]):focus-visible, .report-day-bars:focus-within {
   outline: 2px solid var(--color-primary);
@@ -141,7 +143,7 @@
   .report-kpi { padding: 12px; overflow-wrap: anywhere; }
   .report-kpi strong { font-size: 18px; }
   .report-day-reading { margin-inline-start: 0; }
-  .report-peak { padding: 0; }
+  .report-peak { padding: 0; justify-items: start; }
   .report-export-privacy { flex-wrap: wrap; justify-content: center; gap: 2px 8px; }
   .report-period-select, .report-period-select .control-select { min-width: 0; max-width: 100%; }
   .report-hero h2 { font-size: 19px; }

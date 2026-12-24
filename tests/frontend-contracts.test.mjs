@@ -5459,6 +5459,13 @@ test('一个读数一条横条走同一个 Meter，不靠改宽度', () => {
   assert.match(forced.text, /\.tl-meter \{\s*outline: 1px solid CanvasText;\s*background: Canvas;/);
 });
 
+test('带前缀的写法放在标准写法前面', () => {
+  // 反过来写，压缩后只剩带前缀的那一条：开发时弹窗背后有模糊，Windows 的正式版没有。
+  const offenders = motionSources(/\.css$/u).flatMap(({ file, source }) => [...source.matchAll(/(?<![\w-])([a-z-]+):[^;{}]*;\s*-(?:webkit|moz)-\1:/gu)]
+    .map((match) => `${file}: ${match[1]}`));
+  assert.deepEqual(offenders, [], '把 -webkit- 那一条挪到标准写法前面');
+});
+
 test('system high-contrast mode keeps surfaces, states, inputs and focus visible', () => {
   const styles = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const tokens = readSource(path.join(process.cwd(), 'src', 'styles', 'tokens.css'));

@@ -230,8 +230,8 @@
   /* Manual Tauri window-drag surfaces. Keep native drag-region attributes off
      these nodes: AppHeader owns the sole drag/double-click event contract. */
   .window-drag-surface {
-    user-select: none;
     -webkit-user-select: none;
+    user-select: none;
   }
 
   .app-main {
@@ -4011,8 +4011,8 @@
   width: 100vw;
   height: 100vh;
   background: var(--color-bg-scrim);
-  backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   z-index: var(--z-modal);
   display: flex;
   align-items: center;
@@ -4087,6 +4087,16 @@
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-line;
+}
+
+/* One block after another under the title: a form, a code sample or a list
+   never sits right against the sentence above it. */
+.confirm-dialog-copy > :not(.confirm-dialog-title) + * {
+  margin-top: 12px;
+}
+
+.confirm-dialog-description + .confirm-dialog-description {
+  margin-top: 6px;
 }
 
 .confirm-dialog-actions {
@@ -7801,13 +7811,13 @@
     color: CanvasText;
     border-color: ButtonText;
     box-shadow: none;
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }  .modal-overlay {
     background: Canvas;
     background-image: none;
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   :where(input, select, textarea) {
@@ -8120,15 +8130,16 @@
 }
 
 /* 完整的 statusLine 对象是多行 JSON，必须保留换行与缩进，否则粘出去还得自己排版。 */
+/* What is about to be written has to be readable to the end, so long lines wrap. */
 .settings-code-block {
   width: 100%;
   margin: 0;
   padding: 10px 12px;
-  overflow-x: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.5;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   tab-size: 2;
 }
 

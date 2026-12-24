@@ -65,7 +65,7 @@ html[data-view='widget'] body, html[data-view='widget'] #root { background: tran
   border-radius: var(--wl-radius);
   box-shadow: inset 0 0 0 1px var(--wl-hair);
   font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 400;
-  user-select: none; -webkit-user-select: none;
+  -webkit-user-select: none; user-select: none;
 }
 .widget-root *, .widget-root *::before, .widget-root *::after { box-sizing: border-box; }
 .widget-root[data-mode='desktop'] { cursor: grab; }

@@ -29,6 +29,8 @@ export function ReportDays({ report }: { report: PeriodReport }) {
   const selected = days[index];
   const dense = days.length > 14;
   const interactive = days.length > 1;
+  const atPeak = index === peak;
+  const peakReading = peakDay ? t('periodReport.dayBars.peak', { date: peakDay.date.slice(5), tokens: formatTokens(peakDay.tokens) }) : '';
   return (
     <section className="panel report-card report-days" aria-labelledby={titleId}>
       <header className="report-card-header">
@@ -43,9 +45,10 @@ export function ReportDays({ report }: { report: PeriodReport }) {
               <span className="report-day-share">{t('reportCopy.share', { value: (100 * selected.tokens / totals.effectiveTokens).toFixed(1) })}</span>
             </div>
             {interactive && (
-              <button type="button" className="report-peak" onClick={() => setSelection(null)} aria-label={t('periodReport.dayBars.peak', { date: peakDay.date.slice(5), tokens: formatTokens(peakDay.tokens) })}>
-                <LocateFixed size={15} aria-hidden="true" />
-                {index === peak ? t('reportCopy.peak') : t('periodReport.dayBars.peak', { date: peakDay.date.slice(5), tokens: formatTokens(peakDay.tokens) })}
+              <button type="button" className="report-peak" onClick={() => setSelection(null)} aria-label={peakReading}>
+                {/* 两种说法占同一格，按长的那种留宽度：拖着看每一天时，左边的读数不跟着挪。 */}
+                <span className="tl-fade" data-open={atPeak || undefined}><LocateFixed size={15} aria-hidden="true" />{t('reportCopy.peak')}</span>
+                <span className="tl-fade" data-open={!atPeak || undefined}><LocateFixed size={15} aria-hidden="true" />{peakReading}</span>
               </button>
             )}
           </>

@@ -100,8 +100,8 @@
   margin: 0;
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
-  user-select: text;
   -webkit-user-select: text;
+  user-select: text;
 }
 
 .price-migration-notice-facts code {
