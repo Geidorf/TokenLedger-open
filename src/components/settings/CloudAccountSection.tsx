@@ -29,7 +29,11 @@ export interface CloudAccountSectionProps {
   statusKnown?: boolean;
   statusChecking?: boolean;
   statusError?: string;
-  onCheckStatus?: () => void;
+  /**
+   * 读一次云端登录状态（要访问本机钥匙串）。`silent` 是进入分区时的自动读取：失败只在本分区
+   * 原位显示，不弹全局提示；用户亲手点的检查与重试不带它。
+   */
+  onCheckStatus?: (options?: { silent?: boolean }) => void;
   configError: string;
   authError: string;
   setup: {
@@ -121,40 +125,24 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
   // 要求整个 props 进依赖数组，那会让任意一个 prop 变化都触发一次清空密码。
   const { onClearPassword, onCheckStatus } = props;
   // 已经配置过云端的人进到这一页，就是想看连接状态：自动读一次，不再要求先点「检查账户状态」（评审 I7）。
-  // 每次进入只自动读一次；失败后不自己重试（留给「重试检查」），正在填配置时也不读——
-  // 那时 URL 与密钥只是草稿，保存配置的流程会自己读状态。
+  // 读取钥匙串的时机之一（另一处是未登录时点顶栏「云端汇总」，见 App.tsx 的 switchToCloudScope）：
+  // 只在这个分区里、每次进入至多一次、失败后不自己重试（留给「重试检查」）。
+  // `configured` 是本机已保存的连接配置（App 按保存值算，不按输入框里的草稿），所以从空白开始填的人
+  // 在保存成功之前都还算「没配置」：这里不读，保存配置的流程会自己读状态。
   const autoChecked = useRef(false);
-  const [editingConfig, setEditingConfig] = useState(false);
   const configured = props.setup.configured;
-  // `configured` 按输入框里的草稿算：从空白开始填的人，在保存成功之前都还算「没配置」。
-  const startedUnconfigured = useRef(!configured);
-  const configBusy = props.busy.config;
-  const configSaveFailed = !!props.configError;
-  const wasConfigBusy = useRef(configBusy);
   useEffect(() => {
-    if (wasConfigBusy.current && !configBusy && !configSaveFailed) {
-      startedUnconfigured.current = false;
-      setEditingConfig(false);
-    }
-    wasConfigBusy.current = configBusy;
-  }, [configBusy, configSaveFailed]);
-  useEffect(() => {
-    if (autoChecked.current || editingConfig) return;
+    if (autoChecked.current) return;
     if (!configured || statusKnown || statusChecking || statusError || !onCheckStatus) return;
     autoChecked.current = true;
-    onCheckStatus();
-  }, [configured, editingConfig, onCheckStatus, statusChecking, statusError, statusKnown]);
-  const changeConfig = (config: CloudConfig) => {
-    setEditingConfig(true);
-    props.onConfigChange(config);
-  };
+    onCheckStatus({ silent: true });
+  }, [configured, onCheckStatus, statusChecking, statusError, statusKnown]);
   useEffect(() => () => onClearPassword(), [onClearPassword]);
   useEffect(() => {
     if (!props.busy.auth) setActiveAuthAction(null);
   }, [props.busy.auth]);
   // 引导只给还没配置、也没登录的人看，填到一半也不撤走；配置保存成功后换成连接进度。
-  const showGuide = !props.setup.authenticated
-    && (!configured || (editingConfig && startedUnconfigured.current));
+  const showGuide = !props.setup.authenticated && !configured;
   const steps = [
     { label: t('cloud.step.config'), done: props.setup.configured, note: t('cloud.step.configNote') },
     { label: t('cloud.step.signIn'), done: props.setup.authenticated, note: t('cloud.step.signInNote') },
@@ -302,7 +290,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
                 aria-label="Supabase URL"
                 aria-invalid={!!props.configError}
                 aria-describedby={props.configError ? 'cloud-config-error' : undefined}
-                onChange={(event) => changeConfig({ ...props.cloudConfig, supabase_url: event.target.value })}
+                onChange={(event) => props.onConfigChange({ ...props.cloudConfig, supabase_url: event.target.value })}
               />
             </SettingsRow>
             <SettingsRow label="Publishable Key" hint={t('cloud.key.hint')} icon={KeyRound}>
@@ -315,7 +303,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
                 aria-label="Publishable Key"
                 aria-invalid={!!props.configError}
                 aria-describedby={props.configError ? 'cloud-config-error' : undefined}
-                onChange={(event) => changeConfig({ ...props.cloudConfig, supabase_key: event.target.value })}
+                onChange={(event) => props.onConfigChange({ ...props.cloudConfig, supabase_key: event.target.value })}
               />
               <button
                 className="settings-input-affix"

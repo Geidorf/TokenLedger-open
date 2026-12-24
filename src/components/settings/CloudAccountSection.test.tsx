@@ -271,12 +271,15 @@ describe('CloudAccountSection', () => {
     );
 
     // 已配置的人进到这一页就自动读一次（评审 I7），不用先点按钮。
-    expect(onCheckStatus).toHaveBeenCalledOnce();
+    // 自动读取是静默的：失败只在分区内原位显示，不弹全局提示。
+    expect(onCheckStatus).toHaveBeenCalledExactlyOnceWith({ silent: true });
     expect(screen.getByRole('button', { name: '检查云端账户状态' })).toBeEnabled();
     expect(screen.getByText('若系统弹出安全存储授权，请按系统提示完成授权；输入的是本机系统密码，不是云端账户密码。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '验证 Stats v2' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '检查云端账户状态' }));
     expect(onCheckStatus).toHaveBeenCalledTimes(2);
+    // 用户亲手点的检查不带 silent。
+    expect(onCheckStatus).toHaveBeenLastCalledWith();
   });
 
   it('安全存储读取失败时提供明确重试入口', () => {
@@ -431,17 +434,19 @@ describe('CloudAccountSection', () => {
       const base = { ...sectionProps(), statusKnown: false, onCheckStatus };
       const view = render(<CloudAccountSection {...base} />);
       fireEvent.change(screen.getByRole('textbox', { name: 'Supabase URL' }), { target: { value: 'https://project.supabase.co' } });
-      // 父组件把草稿写回来：URL 与密钥都有了，configured 按草稿变成 true。
-      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} setup={{ ...base.setup, configured: true }} />);
+      // 父组件把草稿写回来：URL 与密钥都有了，但 configured 只认已保存的配置，仍是 false。
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} />);
       expect(screen.getByRole('list', { name: '连接云端的三个步骤' })).toBeInTheDocument();
       expect(onCheckStatus).not.toHaveBeenCalled();
 
-      // 点保存：忙碌 → 结束且没有报错；保存流程自己读了状态。
-      const busy = { ...busyState(), config: true };
-      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} setup={{ ...base.setup, configured: true }} busy={busy} />);
-      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} setup={{ ...base.setup, configured: true }} statusKnown />);
+      // 点保存：忙碌 → 配置存上（configured 变 true），保存流程自己在读状态 → 读到。
+      const saved = { ...base.setup, configured: true };
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} busy={{ ...busyState(), config: true }} />);
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} setup={saved} busy={{ ...busyState(), config: true }} statusChecking />);
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} setup={saved} statusKnown />);
       expect(screen.queryByRole('list', { name: '连接云端的三个步骤' })).not.toBeInTheDocument();
       expect(screen.getByRole('list', { name: '云端连接四步进度' })).toBeInTheDocument();
+      // 这一趟的读取由保存流程发起，分区没有再读一次。
       expect(onCheckStatus).not.toHaveBeenCalled();
     });
 
@@ -449,9 +454,8 @@ describe('CloudAccountSection', () => {
       const base = sectionProps();
       const view = render(<CloudAccountSection {...base} />);
       fireEvent.change(screen.getByRole('textbox', { name: 'Supabase URL' }), { target: { value: 'https://project.supabase.co' } });
-      const draft = { cloudConfig: configured, setup: { ...base.setup, configured: true } };
-      view.rerender(<CloudAccountSection {...base} {...draft} busy={{ ...busyState(), config: true }} />);
-      view.rerender(<CloudAccountSection {...base} {...draft} configError="连接失败" />);
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} busy={{ ...busyState(), config: true }} />);
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} configError="连接失败" />);
       expect(screen.getByRole('list', { name: '连接云端的三个步骤' })).toBeInTheDocument();
     });
 

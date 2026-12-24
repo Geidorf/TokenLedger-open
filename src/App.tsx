@@ -387,8 +387,10 @@ function MainApp() {
     setBusy,
   });
 
-  // 读登录状态要用户主动点；没点之前后端状态里的 configured 还是初值，所以看本机保存的配置。
-  const cloudConfigured = Boolean(cloud.cloudConfig.supabase_url && cloud.cloudConfig.supabase_key);
+  // 没读登录状态之前，后端状态里的 configured 还是初值，所以看本机保存的连接配置。
+  // 用已保存的那份（activeCloudConfig），不用输入框里的草稿（cloudConfig）：填到一半不算「已配置」，
+  // 云端账户分区也就不会拿草稿去读钥匙串。
+  const cloudConfigured = Boolean(cloud.activeCloudConfig.supabase_url && cloud.activeCloudConfig.supabase_key);
 
   const checkCloudStatusAndOpenSettings = useCallback(() => {
     openSettings('settings-cloud');
@@ -849,7 +851,8 @@ function MainApp() {
                   onSignIn: () => cloud.submitAuth('signIn', setBusy, quota.loadQuotaSyncStatus),
                   onSignUp: () => cloud.submitAuth('signUp', setBusy, quota.loadQuotaSyncStatus),
                   onSignOut: signOut,
-                  onCheckStatus: () => void cloud.refreshCloudStatus(),
+                  // 分区自动读取带 silent：失败只在分区内原位显示，不再另弹一条提示。
+                  onCheckStatus: (options) => void cloud.refreshCloudStatus(options?.silent === true),
                   configError: cloud.cloudConfigError,
                   authError: cloud.cloudAuthError,
                   setup: {

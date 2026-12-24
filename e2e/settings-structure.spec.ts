@@ -342,6 +342,8 @@ test.describe('云端账户：引导与自动读状态（评审 I7）', () => {
     const retry = page.getByRole('button', { name: '重试检查云端账户状态' });
     await expect(retry).toBeVisible();
     expect(await ipc.calls('get_cloud_status')).toHaveLength(1);
+    // 自动读取失败只在分区内原位说明，不另弹一条提示。
+    await expect(page.locator('.toast')).toHaveCount(0);
     await ipc.restore('get_cloud_status');
     await retry.click();
     await expect(page.getByRole('list', { name: '云端连接四步进度' })).toBeVisible();

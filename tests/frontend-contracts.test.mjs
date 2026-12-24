@@ -4026,7 +4026,10 @@ test('cloud status is read only inside the cloud account section, remote quota r
   // 自动读取只发生在这个分区里、每次挂载至多一次，失败不自己重试；
   // 应用启动、侧栏与其他页面仍然不读钥匙串（上面几条断言照旧守着）。
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'cloud\.status\.note': '进入这一页时会读一次登录状态，需要访问本机钥匙串。'/);
-  assert.match(cloudSection, /if \(autoChecked\.current \|\| editingConfig\) return;\s*if \(!configured \|\| statusKnown \|\| statusChecking \|\| statusError \|\| !onCheckStatus\) return;\s*autoChecked\.current = true;\s*onCheckStatus\(\);/);
+  assert.match(cloudSection, /if \(autoChecked\.current\) return;\s*if \(!configured \|\| statusKnown \|\| statusChecking \|\| statusError \|\| !onCheckStatus\) return;\s*autoChecked\.current = true;\s*onCheckStatus\(\{ silent: true \}\);/);
+  // 自动读取是静默的（失败只在分区内原位显示）；「已配置」按本机已保存的配置算，不按输入框里的草稿。
+  assert.match(app, /onCheckStatus: \(options\) => void cloud\.refreshCloudStatus\(options\?\.silent === true\)/);
+  assert.match(app, /const cloudConfigured = Boolean\(cloud\.activeCloudConfig\.supabase_url && cloud\.activeCloudConfig\.supabase_key\);/);
   assert.match(cloudSection, /t\('cloud\.status\.recheck'\)/);
   assert.match(cloud, /t\('cloudMsg\.keychain'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /当前授权周期内不会重复读取本机钥匙串；请确认登录钥匙串已解锁后，主动重试/);

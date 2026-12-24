@@ -370,6 +370,9 @@ export function useStats({
   const selectCloudScope = useCallback(() => {
     if (!cloudStatusKnown) {
       // 读登录状态可能要系统钥匙串授权，所以平时不主动读；用户点了「云端汇总」就是明确要用，顺带读一次。
+      // 应用自己读钥匙串的时机只有两处：这里，和进入「设置 › 云端账户」分区时的那一次
+      // （CloudAccountSection 的自动读取）。两处都是静默读取，失败在原位说明；其余读取都由用户亲手发起。
+      // 用户手册「隐私说明」一章列着同一张表，改动时机时两边一起改。
       const intent = ++cloudScopeIntent.current;
       setCloudScopeNotice('checking');
       void refreshCloudStatus(true).then((status) => {

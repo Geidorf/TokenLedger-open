@@ -20,6 +20,18 @@ In short: **everything is counted on your computer first, and nothing is uploade
 
 Scanning only reads each AI tool's own log and database folders. It never touches browser data, cookies, SSH keys or other general sensitive locations. Quota sources never copy OAuth tokens and never call undocumented internal endpoints of consumer products.
 
+## When the cloud sign-in session is read from the keychain
+
+Reading your cloud sign-in status needs the system keychain, so the OS may ask for permission (enter **your computer's password**, not your cloud account password). Starting the app, scanning and viewing local data never read it. It is read only at these moments:
+
+| When | Details |
+| --- | --- |
+| You open **Settings › Cloud account** and a connection is already saved on this computer | Read once each time you enter the section. A failed read is not retried on its own; a **Check again** button appears in place. Nothing is read while no connection is saved, including while you are still typing one |
+| You click **Cloud total** in the top bar before the status has been read | The app reads it once for you, then decides whether it can switch to cloud data; if it cannot, the reason is shown next to the button |
+| Actions you start yourself | **Check status** in the top bar, **Check again** in the section, saving the connection, signing in or signing up, and syncing before the status has been read |
+
+Provider API keys and company quota keys are read on their own schedule (see [Gateway and routing](04-gateway-routing.md) and each allowance source's switch); they are not covered here.
+
 ## What is uploaded once cloud sync is on
 
 Everything goes to the Supabase project you entered in **Settings › Cloud account**. Each account can only read and write its own rows (row-level security in the database).
