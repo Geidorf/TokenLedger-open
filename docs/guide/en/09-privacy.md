@@ -46,6 +46,7 @@ If you delete the app data folder (with the ledger), this computer gets a new de
 | Provider endpoints you configured | When the gateway forwards a request or reads a provider balance |
 | Quota sources you authorized | Only when that source's switch is on |
 | The public `models.dev` model catalog | When you search prices for an unpriced model under Model prices; cached for 24 hours |
+| This project's public release list on GitHub (`api.github.com`, desktop only) | About 90 seconds after start, then at most once every 24 hours, to compare version numbers. Nothing is downloaded or installed, and the request carries only the app version. Turn off "Check for new versions" in Settings and no request is sent |
 | The public Hitokoto quote API (Android only) | At most once a day for the standby screen's daily quote; falls back to built-in quotes on failure |
 
 TokenLedger contains no analytics or telemetry SDK.

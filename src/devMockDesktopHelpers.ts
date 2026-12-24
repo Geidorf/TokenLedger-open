@@ -1,4 +1,6 @@
+import packageJson from '../package.json';
 import type { ScanInventoryTool } from './types/scanInventory';
+import type { UpdateCheckStatus } from './types/updateCheck';
 
 const tool = (id: string, name: string, paths: string[], found = 0): ScanInventoryTool => ({
   id,
@@ -32,16 +34,38 @@ function mockScanInventory(fresh: boolean): ScanInventoryTool[] {
 }
 
 /**
- * 浏览器预览与 E2E 用的几条桌面辅助命令：扫描清单。真实实现都在 Rust 侧。
+ * 新版本提示的示例状态。默认演示「没有更新的版本」：浏览器走查与截图基线里顶栏不多出一枚胶囊；
+ * E2E 用 `ipc.override('get_update_check_status', …)` 演示有新版本的样子。
+ */
+let mockUpdateCheck: UpdateCheckStatus = {
+  enabled: true,
+  currentVersion: packageJson.version,
+  latestVersion: packageJson.version,
+  latestIsPrerelease: false,
+  updateAvailable: false,
+  releaseUrl: null,
+  lastCheckedAt: '2026-07-15T06:00:00+00:00',
+};
+
+/**
+ * 浏览器预览与 E2E 用的几条桌面辅助命令：扫描清单、新版本提示。真实实现都在 Rust 侧。
  */
 export function mockDesktopHelperCommand(
   cmd: string,
-  _payload: Record<string, unknown>,
+  payload: Record<string, unknown>,
   fresh: boolean,
 ): { handled: boolean; value?: unknown } {
   switch (cmd) {
     case 'get_scan_inventory':
       return { handled: true, value: mockScanInventory(fresh) };
+    case 'get_update_check_status':
+    case 'check_app_update_now':
+      return { handled: true, value: mockUpdateCheck };
+    case 'set_update_check_enabled':
+      mockUpdateCheck = { ...mockUpdateCheck, enabled: payload.enabled === true };
+      return { handled: true, value: mockUpdateCheck };
+    case 'open_update_release_page':
+      return { handled: true, value: null };
     default:
       return { handled: false };
   }

@@ -1,0 +1,42 @@
+import { X } from 'lucide-react';
+import { useUpdateCheck } from '../hooks/useUpdateCheck';
+import { t } from '../i18n';
+import { hasUpdate, shouldShowUpdateNotice } from '../utils/updateCheck';
+import '../styles/updateNotice.css';
+
+/**
+ * 顶栏右侧的新版本提示。没有新版本、开关关着、或这个版本已经点过「不再提醒」时什么都不画。
+ * 点版本号去发布页（系统浏览器），点叉号对这个版本不再提醒；在设置里可以收回。
+ */
+export function UpdateNotice() {
+  const { status, dismissedVersion, dismiss, openReleasePage } = useUpdateCheck();
+  if (!hasUpdate(status) || !shouldShowUpdateNotice(status, dismissedVersion)) return null;
+  const label = t(status.latestIsPrerelease ? 'updateNotice.prerelease' : 'updateNotice.stable', { version: status.latestVersion });
+  return (
+    <div className="update-notice" role="status" data-window-drag-block>
+      <a
+        className="update-notice-link"
+        href={status.releaseUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={t('updateNotice.openTitle')}
+        onClick={(event) => {
+          event.preventDefault();
+          void openReleasePage();
+        }}
+      >
+        <span className="update-notice-dot" aria-hidden="true" />
+        {label}
+      </a>
+      <button
+        className="update-notice-close"
+        type="button"
+        aria-label={t('updateNotice.dismissAria', { version: status.latestVersion })}
+        title={t('updateNotice.dismiss')}
+        onClick={dismiss}
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}

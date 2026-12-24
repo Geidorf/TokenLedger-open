@@ -89,6 +89,7 @@ mod tray;
 mod tray_badge;
 mod tray_panel;
 mod tray_status;
+mod update_check;
 mod usage;
 mod usage_anomaly;
 mod usage_dimensions_publish;
@@ -362,6 +363,7 @@ pub fn run() {
                 app.handle().clone(),
             );
             pricing::feed::start_scheduler(app_ctx.clone(), app.handle().clone());
+            update_check::start_scheduler(app_ctx.clone(), app.handle().clone());
             gateway_state.set_paused(gateway_paused_at_launch);
             gateway_state.set_enabled(model_access_at_launch);
             gateway_state.spawn_probe_loop();
@@ -503,6 +505,10 @@ pub fn run() {
             commands::check_price_table_update,
             commands::set_price_table_auto_update,
             models_dev::search_models_dev_prices,
+            update_check::get_update_check_status,
+            update_check::set_update_check_enabled,
+            update_check::check_app_update_now,
+            update_check::open_update_release_page,
             commands::get_db_info,
             commands::export_db_csv,
             commands::export_usage_csv,
