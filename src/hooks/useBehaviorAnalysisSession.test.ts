@@ -149,7 +149,18 @@ describe('with a day start after midnight', () => {
       return (vi.mocked(invoke).mock.lastCall?.[1] as { query: Record<string, unknown> }).query;
     };
     expect(await read('2026-09-23')).toMatchObject({ start: '2026-09-23', end: '2026-09-24' });
-    expect(await read('2024-09-23')).toMatchObject({ start: '2024-09-24', end: '2026-09-24' });
+  });
+
+  it('finds sessions on the first day and on the night after the last day of the longest range', async () => {
+    const ledger = [{ ...row(71, 'first'), day: '2024-09-23' }, { ...row(72, 'night'), day: '2026-09-24' }];
+    vi.mocked(invoke).mockImplementation(async (_command, args) => {
+      const { query } = args as { query: { start: string; end: string; search: string } };
+      return page(ledger.filter((item) => item.day >= query.start && item.day <= query.end && item.sessionId === query.search));
+    });
+    const find = (id: string) => findBehaviorSessionRecord({ id, tool: 'codex' }, { start: '2024-09-23', end: '2026-09-23', ...four });
+    expect((await find('first'))?.id).toBe(71);
+    expect((await find('night'))?.id).toBe(72);
+    expect(await find('missing')).toBeNull();
   });
 });
 

@@ -116,10 +116,24 @@ export async function findBehaviorSessionRecord(
   session: BehaviorSessionRef,
   analysed: Omit<BehaviorAnalysedWindow, 'range'>,
 ): Promise<SessionAnalysisRecord | null> {
+  const cover = calendarCover(analysed, selectedZoneDay(analysed.timezone));
+  const found = await findSessionRecordWithin(session, cover, analysed.timezone);
+  // A window of the longest allowed span plus the night after it does not fit one query: the cover
+  // gave up the first day, so that day is looked up on its own.
+  return found || cover.start === analysed.start
+    ? found
+    : findSessionRecordWithin(session, { start: analysed.start, end: analysed.start }, analysed.timezone);
+}
+
+async function findSessionRecordWithin(
+  session: BehaviorSessionRef,
+  bounds: CustomDateRange,
+  timezone: string,
+): Promise<SessionAnalysisRecord | null> {
   const canonical = normalizeStatsQuery({
     range: 'custom',
-    ...calendarCover(analysed, selectedZoneDay(analysed.timezone)),
-    timezone: analysed.timezone,
+    ...bounds,
+    timezone,
     tools: [session.tool],
     search: session.id,
   });
