@@ -67,6 +67,13 @@ interface SettingsRowProps {
   busy?: boolean;
 }
 
+/** 说明换了说法、行数跟着变时，高度滑过去：下面的行不一下跳开。 */
+function RowHint({ id, text }: { id?: string; text: string }) {
+  const line = useRef<HTMLDivElement>(null);
+  useMovedItems(line, text, { follow: true });
+  return <div ref={line} className="settings-row-hint" id={id}>{text}</div>;
+}
+
 export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger, wideControl, busy: rowBusy }: SettingsRowProps) {
   return (
     <div
@@ -81,7 +88,7 @@ export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger,
         )}
         <div className="min-w-0">
           <div className="settings-row-label">{label}</div>
-          {hint && <div className="settings-row-hint" id={hintId}>{hint}</div>}
+          {hint && <RowHint id={hintId} text={hint} />}
         </div>
       </div>
       <div className="settings-row-control">{children}</div>

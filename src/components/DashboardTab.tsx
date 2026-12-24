@@ -901,6 +901,7 @@ export function DashboardTab({
         onVisible={dashboardLayouts.setCardVisible}
         onWidth={dashboardLayouts.setCardWidth}
         onEdit={() => setEditingLayout(true)}
+        period={`${range}|${customRange?.start}|${customRange?.end}`}
         isHeld={id => rangeSwitchPending && !RANGE_FREE_CARDS.has(id)}
         emptyNote={(id) => id === 'heatmap'
           ? t('dashboard.emptyCard.heatmap')

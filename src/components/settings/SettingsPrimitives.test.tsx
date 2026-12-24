@@ -105,6 +105,27 @@ describe('SettingsToggleRow', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(toggle).not.toHaveAttribute('aria-describedby');
   });
+
+  it('开关后说明换了说法、行数变了，高度滑过去，下面的行不一下跳开', () => {
+    const animations = stubWebAnimations();
+    animations.install();
+    // 每 10 个字占一行，一行 18 高。
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function place(this: Element) {
+      const height = Math.ceil((this.textContent ?? '').length / 10) * 18;
+      return { left: 0, right: 100, top: 0, bottom: height, width: 100, height } as DOMRect;
+    });
+    const row = (checked: boolean, hint: string) => <SettingsToggleRow label="会话列表" hint={hint} icon={Power} checked={checked} onChange={vi.fn()} />;
+    try {
+      const view = render(row(false, '已关闭，不会上传会话的任何信息'));
+      view.rerender(row(true, '已关闭，不会上传会话的任何信息'));
+      expect(animations.all()).toHaveLength(0);
+      view.rerender(row(true, '每台设备各传一份'));
+      expect(animations.live().map(({ target, frames }) => [target.textContent, frames.map((frame) => frame.height)])).toEqual([['每台设备各传一份', ['36px', '18px']]]);
+    } finally {
+      animations.restore();
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 function InlineDeleteHarness({

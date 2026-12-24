@@ -20,6 +20,8 @@ interface DashboardLayoutGridProps {
   editing: boolean;
   /** 卡片内容；返回 null 表示这张卡片在当前范围或口径下没有内容。 */
   renderCard: (id: DashboardCardId) => ReactNode;
+  /** 卡片眼下画的是哪一段时间：换了一段，有的卡片高矮会变，后面的从原处滑到新位置。 */
+  period?: string;
   /** 这张卡片还是上一个时间段的内容，新的正在路上。 */
   isHeld?: (id: DashboardCardId) => boolean;
   /** 编辑时没有内容的卡片显示的说明。 */
@@ -111,7 +113,7 @@ const EDGE_SCROLL_SPEED = 0.9;
  * 概览卡片网格。查看时只排卡片；编辑时每张卡片上方多一条工具条：拖动手柄、宽度、显隐。
  * 手柄两种用法：鼠标或触控按住拖动；键盘聚焦后按空格或回车拿起，方向键移动，再按一次放下，Esc 放回原处。
  */
-export function DashboardLayoutGrid({ cards, editing, renderCard, isHeld, emptyNote, onMove, onVisible, onWidth, onEdit }: DashboardLayoutGridProps) {
+export function DashboardLayoutGrid({ cards, editing, renderCard, period = '', isHeld, emptyNote, onMove, onVisible, onWidth, onEdit }: DashboardLayoutGridProps) {
   const [dropTarget, setDropTarget] = useState<{ id: DashboardCardId; after: boolean; axis: 'x' | 'y' } | null>(null);
   const [draggingId, setDraggingId] = useState<DashboardCardId | null>(null);
   const [grabbed, setGrabbed] = useState<{ id: DashboardCardId; from: number } | null>(null);
@@ -146,7 +148,7 @@ export function DashboardLayoutGrid({ cards, editing, renderCard, isHeld, emptyN
   const shownCount = contents.size;
 
   const order = cards.map(item => item.id);
-  const arrangement = `${editing ? 'edit' : 'view'}|${cards.map(item => `${item.id}:${item.visible ? 1 : 0}:${item.width}`).join('|')}`;
+  const arrangement = `${period}|${editing ? 'edit' : 'view'}|${cards.map(item => `${item.id}:${item.visible ? 1 : 0}:${item.width}`).join('|')}`;
 
   // 键盘移动后 React 会挪动 DOM 节点，焦点可能丢；挪完把焦点放回同一个手柄，页面跟着它走，不让拿着的卡片跑出画面。
   useLayoutEffect(() => {

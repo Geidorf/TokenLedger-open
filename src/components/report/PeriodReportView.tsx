@@ -240,7 +240,11 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
             <input type="checkbox" disabled={exporting !== null} aria-label={t('periodReport.hideCosts')} aria-describedby="report-cost-status" checked={hideCosts} onChange={(event) => setHideCosts(event.target.checked)} />
             {t('periodReport.hideCosts')}
           </label>
-          <span id="report-cost-status" role="status">{hideCosts ? t('reportCopy.costsHidden') : t('reportCopy.costsIncluded')}</span>
+          {/* 两种说法叠在同一格，宽度取长的那句：勾选时文字变了，手下的勾选框不动。 */}
+          <span className="report-cost-status">
+            <span id="report-cost-status" role="status">{hideCosts ? t('reportCopy.costsHidden') : t('reportCopy.costsIncluded')}</span>
+            <span aria-hidden="true">{hideCosts ? t('reportCopy.costsIncluded') : t('reportCopy.costsHidden')}</span>
+          </span>
           <InfoTip label={t('reportCopy.exportInfo')}>{t('reportCopy.exportHint')} {t('periodReport.footnote')}</InfoTip>
         </div>
         <div className="report-export-actions">

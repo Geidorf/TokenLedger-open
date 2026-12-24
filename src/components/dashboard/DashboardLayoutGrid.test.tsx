@@ -206,6 +206,34 @@ describe('DashboardLayoutGrid', () => {
     }
   });
 
+  it('换了时间段，有的卡片高矮变了，后面的从原处滑到新位置；同一段里的更新不动', () => {
+    const animations = stubWebAnimations();
+    animations.install();
+    // 趋势卡画「今日」时高 300、画「本周」时高 180，热力图排在它后面。
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function place(this: HTMLElement) {
+      const trend = document.querySelector('[data-layout-card="trend"]')?.textContent?.includes('本周') ? 180 : 300;
+      const id = this.closest<HTMLElement>('[data-layout-card]')?.dataset.layoutCard;
+      const top = id === 'heatmap' ? trend : 0;
+      const height = id === 'trend' ? trend : 100;
+      return { left: 0, top, right: 400, bottom: top + height, width: 400, height } as DOMRect;
+    });
+    const page = (period: string, note = '') => (
+      <DashboardLayoutGrid cards={START} editing={false} period={period} renderCard={id => <div>{id} {period}{note}</div>}
+        emptyNote={() => ''} onMove={vi.fn()} onVisible={vi.fn()} onWidth={vi.fn()} />
+    );
+    try {
+      const view = render(page('今日'));
+      view.rerender(page('今日', ' 刷新过'));
+      expect(animations.all()).toHaveLength(0);
+      view.rerender(page('本周'));
+      const moved = animations.live().map(({ target, frames }) => [(target as HTMLElement).dataset.layoutCard, frames[0].transform]);
+      expect(moved).toEqual([['heatmap', 'translate(0px, 120px)']]);
+    } finally {
+      rects.mockRestore();
+      animations.restore();
+    }
+  });
+
   it('严格按 pointerId 隔离拖拽，且退出编辑后其他或原指针抬起绝不提交旧拖拽', () => {
     const onMove = vi.fn();
     const origGetRect = HTMLElement.prototype.getBoundingClientRect;
