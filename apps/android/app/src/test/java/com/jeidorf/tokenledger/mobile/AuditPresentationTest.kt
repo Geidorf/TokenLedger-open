@@ -10,7 +10,7 @@ class AuditPresentationTest {
         val query = DashboardQuery(range = RangeKey.Custom, start = "2026-09-07", end = "2026-09-08",
             tools = listOf("codex"), models = listOf("model-a"), search = "audit-no-match")
         val label = dashboardQuerySummary(query, rangeFixtures())
-        listOf("2026-09-07", "2026-09-08", "codex", "model-a", "audit-no-match").forEach {
+        listOf("2026-09-07", "2026-09-08", "Codex", "model-a", "audit-no-match").forEach {
             assertTrue("Missing query identity: $it in $label", label.contains(it))
         }
     }
@@ -21,7 +21,7 @@ class AuditPresentationTest {
         val input = stats.copy(tools = stats.tools.filterKeys { it == "codex" },
             detailsPage = details.copy(availableFilters = AvailableFilters(
                 tools = listOf(FilterOption("codex", 5), FilterOption("claude", 3)))))
-        assertTrue(v2FilterOptions(input, allMachinesLabel = "全部设备").tools.any { it.first == "claude" })
+        assertTrue(v2FilterOptions(input, allMachinesLabel = "全部设备", look = rangeFixtures()).tools.any { it.first == "claude" })
     }
     @Test fun narrowHeroProtectsPercentageAndUnit() {
         assertTrue(shouldStackDashboardHeroValues(1f, 320))

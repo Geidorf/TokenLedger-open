@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.dimensions
 
+import com.jeidorf.tokenledger.mobile.toolDisplayName
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -183,9 +184,10 @@ private fun V2CloudSessionRow(palette: MobileV2Palette, session: CloudSession, f
         cost
     ).joinToString(" · ")
     val sessionRes = LocalContext.current.resources
+    val toolName = toolDisplayName(session.tool, sessionRes)
     val sessionDescription = sessionRes.getString(
         R.string.dimensions_session_a11y,
-        session.tool,
+        toolName,
         v2FormatTokens(session.tokens),
         detail
     )
@@ -199,10 +201,10 @@ private fun V2CloudSessionRow(palette: MobileV2Palette, session: CloudSession, f
             .padding(vertical = LedgerSpace.sm, horizontal = LedgerSpace.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        V2SourceTile(palette, session.tool, color)
+        V2SourceTile(palette, toolName, color)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(session.tool, color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(toolName, color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, maxLines = 1)
             Text(detail, color = palette.faint, fontSize = LedgerFont.caption)
         }
         Spacer(Modifier.width(LedgerSpace.sm))

@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.share
 
+import com.jeidorf.tokenledger.mobile.toolDisplayName
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -194,7 +195,7 @@ internal fun buildShareSummary(
         cacheReuseRate = cacheReuseRateLabel(summary),
         costCny = summary.totalCost.times(exchangeRate).takeIf { visibleCost },
         netSavedCostCny = netSavedUsd?.times(exchangeRate)?.takeIf { visibleNetSavedCost },
-        topTool = topTool,
+        topTool = topTool?.let { toolDisplayName(it, look) },
         topModel = topModel,
         points = points,
         highlight = if (timeContext == null) {

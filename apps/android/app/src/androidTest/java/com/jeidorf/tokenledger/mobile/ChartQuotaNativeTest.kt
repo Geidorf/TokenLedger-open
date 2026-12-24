@@ -103,7 +103,7 @@ class ChartQuotaNativeTest {
     @Test
     fun zeroSourceDoesNotCreateVisibleRow() {
         mount(ChartQuotaPreviewSurface.OverviewTools, chartStats(zeroTools = setOf("opencode")))
-        compose.onNodeWithText("opencode", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("OpenCode", useUnmergedTree = true).assertDoesNotExist()
         record("sources-zero-segment", injectedFontScale = 1f)
     }
 
@@ -118,7 +118,7 @@ class ChartQuotaNativeTest {
     fun constrained320DpFontScaleTwoKeepsToolRanking() {
         mount(ChartQuotaPreviewSurface.OverviewTools, chartStats(), widthDp = 320, heightDp = 1500, fontScale = 2f)
         assertConstrainedWidth(320)
-        listOf("codex", "claude", "gemini", "cursor").forEach { name ->
+        listOf("Codex", "Claude", "Gemini", "Cursor").forEach { name ->
             assertTrue("missing tool $name", compose.onAllNodesWithText(name, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         }
         record("ranking-tools-320-font2", injectedFontScale = 2f, constrainedWidthDp = 320)

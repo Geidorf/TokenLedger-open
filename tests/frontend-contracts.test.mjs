@@ -1199,7 +1199,7 @@ test('Android quota provider identities remain readable at regular and large tex
 
 test('Android source analysis keeps long tool and model identities readable', () => {
   const sourceRow = androidUiDeclaration('V2SourceRow');
-  assert.match(androidUiDeclaration('V2ToolDistributionCard'), /V2SourceRow\([\s\S]*?label = item\.name/);
+  assert.match(androidUiDeclaration('V2ToolDistributionCard'), /V2SourceRow\([\s\S]*?label = if \(opensEntity\) toolDisplayName\(item\.name, res\) else item\.name/);
   assert.match(sourceRow, /maxWidth < 280\.dp \|\| LocalDensity\.current\.fontScale > 1\.3f/);
   assert.match(sourceRow, /Text\(\s*label,[\s\S]{0,260}?maxLines = 3,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   // T10.118c 把窄屏分支的 note 从与数值同行改成独占一行，挤压数值的风险随之消失；
@@ -1212,7 +1212,7 @@ test('Android source analysis keeps long tool and model identities readable', ()
 
 test('Android drill-down and ambient quota identities keep long labels readable', () => {
   const detailBlock = androidUiDeclaration('V2DetailRow');
-  assert.match(detailBlock, /\$\{detail\.tool\} · \$\{detail\.model\}[\s\S]{0,260}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(detailBlock, /\$toolName · \$\{detail\.model\}[\s\S]{0,260}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   assert.match(detailBlock, /detail_time_and_device[\s\S]{0,400}?detail\.machineId[\s\S]{0,400}?maxLines = 3,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
   const ambientPill = androidUiDeclaration('V2WidgetQuotaPill');
   assert.match(ambientPill, /Text\(\s*providerName,[\s\S]{0,220}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);

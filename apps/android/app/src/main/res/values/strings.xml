@@ -142,6 +142,7 @@
     <string name="settings_open_fullscreen">进入全屏摆件</string>
     <string name="token_mode_effective">有效</string>
     <string name="token_mode_all">含缓存</string>
+    <string name="tool_unnamed">未命名工具</string>
     <string name="sources_tool_distribution">工具分布</string>
     <string name="sources_no_tools">暂无工具来源</string>
     <string name="sources_view_other">查看其余来源</string>

@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui
 
+import com.jeidorf.tokenledger.mobile.toolDisplayName
+import com.jeidorf.tokenledger.mobile.DashboardEntity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -415,8 +417,12 @@ internal fun LedgerDashboardV2Screen(
                     // 数据还没到时退回查询里的 DashboardEntity（只有 kind/id，没有 label）。
                     val entityDescriptor = displayedData?.entityDashboard?.entity
                     val entityKind = entityDescriptor?.kind ?: state.entity?.kind
-                    val entityLabel = entityDescriptor?.label ?: state.entity?.id
-                        ?: stringResource(R.string.entity_drill_down)
+                    val entityName = entityDescriptor?.label ?: state.entity?.id
+                    val entityLabel = when {
+                        entityName == null -> stringResource(R.string.entity_drill_down)
+                        entityKind == DashboardEntity.TOOL -> toolDisplayName(entityName, LocalContext.current.resources)
+                        else -> entityName
+                    }
                     val querySummary = dashboardQuerySummary(state.query, ResourceTextLookup(LocalContext.current.resources))
                     // 用量汇总的旧帧不能被误认为路由或额度的刷新状态。
                     val showUsageStatus = !showSettings && (entityMode || destination == MobileDestination.Usage)
@@ -467,7 +473,7 @@ internal fun LedgerDashboardV2Screen(
                         filtersActive = state.hasActiveFilters,
                         onOpenFilters = { filterSheet = V2FilterSheet.All },
                         identityColor = if (entityMode) {
-                            palette.tokens.chartSlot(v2EntityIdentitySlot(entityKind, entityLabel))
+                            palette.tokens.chartSlot(v2EntityIdentitySlot(entityKind, entityName ?: entityLabel))
                         } else {
                             null
                         },

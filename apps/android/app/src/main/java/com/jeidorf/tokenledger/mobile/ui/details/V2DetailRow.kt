@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.details
 
+import com.jeidorf.tokenledger.mobile.toolDisplayName
 import android.content.res.Resources
 
 import androidx.compose.foundation.clickable
@@ -135,6 +136,7 @@ internal fun V2DetailRow(
     onFilterSession: ((String) -> Unit)? = null
 ) {
     val res = LocalContext.current.resources
+    val toolName = toolDisplayName(detail.tool, res)
     val dialogKind = v2DetailDialogKind(granularity)
     val costMasked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
@@ -186,7 +188,7 @@ internal fun V2DetailRow(
                     HorizontalDivider(color = palette.divider)
                     // 保留原始桶日期和时区；不把云端时间无提示地换算成手机时间。
                     DetailField(palette, res.getString(R.string.detail_field_time), detail.timestamp)
-                    DetailField(palette, res.getString(R.string.detail_field_tool), detail.tool)
+                    DetailField(palette, res.getString(R.string.detail_field_tool), toolName)
                     DetailField(palette, res.getString(R.string.detail_field_model), detail.model)
                     DetailField(palette, res.getString(R.string.detail_field_device), detail.machineId)
                     requestLabel?.let {
@@ -237,12 +239,12 @@ internal fun V2DetailRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 固定大小的装饰缩写在大字号时容易裁切，优先把宽度让给完整来源名。
             if (fontScale < 1.5f) {
-                V2SourceTile(palette, detail.tool, palette.tokens.chartSlot(toolChartSlot(detail.tool)))
+                V2SourceTile(palette, toolName, palette.tokens.chartSlot(toolChartSlot(detail.tool)))
                 Spacer(Modifier.width(LedgerSpace.md))
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    "${detail.tool} · ${detail.model}",
+                    "$toolName · ${detail.model}",
                     color = palette.text,
                     style = LedgerType.titleS,
                     maxLines = 2,

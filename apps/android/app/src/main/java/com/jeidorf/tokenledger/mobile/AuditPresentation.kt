@@ -16,7 +16,7 @@ internal fun dashboardQuerySummary(query: DashboardQuery, look: TextLookup): Str
         }
     )
     if (query.tools.isNotEmpty()) {
-        add(look.text(R.string.audit_filter_tools, query.tools.joinToString(separator)))
+        add(look.text(R.string.audit_filter_tools, query.tools.joinToString(separator) { toolDisplayName(it, look) }))
     }
     if (query.models.isNotEmpty()) {
         add(look.text(R.string.audit_filter_models, query.models.joinToString(separator)))
@@ -59,7 +59,7 @@ private val TOOL_CHART_SLOTS: Map<String, Int> = mapOf(
  * `claude-code` / `claude code` 也算作 claude，桌面没有这两条，按 R-8 不再保留：这两个名字
  * 现在按哈希落槽（4 / 5），要不要进两端共同的别名表由 root 定。
  */
-private val TOOL_ALIASES: Map<String, String> = mapOf(
+internal val TOOL_ALIASES: Map<String, String> = mapOf(
     "deepseekgui" to "deepseek",
     "dsh" to "deepseek",
     "kimidesktop" to "kimi",
@@ -71,7 +71,7 @@ private val TOOL_ALIASES: Map<String, String> = mapOf(
  * 不用 Kotlin 的 `trim()`：它多去 U+001C–U+001F、却不去 U+FEFF，与 JS 恰好相反，带这些字符的名字
  * 两端会落到不同的槽（T10.177 评审 P3-6）。
  */
-private fun canonicalToolName(name: String): String {
+internal fun canonicalToolName(name: String): String {
     val key = name.trim(::isEcmaScriptTrimmable).lowercase(java.util.Locale.ROOT)
     return TOOL_ALIASES[key] ?: key
 }
@@ -81,7 +81,7 @@ private fun canonicalToolName(name: String): String {
  * LineTerminator（LF、CR、LS、PS）。Zs 逐个列出而不查 JVM 的字符类别：不同 JDK 的 Unicode 版本对
  * U+180E 归类不同，列死才与桌面在任何环境下同集。
  */
-private fun isEcmaScriptTrimmable(c: Char): Boolean = when (c) {
+internal fun isEcmaScriptTrimmable(c: Char): Boolean = when (c) {
     '\u0009', '\u000A', '\u000B', '\u000C', '\u000D', '\uFEFF', '\u2028', '\u2029',
     '\u0020', '\u00A0', '\u1680', '\u202F', '\u205F', '\u3000' -> true
     in '\u2000'..'\u200A' -> true

@@ -142,6 +142,7 @@
     <string name="settings_open_fullscreen">Open full-screen ornament</string>
     <string name="token_mode_effective">Effective</string>
     <string name="token_mode_all">Incl. cache</string>
+    <string name="tool_unnamed">Unnamed tool</string>
     <string name="sources_tool_distribution">Tool distribution</string>
     <string name="sources_no_tools">No tool sources yet</string>
     <string name="sources_view_other">View other sources</string>
