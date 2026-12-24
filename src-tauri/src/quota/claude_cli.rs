@@ -240,7 +240,7 @@ where
         }
     }
 
-    // CodexBar retries a startup-looking or unavailable capture from a fresh
+    // The fallback CLI retries a startup-looking or unavailable capture from a fresh
     // session. Do the same only after every distinct local Claude candidate
     // has had one chance, and keep the entire recovery sequence time-bounded.
     for candidate in retry_candidates {

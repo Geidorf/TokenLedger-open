@@ -83,7 +83,7 @@
 - 系列色取 `--chart-*`；坐标文字 11px `--chart-axis`；网格虚线 `--chart-grid`；不画坐标轴线。
 - 柱：顶部圆角 [6,6,2,2]、`barMaxWidth` 36、自上而下的同色渐变；线：2.25px、平滑、面积自 22% 渐隐到 0；hover 强调共享阴影。
 - tooltip：`--color-bg-popover` 底、1px 边、圆角 12、`--shadow-float`、等宽数字，`pointer-events:none`。
-- 动画：首次 700ms cubicOut、更新 450ms；`reduceMotion` 每次调用实时读取。
+- 动画：首次 360ms cubicOut、更新 220ms（2026-12-24 由 700ms / 450ms 缩短，ADR-ARCH-582）；`reduceMotion` 每次调用实时读取。
 
 ### 5.6 浮层
 - 菜单/弹层：`--color-bg-popover`、圆角 12、`--shadow-float`、`tl-pop-in` 180ms。

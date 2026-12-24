@@ -301,6 +301,9 @@ fn init_db_with_legacy_migration(db_path: &Path, migrate_legacy: bool) -> Result
     init_discovered_models(&conn)?;
 
     run_schema_upgrades(&conn)?;
+    // The upgrade is done: its snapshot must not be taken for a later
+    // upgrade's "before" copy if a ledger of the same old version shows up.
+    upgrade_snapshot::finish_upgrade(&conn, db_path, LATEST_SCHEMA_VERSION);
 
     // Import legacy rows after the target schema reaches the current version:
     // older upgrades (for example v12) delete historical rows by tool, and

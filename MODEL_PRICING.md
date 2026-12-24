@@ -262,7 +262,8 @@ Claude 4.6 及之后的型号在 1M 上下文内统一按标准价计费，没�
 
 - 每次改动 `prices.json`，`prices.meta.json` 的 `revision` 加 1、`prices_sha256` 改为新文件的 SHA-256（`sha256sum src-tauri/prices.json`；单测 `the_bundled_meta_matches_the_bundled_table` 会核对），`updated_at` 写发布日；重新对照官方价格页后更新 `verified_at`。
 - 合入 `main` 不等于发布：客户端读的是 `prices` 分支。发布时在 Actions 里手动触发 `Publish Price Table`（`.github/workflows/publish-prices.yml`），经 `price-table-release` 环境的人工批准后，它把 `main` 上这两份文件推到 `prices` 分支；只发布 CI 通过的提交，且修订号必须比已发布的大。仍在读 `main` 的旧版应用（本次改动之前的版本）会在合入时就拿到新表。
-- 相邻修订之间，任一已有型号的任一单价（含 `history` 旧价段）变动超过 5 倍，CI 与发布工作流都会失败（`scripts/check-price-table.mjs`；新增型号不算）。官方确实这样调价时，在 `scripts/price-jump-exemptions.json` 登记型号、字段、变动前后的数值与出处后放行。
+- 相邻修订之间，任一已有型号在任一时段、任一长上下文档位上实际生效的任一单价变动超过 5 倍，CI 与发布工作流都会失败（`scripts/check-price-table.mjs`；新增型号不算）。「实际生效」按应用的计价规则算，所以删掉某项单价后回落到按输入价推导的价、新增 / 删除 / 移动 `history` 旧价段、改 `tiers` 的阈值或倍率都在比较范围里。官方确实这样调价时，在 `scripts/price-jump-exemptions.json` 登记型号、字段、变动前后实际生效的数值与出处后放行。删掉一个型号键一律要在同一文件的 `removedModels` 登记型号与它的记录会落到哪个条目：被删型号实际落到别的型号键、所属工具的兜底键还是 `default`，由应用的型号匹配决定，判据不推断。
+- 发布时与 `prices` 分支上已发布的那一份比较；已发布的那一份读不出来（缺文件、版本信息损坏、修订号无效）时发布失败。只有 `prices` 分支还不存在的第一次发布，在触发工作流时勾选「首次发布」后才跳过比较。
 - 引入新字段或改变字段含义时提升 `schema`，旧版应用会拒绝新表、继续用自己的内置表。
 - **调价**写进 `history`（见下节），**更正**（原值本来就错）直接改现价并在本文件写明。
 
@@ -276,7 +277,7 @@ Claude 4.6 及之后的型号在 1M 上下文内统一按标准价计费，没�
 }
 ```
 
-- 顶层四项是现价。`history` 是调价前的旧价段，按 `until`（UTC）严格升序；段里没写的字段沿用现价。段里也可以写自己的 `tiers`。
+- 顶层四项是现价。`history` 是调价前的旧价段，按 `until`（UTC，RFC 3339，秒的小数最多三位）严格升序；段里没写的字段沿用现价。段里也可以写自己的 `tiers`。
 - `tiers` 是长上下文加价：一次请求的提示长度（新鲜输入 + 缓存读 + 缓存写）**超过** `above_prompt_tokens` 时，取阈值最高的一档，把该请求的单价乘以对应倍率（没写的项为 × 1，缺省的缓存价照旧按加价后的输入价兜底）。
 - 分档只对逐请求记账的工具生效：Claude、Codex、Gemini、Grok。其余工具的一行可能是多次请求的合计，按合计长度判档会高估，因此按标准档计。
 

@@ -54,6 +54,69 @@ internal fun widgetComboLayout(widthDp: Float, heightDp: Float, fontScale: Float
     return WidgetComboLayout(fits, stacked, if (fits) minOf(count, slots) else 0, usageHeight, rowHeight)
 }
 
+/**
+ * 单行文字大约多宽（dp）。小组件由 Launcher 用 RemoteViews 画，拿不到真实字宽，超宽的单行会被直接裁掉、
+ * 没有省略号，金额少一位就成了另一个数；所以放不放得下只能事先估。按偏宽取：中日韩与全角 1em，
+ * 标点与空格 0.3em，`M` `W` 0.95em，其余大写 0.75em，数字、`≈`、币种符号与小写 0.6em，粗体再加 3%。
+ * 系统字号放大多少就乘多少（小组件的 sp 不做补偿）。
+ */
+internal fun estimateWidgetTextWidthDp(text: String, fontSp: Float, fontScale: Float, bold: Boolean = false): Float {
+    if (!fontSp.isFinite() || fontSp <= 0f) return 0f
+    val scale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    var em = 0f
+    var index = 0
+    while (index < text.length) {
+        val codePoint = text.codePointAt(index)
+        index += Character.charCount(codePoint)
+        em += when {
+            codePoint >= 0x2E80 -> 1f
+            codePoint == ' '.code || codePoint == ','.code || codePoint == '.'.code ||
+                codePoint == ':'.code || codePoint == '·'.code || codePoint == '*'.code -> 0.3f
+            codePoint == 'M'.code || codePoint == 'W'.code -> 0.95f
+            codePoint in 'A'.code..'Z'.code -> 0.75f
+            else -> 0.6f
+        }
+    }
+    return em * fontSp * scale * (if (bold) 1.03f else 1f)
+}
+
+/**
+ * 从长到短挑第一个放得下的写法；都放不下时用最短的那个。小组件上的预估费用按这个顺序让位：
+ * 「预估费用 ≈¥128,640.34」→ 批准缩写「预估 ≈¥128,640.34」（T10.154 §4.11）→ 只写金额。
+ * 金额本身（含 ≈）始终完整，省掉的只是标签。
+ */
+internal fun widgetFittingText(
+    candidates: List<String>,
+    fontSp: Float,
+    availableWidthDp: Float,
+    fontScale: Float,
+    bold: Boolean = false
+): String = candidates.firstOrNull { estimateWidgetTextWidthDp(it, fontSp, fontScale, bold) <= availableWidthDp }
+    ?: candidates.lastOrNull().orEmpty()
+
+/** 只留主数字时写什么、用多大字。 */
+internal data class WidgetPrimaryLine(val text: String, val fontSp: Float)
+
+/**
+ * 只留主 Token 的那一行怎么写：先试「本月 987.6M」，放不下省掉时间范围只写数字，还放不下就把字号
+ * 逐级降到 [WIDGET_PRIMARY_MIN_SP]。数字与单位始终完整；省掉的范围和金额都在整卡读屏里。
+ */
+internal fun widgetPrimaryLine(
+    inline: String,
+    number: String,
+    baseFontSp: Float,
+    availableWidthDp: Float,
+    fontScale: Float
+): WidgetPrimaryLine {
+    fun fits(text: String, sp: Float) = estimateWidgetTextWidthDp(text, sp, fontScale, bold = true) <= availableWidthDp
+    if (fits(inline, baseFontSp)) return WidgetPrimaryLine(inline, baseFontSp)
+    var sp = baseFontSp
+    while (sp > WIDGET_PRIMARY_MIN_SP && !fits(number, sp)) sp -= 1f
+    return WidgetPrimaryLine(number, sp.coerceAtLeast(WIDGET_PRIMARY_MIN_SP))
+}
+
+internal const val WIDGET_PRIMARY_MIN_SP = 9f
+
 /** 先保留完整来源集再由尺寸裁决，+N 才能覆盖第四个及之后的来源。 */
 internal fun widgetLayoutProviders(providers: List<WidgetQuotaProvider>, providerId: String?): List<WidgetQuotaProvider> =
     providerId?.let { id -> providers.firstOrNull { it.id == id } }?.let(::listOf) ?: providers

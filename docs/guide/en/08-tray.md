@@ -59,7 +59,7 @@ In **Settings › General**:
 
 - **Start at login**: off by default. On Windows, macOS and Linux, this registers a login item for the current user. The switch shows the state read from the operating system. Use Retry if reading fails; if the system blocks startup or requires background approval, follow the message and check the system settings before retrying.
 - **Start minimized to tray**: the main window stays hidden at startup and TokenLedger waits in the tray.
-- **Scan interval**: about 15 minutes by default, 1 minute minimum.
+- **Scan interval**: every 15 minutes by default; choose every 5, 15 or 30 minutes or every hour. A value typed in an earlier version that matches none of these shows as "Custom" and stays until you pick another.
 
 To force the main window to show for one launch, start with `--show` (macOS: `open -n /Applications/tokenledger.app --args --show`).
 

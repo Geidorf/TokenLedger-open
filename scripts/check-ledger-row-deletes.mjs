@@ -5,7 +5,8 @@
 // 用户，这部分历史就永久没了。升级前现在会自动留快照（`src-tauri/src/db/upgrade_snapshot.rs`），
 // 但快照是兜底，不是许可：以后的升级不得删除无法从源重建的行。
 //
-// 判据做的事：扫 `src-tauri/src/**/*.rs` 的非测试代码，找出 `DELETE FROM token_logs`、
+// 判据做的事：扫 `src-tauri/src/**/*.rs` 的非测试代码（测试文件整份不看；内联的
+// `#[cfg(test)] mod … { … }` 只跳过这个模块花括号以内的范围，模块后面的代码照常查），找出 `DELETE FROM token_logs`、
 // `DROP TABLE token_logs`、`ALTER TABLE token_logs RENAME`，与登记表逐条对账。多一条、少一条都失败。
 //
 // 新增一条的豁免登记方式：在 `scripts/ledger-row-deletes.json` 的 `entries` 里加一项，写明
@@ -44,27 +45,98 @@ const DESTRUCTIVE = new RegExp(
 /** 测试文件整份不看：它们删的是夹具库。 */
 export const isTestFile = (file) => /(?:^|\/)tests(?:\/|\.rs$)|_tests?\.rs$/u.test(file);
 
-/** 文件末尾的内联测试模块不看；约定是 `#[cfg(test)]` 紧跟 `mod`。 */
-export function stripInlineTests(source) {
-  const start = source.search(/^#\[cfg\(test\)\]\s*\n\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/mu);
-  return start === -1 ? source : source.slice(0, start);
+/**
+ * 把 Rust 源码按字符分成三类：代码、字符串（含字符字面量）、注释。返回与源码等长的数组，
+ * 取值 `'code'`、`'string'`、`'comment'`。认得普通字符串与转义、原始字符串（`r"…"`、`r#"…"#`，
+ * 带 `b` / `c` 前缀的也算）、字符字面量与生命周期的区别、`//` 行注释和可嵌套的块注释。
+ * 这不是完整的 Rust 词法分析，只保证花括号配对与「语句是不是写在注释里」判断得对。
+ */
+export function classify(source) {
+  const kinds = new Array(source.length).fill('code');
+  const mark = (from, to, kind) => kinds.fill(kind, from, Math.min(to, source.length));
+  let index = 0;
+  while (index < source.length) {
+    const char = source[index];
+    const next = source[index + 1];
+    if (char === '/' && next === '/') {
+      const end = source.indexOf('\n', index);
+      const stop = end === -1 ? source.length : end;
+      mark(index, stop, 'comment');
+      index = stop;
+    } else if (char === '/' && next === '*') {
+      let depth = 1;
+      let cursor = index + 2;
+      while (cursor < source.length && depth > 0) {
+        if (source.startsWith('/*', cursor)) { depth += 1; cursor += 2; }
+        else if (source.startsWith('*/', cursor)) { depth -= 1; cursor += 2; }
+        else cursor += 1;
+      }
+      mark(index, cursor, 'comment');
+      index = cursor;
+    } else if (char === '"') {
+      let cursor = index + 1;
+      while (cursor < source.length && source[cursor] !== '"') cursor += source[cursor] === '\\' ? 2 : 1;
+      mark(index, cursor + 1, 'string');
+      index = cursor + 1;
+    } else if (/[bcr]/u.test(char) && !/\w/u.test(source[index - 1] ?? '') && /^(?:br|cr|r)#*"/u.test(source.slice(index, index + 260))) {
+      const [opening, hashes] = /^(?:br|cr|r)(#*)"/u.exec(source.slice(index, index + 260));
+      const close = source.indexOf(`"${hashes}`, index + opening.length);
+      const stop = close === -1 ? source.length : close + 1 + hashes.length;
+      mark(index, stop, 'string');
+      index = stop;
+    } else if (char === "'") {
+      // 字符字面量：'x'、'\n'、'\u{1F600}'；其余的单引号是生命周期或标签。
+      const literal = /^'(?:\\(?:u\{[0-9a-fA-F_]{1,8}\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'/u.exec(source.slice(index, index + 16));
+      if (literal) {
+        mark(index, index + literal[0].length, 'string');
+        index += literal[0].length;
+      } else index += 1;
+    } else index += 1;
+  }
+  return kinds;
 }
 
-/** 去掉 `//` 注释，免得文档里举的例子被当成语句。字符串里的 `//` 不动。 */
-function stripLineComments(source) {
-  return source
-    .split('\n')
-    .map((line) => {
-      let inString = false;
-      for (let index = 0; index < line.length; index += 1) {
-        const char = line[index];
-        if (char === '\\') index += 1;
-        else if (char === '"') inString = !inString;
-        else if (!inString && char === '/' && line[index + 1] === '/') return line.slice(0, index);
-      }
-      return line;
-    })
-    .join('\n');
+/** 只留某几类字符，其余换成空格（换行保留），位置与源码一一对应。 */
+function keep(source, kinds, wanted) {
+  let out = '';
+  for (let index = 0; index < source.length; index += 1) {
+    out += wanted.includes(kinds[index]) || source[index] === '\n' ? source[index] : ' ';
+  }
+  return out;
+}
+
+// `#[cfg(test)]`，后面可以再跟别的属性，然后是 `mod 名字 {`。只在「代码」那一层上匹配，
+// 所以写在字符串或注释里的同样文字不算。
+const TEST_MODULE = /#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\](?:\s*#\s*\[[^\]]*\])*\s*(?:pub(?:\s*\([^)]*\))?\s+)?mod\s+\w+\s*\{/gu;
+
+/**
+ * 内联测试模块（`#[cfg(test)] mod … { … }`）在源码里的范围，`[起, 止)`。只到这个模块自己的
+ * 右花括号为止：模块后面的代码照常要查。花括号在「代码」层上配对，字符串与注释里的不算。
+ * 右花括号找不到（文件写坏了）时不返回这个范围，宁可多查。
+ */
+export function testModuleRanges(source, kinds = classify(source)) {
+  const code = keep(source, kinds, ['code']);
+  const ranges = [];
+  TEST_MODULE.lastIndex = 0;
+  for (let match = TEST_MODULE.exec(code); match; match = TEST_MODULE.exec(code)) {
+    let depth = 0;
+    let end = -1;
+    for (let index = match.index + match[0].length - 1; index < code.length; index += 1) {
+      if (code[index] === '{') depth += 1;
+      else if (code[index] === '}' && (depth -= 1) === 0) { end = index + 1; break; }
+    }
+    if (end === -1) break;
+    ranges.push([match.index, end]);
+    TEST_MODULE.lastIndex = end;
+  }
+  return ranges;
+}
+
+/** 去掉内联测试模块（只去掉模块本身的范围）与全部注释；字符串原样保留。 */
+export function productionCode(source) {
+  const kinds = classify(source);
+  for (const [from, to] of testModuleRanges(source, kinds)) kinds.fill('comment', from, to);
+  return keep(source, kinds, ['code', 'string']);
 }
 
 /**
@@ -72,7 +144,7 @@ function stripLineComments(source) {
  * Rust 的行尾续行（反斜杠加换行）先接起来，拆成两行写躲不开。
  */
 export function findStatements(source) {
-  const code = stripLineComments(stripInlineTests(source)).replace(/\\\r?\n\s*/gu, '');
+  const code = productionCode(source).replace(/\\\r?\n\s*/gu, '');
   const found = [];
   for (const match of code.matchAll(DESTRUCTIVE)) {
     const rest = code.slice(match.index);

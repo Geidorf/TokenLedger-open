@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The Gateway page status line shows how many requests the local gateway is handling against its limit ("In flight 2 / 8"). When the limit is reached it turns into a warning that says new requests get a 503.
-- Before an update changes the local ledger's schema, the app now saves a copy of the old ledger next to it as `tokenboard.v<old schema version>.bak` and keeps the two most recent copies. A new install leaves no copy. If the copy cannot be saved (for example the disk is full), the ledger is left untouched and the app says so instead of upgrading.
+- Before an update changes the local ledger's schema, the app now saves a copy of the old ledger next to it as `tokenboard.v<old schema version>.bak` and keeps the two most recent copies it made itself; a same-named file it did not write is never removed. If rows were added after the first copy and an interrupted update is retried, the current ledger is saved alongside before anything is deleted. A new install leaves no copy. If the copy cannot be saved (for example the disk is full), the ledger is left untouched and the app says so instead of upgrading.
 - Shared usage from another computer's local gateway can now reach the cloud dashboard: the selected
   WebDAV folders are read per source computer, de-duplicated by origin, and uploaded so Android shows
   the same numbers. Re-pulling or re-syncing never counts the same usage twice, and unselecting a

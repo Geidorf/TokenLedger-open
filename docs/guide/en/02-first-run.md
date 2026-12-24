@@ -36,4 +36,4 @@ If a tool's data does not appear:
 
 ## Empty states
 
-Before there is data, each page says what is missing and offers a next step, for example "Scan local logs" on Requests, "Add your first provider" on Providers and "Create your first routing group" on Routing.
+Before there is data, each page says what is missing and offers a next step, for example "Scan local logs" on Records, "Add your first provider" on Providers and "Create your first routing group" on Routing.

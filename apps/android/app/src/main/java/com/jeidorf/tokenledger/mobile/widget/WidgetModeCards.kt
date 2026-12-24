@@ -139,19 +139,29 @@ internal fun SingleUsageCard(
     }
     val description = widgetUsageDescription(usage, isCostMasked, widgetLook)
     val modifier = GlanceModifier.fillMaxSize().semantics { contentDescription = description }
-    when (widgetUsageLayout(size.width.value, size.height.value, fontScale)) {
+    val costText = formatWidgetCostOrNull(usage.cost, usage.currency, isCostMasked) ?: widgetString(R.string.common_unavailable)
+    val usageLayout = widgetUsageLayout(
+        size.width.value, size.height.value, fontScale,
+        splitCostWidthDp = estimateWidgetTextWidthDp(costText, 11f, fontScale, bold = true),
+        stackedCostWidthDp = estimateWidgetTextWidthDp(costText, 10f, fontScale, bold = true)
+    )
+    when (usageLayout) {
         WidgetUsageLayout.PrimaryOnly -> Row(
             modifier = modifier,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val tokens = formatCompactTokens(usage.effectiveTokens)
+            val line = widgetPrimaryLine(
+                inline = widgetString(R.string.widget_range_inline, widgetString(usage.range.labelRes), tokens),
+                number = tokens,
+                baseFontSp = if (WidgetMetrics.isNarrow(size.width)) 15f else 17f,
+                availableWidthDp = WidgetMetrics.innerWidthDp(size.width.value),
+                fontScale = fontScale
+            )
             WidgetText(
-                widgetString(
-                    R.string.widget_range_inline,
-                    widgetString(usage.range.labelRes),
-                    formatCompactTokens(usage.effectiveTokens)
-                ),
+                line.text,
                 colors.text,
-                if (WidgetMetrics.isNarrow(size.width)) 15.sp else 17.sp,
+                line.fontSp.sp,
                 FontWeight.Bold,
                 modifier = GlanceModifier.defaultWeight()
             )
@@ -181,7 +191,14 @@ internal fun SingleUsageCard(
             }
             Spacer(GlanceModifier.height(2.dp))
             WidgetText(
-                widgetString(R.string.widget_cost_label_value, formatWidgetCostOrNull(usage.cost, usage.currency, isCostMasked) ?: widgetString(R.string.common_unavailable)),
+                widgetFittingText(
+                    listOf(
+                        widgetString(R.string.widget_cost_label_value, costText),
+                        widgetString(R.string.widget_cost_prefix, costText),
+                        costText
+                    ),
+                    10f, WidgetMetrics.innerWidthDp(size.width.value), fontScale, bold = true
+                ),
                 colors.text, 10.sp, FontWeight.Bold,
                 modifier = GlanceModifier.fillMaxWidth()
             )
@@ -202,10 +219,10 @@ internal fun SingleUsageCard(
                     FontWeight.Bold
                 )
             }
-            Spacer(GlanceModifier.width(10.dp))
+            Spacer(GlanceModifier.width(WIDGET_SPLIT_GAP_DP.dp))
             Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.End) {
                 WidgetText(widgetString(R.string.widget_cost_label), colors.muted, 8.sp, align = TextAlign.End)
-                WidgetText(formatWidgetCostOrNull(usage.cost, usage.currency, isCostMasked) ?: widgetString(R.string.common_unavailable), colors.text, 11.sp, FontWeight.Bold)
+                WidgetText(costText, colors.text, 11.sp, FontWeight.Bold)
                 if (size.width >= 210.dp) {
                     WidgetText(widgetString(R.string.widget_updated_at, widgetFreshnessText(usage.freshnessAtMillis, widgetLook)), colors.faint, 8.sp, align = TextAlign.End)
                 }

@@ -54,7 +54,8 @@ class QuickTileContentTest {
             costMasked = false
         , look = tileFixtures())
         assertEquals("可用 12%", content.label)
-        assertEquals("Claude 5 小时 · 今日 ≈¥12.50", content.subtitle)
+        // 副行只写来源：今日费用接在后面会被系统省略号吃掉金额，留在读屏里。
+        assertEquals("Claude 5 小时", content.subtitle)
         assertTrue(content.active)
         assertEquals("Claude 5 小时，可用 12%（额度告急），49 分钟后重置，今日预估费用 ≈¥12.50", content.stateDescription)
     }
@@ -72,7 +73,7 @@ class QuickTileContentTest {
     @Test
     fun substituteWindowIsLabelledInText() {
         val content = quickTileContent(ready(listOf(row("Codex", "5 小时", 50, 0, substitute = true))), costMasked = false, look = tileFixtures())
-        assertEquals("Codex 替代·5 小时 · 今日 ≈¥12.50", content.subtitle)
+        assertEquals("Codex 替代·5 小时", content.subtitle)
     }
 
     @Test
@@ -126,9 +127,24 @@ class QuickTileContentTest {
     }
 
     @Test
+    fun olderSystemsHearTheCostThroughTheContentDescription() {
+        val content = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = false, look = tileFixtures())
+        // Android 11 起：看得见的两行，完整的那段走 stateDescription，不念两遍。
+        assertEquals("可用 72%，Codex 每周", quickTileContentDescription(content, 30))
+        // 更早的系统没有 stateDescription：完整的那段（含今日费用）放进 contentDescription。
+        for (sdk in listOf(26, 28, 29)) {
+            assertEquals(content.stateDescription, quickTileContentDescription(content, sdk))
+            assertTrue(quickTileContentDescription(content, sdk).contains("今日预估费用 ≈¥12.50"))
+        }
+        val masked = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = true, look = tileFixtures())
+        assertTrue(quickTileContentDescription(masked, 29).endsWith("今日预估费用已隐藏"))
+        assertFalse(quickTileContentDescription(masked, 29).contains("12.50"))
+    }
+
+    @Test
     fun maskedCostNeverLeaks() {
         val content = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = true, look = tileFixtures())
-        assertEquals("Codex 每周 · 今日 ¥***.*", content.subtitle)
+        assertEquals("Codex 每周", content.subtitle)
         assertTrue(content.stateDescription.endsWith("今日预估费用已隐藏"))
         assertFalse(content.stateDescription.contains("12.50"))
     }
