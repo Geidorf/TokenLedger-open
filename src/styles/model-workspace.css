@@ -236,7 +236,7 @@ button.mw-chip { cursor: pointer; }
 
 .mw-field-col { position: relative; }
 .mw-value-btn { display: inline-flex; width: 270px; align-items: center; gap: 9px; border: 1px solid var(--color-border); border-radius: var(--radius-button); padding: 5px 10px; background: var(--color-bg-input); color: var(--color-text-secondary); text-align: left; }
-.mw-value-btn > span:not(.mw-brand) { display: grid; min-width: 0; flex: 1; line-height: 1.25; }
+.mw-value-btn > span:not(.mw-brand, .tl-swap) { display: grid; min-width: 0; flex: 1; line-height: 1.25; }
 .mw-value-btn strong { overflow: hidden; color: var(--color-text-primary); font-size: var(--font-size-sm); font-weight: var(--weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
 .mw-value-btn small { overflow: hidden; color: var(--color-text-tertiary); font-size: var(--font-size-2xs); text-overflow: ellipsis; white-space: nowrap; }
 .mw-value-btn:hover, .mw-value-btn.is-open { border-color: var(--color-primary-soft-border); }

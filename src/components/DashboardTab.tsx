@@ -206,10 +206,10 @@ export function statsRecoveryActions(kind: StatsFailureKind): StatsRecoveryActio
 /** 首屏为额度的第一次读取最多等这么久，与「等久了才说正在读取」是同一条线。 */
 const QUOTA_GRACE_MS = 120;
 
-/** 范围控件（RangeControl）的无障碍名称；「选择预设范围」把焦点移到这一组的第一个预设上。 */
 /** 内容不随时间段变的卡片：换时间段时它们没有旧数据可言，不跟着变淡。 */
 const RANGE_FREE_CARDS: ReadonlySet<DashboardCardId> = new Set(['quotaHighlights', 'quota', 'anomaly', 'budget']);
 
+/** 范围控件（RangeControl）的无障碍名称；「选择预设范围」把焦点移到这一组的第一个预设上。 */
 const RANGE_CONTROL_GROUP_SELECTOR = '[role="group"][data-range-control]';
 
 function focusRangePresets() {

@@ -31,7 +31,7 @@
 .usage-toolbar .control-select { min-height: 44px; border-color: transparent; border-radius: var(--radius-button); background-color: var(--color-bg-subtle); padding: 0 10px; color: var(--color-text-secondary); font-size: var(--font-size-md); }
 .usage-toolbar .control-select:hover { background-color: var(--color-bg-hover-mid); color: var(--color-text-primary); }
 .usage-toolbar .icon-command { min-height: 44px; gap: 6px; border-color: transparent; border-radius: var(--radius-button); background: transparent; padding: 0 12px; color: var(--color-text-secondary); font-size: var(--font-size-md); }
-.usage-toolbar .icon-command > svg { color: var(--color-text-tertiary); }
+.usage-toolbar .icon-command svg { color: var(--color-text-tertiary); }
 .usage-toolbar .icon-command:hover { border-color: transparent; background: var(--shell-hover); color: var(--color-text-primary); }
 
 /* AI 账本洞察横幅：取代裸露段落，采用左品牌渐变饰条 + 右侧独立费用舱 */
