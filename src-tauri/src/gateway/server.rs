@@ -12,7 +12,9 @@ use futures_util::StreamExt;
 use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full, Limited, StreamBody};
 use hyper::body::{Body as _, Frame, Incoming};
-use hyper::header::{HeaderMap, AUTHORIZATION, CONTENT_TYPE, HOST, USER_AGENT};
+use hyper::header::{
+    HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, HOST, RETRY_AFTER, USER_AGENT,
+};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
@@ -72,6 +74,18 @@ const MAX_CONNECTIONS: usize = 32;
 const MAX_ACTIVE_REQUESTS: usize = 8;
 const STREAM_QUEUE: usize = 2;
 static REQUEST_SLOTS: Semaphore = Semaphore::const_new(MAX_ACTIVE_REQUESTS);
+/// 满槽时的 503 带这个 `Retry-After`（秒）。契约规定满槽不排队，所以等待放在客户端：
+/// 主流 SDK 见到它会自己退避重试。
+const BUSY_RETRY_AFTER_SECONDS: &str = "1";
+
+/// 正在占槽的请求数与上限，供状态接口显示「当前并发 / 上限」。响应体（含 SSE）读完或
+/// 取消前都算占槽。
+pub(super) fn active_request_slots() -> (usize, usize) {
+    (
+        MAX_ACTIVE_REQUESTS.saturating_sub(REQUEST_SLOTS.available_permits()),
+        MAX_ACTIVE_REQUESTS,
+    )
+}
 
 /// Keep a slot until the response is consumed or dropped, including SSE.
 struct GuardedBody {
@@ -359,10 +373,15 @@ async fn handle(
     let permit = match REQUEST_SLOTS.try_acquire() {
         Ok(permit) => permit,
         Err(_) => {
-            return error_response(
+            let mut response = error_response(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "网关同时最多处理 8 个请求，请稍后重试。",
-            )
+            );
+            response.headers_mut().insert(
+                RETRY_AFTER,
+                HeaderValue::from_static(BUSY_RETRY_AFTER_SECONDS),
+            );
+            return response;
         }
     };
     handle_inner(request, shared, token).await.map(|body| {

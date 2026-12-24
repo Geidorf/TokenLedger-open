@@ -332,8 +332,11 @@ impl Gateway {
             RunState::Failed(error) => (false, configured_port, None, Some(error.clone())),
             RunState::Stopped => (false, configured_port, None, self.load_error.clone()),
         };
+        let (active_requests, max_active_requests) = server::active_request_slots();
         GatewayStatus {
             running,
+            active_requests: if running { active_requests } else { 0 },
+            max_active_requests,
             paused: self.paused.load(Ordering::SeqCst),
             port,
             base_url: running.then(|| format!("http://127.0.0.1:{port}/v1")),

@@ -25,6 +25,10 @@ pub struct GatewayStatus {
     pub error: Option<String>,
     pub provider_count: usize,
     pub enabled_count: usize,
+    /// 正在处理（响应体未读完也算）的请求数；没在监听时为 0。
+    pub active_requests: usize,
+    /// 同时处理的请求上限（gateway-safety-v1「活跃请求」）；超出的请求直接收到 503。
+    pub max_active_requests: usize,
 }
 
 /// Read-only routing view for the live routing stage in the widget windows.
