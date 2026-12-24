@@ -25,6 +25,12 @@ internal val TOOL_DISPLAY_NAMES: Map<String, String> = mapOf(
     "trae" to "Trae",
     "minimax" to "MiniMax",
     "zcode" to "ZCode",
+    "qwen" to "Qwen Code",
+    "copilot" to "Copilot",
+    "cline" to "Cline",
+    "roo" to "Roo Code",
+    "kilocode" to "Kilo Code",
+    "goose" to "Goose",
 )
 
 /**
