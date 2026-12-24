@@ -4038,6 +4038,34 @@ test('cloud status is read only inside the cloud account section, remote quota r
   assert.match(cloudSection, /statusError \? t\('cloud\.status\.retry'\) : t\('cloud\.status\.check'\)/);
 });
 
+test('单选下拉只经 <Select> 渲染，select.css 只按 .tl-select 选（评审 V4）', () => {
+  const root = process.cwd();
+  // 分层规定 i18n 不依赖界面层：LanguageSelect 手写同一个类名，是唯一的例外。
+  const allowed = new Set(['src/components/Select.tsx', 'src/i18n/LanguageSelect.tsx']);
+  const offenders = fs.readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' })
+    .map((name) => `src/${name.replaceAll(path.sep, '/')}`)
+    .filter((name) => /\.tsx$/u.test(name) && !/\.test\.tsx$/u.test(name) && !allowed.has(name))
+    .filter((name) => /<select[\s>]/u.test(readSource(path.join(root, name))));
+  assert.deepEqual(offenders, [], '新的下拉请用 src/components/Select.tsx');
+  assert.match(readSource(path.join(root, 'src/i18n/LanguageSelect.tsx')), /className=\{`tl-select \$\{className\}`\}/);
+
+  // 迁完之后不再需要按旧类名并入的名单，也不再需要为压过各页规则而抬高权重的那一段。
+  const css = readSource(path.join(root, 'src/styles/select.css')).replace(/\/\*[\s\S]*?\*\//gu, '');
+  assert.doesNotMatch(css, /control-select|mw-native-select|mw-select|dashboard-preference-width|behavior-analysis-view/);
+  assert.doesNotMatch(css, /:is\(\.app-shell, body\)/);
+  // 各页规则不得用简写抹掉箭头与给箭头让出的内边距。
+  const pageRules = [
+    ['src/components/usage/usage-page.css', /\.usage-toolbar \.control-select \{[^}]*\}/u],
+    ['src/features/gateway/gateway.css', /\.mw-native-select\.is-compact \{[^}]*\}/u],
+    ['src/styles/surfaces.css', /\.app-shell \.mw-native-select,[^{]*\{[^}]*\}/u],
+  ];
+  for (const [file, pattern] of pageRules) {
+    const rule = readSource(path.join(root, file)).replace(/\/\*[\s\S]*?\*\//gu, '').match(pattern)?.[0] ?? '';
+    assert.ok(rule, `${file} 里没找到下拉规则`);
+    assert.doesNotMatch(rule, /(?:^|[;{\s])(?:padding|background):/u, `${file} 的下拉规则不能写 padding / background 简写`);
+  }
+});
+
 test('native startup keeps the shell hidden until the resolved window mode is applied', () => {
   const baseConfig = JSON.parse(
     readSource(path.join(process.cwd(), 'src-tauri', 'tauri.conf.json')),

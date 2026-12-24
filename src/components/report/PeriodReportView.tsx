@@ -30,6 +30,7 @@ import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
 import { InfoTip } from '../InfoTip';
 import { ReportDays } from './ReportDays';
 import '../../styles/periodReport.css';
+import { Select } from '../Select';
 
 export interface PeriodReportViewProps {
   scope: DataScope;
@@ -193,11 +194,11 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
         <div className="report-picker">
           <label className="report-period-select">
             <span className="sr-only">{t('periodReport.periodAria')}</span>
-            <select className="control-select" value={offset} onChange={(event) => setOffset(Number(event.target.value))}>
+            <Select className="control-select" value={offset} onChange={(event) => setOffset(Number(event.target.value))}>
               {options.map((option, index) => (
                 <option key={option.start} value={-index}>{option.shortLabel === option.label ? option.label : `${option.shortLabel} · ${option.label}`}{option.complete ? '' : t('periodReport.runningSuffix')}</option>
               ))}
-            </select>
+            </Select>
           </label>
           <button type="button" className="icon-command" aria-label={t('periodReport.refreshAria')} title={t('periodReport.refreshAria')} onClick={() => void reload()} disabled={loading}><RefreshCw size={16} aria-hidden="true" /></button>
         </div>

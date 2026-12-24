@@ -27,6 +27,7 @@ import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { InfoTip } from './InfoTip';
 import '../styles/workbuddyAnalytics.css';
 import { getLang, localized, t, useLang, type MessageKey } from '../i18n';
+import { Select } from './Select';
 
 // The per-turn drawer is also used by the details page; load it on demand here.
 const SessionAnalysisDrawer = lazy(() => import('./SessionAnalysisDrawer'));
@@ -454,7 +455,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
           </div>
         </div>
         <div className="behavior-selection-bar">
-          <label>{t('behavior.pickDate')} <select aria-label={t('behavior.pickDateAria')} value={selectedDateValue} onChange={event => setSelectedDate(event.target.value || null)}><option value="">{t('behavior.pickDatePlaceholder')}</option>{dates.map(date => <option key={date} value={date}>{date}</option>)}</select></label>
+          <label>{t('behavior.pickDate')} <Select aria-label={t('behavior.pickDateAria')} value={selectedDateValue} onChange={event => setSelectedDate(event.target.value || null)}><option value="">{t('behavior.pickDatePlaceholder')}</option>{dates.map(date => <option key={date} value={date}>{date}</option>)}</Select></label>
           <button type="button" disabled={!selectedDateValue} onClick={() => selectedDateValue && onSelectDate?.(selectedDateValue)}>{t('behavior.viewDay')}</button>
           {selectedHour !== null && <button type="button" onClick={() => setSelectedHour(null)}>{t('behavior.clearHour')}</button>}
         </div>
@@ -535,7 +536,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
           </div>
         </div>
         <div className="panel behavior-request-sizes">
-          <div className="workbuddy-card-header"><h2>{t('behavior.sizes')}</h2><label>{t('behavior.sizesModel')} <select aria-label={t('behavior.sizesModelAria')} value={currentRequestModel?.model || ''} onChange={event => setSelectedModel(event.target.value)}>{data.requestSizes.map(item => <option key={item.model} value={item.model}>{item.model}</option>)}</select></label></div>
+          <div className="workbuddy-card-header"><h2>{t('behavior.sizes')}</h2><label>{t('behavior.sizesModel')} <Select aria-label={t('behavior.sizesModelAria')} value={currentRequestModel?.model || ''} onChange={event => setSelectedModel(event.target.value)}>{data.requestSizes.map(item => <option key={item.model} value={item.model}>{item.model}</option>)}</Select></label></div>
           {currentRequestModel && <><p className="behavior-percentile-copy">{t('behavior.sizesCopy', { count: formatNum(currentRequestModel.requests), p50: formatTokens(currentRequestModel.p50), p90: formatTokens(currentRequestModel.p90), max: formatTokens(currentRequestModel.max) })}<InfoTip label={t('behavior.sizesInfoLabel')}>{t('behavior.sizesInfo')}</InfoTip></p><div className="behavior-chart"><EChart option={requestSizeOption} ariaLabel={t('behavior.sizesAria')} /></div></>}
         </div>
       </>}

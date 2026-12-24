@@ -264,8 +264,8 @@ test.describe('下拉只有一种外观（评审 V4）', () => {
     await expect(interval).toHaveValue('1800');
   });
 
-  test('设置之外沿用旧类名的下拉并进同一个箭头与圆角', async ({ page }) => {
-    // 这几页各自的工具栏规则会用 `padding`、`background` 简写盖掉箭头，逐页量一遍。
+  test('设置之外的下拉也都经 <Select> 渲染：同一个箭头、圆角与 44px 高度', async ({ page }) => {
+    // 这几页各自的工具栏规则曾用 `padding`、`background` 简写盖掉箭头，逐页量一遍。
     const places: Array<[string, string]> = [
       ['behavior', '.behavior-analysis-view select'],
       ['reports', 'select.control-select'],
@@ -276,6 +276,8 @@ test.describe('下拉只有一种外观（评审 V4）', () => {
       await openPage(page, hash);
       const select = page.locator(selector).first();
       await expect(select, hash).toBeVisible();
+      await expect(select, hash).toHaveClass(/tl-select/);
+      await expect(page.locator('select:not(.tl-select)'), hash).toHaveCount(0);
       const look = await select.evaluate((node) => {
         const style = getComputedStyle(node);
         return {
@@ -293,6 +295,23 @@ test.describe('下拉只有一种外观（评审 V4）', () => {
       expect(look.height, hash).toBe(44);
     }
   });
+});
+
+test('首启引导标题栏的语言下拉与旁边的图标按钮同高（32px），仍是同一个箭头', async ({ page }) => {
+  await openPage(page, 'dashboard', '?fresh=1');
+  await page.getByRole('button', { name: /^开始使用/ }).click();
+  const dialog = page.getByRole('dialog', { name: '欢迎使用 TokenLedger' });
+  const select = dialog.getByRole('combobox', { name: '界面语言' });
+  await expect(select).toHaveClass(/tl-select/);
+  const look = await select.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { height: Math.round(node.getBoundingClientRect().height), image: style.backgroundImage, appearance: style.appearance };
+  });
+  expect(look.height).toBe(32);
+  expect(look.appearance).toBe('none');
+  expect(look.image).toContain('data:image/svg+xml');
+  const close = await dialog.locator('.onboarding-icon-button').first().boundingBox();
+  expect(Math.round(close!.height)).toBe(32);
 });
 
 test.describe('云端账户：引导与自动读状态（评审 I7）', () => {

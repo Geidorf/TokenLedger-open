@@ -72,14 +72,19 @@
 }
 .onboarding-icon-button:active:not(:disabled) { transform: scale(var(--press-scale-icon)); }
 
-.onboarding-lang {
+/* 引导标题栏的语言下拉与旁边 32px 的图标按钮同高：统一下拉外观时它一度被抬到 44px，
+   这里按 `.tl-select` 的权重写回原来的尺寸，只多出给箭头让的右内边距。 */
+select.tl-select.onboarding-lang {
   flex: none;
+  min-height: 32px;
   height: 32px;
   max-width: 128px;
-  padding: 0 8px;
+  padding-block: 0;
+  padding-inline: 8px 26px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-button);
-  background: transparent;
+  background-color: transparent;
+  background-position: right 6px center;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }

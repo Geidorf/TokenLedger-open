@@ -28,7 +28,7 @@
   background: color-mix(in srgb, var(--color-bg-panel) 72%, transparent);
   box-shadow: var(--shadow-xs);
 }
-.usage-toolbar .control-select { min-height: 44px; border-color: transparent; border-radius: var(--radius-button); background-color: var(--color-bg-subtle); padding: 0 10px; color: var(--color-text-secondary); font-size: var(--font-size-md); }
+.usage-toolbar .control-select { min-height: 44px; border-color: transparent; border-radius: var(--radius-button); background-color: var(--color-bg-subtle); padding-block: 0; color: var(--color-text-secondary); font-size: var(--font-size-md); }
 .usage-toolbar .control-select:hover { background-color: var(--color-bg-hover-mid); color: var(--color-text-primary); }
 .usage-toolbar .icon-command { min-height: 44px; gap: 6px; border-color: transparent; border-radius: var(--radius-button); background: transparent; padding: 0 12px; color: var(--color-text-secondary); font-size: var(--font-size-md); }
 .usage-toolbar .icon-command > svg { color: var(--color-text-tertiary); }

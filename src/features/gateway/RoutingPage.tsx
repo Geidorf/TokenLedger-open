@@ -34,6 +34,7 @@ import { DecisionTrace } from './DecisionTrace';
 import { readExternalGateway, useRoutingLive } from './useRoutingLive';
 import { t, useLang } from '../../i18n';
 import type { GatewayNotify } from './types';
+import { Select } from '../../components/Select';
 
 interface PageProps {
   onNotify: GatewayNotify;
@@ -114,9 +115,9 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
       {isNew && <label className="mw-field"><span>ID</span><input value={group.id} onChange={(event) => set({ id: event.target.value })} required /><small>{t('routing.editor.idHint', { id: group.id || 'ID' })}</small></label>}
       <label className="mw-field">
         <span>{t('routing.editor.strategy')}</span>
-        <select className="mw-native-select" value={group.strategy} onChange={(event) => set({ strategy: event.target.value as RoutingStrategy })}>
+        <Select className="mw-native-select" value={group.strategy} onChange={(event) => set({ strategy: event.target.value as RoutingStrategy })}>
           {STRATEGIES.map((strategy) => <option key={strategy} value={strategy}>{STRATEGY_LABEL[strategy]}</option>)}
-        </select>
+        </Select>
         <small>{STRATEGY_HINT[group.strategy]}</small>
       </label>
 
@@ -144,10 +145,10 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
           ))}
         </ol>
         <div className="mw-editor-row">
-          <select className="mw-native-select is-compact" aria-label={t('routing.editor.pickMember')} value={candidate} onChange={(event) => setCandidate(event.target.value)}>
+          <Select className="mw-native-select is-compact" aria-label={t('routing.editor.pickMember')} value={candidate} onChange={(event) => setCandidate(event.target.value)}>
             <option value="">{t('routing.editor.pickMemberPlaceholder')}</option>
             {available.map((option) => <option key={option.value} value={option.value}>{option.value}</option>)}
-          </select>
+          </Select>
           <button type="button" className="mw-btn is-ghost" disabled={!candidate} onClick={() => { set({ members: [...group.members, candidate] }); setCandidate(''); }}><Plus className="h-3.5 w-3.5" />{t('routing.editor.addMember')}</button>
         </div>
       </section>
@@ -158,14 +159,14 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
         {group.rules.map((rule, index) => (
           <div key={index} className="mw-rule-edit">
             <span>{t('routing.editor.when')}</span>
-            <select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleCondition')} value={rule.condition.kind} onChange={(event) => setRule(index, { ...rule, condition: defaultCondition(event.target.value as RuleKind) })}>
+            <Select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleCondition')} value={rule.condition.kind} onChange={(event) => setRule(index, { ...rule, condition: defaultCondition(event.target.value as RuleKind) })}>
               {RULE_KINDS.map((kind) => <option key={kind} value={kind}>{RULE_KIND_LABEL[kind]}</option>)}
-            </select>
+            </Select>
             <ConditionFields condition={rule.condition} onChange={(condition) => setRule(index, { ...rule, condition })} />
             <span>{t('routing.editor.useFirst')}</span>
-            <select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleMember')} value={rule.member} onChange={(event) => setRule(index, { ...rule, member: event.target.value })}>
+            <Select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleMember')} value={rule.member} onChange={(event) => setRule(index, { ...rule, member: event.target.value })}>
               {group.members.map((member) => <option key={member} value={member}>{member}</option>)}
-            </select>
+            </Select>
             <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.deleteRule')} onClick={() => set({ rules: group.rules.filter((_, i) => i !== index) })}><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
         ))}
@@ -176,10 +177,10 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
 
       <label className="mw-field">
         <span>{t('routing.editor.affinity')}</span>
-        <select className="mw-native-select" value={group.sessionTtlSecs} onChange={(event) => set({ sessionTtlSecs: Number(event.target.value) })}>
+        <Select className="mw-native-select" value={group.sessionTtlSecs} onChange={(event) => set({ sessionTtlSecs: Number(event.target.value) })}>
           {TTL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           {!TTL_OPTIONS.some((option) => option.value === group.sessionTtlSecs) && <option value={group.sessionTtlSecs}>{ttlLabel(group.sessionTtlSecs)}</option>}
-        </select>
+        </Select>
         <small>{t('routing.editor.affinityHint')}</small>
       </label>
 

@@ -10,6 +10,7 @@ import { formatCustomRangeLabel } from '../utils/rangeDisplay';
 import { FOCUSABLE_SELECTOR, focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
 import { t, useLang, type MessageKey } from '../i18n';
 import { useExitTransition } from '../hooks/useExitTransition';
+import { Select } from './Select';
 
 const RANGE_OPTIONS: Array<[RangeKey, MessageKey]> = [
   ['today', 'range.today'],
@@ -336,7 +337,7 @@ export function CloudDeviceSelect({ deviceFilter, deviceList, onDeviceFilterChan
   useLang();
   const localDeviceId = useLocalDeviceId();
   return (
-    <select
+    <Select
       className="control-select"
       aria-label={t('cloudDevice.aria')}
       value={deviceFilter}
@@ -348,7 +349,7 @@ export function CloudDeviceSelect({ deviceFilter, deviceList, onDeviceFilterChan
           {deviceOptionLabel(machine, localDeviceId)}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 

@@ -451,7 +451,8 @@
 .app-shell .mw-select,
 .app-shell .mw-value-btn {
   border-color: var(--color-border);
-  background: var(--shell-field);
+  /* 只改底色：`background` 简写会把下拉的箭头一起抹掉（select.css）。 */
+  background-color: var(--shell-field);
 }
 
 .app-shell .mw-value-btn:hover,

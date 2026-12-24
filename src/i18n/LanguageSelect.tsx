@@ -11,6 +11,7 @@ export function LanguageSelect({ className = 'settings-select' }: { className?: 
   const t = useT();
   const preference = useLangPreference();
   return (
+    // 分层规定 i18n 不依赖界面层，这里不能用 `<Select>`；手写同一个类名，外观仍由 select.css 统一。
     <select
       className={`tl-select ${className}`}
       aria-label={t('language.switch.label')}

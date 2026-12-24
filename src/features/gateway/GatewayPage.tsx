@@ -12,6 +12,7 @@ import { CopyButton, ProviderIcon, RevealCopyButton } from './ui';
 import { InfoTip } from '../../components/InfoTip';
 import { t, useLang } from '../../i18n';
 import { ContentSamplingPanel, useContentSamplingStatus } from './ContentSamplingPanel';
+import { Select } from '../../components/Select';
 
 interface GatewayData {
   status: GatewayStatus;
@@ -133,9 +134,9 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
             <div className="mw-copy-field">
               <span className="mw-copy-label">{t('gateway.connect.model')}</span>
               {options.length > 0 ? (
-                <select className="mw-native-select is-compact" value={sampleModel} onChange={(event) => setModel(event.target.value)} aria-label={t('gateway.connect.sampleModel')}>
+                <Select className="mw-native-select is-compact" value={sampleModel} onChange={(event) => setModel(event.target.value)} aria-label={t('gateway.connect.sampleModel')}>
                   {options.map((option) => <option key={option.value} value={option.value}>{option.value}</option>)}
-                </select>
+                </Select>
               ) : <span className="mw-copy-value is-mono">{sampleModel}</span>}
               <CopyButton text={sampleModel} label={t('gateway.connect.copyModel')} />
             </div>

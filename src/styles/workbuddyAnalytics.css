@@ -16,7 +16,9 @@
 /* T10.150：范围快选改用共享 .segmented 轨道 + 滑动选中指示（tl-seg），
    自身只负责跟自定义区间输入并排布局，不再自带边框/底色的外层小卡片。 */
 .behavior-range-bar { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
-.behavior-range-bar input, .behavior-analysis-view select { min-width:8.5rem; min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-input); padding:0 .6rem; color:var(--color-text-primary); background:var(--color-bg-input); }
+.behavior-range-bar input { min-width:8.5rem; min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-input); padding:0 .6rem; color:var(--color-text-primary); background:var(--color-bg-input); }
+/* 下拉的形状、描边与底色来自 `<Select>`（select.css）；这里只管宽度。 */
+.behavior-analysis-view select { min-width:8.5rem; }
 .behavior-selection-bar button { min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-button); padding:.4rem .75rem; background:var(--color-bg-elevated); color:var(--color-text-primary); cursor:pointer; }
 .behavior-selection-bar button:disabled { opacity:.5; cursor:not-allowed; }
 .behavior-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-4); }

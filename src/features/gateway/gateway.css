@@ -56,7 +56,7 @@
 .mw-page-stack.mw-gateway-stack { gap: var(--space-5); }
 .mw-routing .mw-routing-main { gap: var(--space-4); }
 .mw-field textarea { resize: vertical; min-height: 64px; }
-.mw-native-select.is-compact { padding: 5px 8px; font-family: inherit; font-size: var(--font-size-xs); }
+.mw-native-select.is-compact { padding-block: 5px; font-family: inherit; font-size: var(--font-size-xs); }
 .mw-note.is-danger .mw-btn { margin-left: 8px; }
 .mw-warning-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .mw-diff-lines { white-space: pre; }
