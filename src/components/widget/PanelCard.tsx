@@ -1,11 +1,14 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { CloudUpload, Power, ScanLine } from 'lucide-react';
 import { RoutingStage, RoutingStageEmpty } from '../../features/gateway/RoutingStage';
 import type { RoutingScene, SceneFlow } from '../../features/gateway/routingScene';
 import { describeQuotaItem, quotaStateTail, type CardModel, type CardQuotaItem } from './cardModel';
-import { ChangeChip, QuotaNotice, Status, type QuotaNoticeActions } from './LedgerCard';
-import { DisclosureNote } from '../Disclosure';
+import { ChangeChip, QuotaItems, QuotaNotice, Status, type QuotaNoticeActions } from './LedgerCard';
+import { IconSwap } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
+import { useAwaited } from '../../hooks/useAwaited';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { meterFillTransform } from '../../utils/motion';
 import { t } from '../../i18n';
 
@@ -39,9 +42,9 @@ export interface TrayPanelStatus {
 }
 
 export interface PanelControls {
-  /** null = 还在读，或设置页预览。 */
+  /** null = 还在读。 */
   status: TrayPanelStatus | null;
-  /** 正在切换的那一项：按钮转圈、禁用，避免连点。 */
+  /** 正在切换的那一项：等得久了图标转圈，期间都不能再按。 */
   pending: PanelToggleTarget | null;
   error: string;
   onToggle: (target: PanelToggleTarget, enabled: boolean) => void;
@@ -109,44 +112,37 @@ function toggleOn(status: TrayPanelStatus, id: PanelToggleTarget): boolean {
   return !status.scanPaused;
 }
 
-function Toggles({
-  controls,
-  staticPreview,
-  showGateway,
-}: {
-  controls: PanelControls | null;
-  staticPreview: boolean;
-  showGateway: boolean;
-}) {
+function Toggles({ controls, showGateway }: { controls: PanelControls | null; showGateway: boolean }) {
   const status = controls?.status ?? null;
+  const row = useRef<HTMLDivElement>(null);
   const visibleToggles = showGateway ? TOGGLES : TOGGLES.filter((toggle) => toggle.id !== 'gateway');
+  useMovedItems(row, visibleToggles.map((toggle) => toggle.id).join());
   return (
-    <div className="wl-toggles" role="group" aria-label={t('widgetPanel.togglesAria')}>
+    <div ref={row} className="wl-toggles" role="group" aria-label={t('widgetPanel.togglesAria')}>
       {visibleToggles.map((toggle) => {
-        const on = status ? toggleOn(status, toggle.id) : toggle.id !== 'gateway';
-        const glyph = <toggle.icon size={15} strokeWidth={2} aria-hidden="true" />;
+        // 没读到之前不写是开是关；设置页预览画的是示意，都写「开」。
+        const known = !controls || status !== null;
+        const on = status ? toggleOn(status, toggle.id) : !controls;
         const body = (
           <>
-            {glyph}
+            <IconSwap icon={toggle.icon} active={controls?.pending === toggle.id} className="wl-toggle-icon" />
             <span className="wl-toggle-label">{toggle.label}</span>
-            <span className="wl-toggle-state" aria-hidden="true">{t(on ? 'widgetPanel.on' : 'widgetPanel.off')}</span>
+            {known && <span className="wl-toggle-state" aria-hidden="true">{t(on ? 'widgetPanel.on' : 'widgetPanel.off')}</span>}
           </>
         );
-        if (staticPreview || !controls || !status) {
+        if (!controls) {
           return <span key={toggle.id} className="wl-toggle" data-on={on ? 'true' : undefined} title={toggle.hint}>{body}</span>;
         }
-        const pending = controls.pending === toggle.id;
         return (
           <button
             key={toggle.id}
             type="button"
-            role="switch"
-            aria-checked={on}
+            role={known ? 'switch' : undefined}
+            aria-checked={known ? on : undefined}
             aria-label={toggle.name}
             className="wl-toggle"
             data-on={on ? 'true' : undefined}
-            data-pending={pending ? 'true' : undefined}
-            disabled={controls.pending !== null}
+            disabled={!known || controls.pending !== null}
             title={toggle.hint}
             onClick={() => (toggle.id === 'gateway' && on ? controls.onCloseGateway() : controls.onToggle(toggle.id, !on))}
           >
@@ -158,17 +154,37 @@ function Toggles({
   );
 }
 
-export function PanelCard({ model, now, scene, loaded, controls, noticeActions, toolbar, staticPreview = false }: {
+/** 最近几条路由：新的一条从上面进来，原有的往下让。 */
+function RecentRoutes({ flows }: { flows: readonly SceneFlow[] }) {
+  const list = useRef<HTMLOListElement>(null);
+  useMovedItems(list, flows.map((flow) => flow.id).join());
+  return (
+    <ol ref={list} className="wl-recent" aria-label={t('widgetPanel.recentAria')}>
+      {flows.map((flow) => {
+        const route = describeRecentRoute(flow);
+        return (
+          <li key={flow.id} data-outcome={route.outcome}>
+            <i aria-hidden="true" />
+            <span className="wl-recent-path">{route.path}</span>
+            <span className="wl-meta">{route.outcome === 'pending' ? t('widgetPanel.pending') : formatAgo(flow.at, Date.now())}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function PanelCard({ model, now, scene, loaded, controls, noticeActions, toolbar }: {
   model: CardModel;
   now: number;
   /** null = 设置页预览：不读网关，只画示意。 */
   scene: RoutingScene | null;
   loaded: boolean;
+  /** null = 设置页预览：开关画成一样，但不可聚焦、不可点。 */
   controls: PanelControls | null;
   noticeActions?: QuotaNoticeActions | null;
   /** 桌面小组件的悬停工具条（盖在「更新于」上）。 */
   toolbar?: ReactNode;
-  staticPreview?: boolean;
 }) {
   const quota = model.quota;
   const items = quota.kind === 'ready' ? quota.items.slice(0, PANEL_QUOTA_LIMIT) : [];
@@ -176,53 +192,57 @@ export function PanelCard({ model, now, scene, loaded, controls, noticeActions, 
   const showGateway = Boolean(controls?.status?.gatewayEnabled) || Boolean(scene && !scene.empty);
   const gateway = gatewayState(controls?.status ?? null);
   const recent = scene && !scene.empty ? scene.flows.slice(0, PANEL_RECENT_LIMIT) : [];
+  const waiting = model.loading && !model.status.error;
+  const entry = useAwaited(waiting) ? ' tl-arrive' : '';
+  const quotaEntry = useAwaited(quota.kind === 'loading') ? ' tl-arrive' : '';
+  const stageEntry = useAwaited(Boolean(scene) && !loaded) ? ' tl-arrive' : '';
   return (
-    <div className="wl-card" data-layout="panel">
+    <div className={waiting ? 'wl-card tl-late' : 'wl-card'} data-layout="panel">
       <section className="wl-panel-usage" aria-label={t('widgetPanel.usageAria')}>
         <div className="wl-row wl-title">
           <span className="wl-cap">{t('widgetPanel.today')}</span>
-          <Status status={model.status} className="wl-under-toolbar" />
+          <Status status={model.status} className={`wl-under-toolbar${entry}`} />
         </div>
         {toolbar}
         <div className="wl-panel-hero">
           <div className="wl-panel-hero-main">
-            <span className="wl-num wl-panel-cost">{model.cost}</span>
+            <span className={`wl-num wl-panel-cost${entry}`}>{model.cost}</span>
             <span className="wl-meta">{t('widget.estimatedCost')}</span>
           </div>
           <div className="wl-panel-hero-side">
-            <span className="wl-panel-tokens"><b>{model.tokens}</b> {t('widget.effectiveTokens')}</span>
-            <span className="wl-meta">{t('widgetPanel.records', { count: model.records })}</span>
-            <ChangeChip change={model.change} short />
+            <span className={`wl-panel-tokens${entry}`}><b>{model.tokens}</b> {t('widget.effectiveTokens')}</span>
+            <span className={`wl-meta${entry}`}>{t('widgetPanel.records', { count: model.records })}</span>
+            <ChangeChip change={model.change} className={entry} short />
           </div>
         </div>
       </section>
       <hr className="wl-hr" />
-      <section className="wl-panel-quota" aria-label={t('widgetPanel.quotaAria')}>
+      <section className="wl-panel-quota" data-kind={quota.kind} aria-label={t('widgetPanel.quotaAria')}>
         <div className="wl-row wl-title">
           <span className="wl-cap">{t('widgetPanel.quotaCap')}</span>
-          <span className="wl-meta">
+          <span className={`wl-meta${quotaEntry}`}>
             {quota.kind !== 'ready' ? '' : hidden > 0
               ? t('widgetPanel.quotaHidden', { shown: items.length, hidden })
               : t('widgetPanel.quotaSorted', { count: quota.items.length })}
           </span>
         </div>
         {quota.kind === 'ready' ? (
-          <ul className="wl-qbars">
-            {items.map((item) => <QuotaBar key={item.key} item={item} now={now} />)}
-          </ul>
+          <QuotaItems items={items} className={`wl-qbars${quotaEntry}`}>
+            {(item) => <QuotaBar key={item.key} item={item} now={now} />}
+          </QuotaItems>
         ) : (
           <QuotaNotice quota={quota} actions={noticeActions} ringSize={44} />
         )}
       </section>
-      {showGateway && (
-        <>
+      <Disclosure className="wl-panel-live" open={showGateway} ready={!controls || controls.status !== null}>
+        {() => <>
           <hr className="wl-hr" />
           <section className="wl-panel-gateway" aria-label={t('widgetPanel.gatewayAria')}>
             <div className="wl-row wl-title">
               <span className="wl-cap">{t('widgetPanel.gatewayCap')}</span>
               <span className="wl-gw-state" data-tone={gateway.tone}><i aria-hidden="true" />{gateway.text}</span>
             </div>
-            <div className="wl-panel-stage">
+            <div className={`wl-panel-stage${stageEntry}`}>
               {!scene ? (
                 <div className="rs-empty is-compact" role="note">
                   <b>{t('widgetPanel.stageEmptyTitle')}</b>
@@ -234,24 +254,11 @@ export function PanelCard({ model, now, scene, loaded, controls, noticeActions, 
                 <RoutingStage scene={scene} variant="compact" title={t('widgetPanel.stageAria')} />
               )}
             </div>
-            {recent.length > 0 && (
-              <ol className="wl-recent" aria-label={t('widgetPanel.recentAria')}>
-                {recent.map((flow) => {
-                  const route = describeRecentRoute(flow);
-                  return (
-                    <li key={flow.id} data-outcome={route.outcome}>
-                      <i aria-hidden="true" />
-                      <span className="wl-recent-path">{route.path}</span>
-                      <span className="wl-meta">{route.outcome === 'pending' ? t('widgetPanel.pending') : formatAgo(flow.at, Date.now())}</span>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
+            {recent.length > 0 && <RecentRoutes flows={recent} />}
           </section>
-        </>
-      )}
-      <Toggles controls={controls} staticPreview={staticPreview} showGateway={showGateway} />
+        </>}
+      </Disclosure>
+      <Toggles controls={controls} showGateway={showGateway} />
       <DisclosureNote className="wl-meta is-error wl-panel-error" role="alert">{controls?.error}</DisclosureNote>
     </div>
   );

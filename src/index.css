@@ -7968,6 +7968,22 @@
     animation-iteration-count: 1 !important;
   }
 
+  /* How long something has to last before the page remarks on it is a wait, not a
+     motion. It stays, or every quick read and every saved switch would blink. */
+  .tl-late,
+  .tl-action[data-now="busy"] > .tl-action-now {
+    animation-delay: var(--motion-hover) !important;
+  }
+
+  .tl-held[data-held],
+  .tl-swap[data-active="busy"] > svg,
+  .tl-action[data-now="busy"] > .tl-action-idle,
+  :where(button, input, select, textarea):where(:disabled),
+  :where(button:not([role="switch"])):where(:disabled)::before,
+  :where(button:not([role="switch"])):where(:disabled)::after {
+    transition-delay: var(--motion-hover) !important;
+  }
+
   .skeleton-pulse {
     animation: none !important;
     background-position: 0 0 !important;

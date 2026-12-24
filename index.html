@@ -22,6 +22,14 @@
             ua.indexOf('macintosh') >= 0 ||
             ua.indexOf('mac os x') >= 0;
           document.documentElement.setAttribute('data-platform', isMac ? 'macos' : 'other');
+          // A widget window holds one card; its page has no backdrop of its own.
+          if (location.search.indexOf('view=widget') >= 0) {
+            document.documentElement.setAttribute('data-view', 'widget');
+            document.documentElement.setAttribute(
+              'data-widget-window',
+              location.search.indexOf('mode=desktop') >= 0 ? 'desktop' : 'tray'
+            );
+          }
         } catch (e) {}
         try {
           var stored = localStorage.getItem('tokenledger:theme');
@@ -51,6 +59,23 @@
       html[data-theme='light'] {
         background-color: #f4f5f7;
         color: #0f1729;
+      }
+      /* The tray widget fills its window, so the page behind it is the card's
+         own colour (src/styles/widget.css) from the first frame on. The
+         desktop widget's window is see-through around the rounded card: there
+         is nothing to show until the card is. */
+      html[data-view='widget'] {
+        background-color: #0e1116;
+      }
+      html[data-view='widget']:where([data-theme='light']) {
+        background-color: #ffffff;
+      }
+      html[data-view='widget']:where([data-widget-window='desktop']) {
+        background-color: transparent;
+      }
+      html[data-view='widget'] body,
+      html[data-view='widget'] #root {
+        background: transparent;
       }
       /* macOS: keep the first paint transparent so the native vibrancy
          material isn't masked by an opaque flash before the bundle loads. */

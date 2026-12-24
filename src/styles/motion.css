@@ -14,7 +14,8 @@
      carries data; springiness is reserved for the selection indicator.
    - The final prefers-reduced-motion block in index.css cuts every duration
      and delay declared here to ~0 and stops infinite loops, so these rules
-     need no guard of their own.
+     need no guard of their own. Only the waits before "still working" signs
+     stay: they are not motion.
    - Every keyframe shared by more than one place lives here, and a keyframe
      always runs with the same duration and curve. The table of durations and
      curves is in tokens.css.

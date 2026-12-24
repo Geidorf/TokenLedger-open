@@ -5258,6 +5258,9 @@ test('global focus-visible and reduced-motion safeguards remain present', () => 
   assert.match(rule, /animation-duration:\s*1ms !important;/);
   assert.match(rule, /animation-delay:\s*0ms !important;/);
   assert.match(rule, /animation-iteration-count:\s*1 !important;/);
+  // 「等多久才说还在等」不是动效：减弱时照样等，不然每次快速读取、每存一项设置都会闪一下。
+  assert.match(rule, /\.tl-late,[^{}]*\{\s*animation-delay:\s*var\(--motion-hover\) !important;/);
+  assert.match(rule, /\.tl-held\[data-held\],[^{}]*:disabled[^{}]*\{\s*transition-delay:\s*var\(--motion-hover\) !important;/);
   assert.match(styles, /:where\(button, select, input, textarea, a\):focus-visible/);
   assert.match(styles, /outline:\s*2px solid var\(--color-primary\)/);
 });

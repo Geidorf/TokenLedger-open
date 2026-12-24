@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AppSettings, StatsData } from '../types';
@@ -57,8 +57,6 @@ const readExternalFeed = async () => toExternalSnapshot(await invoke<PeerLiveSna
 interface WidgetSnapshot {
   stats: StatsData;
   range: WidgetRange;
-  /** null = 额度还在读（或这个板式不画额度）；额度慢到几十秒也不许挡住本机统计的首屏。 */
-  quota: WidgetQuotaRead | null;
   loadedAt: Date;
 }
 
@@ -73,6 +71,8 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   // 顶栏的范围分段是本次会话的临时覆盖，设置里的「默认范围」才是每次打开的起点。
   const [rangeOverride, setRangeOverride] = useState<WidgetRange | null>(null);
   const [snapshot, setSnapshot] = useState<WidgetSnapshot | null>(null);
+  // 额度不分范围，读一次可能要几十秒：重读期间留着上一份。null = 还没读到过，或这个板式不画额度。
+  const [quota, setQuota] = useState<WidgetQuotaRead | null>(null);
   const [errors, setErrors] = useState<Partial<Record<WidgetRange, CardFailure>>>({});
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -100,24 +100,19 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     const current = beginRequest(generation);
     try {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      // 整次读取失败（invoke 被拒绝）与「成功读到但没有来源」分开携带，不在这里就地吞成 []
-      // （P2-1，T10.192 修复轮）：吞成 [] 会让 readWidgetQuota 之后无法分辨这两种情况。
+      // 额度来源可能耗时数十秒，各走各的：不挡住本机缓存统计的首屏，统计读不到也照样画额度。
+      // 整次读取失败（invoke 被拒绝）与「成功读到但没有来源」分开（P2-1，T10.192 修复轮）。
       const quotaRequest = needsQuotaRef.current
-        ? invoke<unknown>('get_local_quota_providers')
-          .then((response) => ({ failed: false as const, response }))
-          .catch(() => ({ failed: true as const, response: null as unknown }))
-        : null;
+        ? invoke<unknown>('get_local_quota_providers').then(readWidgetQuota, failedWidgetQuota)
+        : Promise.resolve(null);
+      void quotaRequest.then((read) => {
+        if (isCurrentRequest(generation, current)) setQuota(read);
+      });
       const stats = await readStats({ scope: 'local', query: normalizeStatsQuery({ range: nextRange, timezone }) }, 'ignore');
       if (!isCurrentRequest(generation, current)) return;
       const loadedAt = new Date();
       lastLoadedAt.current = loadedAt.getTime();
-      setSnapshot({ stats, range: nextRange, quota: null, loadedAt });
-      // 额度来源可能耗时数十秒，不能挡住本机缓存统计的首屏。
-      void quotaRequest?.then((result) => {
-        if (!isCurrentRequest(generation, current)) return;
-        const quota = result.failed ? failedWidgetQuota() : readWidgetQuota(result.response);
-        setSnapshot((value) => value && ({ ...value, quota }));
-      });
+      setSnapshot({ stats, range: nextRange, loadedAt });
       setErrors((value) => ({ ...value, [nextRange]: undefined }));
     } catch {
       if (!isCurrentRequest(generation, current)) return;
@@ -148,7 +143,8 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   }, [loadConfig]);
   useNativeEvents(() => listen('settings-updated', () => void loadConfig()), [loadConfig]);
 
-  useEffect(() => {
+  // 赶在画出来之前：设置刚读到的那一帧就是挂件自己的主题。
+  useLayoutEffect(() => {
     const root = document.documentElement;
     const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: light)') : null;
     const apply = () => {
@@ -231,6 +227,8 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   const changeRange = (next: WidgetRange) => {
     if (next === range) return;
     setRangeOverride(next);
+    // 那一段上回没读到的错误不算数了，等这回的结果；手上正画着的那一段（切走又切回来）照旧带着它的状态。
+    if (snapshot?.range !== next) setErrors((value) => ({ ...value, [next]: undefined }));
   };
 
   const refresh = async () => {
@@ -278,15 +276,18 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     void invoke('set_desktop_widget_enabled', { enabled: false }).catch(() => undefined);
   };
 
-  const currentSnapshot = snapshot?.range === range ? snapshot : null;
+  // 换了范围、新的一段还没有结果：留着刚才那一段，标题与状态都是它自己的（托盘面板固定写「今日」，不留别的范围）。
+  const held = snapshot !== null && snapshot.range !== range && !errors[range] && layout !== 'panel';
+  const frame = held || snapshot?.range === range ? snapshot : null;
+  const shownRange = frame?.range ?? range;
   const model = useMemo(() => buildCardModel({
-    range,
-    stats: currentSnapshot?.stats ?? null,
-    loadedAt: currentSnapshot?.loadedAt ?? null,
-    failure: errors[range] ?? null,
-    quota: buildCardQuota(currentSnapshot?.quota ?? null, config.providerId),
+    range: shownRange,
+    stats: frame?.stats ?? null,
+    loadedAt: frame?.loadedAt ?? null,
+    failure: errors[shownRange] ?? null,
+    quota: buildCardQuota(quota, config.providerId),
     theme,
-  }), [range, currentSnapshot, errors, config.providerId, theme]);
+  }), [shownRange, frame, errors, quota, config.providerId, theme]);
 
   const actions: WidgetActions = {
     refresh: () => void refresh(),
@@ -304,7 +305,8 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
       className="widget-root"
       data-range={range}
       data-mode={mode}
-      data-layout={layout}
+      // 设置还没读到时只有卡片底：先画默认板式再换，会闪一下别的样子。
+      data-layout={configReady ? layout : undefined}
       data-card-theme={theme}
       data-toolbar={mode === 'desktop' ? (hovered ? 'shown' : 'hidden') : undefined}
       // 桌面小组件除工具条外整张卡都是拖动区（方案 §6.6）：`deep` 让子元素也能拖，按钮自己挡住拖动。
@@ -322,10 +324,10 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
         if (event.key === 'Escape' && mode === 'popover') hide();
       }}
     >
-      {mode === 'popover' && (
+      {mode === 'popover' && configReady && (
         <TrayTopBar range={range} showRange={showsRange} onRange={changeRange} actions={actions} busy={busy} />
       )}
-      {layout === 'panel' ? (
+      {!configReady ? null : layout === 'panel' ? (
         <PanelCard
           model={model}
           now={now}
@@ -351,6 +353,7 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
         <LedgerCard
           layout={layout}
           model={model}
+          held={held}
           now={now}
           noticeActions={mode === 'popover' ? { openSettings, openMain } : null}
           toolbar={mode === 'desktop' ? <DesktopToolbar shown={hovered} at={toolbarAt} actions={actions} busy={busy} /> : null}

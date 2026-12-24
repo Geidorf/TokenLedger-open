@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useAwaited } from '../../hooks/useAwaited';
 import { RoutingStage, RoutingStageEmpty } from '../../features/gateway/RoutingStage';
 import type { RoutingScene } from '../../features/gateway/routingScene';
 import { t } from '../../i18n';
@@ -10,6 +11,8 @@ import { t } from '../../i18n';
  */
 export function RoutingCard({ scene, loaded, toolbar }: { scene: RoutingScene | null; loaded: boolean; toolbar?: ReactNode }) {
   const stats = scene?.stats;
+  const waiting = Boolean(scene) && !loaded;
+  const entry = useAwaited(waiting) ? ' tl-arrive' : '';
   const summary = !scene
     ? t('widget.routing.previewNote')
     : !loaded
@@ -25,10 +28,10 @@ export function RoutingCard({ scene, loaded, toolbar }: { scene: RoutingScene | 
     <div className="wl-card" data-layout="routing">
       <div className="wl-row wl-title">
         <span className="wl-cap">{t('widget.routing.title')}</span>
-        <span className="wl-meta wl-under-toolbar">{summary}</span>
+        <span className={`wl-meta wl-under-toolbar${waiting ? ' tl-late' : entry}`}>{summary}</span>
       </div>
       {toolbar}
-      <div className="wl-routing">
+      <div className={`wl-routing${entry}`}>
         {!scene ? (
           <div className="rs-empty is-compact" role="note">
             <b>{t('widget.routing.chain')}</b>
