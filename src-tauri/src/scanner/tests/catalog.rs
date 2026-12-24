@@ -101,6 +101,8 @@ fn placeholder_models_never_enter_price_discovery() {
         "roo-unknown",
         "kilocode-unknown",
         "goose-unknown",
+        "trae-unknown",
+        "deepseek-unknown",
     ] {
         assert_eq!(model_discovery_key(placeholder), None, "{placeholder}");
     }
@@ -221,12 +223,14 @@ fn every_tool_declares_its_identities_and_repeated_ones_agree() {
 fn every_fallback_price_is_in_the_bundled_table() {
     let prices: Value = serde_json::from_str(include_str!("../../../prices.json")).unwrap();
     for tool in ledger_tools() {
-        assert!(
-            prices.get(tool.fallback_price).is_some(),
-            "{} 的兜底价 {} 不在 prices.json 里",
-            tool.id,
-            tool.fallback_price
-        );
+        let placeholder = tool.placeholder_price.map(|(_, price)| price);
+        for key in std::iter::once(tool.fallback_price).chain(placeholder) {
+            assert!(
+                prices.get(key).is_some(),
+                "{} 的兜底价 {key} 不在 prices.json 里",
+                tool.id
+            );
+        }
     }
 }
 

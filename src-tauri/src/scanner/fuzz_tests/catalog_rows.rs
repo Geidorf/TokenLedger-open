@@ -244,20 +244,24 @@ struct Written {
     models: BTreeSet<String>,
 }
 
+/// 只开一个工具的扫描选项。
+fn only(id: &str) -> ScanOptions {
+    ScanOptions {
+        disabled_tools: SCAN_TOOLS
+            .iter()
+            .filter(|other| other.id != id)
+            .map(|other| other.id.to_string())
+            .collect(),
+        ..ScanOptions::default()
+    }
+}
+
 /// 只开一个工具跑一遍完整扫描，收下它入账的身份、前缀与型号。
 fn scan_into(written: &mut Written, tool: &crate::scanner::catalog::ScanTool) {
     let dir = TempDir::new("catalog_db");
     let db = dir.0.join("ledger.db");
     crate::db::init_test_db(&db).unwrap();
-    let options = ScanOptions {
-        disabled_tools: SCAN_TOOLS
-            .iter()
-            .filter(|other| other.id != tool.id)
-            .map(|other| other.id.to_string())
-            .collect(),
-        ..ScanOptions::default()
-    };
-    run_scan_with_options(&db, &options).unwrap();
+    run_scan_with_options(&db, &only(tool.id)).unwrap();
     let conn = crate::db::get_connection(&db).unwrap();
     let mut rows = conn
         .prepare("SELECT tool, unique_key, model FROM token_logs")
@@ -315,14 +319,45 @@ const UNLISTED_PLACEHOLDERS: [&str; 9] = [
     "kilo-model",
 ];
 
-/// 没写型号时，扫描器按该工具的默认型号入账；是真实型号，不是占位名。
-const DEFAULT_MODELS: [&str; 2] = ["deepseek-v4-pro", "MiniMax-M2.7"];
-
 /// 登记了、但现在的扫描器不再写的占位名：只为过滤旧账本里的行。
 const LEGACY_PLACEHOLDERS: [&str; 3] = ["gemini-3.5-flash-agent", "minimax-model", "hermes-agent"];
 
+/// 旧版本把没写的型号记成真实型号。重读同一份日志不能改写、也不能重复那些行。
+fn rescan_keeps_rows_with_an_invented_model() {
+    for (id, invented) in [("trae", "MiniMax-M2.7"), ("deepseekgui", "deepseek-v4-pro")] {
+        let dir = TempDir::new("catalog_rescan");
+        let db = dir.0.join("ledger.db");
+        crate::db::init_test_db(&db).unwrap();
+        let options = only(id);
+        run_scan_with_options(&db, &options).unwrap();
+        let conn = crate::db::get_connection(&db).unwrap();
+        let rows = || -> (i64, i64, i64) {
+            conn.query_row(
+                "SELECT COUNT(*), SUM(model = ?1), SUM(sync_status = 1) FROM token_logs",
+                [invented],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap()
+        };
+        let (total, ..) = rows();
+        assert!(total > 0, "{id}");
+        assert_eq!(rows(), (total, 0, 0), "{id} 不再写真实型号");
+        conn.execute("UPDATE token_logs SET model = ?1", [invented])
+            .unwrap();
+        conn.execute("UPDATE token_logs SET sync_status = 1", [])
+            .unwrap();
+        assert_eq!(rows(), (total, total, total), "{id}");
+        conn.execute("DELETE FROM scan_checkpoints", []).unwrap();
+        run_scan_with_options(&db, &options).unwrap();
+        assert_eq!(rows(), (total, total, total), "{id}");
+    }
+}
+
 fn check_home(models: bool) {
     write_home(models);
+    if !models {
+        rescan_keeps_rows_with_an_invented_model();
+    }
     let mut problems = Vec::new();
     for (id, written) in scan_home() {
         let tool = SCAN_TOOLS.iter().find(|tool| tool.id == id).unwrap();
@@ -347,9 +382,7 @@ fn check_home(models: bool) {
                 .models
                 .iter()
                 .map(String::as_str)
-                .filter(|model| {
-                    !UNLISTED_PLACEHOLDERS.contains(model) && !DEFAULT_MODELS.contains(model)
-                })
+                .filter(|model| !UNLISTED_PLACEHOLDERS.contains(model))
                 .collect();
             let missing: Vec<&&str> = registered
                 .difference(&seen)

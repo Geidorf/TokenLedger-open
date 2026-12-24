@@ -75,6 +75,8 @@ pub(crate) struct LedgerTool {
     pub(crate) cost_is_estimated: bool,
     /// 型号不在价格表里时用哪个条目估价。
     pub(crate) fallback_price: &'static str,
+    /// 来源没写型号时的占位名，以及它单独用的估价条目；`None` 表示同样用 `fallback_price`。
+    pub(crate) placeholder_price: Option<(&'static str, &'static str)>,
     /// 一行就是一次模型请求，可以按提示长度套用长上下文分档。
     pub(crate) per_request: bool,
 }
@@ -84,6 +86,7 @@ const fn estimated(id: &'static str, fallback_price: &'static str) -> LedgerTool
         id,
         cost_is_estimated: true,
         fallback_price,
+        placeholder_price: None,
         per_request: false,
     }
 }
@@ -100,6 +103,21 @@ impl LedgerTool {
         Self {
             per_request: true,
             ..self
+        }
+    }
+
+    const fn pricing_placeholder(self, model: &'static str, price: &'static str) -> Self {
+        Self {
+            placeholder_price: Some((model, price)),
+            ..self
+        }
+    }
+
+    /// `model` 不在价格表里时用哪个条目估价。
+    pub(crate) fn unlisted_price(&self, model: &str) -> &'static str {
+        match self.placeholder_price {
+            Some((placeholder, price)) if placeholder == model => price,
+            _ => self.fallback_price,
         }
     }
 }
@@ -299,18 +317,21 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         id: "trae",
         label: "Trae",
         detect: &[DetectPath::Home(".trae")],
-        ledger: &[estimated("trae", "minimax-model")],
+        ledger: &[
+            estimated("trae", "minimax-model").pricing_placeholder("trae-unknown", "minimax-m2.7")
+        ],
         sources: &[source("trae_", SourceFamily::Trae)],
-        placeholder_models: &[],
+        placeholder_models: &["trae-unknown"],
         flow: ScanFlow::Checkpointed(TRAE_CHECKPOINT_SOURCE_KIND, scan_trae),
     },
     ScanTool {
         id: "deepseekgui",
         label: "DeepSeek GUI",
         detect: &[DetectPath::Home(".deepseekgui")],
-        ledger: &[estimated("deepseek", "deepseek")],
+        ledger: &[estimated("deepseek", "deepseek")
+            .pricing_placeholder("deepseek-unknown", "deepseek-v4-pro")],
         sources: &[source("deepseekgui_", SourceFamily::DeepSeekGui)],
-        placeholder_models: &[],
+        placeholder_models: &["deepseek-unknown"],
         flow: ScanFlow::Checkpointed(DEEPSEEKGUI_CHECKPOINT_SOURCE_KIND, scan_deepseekgui),
     },
     ScanTool {
