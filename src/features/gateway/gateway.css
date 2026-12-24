@@ -88,6 +88,9 @@
 .mw-agent-actions { display: flex; gap: 6px; align-items: center; }
 .mw-led.is-off { background: var(--color-text-tertiary); box-shadow: none; }
 .mw-led.is-danger { background: var(--color-danger-text); box-shadow: none; }
+/* 状态行的「当前并发 / 上限」：平时是次要文字，占满时换警示色。 */
+.mw-concurrency { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mw-concurrency.is-full { color: var(--color-warning-text); font-weight: var(--weight-semibold); white-space: normal; }
 
 /* T10.300e: identity stays readable, with keyboard focus exposing every character. */
 .mw-routing .mw-decision-top { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:4px 8px; }

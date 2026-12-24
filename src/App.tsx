@@ -16,6 +16,7 @@ import { ToastRegion, toastAutoDismissMs } from './components/Toast';
 import { dismissActiveToast, enqueueToast, type QueuedToast } from './utils/toastQueue';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { FirstRunGuide } from './features/onboarding/FirstRunGuide';
+import { readOnboardingVisibility } from './features/onboarding/onboardingState';
 import {
   cloudStatsIdentity,
   hasCloudCapability,
@@ -107,6 +108,9 @@ function MainApp() {
 
   // Tab & Scroll state
   const [activeTab, setActiveTab] = useState<Tab>(() => initialTabFromLocation());
+  // 最近看的用量子页：设置页的「回到用量」回到这里，而不是一律回概览。
+  const lastUsageTabRef = useRef<Tab>('dashboard');
+  if (isUsageTab(activeTab)) lastUsageTabRef.current = activeTab;
   const contentRef = useRef<HTMLElement>(null);
   const tabScrollPositions = useRef<Record<Tab, number>>({ dashboard: 0, logs: 0, behavior: 0, allowances: 0, reports: 0, settings: 0, agents: 0, providers: 0, gateway: 0, gatewaylog: 0, routing: 0 });
   const [gatewayRefreshKey, setGatewayRefreshKey] = useState(0);
@@ -531,10 +535,33 @@ function MainApp() {
   // 本机账本行数；未读到或读取失败时为 null，空态与新手引导都不据此下结论。
   const localRecordCount = maintenance.dbInfo && !maintenance.dbInfoError ? maintenance.dbInfo.totalRecords : null;
   const localLedgerEmpty = localRecordCount === 0;
+  // 首次使用（评审 P6）：没见过引导、账本 0 行的电脑，由引导请 App 读一次本机日志。后端冷启动扫描
+  // 若还在跑，这次调用并进同一趟，结束时一起返回。从启动到这趟读完之间，看板原位显示「正在读取本机
+  // 日志…」而不是空状态；`pending` 盖住「账本刚读到 0 行、扫描还没发起」的那一帧。
+  const [firstRunRead, setFirstRunRead] = useState<'pending' | 'reading' | 'done'>(
+    () => (readOnboardingVisibility() === null ? 'pending' : 'done'),
+  );
+  const triggerScanRef = useRef(statsHook.triggerScan);
+  triggerScanRef.current = statsHook.triggerScan;
+  const startFirstRunRead = useCallback(() => {
+    setFirstRunRead('reading');
+    void triggerScanRef.current({ quiet: true }).finally(() => setFirstRunRead('done'));
+  }, []);
+  const readingLocalLogs = localLedgerEmpty && (firstRunRead !== 'done' || busy.scan);
   // 模型接入总开关（U-112）；undefined 表示设置还没读到，不据此跳页。
   const modelAccessEnabled = settings.appSettings.model_access_enabled;
-  // 一级入口常驻：这四个页面始终可进入，页内自己说明「模型接入已关闭」。
-  // 曾经在总开关关闭时把 tab 重定向回概览，导致深链失效、也让这些功能无法被发现。
+  // 总开关关着时这四页没有可看的内容，顶栏也不给入口（评审 I1）。旧 hash、深链、引导与别处的
+  // changeTab 仍可能把 activeTab 指到它们：统一在这里改落到设置的「模型接入」分区并说一句原因，
+  // 那里有开关本身，打开后四页立刻可进。设置还没读到（undefined）时不下结论，先画骨架。
+  const modelTabBlocked = isModelTab(activeTab) && modelAccessEnabled !== true;
+  useEffect(() => {
+    if (!isModelTab(activeTab) || modelAccessEnabled !== false) return;
+    if (directTabFromHash(window.location.hash) === activeTab) {
+      window.history.replaceState(null, '', '#settings-model-access');
+    }
+    openSettings('settings-model-access');
+    showMessage('info', t('app.info.modelAccessOff'));
+  }, [activeTab, modelAccessEnabled, openSettings, showMessage]);
   const { noteSavedFields } = settings;
   const handleModelAccessChanged = useCallback((next: AppSettings) => {
     noteSavedFields({
@@ -567,12 +594,12 @@ function MainApp() {
         onSync={triggerCloudSync}
         onCheckCloudStatus={checkCloudStatusAndOpenSettings}
         onWallpaper={statsHook.triggerWallpaper}
-        onOpenShareCard={handleOpenShareCard}
         wallpaperBusy={busy.wallpaper}
         appVersion={appVersion}
+        modelAccessEnabled={modelAccessEnabled}
       />
       <main className="app-main">
-        {isModelTab(activeTab) ? (
+        {modelTabBlocked ? null : isModelTab(activeTab) ? (
           <Suspense fallback={null}>
             <ModelWorkspaceHeader page={activeTab} onOpenGateway={() => changeTab('gateway')} refreshKey={gatewayRefreshKey} />
           </Suspense>
@@ -589,6 +616,7 @@ function MainApp() {
           themeMode={theme.mode}
           onThemeChange={theme.set}
           onTabChange={changeTab}
+          onBackToUsage={modelAccessEnabled === true ? undefined : () => changeTab(lastUsageTabRef.current)}
           dataStatus={{
             loading: statsHook.statsLoading || busy.scan || busy.sync,
             stale: Boolean(statsHook.stats?.meta?.stale),
@@ -633,6 +661,7 @@ function MainApp() {
                   statsError={statsHook.statsError}
                   statsErrorAction={statsHook.statsErrorAction}
                   scanBusy={busy.scan}
+                  readingLocalLogs={readingLocalLogs}
                   syncBusy={busy.sync}
                   activeTools={statsHook.activeTools}
                   topModels={statsHook.topModels}
@@ -773,7 +802,8 @@ function MainApp() {
               )}
             />
           )}
-          {isModelTab(activeTab) && (
+          {modelTabBlocked && <LoadingSkeleton className="h-64" />}
+          {isModelTab(activeTab) && !modelTabBlocked && (
             <Suspense fallback={<LoadingSkeleton className="h-64" />}>
               <ModelWorkspaceContent
                 page={activeTab}
@@ -969,6 +999,7 @@ function MainApp() {
         settingsBusy={busy.settings}
         gatewayRefreshKey={gatewayRefreshKey}
         onScan={() => void statsHook.triggerScan()}
+        onFirstRun={startFirstRunRead}
         onSync={() => void triggerCloudSync()}
         onModelAccessChanged={handleModelAccessChanged}
         onEnablePhoneRouting={() => settings.updateSetting('routing_publish_enabled', true)}

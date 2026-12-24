@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { Cloud, FolderSearch, LayoutGrid, RefreshCw, Settings, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react';
+import { Cloud, FolderSearch, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
 import { CacheFlowPanel } from './CacheFlowPanel';
 import { UsageAnomalyPanel } from './UsageAnomalyPanel';
@@ -36,7 +36,7 @@ import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { useTheme } from '../hooks/useTheme';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
 import { effectiveVisibleQuotaSourceKeys, orderQuotaSourceKeys, quotaSourceKey, useDashboardDisplayPreferences } from '../hooks/useDashboardDisplayPreferences';
-import { DASHBOARD_CARDS, DASHBOARD_CARD_IDS, type DashboardCardId } from '../utils/dashboardLayout';
+import { DASHBOARD_CARD_IDS, type DashboardCardId } from '../utils/dashboardLayout';
 import { useDashboardLayouts } from '../hooks/useDashboardLayouts';
 import '../styles/dashboardLayout.css';
 import { localized, t } from '../i18n';
@@ -53,6 +53,11 @@ interface DashboardTabProps {
   statsError: string;
   statsErrorAction: StatsErrorAction | null;
   scanBusy: boolean;
+  /**
+   * 本机账本还是 0 行、而首次读取（或一次手动扫描）正在进行：空状态的位置改成「正在读取本机日志…」，
+   * 读完仍是空的才给空状态与下一步（评审 P6）。
+   */
+  readingLocalLogs?: boolean;
   syncBusy: boolean;
   activeTools: ToolStat[];
   /** Token 排行图用的前 8 个模型。 */
@@ -221,41 +226,6 @@ export function dashboardQueryIdentity(
   return `cloud\u001e${cloudIdentity ?? ''}\u001e${deviceFilter}`;
 }
 
-export interface DashboardRefreshCopy {
-  busy: boolean;
-  label: string;
-  ariaLabel: string;
-}
-
-export function dashboardRefreshCopy({
-  scope,
-  statsLoading,
-  scanBusy,
-  syncBusy,
-}: {
-  scope: 'local' | 'cloud';
-  statsLoading: boolean;
-  scanBusy: boolean;
-  syncBusy: boolean;
-}): DashboardRefreshCopy {
-  if (scope === 'cloud') {
-    if (syncBusy) {
-      return { busy: true, label: t('dashboard.action.cloudSyncing'), ariaLabel: t('dashboard.action.cloudSyncingAria') };
-    }
-    if (statsLoading) {
-      return { busy: true, label: t('dashboard.action.cloudLoading'), ariaLabel: t('dashboard.action.cloudLoadingAria') };
-    }
-    return { busy: false, label: t('dashboard.action.cloudSync'), ariaLabel: t('dashboard.action.cloudSyncAria') };
-  }
-  if (scanBusy) {
-    return { busy: true, label: t('dashboard.action.scanning'), ariaLabel: t('dashboard.action.scanningAria') };
-  }
-  if (statsLoading) {
-    return { busy: true, label: t('dashboard.action.cloudLoading'), ariaLabel: t('dashboard.action.localLoadingAria') };
-  }
-  return { busy: false, label: t('dashboard.action.scan'), ariaLabel: t('dashboard.action.scanAria') };
-}
-
 export function shouldShowDeviceDistribution(
   scope: 'local' | 'cloud',
   stats: StatsData,
@@ -334,6 +304,7 @@ export function DashboardTab({
   statsError,
   statsErrorAction,
   scanBusy,
+  readingLocalLogs = false,
   syncBusy,
   activeTools: activeToolsProp,
   topModels: topModelsProp,
@@ -512,7 +483,6 @@ export function DashboardTab({
   const emptyActionAriaLabel = scope === 'cloud'
     ? cloudSyncButtonAriaLabel
     : scanBusy ? t('dashboard.scanNow.busyAria') : t('dashboard.scanNow.label');
-  const dashboardRefresh = dashboardRefreshCopy({ scope, statsLoading, scanBusy, syncBusy });
   const quotaRecoveryBusy = quotaLoading || quotaSyncStatus.state === 'syncing';
   // The visible freshness source moved into DashboardContextBar; keep one
   // local formatted value for the footer title so the established full-date
@@ -543,22 +513,13 @@ export function DashboardTab({
       };
     });
   }, [quotaProviders, displayPreferences.preferences]);
-  const moduleOptions = layoutCards.map(item => ({
-    id: item.id,
-    label: DASHBOARD_CARDS[item.id].label,
-    visible: item.visible,
-    width: item.width,
-    widths: DASHBOARD_CARDS[item.id].widths,
-  }));
+  // 卡片的显示、宽度与顺序只在「编辑布局」里调（评审 I6）；这个弹窗只剩它独有的一件事：
+  // 额度来源显示哪些、按什么顺序。入口在编辑布局的工具条里。
   const preferencesDialog = <DashboardDisplayPreferencesDialog
     open={preferencesOpen}
-    modules={moduleOptions}
     sources={sourceOptions}
     onClose={closePreferences}
-    onReset={() => { displayPreferences.reset(); dashboardLayouts.resetLayout(); }}
-    onModuleVisible={(id, visible) => dashboardLayouts.setCardVisible(id, visible)}
-    onModuleMove={(id, direction) => dashboardLayouts.moveCard(id, layoutCards.findIndex(item => item.id === id) + direction)}
-    onModuleWidth={(id, width) => dashboardLayouts.setCardWidth(id, width)}
+    onReset={displayPreferences.reset}
     onSourceVisible={(id, visible) => displayPreferences.setQuotaSourceVisible(id, visible, sourceOptions.map(source => source.id))}
     onSourceMove={(id, direction) => displayPreferences.moveQuotaSource(id, direction, sourceOptions.map(source => source.id))}
   />;
@@ -651,7 +612,6 @@ export function DashboardTab({
               {heldRangeStatus}
             </div>
           </div>
-          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />{t('dashboard.display.adjust')}</button>
         </div>
         {cloudDayNote}
         {cloudRecovery && (
@@ -710,6 +670,26 @@ export function DashboardTab({
           hiddenSourceIds={displayPreferences.preferences.hiddenQuotaSourceIds}
         />
         }
+        {scope === 'local' && readingLocalLogs ? (
+        <section className="panel empty-panel reading-logs-panel" role="status" aria-label={t('dashboard.reading.regionAria')}>
+          <div className="empty-icon"><LoaderCircle className="h-5 w-5 animate-spin" /></div>
+          <div>
+            <h2>{t('dashboard.reading.title')}</h2>
+            <p>{t('dashboard.reading.hint')}</p>
+          </div>
+          <div className="zero-data-diagnostics">
+            <div className="zero-data-diagnostics-head">
+              <FolderSearch className="h-4 w-4 text-primary" />
+              <span>{t('dashboard.reading.lookingFor')}</span>
+            </div>
+            <ul className="zero-data-paths-grid">
+              {registeredToolDisplayNames().map((name) => (
+                <li className="zero-data-path-chip" key={name}><strong>{name}</strong></li>
+              ))}
+            </ul>
+          </div>
+        </section>
+        ) : (
         <section className="panel empty-panel" aria-label={t('dashboard.empty.regionAria')}>
           <div className="empty-icon">
             {scope === 'cloud' ? <Cloud className="h-5 w-5" /> : <RefreshCw className="h-5 w-5" />}
@@ -766,7 +746,7 @@ export function DashboardTab({
             </div>
           )}
         </section>
-        {preferencesDialog}
+        )}
       </div>
     );
   }
@@ -780,7 +760,6 @@ export function DashboardTab({
           <button className="ghost-inline" type="button" aria-pressed={editingLayout} onClick={() => setEditingLayout(value => !value)}>
             <LayoutGrid className="h-4 w-4" />{editingLayout ? t('dashboard.layout.done') : t('dashboard.layout.edit')}
           </button>
-          <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />{t('dashboard.display.adjust')}</button>
         </div>
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
           {!hasPageTitle && <h1 className="sr-only">{t('dashboard.title.srOnly')}</h1>}
@@ -795,26 +774,14 @@ export function DashboardTab({
           />
           {heldRangeStatus}
         </div>
-        <div className="dashboard-refresh-status">
-          <button
-            className="primary-inline"
-            type="button"
-            onClick={scope === 'cloud' ? onSync : onScan}
-            disabled={dashboardRefresh.busy || (scope === 'cloud' && cloudSyncDisabled)}
-            aria-label={dashboardRefresh.ariaLabel}
-            title={scope === 'cloud' ? cloudSyncButtonTitle : dashboardRefresh.ariaLabel}
-            aria-describedby={scope === 'cloud' ? cloudSyncDescriptionId : undefined}
-            aria-busy={dashboardRefresh.busy || undefined}
-          >
-            <RefreshCw className={`h-4 w-4 ${dashboardRefresh.busy ? 'animate-spin' : ''}`} />
-            {dashboardRefresh.label}
-          </button>
-          {refreshCompletedAt && (
+        {/* 扫描与同步是全局动作，入口在窗口顶栏（评审 I6）；这里只给读屏留下上次完成的时间。 */}
+        {refreshCompletedAt && (
+          <div className="dashboard-refresh-status">
             <time className="sr-only" dateTime={refreshCompletedAt}>
               {t('dashboard.refreshedAt', { time: formatLocalDateTime(refreshCompletedAt) })}
             </time>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {cloudRecovery && (
@@ -863,6 +830,7 @@ export function DashboardTab({
         onDelete={() => dashboardLayouts.deleteLayout(dashboardLayouts.layout.id)}
         onReset={dashboardLayouts.resetLayout}
         onDone={() => setEditingLayout(false)}
+        onOpenQuotaSources={openPreferences}
       />}
 
       <DashboardLayoutGrid

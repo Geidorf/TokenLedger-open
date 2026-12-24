@@ -20,10 +20,13 @@ interface Shot {
 }
 
 const SHOTS: Shot[] = [
+  // 首次使用不再自动弹出引导（看板原位显示读取进度），配图要的是引导清单：从右下角点开。
   { name: 'first-run', hash: 'dashboard', query: '?fresh=1', prepare: async (page) => {
+    await page.getByRole('region', { name: '新手引导' }).getByRole('button', { name: /开始使用/ }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
   } },
   { name: 'first-run-en', hash: 'dashboard', query: '?fresh=1&lang=en', prepare: async (page) => {
+    await page.getByRole('region', { name: 'Getting started' }).getByRole('button', { name: /steps done/ }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
   } },
   { name: 'usage-overview', hash: 'dashboard' },

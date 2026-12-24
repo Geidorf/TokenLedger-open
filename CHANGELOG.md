@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Gateway page status line shows how many requests the local gateway is handling against its limit ("In flight 2 / 8"). When the limit is reached it turns into a warning that says new requests get a 503.
 - Before an update changes the local ledger's schema, the app now saves a copy of the old ledger next to it as `tokenboard.v<old schema version>.bak` and keeps the two most recent copies. A new install leaves no copy. If the copy cannot be saved (for example the disk is full), the ledger is left untouched and the app says so instead of upgrading.
 - Shared usage from another computer's local gateway can now reach the cloud dashboard: the selected
   WebDAV folders are read per source computer, de-duplicated by origin, and uploaded so Android shows
@@ -33,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- First launch no longer opens the setup guide as a dialog over the dashboard. On a computer with an empty ledger the app reads the local logs right away and the dashboard shows "Reading local logs…" in place, switching to the overview as soon as data arrives; the empty state with next steps appears only when that read finds nothing. The remaining setup steps (gateway, cloud sync, phone wallpaper) wait in the bottom-right "Get started n/4" chip, and the guide can still be opened from the chip or from Settings.
+- The top bar now shows the Usage / Agents / Providers / Gateway / Routing switcher only while Model access is on; with it off the app is a single usage workspace and the switcher is not drawn. Opening an Agents, Providers, Gateway or Routing link while Model access is off lands on Settings › Model access with a short notice, and the settings header gains a "Usage" back button.
+- Between 601 and 1080 px wide, the usage page header stays on one row: Local / Cloud scope and the theme switch move into a "Data scope and theme" menu, which leaves more than half of a 640×520 window for content. The records table shows a right-edge fade and a "more columns" button while columns are hidden to the right.
+- One entry per action on the dashboard: cards are shown, hidden, resized and reordered only in "Edit layout" (the separate "Adjust display" dialog is reduced to quota-source visibility and order, opened from the edit bar); the page-level "Refresh scan" / "Sync" button is gone because the top-bar scan and sync buttons run the same actions; the share-card button lives only in the page toolbar.
+- Sessions now uses the same time-range control as Overview and Records (Today, Last 3 days, This week, This month, This year, All, Custom). Reports keep their own week / month period picker because a report always covers one whole calendar period.
 - Online price table updates now come from a separate release channel (the repository's `prices` branch) that maintainers publish to by hand, instead of from every change merged into `main`. Until a table has been published there, the app keeps using its built-in table without showing an error.
 - When the local gateway is already handling its maximum of 8 requests, the `503` it returns now carries `Retry-After: 1`, so clients and SDKs that honour it retry on their own. The gateway status also reports how many requests are in progress and the limit.
 - The desktop crate's package metadata now states the MIT licence, the project as author and the repository address instead of template placeholders.
@@ -72,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A failed statistics read is reported once: Reports and cloud Records already show the failure in the page with a retry button, so the toast repeating the same sentence no longer appears there. Pages that cannot show it (Sessions, Quotas, local Records) still get the toast.
 - A failed dashboard load or scan no longer shows a toast on top of the error card that already explains it and offers a retry.
 - Dismissing a dialog with Esc no longer leaves a focus ring around the whole content area.
 - Estimated costs in the records table line up on the decimal point.

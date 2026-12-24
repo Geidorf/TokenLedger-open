@@ -36,6 +36,7 @@ export interface IpcResponses {
   local_backup_apply: LocalBackupApplyResult;
   peer_live_snapshot: PeerLiveSnapshot;
   peer_sync_shared_list: PeerSharedListing;
+  refresh_scan: { message: string };
   routing_publish_status: RoutingPublishStatus;
   set_autostart_enabled: AppSettings;
   set_budget_settings: BudgetSettings;

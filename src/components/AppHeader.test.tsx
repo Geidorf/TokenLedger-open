@@ -524,6 +524,47 @@ describe('用量页头二级分段', () => {
     expect(screen.queryByRole('navigation', { name: '用量子页' })).toBeNull();
     expect(screen.getByText('设置与云端')).toBeInTheDocument();
   });
+  it('设置页的「用量」回程只在传入时出现（顶栏没有一级分段时由 App 传入，评审 I1）', () => {
+    const onBackToUsage = vi.fn();
+    const { rerender } = render(<AppHeader {...props} activeTab="settings" onTabChange={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: '用量' })).toBeNull();
+    rerender(<AppHeader {...props} activeTab="settings" onTabChange={vi.fn()} onBackToUsage={onBackToUsage} />);
+    fireEvent.click(screen.getByRole('button', { name: '用量' }));
+    expect(onBackToUsage).toHaveBeenCalledOnce();
+    // 用量页自己有子页分段，不需要回程。
+    rerender(<AppHeader {...props} activeTab="dashboard" onTabChange={vi.fn()} onBackToUsage={onBackToUsage} />);
+    expect(screen.queryByRole('button', { name: '用量' })).toBeNull();
+  });
+
+  it('数据范围与主题的收纳按钮：说明当前范围，展开后点外面或按 Esc 收起并还焦点；设置页没有（评审 V3）', async () => {
+    const { rerender } = render(<AppHeader {...props} activeTab="dashboard" onTabChange={vi.fn()} />);
+    const toggle = screen.getByRole('button', { name: '数据范围与主题（当前：本地机器）' });
+    const shell = document.querySelector('.header-controls-shell')!;
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-controls', 'header-controls');
+    expect(shell).not.toHaveAttribute('data-open');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(shell).toHaveAttribute('data-open');
+    // 点浮层里的控件不收起。
+    fireEvent.mouseDown(screen.getByRole('button', { name: '云端汇总' }));
+    expect(shell).toHaveAttribute('data-open');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(shell).not.toHaveAttribute('data-open');
+    expect(toggle).toHaveFocus();
+    fireEvent.click(toggle);
+    fireEvent.mouseDown(document.body);
+    expect(shell).not.toHaveAttribute('data-open');
+    // 换页就收起。
+    fireEvent.click(toggle);
+    rerender(<AppHeader {...props} activeTab="logs" onTabChange={vi.fn()} />);
+    await waitFor(() => expect(document.querySelector('.header-controls-shell')).not.toHaveAttribute('data-open'));
+    rerender(<AppHeader {...props} dataScope="cloud" activeTab="logs" onTabChange={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '数据范围与主题（当前：云端汇总）' })).toBeInTheDocument();
+    rerender(<AppHeader {...props} activeTab="settings" onTabChange={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /^数据范围与主题/ })).toBeNull();
+  });
+
   it('云端汇总暂时用不了：在按钮旁原位说明，给出去「云端账户」的按钮；Esc 关闭并把焦点还给按钮（评审 I2）', () => {
     const onOpenCloudSettings = vi.fn();
     const onDismiss = vi.fn();

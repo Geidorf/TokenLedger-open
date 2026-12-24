@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
+import { builtInIpc, expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
 // 网关请求日志：开发预览的模拟账本里有一条先 429 再切换成功的组请求（r5）、
 // 一条命中规则的组请求（r6）、一条直连请求和一条 401 失败。
@@ -22,6 +22,39 @@ test.describe('网关请求日志', () => {
     await expect(page.getByRole('list', { name: 'Context 构成' })).toContainText('工具定义');
     await expectNoHorizontalOverflow(page);
   });
+
+  test('网关页状态行显示当前并发与上限；占满时换警示并说明后果，点刷新重读', async ({ page, ipc }) => {
+    await openPage(page, 'gateway');
+    const bar = page.locator('.mw-status-bar');
+    await expect(bar).toContainText('运行中');
+    const normal = bar.getByText('当前并发 2 / 8');
+    await expect(normal).toBeVisible();
+    const normalColor = await normal.evaluate((element) => getComputedStyle(element).color);
+
+    const status = await builtInIpc(page, 'gateway_status');
+    await ipc.override('gateway_status', { value: { ...status, activeRequests: 8, maxActiveRequests: 8 } });
+    await bar.getByRole('button', { name: '刷新' }).click();
+    const full = bar.getByText('当前并发 8 / 8，已满：新请求会收到 503，稍后重试');
+    await expect(full).toBeVisible();
+    expect(await full.evaluate((element) => getComputedStyle(element).color)).not.toBe(normalColor);
+    await expectNoHorizontalOverflow(page);
+
+    // 旧版后端没有这两个字段：整段不显示。
+    await ipc.override('gateway_status', { value: { ...status, activeRequests: undefined, maxActiveRequests: undefined } });
+    await bar.getByRole('button', { name: '刷新' }).click();
+    await expect(bar.getByText(/当前并发/)).toBeHidden();
+    await expect(bar).toContainText('运行中');
+  });
+
+  for (const width of [640, 420]) {
+    test(`${width}px 宽时并发占满的状态行不撑出横向滚动`, async ({ page, ipc }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await ipc.override('gateway_status', { value: { running: true, paused: false, port: 3462, baseUrl: 'http://127.0.0.1:3462/v1', tokenHint: 'tl-…9e1a', error: null, providerCount: 3, enabledCount: 3, activeRequests: 8, maxActiveRequests: 8 } });
+      await openPage(page, 'gateway');
+      await expect(page.locator('.mw-status-bar').getByText(/当前并发 8 \/ 8，已满/)).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    });
+  }
 
   test('筛选、搜索与导出带上同一组条件', async ({ page, ipc }) => {
     await openPage(page, 'gatewaylog');

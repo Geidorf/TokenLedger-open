@@ -305,13 +305,12 @@ interface HeldExpectation {
   /** 各面板收到的范围：必须仍是旧帧的范围，不能换成新范围的名字。 */
   range?: RangeKey;
   stats?: StatsData;
-  refreshName?: string;
 }
 
 /** 等新范围数据的那几拍：旧图和旧标签原样留着、整页标加载中、页头写明新旧两段，没有错误面板也没有骨架。 */
 function expectHeldFrame(
   before: Array<string | null>,
-  { loading, shown, range = 'today', stats = TODAY, refreshName = '正在加载本机看板' }: HeldExpectation,
+  { loading, shown, range = 'today', stats = TODAY }: HeldExpectation,
 ) {
   const contextRangeLabel = ({ '今日': '今日', '本周': '本周', '本月': '本月', '今年': '本年度', '总计': '全部历史' } as Record<string, string>)[loading] ?? loading;
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -320,7 +319,7 @@ function expectHeldFrame(
   expect(chartInstances()).toEqual(before);
   expect(lifecycle.unmounted).toEqual([]);
   expect(dashboardRoot()).toHaveAttribute('aria-busy', 'true');
-  expect(screen.getByRole('button', { name: refreshName })).toHaveTextContent('加载中…');
+  // 页内没有刷新按钮（扫描与同步在窗口顶栏，评审 I6）：加载中由整页 aria-busy 与下面这行提示表达。
   expect(screen.getByTestId('metrics-grid').textContent).toBe(String(stats.summary.inputTokens));
   expect(screen.getByTestId('metrics-grid')).toHaveAttribute('data-range', range);
   expect(screen.getByTestId('trend-panel')).toHaveAttribute('data-range', range);
@@ -370,7 +369,7 @@ describe('DashboardTab 切到未缓存的范围（T10.181）', () => {
     expect(chartInstances()).toEqual(before);
     expect(lifecycle.unmounted).toEqual([]);
     expectSettled(WEEK, 'week');
-    expect(screen.getByRole('button', { name: '刷新并扫描本地日志' })).toHaveTextContent('刷新扫描');
+    expect(screen.queryByRole('button', { name: '刷新并扫描本地日志' })).not.toBeInTheDocument();
   });
 
   it('自定义区间换了起止日期也按范围切换处理，提示写出两段日期', () => {
@@ -483,7 +482,7 @@ describe('DashboardTab 切到未缓存的范围（T10.181）', () => {
     const view = render(<DashboardTab {...propsFor(TODAY, cloud)} />);
     const before = chartInstances();
     view.rerender(<DashboardTab {...propsFor(null, { ...cloud, range: 'week', statsLoading: true })} />);
-    expectHeldFrame(before, { loading: '本周', shown: '今日', refreshName: '正在加载云端看板' });
+    expectHeldFrame(before, { loading: '本周', shown: '今日' });
 
     view.rerender(<DashboardTab {...propsFor(null, { ...cloud, queryIdentity: nextIdentity, range: 'week', statsLoading: true })} />);
     expectSkeleton();
@@ -531,7 +530,7 @@ const waitingKeys = () => backend.waiting.map(({ key }) => key);
 /** 首读与订阅建立后的补偿读取都回来以后再切换；否则补偿读取会晚到并顶掉后面的请求号。 */
 async function settleInitialReads() {
   await waitFor(() => expect(statsReads()).toHaveLength(2));
-  await screen.findByRole('button', { name: '刷新并扫描本地日志' });
+  await screen.findByRole('button', { name: '编辑布局' });
 }
 
 async function resolveWaiting(key: string, stats: StatsData) {
@@ -643,7 +642,7 @@ describe('口径、设备、账户与 Token 口径切换接真实 useStats（T10
     lifecycle.unmounted = [];
 
     fireEvent.click(screen.getByRole('button', { name: '测试：切到本周' }));
-    expectHeldFrame(before, { loading: '本周', shown: '今日', refreshName: '正在加载云端看板' });
+    expectHeldFrame(before, { loading: '本周', shown: '今日' });
 
     change(view);
     expectSkeleton();

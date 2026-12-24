@@ -3,37 +3,27 @@ import { describe, expect, it, vi } from 'vitest';
 import { DashboardDisplayPreferencesDialog } from './DashboardDisplayPreferencesDialog';
 
 describe('DashboardDisplayPreferencesDialog', () => {
-  it('disables the final visible module switch and keeps move-button focus after an update', () => {
-    const onModuleMove = vi.fn();
-    render(<DashboardDisplayPreferencesDialog open modules={[{ id: 'metrics', label: '统计条', visible: true, width: 'full', widths: ['full', 'half'] }]}
-      sources={[{ id: 'codex:consumer', label: 'Codex', visible: true }, { id: 'claude:consumer', label: 'Claude', visible: true }]}
-      onClose={vi.fn()} onReset={vi.fn()} onModuleVisible={vi.fn()} onModuleMove={onModuleMove} onModuleWidth={vi.fn()}
-      onSourceVisible={vi.fn()} onSourceMove={vi.fn()} />);
-    expect(screen.getByRole('switch', { name: '至少保留一张卡片可见：统计条' })).toBeDisabled();
-    const modulesTab = screen.getByRole('tab', { name: '首页卡片' });
-    modulesTab.focus();
-    fireEvent.keyDown(modulesTab, { key: 'ArrowRight' });
-    const sourcesTab = screen.getByRole('tab', { name: '额度来源' });
-    expect(sourcesTab).toHaveFocus();
-    expect(sourcesTab).toHaveAttribute('aria-selected', 'true');
+  it('只列额度来源：最后一个可见来源的开关禁用，移动后焦点留在按钮上；没有卡片分类', () => {
+    const onSourceMove = vi.fn();
+    render(<DashboardDisplayPreferencesDialog open
+      sources={[{ id: 'codex:consumer', label: 'Codex', visible: true }, { id: 'claude:consumer', label: 'Claude', visible: false }]}
+      onClose={vi.fn()} onReset={vi.fn()} onSourceVisible={vi.fn()} onSourceMove={onSourceMove} />);
+    expect(screen.getByRole('dialog', { name: '额度来源显示' })).toBeInTheDocument();
+    // 卡片的显示、宽度与顺序只在「编辑布局」里（评审 I6）。
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: '至少保留一个来源可见：Codex' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: '显示来源：Claude' })).toBeEnabled();
     const move = screen.getByRole('button', { name: '下移来源：Codex' });
     move.focus();
     fireEvent.click(move);
-    expect(onModuleMove).not.toHaveBeenCalled();
+    expect(onSourceMove).toHaveBeenCalledWith('codex:consumer', 1);
     expect(move).toHaveFocus();
   });
 
-  it('keeps width selects inside the focus trap for Shift+Tab', () => {
-    render(<DashboardDisplayPreferencesDialog open
-      modules={[{ id: 'metrics', label: '统计条', visible: true, width: 'full', widths: ['full', 'half'] },
-        { id: 'trend', label: '趋势', visible: true, width: 'full', widths: ['full', 'half'] }]}
-      sources={[]} onClose={vi.fn()} onReset={vi.fn()} onModuleVisible={vi.fn()} onModuleMove={vi.fn()} onModuleWidth={vi.fn()}
-      onSourceVisible={vi.fn()} onSourceMove={vi.fn()} />);
-    const select = screen.getByRole('combobox', { name: '卡片宽度：趋势' });
-    select.focus();
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
-    // 不是第一个可聚焦元素，陷阱不应把焦点绕到末尾的「完成」。
-    expect(screen.getByRole('button', { name: '完成' })).not.toHaveFocus();
+  it('没有额度来源时写明原因', () => {
+    render(<DashboardDisplayPreferencesDialog open sources={[]} onClose={vi.fn()} onReset={vi.fn()} onSourceVisible={vi.fn()} onSourceMove={vi.fn()} />);
+    expect(screen.getByText('暂无额度来源；新来源会默认显示在列表末尾。')).toBeInTheDocument();
   });
 
   it('恢复默认采用行内两步确认并保持完整焦点闭环（进入聚焦取消、Esc/取消归还原按钮、离开收起、异步不抢外部焦点）', async () => {
@@ -43,13 +33,9 @@ describe('DashboardDisplayPreferencesDialog', () => {
     render(
       <DashboardDisplayPreferencesDialog
         open
-        modules={[{ id: 'metrics', label: '统计条', visible: true, width: 'full', widths: ['full', 'half'] }]}
         sources={[]}
         onClose={onClose}
         onReset={onReset}
-        onModuleVisible={vi.fn()}
-        onModuleMove={vi.fn()}
-        onModuleWidth={vi.fn()}
         onSourceVisible={vi.fn()}
         onSourceMove={vi.fn()}
       />,
@@ -96,13 +82,9 @@ describe('DashboardDisplayPreferencesDialog', () => {
     render(
       <DashboardDisplayPreferencesDialog
         open
-        modules={[{ id: 'metrics', label: '统计条', visible: true, width: 'full', widths: ['full', 'half'] }]}
-        sources={[]}
+        sources={[{ id: 'codex:consumer', label: 'Codex', visible: true }]}
         onClose={vi.fn()}
         onReset={vi.fn()}
-        onModuleVisible={vi.fn()}
-        onModuleMove={vi.fn()}
-        onModuleWidth={vi.fn()}
         onSourceVisible={vi.fn()}
         onSourceMove={vi.fn()}
       />,
@@ -111,16 +93,16 @@ describe('DashboardDisplayPreferencesDialog', () => {
     // 1. 点击弹窗空白区（标题文字/头部）-> 收起确认态且焦点归还「恢复默认」，绝不掉到 BODY
     fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
     expect(screen.getByRole('button', { name: '取消' })).toHaveFocus();
-    const heading = screen.getByRole('heading', { name: '调整显示' });
+    const heading = screen.getByRole('heading', { name: '额度来源显示' });
     fireEvent.pointerDown(heading);
     fireEvent.mouseDown(heading);
     expect(screen.queryByRole('button', { name: '确认恢复默认' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '恢复默认' })).toHaveFocus();
     expect(document.activeElement).not.toBe(document.body);
 
-    // 2. 点击禁用控件（唯一卡片的禁用开关）-> 同样收起确认态且焦点归还「恢复默认」，绝不掉到 BODY
+    // 2. 点击禁用控件（唯一来源的禁用开关）-> 同样收起确认态且焦点归还「恢复默认」，绝不掉到 BODY
     fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
-    const disabledSwitch = screen.getByRole('switch', { name: '至少保留一张卡片可见：统计条' });
+    const disabledSwitch = screen.getByRole('switch', { name: '至少保留一个来源可见：Codex' });
     expect(disabledSwitch).toBeDisabled();
     fireEvent.pointerDown(disabledSwitch);
     fireEvent.mouseDown(disabledSwitch);
@@ -131,6 +113,6 @@ describe('DashboardDisplayPreferencesDialog', () => {
     // 3. 若焦点意外落在弹窗外（如 BODY），正向 Tab 立即收口回弹窗首控件
     act(() => { (document.activeElement as HTMLElement | null)?.blur(); });
     fireEvent.keyDown(document, { key: 'Tab' });
-    expect(screen.getByRole('button', { name: '关闭调整显示' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '关闭额度来源显示' })).toHaveFocus();
   });
 });

@@ -34,7 +34,8 @@ for (const width of [640, 1280]) {
 
 test('刚按下的控件在右下角时，提示换到上方，不盖住它', async ({ page, ipc }) => {
   await openPage(page, 'dashboard');
-  const scan = page.getByRole('main').locator('button').filter({ hasText: '刷新扫描' });
+  // 取概览右缘的「数据来源」说明按钮：压矮窗口后它正好落在提示平时停靠的位置。
+  const scan = page.getByRole('main').getByRole('button', { name: '看板数据来源与快照' });
   await expect(scan).toBeVisible();
   // 把窗口压矮，让这个右侧按钮正好落在提示平时停靠的位置。
   const { y, height } = await boxOf(scan);

@@ -12,7 +12,7 @@ import {
   deriveOnboardingSteps,
   OPEN_ONBOARDING_EVENT,
   readOnboardingVisibility,
-  shouldAutoOpen,
+  isFirstRun,
   writeOnboardingVisibility,
   type OnboardingAction,
   type OnboardingFacts,
@@ -44,6 +44,8 @@ export interface FirstRunGuideProps {
   /** Bumped by the app when gateway providers change. */
   gatewayRefreshKey: number;
   onScan: () => void;
+  /** Called once on a first run, when the guide starts as its chip; the app reads the local logs. */
+  onFirstRun: () => void;
   onSync: () => void;
   onModelAccessChanged: (settings: AppSettings) => void;
   onEnablePhoneRouting: () => void;
@@ -62,8 +64,9 @@ function viewFor(stored: OnboardingVisibility | null): View {
 /**
  * First-run guide: a dialog listing the four setup steps with their live
  * state, which folds into a corner chip while the user follows a step
- * elsewhere in the app. Opens by itself only on a computer with an empty
- * local ledger that has never seen it; Settings can reopen it any time.
+ * elsewhere in the app. On a computer with an empty local ledger that has
+ * never seen it, it appears by itself as the chip (never as a dialog over the
+ * dashboard); the chip and Settings open the dialog any time.
  */
 export function FirstRunGuide(props: FirstRunGuideProps) {
   const { facts, gatewayRefreshKey, onNotify } = props;
@@ -77,10 +80,15 @@ export function FirstRunGuide(props: FirstRunGuideProps) {
     if (persist) writeOnboardingVisibility(persist);
   }, []);
 
-  // Auto-open once, when the ledger turns out to be empty on a computer that never saw the guide.
+  // First run (empty ledger on a computer that never saw the guide): start as the corner chip and
+  // ask the app to read the local logs once. The dashboard shows that progress in place, so no
+  // dialog covers it. Storing `minimized` first keeps a second effect run from asking again.
+  const { onFirstRun } = props;
   useEffect(() => {
-    if (shouldAutoOpen(readOnboardingVisibility(), facts.totalRecords)) show('open', 'open');
-  }, [facts.totalRecords, show]);
+    if (!isFirstRun(readOnboardingVisibility(), facts.totalRecords)) return;
+    show('minimized', 'minimized');
+    onFirstRun();
+  }, [facts.totalRecords, onFirstRun, show]);
 
   useEffect(() => {
     const open = () => show('open', 'open');

@@ -1,15 +1,13 @@
-import { localDateKey, userDay } from '../utils/localDate';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from '../utils/format';
 import { getChartThemeTokens } from '../utils/chartTheme';
-import { quickRangeBounds, quickRangeOf, type QuickRange } from '../utils/behaviorQuickRange';
+import { quickRangeBounds, quickRangeOf } from '../utils/behaviorQuickRange';
 import { modelStackOption, singleBarOption } from '../utils/behaviorCharts';
 import { useTheme } from '../hooks/useTheme';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
-import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
   behaviorDrillRange,
   behaviorSessionDetailFilters,
@@ -21,6 +19,7 @@ import {
   type BehaviorSessionRef,
 } from '../hooks/useBehaviorAnalysisSession';
 import { EChart } from './EChart';
+import { RangeControl } from './RangeControls';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
@@ -73,8 +72,9 @@ interface Props {
   scanBusy?: boolean;
 }
 
-const RANGE_OPTION_KEYS: Array<[QuickRange, MessageKey]> = [['today', 'behavior.range.today'], ['threeDays', 'behavior.range.threeDays'], ['sevenDays', 'behavior.range.sevenDays'], ['thirtyDays', 'behavior.range.thirtyDays']];
-const rangeOptions = (): Array<[QuickRange, string]> => RANGE_OPTION_KEYS.map(([id, key]) => [id, t(key)]);
+// 「近 N 天」不再是这一页自己的分段（范围控件与概览、明细同一套，评审 I6），但截至今天的近 N 天
+// 区间仍叫这个名字：口径说明里写「近 7 天」比写两个日期好读。
+const QUICK_RANGE_NAMES: Record<string, MessageKey> = { threeDays: 'behavior.range.threeDays', sevenDays: 'behavior.range.sevenDays', thirtyDays: 'behavior.range.thirtyDays' };
 
 // Presets follow the dashboard's calendar meaning (contract v1.1): this week
 // from Monday, this month from the 1st, this year from January 1st. They are
@@ -83,16 +83,17 @@ const PRESET_NAMES = localized<Exclude<RangeKey, 'custom'>>({ today: 'behavior.r
 
 
 /** The page's name for the current selection; dates come from `meta.start/end`. */
-function behaviorRangeName(range: RangeKey, preset: string): string {
+function behaviorRangeName(range: RangeKey, quick: string | null): string {
   if (range !== 'custom') return PRESET_NAMES[range];
-  return rangeOptions().find(([id]) => id === preset)?.[1] ?? t('behavior.customRange');
+  const key = quick ? QUICK_RANGE_NAMES[quick] : undefined;
+  return key ? t(key) : t('behavior.customRange');
 }
 
 /**
  * A frame's range name for the "keep the old range on screen while a new one
  * loads" notice (T10.201, T10.181 review open point 7). Unlike
- * `behaviorRangeName`, this does not need the quick-pick `preset` state (only
- * tracked for the live selection), so it can also name an older held frame.
+ * `behaviorRangeName`, this does not look at today's date, so it can also name
+ * an older held frame.
  */
 function behaviorRangeSwitchLabel(range: RangeKey, customRange: CustomDateRange | null): string {
   if (range !== 'custom') return PRESET_NAMES[range];
@@ -220,16 +221,8 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [dayOffset, setDayOffset] = useState(0);
-  const [draftStart, setDraftStart] = useState(customRange?.start || '');
-  const [draftEnd, setDraftEnd] = useState(customRange?.end || '');
-  const [preset, setPreset] = useState<string>(range);
-  const [customExpanded, setCustomExpanded] = useState(false);
-  const rangeErrorId = useId();
-  const showCustomRange = customExpanded || preset === 'custom';
-  const invalidDraftRange = Boolean(draftStart && draftEnd && draftEnd < draftStart);
   const palette = getPalette();
   const chartTheme = getChartThemeTokens();
-  const rangeSegRef = useSegmentedIndicator<HTMLDivElement>();
   const toolRankTitleId = useId();
   const sessionRankTitleId = useId();
   // T10.201（T10.181 评审待定点 7）：换范围时旧结果被清空、新结果还没到，这一拍原来落进下面的
@@ -251,16 +244,6 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     ? { range: data.meta.range, start: data.meta.start, end: data.meta.end, timezone: data.meta.timezone, dayStartHour }
     : null;
   const sessionAnalysis = useBehaviorSessionAnalysis(analysedWindow);
-  useEffect(() => {
-    setDraftStart(customRange?.start || '');
-    setDraftEnd(customRange?.end || '');
-  }, [range, customRange]);
-  // Judged again at midnight and when the user's day starts; the check runs on the next render.
-  const hostToday = `${localDateKey(new Date())}|${localDateKey(userDay(new Date(), dayStartHour))}`;
-  useEffect(() => {
-    const next = quickRangeOf(range, customRange, new Date(), dayStartHour);
-    if (next) setPreset(next);
-  }, [range, customRange, hostToday, dayStartHour]);
   // Reset the drill-down selection when the analysed window changes, not on
   // every result: a refresh of the same query keeps the chosen date, hour,
   // model and page (T10.151 hand-off item 5).
@@ -330,7 +313,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     buckets: currentRequestModel?.bins.map(bin => `${formatTokens(bin.lower)}–${formatTokens(bin.upper)}`) ?? [],
     data: currentRequestModel?.bins.map(bin => bin.requests) ?? [],
   }), [chartTheme, currentRequestModel]);
-  const rangeName = behaviorRangeName(range, preset);
+  const rangeName = behaviorRangeName(range, quickRangeOf(range, customRange, new Date(), dayStartHour));
   // `all` is capped to the latest `rangeDayLimit` local days (contract v1.1);
   // say so only when older local records were actually left out.
   const rangeTruncated = data?.meta.range === 'all' && data.meta.rangeTruncated === true;
@@ -404,26 +387,13 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     ? (session: BehaviorSessionRef) => onOpenSession({ session, filters: behaviorSessionDetailFilters(session), range: behaviorDrillRange(analysedWindow) })
     : undefined;
   if (scope === 'cloud') return <section className="content-stack behavior-analysis-view"><div className="panel empty-panel"><Database className="h-5 w-5" /><div>{hasPageTitle ? <h2>{t('behavior.cloud.title')}</h2> : <h1>{t('behavior.cloud.title')}</h1>}<p>{t('behavior.cloud.body')}</p><button className="primary-inline" type="button" onClick={onViewLocal}>{t('behavior.cloud.viewLocal')}</button></div></div></section>;
-  const choosePreset = (id: QuickRange) => {
-    setCustomExpanded(false);
-    setPreset(id);
-    if (id === 'today') return onRangeChange('today');
-    onRangeChange('custom', quickRangeBounds(id, new Date(), dayStartHour));
-  };
+  const lastThirtyDays = quickRangeBounds('thirtyDays', new Date(), dayStartHour);
+  const showingLastThirtyDays = range === 'custom' && customRange?.start === lastThirtyDays.start && customRange.end === lastThirtyDays.end;
   return <section className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
     {/* 范围栏是第一行，与概览/记录的页内工具行同一位置；页名由侧栏与子标签给出，这里不再写可见大标题（T10.276）。 */}
+    {/* 与概览、明细同一套范围控件、同一组选项（评审 I6）：后端对会话分析支持全部预设，没有哪一项要禁用。 */}
     <div className="behavior-range-bar">
-      <div className="segmented tl-seg behavior-range-segmented" role="group" aria-label={t('behavior.rangeAria')} ref={rangeSegRef}>
-        {rangeOptions().map(([id, label]) => <button key={id} type="button" className={!showCustomRange && preset === id ? 'active' : ''} aria-pressed={!showCustomRange && preset === id} onClick={() => choosePreset(id)}>{label}</button>)}
-        <button type="button" className={showCustomRange ? 'active' : ''} aria-pressed={showCustomRange} onClick={() => setCustomExpanded(true)}>{t('behavior.custom')}</button>
-      </div>
-      {showCustomRange && <form className="behavior-custom-range" aria-label={t('behavior.customFormAria')} onSubmit={event => { event.preventDefault(); if (draftStart && draftEnd && !invalidDraftRange) onRangeChange('custom', { start: draftStart, end: draftEnd }); }}>
-        <CalendarDays className="h-4 w-4" aria-hidden="true" />
-        <input aria-label={t('behavior.customStart')} type="date" required aria-invalid={invalidDraftRange || undefined} aria-describedby={invalidDraftRange ? rangeErrorId : undefined} value={draftStart} onChange={event => setDraftStart(event.target.value)} />
-        <span>{t('behavior.to')}</span>
-        <input aria-label={t('behavior.customEnd')} type="date" required aria-invalid={invalidDraftRange || undefined} aria-describedby={invalidDraftRange ? rangeErrorId : undefined} value={draftEnd} onChange={event => setDraftEnd(event.target.value)} />
-        <button type="submit" className="behavior-apply-range" disabled={!draftStart || !draftEnd || invalidDraftRange}>{t('behavior.applyRange')}</button>
-      </form>}
+      <RangeControl range={range} customRange={customRange} onRangeChange={onRangeChange} />
     </div>
     <div className="page-heading behavior-analysis-heading">
       {/* U-102：范围与记录数已在范围栏和指标卡里，口径行收进 ⓘ。 */}
@@ -438,7 +408,6 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         <button className="ghost-inline behavior-refresh-button" type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />{t('behavior.refresh')}</button>
       </div>
     </div>
-    {showCustomRange && invalidDraftRange && <p id={rangeErrorId} className="behavior-range-error" role="alert">{t('behavior.rangeError')}</p>}
     {rangeTruncated && data && <p className="behavior-range-note"><Info className="h-4 w-4" aria-hidden="true" /><span>{t('behavior.allTruncated', { days: formatNum(rangeDayLimit), start: data.meta.start })}</span></p>}
     {/* A failed refresh keeps the previous result on screen; say it is not the latest. */}
     {/* One text column (review F5): the banner spreads its direct children apart. */}
@@ -462,7 +431,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
       />
       {data.summary.requests === 0 ? (!ledgerEmpty ? (
         <EmptyState icon={CalendarDays} title={t('empty.sessions.rangeTitle')} description={t('empty.sessions.rangeDescription')}>
-          {range !== 'custom' || preset !== 'thirtyDays' ? <button type="button" className="secondary-inline" onClick={() => choosePreset('thirtyDays')}>{t('empty.sessions.rangeAction')}</button> : null}
+          {!showingLastThirtyDays ? <button type="button" className="secondary-inline" onClick={() => onRangeChange('custom', lastThirtyDays)}>{t('empty.sessions.rangeAction')}</button> : null}
         </EmptyState>
       ) : (
         <EmptyState icon={FolderSearch} title={t('empty.sessions.title')} description={t('empty.sessions.description')}>

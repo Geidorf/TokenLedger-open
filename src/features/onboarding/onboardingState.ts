@@ -223,11 +223,13 @@ export function writeOnboardingVisibility(value: OnboardingVisibility) {
 }
 
 /**
- * Whether to open the guide on its own: only on a computer that has never
- * seen it and whose local ledger is still empty. Existing users with data
- * are never interrupted; they can open it from Settings.
+ * Whether this is a first run: a computer that has never seen the guide and
+ * whose local ledger is still empty. The app then reads the local logs right
+ * away and shows that progress in the dashboard; the guide starts as its
+ * corner chip instead of a dialog over the dashboard (review P6). Existing
+ * users with data are never interrupted; they can open it from Settings.
  */
-export function shouldAutoOpen(stored: OnboardingVisibility | null, totalRecords: number | null) {
+export function isFirstRun(stored: OnboardingVisibility | null, totalRecords: number | null) {
   return stored === null && totalRecords === 0;
 }
 

@@ -470,6 +470,46 @@
   font-size: var(--font-size-sm);
 }
 
+/* 首次使用：账本还空着、正在读本机日志时，空状态的位置换成这块（评审 P6）。与上面的空状态同一张脸，
+   按类名而不是 aria-label 选，中英文一致。 */
+.empty-panel.reading-logs-panel {
+  gap: 12px;
+  padding: 40px 24px 28px;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
+}
+
+.empty-panel.reading-logs-panel .empty-icon {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-primary-soft-bg);
+  color: var(--color-primary);
+}
+
+.empty-panel.reading-logs-panel h2 {
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+
+.empty-panel.reading-logs-panel p {
+  max-width: 460px;
+  line-height: 1.55;
+}
+
+.empty-panel.reading-logs-panel .zero-data-diagnostics {
+  width: min(640px, 100%);
+  margin-top: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: transparent;
+}
+
+.empty-panel.reading-logs-panel .zero-data-path-chip {
+  border: 1px solid var(--color-border);
+  background: transparent;
+}
+
 .onboarding-error {
   margin: -4px 0 0;
   padding: 8px 12px;

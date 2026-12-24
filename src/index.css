@@ -7651,16 +7651,8 @@
     overflow-wrap: anywhere;
   }
 
-  /* Behavior presets can wrap in a narrow split. Dashboard presets stay on one
-     row until a custom range is selected. */
-  .app-shell .behavior-range-segmented {
-    min-width: 0;
-    max-width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .range-control > .custom-range-menu > button[aria-pressed='true'],
-  .behavior-range-segmented > button {
+  /* Dashboard presets stay on one row until a custom range is selected. */
+  .range-control > .custom-range-menu > button[aria-pressed='true'] {
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;

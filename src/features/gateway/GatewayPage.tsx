@@ -29,11 +29,29 @@ function attemptWhy(record: LedgerRecord, decision: RouteDecision | undefined): 
   return item ? traceHeadline(item.reasons) : null;
 }
 
+/**
+ * 「当前并发 / 上限」：只在监听中、后端给了两个数时显示（旧版后端没有这两个字段）。占满时新请求会
+ * 直接收到 503，所以换成警示色并把后果写出来。数字是读取状态那一刻的，点「刷新」重读。
+ */
+function GatewayConcurrency({ status }: { status: GatewayStatus }) {
+  const { activeRequests: active, maxActiveRequests: max } = status;
+  if (typeof active !== 'number' || typeof max !== 'number' || !Number.isFinite(active) || !Number.isFinite(max) || max <= 0) return null;
+  const full = active >= max;
+  return (
+    <>
+      <span className="mw-faint">·</span>
+      <span className={`mw-concurrency${full ? ' is-full' : ''}`} data-full={full || undefined}>
+        {t(full ? 'gateway.status.concurrencyFull' : 'gateway.status.concurrency', { active, max })}
+      </span>
+    </>
+  );
+}
+
 function GatewayStatusBar({ status }: { status: GatewayStatus | null }) {
   useLang();
   if (!status) return <span className="mw-caption">{t('gateway.status.loading')}</span>;
   if (status.running) {
-    return <><span className="mw-led" /><strong>{t('gateway.status.running')}</strong><span className="mw-faint">·</span><span className="mw-mono-text">{status.baseUrl ?? DEFAULT_BASE_URL}</span></>;
+    return <><span className="mw-led" /><strong>{t('gateway.status.running')}</strong><span className="mw-faint">·</span><span className="mw-mono-text">{status.baseUrl ?? DEFAULT_BASE_URL}</span><GatewayConcurrency status={status} /></>;
   }
   if (status.error) return <><span className="mw-led is-danger" /><strong>{t('gateway.status.stopped')}</strong><span className="mw-caption">{status.error}</span></>;
   return <><span className="mw-led is-off" /><strong>{t('gateway.status.stopped')}</strong><span className="mw-caption">{t('gateway.status.autoStart', { port: status.port })}</span></>;
