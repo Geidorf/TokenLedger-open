@@ -874,7 +874,7 @@ fn claude_authorized(settings: &AppSettings) -> bool {
 
 #[test]
 fn legacy_claude_toggles_migrate_to_one_equivalent_switch() {
-    for (statusline, codexbar) in [(false, false), (true, false), (false, true), (true, true)] {
+    for (statusline, native) in [(false, false), (true, false), (false, true), (true, true)] {
         let app = test_app_context("claude-toggle-migration");
         fs::create_dir_all(app.app_data_dir()).expect("create settings directory");
         let legacy = serde_json::json!({
@@ -888,7 +888,7 @@ fn legacy_claude_toggles_migrate_to_one_equivalent_switch() {
             "start_minimized": false,
             "wallpaper_use_cloud": false,
             "quota_claude_statusline_enabled": statusline,
-            "quota_claude_codexbar_enabled": codexbar
+            "quota_claude_codexbar_enabled": native
         });
         let legacy_settings: AppSettings =
             serde_json::from_value(legacy.clone()).expect("parse legacy settings");
@@ -899,14 +899,14 @@ fn legacy_claude_toggles_migrate_to_one_equivalent_switch() {
         .expect("write legacy settings");
 
         let migrated = load_settings(&app);
-        let label = format!("statusline={statusline} codexbar={codexbar}");
+        let label = format!("statusline={statusline} native={native}");
         assert_eq!(
             migrated.quota_claude_enabled,
-            statusline || codexbar,
+            statusline || native,
             "{label}"
         );
         // 用户显式开过实验来源才保留，迁移不会替任何人打开它。
-        assert_eq!(migrated.quota_claude_codexbar_enabled, codexbar, "{label}");
+        assert_eq!(migrated.quota_claude_codexbar_enabled, native, "{label}");
         assert_eq!(
             claude_authorized(&migrated),
             claude_authorized(&legacy_settings),
@@ -919,7 +919,7 @@ fn legacy_claude_toggles_migrate_to_one_equivalent_switch() {
         .expect("parse migrated settings");
         assert_eq!(
             persisted["quota_claude_enabled"],
-            statusline || codexbar,
+            statusline || native,
             "{label}"
         );
         // 写回后再读不会重复迁移，也不会改变结果。

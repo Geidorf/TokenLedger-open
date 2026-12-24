@@ -2458,7 +2458,7 @@ export function installDevMockTauri() {
         return mockFreshInstall ? [] : quotaResponse();
       case 'authorize_claude_native_quota':
         if (!mockSettings.quota_claude_codexbar_enabled) throw new Error('请先开启 Claude 内置额度读取');
-        return 'Claude 内置 /usage 读取已启用，无需安装 CodexBar';
+        return 'Claude 内置 /usage 读取已启用，无需安装其他工具';
       case 'authorize_antigravity_quota':
         if (!mockSettings.quota_antigravity_local_enabled) throw new Error('请先开启 Antigravity 本地额度读取');
         return 'Antigravity 本地额度读取成功，共识别 4 个额度窗口';
