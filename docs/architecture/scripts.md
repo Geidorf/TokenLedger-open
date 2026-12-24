@@ -72,6 +72,8 @@
 | `check-effective-tokens.test.mjs` | 上面那条判据的测试 | `npm run test:tokens` |
 | `check-ledger-row-deletes.mjs` | 账本删行判据：Rust 非测试代码里删除 `token_logs` 行或整表的语句逐条登记在 `ledger-row-deletes.json`；历史删行升级只有 v2、v10、v12 三处，不得新增 | `run-checks.mjs`（web 分组） |
 | `check-ledger-row-deletes.test.mjs` | 上面那条判据的测试 | `run-checks.mjs`（web 分组） |
+| `check-price-table.mjs` | 价格表判据：摘要自洽、内容变了修订号必须变大、与基准修订相比已有型号任一单价变动超过 5 倍即失败；豁免登记在 `price-jump-exemptions.json` | `run-checks.mjs`（docs 分组，需要完整历史）、`publish-prices.yml` |
+| `check-price-table.test.mjs` | 上面那条判据的测试 | `run-checks.mjs`（docs 分组）、`publish-prices.yml` |
 | `check-unused-exports.test.mjs` | 上面那条判据的测试 | `npm run test:exports` |
 | `check-architecture.test.mjs` | `check-architecture.mjs` 的判据测试 | `npm run test:architecture` |
 | `check-bundle-budget.mjs` | 图表与聚合 chunk 的体积预算（余量低于 5% 时告警） | CI 工作流 |

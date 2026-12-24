@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Online price table updates now come from a separate release channel (the repository's `prices` branch) that maintainers publish to by hand, instead of from every change merged into `main`. Until a table has been published there, the app keeps using its built-in table without showing an error.
 - Before an update changes the local ledger's schema, the app now saves a copy of the old ledger next to it as `tokenboard.v<old schema version>.bak` and keeps the two most recent copies. A new install leaves no copy. If the copy cannot be saved (for example the disk is full), the ledger is left untouched and the app says so instead of upgrading.
 - Shared usage from another computer's local gateway can now reach the cloud dashboard: the selected
   WebDAV folders are read per source computer, de-duplicated by origin, and uploaded so Android shows

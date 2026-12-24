@@ -40,6 +40,7 @@ test('每个脚本测试都在 docs 或 web 分组里跑', () => {
 /** 其余步骤逐条钉住，顺序不论。CI、本机与发布门禁读同一份清单，误删一行会让三处同时失守。 */
 const PINNED_STEPS = [
   'docs | scripts/check-docs.mjs',
+  'docs | scripts/check-price-table.mjs',
   'web | node scripts/check-version.mjs',
   'web | node scripts/check-path-length.mjs',
   'web | node scripts/check-architecture.mjs',

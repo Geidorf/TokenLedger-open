@@ -100,6 +100,9 @@ export const checks = [
   // JEID-38：run 健康探针的契约。CI 上没有 multica CLI 时它退化为 unknown/退出码 2，只有夹具会判 stalled。
   npmStep('docs', 'run health probe tests', 'test:run-health'),
   nodeStep('docs', 'sensitive term matcher tests', '--test', 'scripts/check-sensitive-terms.test.mjs'),
+  // 放在 docs 分组：要和基准修订比价格，只有这个作业检出完整历史（web 分组是浅克隆）。
+  nodeStep('docs', 'price table consistency and jump limit', 'scripts/check-price-table.mjs'),
+  nodeStep('docs', 'price table check tests', '--test', 'scripts/check-price-table.test.mjs'),
 
   npmStep('web', 'version consistency', 'version:check'),
   npmStep('web', 'version consistency tests', 'test:version'),
