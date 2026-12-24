@@ -19,7 +19,6 @@ use super::claude::{
 };
 use super::claude_usage_text::ClaudeNativeFailure;
 use super::codex_common::ScanFailure;
-use super::codex_launch::configured_codex_home;
 use super::envelopes::{codex_authorization_required, codex_error};
 use super::persisted_envelope::finalize_with_persisted_last_good;
 use super::types::{QuotaAction, QuotaProviderEnvelope};
@@ -190,7 +189,7 @@ async fn read_codex(switches: &LocalQuotaSwitches, app_data_dir: &Path) -> Quota
     if !(CODEX.enabled)(switches) {
         return (CODEX.authorization_required)();
     }
-    let Some(root) = configured_codex_home() else {
+    let Some(root) = crate::codex_home::codex_home() else {
         return codex_error("source_not_found");
     };
     let fallback_root = root.clone();

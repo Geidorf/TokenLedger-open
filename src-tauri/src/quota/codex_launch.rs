@@ -14,13 +14,6 @@ use std::path::{Path, PathBuf};
 
 use super::codex_common::contains_bytes;
 
-pub(super) fn configured_codex_home() -> Option<PathBuf> {
-    env::var_os("CODEX_HOME")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|home| home.join(".codex")))
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct CodexLaunchPlan {
     pub(super) program: PathBuf,

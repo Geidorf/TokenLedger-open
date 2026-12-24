@@ -41,6 +41,7 @@ mod cloud_session;
 mod cloud_snapshot;
 mod cloud_stats;
 mod cloud_sync;
+mod codex_home;
 mod cross_process_lock;
 mod generation;
 mod mcp;
