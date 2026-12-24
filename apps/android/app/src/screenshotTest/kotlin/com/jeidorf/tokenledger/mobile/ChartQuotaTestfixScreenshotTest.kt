@@ -79,8 +79,8 @@ private fun SemanticFixture(kind: String) {
         println("C_R2_BEFORE|$kind|$all|$text")
         when(kind) {
             "trend" -> check(all.filter { it.startsWith("本期时段 ") } == listOf(
-                "本期时段 2026-09-07 01:00:00，$0.20；上期时段 2026-09-06 01:00:00，$0.10",
-                "本期时段 不可得，不可得；上期时段 2026-09-06 02:00:00，$0.30")) { all.toString() }
+                "本期时段 2026-09-07 01:00:00，≈$0.20；上期时段 2026-09-06 01:00:00，≈$0.10",
+                "本期时段 不可得，不可得；上期时段 2026-09-06 02:00:00，≈$0.30")) { all.toString() }
             "error" -> {
                 check(text.contains("Codex 订阅额度"))
                 check(text.contains("额度来源暂不可用")) { text.toString() }
@@ -101,12 +101,12 @@ private fun SemanticFixture(kind: String) {
             }
             "normal" -> {
                 check(text.contains("预估费用") && text.contains("本期") && text.contains("上期"))
-                check(all.contains("当前峰值时段 2026-09-07 01:00:00，$12.34，3 条记录"))
+                check(all.contains("当前峰值时段 2026-09-07 01:00:00，≈$12.34，3 条记录"))
                 // 0 < v < 0.01 写 `<$0.01`（T10.154 §4.1），不再四舍五入成 $0.01 或 $0.00。
                 check(all.filter { it.startsWith("本期时段 ") } == listOf(
-                    "本期时段 2026-09-07 01:00:00，$12.34；上期时段 2026-09-06 01:00:00，$6.78",
+                    "本期时段 2026-09-07 01:00:00，≈$12.34；上期时段 2026-09-06 01:00:00，≈$6.78",
                     "本期时段 2026-09-07 02:00:00，<$0.01；上期时段 2026-09-06 02:00:00，<$0.01",
-                    "本期时段 不可得，不可得；上期时段 2026-09-06 03:00:00，$1.20")) { all.toString() }
+                    "本期时段 不可得，不可得；上期时段 2026-09-06 03:00:00，≈$1.20")) { all.toString() }
             }
             "empty" -> check(text.any { it.contains("当前范围暂无费用趋势") })
             "missing" -> check(text.any { it.contains("上一周期数据不可得") })
