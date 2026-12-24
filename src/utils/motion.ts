@@ -8,8 +8,6 @@ export const MOTION_COUNT_UP_MS = 420;
 /** 图表画布的首次入场与数据更新时长；画布读不到 CSS 令牌，与上面的补间一样在这里定。 */
 export const MOTION_CHART_ENTER_MS = 700;
 export const MOTION_CHART_UPDATE_MS = 450;
-/** `--motion-indicator`（200ms）的位移过渡没有收到 transitionend 时，多久后兜底收尾。 */
-export const MOTION_INDICATOR_FALLBACK_MS = 260;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;

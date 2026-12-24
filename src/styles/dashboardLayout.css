@@ -51,40 +51,61 @@
   .dashboard-layout-toolbar-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
 }
 
+/* 虚线框画在卡片外沿，不占排版：进出编辑时正文一像素不变宽，图表不用重画。
+   滚动位置由重排动效自己接上，浏览器不要再替它校正一次。 */
+.dashboard-layout[data-editing] .dashboard-layout-grid { overflow-anchor: none; }
 .dashboard-layout[data-editing] .dashboard-layout-card {
-  gap: var(--space-2); padding: var(--space-2); border: 1px dashed var(--color-border-strong, var(--color-border)); border-radius: var(--radius-modal);
-  transition: border-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart), opacity var(--motion-hover) var(--ease-out-quart);
+  position: relative; isolation: isolate; gap: var(--space-2);
+  transition: opacity var(--motion-hover) var(--ease-out-quart), z-index var(--motion-indicator) step-end;
 }
-.dashboard-layout[data-editing] .dashboard-layout-card:hover { border-color: var(--color-primary-soft-border); }
-.dashboard-layout[data-editing] .dashboard-layout-card[data-grabbed],
-.dashboard-layout[data-editing] .dashboard-layout-card[data-dragging] {
+.dashboard-layout[data-editing] .dashboard-layout-card::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 -4px -4px; border: 1px dashed var(--color-border-strong, var(--color-border)); border-radius: var(--radius-modal); pointer-events: none;
+  transition: border-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
+}
+.dashboard-layout[data-editing='entering'] .dashboard-layout-card::before,
+.dashboard-layout[data-editing='entering'] .dashboard-layout-card-bar { animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards; }
+.dashboard-layout[data-editing] .dashboard-layout-card:hover::before { border-color: var(--color-primary-soft-border); }
+.dashboard-layout[data-editing] .dashboard-layout-card[data-grabbed]::before,
+.dashboard-layout[data-editing] .dashboard-layout-card[data-dragging]::before {
   border-style: solid; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-glow), var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.18));
 }
-.dashboard-layout[data-editing] .dashboard-layout-card[data-dragging] { opacity: 0.55; }
+/* 拿起的卡片马上叠到别的卡片上面，放下后等它滑到位再降回去。 */
+.dashboard-layout[data-editing] .dashboard-layout-card[data-grabbed],
+.dashboard-layout[data-editing] .dashboard-layout-card[data-dragging] { z-index: var(--z-raised); transition-timing-function: var(--ease-out-quart), step-start; }
 .dashboard-layout[data-editing] .dashboard-layout-card[data-hidden] { opacity: 0.72; }
-/* 拖动落点：目标卡片朝落点一侧画一条强调色竖线或横线。 */
-.dashboard-layout[data-editing] .dashboard-layout-card { position: relative; }
+/* 拖动落点：目标卡片朝落点一侧画一条强调色竖线或横线，居中在两张卡片的间隔里。 */
 .dashboard-layout-card[data-drop]::after {
   content: ""; position: absolute; z-index: calc(var(--z-raised) + 1); border-radius: var(--radius-full); background: var(--color-primary); pointer-events: none;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
 .dashboard-layout-card[data-drop-axis='y'][data-drop='before']::after { left: 8px; right: 8px; top: -14px; height: 4px; }
 .dashboard-layout-card[data-drop-axis='y'][data-drop='after']::after { left: 8px; right: 8px; bottom: -14px; height: 4px; }
-.dashboard-layout-card[data-drop-axis='x'][data-drop='before']::after { top: 8px; bottom: 8px; left: -14px; width: 4px; }
-.dashboard-layout-card[data-drop-axis='x'][data-drop='after']::after { top: 8px; bottom: 8px; right: -14px; width: 4px; }
-.dashboard-layout[data-editing] .dashboard-layout-card-body { pointer-events: none; user-select: none; }
+.dashboard-layout-card[data-drop-axis='x'][data-drop='before']::after { top: 8px; bottom: 8px; left: -9px; width: 4px; }
+.dashboard-layout-card[data-drop-axis='x'][data-drop='after']::after { top: 8px; bottom: 8px; right: -9px; width: 4px; }
+.dashboard-layout[data-editing] .dashboard-layout-card-body {
+  pointer-events: none; user-select: none; transition: opacity var(--motion-hover) var(--ease-out-quart);
+}
+.dashboard-layout-card[data-dragging] .dashboard-layout-card-body { opacity: 0.55; }
 
-.dashboard-layout-card-bar { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.dashboard-layout-card-bar { position: relative; z-index: var(--z-raised); display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .dashboard-layout-handle {
-  flex: 1 1 auto; min-width: 0; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 6px;
+  flex: 1 1 auto; min-width: 0; min-height: 36px; display: inline-flex; align-items: center; padding: 0;
   border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-primary); font: inherit; font-weight: 600;
   cursor: grab; touch-action: none; text-align: left;
 }
-.dashboard-layout-handle > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dashboard-layout-handle > svg { width: 16px; height: 16px; color: var(--color-text-tertiary); flex: none; }
+/* 名牌：拿起后贴着指针走的就是它，位移由脚本直接写，不加过渡。 */
+.dashboard-layout-chip {
+  display: inline-flex; min-width: 0; align-items: center; gap: 6px; padding: 7px 10px 7px 6px; border-radius: var(--radius-md);
+  transition: background-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
+}
+.dashboard-layout-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-layout-chip > svg { width: 16px; height: 16px; color: var(--color-text-tertiary); flex: none; }
 .dashboard-layout-handle:hover { background: var(--color-bg-hover-soft); }
 .dashboard-layout-handle:active, .dashboard-layout-card[data-dragging] .dashboard-layout-handle { cursor: grabbing; }
+.dashboard-layout-card[data-dragging] .dashboard-layout-handle { background: transparent; }
+.dashboard-layout-card[data-dragging] .dashboard-layout-chip { background: var(--color-bg-popover); box-shadow: var(--shadow-float); }
 .dashboard-layout-handle[aria-pressed='true'] { background: var(--color-primary-soft-bg); color: var(--color-primary); }
-.dashboard-layout-handle[aria-pressed='true'] > svg { color: var(--color-primary); }
+.dashboard-layout-handle[aria-pressed='true'] .dashboard-layout-chip > svg { color: var(--color-primary); }
 .dashboard-layout-handle:focus-visible,
 .dashboard-layout-visibility:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 1px; }
 .segmented.dashboard-layout-width { min-height: 36px; flex: none; }
@@ -100,6 +121,7 @@
 
 /* 预算卡片 */
 .budget-overview-card .panel-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.budget-overview-card[aria-busy] { min-height: 140px; }
 .budget-overview-card .panel-title { min-width: 0; }
 .budget-overview-card .panel-title h2 { margin: 0; font-size: inherit; font-weight: inherit; }
 .budget-overview-scope { margin-left: 4px; padding: 1px 6px; border-radius: var(--radius-full); background: var(--color-bg-subtle); color: var(--color-text-tertiary); font-size: 11px; font-weight: 500; }

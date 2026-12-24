@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { Cloud, FolderSearch, LayoutGrid, RefreshCw, Settings, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react';
+import { Check, Cloud, FolderSearch, LayoutGrid, RefreshCw, Settings, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react';
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
 import { ActionLabel } from './ActionLabel';
 import { CacheFlowPanel } from './CacheFlowPanel';
@@ -29,6 +29,7 @@ import { projectActiveTools, projectAllModels, projectTopModels } from '../utils
 import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaScope, QuotaSyncStatus, RangeKey, StatsData, StatsErrorAction, ToolStat } from '../types';
 import { summaryEffectiveTokens, toolColorMap } from '../types';
 import { formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
+import { scrollToElement } from '../utils/scrollToElement';
 import { deriveInsightTimeContext } from '../utils/insightRules';
 import { classifyCloudFailure, type CloudFailureKind } from '../utils/frontendContracts';
 import { showsYearHeatmap } from '../utils/heatmapWindow';
@@ -784,10 +785,10 @@ export function DashboardTab({
     <div className="content-stack dashboard-stack" data-entrance={entrance === 'settled' ? 'settled' : undefined} aria-busy={rangeSwitchPending || undefined}>
       <div className="page-heading">
         <div className="dashboard-view-actions">
-          {!editingLayout && <DashboardJump />}
+          <DashboardJump />
           <DashboardLayoutSwitcher layouts={dashboardLayouts.state.layouts} activeId={dashboardLayouts.layout.id} onSwitch={dashboardLayouts.switchLayout} />
           <button className="ghost-inline" type="button" aria-pressed={editingLayout} onClick={() => setEditingLayout(value => !value)}>
-            <LayoutGrid className="h-4 w-4" />{editingLayout ? t('dashboard.layout.done') : t('dashboard.layout.edit')}
+            <ActionLabel icon={LayoutGrid} now={editingLayout && { text: t('dashboard.layout.done'), icon: Check }}>{t('dashboard.layout.edit')}</ActionLabel>
           </button>
           <button className="ghost-inline" type="button" onClick={openPreferences}><SlidersHorizontal className="h-4 w-4" />{t('dashboard.display.adjust')}</button>
         </div>
@@ -864,15 +865,17 @@ export function DashboardTab({
         </div>
       )}</Disclosure>
 
-      {editingLayout && <DashboardLayoutToolbar
-        layout={dashboardLayouts.layout}
-        layoutCount={dashboardLayouts.state.layouts.length}
-        onRename={name => dashboardLayouts.renameLayout(dashboardLayouts.layout.id, name)}
-        onAdd={dashboardLayouts.addLayout}
-        onDelete={() => dashboardLayouts.deleteLayout(dashboardLayouts.layout.id)}
-        onReset={dashboardLayouts.resetLayout}
-        onDone={() => setEditingLayout(false)}
-      />}
+      <Disclosure open={editingLayout}>
+        <DashboardLayoutToolbar
+          layout={dashboardLayouts.layout}
+          layoutCount={dashboardLayouts.state.layouts.length}
+          onRename={name => dashboardLayouts.renameLayout(dashboardLayouts.layout.id, name)}
+          onAdd={dashboardLayouts.addLayout}
+          onDelete={() => dashboardLayouts.deleteLayout(dashboardLayouts.layout.id)}
+          onReset={dashboardLayouts.resetLayout}
+          onDone={() => setEditingLayout(false)}
+        />
+      </Disclosure>
 
       <DashboardLayoutGrid
         cards={layoutCards}
@@ -898,7 +901,7 @@ export function DashboardTab({
                 onOpen={onOpenAllowances ?? (() => {
                   if (!cardVisible('quota')) { onOpenQuotaSettings(); return; }
                   quotaSectionRef.current?.focus({ preventScroll: true });
-                  quotaSectionRef.current?.scrollIntoView({ block: 'start' });
+                  scrollToElement(quotaSectionRef.current);
                 })} />;
             case 'trend':
               return <TrendPanel trends={stats.trends} activeTools={activeToolsList} comparison={stats.comparison} range={range} scope={scope}
@@ -927,7 +930,8 @@ export function DashboardTab({
               // 异常只读本机账本，云端口径没有对应数据。
               return scope === 'local' ? <UsageAnomalyPanel onSelectDate={onSelectDate} dayStartHour={dayStartHour} /> : null;
             case 'budget':
-              return <Suspense fallback={null}><BudgetOverviewCard scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>;
+              // 代码块到之前先占住卡片的位置，旁边的卡片不会先占过来再让开。
+              return <Suspense fallback={<section className="panel budget-overview-card" aria-busy="true" />}><BudgetOverviewCard scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>;
             case 'insights':
               return <section className="dashboard-preference-module" aria-labelledby="dashboard-insights-title">
                 <h2 id="dashboard-insights-title" className="insight-group-title">{t('dashboard.insights.title')}</h2>

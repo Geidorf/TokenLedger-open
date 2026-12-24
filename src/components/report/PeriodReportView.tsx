@@ -23,6 +23,7 @@ import {
   type ReportKind,
   type ReportPeriod,
 } from '../../utils/periodReport';
+import { scrollToElement } from '../../utils/scrollToElement';
 import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage, printPeriodReport } from '../../utils/periodReportExport';
 import { budgetScopeName } from '../../utils/budgetDisplay';
 import { companyQuotaWindowLabel, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
@@ -105,7 +106,7 @@ function Breakdown({ title, rows, hideCosts, empty }: { title: string; rows: Rep
 
 function jumpTo(section: HTMLElement | null) {
   section?.focus({ preventScroll: true });
-  section?.scrollIntoView?.({ block: 'start' });
+  scrollToElement(section);
 }
 
 function pickPeriod(options: ReportPeriod[], offset: number): ReportPeriod {

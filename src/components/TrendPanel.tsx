@@ -52,6 +52,7 @@ import {
   describePeriodForecast,
   type ForecastMetricKey,
 } from '../utils/forecast';
+import { scrollToElement } from '../utils/scrollToElement';
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostDescription, unitCostLabel, unitCostUnavailable } from '../utils/unitCost';
 import { InfoTip } from './InfoTip';
@@ -258,7 +259,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
     if (!button) return;
     setTrack(next);
     button.focus({ preventScroll: true });
-    panelRef.current?.scrollIntoView({ block: 'start' });
+    scrollToElement(panelRef.current);
   }, []);
   const { effective } = useTheme();
   const theme = getChartThemeTokens();

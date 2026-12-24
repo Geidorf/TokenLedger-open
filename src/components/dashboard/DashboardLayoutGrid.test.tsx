@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { stubWebAnimations } from '../../../tests/webAnimations';
 import { DashboardLayoutGrid } from './DashboardLayoutGrid';
 import { moveCardTo, type DashboardCardId, type DashboardLayoutCard } from '../../utils/dashboardLayout';
 
@@ -164,63 +165,44 @@ describe('DashboardLayoutGrid', () => {
     expect(card).not.toHaveAttribute('data-empty');
   });
 
-  it('编辑态卡片重排触发轻量 FLIP 过渡，连续快速重排可打断且结束后不残留内联 transform', () => {
-    vi.useFakeTimers();
-    const rafCallbacks: FrameRequestCallback[] = [];
-    const origRaf = window.requestAnimationFrame;
-    const origCancel = window.cancelAnimationFrame;
-    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
-      rafCallbacks.push(cb);
-      return rafCallbacks.length;
-    });
-    window.cancelAnimationFrame = vi.fn();
-
-    const rectById = new Map<string, number>([
-      ['metrics', 0],
-      ['trend', 120],
-      ['heatmap', 240],
-      ['tools', 360],
-    ]);
-    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
-    HTMLElement.prototype.getBoundingClientRect = function mockRect(this: HTMLElement) {
-      const id = this.dataset?.layoutCard;
-      const top = id ? (rectById.get(id) ?? 0) : 0;
+  it('重排后卡片从原处滑到新位置，没滑完又挪一次时接着眼前的位置走', () => {
+    const animations = stubWebAnimations();
+    animations.install();
+    const tops = new Map<string, number>([['metrics', 0], ['trend', 120], ['heatmap', 240], ['tools', 360]]);
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function place(this: Element) {
+      const id = this.closest<HTMLElement>('[data-layout-card]')?.dataset.layoutCard;
+      const top = id ? tops.get(id)! : 0;
       return { left: 0, top, right: 400, bottom: top + 100, width: 400, height: 100, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    // 位置在提交时读两次：先是改动前的，再是排好之后的。
+    const reorder = (key: string, after: Record<string, number>) => {
+      const grid = document.querySelector('.dashboard-layout-grid')!;
+      const observer = vi.spyOn(grid, 'insertBefore').mockImplementation(function insert(this: Node, node: Node, child: Node | null) {
+        for (const [id, top] of Object.entries(after)) tops.set(id, top);
+        return Node.prototype.insertBefore.call(this, node, child) as never;
+      });
+      fireEvent.keyDown(screen.getByRole('button', { name: /移动卡片：趋势/ }), { key });
+      observer.mockRestore();
     };
+    const moves = () => Object.fromEntries(animations.live().map(({ target, frames }) => [(target as HTMLElement).dataset.layoutCard, frames[0].transform]));
 
     try {
       render(<Harness />);
-      const trendHandle = screen.getByRole('button', { name: /移动卡片：趋势/ });
-      trendHandle.focus();
-      fireEvent.keyDown(trendHandle, { key: ' ' });
+      const handle = screen.getByRole('button', { name: /移动卡片：趋势/ });
+      handle.focus();
+      fireEvent.keyDown(handle, { key: ' ' });
+      reorder('ArrowUp', { trend: 0, metrics: 120 });
+      expect(moves()).toEqual({ trend: 'translate(0px, 120px)', metrics: 'translate(0px, -120px)' });
 
-      // 模拟重排后新位置：trend 移到 0，metrics 移到 120
-      rectById.set('trend', 0);
-      rectById.set('metrics', 120);
-      fireEvent.keyDown(trendHandle, { key: 'ArrowUp' });
-
-      const trendCard = document.querySelector<HTMLElement>('[data-layout-card="trend"]')!;
-      // FLIP 初始反向位移已写入
-      expect(trendCard.style.transform).toContain('translate3d(0px, 120px, 0)');
-
-      // 启动归位过渡前立刻再移动一次（连续快速重排打断）
-      rectById.set('trend', 120);
-      rectById.set('metrics', 0);
-      fireEvent.keyDown(screen.getByRole('button', { name: /移动卡片：趋势/ }), { key: 'ArrowDown' });
-
-      // 推进动画帧与兜底清理计时器
-      act(() => {
-        while (rafCallbacks.length) rafCallbacks.shift()!(16);
-        vi.advanceTimersByTime(300);
-      });
-
-      expect(trendCard.style.transform).toBe('');
-      expect(trendCard.style.transition).toBe('');
+      // 滑到一半：眼前的位置就是下一次的起点。
+      tops.set('trend', 40);
+      tops.set('metrics', 80);
+      reorder('ArrowDown', { trend: 120, metrics: 0 });
+      expect(moves()).toEqual({ trend: 'translate(0px, -80px)', metrics: 'translate(0px, 80px)' });
+      expect(document.querySelector<HTMLElement>('[data-layout-card="trend"]')!.style.transform).toBe('');
     } finally {
-      HTMLElement.prototype.getBoundingClientRect = origGetRect;
-      window.requestAnimationFrame = origRaf;
-      window.cancelAnimationFrame = origCancel;
-      vi.useRealTimers();
+      rect.mockRestore();
+      animations.restore();
     }
   });
 

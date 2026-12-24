@@ -12,7 +12,7 @@
 .dashboard-stack .dashboard-layout-switcher button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .dashboard-stack .dashboard-layout-switcher [aria-checked='true'] { font-weight: var(--weight-title); }
 .dashboard-stack .dashboard-layout-grid { gap: 14px; }
-.dashboard-stack .dashboard-layout[data-editing] .dashboard-layout-grid { gap: var(--space-6); }
+.dashboard-stack .dashboard-layout[data-editing] .dashboard-layout-grid { row-gap: var(--space-6); }
 .dashboard-stack .dashboard-layout-toolbar button,
 .dashboard-stack .dashboard-layout-card-bar button {
   min-height: 44px;
@@ -318,10 +318,8 @@
 .dashboard-jump-panel button span { color: var(--color-text-tertiary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .dashboard-jump-panel button:hover,
 .dashboard-jump-panel button:focus-visible { background: var(--color-bg-hover-mid); color: var(--color-brand-1); }
-.dashboard-stack .dashboard-layout-card[tabindex='-1'] {
-  scroll-margin-block-start: 18px;
-  border-radius: var(--radius-card);
-}
+.dashboard-stack .dashboard-layout-card { scroll-margin-block-start: 18px; }
+.dashboard-stack .dashboard-layout-card[tabindex='-1'] { border-radius: var(--radius-card); }
 .dashboard-stack .dashboard-layout-card[tabindex='-1']:focus,
 .dashboard-jump-panel button:focus-visible {
   outline: 2px solid var(--color-primary-focus);

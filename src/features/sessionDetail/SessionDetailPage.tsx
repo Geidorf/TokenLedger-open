@@ -10,6 +10,7 @@ import type { SessionAnalysisRecord } from '../../types/sessionAnalysis';
 import { getChartAnimation, getChartGrid, getChartThemeTokens, getChartTooltip, lineAreaGradient, type ChartThemeTokens } from '../../utils/chartTheme';
 import { CONTEXT_SEGMENTS } from '../../utils/contextComposition';
 import { escapeHtml } from '../../utils/frontendContracts';
+import { scrollToElement } from '../../utils/scrollToElement';
 import { formatAxisTokens, formatCacheReuse, formatEstimatedUsd, formatLatency, formatNum, formatSharePercent, formatTokens, isKnownCost } from '../../utils/format';
 import { useTheme } from '../../hooks/useTheme';
 import { contextSeries, localDay, ratioToAverage, windowTotals, requestCount, topExpensive, type PeerAverage, type SessionSummary, type TimelineEntry } from './sessionDetailData';
@@ -238,7 +239,7 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
     setHighlight(ordinal);
     window.requestAnimationFrame(() => {
       const row = document.getElementById(`session-detail-row-${ordinal}`);
-      row?.scrollIntoView({ block: 'center', behavior: theme.reduceMotion ? 'auto' : 'smooth' });
+      scrollToElement(row, 'center');
       row?.focus({ preventScroll: true });
     });
   };

@@ -3543,7 +3543,7 @@ test('phone cloud setup keeps the next verification action in the first viewport
     path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(cloud, /t\('cloud\.signInCloud'\)/);
-  assert.match(cloud, /scrollIntoView\(\{ behavior: prefersReducedMotion\(\) \? 'auto' : 'smooth', block: 'center' \}\)/);
+  assert.match(cloud, /scrollToElement\(emailInputRef\.current, 'center'\)/);
   assert.match(cloud, /ref=\{emailInputRef\}/);
   assert.match(css, /@media \(max-width: 430px\)[\s\S]*?\.cloud-setup-steps li \{[\s\S]*?min-height:\s*44px;[\s\S]*?padding-block:\s*2px;/);
   assert.match(css, /@media \(max-width: 340px\)[\s\S]*?#settings-cloud > \.settings-card:first-of-type > \.cloud-setup-steps \{[\s\S]*?order:\s*2/);

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, ListTree } from 'lucide-react';
 import { t, useLang } from '../../i18n';
 import { DASHBOARD_CARDS, type DashboardCardId } from '../../utils/dashboardLayout';
+import { scrollToElement } from '../../utils/scrollToElement';
 
 // 仅在展开/选择时查询所属看板，不订阅图表更新。DOM 顺序即用户排序，
 // 空卡（含异步载入后返回 null 的卡片）和隐藏卡不应成为目的地。
@@ -37,8 +38,9 @@ export function DashboardJump() {
       buttonRef.current?.focus();
       return;
     }
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'start', inline: 'nearest' });
+    // 编辑布局时卡片正文不可交互，落到它的拖动手柄上，接着就能移动。
+    (target.querySelector<HTMLElement>('.dashboard-layout-handle') ?? target).focus({ preventScroll: true });
+    scrollToElement(target);
   }
 
   return (

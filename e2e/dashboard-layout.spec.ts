@@ -4,6 +4,13 @@ import { builtInIpc, expect, expectNoHorizontalOverflow, openPage, reloadSettled
 const cardOrder = (page: import('@playwright/test').Page) =>
   page.locator('[data-layout-card]').evaluateAll(cards => cards.map(card => (card as HTMLElement).dataset.layoutCard));
 
+/** 进入编辑后等卡片滑到位再量坐标。 */
+async function editAtRest(page: import('@playwright/test').Page) {
+  await page.getByRole('button', { name: '编辑布局' }).click();
+  await expect(page.getByRole('region', { name: '编辑概览布局' })).toBeVisible();
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-layout-card]')).every(card => card.getAnimations().length === 0));
+}
+
 test.describe('概览卡片布局', () => {
   test('从统计条直达对应走势并接续键盘操作，隐藏趋势后不留空入口', async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 800 });
@@ -66,7 +73,10 @@ test.describe('概览卡片布局', () => {
     await expect(toggle).toBeFocused();
     await expect(list).toHaveCount(0);
     await page.getByRole('button', { name: '编辑布局' }).click();
-    await expect(toggle).toHaveCount(0);
+    // 编辑时也能定位，落在那张卡片的手柄上；按钮不撤，旁边的「编辑布局」不会从指针底下挪开。
+    await toggle.click();
+    await list.getByRole('button', { name: '用量拆分' }).click();
+    await expect(page.getByRole('button', { name: /^移动卡片：用量拆分/ })).toBeFocused();
     await page.getByRole('button', { name: '隐藏卡片：趋势' }).click();
     await page.getByRole('button', { name: '完成', exact: true }).click();
     await toggle.click();
@@ -110,7 +120,7 @@ test.describe('概览卡片布局', () => {
   test('鼠标拖动手柄排序', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openPage(page, 'dashboard');
-    await page.getByRole('button', { name: '编辑布局' }).click();
+    await editAtRest(page);
     const metrics = page.getByRole('button', { name: /^移动卡片：统计条/ });
     const target = page.locator('[data-layout-card="trend"]');
     const from = (await metrics.boundingBox())!;
@@ -171,7 +181,7 @@ test.describe('概览卡片布局', () => {
     await page.setViewportSize({ width: 420, height: 2400 });
     await openPage(page, 'dashboard');
     await page.getByRole('radiogroup', { name: '概览布局' }).getByRole('radio', { name: '省钱' }).click();
-    await page.getByRole('button', { name: '编辑布局' }).click();
+    await editAtRest(page);
     const budgetCard = page.locator('[data-layout-card="budget"]');
     await expect(budgetCard.locator('.budget-overview-card')).toBeVisible();
     const handle = page.getByRole('button', { name: /^移动卡片：统计条/ });
@@ -189,7 +199,7 @@ test.describe('概览卡片布局', () => {
   test('拖到别的卡片再拖回原处松手，顺序不变', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openPage(page, 'dashboard');
-    await page.getByRole('button', { name: '编辑布局' }).click();
+    await editAtRest(page);
     const before = await cardOrder(page);
     const handle = page.getByRole('button', { name: /^移动卡片：统计条/ });
     const from = (await handle.boundingBox())!;

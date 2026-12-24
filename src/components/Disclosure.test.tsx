@@ -1,46 +1,28 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubWebAnimations, type PlayedAnimation } from '../../tests/webAnimations';
 import { Disclosure, DisclosureDetails, DisclosureRow } from './Disclosure';
 
-interface PlayedAnimation {
-  target: Element;
-  frames: Keyframe[];
-  cancelled: boolean;
-  progress: number;
-  onfinish: (() => void) | null;
-}
-
-/** jsdom 没有 Web Animations、`inert` 与布局；这里补上最小的一套，时间由用例推进。 */
-let played: PlayedAnimation[] = [];
+/** jsdom 也没有 `inert` 与布局；这里一并补上。 */
+const animations = stubWebAnimations();
 let boxes = new Map<Element, { top: number; height: number }>();
-const animatePrototype = Element.prototype as { animate?: unknown };
 const inertPrototype = HTMLElement.prototype as { inert?: unknown };
 
 function withAnimations() {
-  document.documentElement.style.setProperty('--motion-pop', '150ms');
-  document.documentElement.style.setProperty('--ease-out-quart', 'ease-out');
+  animations.install();
   Object.defineProperty(inertPrototype, 'inert', {
     configurable: true,
     get(this: HTMLElement) { return this.hasAttribute('inert'); },
     set(this: HTMLElement, value: boolean) { this.toggleAttribute('inert', value); },
   });
-  animatePrototype.animate = function animate(this: Element, frames: Keyframe[]) {
-    const entry: PlayedAnimation = { target: this, frames, cancelled: false, progress: 0, onfinish: null };
-    played.push(entry);
-    return Object.assign(entry, {
-      cancel: () => { entry.cancelled = true; },
-      effect: { getComputedTiming: () => ({ progress: entry.progress }) },
-    });
-  };
 }
 
 const boxOf = (element: Element) => boxes.get(element) ?? { top: 100, height: 200 };
-const live = () => played.filter((animation) => !animation.cancelled);
-const finish = () => act(() => { live().forEach((animation) => animation.onfinish?.()); });
+const { live } = animations;
+const finish = () => act(() => animations.finish());
 const heights = (animation: PlayedAnimation) => animation.frames.map((frame) => frame.height);
 
 beforeEach(() => {
-  played = [];
   boxes = new Map();
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: Element) {
     const { top, height } = boxOf(this);
@@ -50,9 +32,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete animatePrototype.animate;
+  animations.restore();
   delete inertPrototype.inert;
-  document.documentElement.removeAttribute('style');
   vi.restoreAllMocks();
 });
 
@@ -69,7 +50,7 @@ describe('Disclosure', () => {
   it('收起途中内容停在最后的样子、不能再被操作，播完才移除', () => {
     withAnimations();
     const view = render(<Disclosure open>读取失败</Disclosure>);
-    expect(played).toHaveLength(0);
+    expect(animations.all()).toHaveLength(0);
 
     view.rerender(<Disclosure open={false}>{null}</Disclosure>);
     const region = screen.getByText('读取失败');

@@ -1,0 +1,75 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { motionTiming } from '../utils/motion';
+
+const onScreen = (rect: DOMRect) => rect.bottom > 0 && rect.top < window.innerHeight;
+
+/**
+ * 同一批东西换了排列（重排、改宽、显隐、进出编辑）时，留下来的各自从原处滑到新位置、新来的就地淡入，不是一帧跳过去。
+ *
+ * - `arrangement` 变了才动。起点取改动前那一刻屏幕上的位置，滚动过、上一次还没滑完都算在内，
+ *   所以连着换几次也不会先跳一下；
+ * - 排版一步到位，只用 transform 追上去；前后都在屏幕外的不动，减少动态效果时直接到位；
+ * - 项里多了或少了一截时，用 `anchorOf` 指出该对齐哪一部分（例如卡片上方多了工具条，对齐卡片正文）；
+ * - 项自己变了大小时，排版同样一步到位，`resized` 可以让边框一类的装饰从原来的大小跟过来。
+ */
+export function useMovedItems(
+  container: RefObject<HTMLElement | null>,
+  arrangement: string,
+  { anchorOf = () => null, resized }: {
+    anchorOf?: (item: Element) => Element | null;
+    resized?: (item: Element, was: DOMRect, now: DOMRect, timing: { duration: number; easing: string }) => void;
+  } = {},
+) {
+  const before = useRef<Map<Element, DOMRect> | null>(null);
+  const shown = useRef(arrangement);
+  const running = useRef(new Map<Element, Animation>());
+
+  if (shown.current !== arrangement) {
+    shown.current = arrangement;
+    const places = new Map<Element, DOMRect>();
+    for (const item of container.current?.children ?? []) {
+      const anchor = anchorOf(item);
+      for (const part of anchor ? [item, anchor] : [item]) places.set(part, part.getBoundingClientRect());
+    }
+    before.current = places;
+  }
+
+  useLayoutEffect(() => {
+    const from = before.current;
+    before.current = null;
+    if (!from) return;
+    for (const animation of running.current.values()) animation.cancel();
+    running.current.clear();
+    const timing = motionTiming('--motion-indicator', '--ease-out-expo');
+    if (!timing) return;
+    // 先全部量完再播，中途不来回触发排版。
+    const plays: Array<[Element, Keyframe[]]> = [];
+    const sizes: Array<[Element, DOMRect, DOMRect]> = [];
+    for (const item of container.current?.children ?? []) {
+      const anchor = anchorOf(item);
+      const part = anchor && from.has(anchor) ? anchor : item;
+      const was = from.get(part);
+      const now = part.getBoundingClientRect();
+      if (!was || (was.width === 0 && was.height === 0)) {
+        if (onScreen(now)) plays.push([item, [{ opacity: 0 }, {}]]);
+        continue;
+      }
+      if (resized) sizes.push([item, from.get(item)!, item.getBoundingClientRect()]);
+      const x = was.left - now.left;
+      const y = was.top - now.top;
+      if ((Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) && (onScreen(was) || onScreen(now))) {
+        plays.push([item, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]]);
+      }
+    }
+    for (const [item, frames] of plays) {
+      const animation = item.animate(frames, timing);
+      running.current.set(item, animation);
+      animation.onfinish = () => { running.current.delete(item); };
+    }
+    for (const [item, was, now] of sizes) {
+      if (Math.abs(was.width - now.width) >= 0.5 || Math.abs(was.height - now.height) >= 0.5) resized?.(item, was, now, timing);
+    }
+  // `container` 与两个回调只在排列变化的那一刻读取。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrangement]);
+}
