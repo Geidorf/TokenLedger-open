@@ -1953,7 +1953,7 @@ test('overview day drill opens a single-day review and model cost reports use ev
   assert.match(app, /onReturnFromDayDrill=\{dayDrill\.returnFromDayDrill\}/);
   const drill = readSource(path.join(process.cwd(), 'src', 'hooks', 'useDayDrill.ts'));
   // 整体日历清空筛选；只看某个 Agent / 模型的日历只带上这一项（用量拆分焦点）。
-  assert.match(drill, /changeRange\('custom', byDayStart \? \{ start: date, end: date, byDayStart: true \} : \{ start: date, end: date \}\);\s*setFilters\(entity\s*\? \{ \.\.\.EMPTY_DETAIL_FILTERS, tools: entity\.tools, models: entity\.models, \.\.\.\(entity\.providers\?\.length \? \{ providers: entity\.providers \} : \{\}\) \}\s*: EMPTY_DETAIL_FILTERS\);/);
+  assert.match(drill, /byDayStart \? \{ start: date, end: date, byDayStart: true \} : \{ start: date, end: date \};[\s\S]*?changeRange\('custom', bounds\);\s*setFilters\(entity\s*\? \{ \.\.\.EMPTY_DETAIL_FILTERS, tools: entity\.tools, models: entity\.models, \.\.\.\(entity\.providers\?\.length \? \{ providers: entity\.providers \} : \{\}\) \}\s*: EMPTY_DETAIL_FILTERS\);/);
   assert.match(drill, /setFilters\(originFiltersFor\(/);
   // Audit P0-2: only the token ranking chart keeps a top 8.
   assert.match(dashboardProps, /allModels=\{statsHook\.allModels\}/);
