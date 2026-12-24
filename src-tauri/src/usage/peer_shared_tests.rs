@@ -155,3 +155,71 @@ fn corrupt_store_is_an_error_not_dropped() {
     assert!(gateway_overlay::open_stats_connection(&db_path).is_err());
     let _ = fs::remove_dir_all(root);
 }
+
+/// `(input, cache split is proven)` of every row, as the dashboard decides it.
+fn proven_splits(conn: &rusqlite::Connection) -> Vec<(i64, bool)> {
+    conn.prepare(
+        "SELECT input_tokens, cached_tokens, cache_write_tokens, cache_write_known
+           FROM token_logs ORDER BY input_tokens",
+    )
+    .unwrap()
+    .query_map([], |row| {
+        Ok((
+            row.get(0)?,
+            crate::usage::cache_split_is_proven(row.get(1)?, row.get(2)?, row.get(3)?),
+        ))
+    })
+    .unwrap()
+    .collect::<Result<_, _>>()
+    .unwrap()
+}
+
+#[test]
+fn stated_cache_writes_survive_the_store_the_live_view_and_the_snapshot() {
+    let (app, root) = test_app("peer_shared_cache_known");
+    let db_path = app.db_path();
+    drop(db::get_connection(&db_path).unwrap());
+    let call = |input: i64, cache_write: Option<i64>| {
+        let mut value = json!({
+            "t": local_ts(10, 0, 0).to_rfc3339(), "agent": "claude", "provider": "p",
+            "model": "m", "in": input, "out": 3, "cache_read": 7
+        });
+        if let Some(tokens) = cache_write {
+            value["cache_write"] = json!(tokens);
+        }
+        parse_call("aa", &value).unwrap()
+    };
+    let calls = [
+        call(1, Some(0)),
+        call(2, None),
+        call(3, Some(2)),
+        // The same call twice, stated only in the later copy.
+        call(4, None),
+        call(4, Some(0)),
+    ];
+    write_store(&db_path, &calls, vec![]).unwrap();
+    let stated = vec![(1, true), (2, false), (3, true), (4, true)];
+
+    let live = gateway_overlay::open_stats_connection(&db_path).unwrap();
+    assert_eq!(proven_splits(&live), stated);
+    drop(live);
+
+    gateway_overlay::publish_query_snapshot(&app).unwrap();
+    let (snapshot, ..) = gateway_overlay::open_query_connection(&db_path).unwrap();
+    assert_eq!(proven_splits(&snapshot), stated);
+    drop(snapshot);
+
+    // A snapshot an older version wrote stays readable, inferred as before.
+    let file = app.app_data_dir().join("query-ledger-v1.sqlite3");
+    let old = rusqlite::Connection::open(&file).unwrap();
+    old.execute_batch("ALTER TABLE gateway_rows DROP COLUMN cache_write_known")
+        .unwrap();
+    drop(old);
+    let (snapshot, ..) = gateway_overlay::open_query_connection(&db_path).unwrap();
+    assert_eq!(
+        proven_splits(&snapshot),
+        vec![(1, false), (2, false), (3, true), (4, false)]
+    );
+    drop(snapshot);
+    let _ = fs::remove_dir_all(root);
+}

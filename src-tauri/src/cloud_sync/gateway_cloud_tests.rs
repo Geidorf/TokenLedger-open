@@ -288,6 +288,7 @@ fn machine_scoped_scan_candidates_exclude_external_rows() {
         output_tokens: 80,
         cached_tokens: 0,
         cache_write_tokens: 0,
+        cache_write_known: None,
         machine_id: None,
         latency_ms: 900,
         context: None,

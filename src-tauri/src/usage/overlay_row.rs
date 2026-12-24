@@ -45,6 +45,9 @@ pub(crate) struct GatewayRow {
     pub output_tokens: i64,
     pub cached_tokens: i64,
     pub cache_write_tokens: i64,
+    /// `Some(true)` when the source stated the cache write; `None` leaves the
+    /// split to be inferred from the counts.
+    pub cache_write_known: Option<bool>,
     /// Machine the row is counted under; `None` is this computer.
     pub machine_id: Option<String>,
     /// Request duration in milliseconds as the gateway measured it; 0 when unknown.
