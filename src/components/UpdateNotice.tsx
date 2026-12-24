@@ -19,14 +19,17 @@ export function UpdateNotice() {
         href={status.releaseUrl}
         target="_blank"
         rel="noopener noreferrer"
-        title={t('updateNotice.openTitle')}
+        aria-label={label}
+        title={`${label} · ${t('updateNotice.openTitle')}`}
         onClick={(event) => {
           event.preventDefault();
           void openReleasePage();
         }}
       >
         <span className="update-notice-dot" aria-hidden="true" />
-        {label}
+        {/* 页头较挤时只留版本号（见 updateNotice.css）；完整说法始终在可访问名称里。 */}
+        <span className="update-notice-label">{label}</span>
+        <span className="update-notice-version" aria-hidden="true">{status.latestVersion}</span>
       </a>
       <button
         className="update-notice-close"

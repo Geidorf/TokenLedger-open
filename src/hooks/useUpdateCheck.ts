@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { UpdateCheckStatus } from '../types/updateCheck';
-import { dismissedUpdateStore, hasUpdate, parseUpdateCheckStatus } from '../utils/updateCheck';
+import { dismissedUpdateStore, hasUpdate, parseUpdateCheckStatus, shouldShowUpdateNotice } from '../utils/updateCheck';
 import { useNativeEvents } from './useNativeEvents';
 
 // 顶栏提示与设置里的那一行各用一次这个 hook，读的是同一份状态：一处改了开关或查到新版本，
@@ -35,6 +35,18 @@ async function run(command: string, args?: Record<string, unknown>): Promise<boo
 /** 仅测试用：清掉模块级状态。 */
 export function resetUpdateCheckForTest() {
   publish(null);
+}
+
+/**
+ * 顶栏此刻是否有新版本提示可看。只订阅、不读后端：读取由 `UpdateNotice` 里的 `useUpdateCheck` 做，
+ * 窄窗口把提示收进菜单时，菜单按钮据此画一个小圆点。
+ */
+export function useUpdateNoticeVisible(): boolean {
+  const status = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const dismissedVersion = useSyncExternalStore(
+    dismissedUpdateStore.subscribe, dismissedUpdateStore.getSnapshot, dismissedUpdateStore.getSnapshot,
+  );
+  return shouldShowUpdateNotice(status, dismissedVersion);
 }
 
 /**

@@ -1532,6 +1532,7 @@ export const zh = {
   'header.title.settings': '设置与云端',
   'header.backToUsage': '用量',
   'header.viewMenu': '数据范围与主题（当前：{scope}）',
+  'header.viewMenuWithUpdate': '数据范围与主题（当前：{scope}），有新版本',
   'header.controls.settings': '主题设置',
   'header.controls.usage': '顶部控制器，可横向滚动查看更多命令',
   'header.stale': '最近可信 {date} {time}',

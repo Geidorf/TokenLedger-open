@@ -6,6 +6,7 @@ import type { UpdateCheckStatus } from '../types/updateCheck';
 import { dismissedUpdateStore, parseUpdateCheckStatus, shouldShowUpdateNotice } from '../utils/updateCheck';
 import { UpdateCheckRow } from './settings/UpdateCheckRow';
 import { UpdateNotice } from './UpdateNotice';
+import { AppHeader } from './AppHeader';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
@@ -148,5 +149,45 @@ describe('parseUpdateCheckStatus', () => {
       expect(parsed?.releaseUrl).toBeNull();
       expect(shouldShowUpdateNotice(parsed, null)).toBe(false);
     }
+  });
+});
+
+describe('顶栏里的新版本提示', () => {
+  const header = (
+    <AppHeader
+      activeTab="dashboard"
+      dataScope="local"
+      cloudStatus={{ configured: false, authenticated: false, email: '', userId: '' }}
+      onScopeChange={() => {}}
+      onCloudScope={() => {}}
+      themeMode="auto"
+      onThemeChange={() => {}}
+      dataStatus={{ loading: false, stale: false, lastRefreshedAt: null, unsyncedRecords: 0, cloudCapabilityVerified: false, cloudFirstSyncCompleted: false }}
+    />
+  );
+
+  it('排在数据范围与主题那组控件之前；收纳按钮带标记并在名称里说明，点「不再提醒」后两处一起消失', async () => {
+    respond(AVAILABLE);
+    render(header);
+    const link = await screen.findByRole('link', { name: '新版本 2.1.0-rc.1（预发布）' });
+    const controls = document.getElementById('header-controls')!;
+    expect(link.closest('.header-controls-shell')).toBe(controls.parentElement);
+    expect(link.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const toggle = document.querySelector('.header-view-toggle')!;
+    expect(toggle).toHaveAttribute('data-update-available');
+    expect(toggle).toHaveAccessibleName('数据范围与主题（当前：本地机器），有新版本');
+
+    fireEvent.click(screen.getByRole('button', { name: '2.1.0-rc.1 这个版本不再提醒' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: /新版本/ })).not.toBeInTheDocument());
+    expect(toggle).not.toHaveAttribute('data-update-available');
+    expect(toggle).toHaveAccessibleName('数据范围与主题（当前：本地机器）');
+  });
+
+  it('没有新版本时顶栏不多出任何东西', async () => {
+    respond(CURRENT);
+    render(header);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('get_update_check_status', undefined));
+    expect(document.querySelector('.update-notice')).toBeNull();
+    expect(document.querySelector('.header-view-toggle')).not.toHaveAttribute('data-update-available');
   });
 });

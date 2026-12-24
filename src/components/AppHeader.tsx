@@ -16,6 +16,8 @@ import { reportError } from '../utils/reportError';
 import { getLang, localized, t, useLang } from '../i18n';
 import { localeForLang } from '../utils/format';
 import { prefersReducedMotion } from '../utils/motion';
+import { useUpdateNoticeVisible } from '../hooks/useUpdateCheck';
+import { UpdateNotice } from './UpdateNotice';
 
 const THEME_LABELS: Record<ThemeMode, string> = localized({
   auto: 'header.theme.auto',
@@ -189,6 +191,9 @@ export function AppHeader({
   // 固定区因此只占一行（评审 V3）。宽窗口里这枚按钮不显示，控件照常排在页头右侧；
   // 浮层就是同一组控件换了位置，不另画一份。
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  // 新版本提示排在这组控件最前面；窄窗口里它跟着收进浮层，按钮上画一个小圆点说明里面有东西，
+  // 页头仍只占一行。
+  const updateNoticeVisible = useUpdateNoticeVisible();
   const viewMenuButtonRef = useRef<HTMLButtonElement>(null);
   const headerControlsShellRef = useRef<HTMLDivElement>(null);
   // One sliding selection pill per segmented group (T10.150); aria-pressed stays the source of truth.
@@ -453,10 +458,16 @@ export function AppHeader({
       : 'is-ready';
   const healthHasTimestamp = hasRefreshTimestamp && (healthLabel === refreshLabel || healthLabel === staleLabel);
 
+  const viewMenuScope = t(dataScope === 'cloud' ? 'header.scope.cloud' : 'header.scope.localButton');
+  const viewMenuLabel = updateNoticeVisible
+    ? t('header.viewMenuWithUpdate', { scope: viewMenuScope })
+    : t('header.viewMenu', { scope: viewMenuScope });
+
   return (
     <header
       className="app-header window-drag-surface"
       data-surface={usageSurface ? 'usage' : activeTab}
+      data-update-notice={updateNoticeVisible ? '' : undefined}
       onMouseDown={handleWindowDragMouseDown}
       onDoubleClick={handleWindowDragDoubleClick}
     >
@@ -522,8 +533,9 @@ export function AppHeader({
           type="button"
           className="icon-command header-view-toggle"
           data-window-drag-block
-          aria-label={t('header.viewMenu', { scope: t(dataScope === 'cloud' ? 'header.scope.cloud' : 'header.scope.localButton') })}
-          title={t('header.viewMenu', { scope: t(dataScope === 'cloud' ? 'header.scope.cloud' : 'header.scope.localButton') })}
+          aria-label={viewMenuLabel}
+          title={viewMenuLabel}
+          data-update-available={updateNoticeVisible ? '' : undefined}
           aria-haspopup="true"
           aria-expanded={viewMenuOpen}
           aria-controls="header-controls"
@@ -533,6 +545,7 @@ export function AppHeader({
         </button>
       )}
       <div ref={headerControlsShellRef} className="header-controls-shell" data-open={viewMenuOpen ? '' : undefined} data-window-drag-block>
+        <UpdateNotice />
         <div
           ref={headerControlsRef}
           id="header-controls"

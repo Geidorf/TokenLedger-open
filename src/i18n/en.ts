@@ -1496,6 +1496,7 @@ export const en: Record<MessageKey, string> = {
   'header.title.settings': 'Settings & cloud',
   'header.backToUsage': 'Usage',
   'header.viewMenu': 'Data scope and theme (current: {scope})',
+  'header.viewMenuWithUpdate': 'Data scope and theme (current: {scope}); a new version is available',
   'header.controls.settings': 'Theme settings',
   'header.controls.usage': 'Header controls; scroll sideways for more commands',
   'header.stale': 'Last trusted {date} {time}',
