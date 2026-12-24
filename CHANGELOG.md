@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Qwen Code, Copilot, Cline, Roo Code, Kilo Code and Goose have proper names and fixed chart colours. Qwen Code and Copilot sessions can be grouped by project.
 - Android shows the proper names of tools, and two quota messages now say what to do on the computer.
 - State files that contain usage or addresses are readable only by the current user.
+- On the desktop, anything that opens, closes, moves or is added and removed does so in one short continuous motion that can be reversed halfway, instead of jumping in one frame. Buttons keep their width while they are busy, and data bars slide to their new reading.
+- Changing the time range or a filter keeps the previous numbers in place until the new ones arrive (dimmed only if that takes a while) on the overview, requests, sessions, reports and the widget. Nothing reads "0", "none" or "off" before it has actually been read.
+- Switching between the light and dark theme happens at once instead of fading piece by piece.
 
 ### Fixed
 
@@ -79,6 +82,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stale local row can no longer be overwritten by a late upload acknowledgement, which previously caused locally corrected usage to be lost.
 - Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window.
 - Settings deep links no longer land on the wrong tab.
+- Saving one setting no longer makes every switch on the page blink, and keyboard focus stays on the switch that was pressed.
+- A background refresh of the request list no longer drops the rows that were loaded later or closes the open one.
+- The live wallpaper no longer collapses for a moment when its settings are saved, and its clock turns over on the full minute.
+- Closing model access shows what happened to each tool, offers a retry only after something has failed, and no longer reports success as an error.
+- Data bars show their reading in the Windows high contrast mode, where some always looked full.
+- The background behind dialogs is blurred on Windows as it already was on macOS.
 
 ### Removed
 

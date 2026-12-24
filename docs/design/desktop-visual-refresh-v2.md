@@ -44,19 +44,66 @@
 | 阴影 | `--shadow-card` `--shadow-card-hover` `--shadow-float` `--shadow-modal` `--shadow-primary` | 同名 | 深色偏“内高光+长投影”，浅色偏“短而柔” |
 | 圆角 | card 16 · button 10 · chip 10 · input 8 · modal 20 · md 10 | | 卡片内控件比卡片小一档 |
 | 字号 | 11 caption · 12 meta · 13 `--font-size-md` 正文小 · 14 正文 · 15 `--font-size-title` 卡片标题 · 20–22 页标题 · 30 KPI | | |
-| 动效 | press 90ms · hover 160ms · indicator 360ms · enter 420ms · stagger 40ms；`--ease-out-expo` `--ease-out-quart` | | |
+| 动效 | press 90ms · hover 120ms · pop 150ms · indicator 200ms · enter 200ms · modal 220ms · stagger 20ms；`--ease-out-expo` `--ease-out-quart`；按下 `--press-scale` 97%、图标 94%、宽块 98% | | |
 
-## 4. 动效原语（`src/styles/motion.css`、`src/hooks/useSegmentedIndicator.ts`）
+## 4. 动效原语（`src/styles/motion.css`、`src/hooks/`、`src/components/`）
 
-- `tl-enter-up`：切页时页面根淡入上移 10px（`.app-content > *`，一次）。
-- `tl-enter-scale`：弹窗、抽屉从 98% 淡入落定；`tl-enter-fade`：遮罩。
-- `tl-pop-in`：菜单、弹层从触发器方向淡入下落 4px。
-- `tl-grow-x`：进度条、数据条从起点生长（需 `transform-origin`）。
-- `tl-pulse-ring` / `.tl-live-dot`：扫描、同步进行中的状态点呼吸；空闲时静止。
-- `tl-spin` / `.tl-spin`：进行中的刷新图标（既有 `.animate-spin` 契约保留）。
-- `.tl-press`：按压缩放到 97%。
-- **滑动选中指示**：分段控件或导航容器加 `tl-seg` 类，并挂 `useSegmentedIndicator()` 的回调 ref；选中项自身背景改透明，由 `::before` 胶囊滑到选中项（360ms、ease-out-expo）。首帧不滑动；可用 `--seg-bg`、`--seg-shadow`、`--seg-radius` 按控件定制。DOM 与读屏树不变。
-- 禁止：`@starting-style`、CSS anchor positioning、View Transitions API（WKWebView 目标为 Safari 15）；带数据的元素不用回弹曲线；刷新重播入场；骨架屏逐卡延迟。
+> 2026-12-24 按代码重写。原先写在这里的切页 10px、选中指示 360ms、`.tl-press` 等已不存在。
+
+三条总则：
+
+1. **动效解释发生了什么。** 说不出它在解释什么，就不动。
+2. **排版一步到位，画面追上去。** 能用 `transform`、`opacity` 表达的不逐帧改尺寸；只有「展开、收起」走高度，而且只走屏幕里看得见的那一截。
+3. **随时能反向。** 从眼前的位置接着走，不先跳到头；减少动态效果时直接到终态，收尾不依赖动画结束事件。
+
+### 4.1 出现（挂载时播一次）
+
+| 关键帧 | 时长 | 用在 |
+|---|---|---|
+| `tl-enter-up` | enter 200ms，expo，上移 8px | 切页时的页面根 `.app-content > *` |
+| `tl-enter-subtle` / `.tl-arrive` | pop 150ms，quart，上移 4px | 等来的内容补上空位 |
+| `tl-enter-fade` / `.tl-late` | pop 150ms，quart | 只淡入；`.tl-late` 先等 120ms，「正在读取」只在真的等久了才说 |
+| `tl-pop-in` | pop 150ms，quart | 菜单、弹层、气泡 |
+| `tl-enter-scale` / `-sheet` / `-toast` | modal 220ms，expo | 弹窗 / 侧边抽屉 / 提示 |
+| `tl-grow-x` | enter 200ms，expo，从 `translateX(-100%)` 滑到读数 | 只有额度页和模型费用的数据条 |
+
+同一个关键帧只配一种时长和曲线。放在正在展开的一块里的内容不再单独播一次。`tl-pulse-ring`、`tl-pulse`、`tl-shimmer`、`.animate-spin` 只表示「还在进行」，空闲时静止。
+
+### 4.2 变化用哪一件
+
+| 看到的变化 | 用哪一件 | 规则 |
+|---|---|---|
+| 一块内容展开、收起；一行提示来了又走 | `Disclosure`、`DisclosureNote`、`DisclosureDetails` | 150ms；收起途中不能再被点到、Tab 到。父级用弹性纵列排间距：网格的行距收不掉。数据还没读到时传 `ready={false}`，第一次读到的直接就位 |
+| 表格某一行的详情 | `DisclosureRow` | 行一步到位再用位移追上去，几百行的表也不逐帧重排 |
+| 列表加一项、删一项 | `DisclosureList` | 新的推开，删掉的收完才离开；标识不随内容变 |
+| 换顺序、换列数、操作行多一个按钮 | `useMovedItems`、`SettingsActionRow` | 各自从原处滑到新位置，200ms；名次固定的几格换了人就地换上；会换行的小块写 `follow`，整块高度一起走 |
+| 展开箭头 | `DisclosureChevron` | 写在标题前：收着朝右、打开朝下；写在行尾：收着朝下、打开朝上 |
+| 数据条 | `Meter` | 换读数时滑过去；等级变了颜色立刻变；列表换名次时整行带着条一起走 |
+| 选中项 | `tl-seg` + `useSegmentedIndicator()` | 选中项自身背景透明，胶囊 200ms 滑过去，首帧不滑；`--seg-bg`、`--seg-shadow`、`--seg-radius`、`--seg-inset-x/y` 按控件定制，DOM 与读屏树不变 |
+| 按钮忙、完成、失败 | `ActionLabel`、`IconSwap`、`SpinIcon` | 说法盖在原位，宽度不变；忙态晚 120ms 才说，一下就完的不闪；失败的原因在按钮那一行下面推开，留到下一次结果 |
+| 开关保存 | `Switch` | 按下就停在新位置，重读确认前不弹回；只有按的那一个写「保存中…」 |
+| 换范围、换筛选、重读 | `useHeldFrame`、`.tl-held` | 旧内容带着自己的标题留在原位，120ms 后才变淡；新的到了直接换上 |
+| 时有时无、又不该推动旁边控件的小块 | `.tl-fade` | 一直占着位置，只淡入淡出 |
+| 页内跳到某处 | `scrollToElement` | 近的滑过去，超过 1.5 屏直接到；嵌套的滚动层各算各的 |
+| 换图 | 新图盖着旧图淡入 | 不先清空 |
+| 换主题 | 一帧到位 | 换的那一刻停掉所有过渡 |
+
+### 4.3 按下与悬停
+
+基础层（`src/index.css`）给每个控件同一条规则，组件不自己写过渡：颜色、底色、边框、阴影用 hover 120ms，按下用 press 90ms 缩到 97%（`--press-scale`；图标 94%，宽块 98%）。整行可点的加 `.tl-row`：悬停出底色、按下加深，不缩。能点的东西悬停时不位移。保存自己时被锁住的控件先保持原样，超过 120ms 才变淡。
+
+按钮换了用途（「登录」换成「退出」）要换 `key`，否则旧按钮的底色会在新文字上褪 100–200ms。
+
+### 4.4 读取与等待
+
+- 读到之前不下结论：不写 0、「没有」、「已关闭」。
+- 占位按真实排版画，等来的内容不推动旁边的东西；没人按的后台刷新不出声。
+- 面板不自己打开。弹窗在读取和多步执行期间大小不变。
+- 按需加载的页面用 `src/components/lazy.tsx`：120ms 内取到的直接显示，不先闪一屏骨架。
+
+### 4.5 不用
+
+`@starting-style`、CSS anchor positioning、View Transitions API、`interpolate-size`、`linear()`（WKWebView 目标为 Safari 15）；带数据的元素不用回弹曲线；刷新不重播入场；骨架不逐卡延迟；带 `-webkit-` 前缀的写法放在标准写法前面，否则标准写法在构建时被丢掉。
 
 ## 5. 组件规格
 
@@ -72,7 +119,7 @@
 - 战报、主题：幽灵按钮（图标 + 文字），悬停出底色。
 
 ### 5.3 按钮
-- 主：`--color-primary-fill` 底白字，悬停 `--color-primary-fill-hover` + `--shadow-primary`；次：`--color-bg-elevated` 底 + 1px `--color-border`；幽灵：透明，悬停 `--color-bg-hover-mid`。圆角 10、500 字重、`tl-press` 按压、160ms 颜色过渡。
+- 主：`--color-primary-fill` 底白字，悬停 `--color-primary-fill-hover` + `--shadow-primary`；次：`--color-bg-elevated` 底 + 1px `--color-border`；幽灵：透明，悬停 `--color-bg-hover-mid`。圆角 10、500 字重；按下与悬停见 §4.3。
 
 ### 5.4 KPI 与卡片
 - 卡片：圆角 16、1px `--color-border`、`--shadow-card`、内边距 18–20。卡片标题 15/600，副标题 12–13 tertiary；标题图标放 28px 圆角 8 的色调底块里。
@@ -86,8 +133,8 @@
 - 动画：首次 700ms cubicOut、更新 450ms；`reduceMotion` 每次调用实时读取。
 
 ### 5.6 浮层
-- 菜单/弹层：`--color-bg-popover`、圆角 12、`--shadow-float`、`tl-pop-in` 180ms。
-- 弹窗：遮罩 `--color-bg-scrim` + 6px 模糊淡入；对话框圆角 20、`--shadow-modal`、`tl-enter-scale` 260ms。Portal 到 body 与 z-index 次序不变。
+- 菜单/弹层：`--color-bg-popover`、圆角 12、`--shadow-float`、`tl-pop-in` 150ms。
+- 弹窗：遮罩 `--color-bg-scrim` + 6px 模糊淡入；对话框圆角 20、`--shadow-modal`、`tl-enter-scale` 220ms。Portal 到 body 与 z-index 次序不变。
 - Toast：圆角 12、`--shadow-toast`，浮在内容之上（`.toast-region`），默认在底部，会挡住正在操作的控件时改到顶部；出现与消失都不推动页面。
 
 ### 5.7 明细表与设置
