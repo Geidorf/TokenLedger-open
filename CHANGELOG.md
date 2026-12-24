@@ -87,6 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The live wallpaper no longer collapses for a moment when its settings are saved, and its clock turns over on the full minute.
 - Closing model access shows what happened to each tool, offers a retry only after something has failed, and no longer reports success as an error.
 - Data bars show their reading in the Windows high contrast mode, where some always looked full.
+- Charts no longer go blank for a moment when the time range changes, and a tooltip you are reading stays open while new usage arrives.
 
 ### Removed
 

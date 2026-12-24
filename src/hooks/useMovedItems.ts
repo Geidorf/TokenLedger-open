@@ -3,6 +3,9 @@ import { motionTiming } from '../utils/motion';
 
 const onScreen = (rect: DOMRect) => rect.bottom > 0 && rect.top < window.innerHeight;
 
+/** 这一块占多高：后面的内容从哪里接着排。 */
+const spanOf = (box: Element) => box.getBoundingClientRect().height + (Number.parseFloat(getComputedStyle(box).marginBottom) || 0);
+
 const samePlace = (a: DOMRect, b: DOMRect) => (['left', 'top', 'width', 'height'] as const).every((side) => Math.abs(a[side] - b[side]) < 1);
 
 /**
@@ -14,7 +17,9 @@ const samePlace = (a: DOMRect, b: DOMRect) => (['left', 'top', 'width', 'height'
  * - 新来的正好顶了离开的那一项的位置（名次固定的几格换了人），就地换上，不先空一下；
  * - 项里多了或少了一截时，用 `anchorOf` 指出该对齐哪一部分（例如卡片上方多了工具条，对齐卡片正文）；
  * - 项自己变了大小时，排版同样一步到位，`resized` 可以让边框一类的装饰从原来的大小跟过来；
- * - 会换行的小块（几格指标、一段换了说法的说明），写 `follow`：整块的高度一起走，下面的内容跟着移。
+ * - 会换行的小块（几格指标、一段换了说法的说明），写 `follow`：整块的高度一起走，下面的内容跟着移；
+ * - 里面有图表的块写 `follow: 'after'`：块一步到位，只让后面的内容滑开。图表每改一次尺寸就要整张重画，
+ *   跟着高度走会掉帧。
  *
  * 不经过渲染、直接改在文档上的变化（一张空着的卡片等来了内容），交给返回的函数去做，效果相同。
  */
@@ -24,7 +29,7 @@ export function useMovedItems(
   { anchorOf = () => null, resized, follow = false }: {
     anchorOf?: (item: Element) => Element | null;
     resized?: (item: Element, was: DOMRect, now: DOMRect, timing: { duration: number; easing: string }) => void;
-    follow?: boolean;
+    follow?: boolean | 'after';
   } = {},
 ) {
   const before = useRef<Map<Element, DOMRect> | null>(null);
@@ -35,7 +40,7 @@ export function useMovedItems(
 
   const measure = useCallback(() => {
     const places = new Map<Element, DOMRect>();
-    if (container.current && options.current.follow) places.set(container.current, container.current.getBoundingClientRect());
+    if (container.current && options.current.follow) places.set(container.current, { height: spanOf(container.current) } as DOMRect);
     for (const item of container.current?.children ?? []) {
       const anchor = options.current.anchorOf(item);
       for (const part of anchor ? [item, anchor] : [item]) places.set(part, part.getBoundingClientRect());
@@ -50,7 +55,7 @@ export function useMovedItems(
   }
 
   const play = useCallback((from: Map<Element, DOMRect>) => {
-    const { anchorOf, resized } = options.current;
+    const { anchorOf, resized, follow } = options.current;
     for (const animation of running.current.values()) animation.cancel();
     running.current.clear();
     const timing = motionTiming('--motion-indicator', '--ease-out-expo');
@@ -77,9 +82,13 @@ export function useMovedItems(
       }
     }
     const box = container.current;
-    const whole = box && from.get(box);
-    const height = box?.getBoundingClientRect().height ?? 0;
-    if (whole && Math.abs(whole.height - height) >= 0.5) plays.push([box, [{ height: `${whole.height}px` }, { height: `${height}px` }]]);
+    const was = box ? from.get(box)?.height : undefined;
+    if (box && was !== undefined) {
+      const change = was - spanOf(box);
+      const settled = follow === 'after' ? Number.parseFloat(getComputedStyle(box).marginBottom) || 0 : box.getBoundingClientRect().height;
+      const property = follow === 'after' ? 'marginBottom' : 'height';
+      if (Math.abs(change) >= 0.5) plays.push([box, [{ [property]: `${settled + change}px` }, { [property]: `${settled}px` }]]);
+    }
     for (const [item, frames] of plays) {
       const animation = item.animate(frames, timing);
       running.current.set(item, animation);

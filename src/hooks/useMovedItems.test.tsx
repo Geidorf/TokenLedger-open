@@ -12,11 +12,11 @@ let offsets: Record<string, number> = {};
 const resized = vi.fn();
 let rearrange: (change: () => void) => void;
 
-function List({ items, note = '', heads = false, follow }: { items: string[]; note?: string; heads?: boolean; follow?: boolean }) {
+function List({ items, note = '', heads = false, follow }: { items: string[]; note?: string; heads?: boolean; follow?: boolean | 'after' }) {
   const ref = useRef<HTMLUListElement>(null);
   rearrange = useMovedItems(ref, items.join() + (heads ? '|heads' : ''), { anchorOf: (item) => item.querySelector('.body'), resized, follow });
   if (items.length === 0) return null;
-  return <ul ref={ref} data-heads={heads || undefined}>{items.map((item) => <li key={item} data-item={item}><p className="body">{item}{note}</p></li>)}</ul>;
+  return <ul ref={ref} data-heads={heads || undefined} style={follow === 'after' ? { marginBottom: 14 } : undefined}>{items.map((item) => <li key={item} data-item={item}><p className="body">{item}{note}</p></li>)}</ul>;
 }
 
 const moves = () => Object.fromEntries(animations.live().map(({ target, frames }) => [(target as HTMLElement).dataset.item, frames[0].transform ?? `opacity ${frames[0].opacity}`]));
@@ -139,6 +139,16 @@ describe('useMovedItems', () => {
     animations.live().forEach((animation) => { animation.cancelled = true; });
     view.rerender(<List items={['甲']} />);
     expect(heights()).toEqual([]);
+  });
+
+  it('写了 follow: after，块一步到位，只让下面的内容从原处滑开', () => {
+    animations.install();
+    const glides = () => animations.live().filter(({ target }) => target.tagName === 'UL').map(({ frames }) => frames);
+    const view = render(<List items={['甲', '乙']} follow="after" />);
+    view.rerender(<List items={['甲', '乙', '丙']} follow="after" />);
+    expect(glides()).toEqual([[{ marginBottom: '-86px' }, { marginBottom: '14px' }]]);
+    view.rerender(<List items={['甲']} follow="after" />);
+    expect(glides()).toEqual([[{ marginBottom: '214px' }, { marginBottom: '14px' }]]);
   });
 
   it('前后都不在屏幕上的不播', () => {

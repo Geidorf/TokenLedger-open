@@ -1068,9 +1068,11 @@ function TrendPanelComponent(props: TrendPanelProps) {
     lang,
   ]);
 
-  // 双轨对比多出一项时，另外两项滑开让位。
+  // 双轨对比多出一项时，另外两项滑开让位；卡片长高一截，图一步到位，后面的卡片滑开。
   const kpisRef = useRef<HTMLDivElement>(null);
-  useMovedItems(kpisRef, kpiCells.map((cell) => cell.key).join(), { follow: true });
+  const kpiKeys = kpiCells.map((cell) => cell.key).join();
+  useMovedItems(kpisRef, kpiKeys);
+  useMovedItems(panelRef, kpiKeys, { follow: 'after' });
   const showViewToggle = !!comparison && dayBuckets;
   const showStrip = !!comparison && (showViewToggle || forecastLines.length > 0);
   // 没有同期对比时只绘制 Token；保留用户的对比视角偏好，但不把它写成当前图表指标。
