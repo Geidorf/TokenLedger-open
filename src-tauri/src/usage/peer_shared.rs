@@ -45,6 +45,10 @@ pub(crate) struct SharedCall {
     pub out: i64,
     pub cache_read: i64,
     pub cache_write: i64,
+    /// Whether the source stated `cache_write`; false for calls kept by a
+    /// version that did not record it.
+    #[serde(default)]
+    pub cache_write_known: bool,
     pub ms: i64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub session: String,
@@ -93,6 +97,7 @@ pub(crate) fn parse_call(computer: &str, value: &serde_json::Value) -> Option<Sh
         out: record.out,
         cache_read: record.cache_read,
         cache_write: record.cache_write,
+        cache_write_known: crate::peer_wire::reports_cache_write(value),
         ms: record.ms.max(0),
         session: record.session.trim().to_string(),
     })
