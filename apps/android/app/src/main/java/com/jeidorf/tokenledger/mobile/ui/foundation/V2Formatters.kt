@@ -125,6 +125,8 @@ internal enum class QuotaReasonText {
     LocalAuthorization,
     AdminKey,
     ExperimentalConsent,
+    CodexSignIn,
+    ClaudeStatuslineMissing,
     RateLimited,
     UpstreamUnavailableOrg,
     UpstreamUnavailable,
@@ -143,6 +145,8 @@ internal fun quotaReasonText(reason: String?, scope: QuotaScope? = null): QuotaR
     "local_authorization_required", "claude_local_authorization_required" -> QuotaReasonText.LocalAuthorization
     "admin_key_required", "api_key_required" -> QuotaReasonText.AdminKey
     "experimental_consent_required" -> QuotaReasonText.ExperimentalConsent
+    "app_server_auth_required" -> QuotaReasonText.CodexSignIn
+    "claude_statusline_snapshot_missing" -> QuotaReasonText.ClaudeStatuslineMissing
     "rate_limited" -> QuotaReasonText.RateLimited
     "upstream_unavailable" -> QuotaReasonText.UpstreamUnavailableOrg
     "balance_unavailable" -> QuotaReasonText.BalanceUnavailable
@@ -176,6 +180,8 @@ internal fun QuotaReasonText.render(res: Resources): String = res.getString(
         QuotaReasonText.LocalAuthorization -> R.string.quota_reason_local_authorization
         QuotaReasonText.AdminKey -> R.string.quota_reason_admin_key
         QuotaReasonText.ExperimentalConsent -> R.string.quota_reason_experimental_consent
+        QuotaReasonText.CodexSignIn -> R.string.quota_reason_codex_sign_in
+        QuotaReasonText.ClaudeStatuslineMissing -> R.string.quota_reason_claude_statusline_missing
         QuotaReasonText.RateLimited -> R.string.quota_reason_rate_limited
         QuotaReasonText.UpstreamUnavailableOrg -> R.string.quota_reason_upstream_unavailable_org
         QuotaReasonText.UpstreamUnavailable -> R.string.quota_reason_upstream_unavailable

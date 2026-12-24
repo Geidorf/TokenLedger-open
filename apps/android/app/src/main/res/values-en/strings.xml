@@ -320,6 +320,8 @@
     <string name="quota_reason_local_authorization">Authorize explicitly in the desktop settings</string>
     <string name="quota_reason_admin_key">Configure the company API key on the desktop</string>
     <string name="quota_reason_experimental_consent">Confirm the experimental risk notice on the desktop</string>
+    <string name="quota_reason_codex_sign_in">Sign in to ChatGPT in Codex on your computer</string>
+    <string name="quota_reason_claude_statusline_missing">No quota data from Claude Code yet; start a new session on your computer and run one turn</string>
     <string name="quota_reason_rate_limited">The company quota API is rate limited; try again later</string>
     <string name="quota_reason_upstream_unavailable_org">The company quota API is temporarily unavailable</string>
     <string name="quota_reason_upstream_unavailable">The quota source is temporarily unavailable</string>

@@ -415,14 +415,21 @@ class QuotaContractTest {
         assertEquals(0.38f, display.fraction, 0.0001f)
     }
 
-    /** 能上云的原因码与桌面、服务端读同一份登记表；手机不认得的只有下面两个。 */
+    /** 能上云的原因码与桌面、服务端读同一份登记表；手机都要认得。 */
     @Test
     fun cloudReasonsHaveTheirOwnText() {
         val codes = JSONObject(sharedFixture("fixtures/quota-reason-codes-v1/codes.json")).getJSONArray("cloud")
         val unknown = (0 until codes.length())
             .map { codes.getString(it).replace("{bridge}", LEGACY_BRIDGE_WIRE_PREFIX) }
             .filter { quotaReasonText(it, QuotaScope.ConsumerSubscription) == QuotaReasonText.Unknown }
-        assertEquals(listOf("app_server_auth_required", "claude_statusline_snapshot_missing"), unknown)
+        assertEquals(emptyList<String>(), unknown)
+    }
+
+    /** 这两种都要用户在电脑上做一步，不能只说「暂不可用」。 */
+    @Test
+    fun missingSignInAndMissingClaudeDataSayWhatToDo() {
+        assertEquals(QuotaReasonText.CodexSignIn, quotaReasonText("app_server_auth_required"))
+        assertEquals(QuotaReasonText.ClaudeStatuslineMissing, quotaReasonText("claude_statusline_snapshot_missing"))
     }
 
     @Test
