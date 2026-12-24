@@ -44,14 +44,14 @@ internal fun stableToolColorIndex(name: String): Int = when (name.lowercase(java
  * 两张表照抄 `fixtures/tool-chart-slots-v1/slots.json`，`LedgerTokensTest` 逐条核对。
  */
 private val TOOL_CHART_SLOTS: Map<String, Int> = mapOf(
-    "antigravity" to 1, "gemini" to 1,
+    "antigravity" to 1, "gemini" to 1, "copilot" to 1,
     "codex" to 2, "marvis" to 2, "hermes" to 2,
-    "pi" to 3,
+    "pi" to 3, "qwen" to 3, "cline" to 3,
     "opencode" to 4, "workbuddy" to 4,
-    "reasonix" to 5, "deepseek" to 5, "grok" to 5,
+    "reasonix" to 5, "deepseek" to 5, "grok" to 5, "kilocode" to 5,
     "claude" to 6, "qclaw" to 6,
     "kilo" to 7, "kimi" to 7, "trae" to 7,
-    "minimax" to 8, "zcode" to 8
+    "minimax" to 8, "zcode" to 8, "roo" to 8, "goose" to 8
 )
 
 /**

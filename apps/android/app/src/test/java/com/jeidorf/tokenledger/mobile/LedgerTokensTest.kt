@@ -474,14 +474,14 @@ class LedgerTokensTest {
     @Test
     fun toolChartSlotFollowsTheSlotTable() {
         val table = mapOf(
-            1 to listOf("antigravity", "gemini"),
+            1 to listOf("antigravity", "gemini", "copilot"),
             2 to listOf("codex", "marvis", "hermes"),
-            3 to listOf("pi"),
+            3 to listOf("pi", "qwen", "cline"),
             4 to listOf("opencode", "workbuddy"),
-            5 to listOf("reasonix", "deepseek", "grok"),
+            5 to listOf("reasonix", "deepseek", "grok", "kilocode"),
             6 to listOf("claude", "qclaw"),
             7 to listOf("kilo", "kimi", "trae"),
-            8 to listOf("minimax", "zcode")
+            8 to listOf("minimax", "zcode", "roo", "goose")
         )
         table.forEach { (slot, names) ->
             names.forEach { name ->
@@ -505,17 +505,17 @@ class LedgerTokensTest {
         // 与桌面 T10.178 `hashToolSlot`（FNV-1a 32 位，UTF-16 码元，(h >>> 0) % 8 + 1）逐个对拍的向量；
         // 桌面的固定向量到了以后由 root 合入时对齐两端（R-8 a）。
         val vectors = mapOf(
-            "some_future_tool" to 5, "a-brand-new-cli" to 5, "cursor" to 8, "copilot" to 4,
-            "windsurf" to 8, "aider" to 3, "amp" to 2, "cline" to 1, "qwen" to 7, "通义灵码" to 7,
+            "some_future_tool" to 5, "a-brand-new-cli" to 5, "cursor" to 8,
+            "windsurf" to 8, "aider" to 3, "amp" to 2, "通义灵码" to 7,
             // 旧 Android 表把这两个名字算作 claude；R-8 以桌面别名表为准不再保留，按哈希落槽。
             "claude-code" to 4, "claude code" to 5
         )
         vectors.forEach { (name, slot) -> assertEquals(name, slot, toolChartSlot(name)) }
-        // 桌面 T10.178 types.test.ts 的固定向量（['', 'x', 'some_future_tool', '未来工具', 'cursor', 'cline'] → [6, 8, 5, 1, 8, 1]），
+        // 桌面 T10.178 types.test.ts 的固定向量（['', 'x', 'some_future_tool', '未来工具', 'cursor', 'aider'] → [6, 8, 5, 1, 8, 3]），
         // 两端逐个相同（评审 P3-6 要求补上前面没有的三条）。
         assertEquals(
-            listOf(6, 8, 5, 1, 8, 1),
-            listOf("", "x", "some_future_tool", "未来工具", "cursor", "cline").map(::toolChartSlot)
+            listOf(6, 8, 5, 1, 8, 3),
+            listOf("", "x", "some_future_tool", "未来工具", "cursor", "aider").map(::toolChartSlot)
         )
         assertEquals("哈希前先去空白、转小写", 8, toolChartSlot("  Cursor \n"))
         // P3-6：首尾空白按 JS `trim()` 的字符集去（去 U+FEFF、不去 U+001C–U+001F），与桌面逐个对拍的结果相同。

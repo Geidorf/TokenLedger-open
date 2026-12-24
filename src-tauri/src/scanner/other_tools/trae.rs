@@ -171,8 +171,8 @@ pub(crate) fn scan_trae(
 
                         let m_model = re_model.captures(&line);
                         let model = m_model
-                            .map(|m| m.get(1).map(|x| x.as_str()).unwrap_or("MiniMax-M2.7"))
-                            .unwrap_or("MiniMax-M2.7")
+                            .and_then(|m| m.get(1).map(|x| x.as_str()))
+                            .unwrap_or("trae-unknown")
                             .to_string();
 
                         let (input_tokens, output_tokens) = if source == "llm_default" {

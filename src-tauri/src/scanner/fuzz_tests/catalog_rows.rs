@@ -6,6 +6,7 @@
 
 use super::{join, render, targets, write_file, Target, TempDir};
 use crate::scanner::catalog::SCAN_TOOLS;
+use crate::scanner::detect_local_agents;
 use crate::scanner::goose::goose_db_candidates;
 use crate::scanner::helpers::{
     get_home_dir, opencode_like_db_path, xdg_config_home, xdg_data_home,
@@ -244,20 +245,24 @@ struct Written {
     models: BTreeSet<String>,
 }
 
+/// 只开一个工具的扫描选项。
+fn only(id: &str) -> ScanOptions {
+    ScanOptions {
+        disabled_tools: SCAN_TOOLS
+            .iter()
+            .filter(|other| other.id != id)
+            .map(|other| other.id.to_string())
+            .collect(),
+        ..ScanOptions::default()
+    }
+}
+
 /// 只开一个工具跑一遍完整扫描，收下它入账的身份、前缀与型号。
 fn scan_into(written: &mut Written, tool: &crate::scanner::catalog::ScanTool) {
     let dir = TempDir::new("catalog_db");
     let db = dir.0.join("ledger.db");
     crate::db::init_test_db(&db).unwrap();
-    let options = ScanOptions {
-        disabled_tools: SCAN_TOOLS
-            .iter()
-            .filter(|other| other.id != tool.id)
-            .map(|other| other.id.to_string())
-            .collect(),
-        ..ScanOptions::default()
-    };
-    run_scan_with_options(&db, &options).unwrap();
+    run_scan_with_options(&db, &only(tool.id)).unwrap();
     let conn = crate::db::get_connection(&db).unwrap();
     let mut rows = conn
         .prepare("SELECT tool, unique_key, model FROM token_logs")
@@ -302,27 +307,72 @@ fn scan_home() -> BTreeMap<&'static str, Written> {
     all
 }
 
-/// 扫描器会写、但有意没登记的占位名（`tests/catalog.rs` 说明了现状）。
-const UNLISTED_PLACEHOLDERS: [&str; 9] = [
-    "dsh-unknown",
-    "minimax-unknown",
-    "marvis-unknown",
-    "hermes-model",
-    "qclaw-model",
-    "workbuddy-model",
-    "workbuddy-workbuddy-agent",
-    "opencode-model",
-    "kilo-model",
-];
-
-/// 没写型号时，扫描器按该工具的默认型号入账；是真实型号，不是占位名。
-const DEFAULT_MODELS: [&str; 2] = ["deepseek-v4-pro", "MiniMax-M2.7"];
-
 /// 登记了、但现在的扫描器不再写的占位名：只为过滤旧账本里的行。
 const LEGACY_PLACEHOLDERS: [&str; 3] = ["gemini-3.5-flash-agent", "minimax-model", "hermes-agent"];
 
+/// 旧版本把没写的型号记成真实型号。重读同一份日志不能改写、也不能重复那些行。
+fn rescan_keeps_rows_with_an_invented_model() {
+    for (id, invented) in [("trae", "MiniMax-M2.7"), ("deepseekgui", "deepseek-v4-pro")] {
+        let dir = TempDir::new("catalog_rescan");
+        let db = dir.0.join("ledger.db");
+        crate::db::init_test_db(&db).unwrap();
+        let options = only(id);
+        run_scan_with_options(&db, &options).unwrap();
+        let conn = crate::db::get_connection(&db).unwrap();
+        let rows = || -> (i64, i64, i64) {
+            conn.query_row(
+                "SELECT COUNT(*), SUM(model = ?1), SUM(sync_status = 1) FROM token_logs",
+                [invented],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap()
+        };
+        let (total, ..) = rows();
+        assert!(total > 0, "{id}");
+        assert_eq!(rows(), (total, 0, 0), "{id} 不再写真实型号");
+        conn.execute("UPDATE token_logs SET model = ?1", [invented])
+            .unwrap();
+        conn.execute("UPDATE token_logs SET sync_status = 1", [])
+            .unwrap();
+        assert_eq!(rows(), (total, total, total), "{id}");
+        conn.execute("DELETE FROM scan_checkpoints", []).unwrap();
+        run_scan_with_options(&db, &options).unwrap();
+        assert_eq!(rows(), (total, total, total), "{id}");
+    }
+}
+
+fn detected() -> Vec<String> {
+    detect_local_agents()
+        .into_iter()
+        .filter(|agent| agent.detected)
+        .map(|agent| agent.id)
+        .collect()
+}
+
+/// 只有配置、没有扫描器要读的数据时不算装了；数据一出现就查得到。
+fn check_detection_follows_the_scanned_paths() {
+    assert_eq!(detected(), Vec::<String>::new());
+    let home = get_home_dir();
+    for config_only in [".config/goose", ".kimi", ".kimidesktop"] {
+        fs::create_dir_all(home.join(config_only)).unwrap();
+    }
+    assert_eq!(detected(), Vec::<String>::new());
+    write_home(true);
+    let found = detected();
+    for id in ["codex", "kimi", "kimidesktop", "goose"] {
+        assert!(found.iter().any(|agent| agent == id), "{id}: {found:?}");
+    }
+}
+
 fn check_home(models: bool) {
-    write_home(models);
+    if models {
+        check_detection_follows_the_scanned_paths();
+    } else {
+        write_home(models);
+    }
+    if !models {
+        rescan_keeps_rows_with_an_invented_model();
+    }
     let mut problems = Vec::new();
     for (id, written) in scan_home() {
         let tool = SCAN_TOOLS.iter().find(|tool| tool.id == id).unwrap();
@@ -343,14 +393,7 @@ fn check_home(models: bool) {
             }
         } else {
             let registered: BTreeSet<&str> = tool.placeholder_models.iter().copied().collect();
-            let seen: BTreeSet<&str> = written
-                .models
-                .iter()
-                .map(String::as_str)
-                .filter(|model| {
-                    !UNLISTED_PLACEHOLDERS.contains(model) && !DEFAULT_MODELS.contains(model)
-                })
-                .collect();
+            let seen: BTreeSet<&str> = written.models.iter().map(String::as_str).collect();
             let missing: Vec<&&str> = registered
                 .difference(&seen)
                 .filter(|model| !LEGACY_PLACEHOLDERS.contains(model))

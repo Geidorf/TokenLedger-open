@@ -28,6 +28,12 @@ const MULTICA_CODEX_HOME_DIR: &str = "codex-home";
 /// tolerates hosts that nest one extra grouping directory.
 const MULTICA_CODEX_HOME_MAX_DEPTH: usize = 4;
 
+#[derive(Debug)]
+pub(crate) struct CodexRootDiscovery {
+    pub(crate) roots: Vec<PathBuf>,
+    complete: bool,
+}
+
 /// Discovers Multica task-scoped Codex homes.
 ///
 /// Returns the `sessions` and `archived_sessions` roots of every
@@ -35,23 +41,8 @@ const MULTICA_CODEX_HOME_MAX_DEPTH: usize = 4;
 /// directory found under the user's home. Directories removed by the daemon GC
 /// are skipped, while permission and I/O failures mark discovery incomplete so
 /// a rebuild cannot treat a partial source inventory as authoritative.
-#[derive(Debug)]
-struct MulticaCodexRootDiscovery {
-    roots: Vec<PathBuf>,
-    complete: bool,
-}
-
-fn discover_multica_codex_roots() -> MulticaCodexRootDiscovery {
-    discover_multica_codex_roots_checked_in(&get_home_dir())
-}
-
-/// Home-parameterized form of [`discover_multica_codex_roots`] for testing.
-pub(crate) fn discover_multica_codex_roots_in(home: &Path) -> Vec<PathBuf> {
-    discover_multica_codex_roots_checked_in(home).roots
-}
-
-fn discover_multica_codex_roots_checked_in(home: &Path) -> MulticaCodexRootDiscovery {
-    let mut discovery = MulticaCodexRootDiscovery {
+pub(crate) fn discover_multica_codex_roots(home: &Path) -> CodexRootDiscovery {
+    let mut discovery = CodexRootDiscovery {
         roots: Vec::new(),
         complete: true,
     };
@@ -103,8 +94,8 @@ fn discover_multica_codex_roots_checked_in(home: &Path) -> MulticaCodexRootDisco
 }
 
 /// Finds `codex-home` directories at or below `workspace_root`.
-fn find_multica_codex_homes(workspace_root: &Path) -> MulticaCodexRootDiscovery {
-    let mut discovery = MulticaCodexRootDiscovery {
+fn find_multica_codex_homes(workspace_root: &Path) -> CodexRootDiscovery {
+    let mut discovery = CodexRootDiscovery {
         roots: Vec::new(),
         complete: true,
     };
@@ -196,16 +187,63 @@ pub(crate) fn configured_codex_roots(entries: &[String], home: &Path) -> Vec<Pat
     roots
 }
 
-/// `home` 下的全部 Codex 会话根。`extra_app_data_dirs` 是本机 `%APPDATA%` /
-/// `$XDG_CONFIG_HOME` 给出的额外目录：调用方显式传入，按 home 推导的部分才保持纯净。
-pub(crate) fn discover_codex_log_roots_in(
-    home: &Path,
-    extra_app_data_dirs: &[PathBuf],
-) -> Vec<PathBuf> {
-    let mut roots = codex_home_session_roots(&home.join(".codex")).to_vec();
-    roots.extend(discover_multica_codex_roots_in(home));
-    roots.extend(super::cindy::cindy_codex_roots(home, extra_app_data_dirs));
+/// 本机环境变量给出的 Codex 目录。由调用方显式传入，按 home 推导的部分才保持纯净。
+#[derive(Default)]
+pub(crate) struct CodexEnvDirs {
+    /// `CODEX_HOME`，只认绝对路径。
+    pub(crate) codex_home: Option<PathBuf>,
+    /// `%APPDATA%` / `$XDG_CONFIG_HOME`。
+    pub(crate) app_data: Vec<PathBuf>,
+}
+
+impl CodexEnvDirs {
+    pub(crate) fn from_env() -> Self {
+        Self {
+            codex_home: crate::codex_home::configured_codex_home()
+                .filter(|path| path.is_absolute()),
+            app_data: super::cindy::cindy_env_app_data_dirs(),
+        }
+    }
+}
+
+/// 用户自己的 Codex 主目录。设了 `CODEX_HOME` 之后 `~/.codex` 也还要读，里面可能留着以前的会话。
+pub(crate) fn user_codex_homes(home: &Path, configured: Option<&Path>) -> Vec<PathBuf> {
+    std::iter::once(home.join(".codex"))
+        .chain(configured.map(Path::to_path_buf))
+        .collect()
+}
+
+/// 本机这个用户的 Codex 主目录，「已安装工具」检测用。
+pub(crate) fn codex_homes(home: &Path) -> Vec<PathBuf> {
+    user_codex_homes(home, CodexEnvDirs::from_env().codex_home.as_deref())
+}
+
+fn discover_codex_roots(home: &Path, env: &CodexEnvDirs) -> CodexRootDiscovery {
+    let mut roots: Vec<PathBuf> = user_codex_homes(home, env.codex_home.as_deref())
+        .iter()
+        .flat_map(|codex_home| codex_home_session_roots(codex_home))
+        .collect();
+    let multica = discover_multica_codex_roots(home);
+    roots.extend(multica.roots);
+    roots.extend(super::cindy::cindy_codex_roots(home, &env.app_data));
+    CodexRootDiscovery {
+        roots: unique_roots(roots),
+        complete: multica.complete,
+    }
+}
+
+/// 同一个目录可能经环境变量、软链接或设置里的附加目录几条路进来，只留第一条。
+fn unique_roots(roots: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
     roots
+        .into_iter()
+        .filter(|root| seen.insert(fs::canonicalize(root).unwrap_or_else(|_| root.clone())))
+        .collect()
+}
+
+/// `home` 下的全部 Codex 会话根，加上 `env` 指向的目录。
+pub(crate) fn discover_codex_log_roots_in(home: &Path, env: &CodexEnvDirs) -> Vec<PathBuf> {
+    discover_codex_roots(home, env).roots
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -1221,15 +1259,11 @@ pub(crate) fn scan_codex(
     Option<crate::db::CodexRebuildPlan>,
     bool,
 )> {
-    let multica = discover_multica_codex_roots();
     let home = get_home_dir();
-    let mut roots = codex_home_session_roots(&home.join(".codex")).to_vec();
-    roots.extend(multica.roots);
-    roots.extend(super::cindy::cindy_codex_roots(
-        &home,
-        &super::cindy::cindy_env_app_data_dirs(),
-    ));
+    let discovered = discover_codex_roots(&home, &CodexEnvDirs::from_env());
+    let mut roots = discovered.roots;
     roots.extend(configured_codex_roots(extra_codex_dirs, &home));
+    let roots = unique_roots(roots);
     let machine_id = crate::device_identity::for_db_or_unknown(db_path);
     let conn = crate::db::get_connection(db_path)?;
     let rebuild_pending = crate::db::codex_rebuild_pending(&conn, &machine_id)?;
@@ -1240,7 +1274,7 @@ pub(crate) fn scan_codex(
     } else {
         scan_codex_roots_checkpointed(&roots, &checkpoints, false)
     };
-    if !multica.complete {
+    if !discovered.complete {
         batch.defer(CodexDeferredReason::SourceWalk, 1);
     }
     if !batch.deferred_reasons.is_empty() {

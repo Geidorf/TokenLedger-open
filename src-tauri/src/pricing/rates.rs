@@ -245,7 +245,8 @@ pub(crate) fn lookup_model_price_with_source<'a>(
             };
         return (value, source);
     }
-    let fallback_key = tool_fallback_price_key(tool);
+    let fallback_key =
+        scanner::catalog::ledger_tool(tool).map_or("default", |tool| tool.unlisted_price(model));
     if let Some(value) = prices.get(fallback_key) {
         let source = if fallback_key == "default" {
             PriceSource::Default

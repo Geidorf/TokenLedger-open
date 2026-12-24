@@ -207,7 +207,7 @@ pub(crate) fn scan_deepseekgui_dir_checkpointed(
                                             let model = data
                                                 .get("model")
                                                 .and_then(|v| v.as_str())
-                                                .unwrap_or("deepseek-v4-pro")
+                                                .unwrap_or("deepseek-unknown")
                                                 .to_string();
 
                                             let ts = data.get("timestamp").unwrap_or(&Value::Null);

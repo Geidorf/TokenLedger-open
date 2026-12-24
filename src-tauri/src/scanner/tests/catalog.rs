@@ -7,9 +7,11 @@ use super::*;
 
 /// `(设置开关 id, 检测页名称, 任一存在即视为已安装的路径)`，次序即扫描与展示次序。
 /// 路径前缀 `~`、`$config`、`$data` 分别是用户目录、XDG 配置目录、XDG 数据目录。
+/// 路径留空的工具按扫描函数实际读的位置检测，会看本机环境变量，由
+/// `fuzz_tests/catalog_rows.rs` 在干净环境的子进程里核对。
 const DETECTION: &[(&str, &str, &[&str])] = &[
     ("claude", "Claude Code", &["~/.claude"]),
-    ("codex", "Codex", &["~/.codex"]),
+    ("codex", "Codex", &[]),
     (
         "opencode",
         "OpenCode",
@@ -29,13 +31,13 @@ const DETECTION: &[(&str, &str, &[&str])] = &[
     ("grok", "Grok", &["~/.grok"]),
     ("gemini", "Gemini CLI", &["~/.gemini"]),
     ("zcode", "ZCode", &["~/.zcode"]),
-    ("kimi", "Kimi CLI", &["~/.kimi"]),
-    ("kimidesktop", "Kimi Desktop", &["~/.kimidesktop"]),
+    ("kimi", "Kimi CLI", &[]),
+    ("kimidesktop", "Kimi Desktop", &[]),
     ("pi", "Pi", &["~/.pi"]),
     ("qwen", "Qwen Code", &["~/.qwen"]),
     ("copilot", "Copilot CLI", &["~/.copilot"]),
     ("cline", "Cline", &["~/.cline"]),
-    ("goose", "Goose", &["$config/goose", "~/.config/goose"]),
+    ("goose", "Goose", &[]),
 ];
 
 #[test]
@@ -64,6 +66,11 @@ fn detection_lists_every_tool_in_order_and_probes_only_its_own_paths() {
             let detected: Vec<&str> = agents
                 .iter()
                 .filter(|agent| agent.detected)
+                .filter(|agent| {
+                    DETECTION
+                        .iter()
+                        .any(|(id, _, paths)| *id == agent.id && !paths.is_empty())
+                })
                 .map(|agent| agent.id.as_str())
                 .collect();
             // Antigravity 的目录在 Gemini 目录之下，两者会一起亮。
@@ -101,24 +108,19 @@ fn placeholder_models_never_enter_price_discovery() {
         "roo-unknown",
         "kilocode-unknown",
         "goose-unknown",
-    ] {
-        assert_eq!(model_discovery_key(placeholder), None, "{placeholder}");
-    }
-    // 扫描器也会写出这些占位名，但它们至今没有被过滤，会作为待定价型号出现在价格表里。
-    for unfiltered in [
+        "trae-unknown",
+        "deepseek-unknown",
         "dsh-unknown",
         "minimax-unknown",
         "marvis-unknown",
         "hermes-model",
         "qclaw-model",
         "workbuddy-model",
-        "workbuddy-agent",
+        "workbuddy-workbuddy-agent",
+        "opencode-model",
+        "kilo-model",
     ] {
-        assert_eq!(
-            model_discovery_key(unfiltered).as_deref(),
-            Some(unfiltered),
-            "{unfiltered}"
-        );
+        assert_eq!(model_discovery_key(placeholder), None, "{placeholder}");
     }
 }
 
@@ -179,9 +181,9 @@ fn record_prefixes_map_to_their_source_family() {
             ("kimi_", Kimi),
             ("kimidesktop_", KimiDesktop),
             ("pi_", Pi),
+            ("qwen_", Qwen),
+            ("copilot_", Copilot),
             // 项目索引还不支持这几个来源，记录按未知来源处理。
-            ("qwen_", Unknown),
-            ("copilot_", Unknown),
             ("cline_", Unknown),
             ("roo_", Unknown),
             ("kilocode_", Unknown),
@@ -221,19 +223,18 @@ fn every_tool_declares_its_identities_and_repeated_ones_agree() {
 fn every_fallback_price_is_in_the_bundled_table() {
     let prices: Value = serde_json::from_str(include_str!("../../../prices.json")).unwrap();
     for tool in ledger_tools() {
-        assert!(
-            prices.get(tool.fallback_price).is_some(),
-            "{} 的兜底价 {} 不在 prices.json 里",
-            tool.id,
-            tool.fallback_price
-        );
+        let placeholder = tool.placeholder_price.map(|(_, price)| price);
+        for key in std::iter::once(tool.fallback_price).chain(placeholder) {
+            assert!(
+                prices.get(key).is_some(),
+                "{} 的兜底价 {key} 不在 prices.json 里",
+                tool.id
+            );
+        }
     }
 }
 
-/// 有意不登记的工具：显示名取首字母大写，图表色按名字哈希。
-const UNLISTED: [&str; 6] = ["qwen", "copilot", "cline", "roo", "kilocode", "goose"];
-
-/// 新工具要么在两份共享表里都登记，要么写进 [`UNLISTED`]；只登记一半也不行。
+/// 每个会写进账本的工具都要在两份共享表里登记，否则颜色按名字哈希、名字只把首字母大写。
 #[test]
 fn display_names_and_chart_slots_cover_every_ledger_tool() {
     let names: Value = serde_json::from_str(include_str!(
@@ -246,17 +247,14 @@ fn display_names_and_chart_slots_cover_every_ledger_tool() {
     .unwrap();
     let has = |table: &Value, group: &str, id: &str| table[group].get(id).is_some();
     for tool in ledger_tools() {
-        let listed = !UNLISTED.contains(&tool.id);
-        assert_eq!(
+        assert!(
             has(&names, "names", tool.id) || has(&names, "aliases", tool.id),
-            listed,
-            "{} 的显示名",
+            "{} 没有显示名",
             tool.id
         );
-        assert_eq!(
+        assert!(
             has(&slots, "registered", tool.id) || has(&slots, "aliases", tool.id),
-            listed,
-            "{} 的图表槽位",
+            "{} 没有图表槽位",
             tool.id
         );
     }

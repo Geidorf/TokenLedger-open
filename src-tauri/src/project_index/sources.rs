@@ -27,7 +27,7 @@ const CLAUDE_MAX_VALUES: usize = 64;
 const CLAUDE_MAX_BYTES: u64 = 256 * 1024;
 const CODEX_MAX_BYTES: u64 = 1024 * 1024;
 const HEADER_MAX_BYTES: u64 = 256 * 1024;
-const WORKBUDDY_MAX_VALUES: usize = 64;
+const SESSION_LINES_MAX_VALUES: usize = 64;
 const METADATA_MAX_BYTES: u64 = 1024 * 1024;
 const METADATA_MAX_VALUES: usize = 16;
 /// Old single-document Gemini sessions may put `sessionId` after the
@@ -91,6 +91,8 @@ pub(crate) struct SourceRoots {
     pub(crate) kimi_session_roots: Vec<PathBuf>,
     pub(crate) kimidesktop_session_roots: Vec<PathBuf>,
     pub(crate) pi_roots: Vec<PathBuf>,
+    pub(crate) qwen_projects: Vec<PathBuf>,
+    pub(crate) copilot_session_state: PathBuf,
 }
 
 impl SourceRoots {
@@ -101,7 +103,7 @@ impl SourceRoots {
             claude_roots: scanner::claude::discover_claude_log_roots(),
             codex_roots: scanner::codex::discover_codex_log_roots_in(
                 &home,
-                &scanner::cindy::cindy_env_app_data_dirs(),
+                &scanner::codex::CodexEnvDirs::from_env(),
             ),
             // Same paths as the opencode/kilo calls in `scanner::runner`.
             opencode_db: scanner::helpers::opencode_like_db_path("opencode"),
@@ -128,6 +130,8 @@ impl SourceRoots {
             kimi_session_roots: scanner::kimi::kimi_wire_candidates(&home),
             kimidesktop_session_roots: scanner::kimi::kimi_desktop_wire_candidates(),
             pi_roots: scanner::pi::pi_session_roots(&home),
+            qwen_projects: scanner::qwen::qwen_projects_roots(),
+            copilot_session_state: scanner::copilot::copilot_session_state_dir(),
         }
     }
 
@@ -165,6 +169,8 @@ impl SourceRoots {
             kimi_session_roots: vec![home.join(".kimi-code/sessions")],
             kimidesktop_session_roots: vec![home.join("kimi-desktop/home/sessions")],
             pi_roots: vec![home.join(".pi/agent/sessions")],
+            qwen_projects: vec![home.join(".qwen/projects")],
+            copilot_session_state: home.join(".copilot/session-state"),
         }
     }
 }
@@ -179,6 +185,8 @@ pub(crate) struct SourceContext<'a> {
     pi: Option<HashMap<String, HeaderHit>>,
     dsh: Option<HashMap<String, HeaderHit>>,
     workbuddy: Option<HashMap<String, HeaderHit>>,
+    qwen: Option<HashMap<String, HeaderHit>>,
+    copilot: Option<HashMap<String, HeaderHit>>,
     grok: Option<HashMap<String, HeaderHit>>,
     gemini: Option<HashMap<String, PathBuf>>,
     gemini_roots: HashMap<PathBuf, HeaderHit>,
@@ -200,6 +208,8 @@ impl<'a> SourceContext<'a> {
             pi: None,
             dsh: None,
             workbuddy: None,
+            qwen: None,
+            copilot: None,
             grok: None,
             gemini: None,
             gemini_roots: HashMap::new(),
@@ -239,6 +249,8 @@ impl<'a> SourceContext<'a> {
             SourceFamily::Kimi => self.lookup_kimi(session_id, false),
             SourceFamily::KimiDesktop => self.lookup_kimi(session_id, true),
             SourceFamily::Pi => self.lookup_pi(session_id),
+            SourceFamily::Qwen => self.lookup_qwen(session_id),
+            SourceFamily::Copilot => self.lookup_copilot(session_id),
             SourceFamily::Antigravity
             | SourceFamily::MarvisTencent
             | SourceFamily::Trae
@@ -476,51 +488,99 @@ impl<'a> SourceContext<'a> {
         lookup_hit(self.dsh.as_ref(), session_id)
     }
 
+    /// Index of JSONL transcripts whose lines carry the session id and the
+    /// working directory at `fields`; the first value of each wins. Files are
+    /// also filed under `fallback`, the id the scanner uses without one.
+    fn session_line_index(
+        &self,
+        roots: &[PathBuf],
+        max_depth: usize,
+        is_source: impl Fn(&Path) -> bool,
+        fields: [&[&str]; 2],
+        fallback: impl Fn(&Path) -> Option<String>,
+    ) -> HashMap<String, HeaderHit> {
+        let mut index: HashMap<String, HeaderHit> = HashMap::new();
+        self.walk_files(roots, max_depth, |path| {
+            if !is_source(path) {
+                return;
+            }
+            let Ok(file) = File::open(path) else {
+                return;
+            };
+            let mut first_session: Option<String> = None;
+            let mut first_cwd: Option<String> = None;
+            let result = probe_lines(
+                BufReader::new(file),
+                &fields,
+                SESSION_LINES_MAX_VALUES,
+                HEADER_MAX_BYTES,
+                |fields| {
+                    if first_session.is_none() {
+                        first_session = fields[0].clone().filter(|id| !id.is_empty());
+                    }
+                    if first_cwd.is_none() {
+                        first_cwd = fields[1].clone();
+                    }
+                    if first_session.is_some() && first_cwd.is_some() {
+                        Flow::Stop
+                    } else {
+                        Flow::Continue
+                    }
+                },
+            );
+            let hit = first_cwd
+                .map(Workdir::cwd)
+                .ok_or_else(|| probe_failure(result));
+            if let Some(id) = first_session {
+                insert_hit(&mut index, id, hit.clone());
+            }
+            if let Some(id) = fallback(path) {
+                insert_hit(&mut index, id, hit);
+            }
+        });
+        index
+    }
+
     fn lookup_workbuddy(&mut self, session_id: &str) -> HeaderHit {
         if self.workbuddy.is_none() {
-            let mut index: HashMap<String, HeaderHit> = HashMap::new();
-            let roots = [self.roots.workbuddy_projects.clone()];
-            self.walk_files(&roots, usize::MAX, |path| {
-                if path.extension().and_then(|value| value.to_str()) != Some("jsonl") {
-                    return;
-                }
-                let Ok(file) = File::open(path) else {
-                    return;
-                };
-                let mut first_session: Option<String> = None;
-                let mut first_cwd: Option<String> = None;
-                let result = probe_lines(
-                    BufReader::new(file),
-                    &[&["sessionId"], &["cwd"]],
-                    WORKBUDDY_MAX_VALUES,
-                    HEADER_MAX_BYTES,
-                    |fields| {
-                        if first_session.is_none() {
-                            first_session = fields[0].clone().filter(|id| !id.is_empty());
-                        }
-                        if first_cwd.is_none() {
-                            first_cwd = fields[1].clone();
-                        }
-                        if first_session.is_some() && first_cwd.is_some() {
-                            Flow::Stop
-                        } else {
-                            Flow::Continue
-                        }
-                    },
-                );
-                let hit = first_cwd
-                    .map(Workdir::cwd)
-                    .ok_or_else(|| probe_failure(result));
-                if let Some(id) = first_session {
-                    insert_hit(&mut index, id, hit.clone());
-                }
-                if let Some(stem) = stem_of(path) {
-                    insert_hit(&mut index, stem, hit);
-                }
-            });
-            self.workbuddy = Some(index);
+            self.workbuddy = Some(self.session_line_index(
+                std::slice::from_ref(&self.roots.workbuddy_projects),
+                usize::MAX,
+                |path| path.extension().and_then(|value| value.to_str()) == Some("jsonl"),
+                [&["sessionId"], &["cwd"]],
+                stem_of,
+            ));
         }
         lookup_hit(self.workbuddy.as_ref(), session_id)
+    }
+
+    fn lookup_qwen(&mut self, session_id: &str) -> HeaderHit {
+        if self.qwen.is_none() {
+            use crate::scanner::qwen::{is_qwen_transcript, QWEN_PROJECTS_MAX_DEPTH};
+            let roots = &self.roots.qwen_projects;
+            self.qwen = Some(self.session_line_index(
+                roots,
+                QWEN_PROJECTS_MAX_DEPTH,
+                |path| roots.iter().any(|root| is_qwen_transcript(root, path)),
+                [&["sessionId"], &["cwd"]],
+                stem_of,
+            ));
+        }
+        lookup_hit(self.qwen.as_ref(), session_id)
+    }
+
+    /// `session.start` is the first event and carries both fields.
+    fn lookup_copilot(&mut self, session_id: &str) -> HeaderHit {
+        if self.copilot.is_none() {
+            self.copilot = Some(self.session_line_index(
+                std::slice::from_ref(&self.roots.copilot_session_state),
+                2,
+                |path| path.file_name().and_then(|value| value.to_str()) == Some("events.jsonl"),
+                [&["data", "sessionId"], &["data", "context", "cwd"]],
+                |path| path.parent()?.file_name()?.to_str().map(str::to_string),
+            ));
+        }
+        lookup_hit(self.copilot.as_ref(), session_id)
     }
 
     fn lookup_grok(&mut self, session_id: &str) -> HeaderHit {

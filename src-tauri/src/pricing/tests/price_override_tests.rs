@@ -31,7 +31,7 @@ use crate::pricing::overrides::{
     PRICE_OVERRIDES_STATE_FILE,
 };
 use crate::pricing::rates::{
-    default_prices, lookup_model_price_with_source, merge_discovered_prices,
+    default_prices, estimate_cost_at, lookup_model_price_with_source, merge_discovered_prices,
     tool_fallback_price_key, DiscoveredModelPrice, PriceSource,
 };
 use crate::pricing::saved::{load_discovered_model_prices, load_prices};
@@ -105,6 +105,78 @@ fn every_ledger_tool_keeps_its_fallback_price_and_tier_policy() {
         assert_eq!(tool_fallback_price_key(tool), fallback_key, "{tool:?}");
         assert_eq!(schedule::tool_uses_tiers(tool), per_request, "{tool:?}");
     }
+}
+
+/// 来源没写型号的行以前记成真实型号；改记占位名后，估价仍跟着那个型号的条目走。
+#[test]
+fn unnamed_models_cost_the_same_as_the_model_once_written_for_them() {
+    let mut edited = default_prices();
+    edited["minimax-m2.7"]["output"] = json!(9.0);
+    edited["deepseek-v4-pro"]["cache_input"] = json!(7.0);
+    for prices in [default_prices(), edited] {
+        for (tool, placeholder, former) in [
+            ("trae", "trae-unknown", "MiniMax-M2.7"),
+            ("deepseek", "deepseek-unknown", "deepseek-v4-pro"),
+        ] {
+            for timestamp in ["2026-01-01 08:00:00", "2026-12-20 03:00:00"] {
+                let cost = |model| {
+                    estimate_cost_at(
+                        &prices, tool, model, timestamp, 900_000, 40_000, 700_000, 5_000,
+                    )
+                };
+                assert!(cost(placeholder) > 0.0);
+                assert_eq!(cost(placeholder), cost(former), "{tool} {timestamp}");
+            }
+            let (_, source) = lookup_model_price_with_source(&prices, tool, placeholder);
+            assert_eq!(source, PriceSource::ToolFallback, "{tool}");
+        }
+        // 其他不在表里的型号照旧用工具的兜底价。
+        assert_eq!(
+            lookup_model_price_with_source(&prices, "deepseek", "deepseek-next").0,
+            &prices["deepseek"]
+        );
+    }
+}
+
+/// 旧版本已经把这些占位名记进发现目录：它们不再列为待核价，估价仍取工具的兜底价。
+#[test]
+fn placeholders_leave_the_pending_list_and_keep_the_tool_fallback_price() {
+    let app = test_app("placeholders");
+    let names = [
+        ("opencode", "opencode-model"),
+        ("kilo", "kilo-model"),
+        ("minimax", "minimax-unknown"),
+        ("marvis", "marvis-unknown"),
+        ("workbuddy", "workbuddy-model"),
+        ("workbuddy", "workbuddy-workbuddy-agent"),
+        ("qclaw", "qclaw-model"),
+        ("hermes", "hermes-model"),
+        ("dsh", "dsh-unknown"),
+    ];
+    for (tool, model) in names {
+        discover(&app, tool, model);
+        discover(&app, tool, &format!("future-{model}"));
+    }
+    let prices = load_prices(&app);
+    for (tool, model) in names {
+        assert!(prices.get(model).is_none(), "{model}");
+        let pending = format!("future-{model}");
+        assert_eq!(prices[&pending]["_meta"]["status"], "auto_discovered");
+        let cost = |model| {
+            estimate_cost_at(
+                &prices,
+                tool,
+                model,
+                "2026-12-20 03:00:00",
+                900_000,
+                40_000,
+                700_000,
+                0,
+            )
+        };
+        assert_eq!(cost(model), cost(&pending), "{model}");
+    }
+    let _ = fs::remove_dir_all(app.app_data_dir());
 }
 
 fn test_app(label: &str) -> AppContext {

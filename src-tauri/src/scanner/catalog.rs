@@ -7,19 +7,21 @@
 //! 占位名是否真是它写出的；兜底价与分档在 `pricing/tests/price_override_tests.rs` 逐个写死。
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::antigravity::ANTIGRAVITY_CHECKPOINT_SOURCE_KIND;
 use super::checkpoints::SourceCursorMap;
 use super::cline::{scan_cline_family, CLINE_FAMILY_CHECKPOINT_SOURCE_KIND};
+use super::codex::codex_homes;
 use super::copilot::{scan_copilot, COPILOT_CLI_CHECKPOINT_SOURCE_KIND};
 use super::dsh::{scan_dsh, DSH_CHECKPOINT_SOURCE_KIND};
 use super::gemini::{scan_gemini, GEMINI_CLI_CHECKPOINT_SOURCE_KIND};
-use super::goose::scan_goose;
+use super::goose::{goose_db_candidates, scan_goose};
 use super::grok::{scan_grok, GROK_CHECKPOINT_SOURCE_KIND};
 use super::helpers::opencode_like_db_path;
 use super::kimi::{
-    scan_kimi, scan_kimi_desktop, KIMI_CHECKPOINT_SOURCE_KIND, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND,
+    kimi_desktop_wire_candidates, kimi_wire_candidates, scan_kimi, scan_kimi_desktop,
+    KIMI_CHECKPOINT_SOURCE_KIND, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND,
 };
 use super::minimax::scan_minimax_marvis_incremental;
 use super::other_tools::{
@@ -54,16 +56,18 @@ pub(crate) enum DetectPath {
     Config(&'static str),
     /// `$XDG_DATA_HOME`，缺省 `~/.local/share`。
     Data(&'static str),
+    /// 扫描函数实际会读的位置；装在别处、由环境变量指定或三个系统各不相同的工具用这一种。
+    Scanned(fn(&Path) -> Vec<PathBuf>),
 }
 
 impl DetectPath {
     pub(crate) fn exists(&self, home: &Path, config_home: &Path, data_home: &Path) -> bool {
         match self {
-            Self::Home(path) => home.join(path),
-            Self::Config(path) => config_home.join(path),
-            Self::Data(path) => data_home.join(path),
+            Self::Home(path) => home.join(path).exists(),
+            Self::Config(path) => config_home.join(path).exists(),
+            Self::Data(path) => data_home.join(path).exists(),
+            Self::Scanned(paths) => paths(home).iter().any(|path| path.exists()),
         }
-        .exists()
     }
 }
 
@@ -75,6 +79,8 @@ pub(crate) struct LedgerTool {
     pub(crate) cost_is_estimated: bool,
     /// 型号不在价格表里时用哪个条目估价。
     pub(crate) fallback_price: &'static str,
+    /// 来源没写型号时的占位名，以及它单独用的估价条目；`None` 表示同样用 `fallback_price`。
+    pub(crate) placeholder_price: Option<(&'static str, &'static str)>,
     /// 一行就是一次模型请求，可以按提示长度套用长上下文分档。
     pub(crate) per_request: bool,
 }
@@ -84,6 +90,7 @@ const fn estimated(id: &'static str, fallback_price: &'static str) -> LedgerTool
         id,
         cost_is_estimated: true,
         fallback_price,
+        placeholder_price: None,
         per_request: false,
     }
 }
@@ -100,6 +107,21 @@ impl LedgerTool {
         Self {
             per_request: true,
             ..self
+        }
+    }
+
+    const fn pricing_placeholder(self, model: &'static str, price: &'static str) -> Self {
+        Self {
+            placeholder_price: Some((model, price)),
+            ..self
+        }
+    }
+
+    /// `model` 不在价格表里时用哪个条目估价。
+    pub(crate) fn unlisted_price(&self, model: &str) -> &'static str {
+        match self.placeholder_price {
+            Some((placeholder, price)) if placeholder == model => price,
+            _ => self.fallback_price,
         }
     }
 }
@@ -200,7 +222,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     ScanTool {
         id: "codex",
         label: "Codex",
-        detect: &[DetectPath::Home(".codex")],
+        detect: &[DetectPath::Scanned(codex_homes)],
         ledger: &[estimated("codex", "codex-agent").per_request()],
         sources: &[source("codex_", SourceFamily::Codex)],
         placeholder_models: &["codex-agent"],
@@ -215,7 +237,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         ],
         ledger: &[OPENCODE],
         sources: &[source("opencode_", SourceFamily::OpenCode)],
-        placeholder_models: &[],
+        placeholder_models: &["opencode-model"],
         flow: ScanFlow::Cursored(scan_opencode),
     },
     ScanTool {
@@ -224,7 +246,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         detect: &[DetectPath::Config("kilo"), DetectPath::Data("kilo/kilo.db")],
         ledger: &[KILO],
         sources: &[source("kilo_", SourceFamily::Kilo)],
-        placeholder_models: &[],
+        placeholder_models: &["kilo-model"],
         flow: ScanFlow::Cursored(scan_kilo),
     },
     ScanTool {
@@ -243,7 +265,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         // 来源报的 0 视为没报，账本里的金额全部来自估算。
         ledger: &[estimated("minimax", "minimax-model"), OPENCODE, KILO],
         sources: &[source("mavis_", SourceFamily::MiniMax)],
-        placeholder_models: &["minimax-model"],
+        placeholder_models: &["minimax-unknown", "minimax-model"],
         flow: ScanFlow::Cursored(scan_minimax),
     },
     ScanTool {
@@ -252,7 +274,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         detect: &[DetectPath::Home(".marvis")],
         ledger: &[estimated("marvis", "minimax-model")],
         sources: &[source("marvis_tencent_", SourceFamily::MarvisTencent)],
-        placeholder_models: &[],
+        placeholder_models: &["marvis-unknown"],
         flow: ScanFlow::Cursored(scan_tencent_marvis),
     },
     ScanTool {
@@ -265,7 +287,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
             source("workbuddy_project_", SourceFamily::WorkBuddyProject),
             source("workbuddy_", SourceFamily::WorkBuddyAgent),
         ],
-        placeholder_models: &[],
+        placeholder_models: &["workbuddy-model", "workbuddy-workbuddy-agent"],
         flow: ScanFlow::Checkpointed(WORKBUDDY_PROJECT_CHECKPOINT_SOURCE_KIND, scan_workbuddy),
     },
     ScanTool {
@@ -274,7 +296,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         detect: &[DetectPath::Home(".qclaw")],
         ledger: &[may_report_cost("qclaw", "default"), HERMES],
         sources: &[source("qclaw_jsonl_", SourceFamily::Qclaw), HERMES_ROWS],
-        placeholder_models: &[],
+        placeholder_models: &["qclaw-model", "hermes-model"],
         flow: ScanFlow::Full(scan_qclaw),
     },
     ScanTool {
@@ -299,18 +321,21 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         id: "trae",
         label: "Trae",
         detect: &[DetectPath::Home(".trae")],
-        ledger: &[estimated("trae", "minimax-model")],
+        ledger: &[
+            estimated("trae", "minimax-model").pricing_placeholder("trae-unknown", "minimax-m2.7")
+        ],
         sources: &[source("trae_", SourceFamily::Trae)],
-        placeholder_models: &[],
+        placeholder_models: &["trae-unknown"],
         flow: ScanFlow::Checkpointed(TRAE_CHECKPOINT_SOURCE_KIND, scan_trae),
     },
     ScanTool {
         id: "deepseekgui",
         label: "DeepSeek GUI",
         detect: &[DetectPath::Home(".deepseekgui")],
-        ledger: &[estimated("deepseek", "deepseek")],
+        ledger: &[estimated("deepseek", "deepseek")
+            .pricing_placeholder("deepseek-unknown", "deepseek-v4-pro")],
         sources: &[source("deepseekgui_", SourceFamily::DeepSeekGui)],
-        placeholder_models: &[],
+        placeholder_models: &["deepseek-unknown"],
         flow: ScanFlow::Checkpointed(DEEPSEEKGUI_CHECKPOINT_SOURCE_KIND, scan_deepseekgui),
     },
     ScanTool {
@@ -319,7 +344,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         detect: &[DetectPath::Home(".dsh")],
         ledger: &[estimated("dsh", "default")],
         sources: &[source("dsh_", SourceFamily::Dsh)],
-        placeholder_models: &[],
+        placeholder_models: &["dsh-unknown"],
         flow: ScanFlow::Checkpointed(DSH_CHECKPOINT_SOURCE_KIND, scan_dsh),
     },
     ScanTool {
@@ -352,7 +377,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     ScanTool {
         id: "kimi",
         label: "Kimi CLI",
-        detect: &[DetectPath::Home(".kimi")],
+        detect: &[DetectPath::Scanned(kimi_wire_candidates)],
         ledger: &[estimated("kimi", "kimi-k2.6")],
         sources: &[source("kimi_", SourceFamily::Kimi)],
         placeholder_models: &["kimi-unknown"],
@@ -361,7 +386,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     ScanTool {
         id: "kimidesktop",
         label: "Kimi Desktop",
-        detect: &[DetectPath::Home(".kimidesktop")],
+        detect: &[DetectPath::Scanned(|_| kimi_desktop_wire_candidates())],
         ledger: &[estimated("kimidesktop", "kimi-k2.6")],
         sources: &[source("kimidesktop_", SourceFamily::KimiDesktop)],
         placeholder_models: &["kimi-unknown"],
@@ -384,7 +409,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         label: "Qwen Code",
         detect: &[DetectPath::Home(".qwen")],
         ledger: &[estimated("qwen", "default")],
-        sources: &[source("qwen_", SourceFamily::Unknown)],
+        sources: &[source("qwen_", SourceFamily::Qwen)],
         placeholder_models: &["qwen-unknown"],
         flow: ScanFlow::Checkpointed(QWEN_CODE_CHECKPOINT_SOURCE_KIND, scan_qwen),
     },
@@ -393,7 +418,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         label: "Copilot CLI",
         detect: &[DetectPath::Home(".copilot")],
         ledger: &[estimated("copilot", "default")],
-        sources: &[source("copilot_", SourceFamily::Unknown)],
+        sources: &[source("copilot_", SourceFamily::Copilot)],
         placeholder_models: &["copilot-unknown"],
         flow: ScanFlow::Checkpointed(COPILOT_CLI_CHECKPOINT_SOURCE_KIND, scan_copilot),
     },
@@ -417,10 +442,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
     ScanTool {
         id: "goose",
         label: "Goose",
-        detect: &[
-            DetectPath::Config("goose"),
-            DetectPath::Home(".config/goose"),
-        ],
+        detect: &[DetectPath::Scanned(goose_db_candidates)],
         ledger: &[may_report_cost("goose", "default")],
         sources: &[source("goose_", SourceFamily::Unknown)],
         placeholder_models: &["goose-unknown"],
@@ -463,6 +485,8 @@ pub(crate) enum SourceFamily {
     Kimi,
     KimiDesktop,
     Pi,
+    Qwen,
+    Copilot,
     Antigravity,
     MarvisTencent,
     Trae,
@@ -504,6 +528,8 @@ impl SourceFamily {
             Self::Kimi => "kimi",
             Self::KimiDesktop => "kimidesktop",
             Self::Pi => "pi",
+            Self::Qwen => "qwen",
+            Self::Copilot => "copilot",
             Self::Antigravity => "antigravity",
             Self::MarvisTencent => "marvis_tencent",
             Self::Trae => "trae",
