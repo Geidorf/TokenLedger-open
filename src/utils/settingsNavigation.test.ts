@@ -250,9 +250,16 @@ describe("设置锚点解析（评审 I11：分区搬家后旧地址不能失效
     }
   });
 
+  it("「版本与更新」在数据与帮助的「关于」里：有自己的锚点，按界面上的字和常用说法都搜得到", () => {
+    expect(resolveSettingsAnchor("#settings-update")).toEqual({ section: "settings-data", item: "settings-update" });
+    for (const query of ["版本与更新", "检查新版本", "更新", "update"]) {
+      expect(findSettingsDestinations(query).map((destination) => destination.id), query).toContain("settings-data");
+    }
+  });
+
   it("卡片锚点指向的分区都真实存在", () => {
     const sections = new Set(SETTINGS_DESTINATIONS.map((destination) => destination.id));
-    for (const item of ["settings-language", "settings-day-start", "settings-local-backup", "settings-webdav-sync", "settings-peer-usage", "settings-external-ledger"]) {
+    for (const item of ["settings-language", "settings-day-start", "settings-local-backup", "settings-webdav-sync", "settings-peer-usage", "settings-external-ledger", "settings-update"]) {
       expect(sections.has(resolveSettingsAnchor(item)!.section)).toBe(true);
     }
   });

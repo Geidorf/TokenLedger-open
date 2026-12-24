@@ -14,6 +14,7 @@ const CARD_ANCHORS: Record<string, string> = {
   'settings-webdav-sync': 'settings-backup',
   'settings-peer-usage': 'settings-backup',
   'settings-external-ledger': 'settings-backup',
+  'settings-update': 'settings-data',
 };
 
 test.describe('设置分区与锚点（评审 I11）', () => {

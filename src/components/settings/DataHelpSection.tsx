@@ -16,6 +16,7 @@ import { ProjectDimensionCard } from './ProjectDimensionCard';
 import { DatabaseHealthCard } from './DatabaseHealthCard';
 import type { DayRolloverCardProps } from './DayRolloverCard';
 import { UsageDimensionsCard } from './UsageDimensionsCard';
+import { UpdateCheckRow } from './UpdateCheckRow';
 import { t, useT } from '../../i18n';
 
 export interface DataHelpSectionProps {
@@ -329,8 +330,10 @@ export function DataHelpSection(props: DataHelpSectionProps) {
         </SettingsGroup>
       </SettingsCard>
 
-      <SettingsCard title={t('dataHelp.aboutCard.title')}>
+      {/* 版本与新版本检查放在「关于」里；卡片锚点 #settings-update 由 resolveSettingsAnchor 指到这个分区。 */}
+      <SettingsCard id="settings-update" title={t('dataHelp.aboutCard.title')}>
         <SettingsGroup>
+          <UpdateCheckRow />
           <DisclosurePanel title={t('dataHelp.about.panel')}>
             <p className="settings-text">
               {t('dataHelp.about.before')}<code>Effective Tokens = Input + Output</code>{t('dataHelp.about.after')}

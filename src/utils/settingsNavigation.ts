@@ -151,10 +151,11 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     itemKeys: [
       "dataHelp.cleanup.dateAria", "dataHelp.db.reclaimable", "dataHelp.db.size", "dataHelp.db.total",
       "dataHelp.db.span", "project.toggle", "project.hide",
+      "dataHelp.aboutCard.title", "updateCheck.versionLabel", "updateCheck.toggleLabel",
     ],
     labelKey: 'settingsNav.data.label',
     descriptionKey: 'settingsNav.data.description',
-    keywords: ["数据", "csv", "回收", "战报", "项目", "工作目录", "隐私"],
+    keywords: ["数据", "csv", "回收", "战报", "项目", "工作目录", "隐私", "更新", "升级", "update", "version", "release"],
     icon: "Database",
   },
 ];
@@ -186,6 +187,7 @@ const SETTINGS_ITEM_SECTIONS: Readonly<Record<string, string>> = {
   "settings-webdav-sync": "settings-backup",
   "settings-peer-usage": "settings-backup",
   "settings-external-ledger": "settings-backup",
+  "settings-update": "settings-data",
 };
 
 export interface SettingsAnchorTarget {
