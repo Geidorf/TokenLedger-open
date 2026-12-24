@@ -111,6 +111,7 @@ pub mod balance;
 pub mod claude_setup;
 pub mod custom;
 pub mod detect;
+pub(crate) mod level;
 pub(crate) mod tightest;
 
 /// Return only local quota observations without resolving the cloud session.

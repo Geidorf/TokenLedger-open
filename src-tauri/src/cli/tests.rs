@@ -146,7 +146,7 @@ fn usage_matches_dashboard_stats_and_splits_by_agent() {
 
     let text = render_usage(&value);
     assert!(text.contains("今日用量"));
-    assert!(text.contains("1.60K"));
+    assert!(text.contains("1.6K"));
 
     // 没有网关账本时账号维度不可用，而不是 0。
     let account = UsageArgs {
@@ -247,7 +247,12 @@ fn budget_reports_rules_with_their_scope() {
     assert!(status["text"]
         .as_str()
         .unwrap()
-        .starts_with("今日 1.60K · $0.75 | 预算 80% | 统计快照 "));
+        .starts_with("今日 1.6K · ≈$0.75 | 预算 80% | 统计快照 "));
+    // 文字换了写法，数值字段还是原来的数。
+    assert_eq!(status["today"]["totalTokens"], json!(1600));
+    assert_eq!(status["today"]["totalCost"], json!(0.75));
+    assert_eq!(status["budget"]["used"], json!(1600.0));
+    assert_eq!(status["budget"]["percent"], json!(80.0));
     assert!(status["quota"].is_null());
     let _ = fs::remove_dir_all(root);
 }
@@ -295,9 +300,94 @@ fn table_aligns_wide_characters() {
     let widths: Vec<usize> = text.lines().map(render::display_width).collect();
     assert_eq!(widths[0], widths[2]);
     assert_eq!(widths[2], widths[3]);
+}
+
+#[test]
+fn text_tables_write_numbers_like_the_dashboard() {
+    let report = json!({
+        "range": "today",
+        "summary": {
+            "totalTokens": 999_999, "inputTokens": 1_234, "outputTokens": 999,
+            "cachedTokens": 2_500_000_000_i64, "totalCost": 0.004, "totalRequests": 1_234,
+        },
+        "breakdown": { "by": "model", "available": true, "rows": [{
+            "name": "m", "totalTokens": 1_150, "cost": null, "requests": 12_345,
+        }] },
+    });
+    let text = render_usage(&report);
+    for shown in [
+        "1.00M",
+        "1.2K",
+        "999",
+        "2.50B",
+        "<$0.01",
+        "1,234",
+        "不可得",
+        "12,345",
+    ] {
+        assert!(text.contains(shown), "{shown} missing in\n{text}");
+    }
+
+    let budget = render_budget(&json!({ "statuses": [{
+        "scopeKind": "all", "period": "day", "metric": "cost",
+        "used": 9.996, "limit": 10.0, "percent": 99.96, "level": "warn",
+    }] }));
+    for shown in ["≈$10.00", "99%", "接近上限"] {
+        assert!(budget.contains(shown), "{shown} missing in\n{budget}");
+    }
+
+    let window = json!({ "unit": "percent", "used": 80.4, "remaining": 19.6 });
+    assert_eq!(window_remaining_text(&window), "20% 剩余");
+}
+
+#[test]
+fn json_keeps_raw_numbers_and_field_names() {
+    let (app, root) = test_app("json_numbers");
+    seed(&app);
+    let usage = usage_json(
+        &app,
+        &UsageArgs {
+            range: RangeArg::Named("today".into()),
+            by: Some(UsageGroup::Agent),
+            tools: vec![],
+            models: vec![],
+        },
+    )
+    .unwrap();
+    assert_eq!(usage["summary"]["totalTokens"], json!(1600));
+    assert_eq!(usage["summary"]["totalCost"], json!(0.75));
+    let keys = |value: &Value| -> Vec<String> {
+        let mut keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    };
     assert_eq!(
-        crate::machine_report::fmt_tokens(&json!(1_234_567)),
-        "1.23M"
+        keys(&usage["breakdown"]["rows"][0]),
+        [
+            "cachedTokens",
+            "cost",
+            "id",
+            "inputTokens",
+            "name",
+            "outputTokens",
+            "requests",
+            "totalTokens"
+        ]
     );
-    assert_eq!(crate::machine_report::fmt_cost(&Value::Null), "—");
+    let status = status_json(&app, false).unwrap();
+    assert_eq!(
+        keys(&status),
+        [
+            "budget",
+            "command",
+            "quota",
+            "quotaMessage",
+            "schemaVersion",
+            "snapshot",
+            "snapshotMessage",
+            "text",
+            "today"
+        ]
+    );
+    let _ = fs::remove_dir_all(root);
 }

@@ -2515,8 +2515,8 @@ export const PLACEMENT_RULES = [
   },
   {
     id: 'rust-short-number', scope: /^src-tauri\/src\//u, pattern: /(?:"|\})[KMB]"/gu,
-    allowed: [`${RUST}number_format.rs`, `${RUST}machine_report.rs`],
-    use: '带 K / M / B 的数字用 number_format；machine_report 是给机器读的另一种写法',
+    allowed: [`${RUST}number_format.rs`],
+    use: '带 K / M / B 的数字用 number_format',
   },
   {
     id: 'rust-cloud-rpc-wire', scope: /^src-tauri\/src\//u, pattern: /\bPGRST202\b|\brest\/v1\/rpc\//gu,
