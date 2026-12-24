@@ -10,7 +10,8 @@
 //!    读前读后身份不一致（`same_object_identity`）一律拒绝，防止被替换成指向别处的链接。
 //! 2. **有界读取**：超过上限按「读不到」处理，绝不做截断后解析——半个 JSON 比没有更危险。
 //! 3. **原子写**：写临时文件 + 原子替换，崩溃时要么旧内容要么新内容。机密用
-//!    [`atomic_write_private`]（`0600`、拒绝链接）；普通状态文件用 [`write_atomic`]。
+//!    [`atomic_write_private`]（`0600`、拒绝链接）；含用量或地址的状态文件、放在用户自选目录里的
+//!    文件用 [`write_atomic_private`]；只有公开内容的缓存与价目用 [`write_atomic`]。
 
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Write};
@@ -144,7 +145,7 @@ fn create_sibling_temp(
     Err(io::ErrorKind::AlreadyExists.into())
 }
 
-/// 原子写一个**普通**状态文件：权限按 umask，失败时旧文件原样保留、临时文件删掉。
+/// 原子写一个不含用量与地址的**普通**文件：权限按 umask，失败时旧文件原样保留、临时文件删掉。
 /// 目录须已存在。
 ///
 /// 临时文件名唯一：固定名字会让两个同时进行的写互相截断，还会让只差扩展名的两个文件抢同一个
@@ -155,8 +156,9 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     })
 }
 
-/// 同 [`write_atomic`]，但文件只有当前用户可读写。用于放在用户自选目录里的机密文件：别人能写
-/// 的目录里，事先埋好的同名路径（比如符号链接）也绝不会被打开。
+/// 同 [`write_atomic`]，但文件只有当前用户可读写；原来权限更宽的旧文件，写一次就收紧。用于含用量
+/// 或地址的状态文件，以及放在用户自选目录里的机密文件：别人能写的目录里，事先埋好的同名路径（比如
+/// 符号链接）也绝不会被打开。
 pub(crate) fn write_atomic_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_through_sibling(path, bytes, create_private_temp_file)
 }
@@ -395,6 +397,26 @@ mod permission_tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+/// 把 `path` 放宽成人人可读，再执行 `rewrite`，核对写完只剩当前用户可读写。
+/// Windows 没有这组权限位，只确认写得进去。
+#[cfg(test)]
+pub(crate) fn assert_rewrite_is_owner_only(path: &Path, rewrite: impl FnOnce()) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        fs::set_permissions(path, fs::Permissions::from_mode(0o644)).unwrap();
+        rewrite();
+        let mode = fs::metadata(path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{}", path.display());
+    }
+    #[cfg(not(unix))]
+    {
+        rewrite();
+        assert!(path.is_file());
     }
 }
 

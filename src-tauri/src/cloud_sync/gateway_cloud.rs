@@ -500,7 +500,7 @@ pub(super) fn save_state(db_path: &Path, state: &CloudState) -> Result<(), Strin
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|error| format!("写入网关云同步状态失败：{error}"))?;
     }
-    crate::private_app_data::write_atomic(&path, &body)
+    crate::private_app_data::write_atomic_private(&path, &body)
         .map_err(|error| format!("写入网关云同步状态失败：{error}"))?;
     if path == gateway_state_path(db_path) {
         // The gateway's state now carries the imported hours too.

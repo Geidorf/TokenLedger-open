@@ -112,7 +112,7 @@ pub fn write_json_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|error| format!("创建网关目录失败：{error}"))?;
     }
-    crate::private_app_data::write_atomic(path, body).map_err(|error| error.to_string())
+    crate::private_app_data::write_atomic_private(path, body).map_err(|error| error.to_string())
 }
 
 /// Provider and routing-group IDs: 1–32 lowercase letters, digits or `-`.
@@ -341,5 +341,25 @@ mod auth_tests {
             record.base_url = url.into();
             assert!(validate_provider(&record).is_err(), "{url}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gateway_state_is_readable_by_its_owner_only() {
+        let dir = std::env::temp_dir().join(format!(
+            "tokenledger-gateway-state-mode-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("providers-v1.json");
+        write_json_atomic(&path, b"{}").unwrap();
+        crate::private_app_data::assert_rewrite_is_owner_only(&path, || {
+            write_json_atomic(&path, b"{}").unwrap();
+        });
+        let _ = fs::remove_dir_all(&dir);
     }
 }
