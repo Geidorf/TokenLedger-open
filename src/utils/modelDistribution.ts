@@ -27,12 +27,6 @@ export function splitModelCacheRead(model: Pick<ModelStat, 'cached' | 'cacheRead
   return { cacheRead: null, cacheWrite: null };
 }
 
-/** 复用率写成百分比，保留一位小数。 */
-function reuseRatePercent(input: number | undefined, cacheRead: number): number | null {
-  const rate = cacheHitRate(input, cacheRead);
-  return rate === null ? null : Math.round(rate * 1000) / 10;
-}
-
 export type ModelCacheSegmentKind = 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'cacheCombined';
 
 export interface ModelCacheSegment {
@@ -44,7 +38,6 @@ export interface ModelCacheSegment {
 export interface ModelCacheBreakdown {
   segments: ModelCacheSegment[];
   hasReadWriteSplit: boolean;
-  reusePercent: number | null;
   totalTokens: number;
 }
 
@@ -67,12 +60,9 @@ export function modelCacheBreakdown(model: Pick<ModelStat, 'input' | 'output' | 
     segments.push({ kind: 'cacheCombined', label: t('tokenSplit.cacheCombined'), tokens: cached });
   }
 
-  const reusePercent = hasSplit ? reuseRatePercent(input, cacheRead) : null;
-
   return {
     segments,
     hasReadWriteSplit: hasSplit,
-    reusePercent,
     totalTokens: input + output + cached,
   };
 }
@@ -82,7 +72,8 @@ export interface ModelCostRow {
   cost: number | null;
   costSharePercent: number | null;
   effectiveTokens: number | null;
-  cacheReusePercent: number | null;
+  /** 缓存复用率 0–1；没有可信拆分或没有输入时为 null。 */
+  cacheReuse: number | null;
   requests: number;
 }
 
@@ -103,13 +94,13 @@ export function modelCostDistribution(models: ModelStat[], summaryTotalCost?: nu
         ? model.cost
         : null;
       const { cacheRead } = splitModelCacheRead(model);
-      const cacheReusePercent = cacheRead !== null && inputKnown ? reuseRatePercent(model.input, cacheRead) : null;
+      const cacheReuse = cacheRead !== null && inputKnown ? cacheHitRate(model.input, cacheRead) : null;
       return {
         model,
         cost,
         costSharePercent: null,
         effectiveTokens,
-        cacheReusePercent,
+        cacheReuse,
         requests: model.requests ?? 0,
       };
     })

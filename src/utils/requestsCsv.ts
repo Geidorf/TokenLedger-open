@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import type { DataScope, LogHistoryItem, UsageDetailsResponse } from '../types';
-import { cacheHitRate, isEstimatedLogItem } from '../types';
-import { resolveCacheBreakdown } from './cacheDisplay';
+import { isEstimatedLogItem } from '../types';
+import { provenCacheReuse, resolveCacheBreakdown } from './cacheDisplay';
 import { trimAsciiQueryEdges } from './contracts/statsQuery';
 import { outputTokensPerSecond } from './usageSplit';
 
@@ -57,7 +57,7 @@ function csvCell(value: string | number | null | undefined): string {
 export function requestCsvRow(item: LogHistoryItem, scope: DataScope = 'local'): string {
   const cache = resolveCacheBreakdown(item);
   const read = cache.kind === 'split' ? cache.read : null;
-  const hit = read === null ? null : cacheHitRate(item.inputTokens, read);
+  const hit = provenCacheReuse(item);
   const speed = outputTokensPerSecond(item.outputTokens, item.latencyMs);
   const cells: (string | number | null | undefined)[] = [
     item.timestamp,

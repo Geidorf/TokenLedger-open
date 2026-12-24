@@ -41,10 +41,22 @@ describe('ModelCostDistributionPanel (audit P0-2)', () => {
     expect(modelCostState(0)).toBe('zero');
     expect(modelCostState(null)).toBe('unavailable');
     expect(modelCostCoverageSummary([
-      { model: model('known', 1, 0, 2), cost: 2, costSharePercent: 100, effectiveTokens: 1, cacheReusePercent: 0, requests: 1 },
-      { model: model('zero', 1, 0, 0), cost: 0, costSharePercent: 0, effectiveTokens: 1, cacheReusePercent: 0, requests: 1 },
-      { model: model('unknown', 1, 0, undefined), cost: null, costSharePercent: null, effectiveTokens: 1, cacheReusePercent: 0, requests: 1 },
+      { model: model('known', 1, 0, 2), cost: 2, costSharePercent: 100, effectiveTokens: 1, cacheReuse: 0, requests: 1 },
+      { model: model('zero', 1, 0, 0), cost: 0, costSharePercent: 0, effectiveTokens: 1, cacheReuse: 0, requests: 1 },
+      { model: model('unknown', 1, 0, undefined), cost: null, costSharePercent: null, effectiveTokens: 1, cacheReuse: 0, requests: 1 },
     ])).toEqual({ known: 1, zero: 1, unavailable: 1 });
+  });
+
+  it('复用率一律一位小数，为零写 0.0%，算不出才写不可得', () => {
+    const split = (name: string, input: number, read: number): ModelStat => ({
+      ...model(name, input, 10, 1), cached: read + 5, cacheRead: read, cacheWrite: 5,
+    });
+    render(<ModelCostDistributionPanel models={[split('some', 200, 800), split('none', 100, 0), split('empty', 0, 0), model('unsplit', 100, 10, 1)]} />);
+    const badge = (name: string) => screen.getByText(name).closest('button')!.querySelector('.model-cost-badge')!.textContent;
+    expect(badge('some')).toBe('复用率 80.0%');
+    expect(badge('none')).toBe('复用率 0.0%');
+    expect(badge('empty')).toBe('复用率 不可得');
+    expect(badge('unsplit')).toBe('缓存合计');
   });
 
   it('ranks every model by cost, so a model ranked 11th by tokens appears in the default rows', () => {

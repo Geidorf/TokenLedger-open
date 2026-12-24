@@ -1,7 +1,7 @@
 import { Banknote, ChevronDown, ChevronRight, ChevronUp, LayoutDashboard } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ModelStat } from '../types';
-import { formatEstimatedUsd, formatTokens } from '../utils/format';
+import { formatCacheReuse, formatEstimatedUsd, formatTokens } from '../utils/format';
 import { modelCacheBreakdown, modelCostDistribution, type ModelCostRow } from '../utils/modelDistribution';
 import { InfoTip } from './InfoTip';
 import '../styles/overviewDrill.css';
@@ -177,8 +177,8 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
                   </span>
 
                   <span className="model-cost-badge">
-                    {row.cacheReusePercent !== null
-                      ? t('modelCost.reuse', { pct: row.cacheReusePercent })
+                    {breakdown.hasReadWriteSplit
+                      ? t('modelCost.reuse', { pct: formatCacheReuse(row.cacheReuse) })
                       : t('modelCost.cacheTotal')}
                   </span>
 
@@ -210,9 +210,9 @@ export function ModelCostDistributionPanel({ models, totalCost, onModelClick }: 
                       {t('modelCost.drawerHead', { model: row.model.name, cost: formatEstimatedUsd(row.cost), n: row.requests })}
                       {row.requests > 0 && row.effectiveTokens !== null && t('modelCost.drawerAvg', { tokens: formatTokens(Math.round(row.effectiveTokens / row.requests)) })}
                     </span>
-                    {breakdown.reusePercent !== null && (
+                    {breakdown.hasReadWriteSplit && (
                       <span className="text-success font-medium">
-                        {t('modelCost.cacheReuse', { pct: breakdown.reusePercent })}
+                        {t('modelCost.cacheReuse', { pct: formatCacheReuse(row.cacheReuse) })}
                       </span>
                     )}
                   </div>

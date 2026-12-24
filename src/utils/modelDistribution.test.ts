@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import golden from '../../fixtures/model-cost-distribution-v1/cases.json';
 import goldenSplit from '../../fixtures/model-cache-split-v1/cases.json';
 import type { ModelStat } from '../types';
+import { formatCacheReuse } from './format';
 import { modelCacheBreakdown, modelCostDistribution, splitModelCacheRead } from './modelDistribution';
 
 function model(overrides: Partial<ModelStat> = {}): ModelStat {
@@ -48,7 +49,7 @@ describe('modelCostDistribution 跨端黄金用例', () => {
         if ('cost' in want) expect(row!.cost).toBe(want.cost);
         if ('costSharePercent' in want) expect(row!.costSharePercent).toBe(want.costSharePercent);
         if ('effectiveTokens' in want) expect(row!.effectiveTokens).toBe(want.effectiveTokens);
-        if ('cacheReusePercent' in want) expect(row!.cacheReusePercent).toBe(want.cacheReusePercent);
+        if ('cacheReusePercent' in want) expect(formatCacheReuse(row!.cacheReuse)).toBe(want.cacheReusePercent === null ? '不可得' : `${want.cacheReusePercent!.toFixed(1)}%`);
       }
     });
   }
@@ -79,7 +80,7 @@ describe('modelCostDistribution', () => {
     const rows = modelCostDistribution([
       model({ name: 'm', cost: 1, input: 200, output: 50, cached: 1300, cacheRead: 800, cacheWrite: 500 }),
     ]);
-    expect(rows[0].cacheReusePercent).toBe(80); // 800/(200+800)
+    expect(rows[0].cacheReuse).toBe(0.8); // 800/(200+800)
   });
 
   it('保留未知成本并排在已知成本之后，不伪装成免费', () => {
@@ -104,7 +105,7 @@ describe('modelCostDistribution', () => {
 });
 
 describe('modelCacheBreakdown', () => {
-  it('有读写拆分时输出四段与复用率', () => {
+  it('有读写拆分时输出四段', () => {
     const breakdown = modelCacheBreakdown(
       model({ input: 200, output: 50, cached: 1300, cacheRead: 800, cacheWrite: 500 }),
     );
@@ -114,7 +115,6 @@ describe('modelCacheBreakdown', () => {
     ]);
     const cacheRead = breakdown.segments.find((segment) => segment.kind === 'cacheRead');
     expect(cacheRead?.tokens).toBe(800); // 1300 - 500
-    expect(breakdown.reusePercent).toBe(80);
   });
 
   it('无读写拆分时降级为缓存合计', () => {
@@ -125,7 +125,6 @@ describe('modelCacheBreakdown', () => {
     expect(breakdown.segments.map((segment) => segment.kind)).toEqual([
       'input', 'output', 'cacheCombined',
     ]);
-    expect(breakdown.reusePercent).toBeNull();
   });
 });
 

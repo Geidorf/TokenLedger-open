@@ -1,4 +1,4 @@
-import { formatEstimatedUsd, formatTokens } from './format';
+import { formatCacheReuse, formatEstimatedUsd, formatTokens } from './format';
 import { localDateKey } from './localDate';
 import { toolDisplayName } from './toolDisplayName';
 import { localized, t } from '../i18n';
@@ -175,7 +175,8 @@ export function describeFinding(finding: AnomalyFinding, today: Date = new Date(
     : finding.kind === 'expensiveSession'
       ? t('usageAnomaly.title.expensiveSession', { subject })
       : KIND_LABELS[finding.kind];
-  const baseline = formatValue(finding.baseline, finding.unit);
+  const write = (value: number) => finding.kind === 'cacheHitDrop' ? formatCacheReuse(value) : formatValue(value, finding.unit);
+  const baseline = write(finding.baseline);
   let comparison: string;
   if (finding.kind === 'cacheHitDrop') {
     comparison = t('usageAnomaly.comparison.rateDrop', { baseline, points: ((finding.baseline - finding.value) * 100).toFixed(1) });
@@ -187,7 +188,7 @@ export function describeFinding(finding: AnomalyFinding, today: Date = new Date(
   }
   const label = bucketLabel(finding, today);
   const when = finding.inProgress ? t('usageAnomaly.when.inProgress', { when: label }) : label;
-  return { title, when, value: formatValue(finding.value, finding.unit), comparison };
+  return { title, when, value: write(finding.value), comparison };
 }
 
 /** 能下钻到某天明细的异常：小时与天按日期，Agent / 模型放量带上实体筛选。 */

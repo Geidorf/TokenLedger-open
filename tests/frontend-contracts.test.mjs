@@ -61,7 +61,7 @@ import { downloadVisualDigest, generateVisualDigestHtml } from '../src/utils/rep
 import { rangeDisplayName } from '../src/utils/rangeDisplay.ts';
 import { modelCostDistribution, splitModelCacheRead } from '../src/utils/modelDistribution.ts';
 import { SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, SHARE_LAYOUTS, shareLayoutText } from '../src/utils/shareCardRenderer.ts';
-import { cacheDetailMetrics, resolveCacheBreakdown } from '../src/utils/cacheDisplay.ts';
+import { cacheDetailMetrics, provenCacheReuse, resolveCacheBreakdown } from '../src/utils/cacheDisplay.ts';
 import {
   handleWindowDragDoubleClick,
   handleWindowDragMouseDown,
@@ -110,7 +110,6 @@ import {
   validateCloudCredentials,
   normalizeCloudOrigin,
   resolveWallpaperConsentSettings,
-  calculateCacheEfficiency,
 } from '../src/utils/frontendContracts.ts';
 
 // 仓库在 Windows 上以 CRLF 检出（core.autocrlf=true，且没有 .gitattributes 归一化），
@@ -4783,54 +4782,14 @@ test('cloud comparison refuses to present an empty previous window as verified z
   assert.equal(isCloudComparisonBaselineUnverified('cloud', comparison), false);
 });
 
-test('prompt cache efficiency calculates ratio and savings correctly', () => {
-  const empty = calculateCacheEfficiency(null);
-  assert.deepEqual(empty, {
-    kind: 'unavailable',
-    totalSavedUsd: null,
-  });
-
-  const zero = calculateCacheEfficiency({ inputTokens: 0, outputTokens: 0, cachedTokens: 0, totalCost: 0 });
-  assert.equal(zero.kind, 'unavailable');
-
-  const highEfficiency = calculateCacheEfficiency({
-    inputTokens: 200,
-    outputTokens: 50,
-    cachedTokens: 800,
-    cacheReadTokens: 800,
-    cacheWriteTokens: 0,
-    totalCost: 1.20,
-    cacheSavedUsd: 10.80,
-  });
-  assert.equal(highEfficiency.kind, 'split');
-  assert.equal(highEfficiency.cacheRatioPercent, 80);
-  assert.equal(highEfficiency.totalSavedUsd, 10.80);
-
-  const moderateEfficiency = calculateCacheEfficiency({
-    inputTokens: 700,
-    outputTokens: 100,
-    cachedTokens: 300,
-    cacheReadTokens: 300,
-    cacheWriteTokens: 0,
-    totalCost: 2.50,
-  });
-  assert.equal(moderateEfficiency.kind, 'split');
-  assert.equal(moderateEfficiency.cacheRatioPercent, 30);
-});
-
-test('cache efficiency prefers cacheReadTokens over combined cachedTokens', () => {
-  const result = calculateCacheEfficiency({
-    inputTokens: 200,
-    outputTokens: 50,
-    cachedTokens: 1300,
-    cacheReadTokens: 800,
-    cacheWriteTokens: 500,
-    totalCost: 1.20,
-  });
-
-  assert.equal(result.kind, 'split');
-  assert.equal(result.cacheRatioPercent, 80); // 800/(200+800)，写入缓存不计入复用
-  assert.equal(result.hasCachedData, true);
+test('cache reuse needs a proven read/write split and keeps writes out', () => {
+  const reuse = (fields) => provenCacheReuse({ inputTokens: 200, outputTokens: 50, totalCost: 1.2, ...fields });
+  assert.equal(reuse({ cachedTokens: 800, cacheReadTokens: 800, cacheWriteTokens: 0 }), 0.8);
+  assert.equal(reuse({ cachedTokens: 1300, cacheReadTokens: 800, cacheWriteTokens: 500 }), 0.8);
+  assert.equal(reuse({ cachedTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 500 }), 0);
+  assert.equal(reuse({ cachedTokens: 1300 }), null);
+  assert.equal(reuse({ cachedTokens: 1300, cacheReadTokens: 800, cacheWriteTokens: 400 }), null);
+  assert.equal(reuse({ inputTokens: 0, cachedTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }), null);
 });
 
 test('year heatmap wires onSelectDate drilldown to active day cells', () => {

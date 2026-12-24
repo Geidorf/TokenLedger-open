@@ -1,11 +1,9 @@
-import { formatCacheNetSavedUsd } from '../utils/cacheDisplay';
 import { Activity, ArrowDownRight, ArrowUpRight, Banknote, ChartSpline, MessagesSquare, Minus, Repeat2 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { ComparisonDeltaMetric, DataScope, RangeKey, StatsData, Summary, UsageComparison } from '../types';
 import { summaryEffectiveTokens } from '../types';
-import { resolveCacheBreakdown, type CacheBreakdown } from '../utils/cacheDisplay';
-import { calculateCacheEfficiency } from '../utils/frontendContracts';
-import { formatEstimatedUsd, formatNum, formatTokens, formatUsdMagnitude, isKnownCost } from '../utils/format';
+import { formatCacheNetSavedUsd, provenCacheReuse, resolveCacheBreakdown, type CacheBreakdown } from '../utils/cacheDisplay';
+import { formatCacheReuse, formatEstimatedUsd, formatNum, formatTokens, formatUsdMagnitude, isKnownCost } from '../utils/format';
 import { estimatedCostLabel, estimatedCostUnavailableReason } from '../utils/costCopy';
 import { t, useLang } from '../i18n';
 import { parseCacheSavings } from '../utils/contracts/statsQuery';
@@ -166,7 +164,6 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
     : 0;
 
   const cache = resolveCacheBreakdown(summary);
-  const cacheEfficiency = calculateCacheEfficiency(summary);
   const cacheSavings = parseCacheSavings(summary.cacheSavings, summary);
   const provenCacheSavings = cacheSavings?.netSavedUsd ?? null;
   const costKnown = isKnownCost(summary.totalCost);
@@ -254,7 +251,7 @@ export function MetricsGridView({ summary, showTotalTokens, comparison, meta, ra
           : t('metrics.cacheNetSavedUnavailable'))
         : t('metrics.cacheTotalOnly'),
       subTitle: cache.kind === 'split' && provenCacheSavings !== null
-        ? `${t('metrics.reuseRate', { pct: cacheEfficiency.kind === 'split' ? cacheEfficiency.cacheRatioPercent : 0 })}${provenCacheSavings < 0 ? t('metrics.writePremium') : ''}${cacheSavings && (cacheSavings.fallbackPricedReadTokens > 0 || cacheSavings.fallbackPricedWriteTokens > 0) ? t('metrics.fallbackTokens', { read: formatTokens(cacheSavings.fallbackPricedReadTokens), write: formatTokens(cacheSavings.fallbackPricedWriteTokens) }) : ''}`
+        ? `${t('metrics.reuseRate', { pct: formatCacheReuse(provenCacheReuse(summary)) })}${provenCacheSavings < 0 ? t('metrics.writePremium') : ''}${cacheSavings && (cacheSavings.fallbackPricedReadTokens > 0 || cacheSavings.fallbackPricedWriteTokens > 0) ? t('metrics.fallbackTokens', { read: formatTokens(cacheSavings.fallbackPricedReadTokens), write: formatTokens(cacheSavings.fallbackPricedWriteTokens) }) : ''}`
         : undefined,
       icon: Repeat2,
       change: cacheChange,

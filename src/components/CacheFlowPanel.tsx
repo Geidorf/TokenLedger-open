@@ -1,9 +1,8 @@
-import { formatCacheNetSavedUsd } from '../utils/cacheDisplay';
 import { memo } from 'react';
 import { ArrowRight, Database, PiggyBank, TriangleAlert } from 'lucide-react';
 import type { CacheSavings, Summary } from '../types';
-import { formatEstimatedUsd, formatTokens } from '../utils/format';
-import { resolveCacheBreakdown } from '../utils/cacheDisplay';
+import { formatCacheReuse, formatEstimatedUsd, formatTokens } from '../utils/format';
+import { formatCacheNetSavedUsd, provenCacheReuse, resolveCacheBreakdown } from '../utils/cacheDisplay';
 import { estimatedCostNote } from '../utils/costCopy';
 import { parseCacheSavings } from '../utils/contracts/statsQuery';
 import { InfoTip } from './InfoTip';
@@ -95,7 +94,7 @@ function CacheFlowPanelComponent({ summary }: CacheFlowPanelProps) {
         </div>
         {isSplit && (
           <span className="cache-flow-reuse num" title={t('cacheFlow.reuseTitle')}>
-            {t('cacheFlow.reuse', { pct: cacheShare.toFixed(1) })}
+            {t('cacheFlow.reuse', { pct: formatCacheReuse(provenCacheReuse(summary)) })}
           </span>
         )}
       </div>
