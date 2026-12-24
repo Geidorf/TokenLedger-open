@@ -25,6 +25,9 @@ declare
   day19_rows constant jsonb := '[{"tool":"codex","model":"alias-model","timestamp":"2026-11-19 20:00:00","input_tokens":9,"output_tokens":1,"cached_tokens":0,"cache_write_tokens":0,"cost_usd":0,"requests":1}]';
   v_registered integer;
   v_relay_left integer;
+  v_provenance jsonb;
+  v_summary jsonb;
+  v_step record;
 begin
   if public.sync_shared_usage_v1('ab', relay, rows, false) <> 3
      then raise exception 'Initial relay failed'; end if;
@@ -68,6 +71,61 @@ begin
   if v_relay_left <> 0 then
     raise exception 'Direct registration left % same-day relay row(s)', v_relay_left;
   end if;
+
+  -- 直传只接管同一天：月末、跨年、当天首尾都不能碰到相邻日期。
+  perform public.sync_shared_usage_v1('ef', relay, (
+    select jsonb_agg(jsonb_build_object('tool', 'codex', 'model', 'm', 'timestamp', t, 'input_tokens', 1, 'output_tokens', 1,
+      'cached_tokens', 0, 'cache_write_tokens', 0, 'cost_usd', 0, 'requests', 1))
+    from unnest(array['2026-11-30 23:00:00', '2026-12-01 00:00:00', '2026-12-30 23:00:00', '2026-12-31 00:00:00',
+      '2026-12-31 23:00:00', '2027-01-01 00:00:00', '2027-01-01 23:00:00', '2027-01-02 00:00:00']) as t), false);
+  perform public.sync_shared_usage_v1('ef', 'tl-0000000000000004', '[]', true);
+  insert into public.token_logs (tool, model, input_tokens, output_tokens, timestamp, session_id, unique_key, machine_id) values
+    ('claude', 'm', 1, 1, '2026-12-31 12:00:00', 'agg', 'direct-ef-1', 'tl-0000000000000004'),
+    ('claude', 'm', 1, 1, '2027-01-01 12:00:00', 'agg', 'direct-ef-2', 'tl-0000000000000004');
+  if (select array_agg(timestamp order by timestamp) from public.token_logs where machine_id = 'peer:ef')
+     is distinct from array['2026-11-30 23:00:00', '2026-12-01 00:00:00', '2026-12-30 23:00:00', '2027-01-02 00:00:00'] then
+    raise exception 'Direct write takeover crossed a day boundary';
+  end if;
+
+  -- cache_write_known：带上时原样保存，看板据此决定给不给拆分；不带时为 null，旧客户端覆盖后也回到 null。
+  perform set_config('request.headers', '{"x-tokenledger-cache-provenance":"1"}', true);
+  v_provenance := day18_rows -> 0 || '{"timestamp":"2026-11-20 10:00:00","cached_tokens":4}';
+  for v_step in select * from (values
+    (1, 'omitted', '{}'::jsonb, 1, null::boolean),
+    (2, 'known', '{"cache_write_known":true}', 1, true),
+    (3, 'unknown', '{"cache_write_known":false}', 1, false),
+    (4, 'repeat', '{"cache_write_known":false}', 0, false),
+    (5, 'legacy', '{}', 1, null),
+    (6, 'legacy', '{}', 0, null)
+  ) as s(step, label, extra, changed, stored) order by step loop
+    if v_step.label = 'legacy' then
+      perform set_config('request.headers', '{"x-client-info":"legacy"}', true);
+    end if;
+    -- 先写后读，分两条语句：同一条语句里的子查询看不到函数刚写入的行。
+    v_registered := public.sync_shared_usage_v1('ba', relay, jsonb_build_array(v_provenance || v_step.extra), false);
+    if v_registered <> v_step.changed
+       or (select cache_write_known from public.token_logs where machine_id = 'peer:ba') is distinct from v_step.stored then
+      raise exception 'Relay cache provenance step % (%) failed', v_step.step, v_step.label;
+    end if;
+    v_summary := public.get_dashboard_stats_v2('10a00000-0000-4000-8000-000000000001',
+      '{"range":"custom","start":"2026-11-20","end":"2026-11-20","timezone":"UTC","machines":[],"tools":[],"models":[],"search":null,"tokenMode":"effective"}') -> 'summary';
+    if (v_summary ->> 'cachedTokens')::bigint is distinct from 4
+       or (v_summary ->> 'cacheReadTokens')::bigint is distinct from (case when v_step.stored then 4 end)
+       or (v_summary ->> 'cacheWriteTokens')::bigint is distinct from (case when v_step.stored then 0 end) then
+      raise exception 'Relay cache split step % (%) is wrong: %', v_step.step, v_step.label, v_summary;
+    end if;
+  end loop;
+  -- 只带字段、漏带请求头：触发器会清掉标记，必须报错而不是悄悄丢失。
+  foreach v_provenance in array array[v_provenance || '{"cache_write_known":true}',
+    v_provenance || '{"cached_tokens":0,"cache_write_known":false}'] loop
+    begin
+      perform public.sync_shared_usage_v1('ba', relay, jsonb_build_array(v_provenance), false);
+      raise exception 'Relay accepted cache provenance without its header';
+    exception when raise_exception then
+      if sqlerrm <> 'Shared usage cache provenance requires its request header' then raise; end if;
+    end;
+  end loop;
+  perform set_config('request.headers', '', true);
 
   perform set_config('request.jwt.claim.sub', '10a00000-0000-4000-8000-000000000002', true);
   if exists (select 1 from public.token_logs) then raise exception 'Cross-account read'; end if;

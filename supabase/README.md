@@ -40,6 +40,77 @@
 | `20261118020000_shared_usage_day_takeover` | WebDAV 共享用量按源设备自然日整日接管去重 |
 | `20261124090000_preserve_cache_write_provenance_v2` | 保留缓存写入来源（旧客户端覆盖时清除无法证明的拆分） |
 | `20261221150617_quota_fallback_cli_reason_codes` | 额度快照原因码白名单追加兜底 CLI 新码（历史码保留，可重复执行） |
+| `20261224021500_direct_takeover_index_and_freshness` | 直传接管用上索引；代传可带 `cache_write_known`；v2 看板不再报物化视图的刷新状态 |
+
+## 2026-12-24 直传接管用上索引、代传缓存写入来源、v2 看板刷新状态（direct-takeover-index-and-freshness）
+
+**维护者的云端已于 2026-12-24 部署（所有者批准）**，迁移版本与仓库 33 份一致；自建云端仍需自己执行。迁移 `migrations/20261224021500_direct_takeover_index_and_freshness.sql` 只替换三个函数体，签名、权限、表与已有的行都不变：
+
+- `prefer_direct_usage_v1()`：按当天首尾的时间戳区间删代传行，能走 `(user_id, machine_id, timestamp)` 索引。本地 2 万行代传数据，每写 500 行从 2.2 秒降到 0.07 秒，删掉的行与旧写法相同。
+- `sync_shared_usage_v1(...)`：多认一个可选的 `cache_write_known`，写进 `token_logs` 同名列。不带它的旧客户端仍得到 null；写入量本身仍须是数字，不能传 null。字段必须和请求头 `x-tokenledger-cache-provenance: 1` 一起发，漏带请求头会报错（`token_logs` 的触发器会清掉没有这个头的标记）。先部署迁移，再发会带这个字段的客户端。
+- `get_dashboard_stats_v2` 的底层函数：不再读 `sync_state`，`meta.stale` 固定为 `false`，`meta.lastRefreshedAt` 为 `null`；其余字段逐个相等。
+- 回归：`shared_usage_cloud_regression.sql`（月末、跨年、当天首尾；来源字段带与不带、漏带请求头、看板拆分）与 `stats_v2_regression.sql`。
+
+复核索引是否用上（时间戳上下界应出现在 `Index Cond` 里）：
+
+```sql
+explain delete from public.token_logs
+  where user_id = '<用户>' and machine_id = 'peer:<来源>'
+    and timestamp >= '2026-12-24 00:00:00' and timestamp <= '2026-12-24 99:99:99';
+```
+
+部署与回滚都要在**一个事务**里执行、遇错停止（`psql -v ON_ERROR_STOP=1 --single-transaction`）。逐句自动提交时，看板函数对不上会报错，但前两个函数已经换掉了。
+
+**回滚只适用于会带 `cache_write_known` 的客户端发布之前。** 发布后旧函数不会更新这个标记，新写入可能沿用上一份数据的标记，那时只能向前修复。
+
+回滚不丢数据：重新执行 `20261118020000_shared_usage_day_takeover.sql`，再执行下面这段恢复看板函数，两段放在同一个事务里。恢复后三个函数与部署前逐字相同。
+只还原函数不会撤回迁移版本：还要用 `supabase migration repair --status reverted 20261224021500` 改版本记录，否则 `db push` 会当它已经执行过，发版核对也看不出差别。回滚与再部署后，都要分别核对版本记录和三个函数的实际定义（`pg_get_functiondef`）。
+
+```sql
+do $rollback$
+declare
+  definition text := pg_catalog.pg_get_functiondef('private.get_dashboard_stats_v2_base_v5(uuid,jsonb)'::regprocedure);
+  seam record;
+begin
+  for seam in
+    select * from (values
+      (1, $old$  v_meta jsonb;
+begin
+$old$, $new$  v_dirty_generation bigint;
+  v_refreshed_generation bigint;
+  v_last_refreshed_at timestamptz;
+  v_meta jsonb;
+begin
+$new$),
+      (2, $old$  v_meta := pg_catalog.jsonb_build_object(
+$old$, $new$  select dirty_generation, refreshed_generation, last_refreshed_at
+    into v_dirty_generation, v_refreshed_generation, v_last_refreshed_at
+  from public.sync_state where id = 1;
+
+  v_meta := pg_catalog.jsonb_build_object(
+$new$),
+      (3, $old$'lastRefreshedAt', null,$old$, $new$'lastRefreshedAt', v_last_refreshed_at,$new$),
+      (4, $old$'stale', false,$old$, $new$'stale', coalesce(v_dirty_generation > v_refreshed_generation, true),$new$)
+    ) as s(step, old_text, new_text) order by step
+  loop
+    if pg_catalog.strpos(definition, seam.old_text) = 0 then
+      raise exception 'dashboard freshness rollback seam % changed', seam.step;
+    end if;
+    definition := pg_catalog.replace(definition, seam.old_text, seam.new_text);
+  end loop;
+  execute definition;
+end;
+$rollback$;
+```
+
+### 落后多份的云端怎样补齐
+
+1. 先备份，并在本机恢复一份，确认能恢复。
+2. 在恢复出的库上逐份核对旧迁移的**实际效果**（表、约束、索引、触发器、RLS、函数、授权）。编号不同不代表内容相同：只有效果已经等价、仅编号不同的那几份，才用 `supabase migration repair` 改版本记录；有差异的先处理差异，不能只凭编号标为已应用。
+3. 在恢复出的库上补齐一遍，核对结构与数据合计。
+4. 线上按同样顺序执行：`supabase db push --dry-run --include-all` 列出的必须正好是缺的那些，再正式执行并核对。
+
+补上 `20261124090000` 后，来源不明的旧记录只显示缓存合计。统计范围内每一行都能证明读写拆分时才会显示读写值：要由带来源标记的新版客户端重新上传；旧客户端重传，或来源本来就没给缓存写入时，仍只显示合计。
 
 ## 2026-12-21 额度快照原因码白名单追加兜底 CLI 新码（quota-fallback-cli-reason-codes）
 
@@ -137,7 +208,7 @@
 - `public.token_logs` 新增可空列 `gateway_requests`（该聚合行里来自网关的请求数，约束 `0 ≤ gateway_requests ≤ requests`）：新客户端写入，旧客户端不写即为 `null`。仅作来源审计，所有 RPC 签名、响应与 RLS 策略不变。
 - 触发器 `token_logs_sync` 改为插入、更新、删除都标脏：合并上传可能只删除被网关取代的旧聚合行，物化视图也要刷新。
 - 回归 `tests/gateway_aggregate_provenance_regression.sql`（已接入 `supabase:verify:release`）覆盖列与约束、旧客户端省略该列、同键 upsert 替换、跨用户 RLS、RPC 合计不变且不声明 `gatewayLedger`、只删不插也会标脏。
-- 线上尚未部署。回滚：先停用新版桌面的合并上传，再 `alter table public.token_logs drop constraint token_logs_gateway_requests_range, drop column gateway_requests;` 并把触发器恢复为 `after insert or update`。
+- 维护者的云端已于 2026-12-24 随补齐一并部署。回滚：先停用新版桌面的合并上传，再 `alter table public.token_logs drop constraint token_logs_gateway_requests_range, drop column gateway_requests;` 并把触发器恢复为 `after insert or update`。
 
 ## 2026-09-03 额度上限、时钟边界与物化视图限流加固
 
