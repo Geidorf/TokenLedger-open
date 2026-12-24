@@ -79,7 +79,14 @@ function SettingsSaveStatus({ feedback, label }: { feedback: SaveFeedback; label
         type="button"
         className="settings-save-retry"
         aria-label={t('settings.autosave.retryAria', { label })}
-        onClick={feedback.retry}
+        onClick={(event) => {
+          // 「重试」一点下去这句话就撤了；把焦点交给这一行的控件，键盘用户不至于掉回页面开头。
+          const control = event.currentTarget
+            .closest('.settings-row')
+            ?.querySelector<HTMLElement>('.settings-row-control :is(select, input, textarea, button):not(.settings-save-retry)');
+          feedback.retry();
+          control?.focus();
+        }}
       >
         {t('settings.autosave.retry')}
       </button>

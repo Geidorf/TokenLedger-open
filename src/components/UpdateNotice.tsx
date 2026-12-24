@@ -36,7 +36,14 @@ export function UpdateNotice() {
         type="button"
         aria-label={t('updateNotice.dismissAria', { version: status.latestVersion })}
         title={t('updateNotice.dismiss')}
-        onClick={dismiss}
+        onClick={(event) => {
+          // 提示一撤，叉号也跟着没了：把焦点交给旁边的页头控件，键盘用户不至于掉回页面开头。
+          const shell = event.currentTarget.closest('.header-controls-shell');
+          const next = shell?.querySelector<HTMLElement>('#header-controls :is(button, select, a[href]):not(:disabled)')
+            ?? event.currentTarget.closest('header')?.querySelector<HTMLElement>('.header-view-toggle');
+          dismiss();
+          next?.focus();
+        }}
       >
         <X className="h-3.5 w-3.5" />
       </button>

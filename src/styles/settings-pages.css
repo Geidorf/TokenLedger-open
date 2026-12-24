@@ -540,6 +540,22 @@
   max-width: none;
 }
 
+/* 整行宽的输入框后面还跟着按钮时（如「添加并刷新额度」），输入框让出按钮的位置，
+   按钮不被挤出卡片；实在放不下时按钮换到下一行。 */
+.app-shell .settings-navigation-main .settings-row-wide-control > .settings-row-control:has(> .settings-inline-actions) {
+  flex-wrap: wrap;
+}
+
+.app-shell .settings-navigation-main .settings-row-wide-control > .settings-row-control:has(> .settings-inline-actions) > :is(.settings-input, .settings-select) {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+}
+
+.app-shell .settings-navigation-main .settings-row-wide-control > .settings-row-control > .settings-inline-actions {
+  flex: 0 0 auto;
+}
+
 .app-shell .settings-navigation-main .settings-row-compact > .settings-row-control {
   flex: 0 0 auto;
 }

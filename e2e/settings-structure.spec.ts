@@ -141,6 +141,8 @@ test.describe('自动保存在控件旁回应（评审 I11）', () => {
     await row.getByRole('button', { name: '重试保存：扫描本地日志' }).click();
     await expect(row.getByRole('status')).toHaveText('已保存');
     await expect(select).toHaveValue('300');
+    // 「重试」点完就撤了，焦点交给这一行的控件。
+    await expect(select).toBeFocused();
     await toggleRow.getByRole('button', { name: '重试保存：启动时最小化到托盘' }).click();
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(toggleRow.getByRole('alert')).toHaveCount(0);

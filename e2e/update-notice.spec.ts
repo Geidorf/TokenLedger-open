@@ -40,6 +40,8 @@ test.describe('新版本提示', () => {
 
     await header.getByRole('button', { name: '2.1.0 这个版本不再提醒' }).click();
     await expect(header.locator('.update-notice')).toHaveCount(0);
+    // 叉号跟着提示一起撤掉，焦点落到旁边的页头控件上，不掉回页面开头。
+    await expect(header.locator('#header-controls button').first()).toBeFocused();
 
     // 收回「不再提醒」的地方在设置里；同一份状态，顶栏跟着回来。
     await page.evaluate(() => { window.location.hash = 'settings-update'; });

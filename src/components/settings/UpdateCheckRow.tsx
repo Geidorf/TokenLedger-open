@@ -31,7 +31,8 @@ export function UpdateCheckRow() {
   const dismissed = available && dismissedVersion === status.latestVersion;
   return (
     <>
-      <SettingsRow label={t('updateCheck.versionLabel')} hint={describeUpdateCheck(status)} icon={BellRing}>
+      {/* 有新版本时按钮有两三枚，挤在右侧会折成两行；这时按钮另起一行排开。 */}
+      <SettingsRow label={t('updateCheck.versionLabel')} hint={describeUpdateCheck(status)} icon={BellRing} wideControl={available}>
         <div className="update-check-actions">
           {available && (
             <a
