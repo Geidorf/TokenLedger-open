@@ -1,4 +1,4 @@
-import { FolderPlus, FolderSearch, RefreshCw } from 'lucide-react';
+import { FolderPlus, FolderSearch } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useScanInventory } from '../hooks/useScanInventory';
 import { t } from '../i18n';
@@ -36,20 +36,34 @@ function ToolRow({ tool, onlyExisting }: { tool: ScanInventoryTool; onlyExisting
 export interface ScanInventoryPanelProps {
   /** 无障碍名称沿用空状态原来的区域名。 */
   ariaLabel: string;
+  /** 只用来在一次扫描结束后重读清单；扫描按钮在页面上，这里不放第二枚。 */
   scanBusy: boolean;
-  /** 没给就不显示「重新扫描」。 */
-  onScan?: () => void;
   /** 默认跳到设置页「扫描与启动」。 */
   onAddDirectory?: () => void;
   /** 接在两个动作后面的其他入口（新手引导、设置等）。 */
   extraActions?: ReactNode;
+  /**
+   * `reading`：首次读取进行中。同一份清单，只是不给动作、不展开「没找到」的折叠——读完之前
+   * 「没找到」还不是结论。默认 `empty` 是读完仍为空的空状态。
+   */
+  variant?: 'empty' | 'reading';
+}
+
+function ToolNameChips({ names }: { names: string[] }) {
+  return (
+    <ul className="zero-data-paths-grid">
+      {names.map((name) => (
+        <li className="zero-data-path-chip" key={name}><strong>{name}</strong></li>
+      ))}
+    </ul>
+  );
 }
 
 /**
- * 概览空状态里的「去哪里找」：位置由后端的扫描清单给出，这里不写任何目录。
- * 读不到清单时退回只列受支持的工具名。
+ * 概览「去哪里找」：首次读取面板与读完仍为空的空状态共用这一份（两处不各列一套工具）。
+ * 位置由后端的扫描清单给出，这里不写任何目录；读不到清单时退回只列受支持的工具名。
  */
-export function ScanInventoryPanel({ ariaLabel, scanBusy, onScan, onAddDirectory = openScanSettings, extraActions }: ScanInventoryPanelProps) {
+export function ScanInventoryPanel({ ariaLabel, scanBusy, onAddDirectory = openScanSettings, extraActions, variant = 'empty' }: ScanInventoryPanelProps) {
   // 一次扫描结束后重读：刚装好或刚开始用的工具能马上出现在「本机找到」里。
   const [reloadKey, setReloadKey] = useState(0);
   const wasBusy = useRef(scanBusy);
@@ -59,14 +73,33 @@ export function ScanInventoryPanel({ ariaLabel, scanBusy, onScan, onAddDirectory
   }, [scanBusy]);
   const inventory = useScanInventory(reloadKey);
 
+  if (variant === 'reading') {
+    const detected = inventory.status === 'ready' ? splitScanInventory(inventory.tools).detected : [];
+    return (
+      <div className="zero-data-diagnostics" role="group" aria-label={ariaLabel}>
+        <div className="zero-data-diagnostics-head">
+          <FolderSearch className="h-4 w-4 text-primary" />
+          <span>
+            {detected.length > 0
+              ? t('scanInventory.readingDetected', { count: detected.length })
+              : t('dashboard.reading.lookingFor')}
+          </span>
+        </div>
+        {detected.length > 0 ? (
+          <ul className="scan-inventory-list" aria-label={t('scanInventory.detectedAria')}>
+            {detected.map((tool) => <ToolRow key={tool.id} tool={tool} onlyExisting />)}
+          </ul>
+        ) : (
+          <ToolNameChips names={inventory.status === 'ready' && inventory.tools.length > 0
+            ? inventory.tools.map((tool) => tool.name)
+            : registeredToolDisplayNames()} />
+        )}
+      </div>
+    );
+  }
+
   const actions = (
     <div className="zero-data-diagnostics-actions">
-      {onScan && (
-        <button className="secondary-inline" type="button" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}>
-          <RefreshCw className={`h-3.5 w-3.5 ${scanBusy ? 'animate-spin' : ''}`} />
-          {scanBusy ? t('scanInventory.rescanning') : t('scanInventory.rescan')}
-        </button>
-      )}
       <button className="secondary-inline" type="button" onClick={onAddDirectory}>
         <FolderPlus className="h-3.5 w-3.5" />
         {t('scanInventory.addDirectory')}
@@ -82,11 +115,7 @@ export function ScanInventoryPanel({ ariaLabel, scanBusy, onScan, onAddDirectory
           <FolderSearch className="h-4 w-4 text-primary" />
           <span>{t('dashboard.empty.defaultDirs')}</span>
         </div>
-        <ul className="zero-data-paths-grid">
-          {registeredToolDisplayNames().map((name) => (
-            <li className="zero-data-path-chip" key={name}><strong>{name}</strong></li>
-          ))}
-        </ul>
+        <ToolNameChips names={registeredToolDisplayNames()} />
         <p className="zero-data-diagnostics-tips">{t('dashboard.empty.stillEmpty')}</p>
         {actions}
       </div>

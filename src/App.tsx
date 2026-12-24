@@ -662,6 +662,7 @@ function MainApp() {
                   statsErrorAction={statsHook.statsErrorAction}
                   scanBusy={busy.scan}
                   readingLocalLogs={readingLocalLogs}
+                  firstUse={localLedgerEmpty}
                   syncBusy={busy.sync}
                   activeTools={statsHook.activeTools}
                   topModels={statsHook.topModels}

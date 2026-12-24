@@ -520,3 +520,36 @@
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
+
+/* 首次使用阶段的语言入口：读取面板与空状态底部的一行小字，不抢主操作。点击区 44px，画出来是文字。 */
+.first-use-language {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  grid-column: 1 / -1;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
+}
+
+.first-use-language button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 0 8px;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.first-use-language button:hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}
+
+.first-use-language button[aria-pressed='true'] {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}

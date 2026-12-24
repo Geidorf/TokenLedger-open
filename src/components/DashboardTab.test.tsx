@@ -325,6 +325,25 @@ describe('DashboardTab', () => {
     expect(screen.getByRole('button', { name: '打开新手引导' })).toBeInTheDocument();
   });
 
+  it('首次使用阶段：读取面板与空状态各有一个语言入口，空状态只有一枚扫描按钮', () => {
+    const empty = { stats: EMPTY_STATS, activeTools: [], topModels: [], allModels: [], range: 'today' as const };
+    const { unmount } = renderPopulated({ ...empty, readingLocalLogs: true, firstUse: true });
+    const reading = screen.getByRole('status', { name: '正在读取本机日志' });
+    const switcher = within(reading).getByRole('group', { name: '界面语言' });
+    expect(within(switcher).getByRole('button', { name: '中文' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(switcher).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false');
+    unmount();
+
+    const view = renderPopulated({ ...empty, firstUse: true });
+    expect(screen.getByRole('group', { name: '界面语言' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /扫描/ })).toHaveLength(1);
+    view.unmount();
+
+    // 账本里已经有数据、只是当前范围为空：不再给语言入口。
+    renderPopulated({ ...empty, firstUse: false });
+    expect(screen.queryByRole('group', { name: '界面语言' })).not.toBeInTheDocument();
+  });
+
   it('云端口径与已有数据的看板不显示读取进度', () => {
     const empty = { stats: EMPTY_STATS, activeTools: [], topModels: [], allModels: [] };
     const { unmount } = renderPopulated({ ...empty, scope: 'cloud', readingLocalLogs: true });

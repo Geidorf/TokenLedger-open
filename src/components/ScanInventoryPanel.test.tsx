@@ -25,9 +25,7 @@ const GROK: ScanInventoryTool = {
 };
 
 function renderPanel(props: Partial<Parameters<typeof ScanInventoryPanel>[0]> = {}) {
-  const onScan = vi.fn();
-  const view = render(<ScanInventoryPanel ariaLabel="诊断" scanBusy={false} onScan={onScan} {...props} />);
-  return { onScan, ...view };
+  return render(<ScanInventoryPanel ariaLabel="诊断" scanBusy={false} {...props} />);
 }
 
 describe('ScanInventoryPanel', () => {
@@ -64,30 +62,47 @@ describe('ScanInventoryPanel', () => {
     expect(invoke).toHaveBeenCalledWith('get_scan_inventory');
   });
 
-  it('一个都没找到时说明会去哪里找，并给重新扫描与添加额外目录', async () => {
+  it('读取中：同一份清单，只列找到的位置，不给动作也不下「没找到」的结论', async () => {
+    vi.mocked(invoke).mockResolvedValue([CLAUDE, CLINE, GROK]);
+    renderPanel({ variant: 'reading' });
+
+    expect(await screen.findByText('在本机找到 1 个工具的数据位置，正在读取')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: '本机找到的工具与位置' })).toHaveTextContent('~/.claude/projects');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByText(/没有找到/)).not.toBeInTheDocument();
+  });
+
+  it('读取中、还一个都没找到：列清单里的工具名', async () => {
     vi.mocked(invoke).mockResolvedValue([CLINE, GROK]);
-    const { onScan } = renderPanel();
+    renderPanel({ variant: 'reading' });
+
+    await waitFor(() => expect(screen.getByText('Grok')).toBeInTheDocument());
+    expect(screen.getByText('正在查找这些工具留在本机的日志')).toBeInTheDocument();
+    expect(screen.queryByText('~/.grok')).not.toBeInTheDocument();
+  });
+
+  it('一个都没找到时说明会去哪里找，只给添加额外目录，扫描按钮留在页面上', async () => {
+    vi.mocked(invoke).mockResolvedValue([CLINE, GROK]);
+    renderPanel();
 
     expect(await screen.findByText('没有在本机找到受支持工具的数据')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: '本机找到的工具与位置' })).not.toBeInTheDocument();
     expect(screen.getByText('会去这些位置找（2 个受支持的工具）')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: '没有找到的工具与会去找的位置', hidden: true })).toHaveTextContent('~/.grok');
 
-    fireEvent.click(screen.getByRole('button', { name: '重新扫描' }));
-    expect(onScan).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /扫描/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '添加额外目录' }));
     expect(window.location.hash).toBe('#settings-scan');
   });
 
   it('扫描结束后重读清单', async () => {
     vi.mocked(invoke).mockResolvedValueOnce([GROK]).mockResolvedValueOnce([{ ...GROK, detected: true, locations: [{ path: '~/.grok', exists: true }] }]);
-    const { rerender, onScan } = renderPanel();
+    const { rerender } = renderPanel();
     expect(await screen.findByText('没有在本机找到受支持工具的数据')).toBeInTheDocument();
 
-    rerender(<ScanInventoryPanel ariaLabel="诊断" scanBusy onScan={onScan} />);
-    expect(screen.getByRole('button', { name: '正在扫描' })).toBeDisabled();
+    rerender(<ScanInventoryPanel ariaLabel="诊断" scanBusy />);
     expect(invoke).toHaveBeenCalledTimes(1);
-    rerender(<ScanInventoryPanel ariaLabel="诊断" scanBusy={false} onScan={onScan} />);
+    rerender(<ScanInventoryPanel ariaLabel="诊断" scanBusy={false} />);
 
     expect(await screen.findByText('在本机找到 1 个工具的数据位置')).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledTimes(2);

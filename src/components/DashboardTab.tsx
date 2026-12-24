@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { Cloud, FolderSearch, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
+import { Cloud, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
 import { CacheFlowPanel } from './CacheFlowPanel';
 import { UsageAnomalyPanel } from './UsageAnomalyPanel';
@@ -33,6 +33,7 @@ import { showsYearHeatmap } from '../utils/heatmapWindow';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { ScanInventoryPanel } from './ScanInventoryPanel';
+import { FirstUseLanguage } from './FirstUseLanguage';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { useTheme } from '../hooks/useTheme';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
@@ -59,6 +60,8 @@ interface DashboardTabProps {
    * 读完仍是空的才给空状态与下一步（评审 P6）。
    */
   readingLocalLogs?: boolean;
+  /** 本机账本还是 0 行（首次使用阶段）：读取面板与空状态底部多一个语言入口。 */
+  firstUse?: boolean;
   syncBusy: boolean;
   activeTools: ToolStat[];
   /** Token 排行图用的前 8 个模型。 */
@@ -306,6 +309,7 @@ export function DashboardTab({
   statsErrorAction,
   scanBusy,
   readingLocalLogs = false,
+  firstUse = false,
   syncBusy,
   activeTools: activeToolsProp,
   topModels: topModelsProp,
@@ -678,17 +682,9 @@ export function DashboardTab({
             <h2>{t('dashboard.reading.title')}</h2>
             <p>{t('dashboard.reading.hint')}</p>
           </div>
-          <div className="zero-data-diagnostics">
-            <div className="zero-data-diagnostics-head">
-              <FolderSearch className="h-4 w-4 text-primary" />
-              <span>{t('dashboard.reading.lookingFor')}</span>
-            </div>
-            <ul className="zero-data-paths-grid">
-              {registeredToolDisplayNames().map((name) => (
-                <li className="zero-data-path-chip" key={name}><strong>{name}</strong></li>
-              ))}
-            </ul>
-          </div>
+          {/* 与读完仍为空的空状态是同一份清单（`get_scan_inventory`），不另列一套工具名。 */}
+          <ScanInventoryPanel variant="reading" ariaLabel={t('dashboard.reading.listAria')} scanBusy={scanBusy} />
+          {firstUse && <FirstUseLanguage />}
         </section>
         ) : (
         <section className="panel empty-panel" aria-label={t('dashboard.empty.regionAria')}>
@@ -717,11 +713,11 @@ export function DashboardTab({
 
           {scope === 'local' && (
             // 位置由后端的扫描清单给出（`get_scan_inventory`），前端不写任何目录；读不到清单时
-            // 这个组件退回只列受支持的工具名（评审 I8）。
+            // 这个组件退回只列受支持的工具名（评审 I8）。扫描只有上面那一枚主按钮：面板里不再放
+            // 第二个「重新扫描」。
             <ScanInventoryPanel
               ariaLabel={t('dashboard.empty.diagAria')}
               scanBusy={scanBusy}
-              onScan={onScan}
               extraActions={(
                 <>
                   <button className="ghost-inline" type="button" onClick={requestOpenOnboarding}>
@@ -739,6 +735,7 @@ export function DashboardTab({
               )}
             />
           )}
+          {scope === 'local' && firstUse && <FirstUseLanguage />}
         </section>
         )}
       </div>
