@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings cards open their target page directly, and an overview line reports a quota read that is still waiting for the first observation.
 - Model price table schema 2: dated price history so a price change only affects records after it takes effect, long-context tiers for GPT-5.6/GPT-6, Gemini Pro, Grok and MiniMax-M3 on per-request tools, and a daily online update from this repository with the bundled table as the offline fallback. Settings and the estimated-cost help show which table is in use, its revision and verification date.
 - New-version notice on desktop: about 90 seconds after start, and then at most once every 24 hours, the app reads this repository's public release list on GitHub and compares version numbers (pre-releases included). A newer version shows a small dismissible notice that opens the release page; nothing is downloaded or installed. The request carries only the app version. "Check for new versions" in Settings turns it off, after which no request is sent; "Don't remind me about this version" can be undone there.
+- A system file and folder picker for path fields ("Browse…"), opened from the main window only; the text field still accepts a typed path. Adds the official `tauri-plugin-dialog` on the Rust side with no dialog permission granted to any window.
 
 ### Changed
 

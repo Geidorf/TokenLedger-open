@@ -4222,6 +4222,9 @@ export const zh = {
   'updateCheck.checking': '检查中…',
   'updateCheck.toggleLabel': '检查新版本',
   'updateCheck.toggleHint': '每天最多联网一次，读本项目在 GitHub 上的公开发布列表，只比较版本号，不下载也不安装；请求只带应用版本号。关闭后不再发这类请求。',
+  'pathPicker.browse': '浏览…',
+  'pathPicker.folderTitle': '用系统的选择框选一个文件夹',
+  'pathPicker.fileTitle': '用系统的选择框选一个文件',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof zh;

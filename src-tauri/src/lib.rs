@@ -59,6 +59,7 @@ mod machine_report;
 mod main_window;
 mod models_dev;
 mod number_format;
+mod path_picker;
 mod project_index;
 mod query_snapshot;
 mod quota;
@@ -276,6 +277,8 @@ pub fn run() {
         }))
         // Alerts are sent from Rust only; no webview is granted `notification:*`.
         .plugin(tauri_plugin_notification::init())
+        // 文件选择框只由 `path_picker::pick_local_path` 在 Rust 侧弹出；capabilities 里不给任何窗口 dialog:*。
+        .plugin(tauri_plugin_dialog::init())
         .plugin(log_plugin())
         .manage(app_ctx.clone())
         .manage(gateway_state.clone())
@@ -505,6 +508,7 @@ pub fn run() {
             commands::check_price_table_update,
             commands::set_price_table_auto_update,
             models_dev::search_models_dev_prices,
+            path_picker::pick_local_path,
             update_check::get_update_check_status,
             update_check::set_update_check_enabled,
             update_check::check_app_update_now,

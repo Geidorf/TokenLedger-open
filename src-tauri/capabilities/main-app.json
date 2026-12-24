@@ -74,6 +74,7 @@
     "allow-reset-local-sync",
     "allow-refresh-scan",
     "allow-get-scan-inventory",
+    "allow-pick-local-path",
     "allow-get-update-check-status",
     "allow-set-update-check-enabled",
     "allow-check-app-update-now",

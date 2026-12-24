@@ -4145,4 +4145,7 @@ export const en: Record<MessageKey, string> = {
   'updateCheck.checking': 'Checking…',
   'updateCheck.toggleLabel': 'Check for new versions',
   'updateCheck.toggleHint': "Goes online at most once a day to read this project's public release list on GitHub and compare version numbers. Nothing is downloaded or installed, and the request carries only the app version. When off, no such request is sent.",
+  'pathPicker.browse': 'Browse…',
+  'pathPicker.folderTitle': 'Pick a folder with the system dialog',
+  'pathPicker.fileTitle': 'Pick a file with the system dialog',
 };

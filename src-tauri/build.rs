@@ -140,6 +140,7 @@ fn main() {
         "reset_local_sync",
         "refresh_scan",
         "get_scan_inventory",
+        "pick_local_path",
         "get_update_check_status",
         "set_update_check_enabled",
         "check_app_update_now",

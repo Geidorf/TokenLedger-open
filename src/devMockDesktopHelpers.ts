@@ -48,7 +48,7 @@ let mockUpdateCheck: UpdateCheckStatus = {
 };
 
 /**
- * 浏览器预览与 E2E 用的几条桌面辅助命令：扫描清单、新版本提示。真实实现都在 Rust 侧。
+ * 浏览器预览与 E2E 用的几条桌面辅助命令：扫描清单、新版本提示、路径选择。真实实现都在 Rust 侧。
  */
 export function mockDesktopHelperCommand(
   cmd: string,
@@ -64,6 +64,9 @@ export function mockDesktopHelperCommand(
     case 'set_update_check_enabled':
       mockUpdateCheck = { ...mockUpdateCheck, enabled: payload.enabled === true };
       return { handled: true, value: mockUpdateCheck };
+    case 'pick_local_path':
+      // 浏览器里没有系统选择框：回一个示例路径，让「浏览…」的回填可以走查。
+      return { handled: true, value: payload.kind === 'file' ? '~/TokenLedger/backups/tokenledger-backup.tlbak' : '~/TokenLedger/backups' };
     case 'open_update_release_page':
       return { handled: true, value: null };
     default:
