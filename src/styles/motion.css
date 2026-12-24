@@ -264,6 +264,17 @@
     visibility: visible;
   }
 
+  /* The question changed and its answer is not here yet: the last answer keeps its
+     place and only pales once it is late, so a quick query never blinks. */
+  .tl-held {
+    transition: opacity var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .tl-held[data-held] {
+    opacity: 0.55;
+    transition-delay: var(--motion-hover);
+  }
+
   /* Two icons in one place, cross-faded (src/components/ActionLabel.tsx). */
   .tl-swap {
     display: inline-grid;

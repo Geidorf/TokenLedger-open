@@ -231,6 +231,138 @@ describe('云端 stats 失败后明细追上真实错误并可重试（T10.180 �
   });
 });
 
+describe('换条件与后台刷新时旧明细留在原位', () => {
+  const localProps = { ...cloudMonthProps, dataScope: 'local' as DataScope, stats: null as StatsData | null };
+  /** 每次请求停在这里，由用例决定什么时候、用什么结果放行。 */
+  let pending: Array<{ query: Record<string, unknown>; settle: (outcome?: Error | 'last page') => Promise<void> }>;
+
+  beforeEach(() => {
+    pending = [];
+    invokeMock.mockReset();
+    invokeMock.mockImplementation((cmd: string, args: { query?: Record<string, unknown> }) => {
+      if (cmd === 'export_usage_csv') return Promise.resolve({ message: 'ok', path: 'requests.csv' });
+      const query = args.query!;
+      const { scope: _scope, cursor, limit, ...echo } = query;
+      const first = cursor ? Number(cursor) : 0;
+      const count = Number(limit);
+      return new Promise((resolve, reject) => {
+        pending.push({
+          query,
+          settle: async (outcome) => {
+            const more = outcome !== 'last page';
+            await act(async () => {
+              if (outcome instanceof Error) reject(outcome);
+              else resolve({
+                items: Array.from({ length: count }, (_, index) => ({ id: first + index, tool: 'codex', model: 'm', inputTokens: 1, outputTokens: 1, cost: 0, timestamp: '', sessionId: '', machineId: '' })),
+                nextCursor: more ? String(first + count) : null,
+                hasMore: more,
+                totalCount: 999,
+                filteredSummary: {},
+                availableFilters: { tools: [], models: [], machines: [] },
+                granularity: 'request',
+                meta: { query: echo },
+              });
+            });
+          },
+        });
+      });
+    });
+  });
+
+  async function firstPage(initialProps: Parameters<typeof useUsageDetails>[0]) {
+    const view = renderHook((props) => useUsageDetails(props), { initialProps });
+    act(() => { void view.result.current.loadDetails(); });
+    await pending.shift()!.settle();
+    expect(view.result.current.details?.items).toHaveLength(50);
+    return view;
+  }
+
+  it('换筛选或时间段：读到之前旧行还在并标为加载中，读到后整份换掉，读不到就清掉', async () => {
+    const { result, rerender } = await firstPage(localProps);
+    const before = result.current.details;
+    act(() => { result.current.updateDetailFilter('tools', ['codex']); });
+    act(() => { void result.current.loadDetails(); });
+    expect(result.current.detailsLoading).toBe(true);
+    expect(result.current.details).toBe(before);
+    await pending.shift()!.settle();
+    expect(result.current.detailsLoading).toBe(false);
+    expect(result.current.details?.meta?.query?.tools).toEqual(['codex']);
+
+    rerender({ ...localProps, range: 'today' as RangeKey });
+    act(() => { void result.current.loadDetails(); });
+    expect(result.current.details).not.toBeNull();
+    await pending.shift()!.settle(new Error('database is locked'));
+    expect(result.current.details).toBeNull();
+    expect(result.current.detailsError).toBe('database is locked');
+  });
+
+  it.each([
+    ['数据源', cloudMonthProps],
+    ['设备', { ...cloudMonthProps, deviceFilter: 'mac-studio' }],
+  ])('换%s：旧明细不留', async (_label, next) => {
+    const start = next.deviceFilter === 'all_cloud' ? localProps : cloudMonthProps;
+    const { result, rerender } = await firstPage(start);
+    rerender(next);
+    act(() => { void result.current.loadDetails(); });
+    expect(result.current.details).toBeNull();
+    expect(result.current.detailsLoading).toBe(true);
+  });
+
+  it('条件没变的后台刷新不进加载中，已经翻出来的行数一次读回', async () => {
+    const { result } = await firstPage(localProps);
+    for (const cursor of ['50', '100']) {
+      act(() => { void result.current.loadDetails(cursor, true); });
+      await pending.shift()!.settle();
+    }
+    expect(result.current.details?.items).toHaveLength(150);
+
+    act(() => { void result.current.loadDetails(); });
+    expect(result.current.detailsLoading).toBe(false);
+    expect(pending[0].query).toMatchObject({ cursor: null, limit: 100 });
+    await pending.shift()!.settle();
+    expect(result.current.details?.items).toHaveLength(150);
+    expect(pending[0].query).toMatchObject({ cursor: '100', limit: 50 });
+    await pending.shift()!.settle();
+    expect(result.current.details?.items.map((item) => item.id)).toEqual(Array.from({ length: 150 }, (_, index) => index));
+    expect(result.current.details?.nextCursor).toBe('150');
+  });
+
+  it('刷新时后面几页读不到，先换上已经读到的', async () => {
+    const { result } = await firstPage(localProps);
+    for (const cursor of ['50', '100']) {
+      act(() => { void result.current.loadDetails(cursor, true); });
+      await pending.shift()!.settle();
+    }
+    act(() => { void result.current.loadDetails(); });
+    await pending.shift()!.settle();
+    await pending.shift()!.settle(new Error('network unavailable'));
+    expect(result.current.details?.items).toHaveLength(100);
+    expect(result.current.details?.nextCursor).toBe('100');
+    expect(result.current.detailsError).toBe('');
+  });
+
+  it('后台刷新不打断正在写的导出，换条件才打断', async () => {
+    const { result } = await firstPage(localProps);
+    const startExport = () => {
+      let outcome!: Promise<string>;
+      act(() => { outcome = result.current.exportDetailsCsv().then(() => 'saved', (error: Error) => error.message); });
+      return { page: pending.shift()!, outcome };
+    };
+
+    const kept = startExport();
+    act(() => { void result.current.loadDetails(); });
+    await pending.shift()!.settle();
+    await kept.page.settle('last page');
+    expect(await kept.outcome).toBe('saved');
+
+    const dropped = startExport();
+    act(() => { result.current.updateDetailFilter('tools', ['codex']); });
+    act(() => { void result.current.loadDetails(); });
+    await dropped.page.settle('last page');
+    expect(await dropped.outcome).toContain('已变化');
+  });
+});
+
 describe('useUsageDetails 导出 CSV', () => {
   beforeEach(() => {
     invokeMock.mockReset();

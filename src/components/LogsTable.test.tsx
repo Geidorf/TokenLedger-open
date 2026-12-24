@@ -369,6 +369,29 @@ describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
     expectBusy('正在应用明细搜索', '应用中…');
   });
 
+  it('换条件时旧行留在原位并变淡，页头仍写它们的时间段，筛选还能接着改', () => {
+    const week: UsageDetailsResponse = {
+      ...details,
+      meta: { query: { range: 'week', timezone: 'Asia/Shanghai', machines: [], tools: [], models: [], search: null, tokenMode: 'effective' } },
+    };
+    const onFilterChange = vi.fn();
+    const props = { ...baseProps, details: week, onFilterChange, filters: { ...baseProps.filters, tools: ['codex'] } };
+    const view = render(<LogsTable {...props} range="week" />);
+    const frame = view.container.querySelector('.tl-drawer-frame')!;
+    expect(frame).not.toHaveAttribute('data-held');
+
+    view.rerender(<LogsTable {...props} range="month" loading />);
+    expect(view.container.querySelector('.tl-drawer-frame')).toBe(frame);
+    expect(frame).toHaveAttribute('data-held');
+    expect(screen.queryByText('正在读取完整明细与可用筛选项…')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('当前明细范围')).toHaveTextContent('本周');
+    fireEvent.click(screen.getByRole('button', { name: /清除筛选 · .*codex/ }));
+    expect(onFilterChange).toHaveBeenCalledWith('tools', []);
+
+    view.rerender(<LogsTable {...props} range="month" loading={false} />);
+    expect(frame).not.toHaveAttribute('data-held');
+  });
+
   it('加载更多与翻页失败后的重试都显示进行中', () => {
     const paged = { ...details, hasMore: true, nextCursor: 'next', totalCount: 2 };
     const view = render(<LogsTable {...baseProps} details={paged} />);

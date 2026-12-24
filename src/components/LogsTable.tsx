@@ -429,8 +429,8 @@ function DetailSearch({
 }
 
 function AppliedFilters({
-  filters, loading, onFilterChange,
-}: Pick<LogsTableProps, 'filters' | 'loading' | 'onFilterChange'>) {
+  filters, onFilterChange,
+}: Pick<LogsTableProps, 'filters' | 'onFilterChange'>) {
   const dimensions = [
     ['tools', t('logs.col.tool'), filters.tools],
     ['models', t('logs.col.model'), filters.models],
@@ -446,7 +446,6 @@ function AppliedFilters({
           type="button"
           className="detail-recovery-chip"
           aria-label={`${t('logs.filter.clear')} · ${t('multiselect.triggerAria', { label, summary: value })}`}
-          disabled={loading}
           onClick={() => onFilterChange(key, key === 'search' ? '' : values.filter((item) => item !== value))}
         >
           <span>{label}</span>
@@ -613,6 +612,13 @@ export function LogsTable({
   const summary = details?.filteredSummary;
   const summaryOutputSpeed = summary?.timedRequests ? outputTokensPerSecond(summary.timedOutputTokens, summary.timedLatencyMs) : null;
   const granularityLabel = detailGranularityLabel(details);
+  // 条件刚换、新结果还没到时旧行留在原位；页头写的是下面这些行的时间段，不是刚选的那一段。
+  const held = (loading && details !== null) || undefined;
+  const waiting = loading && !details;
+  const shownRange = details?.meta?.query;
+  const rangeLabel = shownRange
+    ? rangeControlLabel(shownRange.range, shownRange.start && shownRange.end ? { start: shownRange.start, end: shownRange.end } : null, t('rangeName.custom'))
+    : rangeControlLabel(range, customRange, t('rangeName.custom'));
   const detailRetry = detailActionCopy('retry', loading);
   const detailLoadMore = detailActionCopy('loadMore', loadingMore);
 
@@ -629,7 +635,7 @@ export function LogsTable({
         </div>
         <div className="details-context-badges" aria-label={t('logs.scopeAria')}>
           <span>{scope === 'cloud' ? t('logs.scope.cloud') : t('logs.scope.local')}</span>
-          <span>{rangeControlLabel(range, customRange, t('rangeName.custom'))}</span>
+          <span>{rangeLabel}</span>
           <span>{granularityLabel}</span>
         </div>
       </div>
@@ -685,7 +691,7 @@ export function LogsTable({
               className="ghost-inline"
               type="button"
               onClick={clearFilters}
-              disabled={activeFilterCount === 0 || loading}
+              disabled={activeFilterCount === 0}
             >
               <RotateCcw className="h-4 w-4" />
               {t('logs.filter.clear')}
@@ -697,21 +703,21 @@ export function LogsTable({
             label={t('logs.col.tool')}
             values={filters.tools}
             options={facets.tools}
-            disabled={loading}
+            disabled={waiting}
             onChange={(values) => onFilterChange('tools', values)}
           />
           <FilterMultiSelect
             label={t('logs.col.model')}
             values={filters.models}
             options={facets.models}
-            disabled={loading}
+            disabled={waiting}
             onChange={(values) => onFilterChange('models', values)}
           />
           <FilterMultiSelect
             label={t('logs.col.machine')}
             values={filters.machines}
             options={facets.machines}
-            disabled={loading}
+            disabled={waiting}
             onChange={(values) => onFilterChange('machines', values)}
           />
           <DetailSearch
@@ -725,7 +731,6 @@ export function LogsTable({
         <Disclosure open={!!details?.items.length && activeFilterCount > accountFilter.length}>
           <AppliedFilters
             filters={{ ...filters, providers: [] }}
-            loading={loading}
             onFilterChange={removeFilter}
           />
         </Disclosure>
@@ -739,7 +744,6 @@ export function LogsTable({
                   type="button"
                   aria-label={t('logs.account.removeAria', { provider })}
                   title={t('logs.account.removeTitle')}
-                  disabled={loading}
                   onClick={() => onFilterChange('providers', accountFilter.filter((item) => item !== provider))}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -752,7 +756,7 @@ export function LogsTable({
       </section>
 
       {summary && (
-        <div className="details-summary" aria-live="polite">
+        <div className="details-summary tl-held" data-held={held} aria-live="polite">
           <div>
             <span>{t('logs.details.matchedRows')}<InfoTip label={t('logs.summary.matched')}>{t('logs.details.rowHint')}</InfoTip></span>
             <strong>{formatNum(details?.totalCount || 0)}</strong>
@@ -804,7 +808,7 @@ export function LogsTable({
             {t('logs.table.more')}
           </button>
           {details && (
-            <div className="logs-result-count">
+            <div className="logs-result-count tl-held" data-held={held}>
               <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
               {onExportCsv && exportCount > 0 && (
                 <span id={exportHintId} className="logs-export-scope" data-truncated={truncated || undefined}>
@@ -859,7 +863,7 @@ export function LogsTable({
             )}
           </EmptyState>
         ) : !details || details.items.length === 0 ? (
-          <div className="details-state detail-recovery">
+          <div className="details-state detail-recovery tl-held" data-held={held}>
             <SearchX className="detail-recovery-icon" aria-hidden="true" />
             <strong role="status">{t('logs.noMatch.title')}</strong>
             <span>{t('logs.noMatch.hint')}</span>
@@ -867,10 +871,9 @@ export function LogsTable({
               <>
                 <AppliedFilters
                   filters={filters}
-                  loading={loading}
                   onFilterChange={removeFilter}
                 />
-                <button className="secondary-inline" type="button" disabled={loading} onClick={clearFilters}>
+                <button className="secondary-inline" type="button" onClick={clearFilters}>
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   {t('logs.noMatch.reset')}
                 </button>
@@ -879,7 +882,7 @@ export function LogsTable({
           </div>
         ) : (
           <>
-            <div className="tl-drawer-frame">
+            <div className="tl-drawer-frame tl-held" data-held={held}>
               <div
                 ref={tableWrapRef}
                 id="detail-log-table"
