@@ -112,6 +112,31 @@
   }
 }
 
+/* Exits (dialogs, toasts, popovers). The real node unmounts at once; a static,
+   inert copy marked [data-leaving] plays these and is then removed (see
+   utils/exitGhost.ts). `--tl-leave-*` carry the opacity and transform the node
+   had when it closed, so closing mid-entrance continues from there. */
+@keyframes tl-exit-fade {
+  from {
+    opacity: var(--tl-leave-opacity, 1);
+    transform: var(--tl-leave-transform, none);
+  }
+  to {
+    opacity: 0;
+    transform: var(--tl-leave-to, none);
+  }
+}
+
+/* The surface inside a fading backdrop settles back the way it rose. */
+@keyframes tl-exit-settle {
+  from {
+    transform: var(--tl-leave-transform, none);
+  }
+  to {
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+}
+
 /* Progress bars and data bars grow from their origin (set transform-origin). */
 @keyframes tl-grow-x {
   from {
@@ -253,4 +278,42 @@
     box-shadow: none;
     forced-color-adjust: none;
   }
+}
+
+/* ----- Exit copies ------------------------------------------------------
+   Nothing inside a leaving copy replays its own entrance, takes input or
+   moves the layout around it. */
+[data-leaving] {
+  pointer-events: none !important;
+  animation: tl-exit-fade var(--motion-pop) var(--ease-out-quart) both !important;
+}
+
+[data-leaving] * {
+  animation: none !important;
+  transition: none !important;
+}
+
+[data-leaving] > :is(.modal-content, .share-modal-surface, .onboarding-dialog) {
+  opacity: var(--tl-leave-opacity, 1);
+  animation: tl-exit-settle var(--motion-pop) var(--ease-out-quart) both !important;
+}
+
+/* Menus and popovers lift back toward their trigger. */
+:is(.theme-menu-popover, .cloud-scope-notice, .custom-range-popover, .detail-multiselect-popover, .cost-help-popover)[data-leaving] {
+  --tl-leave-to: translate3d(0, -4px, 0) scale(0.97);
+}
+
+/* A leaving toast keeps its corner and gives its place in the flow to the next one. */
+.toast[data-leaving] {
+  --tl-leave-to: translate3d(0, var(--toast-enter-offset, -8px), 0) scale(0.98);
+  position: absolute;
+  right: 0;
+}
+
+.toast-region[data-edge='bottom'] .toast[data-leaving] {
+  bottom: 0;
+}
+
+.toast-region[data-edge='top'] .toast[data-leaving] {
+  top: 0;
 }

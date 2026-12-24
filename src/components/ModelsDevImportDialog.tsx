@@ -7,6 +7,7 @@ import type { ModelsDevCandidate, ModelsDevSearchResponse } from '../types';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { t } from '../i18n';
 import { formatLocalDateTime } from '../utils/format';
+import { useExitTransition } from '../hooks/useExitTransition';
 
 type CurrentPrice = Record<'input' | 'output' | 'cache_input' | 'cache_write', number>;
 type SearchAction = 'initial' | 'search' | 'refresh' | null;
@@ -55,6 +56,8 @@ export function ModelsDevImportDialog({
     resetKey: JSON.stringify([modelKey, observedModel]),
   });
   const wasSavingRef = useRef(saving);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useExitTransition(overlayRef);
 
   useEffect(() => {
     if (saving && !wasSavingRef.current) dialogRef.current?.focus();
@@ -108,7 +111,7 @@ export function ModelsDevImportDialog({
   };
 
   const dialog = (
-    <div className="modal-overlay models-dev-overlay" onClick={() => !saving && onClose()}>
+    <div ref={overlayRef} className="modal-overlay models-dev-overlay" onClick={() => !saving && onClose()}>
       <section
         ref={dialogRef}
         className="modal-content models-dev-dialog tl-scrollbar"

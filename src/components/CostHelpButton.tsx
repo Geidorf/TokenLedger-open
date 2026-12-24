@@ -17,6 +17,7 @@ import type { DataScope, PriceTableStatus } from '../types';
 import { describePriceTableSource, readPriceTableStatus } from '../utils/priceTableStatus';
 import '../styles/infoTip.css';
 import '../styles/costHelp.css';
+import { useExitTransition } from '../hooks/useExitTransition';
 
 const EDGE = 8;
 const GAP = 8;
@@ -63,6 +64,7 @@ export function CostHelpButton({ scope }: CostHelpButtonProps = {}) {
   const [placement, setPlacement] = useState<CSSProperties>();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  useExitTransition(popoverRef, open && container !== null);
   const focusedRef = useRef(false);
   const popoverId = useId();
   const [priceTable, setPriceTable] = useState<PriceTableStatus | null>(null);
