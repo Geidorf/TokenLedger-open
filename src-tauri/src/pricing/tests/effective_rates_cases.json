@@ -1,0 +1,657 @@
+{
+  "description": "Shared cases for the price actually in effect for one record. Read by scripts/check-price-table.test.mjs (the JS copy of the rules used by the price jump gate) and by the Rust test effective_rates_match_the_shared_cases (the rules the app uses). `at` is the record time (RFC 3339; null = unknown), `prompt_tokens` the prompt length of a per-request tool, `rates` the expected four rates. Change a rule in schedule.rs or rates.rs and both sides must follow.",
+  "cases": [
+    {
+      "name": "四项单价都写了",
+      "entry": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5
+      },
+      "at": null,
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5
+      }
+    },
+    {
+      "name": "缺缓存读写价：按输入价的 0.1 与 1.25 倍推导",
+      "entry": {
+        "input": 30,
+        "output": 60
+      },
+      "at": null,
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 30,
+        "output": 60,
+        "cache_input": 3,
+        "cache_write": 37.5
+      }
+    },
+    {
+      "name": "只删缓存读价：读价回落到输入价的 0.1 倍，写价不变",
+      "entry": {
+        "input": 30,
+        "output": 60,
+        "cache_write": 30
+      },
+      "at": null,
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 30,
+        "output": 60,
+        "cache_input": 3,
+        "cache_write": 30
+      }
+    },
+    {
+      "name": "缺输入输出价：内置缺省 1 与 3",
+      "entry": {},
+      "at": null,
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 1,
+        "output": 3,
+        "cache_input": 0.1,
+        "cache_write": 1.25
+      }
+    },
+    {
+      "name": "单价写成 null 等于没写",
+      "entry": {
+        "input": 5,
+        "output": 9,
+        "cache_input": null
+      },
+      "at": null,
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 5,
+        "output": 9,
+        "cache_input": 0.5,
+        "cache_write": 6.25
+      }
+    },
+    {
+      "name": "早于第一段 until：取第一段旧价",
+      "entry": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5,
+        "history": [
+          {
+            "until": "2026-07-30T00:00:00Z",
+            "input": 2.5,
+            "output": 15,
+            "cache_input": 0.25,
+            "cache_write": 3.125
+          },
+          {
+            "until": "2026-09-01T08:00:00+08:00",
+            "output": 13
+          }
+        ]
+      },
+      "at": "2026-07-29T23:59:59Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2.5,
+        "output": 15,
+        "cache_input": 0.25,
+        "cache_write": 3.125
+      }
+    },
+    {
+      "name": "正好等于 until：不算在这一段里",
+      "entry": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5,
+        "history": [
+          {
+            "until": "2026-07-30T00:00:00Z",
+            "input": 2.5,
+            "output": 15,
+            "cache_input": 0.25,
+            "cache_write": 3.125
+          },
+          {
+            "until": "2026-09-01T08:00:00+08:00",
+            "output": 13
+          }
+        ]
+      },
+      "at": "2026-07-30T00:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 13,
+        "cache_input": 0.2,
+        "cache_write": 2.5
+      }
+    },
+    {
+      "name": "两段之间：第二段只写了输出价，其余沿用现价",
+      "entry": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5,
+        "history": [
+          {
+            "until": "2026-07-30T00:00:00Z",
+            "input": 2.5,
+            "output": 15,
+            "cache_input": 0.25,
+            "cache_write": 3.125
+          },
+          {
+            "until": "2026-09-01T08:00:00+08:00",
+            "output": 13
+          }
+        ]
+      },
+      "at": "2026-08-15T12:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 13,
+        "cache_input": 0.2,
+        "cache_write": 2.5
+      }
+    },
+    {
+      "name": "带时区偏移的 until：按同一时刻比",
+      "entry": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5,
+        "history": [
+          {
+            "until": "2026-07-30T00:00:00Z",
+            "input": 2.5,
+            "output": 15,
+            "cache_input": 0.25,
+            "cache_write": 3.125
+          },
+          {
+            "until": "2026-09-01T08:00:00+08:00",
+            "output": 13
+          }
+        ]
+      },
+      "at": "2026-08-31T23:59:59Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 13,
+        "cache_input": 0.2,
+        "cache_write": 2.5
+      }
+    },
+    {
+      "name": "带时区偏移的 until：过了就是现价",
+      "entry": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5,
+        "history": [
+          {
+            "until": "2026-07-30T00:00:00Z",
+            "input": 2.5,
+            "output": 15,
+            "cache_input": 0.25,
+            "cache_write": 3.125
+          },
+          {
+            "until": "2026-09-01T08:00:00+08:00",
+            "output": 13
+          }
+        ]
+      },
+      "at": "2026-09-01T00:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5
+      }
+    },
+    {
+      "name": "时间未知：取现价",
+      "entry": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5,
+        "history": [
+          {
+            "until": "2026-07-30T00:00:00Z",
+            "input": 2.5,
+            "output": 15,
+            "cache_input": 0.25,
+            "cache_write": 3.125
+          },
+          {
+            "until": "2026-09-01T08:00:00+08:00",
+            "output": 13
+          }
+        ]
+      },
+      "at": null,
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 12,
+        "cache_input": 0.2,
+        "cache_write": 2.5
+      }
+    },
+    {
+      "name": "until 不是 RFC 3339：这一段被忽略",
+      "entry": {
+        "input": 2,
+        "output": 4,
+        "history": [
+          {
+            "until": "2026-08-21",
+            "input": 200
+          }
+        ]
+      },
+      "at": "2020-01-01T00:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 4,
+        "cache_input": 0.2,
+        "cache_write": 2.5
+      }
+    },
+    {
+      "name": "旧价段把输入价写成 null：这一段的输入价落到内置缺省",
+      "entry": {
+        "input": 7,
+        "output": 9,
+        "history": [
+          {
+            "until": "2026-01-01T00:00:00Z",
+            "input": null
+          }
+        ]
+      },
+      "at": "2025-06-01T00:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 1,
+        "output": 9,
+        "cache_input": 0.1,
+        "cache_write": 1.25
+      }
+    },
+    {
+      "name": "提示长度正好等于阈值：还是标准档",
+      "entry": {
+        "input": 3,
+        "output": 15,
+        "tiers": [
+          {
+            "above_prompt_tokens": 200000,
+            "multipliers": {
+              "input": 2,
+              "output": 1.5
+            }
+          },
+          {
+            "above_prompt_tokens": 500000,
+            "multipliers": {
+              "input": 4,
+              "cache_input": 4,
+              "cache_write": 4,
+              "output": 3
+            }
+          }
+        ]
+      },
+      "at": null,
+      "prompt_tokens": 200000,
+      "rates": {
+        "input": 3,
+        "output": 15,
+        "cache_input": 0.30000000000000004,
+        "cache_write": 3.75
+      }
+    },
+    {
+      "name": "超过第一档阈值：只乘写了倍率的单价，缺省的缓存价按乘过的输入价推导",
+      "entry": {
+        "input": 3,
+        "output": 15,
+        "tiers": [
+          {
+            "above_prompt_tokens": 200000,
+            "multipliers": {
+              "input": 2,
+              "output": 1.5
+            }
+          },
+          {
+            "above_prompt_tokens": 500000,
+            "multipliers": {
+              "input": 4,
+              "cache_input": 4,
+              "cache_write": 4,
+              "output": 3
+            }
+          }
+        ]
+      },
+      "at": null,
+      "prompt_tokens": 200001,
+      "rates": {
+        "input": 6,
+        "output": 22.5,
+        "cache_input": 0.6000000000000001,
+        "cache_write": 7.5
+      }
+    },
+    {
+      "name": "超过两档阈值：取阈值最高的一档",
+      "entry": {
+        "input": 3,
+        "output": 15,
+        "tiers": [
+          {
+            "above_prompt_tokens": 200000,
+            "multipliers": {
+              "input": 2,
+              "output": 1.5
+            }
+          },
+          {
+            "above_prompt_tokens": 500000,
+            "multipliers": {
+              "input": 4,
+              "cache_input": 4,
+              "cache_write": 4,
+              "output": 3
+            }
+          }
+        ]
+      },
+      "at": null,
+      "prompt_tokens": 500001,
+      "rates": {
+        "input": 12,
+        "output": 45,
+        "cache_input": 1.2000000000000002,
+        "cache_write": 15
+      }
+    },
+    {
+      "name": "旧价段自带分档：用段里的",
+      "entry": {
+        "input": 1,
+        "output": 5,
+        "cache_input": 0.05,
+        "cache_write": 1.25,
+        "tiers": [
+          {
+            "above_prompt_tokens": 272000,
+            "multipliers": {
+              "input": 2,
+              "cache_input": 2,
+              "cache_write": 2,
+              "output": 1.5
+            }
+          }
+        ],
+        "history": [
+          {
+            "until": "2026-03-01T00:00:00Z",
+            "input": 4,
+            "tiers": [
+              {
+                "above_prompt_tokens": 100000,
+                "multipliers": {
+                  "input": 3
+                }
+              }
+            ]
+          },
+          {
+            "until": "2026-06-01T00:00:00Z",
+            "input": 2,
+            "tiers": []
+          },
+          {
+            "until": "2026-08-01T00:00:00Z",
+            "cache_input": 0.5
+          }
+        ]
+      },
+      "at": "2026-02-01T00:00:00Z",
+      "prompt_tokens": 150000,
+      "rates": {
+        "input": 12,
+        "output": 5,
+        "cache_input": 0.05,
+        "cache_write": 1.25
+      }
+    },
+    {
+      "name": "旧价段自带分档：条目的分档不生效",
+      "entry": {
+        "input": 1,
+        "output": 5,
+        "cache_input": 0.05,
+        "cache_write": 1.25,
+        "tiers": [
+          {
+            "above_prompt_tokens": 272000,
+            "multipliers": {
+              "input": 2,
+              "cache_input": 2,
+              "cache_write": 2,
+              "output": 1.5
+            }
+          }
+        ],
+        "history": [
+          {
+            "until": "2026-03-01T00:00:00Z",
+            "input": 4,
+            "tiers": [
+              {
+                "above_prompt_tokens": 100000,
+                "multipliers": {
+                  "input": 3
+                }
+              }
+            ]
+          },
+          {
+            "until": "2026-06-01T00:00:00Z",
+            "input": 2,
+            "tiers": []
+          },
+          {
+            "until": "2026-08-01T00:00:00Z",
+            "cache_input": 0.5
+          }
+        ]
+      },
+      "at": "2026-02-01T00:00:00Z",
+      "prompt_tokens": 300000,
+      "rates": {
+        "input": 12,
+        "output": 5,
+        "cache_input": 0.05,
+        "cache_write": 1.25
+      }
+    },
+    {
+      "name": "旧价段写了空的分档：这一段没有长上下文加价",
+      "entry": {
+        "input": 1,
+        "output": 5,
+        "cache_input": 0.05,
+        "cache_write": 1.25,
+        "tiers": [
+          {
+            "above_prompt_tokens": 272000,
+            "multipliers": {
+              "input": 2,
+              "cache_input": 2,
+              "cache_write": 2,
+              "output": 1.5
+            }
+          }
+        ],
+        "history": [
+          {
+            "until": "2026-03-01T00:00:00Z",
+            "input": 4,
+            "tiers": [
+              {
+                "above_prompt_tokens": 100000,
+                "multipliers": {
+                  "input": 3
+                }
+              }
+            ]
+          },
+          {
+            "until": "2026-06-01T00:00:00Z",
+            "input": 2,
+            "tiers": []
+          },
+          {
+            "until": "2026-08-01T00:00:00Z",
+            "cache_input": 0.5
+          }
+        ]
+      },
+      "at": "2026-04-01T00:00:00Z",
+      "prompt_tokens": 300000,
+      "rates": {
+        "input": 2,
+        "output": 5,
+        "cache_input": 0.05,
+        "cache_write": 1.25
+      }
+    },
+    {
+      "name": "旧价段没写分档：沿用条目的分档",
+      "entry": {
+        "input": 1,
+        "output": 5,
+        "cache_input": 0.05,
+        "cache_write": 1.25,
+        "tiers": [
+          {
+            "above_prompt_tokens": 272000,
+            "multipliers": {
+              "input": 2,
+              "cache_input": 2,
+              "cache_write": 2,
+              "output": 1.5
+            }
+          }
+        ],
+        "history": [
+          {
+            "until": "2026-03-01T00:00:00Z",
+            "input": 4,
+            "tiers": [
+              {
+                "above_prompt_tokens": 100000,
+                "multipliers": {
+                  "input": 3
+                }
+              }
+            ]
+          },
+          {
+            "until": "2026-06-01T00:00:00Z",
+            "input": 2,
+            "tiers": []
+          },
+          {
+            "until": "2026-08-01T00:00:00Z",
+            "cache_input": 0.5
+          }
+        ]
+      },
+      "at": "2026-07-01T00:00:00Z",
+      "prompt_tokens": 300000,
+      "rates": {
+        "input": 2,
+        "output": 7.5,
+        "cache_input": 1,
+        "cache_write": 2.5
+      }
+    },
+    {
+      "name": "现价段：条目的分档",
+      "entry": {
+        "input": 1,
+        "output": 5,
+        "cache_input": 0.05,
+        "cache_write": 1.25,
+        "tiers": [
+          {
+            "above_prompt_tokens": 272000,
+            "multipliers": {
+              "input": 2,
+              "cache_input": 2,
+              "cache_write": 2,
+              "output": 1.5
+            }
+          }
+        ],
+        "history": [
+          {
+            "until": "2026-03-01T00:00:00Z",
+            "input": 4,
+            "tiers": [
+              {
+                "above_prompt_tokens": 100000,
+                "multipliers": {
+                  "input": 3
+                }
+              }
+            ]
+          },
+          {
+            "until": "2026-06-01T00:00:00Z",
+            "input": 2,
+            "tiers": []
+          },
+          {
+            "until": "2026-08-01T00:00:00Z",
+            "cache_input": 0.5
+          }
+        ]
+      },
+      "at": "2026-09-01T00:00:00Z",
+      "prompt_tokens": 300000,
+      "rates": {
+        "input": 2,
+        "output": 7.5,
+        "cache_input": 0.1,
+        "cache_write": 2.5
+      }
+    }
+  ]
+}

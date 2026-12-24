@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  checkPriceTable, defaultBaseRef, exemptionProblems, EXEMPTIONS_FILE, findJumps, MAX_PRICE_RATIO, META_FILE,
-  parseArgs, PRICES_FILE, RATE_FIELDS, ratio, readBase, sha256Hex,
+  checkPriceTable, defaultBaseRef, effectiveRates, exemptionProblems, EXEMPTIONS_FILE, findJumps, MAX_PRICE_RATIO, META_FILE,
+  parseArgs, PRICES_FILE, RATE_FIELDS, ratesForRecord, ratio, readBase, sha256Hex,
 } from './check-price-table.mjs';
 
 const read = (relative) => fs.readFileSync(new URL(`../${relative}`, import.meta.url));
@@ -36,28 +36,113 @@ test('已有型号任一单价变动超过 5 倍即失败，涨跌都算，刚�
   assert.deepEqual(check({ input: 0.4, output: 2, cache_input: 0.04, cache_write: 0.5 }), []);
   const up = check({ input: 2, output: 100, cache_input: 0.2, cache_write: 2.5 });
   assert.equal(up.length, 1);
-  assert.match(up[0], /m 的 output 从 10 变成 100，变动 10\.00 倍，超过上限 5 倍/u);
+  assert.match(up[0], /m 的 output 实际生效的单价从 10 变成 100，变动 10\.00 倍，超过上限 5 倍/u);
   assert.match(up[0], /price-jump-exemptions\.json 登记/u);
   const down = check({ input: 2, output: 10, cache_input: 0.02, cache_write: 2.5 });
-  assert.match(down[0], /m 的 cache_input 从 0\.2 变成 0\.02/u);
+  assert.match(down[0], /m 的 cache_input 实际生效的单价从 0\.2 变成 0\.02/u);
   assert.match(check({ input: 0, output: 10, cache_input: 0.2, cache_write: 2.5 })[0], /从 0 变为非 0 或相反/u);
 });
 
-test('新增型号不算；删掉的型号按落到的兜底价比；旧价段按 until 认', () => {
+test('新增型号不算；删掉的型号按落到的兜底价比', () => {
   const base = pair(table(), 4);
   assert.deepEqual(checkPriceTable({ current: pair(table({ fresh: { input: 900, output: 9000 } }), 5), base }), []);
-  // m 的 output 10 → default 的 3，没超；把 default 改得离谱，已有的 default 自己就超限。
+  // m 的四项单价落到 default 的 1 / 3 / 0.1 / 1.25，都在 5 倍以内。
   const { m: _removed, ...withoutM } = table();
   assert.deepEqual(checkPriceTable({ current: pair(withoutM, 5), base }), []);
+  // 把 default 改得离谱：default 自己超限，被删的 m 落到它上面也超限；缓存价按输入价推导，一并算。
   const cheapDefault = checkPriceTable({ current: pair({ default: { input: 0.1, output: 3 } }, 5), base });
-  assert.deepEqual(cheapDefault.map((problem) => /^(\S+) 的 (\S+)/u.exec(problem).slice(1, 3).join('.')).sort(), ['default.input', 'm.input']);
+  assert.deepEqual(
+    cheapDefault.map((problem) => /^(\S+) 的 (\w+)/u.exec(problem).slice(1, 3).join('.')).sort(),
+    ['default.cache_input', 'default.cache_write', 'default.input', 'm.cache_input', 'm.cache_write', 'm.input'],
+  );
   assert.match(cheapDefault.find((problem) => problem.startsWith('m ')), /型号被删，落到 default 兜底价/u);
+});
 
-  const withHistory = (old) => table({ m: { input: 2, output: 10, history: [{ until: '2026-08-21T00:00:00Z', input: old }] } });
-  const jumps = findJumps(withHistory(5), withHistory(50));
-  assert.deepEqual(jumps.map(({ field }) => field), ['history[until=2026-08-21T00:00:00Z].input']);
-  // 调价的正常写法：旧价挪进 history，现价在限度内变动。
-  assert.deepEqual(findJumps(table(), table({ m: { input: 1, output: 5, cache_input: 0.1, cache_write: 1.25, history: [{ until: '2026-12-01T00:00:00Z', input: 2, output: 10 }] } })), []);
+test('JS 这份计价规则与 Rust 用同一批样例对照', () => {
+  const { cases } = JSON.parse(read('src-tauri/src/pricing/tests/effective_rates_cases.json'));
+  assert.ok(cases.length >= 20);
+  for (const { name, entry, at, prompt_tokens: promptTokens, rates } of cases) {
+    assert.deepEqual(ratesForRecord(entry, at === null ? null : Date.parse(at), promptTokens), rates, name);
+  }
+  // Rust 那边读的是同一份文件，测试名写在判据文件头里，改名要两边同改。
+  assert.match(read('src-tauri/src/pricing/tests/effective_rates_shared_cases.rs').toString('utf8'), /include_str!\("effective_rates_cases\.json"\)[\s\S]*fn effective_rates_match_the_shared_cases/u);
+  assert.deepEqual(effectiveRates(null), { input: 1, output: 3, cache_input: 0.1, cache_write: 1.25 });
+});
+
+test('删掉一项单价后回落到推导价，按实际生效的价比', () => {
+  // 评审给的反例：只删掉值为 30 的 cache_input，读价实际变成输入价 30 × 0.1 = 3。
+  const before = table({ m: { input: 30, output: 60, cache_input: 30, cache_write: 30 } });
+  const after = table({ m: { input: 30, output: 60, cache_write: 30 } });
+  const problems = checkPriceTable({ current: pair(after, 5), base: pair(before, 4), requireNewerRevision: true });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /m 的 cache_input 实际生效的单价从 30 变成 3，变动 10\.00 倍/u);
+  // 删写价：30 → 30 × 1.25 = 37.5，在限度内。
+  assert.deepEqual(findJumps(before, table({ m: { input: 30, output: 60, cache_input: 30 } })), []);
+  // 反过来，补上一项离推导价很远的单价同样算。
+  assert.deepEqual(findJumps(after, before).map(({ field, from, to }) => [field, from, to]), [['cache_input', 3, 30]]);
+  // 删输入价：输入落到内置缺省 1，缓存读写价跟着推导。
+  assert.deepEqual(
+    findJumps(table({ m: { input: 30, output: 60 } }), table({ m: { output: 60 } })).map(({ field }) => field),
+    ['input', 'cache_input', 'cache_write'],
+  );
+});
+
+test('新增、移动、删除旧价段都按各时段实际生效的价比', () => {
+  const plain = table({ m: { input: 30, output: 60, cache_input: 3, cache_write: 37.5 } });
+  const segment = (until, input) => ({ until, input });
+  const withHistory = (...history) => table({ m: { input: 30, output: 60, cache_input: 3, cache_write: 37.5, history } });
+
+  // 评审给的反例：给输入价 30 的型号新增一段输入价 300 的旧价，那段时间的记录贵了十倍。
+  const added = checkPriceTable({ current: pair(withHistory(segment('2026-08-21T00:00:00Z', 300)), 5), base: pair(plain, 4), requireNewerRevision: true });
+  assert.equal(added.length, 1);
+  assert.match(added[0], /m 的 input（早于 2026-08-21T00:00:00Z 的记录） 实际生效的单价从 30 变成 300/u);
+
+  // 行内意见：删掉一段旧价，那段时间的记录改用现价，历史估算放大 100 倍。
+  const removed = findJumps(withHistory(segment('2026-08-21T00:00:00Z', 0.3)), plain);
+  assert.deepEqual(removed.map(({ field, from, to, ratio: times, where }) => [field, from, to, Math.round(times), where]), [
+    ['input', 0.3, 30, 100, '早于 2026-08-21T00:00:00Z 的记录'],
+  ]);
+
+  // 移动分界点：8 月 21 日到 10 月 1 日之间的记录从现价 30 变成旧价 300。
+  const moved = findJumps(withHistory(segment('2026-08-21T00:00:00Z', 300)), withHistory(segment('2026-10-01T00:00:00Z', 300)));
+  assert.deepEqual(moved.map(({ field, from, to, where }) => [field, from, to, where]), [['input', 30, 300, '2026-08-21T00:00:00Z 起的记录']]);
+
+  // 改旧价段里的数值、在两段之间插一段，同样认得出来。
+  assert.deepEqual(findJumps(withHistory(segment('2026-08-21T00:00:00Z', 5)), withHistory(segment('2026-08-21T00:00:00Z', 50))).map(({ field, from, to }) => [field, from, to]), [['input', 5, 50]]);
+  const inserted = findJumps(
+    withHistory(segment('2026-03-01T00:00:00Z', 20), segment('2026-09-01T00:00:00Z', 25)),
+    withHistory(segment('2026-03-01T00:00:00Z', 20), segment('2026-06-01T00:00:00Z', 2500), segment('2026-09-01T00:00:00Z', 25)),
+  );
+  assert.deepEqual(inserted.map(({ from, to, where }) => [from, to, where]), [[25, 2500, '2026-03-01T00:00:00Z 起的记录']]);
+
+  // 调价的正常写法：旧价挪进 history，现价在限度内变动，各时段的价都没有超限。
+  assert.deepEqual(findJumps(table(), table({ m: { input: 1, output: 5, cache_input: 0.1, cache_write: 1.25, history: [{ until: '2026-12-01T00:00:00Z', input: 2, output: 10, cache_input: 0.2, cache_write: 2.5 }] } })), []);
+  // 旧价段没写的字段沿用现价：现价超限时，那一段跟着超限，只报一次。
+  assert.equal(findJumps(withHistory(segment('2026-08-21T00:00:00Z', 30)), table({ m: { input: 30, output: 600, cache_input: 3, cache_write: 37.5, history: [segment('2026-08-21T00:00:00Z', 30)] } })).length, 1);
+  // until 写得客户端认不出来：那一段不生效，判据单独报出来。
+  const badUntil = checkPriceTable({ current: pair(withHistory(segment('2026-08-21', 300)), 5), base: pair(plain, 4) });
+  assert.equal(badUntil.length, 1);
+  assert.match(badUntil[0], /until 不是 RFC 3339 时间/u);
+});
+
+test('分档阈值与倍率的变化按各档实际生效的价比', () => {
+  const tiered = (...tiers) => table({ m: { input: 2, output: 10, cache_input: 0.2, cache_write: 2.5, tiers } });
+  const tier = (above, factor) => ({ above_prompt_tokens: above, multipliers: { input: factor, output: factor, cache_input: factor, cache_write: factor } });
+  // 倍率 2 → 20：长上下文档贵了十倍。
+  const raised = findJumps(tiered(tier(200000, 2)), tiered(tier(200000, 20)));
+  assert.deepEqual(raised.map(({ field }) => field), RATE_FIELDS);
+  assert.equal(raised[0].where, '提示长度超过 200000');
+  assert.deepEqual([raised[0].from, raised[0].to], [4, 40]);
+  // 新增或删除一档十倍的加价。
+  assert.equal(findJumps(tiered(), tiered(tier(200000, 10))).length, 4);
+  assert.equal(findJumps(tiered(tier(200000, 10)), tiered()).length, 4);
+  // 阈值从 200000 降到 1000：两个阈值之间的请求多了十倍加价。
+  assert.equal(findJumps(tiered(tier(200000, 10)), tiered(tier(1000, 10)))[0].where, '提示长度超过 1000');
+  // 旧价段自带的分档也在比较范围里。
+  const segmentTiers = (factor) => table({ m: { input: 2, output: 10, cache_input: 0.2, cache_write: 2.5, history: [{ until: '2026-08-21T00:00:00Z', tiers: [tier(100000, factor)] }] } });
+  assert.equal(findJumps(segmentTiers(2), segmentTiers(20))[0].where, '早于 2026-08-21T00:00:00Z 的记录，提示长度超过 100000');
+  // 限度内的调整放行：倍率 2 → 4，阈值挪动。
+  assert.deepEqual(findJumps(tiered(tier(200000, 2)), tiered(tier(272000, 4))), []);
 });
 
 test('豁免只放行数值完全一致的那一次变动，登记要写出处', () => {
@@ -116,12 +201,39 @@ test('基准修订从 git 里取：分支取合并基点，main 上取上一个�
     assert.equal(readBase(second, root).meta.revision, 2);
     assert.equal(JSON.parse(readBase(first, root).pricesBytes).n, undefined);
     assert.throws(() => readBase('no-such-ref', root), /解析不了/u);
+    // 基准读坏了不是「没有基准」：缺文件、版本信息解析不了都抛错，不返回空基准。
+    const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false'];
+    fs.writeFileSync(path.join(root, META_FILE), '{"schema": 2, "revision": ');
+    git('add', META_FILE);
+    git(...identity, 'commit', '-q', '--no-verify', '-m', 'broken meta');
+    assert.throws(() => readBase('HEAD', root), /prices\.meta\.json 不是合法 JSON/u);
     git('rm', '-q', '--cached', META_FILE);
-    git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--no-verify', '-m', 'drop meta');
-    assert.equal(readBase('HEAD', root), null, '那个修订里没有版本信息：只查自洽');
+    git(...identity, 'commit', '-q', '--no-verify', '-m', 'drop meta');
+    assert.throws(() => readBase('HEAD', root), /读不到 src-tauri\/prices\.meta\.json[\s\S]*--no-base/u);
+    git('rm', '-q', '--cached', PRICES_FILE);
+    git(...identity, 'commit', '-q', '--no-verify', '-m', 'drop prices');
+    assert.throws(() => readBase('HEAD', root), /读不到 src-tauri\/prices\.json/u);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('基准的修订号无效、摘要不符或表解析不了，都不能当作通过', () => {
+  const current = pair(table({ m: { input: 2, output: 11, cache_input: 0.2, cache_write: 2.5 } }), 5);
+  const base = pair(table(), 4);
+  assert.deepEqual(checkPriceTable({ current, base, requireNewerRevision: true }), []);
+  for (const revision of [undefined, null, '4', 0, -1, 1.5]) {
+    const broken = { pricesBytes: base.pricesBytes, meta: { ...base.meta, revision } };
+    const problems = checkPriceTable({ current, base: broken, requireNewerRevision: true });
+    assert.equal(problems.length, 1, String(revision));
+    assert.match(problems[0], /基准修订的 revision 无效/u);
+  }
+  assert.match(checkPriceTable({ current, base: { pricesBytes: base.pricesBytes, meta: {} } })[0], /基准修订的 revision 无效/u);
+  assert.match(checkPriceTable({ current, base: { pricesBytes: base.pricesBytes, meta: { revision: 4, prices_sha256: 'stale' } } })[0], /基准修订的 prices_sha256 与它的价格表不符/u);
+  const unparseable = Buffer.from('{"default": ');
+  assert.match(checkPriceTable({ current, base: { pricesBytes: unparseable, meta: { revision: 4, prices_sha256: sha256Hex(unparseable) } } })[0], /基准修订的价格表无法解析/u);
+  const noDefault = Buffer.from('[]');
+  assert.match(checkPriceTable({ current, base: { pricesBytes: noDefault, meta: { revision: 4, prices_sha256: sha256Hex(noDefault) } } })[0], /基准修订的价格表不是带 default 兜底条目/u);
 });
 
 test('参数写错要报错', () => {
@@ -132,6 +244,10 @@ test('参数写错要报错', () => {
     assert.deepEqual(parseArgs(['--base', 'origin/prices', '--publish']), { base: 'origin/prices', noBase: false, publish: true });
     assert.throws(() => parseArgs(['--base']), /需要一个 git 引用/u);
     assert.throws(() => parseArgs(['--bsae', 'x']), /未知参数/u);
+    // 发布必须显式给基准；第一次发布显式写 --no-base。
+    assert.throws(() => parseArgs(['--publish']), /--publish 必须显式给基准/u);
+    assert.deepEqual(parseArgs(['--publish', '--no-base']), { base: null, noBase: true, publish: true });
+    assert.throws(() => parseArgs(['--base', 'origin/prices', '--no-base']), /不能同时给/u);
   } finally {
     if (saved !== undefined) process.env.PRICE_BASE_REF = saved;
   }
