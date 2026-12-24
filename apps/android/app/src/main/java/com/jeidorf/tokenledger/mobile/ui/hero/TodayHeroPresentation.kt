@@ -8,7 +8,7 @@ import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.UsageComparison
 import com.jeidorf.tokenledger.mobile.comparisonKindPresentation
 import com.jeidorf.tokenledger.mobile.formatSignedInteger
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
+import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SignedNumber
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
@@ -287,8 +287,8 @@ private fun completeHeatmap(heatmap: Map<String, Long>): Map<LocalDate, Long>? {
 
 /** 拆分不可证明时不占格。副行只写缓存读，不写净节省、毛节省或金额。 */
 internal fun cacheReuseMetric(summary: Summary): TodaySecondaryMetric? {
-    // 不可证明时 `v2CacheHit` 返回 null（ADR-ARCH-255）。
-    val rate = v2CacheHit(summary) ?: return null
+    // 不可证明时 `cacheReuseRateLabel` 返回 null（ADR-ARCH-255）。
+    val rate = cacheReuseRateLabel(summary) ?: return null
     if (!summary.cacheSplitKnown || summary.cacheReadTokens < 0L) return null
     return TodaySecondaryMetric(
         HeroMetricSlot.CacheReuse,

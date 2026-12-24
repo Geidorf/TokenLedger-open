@@ -73,7 +73,7 @@ class VisualReviewNativeTest {
             longestStreakDays = 9,
             peakLabel = "7月9日",
             peakTokens = 200_000_000L,
-            cacheReusePercent = null,
+            cacheReuseRate = null,
             costCny = null,
             netSavedCostCny = null,
             topTool = "codex",

@@ -415,13 +415,32 @@ internal fun formatWidgetChangePercent(percent: Double): String {
     return "${if (percent > 0.0) "+" else MINUS_SIGN}$rounded%"
 }
 
-/** 占比（构成占比、费用占比、缓存复用率等）：四舍五入到整数百分比，与桌面 `Math.round` 同式。 */
+/** 占比（构成占比、费用占比等）：四舍五入到整数百分比，与桌面 `Math.round` 同式。 */
 internal fun formatSharePercentOrNull(percent: Double): String? =
     if (!percent.isFinite()) null else "${Math.round(percent)}%"
 
 /** 同上，但就地渲染「不可得」；新代码优先用 `...OrNull`。 */
 internal fun formatSharePercent(percent: Double): String =
     formatSharePercentOrNull(percent) ?: VALUE_UNAVAILABLE
+
+/** 缓存读写拆分可证明：来源声明了拆分，且读写之和等于缓存总量。 */
+internal fun hasProvenCacheSplit(summary: Summary): Boolean {
+    val read = summary.cacheReadTokens
+    val write = summary.cacheWriteTokens
+    return summary.cacheSplitKnown && read >= 0L && write >= 0L &&
+        runCatching { Math.addExact(read, write) }.getOrNull() == summary.cachedTokens
+}
+
+/**
+ * 缓存复用率的唯一写法，首页、明细、摆件与海报共用：一位小数，读取为 0 写 `0.0%`。
+ * 算不出时返回 null（ADR-ARCH-255），占位写法由调用点决定。
+ */
+internal fun cacheReuseRateLabel(summary: Summary): String? {
+    if (!hasProvenCacheSplit(summary)) return null
+    val read = summary.cacheReadTokens
+    val denominator = runCatching { Math.addExact(summary.inputTokens, read) }.getOrNull() ?: return null
+    return if (denominator <= 0L) null else "${toFixedHalfUp(read * 100.0 / denominator, 1)}%"
+}
 
 /**
  * 明细行的记录数（T10.156 IA v2：记录数是账本行数，云端一行是一小时的聚合，不是一次请求）。

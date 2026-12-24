@@ -14,7 +14,7 @@ import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ToolStat
 import com.jeidorf.tokenledger.mobile.UsageComparison
 import com.jeidorf.tokenledger.mobile.assignToolChartSlots
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2CacheHit
+import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
 import com.jeidorf.tokenledger.mobile.ui.sources.todaySourceRows
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
@@ -73,7 +73,7 @@ class TodayHeroPresentationTest {
         )
         assertEquals("2/3", full[0]?.value)
         assertEquals(HeroUnit.Hours, full[0]?.unit)
-        assertEquals(v2CacheHit(provenSummary()), full[1]?.value)
+        assertEquals(cacheReuseRateLabel(provenSummary()), full[1]?.value)
         assertEquals(
             listOf(HeroMetricNote.CacheRead(v2FormatTokens(216_400L))),
             full[1]?.notes

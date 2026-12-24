@@ -146,8 +146,8 @@ internal object SharePosterRenderer {
             summary.activeDays?.let {
                 add(resources.getString(R.string.poster_active) to resources.getString(R.string.poster_days_value, it))
             }
-            summary.cacheReusePercent?.let {
-                add(resources.getString(R.string.hero_metric_cache_reuse) to "$it%")
+            summary.cacheReuseRate?.let {
+                add(resources.getString(R.string.hero_metric_cache_reuse) to it)
             }
             summary.netSavedCostCny?.let {
                 add(
@@ -457,8 +457,8 @@ internal object SharePosterRenderer {
             summary.activeDays?.let {
                 add(resources.getString(R.string.poster_days_value, it) to resources.getString(R.string.poster_active))
             }
-            summary.cacheReusePercent?.let {
-                add("$it%" to resources.getString(R.string.hero_metric_cache_reuse))
+            summary.cacheReuseRate?.let {
+                add(it to resources.getString(R.string.hero_metric_cache_reuse))
             }
             // Source's fourth cell is an endpoint signature, not a second caption.
             add(listOfNotNull(summary.topTool, summary.topModel).joinToString("\n").ifEmpty { "TokenLedger" } to null)
