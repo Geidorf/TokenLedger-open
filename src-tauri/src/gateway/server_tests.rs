@@ -376,6 +376,290 @@ fn real_http_failover_records_distinct_attempts_and_reported_failure_usage() {
     });
 }
 
+fn http(
+    content_type: Option<&str>,
+    status: &str,
+    extra: &str,
+    body: &str,
+) -> Vec<(Duration, Vec<u8>)> {
+    let kind = content_type.map_or(String::new(), |kind| format!("Content-Type: {kind}\r\n"));
+    vec![(Duration::ZERO, format!("HTTP/1.1 {status}\r\n{kind}{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).into_bytes())]
+}
+
+const WEB_PAGE: &str = "<!doctype html><html><title>Relay</title></html>";
+const CHAT_REPLY: &str = r#"{"choices":[{"message":{"content":"ok"}}]}"#;
+const CHAT_STREAM: &str =
+    "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n";
+
+async fn call_model(
+    shared: &Arc<Shared>,
+    endpoint: Endpoint,
+    model: &str,
+    stream: bool,
+) -> (StatusCode, HeaderMap, String) {
+    let response = route(
+        request_ctx(&HeaderMap::new(), endpoint, model.into(), stream),
+        shared,
+        &json!({"messages":[{"role":"user","content":"hi"}],"stream":stream}),
+    )
+    .await;
+    let (status, headers) = (response.status(), response.headers().clone());
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (status, headers, String::from_utf8(body.to_vec()).unwrap())
+}
+
+#[test]
+fn real_http_group_moves_on_when_a_member_cannot_serve_but_not_for_bad_requests() {
+    let error = r#"{"error":{"message":"用户额度不足"}}"#;
+    let json = Some("application/json");
+    // (上游 A 的回包, 是否流式, 是否切换, 决策里的原因码, 冷却秒数)
+    let cases = [
+        (
+            http(json, "401 X", "", error),
+            false,
+            true,
+            "auth_failed",
+            300,
+        ),
+        (
+            http(json, "402 X", "", error),
+            false,
+            true,
+            "quota_exhausted",
+            300,
+        ),
+        (
+            http(json, "403 X", "", error),
+            true,
+            true,
+            "auth_failed",
+            300,
+        ),
+        (
+            http(json, "404 X", "", error),
+            false,
+            true,
+            "upstream_rejected",
+            300,
+        ),
+        (
+            http(json, "429 X", "Retry-After: 90\r\n", "{}"),
+            false,
+            true,
+            "rate_limited",
+            90,
+        ),
+        (
+            http(json, "500 X", "", "{}"),
+            false,
+            true,
+            "upstream_failed",
+            30,
+        ),
+        (
+            http(Some("text/html"), "200 OK", "", WEB_PAGE),
+            false,
+            true,
+            "upstream_failed",
+            300,
+        ),
+        (
+            http(Some("text/html"), "200 OK", "", WEB_PAGE),
+            true,
+            true,
+            "upstream_failed",
+            300,
+        ),
+        (
+            http(json, "200 OK", "", error),
+            false,
+            true,
+            "upstream_failed",
+            300,
+        ),
+        (
+            http(json, "200 OK", "", error),
+            true,
+            true,
+            "upstream_failed",
+            300,
+        ),
+        (
+            http(None, "200 OK", "", ""),
+            true,
+            true,
+            "upstream_failed",
+            300,
+        ),
+        (
+            http(json, "400 X", "", error),
+            false,
+            false,
+            "upstream_rejected",
+            0,
+        ),
+        (
+            http(json, "413 X", "", error),
+            false,
+            false,
+            "upstream_rejected",
+            0,
+        ),
+        (
+            http(json, "422 X", "", error),
+            true,
+            false,
+            "upstream_rejected",
+            0,
+        ),
+    ];
+    run(async move {
+        for (index, (first, stream, switches, code, cooldown)) in cases.into_iter().enumerate() {
+            for endpoint in [Endpoint::Chat, Endpoint::Messages] {
+                let first = Upstream::raw(first.clone());
+                let second = Upstream::raw(if stream {
+                    http(Some("text/event-stream"), "200 OK", "", CHAT_STREAM)
+                } else {
+                    http(json, "200 OK", "", CHAT_REPLY)
+                });
+                let (shared, dir) = make_shared(&[
+                    ("a", first.url.clone(), WireApi::Chat),
+                    ("b", second.url.clone(), WireApi::Chat),
+                ]);
+                let (status, _, body) = call_model(&shared, endpoint, "group/g", stream).await;
+                assert_eq!(
+                    status == StatusCode::OK,
+                    switches,
+                    "{index}: {status} {body}"
+                );
+                assert_eq!(
+                    second.hits.load(Ordering::SeqCst),
+                    usize::from(switches),
+                    "{index}"
+                );
+                assert!(!body.contains("<html"), "{index}: {body}");
+                if !switches && endpoint == Endpoint::Chat {
+                    assert_eq!(body, error, "{index}: passed through unchanged");
+                }
+                let decision = &shared.router.recent(1)[0];
+                assert_eq!(
+                    decision.chosen.as_deref(),
+                    switches.then_some("b/m"),
+                    "{index}"
+                );
+                assert!(
+                    decision.trace[0].reasons.contains(&code),
+                    "{index}: {decision:?}"
+                );
+                assert_eq!(
+                    shared.router.cooldown_secs("a/m"),
+                    (cooldown > 0).then_some(cooldown),
+                    "{index}"
+                );
+                std::fs::remove_dir_all(dir).unwrap();
+            }
+        }
+    });
+}
+
+#[test]
+fn real_http_group_failure_explains_every_member_without_leaking_keys() {
+    run(async {
+        let json = Some("application/json");
+        let limited = Upstream::raw(http(
+            json,
+            "429 X",
+            "Retry-After: 7\r\n",
+            r#"{"error":{"message":"Rate limit reached"}}"#,
+        ));
+        let denied = Upstream::raw(http(
+            json,
+            "401 X",
+            "",
+            r#"{"error":{"message":"Incorrect API key provided: fixture-key"}}"#,
+        ));
+        let page = Upstream::raw(http(Some("text/html"), "200 OK", "", WEB_PAGE));
+        let (shared, dir) = make_shared(&[
+            ("a", limited.url.clone(), WireApi::Chat),
+            ("b", denied.url.clone(), WireApi::Chat),
+            ("c", page.url.clone(), WireApi::Chat),
+            ("d", page.url.clone(), WireApi::Responses),
+        ]);
+        let (status, headers, body) = call_model(&shared, Endpoint::Chat, "group/g", false).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(headers.get(RETRY_AFTER).unwrap(), "7");
+        for part in [
+            "a/m：返回 429（限流）：Rate limit reached",
+            "b/m：返回 401（Key 无效或没有权限）",
+            "c/m：上游返回的是网页",
+            "d/m：这个供应商只提供 Responses 接口",
+        ] {
+            assert!(body.contains(part), "{part}: {body}");
+        }
+        assert!(!body.contains("fixture-key"), "{body}");
+
+        // 只剩要用户处理的错误：不给会让客户端反复重试的状态码。
+        shared
+            .router
+            .upsert(
+                serde_json::from_value(json!({"id":"g","name":"g","strategy":"manual","members":["b/m"],"manualMember":"b/m"})).unwrap(),
+                &["b".into()],
+            )
+            .unwrap();
+        let (status, headers, body) =
+            call_model(&shared, Endpoint::Messages, "group/g", true).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(headers.get(RETRY_AFTER).is_none());
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap()["type"],
+            "error",
+            "still a valid Anthropic error"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    });
+}
+
+#[test]
+fn real_http_unlabelled_event_streams_and_direct_providers_are_left_alone() {
+    run(async {
+        // 没标类型、开头还被拆成几段的事件流：一个字节都不能丢。
+        let head = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n";
+        let relay = Upstream::raw(vec![
+            (Duration::ZERO, head.as_bytes().to_vec()),
+            (
+                Duration::from_millis(20),
+                CHAT_STREAM.as_bytes()[..3].to_vec(),
+            ),
+            (
+                Duration::from_millis(20),
+                CHAT_STREAM.as_bytes()[3..].to_vec(),
+            ),
+        ]);
+        let page = Upstream::raw(http(Some("text/html"), "200 OK", "", WEB_PAGE));
+        let denied = Upstream::raw(http(
+            Some("application/json"),
+            "401 X",
+            "",
+            r#"{"error":"raw"}"#,
+        ));
+        let (shared, dir) = make_shared(&[
+            ("a", relay.url.clone(), WireApi::Chat),
+            ("page", page.url.clone(), WireApi::Chat),
+            ("denied", denied.url.clone(), WireApi::Chat),
+        ]);
+        let (status, _, body) = call_model(&shared, Endpoint::Chat, "group/g", true).await;
+        assert_eq!((status, body.as_str()), (StatusCode::OK, CHAT_STREAM));
+        let (status, _, body) = call_model(&shared, Endpoint::Chat, "page/m", false).await;
+        assert_eq!((status, body.as_str()), (StatusCode::OK, WEB_PAGE));
+        let (status, _, body) = call_model(&shared, Endpoint::Chat, "denied/m", false).await;
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::UNAUTHORIZED, r#"{"error":"raw"}"#)
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    });
+}
+
 #[test]
 fn unsupported_conversion_never_sends_and_native_group_member_preserves_semantics() {
     run(async {

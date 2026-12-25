@@ -186,6 +186,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
           {inspection && (onGateway
             ? <span className="mw-chip is-success">{t('agents.connected')}</span>
             : <span className="mw-chip">{inspection.exists ? t('agents.notConnected', { model: inspection.model ?? t('agents.defaultModel') }) : t('agents.noConfig')}</span>)}
+          {inspection?.addressOutdated && <span className="mw-chip is-warning" title={t('agents.oldPortHint')}>{t('agents.oldPort')}</span>}
           {inspection?.warnings.map((warning) => <span key={warning} className="mw-chip is-warning" title={warning}>{t('agents.warning')}</span>)}
         </span>
       </span>

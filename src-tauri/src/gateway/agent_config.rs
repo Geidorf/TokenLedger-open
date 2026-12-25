@@ -21,7 +21,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use toml_edit::Document;
 
-use super::config_file::{line_diff, read_file, version, MAX_CONFIG_BYTES};
+use super::config_file::{
+    self, holds_local_token, line_diff, points_to_any_port, read_file, version, MAX_CONFIG_BYTES,
+};
 
 #[path = "agent_config/jsonc.rs"]
 pub(crate) mod jsonc;
@@ -111,7 +113,10 @@ pub struct AgentInspection {
     pub config_path: String,
     pub exists: bool,
     pub version: String,
+    /// 接在本机网关上，不论写的是不是现在的端口。
     pub points_to_gateway: bool,
+    /// 接入后改过端口而这里还是旧地址，请求到不了网关。
+    pub address_outdated: bool,
     pub model: Option<String>,
     pub backup: Option<AgentBackupView>,
     pub warnings: Vec<String>,
@@ -470,6 +475,79 @@ impl AgentConfig {
         transaction::recover_pending(&self.backup_dir, &self.transaction_paths())
     }
 
+    /// 接入时写入、但端口已经不是 `base_url` 的那种情形。只认有备份清单、并且内容看得出是
+    /// 本应用写的配置：用户换成自己的本机服务不算。
+    fn attached_to_old_port(&self, snapshot: &Snapshot, base_url: &str) -> bool {
+        let points = |base: &str| (self.spec.points_to_gateway)(&snapshot.docs, base);
+        let texts = || {
+            snapshot
+                .raw
+                .iter()
+                .flatten()
+                .flat_map(|raw| std::str::from_utf8(raw))
+        };
+        !points(base_url)
+            && self.load_manifest().is_some()
+            && texts().any(|text| holds_local_token(text) || text.contains("\"tokenledger\""))
+            && texts().any(|text| points_to_any_port(text, points))
+    }
+
+    /// 改端口后把本应用写入的地址换成 `base_url`，返回有没有改动。只动地址里的端口：
+    /// 用户在接入后改过的内容、首次备份、以及“接入后是否又被修改过”的判断都保持原样。
+    pub fn readdress(&self, base_url: &str) -> Result<bool, String> {
+        let _lock = transaction::lock();
+        self.recover()?;
+        let Some(mut manifest) = self.load_manifest() else {
+            return Ok(false);
+        };
+        let snapshot = self.snapshot()?;
+        if !self.attached_to_old_port(&snapshot, base_url) {
+            return Ok(false);
+        }
+        let parse_at = |index: usize, text: &str| {
+            let file = &self.spec.files[index];
+            parse(text.as_bytes(), &file.path, self.spec.name, &file.render).ok()
+        };
+        let moved = snapshot.raw.iter().enumerate().find_map(|(index, raw)| {
+            let text = std::str::from_utf8(raw.as_deref()?).ok()?;
+            config_file::readdress(text, base_url, |candidate, base| {
+                let mut docs = snapshot.docs.clone();
+                docs[index] = parse_at(index, candidate);
+                (self.spec.points_to_gateway)(&docs, base)
+            })
+            .map(|text| (index, text))
+        });
+        let Some((index, moved)) = moved else {
+            return Err(format!(
+                "没能在 {} 配置里定位网关地址，未做改动。",
+                self.spec.name
+            ));
+        };
+        let entry = &mut manifest.files[index];
+        if entry.applied_version == version(snapshot.raw[index].as_deref()) {
+            entry.applied_version = version(Some(moved.as_bytes()));
+        }
+        if let Some(paths) = self.spec.managed {
+            let before = managed_version(paths, snapshot.docs[index].as_ref());
+            if entry.applied_managed.as_deref() == Some(before.as_str()) {
+                entry.applied_managed =
+                    Some(managed_version(paths, parse_at(index, &moved).as_ref()));
+            }
+        }
+        let path = self.backup_dir.join(MANIFEST_FILE);
+        let body = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
+        let changes = vec![
+            Change::new(
+                self.spec.files[index].path.clone(),
+                snapshot.raw[index].clone(),
+                Some(moved.into_bytes()),
+            ),
+            Change::new(path.clone(), transaction::read(&path)?, Some(body)),
+        ];
+        transaction::execute(&self.backup_dir, changes)?;
+        Ok(true)
+    }
+
     pub fn inspect(&self, base_url: &str) -> Result<AgentInspection, String> {
         let _lock = transaction::lock();
         self.recover()?;
@@ -480,12 +558,15 @@ impl AgentConfig {
             original_existed: manifest.files.iter().any(|entry| entry.original_existed),
             created_at: manifest.created_at,
         });
+        let address_outdated = self.attached_to_old_port(&snapshot, base_url);
         Ok(AgentInspection {
             agent: self.spec.id.to_string(),
             config_path: self.display_path(),
             exists: snapshot.raw.iter().any(Option::is_some),
             version: combined(&versions),
-            points_to_gateway: (self.spec.points_to_gateway)(&snapshot.docs, base_url),
+            points_to_gateway: address_outdated
+                || (self.spec.points_to_gateway)(&snapshot.docs, base_url),
+            address_outdated,
             model: (self.spec.current_model)(&snapshot.docs),
             backup,
             warnings: (self.spec.warnings)(&snapshot.docs),
@@ -1512,5 +1593,81 @@ mod tests {
         std::os::unix::fs::symlink(dir.join("real.json"), dir.join("home/demo.json")).unwrap();
         assert!(config.inspect(BASE).is_err());
         let _ = fs::remove_dir_all(dir);
+    }
+
+    const MOVED: &str = "http://127.0.0.1:4000/v1";
+
+    #[test]
+    fn a_new_port_moves_only_our_address_and_keeps_user_edits() {
+        for managed in [false, true] {
+            let dir = temp_dir(&format!("readdress-{managed}"));
+            let path = dir.join("home/demo.json");
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "{\"theme\": \"dark\"}").unwrap();
+            let config = || {
+                let config = demo(&dir, false);
+                if managed {
+                    config.managed_keys(&[&["providers"], &["model"]])
+                } else {
+                    config
+                }
+            };
+            config().apply(&target("group/a"), None).unwrap();
+            // 用户在接入后加了注释、另一个指向同一地址的条目，还换了模型。
+            let edited = fs::read_to_string(&path)
+                .unwrap()
+                .replacen(
+                    '{',
+                    &format!("{{\n  // was {BASE}\n  \"mine\": \"{BASE}\","),
+                    1,
+                )
+                .replace("group/a", "group/b");
+            fs::write(&path, &edited).unwrap();
+            let before = config().inspect(MOVED).unwrap();
+            assert!(before.points_to_gateway && before.address_outdated);
+            assert!(!before.backup.unwrap().restorable_without_force);
+
+            assert!(config().readdress(MOVED).unwrap());
+            let ours = format!("\"url\": \"{BASE}\"");
+            assert!(edited.contains(&ours));
+            assert_eq!(
+                fs::read_to_string(&path).unwrap(),
+                edited.replace(&ours, &format!("\"url\": \"{MOVED}\"")),
+                "{managed}"
+            );
+            let after = config().inspect(MOVED).unwrap();
+            assert!(after.points_to_gateway && !after.address_outdated);
+            assert!(
+                !after.backup.unwrap().restorable_without_force,
+                "still user-edited"
+            );
+            assert!(!config().readdress(MOVED).unwrap(), "second run is a no-op");
+            fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn another_local_service_is_not_taken_for_the_gateway() {
+        let dir = temp_dir("readdress-foreign");
+        let path = dir.join("home/demo.json");
+        let mine = r#"{"providers":{"tokenledger":{"url":"http://127.0.0.1:9000/v1","key":"x"}}}"#;
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, mine).unwrap();
+        // 没有接管记录。
+        assert!(!demo(&dir, false).inspect(MOVED).unwrap().points_to_gateway);
+        assert!(!demo(&dir, false).readdress(MOVED).unwrap());
+
+        // 接管后用户自己换成了别的本机服务：没有本应用的 token，也不是本应用的供应商名。
+        demo(&dir, false).apply(&target("group/a"), None).unwrap();
+        let foreign = fs::read_to_string(&path)
+            .unwrap()
+            .replace(BASE, "http://127.0.0.1:9000/v1")
+            .replace(TOKEN, "sk-mine")
+            .replace("\"tokenledger\"", "\"mine\"");
+        fs::write(&path, &foreign).unwrap();
+        assert!(!demo(&dir, false).inspect(MOVED).unwrap().points_to_gateway);
+        assert!(!demo(&dir, false).readdress(MOVED).unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), foreign);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

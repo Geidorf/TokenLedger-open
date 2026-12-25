@@ -2153,7 +2153,7 @@ export function installDevMockTauri() {
           throw new Error('端口必须大于等于 1024');
         }
         mockSettings = { ...mockSettings, gateway_port: port };
-        return mockSettings;
+        return { settings: mockSettings, agents: [] };
       }
       case 'gateway_set_paused':
         mockSettings = { ...mockSettings, gateway_paused: Boolean(payload.paused) };
@@ -2684,6 +2684,8 @@ export function installDevMockTauri() {
       case 'local_backup_db_repair':
         return null;
       case 'local_backup_quit':
+      case 'app_quit':
+      case 'app_quit_prompt_ready':
         return null;
       default: {
         const gatewayResult = handleGatewayMock(cmd, payload);

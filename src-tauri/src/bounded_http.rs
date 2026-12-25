@@ -33,6 +33,46 @@ pub(crate) async fn read_body(
     Ok(body)
 }
 
+/// 只读响应体的开头：`enough` 说够了、读到 `cap` 字节、对方结束、出错或某一段等过 `wait`
+/// 就停。余下的仍留在 `response` 里，由调用方接着转发；最多多出一个网络分段。
+pub(crate) async fn read_head(
+    response: &mut reqwest::Response,
+    cap: usize,
+    wait: std::time::Duration,
+    enough: impl Fn(&[u8]) -> bool,
+) -> Vec<u8> {
+    let mut head = Vec::new();
+    while head.len() < cap && !enough(&head) {
+        match tokio::time::timeout(wait, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => head.extend_from_slice(&chunk),
+            _ => break,
+        }
+    }
+    head
+}
+
+/** `Retry-After` 的上限：一天。超过一天的重试窗口等价于「今天别再试」，不必照抄上游数值。 */
+pub(crate) const MAX_RETRY_AFTER_SECONDS: u64 = 24 * 60 * 60;
+
+/// 解析 `Retry-After`：秒数或 RFC 2822 时间点，超过上限按上限算，过去的时刻表示不再等待。
+///
+/// 余额 Provider 与自定义额度端点都会读这个响应头，两边此前各写一份相同实现：
+/// 任一处改了上限或对不合法值的处理，同一个上游在两条路径上就会表现出不同的重试节奏。
+pub(crate) fn retry_after_seconds(
+    value: Option<&str>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Option<u64> {
+    let value = value?.trim();
+    if let Ok(seconds) = value.parse::<u64>() {
+        return Some(seconds.min(MAX_RETRY_AFTER_SECONDS));
+    }
+    let retry_at = chrono::DateTime::parse_from_rfc2822(value)
+        .ok()?
+        .with_timezone(&chrono::Utc);
+    let seconds = retry_at.signed_duration_since(now).num_seconds();
+    (seconds > 0).then_some((seconds as u64).min(MAX_RETRY_AFTER_SECONDS))
+}
+
 /// GET 一份有大小上限的公开资源。
 ///
 /// label 只出现在错误文案里（price_feed 说「服务器 / 响应」、models_dev 说「接口 / 接口响应」），

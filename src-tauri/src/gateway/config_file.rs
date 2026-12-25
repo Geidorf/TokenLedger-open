@@ -5,6 +5,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::ops::Range;
 use std::path::Path;
 
 /// 被接管的配置文件最大 256 KB，更大的不读也不写。
@@ -20,6 +21,46 @@ pub(crate) fn version(bytes: Option<&[u8]>) -> String {
         Some(bytes) => crate::stable_hash::sha256_hex(bytes),
         None => MISSING.to_string(),
     }
+}
+
+/// `text` 里每一处 `http://127.0.0.1:<端口>`：端口所在的字节范围，以及它对应的网关地址。
+fn local_addresses(text: &str) -> impl Iterator<Item = (Range<usize>, String)> + '_ {
+    const ORIGIN: &str = "http://127.0.0.1:";
+    text.match_indices(ORIGIN).filter_map(move |(at, _)| {
+        let start = at + ORIGIN.len();
+        let digits = text[start..].bytes().take_while(u8::is_ascii_digit).count();
+        let port: u16 = text[start..start + digits].parse().ok()?;
+        Some((start..start + digits, format!("{ORIGIN}{port}/v1")))
+    })
+}
+
+/// 配置是否指向本机网关用过的某个端口。`points(base)` 由各格式自己判断。
+pub(super) fn points_to_any_port(text: &str, points: impl Fn(&str) -> bool) -> bool {
+    local_addresses(text).any(|(_, base)| points(&base))
+}
+
+/// 把接入地址的端口换成 `base_url` 的端口，其余字节原样。只换真正起作用的那一处：
+/// 换之前 `points(text, 旧地址)`、换之后 `points(text, base_url)` 都成立才算；
+/// 用户在注释或别的条目里写的同一地址不动。找不到就是 `None`。
+pub(super) fn readdress(
+    text: &str,
+    base_url: &str,
+    points: impl Fn(&str, &str) -> bool,
+) -> Option<String> {
+    let (port, _) = local_addresses(base_url).next()?;
+    local_addresses(text).find_map(|(range, old)| {
+        let mut moved = text.to_string();
+        moved.replace_range(range, &base_url[port.clone()]);
+        (points(text, &old) && points(&moved, base_url)).then_some(moved)
+    })
+}
+
+/// `text` 里有没有本应用写入的本地 token（`tl-` 加一长串十六进制）。
+pub(super) fn holds_local_token(text: &str) -> bool {
+    text.match_indices("tl-").any(|(at, prefix)| {
+        let rest = text[at + prefix.len()..].bytes();
+        rest.take_while(u8::is_ascii_hexdigit).count() >= 32
+    })
 }
 
 /// 把 `text` 里出现的 `token` 换成只留末四位的样子。

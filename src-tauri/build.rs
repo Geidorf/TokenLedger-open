@@ -168,6 +168,8 @@ fn main() {
         "local_backup_dismiss_repair",
         "local_backup_resume_pruning",
         "local_backup_quit",
+        "app_quit",
+        "app_quit_prompt_ready",
         "peer_live_snapshot",
         "routing_publish_status",
         "usage_dimensions_publish_status",

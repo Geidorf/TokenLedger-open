@@ -14,7 +14,9 @@ use super::agent_config::{
     toml_set, AgentApplyResult, AgentBackupView, AgentPreview, AgentRestoreResult, AgentTarget,
     PROVIDER_ID, PROVIDER_NAME,
 };
-use super::config_file::{line_diff, read_file, version, MAX_CONFIG_BYTES};
+use super::config_file::{
+    self, line_diff, points_to_any_port, read_file, version, MAX_CONFIG_BYTES,
+};
 use serde::{Deserialize, Serialize};
 use toml_edit::{Document, Item, Table};
 
@@ -33,7 +35,10 @@ pub struct CodexInspection {
     pub config_path: String,
     pub exists: bool,
     pub version: String,
+    /// 接在本机网关上，不论写的是不是现在的端口。
     pub points_to_gateway: bool,
+    /// 接入后改过端口而这里还是旧地址，请求到不了网关。
+    pub address_outdated: bool,
     pub model_provider: Option<String>,
     pub model: Option<String>,
     pub active_profile: Option<String>,
@@ -287,6 +292,50 @@ impl CodexConfig {
         transaction::recover_pending(&self.backup_dir, &self.transaction_paths())
     }
 
+    /// 接入时写入、但端口已经不是 `base_url` 的那种情形；没有备份清单的不算。
+    fn attached_to_old_port(&self, text: &[u8], document: &Document, base_url: &str) -> bool {
+        !points_to_gateway(document, base_url)
+            && self.load_manifest().is_some()
+            && std::str::from_utf8(text).is_ok_and(|text| {
+                points_to_any_port(text, |base| points_to_gateway(document, base))
+            })
+    }
+
+    /// 与 `AgentConfig::readdress` 相同：改端口后只换地址里的端口。
+    pub fn readdress(&self, base_url: &str) -> Result<bool, String> {
+        let _lock = transaction::lock();
+        self.recover()?;
+        let (Some(mut manifest), Some(before)) =
+            (self.load_manifest(), read_file(&self.path, "Codex")?)
+        else {
+            return Ok(false);
+        };
+        let document = parse(&before)?;
+        if !self.attached_to_old_port(&before, &document, base_url) {
+            return Ok(false);
+        }
+        let text = std::str::from_utf8(&before).map_err(|_| "Codex 配置不是 UTF-8 文本。")?;
+        let moved = config_file::readdress(text, base_url, |candidate, base| {
+            parse(candidate.as_bytes()).is_ok_and(|document| points_to_gateway(&document, base))
+        })
+        .ok_or("没能在 Codex 配置里定位网关地址，未做改动。")?
+        .into_bytes();
+        if manifest.applied_version == version(Some(&before)) {
+            manifest.applied_version = version(Some(&moved));
+        }
+        if manifest.applied_owned.as_deref() == Some(owned_version(&document).as_str()) {
+            manifest.applied_owned = Some(owned_version(&parse(&moved)?));
+        }
+        let path = self.backup_dir.join(MANIFEST_FILE);
+        let body = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
+        let changes = vec![
+            Change::new(self.path.clone(), Some(before), Some(moved)),
+            Change::new(path.clone(), transaction::read(&path)?, Some(body)),
+        ];
+        transaction::execute(&self.backup_dir, changes)?;
+        Ok(true)
+    }
+
     pub fn inspect(&self, base_url: &str) -> Result<CodexInspection, String> {
         let _lock = transaction::lock();
         self.recover()?;
@@ -299,11 +348,14 @@ impl CodexConfig {
             created_at: manifest.created_at,
             original_existed: manifest.original_existed,
         });
+        let address_outdated =
+            self.attached_to_old_port(before.as_deref().unwrap_or_default(), &document, base_url);
         Ok(CodexInspection {
             config_path: self.display_path(),
             exists: before.is_some(),
             version: current,
-            points_to_gateway: points_to_gateway(&document, base_url),
+            points_to_gateway: address_outdated || points_to_gateway(&document, base_url),
+            address_outdated,
             model_provider: str_at(document.as_table(), "model_provider").map(str::to_string),
             model: str_at(document.as_table(), "model").map(str::to_string),
             active_profile,
@@ -950,5 +1002,31 @@ mod tests {
         assert_eq!(preview.warnings.len(), 1);
         assert!(preview.warnings[0].contains("work"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_new_port_moves_only_the_gateway_address() {
+        let (dir, config) = setup("readdress");
+        const MOVED: &str = "http://127.0.0.1:4000/v1";
+        assert!(!config.readdress(MOVED).unwrap(), "never taken over");
+        config.apply(&target("group/a"), None).unwrap();
+        let mut text = fs::read_to_string(&config.path).unwrap();
+        text.push_str(&format!(
+            "\n[model_providers.mine]\nbase_url = \"{BASE}\" # {BASE}\n"
+        ));
+        fs::write(&config.path, &text).unwrap();
+        let before = config.inspect(MOVED).unwrap();
+        assert!(before.points_to_gateway && before.address_outdated);
+
+        assert!(config.readdress(MOVED).unwrap());
+        assert_eq!(
+            fs::read_to_string(&config.path).unwrap(),
+            text.replacen(BASE, MOVED, 1)
+        );
+        let after = config.inspect(MOVED).unwrap();
+        assert!(after.points_to_gateway && !after.address_outdated);
+        assert!(after.backup.unwrap().restorable_without_force);
+        assert!(!config.readdress(MOVED).unwrap());
+        fs::remove_dir_all(dir).unwrap();
     }
 }

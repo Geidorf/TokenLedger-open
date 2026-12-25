@@ -367,14 +367,16 @@ describe('ProvidersPage', () => {
     fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'sk-first-key' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', '供应商已保存，但 key 未写入：钥匙串暂不可用'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('供应商已保存，但 key 未写入：钥匙串暂不可用');
+    expect(notify).not.toHaveBeenCalled();
     // 主体已落盘：新增草稿作废，表单转为编辑同一条记录（不再有新增专属的 ID 高级项）
     expect(readProviderDraft('new:custom')).toBeUndefined();
     await waitFor(() => expect(screen.queryByRole('button', { name: '展开或收起供应商 ID 高级设置' })).not.toBeInTheDocument());
     expect(screen.getByLabelText('名称')).toHaveValue('中文供应商甲');
 
-    // 用户原样重填 key 再保存：只补写 provider，绝不新建 provider-2
-    fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'sk-first-key' } });
+    // 错误和 key 都带到编辑表单，直接再点保存：只补写 provider，绝不新建 provider-2
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('sk-…')).toHaveValue('sk-first-key');
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(api.setProviderKey).toHaveBeenCalledTimes(2));
     expect(api.setProviderKey).toHaveBeenLastCalledWith('provider', 'sk-first-key');
@@ -418,7 +420,8 @@ describe('ProvidersPage', () => {
     fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'sk-first-key' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', '尾部刷新临时失败'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('尾部刷新临时失败');
+    expect(notify).not.toHaveBeenCalled();
     expect(api.setProviderKey).toHaveBeenCalledWith('provider', 'sk-first-key');
     // 已落盘的甲必须留在列表中（编辑面板标题也会显示同名），且页面暴露可重试提示
     expect(screen.getAllByText('中文供应商甲', { selector: 'strong' }).length).toBeGreaterThan(0);
@@ -489,7 +492,7 @@ describe('供应商草稿与迟到保存', () => {
     fireEvent.click(screen.getByRole('button', { name: '放弃草稿' }));
     expect(readProviderDraft('new:custom')).toBeUndefined(); expect(screen.getByLabelText('名称')).toHaveValue('');
   });
-  it('保存失败保留名称和地址，但清除 key，重新打开可重试', async () => {
+  it('保存失败写在保存按钮旁并保留已填的 key；关掉重开只留下不敏感的内容', async () => {
     vi.mocked(api.upsertProvider).mockRejectedValue('暂时失败');
     const { notify } = renderPage();
     await openCustom();
@@ -497,11 +500,29 @@ describe('供应商草稿与迟到保存', () => {
     fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://fail.example/v1' } });
     fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'secret' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', '暂时失败'));
-    expect(screen.getByPlaceholderText('sk-…')).toHaveValue('');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('暂时失败');
+    expect(alert.nextElementSibling).toContainElement(screen.getByRole('button', { name: '保存' }));
+    expect(notify).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText('sk-…')).toHaveValue('secret');
+    expect(JSON.stringify(readProviderDraft('new:custom'))).not.toContain('secret');
     fireEvent.keyDown(document, { key: 'Escape' }); await openCustom();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByPlaceholderText('sk-…')).toHaveValue('');
     expect(screen.getByLabelText('名称')).toHaveValue('失败草稿');
     expect(screen.getByLabelText(/^接口地址/)).toHaveValue('https://fail.example/v1');
+  });
+  it('保存途中关掉抽屉，失败改用提示，不写进另一个对象的抽屉', async () => {
+    let reject!: (reason: string) => void;
+    vi.mocked(api.upsertProvider).mockImplementation(() => new Promise((_done, fail) => { reject = fail; }));
+    const { notify } = renderPage();
+    fireEvent.click(await screen.findByText('DeepSeek', { selector: 'strong' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(await screen.findByText('公司中转', { selector: 'strong' }));
+    await act(async () => { reject('暂时失败'); });
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', '暂时失败'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
   it('跨页在途保存锁住重开表单，迟到结果仅清对应草稿，不关闭另一对象', async () => {
     let resolve!: (providers: ProviderView[]) => void;

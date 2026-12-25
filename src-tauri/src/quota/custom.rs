@@ -1241,11 +1241,11 @@ mod tests {
             .expect("time")
             .with_timezone(&Utc);
         assert_eq!(
-            crate::quota::retry_after_seconds(Some("120"), now),
+            crate::bounded_http::retry_after_seconds(Some("120"), now),
             Some(120)
         );
         assert_eq!(
-            crate::quota::retry_after_seconds(Some("Wed, 05 Aug 2026 08:03:00 GMT"), now),
+            crate::bounded_http::retry_after_seconds(Some("Wed, 05 Aug 2026 08:03:00 GMT"), now),
             Some(180)
         );
 

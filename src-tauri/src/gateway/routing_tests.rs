@@ -140,7 +140,7 @@ fn trace_names_rule_affinity_quota_and_left_out_members() {
         reason: "cooling_down",
         detail: Some("冷却中".into()),
     });
-    let trace = build_trace(&g, &plan, &[tried("a/m1", "rejected", Some(402), None)]);
+    let trace = build_trace(&g, &plan, &[tried("a/m1", "failed", Some(402), None)]);
     assert_eq!(row(&trace, "a/m1").2, ["strategy_first", "quota_exhausted"]);
     assert_eq!(trace.last().unwrap().member, "b/m2");
     assert_eq!(
@@ -519,24 +519,24 @@ fn failed_members_cool_down_behind_the_rest() {
     let router = Router::new(&dir);
     let g = group(Strategy::Failover, vec![]);
     let none = Features::default();
-    router.cool("a/m1");
+    router.cool("a/m1", Pause::Backoff);
     let plan = router.plan(&g, &none, None);
     assert_eq!(plan.candidates, ["b/m2", "c/m3", "a/m1"]);
     assert!(plan.detail.contains("a/m1 冷却中"));
     assert_eq!(router.cooldown_secs("a/m1"), Some(30));
-    router.cool("a/m1");
+    router.cool("a/m1", Pause::Backoff);
     assert_eq!(router.cooldown_secs("a/m1"), Some(60));
     for _ in 0..10 {
-        router.cool("a/m1");
+        router.cool("a/m1", Pause::Backoff);
     }
     assert_eq!(router.cooldown_secs("a/m1"), Some(300));
 
-    router.cool("c/m3");
+    router.cool("c/m3", Pause::Backoff);
     assert_eq!(
         router.plan(&g, &none, None).candidates,
         ["b/m2", "a/m1", "c/m3"]
     );
-    router.cool("b/m2");
+    router.cool("b/m2", Pause::Backoff);
     let all = router.plan(&g, &none, None);
     assert_eq!(
         all.candidates,
@@ -558,6 +558,20 @@ fn failed_members_cool_down_behind_the_rest() {
     assert_eq!(
         router.plan(&g, &none, None).candidates,
         ["a/m1", "c/m3", "b/m2"]
+    );
+    router.recover("b/m2");
+    router.cool("b/m2", Pause::AtLeast(90));
+    assert_eq!(router.cooldown_secs("b/m2"), Some(90), "Retry-After wins");
+    router.recover("b/m2");
+    router.cool("b/m2", Pause::NeedsAttention);
+    assert_eq!(router.cooldown_secs("b/m2"), Some(300));
+    router.cool("a/m1", Pause::Backoff);
+    router.recover_provider("a");
+    assert_eq!(router.cooldown_secs("a/m1"), None);
+    assert_eq!(
+        router.cooldown_secs("b/m2"),
+        Some(300),
+        "other providers keep theirs"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -700,7 +714,7 @@ fn cooled_unhealthy_affinity_is_not_claimed_by_the_new_primary() {
     let router = Router::new(&dir);
     let g = group(Strategy::Failover, vec![]);
     router.remember(&g, Some("s1"), "a/m1");
-    router.cool("a/m1");
+    router.cool("a/m1", Pause::Backoff);
     let health = HealthSnapshot::for_test(&["a/m1"], &[]);
     let plan = router.plan_with_health(&g, &Features::default(), Some("s1"), &health);
     assert_eq!(plan.candidates, ["b/m2", "c/m3"]);
@@ -780,6 +794,7 @@ fn trace_codes_match_the_shared_fixture() {
             Some(401),
             Some(402),
             Some(403),
+            Some(404),
             Some(429),
             Some(503),
         ] {

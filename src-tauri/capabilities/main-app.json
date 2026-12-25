@@ -100,6 +100,8 @@
     "allow-local-backup-dismiss-repair",
     "allow-local-backup-resume-pruning",
     "allow-local-backup-quit",
+    "allow-app-quit",
+    "allow-app-quit-prompt-ready",
     "allow-peer-live-snapshot",
     "allow-routing-publish-status",
     "allow-usage-dimensions-publish-status",
