@@ -478,3 +478,12 @@ fn the_production_client_only_talks_https_to_the_fixed_endpoint() {
     assert_eq!(outcome, CheckOutcome::Failed);
     assert_eq!(hits.load(AtomicOrdering::SeqCst), 0);
 }
+
+#[test]
+fn every_real_attempt_notifies_the_interface_and_a_skip_does_not() {
+    // 结果没变或没查成，界面读到的检查时间与说明也变了；只有没发请求的那种不用通知。
+    assert!(CheckOutcome::Changed.attempted());
+    assert!(CheckOutcome::Unchanged.attempted());
+    assert!(CheckOutcome::Failed.attempted());
+    assert!(!CheckOutcome::Skipped.attempted());
+}

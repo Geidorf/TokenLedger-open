@@ -388,6 +388,13 @@ enum CheckOutcome {
     Failed,
 }
 
+impl CheckOutcome {
+    /// 这次有没有真的发请求。发过就改了界面读到的状态（检查时间、成功时间或版本），要通知界面重读。
+    fn attempted(self) -> bool {
+        self != Self::Skipped
+    }
+}
+
 /// 查一次。`force` 只跳过 24 小时的间隔，不跳过开关：开关关着时一个请求都不发。
 async fn check_from(
     app_dir: &Path,
@@ -478,7 +485,9 @@ pub fn start_scheduler(app: Arc<AppContext>, handle: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_DELAY).await;
         loop {
-            if check(app.app_data_dir(), false).await == CheckOutcome::Changed {
+            // 只要真发过请求就通知界面：结果没变或没查成，「上次检查」的时间与说明也变了，
+            // 一直开着的设置页不该停在旧状态。
+            if check(app.app_data_dir(), false).await.attempted() {
                 crate::app_events::emit_app_event(&handle, UPDATE_CHECK_EVENT);
             }
             tokio::time::sleep(SCHEDULER_TICK).await;
@@ -546,7 +555,8 @@ pub async fn check_app_update_now(
     app_handle: tauri::AppHandle,
 ) -> Result<UpdateCheckStatus, String> {
     let app = state.inner().clone();
-    if check(app.app_data_dir(), true).await == CheckOutcome::Changed {
+    // 主窗口的提示与其它开着的窗口靠这条事件跟上；见 [`start_scheduler`]。
+    if check(app.app_data_dir(), true).await.attempted() {
         crate::app_events::emit_app_event(&app_handle, UPDATE_CHECK_EVENT);
     }
     Ok(status(app.app_data_dir()))
