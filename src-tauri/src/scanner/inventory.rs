@@ -35,9 +35,19 @@ pub struct ScanInventoryTool {
 pub(crate) fn abbreviate_home(path: &Path, home: &Path) -> String {
     match path.strip_prefix(home) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-        Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
-        Err(_) => path.display().to_string(),
+        Ok(rest) => format!(
+            "~{}{}",
+            std::path::MAIN_SEPARATOR,
+            native_separators(rest).display()
+        ),
+        Err(_) => native_separators(path).display().to_string(),
     }
+}
+
+/// 按本机的分隔符重拼一遍：目录表里用 `a/b` 写的相对段，在 Windows 上不该显示成
+/// `~\.tool/sessions` 这样正反斜杠混着的路径。
+fn native_separators(path: &Path) -> std::path::PathBuf {
+    path.components().collect()
 }
 
 /// 这个扫描开关在界面上叫什么：它自己的账本身份的显示名；另有独立开关的身份
@@ -164,14 +174,18 @@ mod tests {
             abbreviate_home(&home.join(".codex").join("sessions"), home),
             format!("~{sep}.codex{sep}sessions")
         );
-        // 只是前缀相同的另一个目录不算家目录下。
+        // 只是前缀相同的另一个目录不算家目录下；不缩写的路径也按本机分隔符显示。
         assert_eq!(
             abbreviate_home(Path::new("/home/someone-else/.codex"), home),
-            Path::new("/home/someone-else/.codex").display().to_string()
+            native_separators(Path::new("/home/someone-else/.codex"))
+                .display()
+                .to_string()
         );
         assert_eq!(
             abbreviate_home(Path::new("/data/codex"), home),
-            Path::new("/data/codex").display().to_string()
+            native_separators(Path::new("/data/codex"))
+                .display()
+                .to_string()
         );
     }
 
@@ -202,7 +216,7 @@ mod tests {
                     exists: true
                 },
                 ScanInventoryLocation {
-                    path: root.join("elsewhere/data.db").display().to_string(),
+                    path: root.join("elsewhere").join("data.db").display().to_string(),
                     exists: false
                 },
                 ScanInventoryLocation {
