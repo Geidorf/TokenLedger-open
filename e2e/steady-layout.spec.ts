@@ -252,16 +252,19 @@ test.describe('画面稳定', () => {
     await page.addInitScript(() => {
       const seen: string[] = [];
       const tick = () => {
-        const colour = getComputedStyle(document.documentElement).backgroundColor;
-        // 样式还没进来时是透明的，那时窗口里什么都没画。
-        if (colour !== 'rgba(0, 0, 0, 0)' && seen[seen.length - 1] !== colour) seen.push(colour);
+        // 页面与卡片各画了什么底色。透明的不算：样式还没进来，或是 macOS 的窗口自己透明、颜色全在卡片上。
+        for (const painted of [document.documentElement, document.querySelector('.widget-root')]) {
+          const [red, green, blue, alpha = '1'] = (painted && getComputedStyle(painted).backgroundColor.match(/[\d.]+/g)) ?? [];
+          const colour = `${red}, ${green}, ${blue}`;
+          if (red && alpha !== '0' && !seen.includes(colour)) seen.push(colour);
+        }
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
       (window as unknown as Watched).__watch = () => seen;
     });
     await openWidget(page);
-    expect(await page.evaluate(() => (window as unknown as Watched).__watch())).toEqual(['rgb(14, 17, 22)']);
+    expect(await page.evaluate(() => (window as unknown as Watched).__watch())).toEqual(['14, 17, 22']);
   });
 
   test('关闭模型接入：逐个工具报结果时弹窗大小不变', async ({ page }) => {
