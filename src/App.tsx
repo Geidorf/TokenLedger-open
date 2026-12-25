@@ -645,6 +645,7 @@ function MainApp() {
                   range={statsHook.range}
                   customRange={statsHook.customRange}
                   onRangeChange={statsHook.changeRange}
+                  dayStartHour={settings.appSettings.day_rollover_hour}
                   deviceFilter={statsHook.deviceFilter}
                   deviceList={statsHook.deviceList}
                   onDeviceFilterChange={statsHook.changeHeaderDevice}

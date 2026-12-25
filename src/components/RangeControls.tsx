@@ -1,4 +1,4 @@
-import { localDateKey } from '../utils/localDate';
+import { localDateKey, userDay } from '../utils/localDate';
 import { Calendar, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -31,7 +31,8 @@ function shiftDays(date: Date, days: number): Date {
 export interface CustomRangePreset {
   id: string;
   label: string;
-  resolve: (today: Date) => CustomDateRange;
+  /** `userToday` 是按「一天从几点开始」算出的今天；只有「近 N 天」从它往回数，末尾仍写日历上的今天。 */
+  resolve: (today: Date, userToday: Date) => CustomDateRange;
 }
 
 /** 常用复盘区间，全部相对“今天”按本地日历解析；周一为一周首日，与 Rust `week` 口径一致。 */
@@ -44,9 +45,9 @@ const CUSTOM_RANGE_PRESETS: ReadonlyArray<CustomRangePreset> = [
       return { start: day, end: day };
     },
   },
-  { id: 'last-3-days', get label() { return t('range.preset.last3'); }, resolve: (today) => ({ start: localDateKey(shiftDays(today, -2)), end: localDateKey(today) }) },
-  { id: 'last-7-days', get label() { return t('range.preset.last7'); }, resolve: (today) => ({ start: localDateKey(shiftDays(today, -6)), end: localDateKey(today) }) },
-  { id: 'last-30-days', get label() { return t('range.preset.last30'); }, resolve: (today) => ({ start: localDateKey(shiftDays(today, -29)), end: localDateKey(today) }) },
+  { id: 'last-3-days', get label() { return t('range.preset.last3'); }, resolve: (today, userToday) => ({ start: localDateKey(shiftDays(userToday, -2)), end: localDateKey(today) }) },
+  { id: 'last-7-days', get label() { return t('range.preset.last7'); }, resolve: (today, userToday) => ({ start: localDateKey(shiftDays(userToday, -6)), end: localDateKey(today) }) },
+  { id: 'last-30-days', get label() { return t('range.preset.last30'); }, resolve: (today, userToday) => ({ start: localDateKey(shiftDays(userToday, -29)), end: localDateKey(today) }) },
   {
     id: 'last-week',
     get label() { return t('range.preset.lastWeek'); },
@@ -105,10 +106,15 @@ interface RangeControlProps {
   onRangeChange: (range: RangeKey, bounds?: CustomDateRange | null) => void;
   /** 注入“今天”：预设区间与日期上限据此计算，测试可固定时间。 */
   now?: () => Date;
+  /**
+   * 一天从几点开始。「近 N 天」从用户的今天往回数：过了零点、还没到起始时刻时，
+   * 不会比会话页原来的快选少一天（与 `quickRangeBounds` 同一口径）。
+   */
+  dayStartHour?: number;
 }
 
 /** 全局统计时间范围：五个预设 + 「自定义」日期弹层。概览、明细与会话三个子页共用这一个控件（评审 I6）。 */
-export function RangeControl({ range, customRange = null, onRangeChange, now = defaultNow }: RangeControlProps) {
+export function RangeControl({ range, customRange = null, onRangeChange, now = defaultNow, dayStartHour = 0 }: RangeControlProps) {
   useLang();
   const [customMenuOpen, setCustomMenuOpen] = useState(false);
   const [draftStart, setDraftStart] = useState('');
@@ -249,7 +255,7 @@ export function RangeControl({ range, customRange = null, onRangeChange, now = d
                   key={preset.id}
                   type="button"
                   className="custom-range-preset"
-                  onClick={() => applyCustomRange(preset.resolve(now()))}
+                  onClick={() => { const today = now(); applyCustomRange(preset.resolve(today, userDay(today, dayStartHour))); }}
                 >
                   {preset.label}
                 </button>

@@ -394,7 +394,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     {/* 范围栏是第一行，与概览/记录的页内工具行同一位置；页名由侧栏与子标签给出，这里不再写可见大标题（T10.276）。 */}
     {/* 与概览、明细同一套范围控件、同一组选项（评审 I6）：后端对会话分析支持全部预设，没有哪一项要禁用。 */}
     <div className="behavior-range-bar">
-      <RangeControl range={range} customRange={customRange} onRangeChange={onRangeChange} />
+      <RangeControl range={range} customRange={customRange} onRangeChange={onRangeChange} dayStartHour={dayStartHour} />
     </div>
     <div className="page-heading behavior-analysis-heading">
       {/* U-102：范围与记录数已在范围栏和指标卡里，口径行收进 ⓘ。 */}
