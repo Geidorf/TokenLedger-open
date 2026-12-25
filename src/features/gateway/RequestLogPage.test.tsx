@@ -130,7 +130,7 @@ describe('RequestLogPage', () => {
   it('换筛选时旧行变淡留在原处，读到新结果才换掉；第一次读取期间不画空表头也不下结论', async () => {
     let release: (() => void) | undefined;
     const pending = (query: RequestLogQuery) => new Promise<ReturnType<typeof mockRequestLog>>((resolve) => {
-      release = () => resolve(mockRequestLog(records, decisions, { ...query, since: null }));
+      release = () => resolve({ ...mockRequestLog(records, decisions, { ...query, since: null }), total: 250 });
     });
     vi.mocked(api.requestLog).mockImplementationOnce(pending);
     render(<RequestLogPage />);
@@ -149,10 +149,16 @@ describe('RequestLogPage', () => {
     expect(screen.getByRole('table', { name: '网关请求日志' })).toBe(table);
     expect(within(table).getAllByRole('row')).toHaveLength(3);
     expect(table.closest('.tl-held')).toHaveAttribute('data-held', 'true');
+    // 这时的「下一页」是旧结果的下一页，不拿它去翻新结果。
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
 
     await act(async () => { release?.(); });
     expect(within(table).getAllByRole('row')).toHaveLength(2);
     expect(table.closest('.tl-held')).not.toHaveAttribute('data-held');
+    expect(api.requestLog).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'retried', offset: 0 }));
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    await waitFor(() => expect(api.requestLog).toHaveBeenCalledWith(expect.objectContaining({ status: 'retried', offset: 50 })));
   });
 
   it('实时尾随按间隔重新读取，窗口隐藏时跳过', async () => {

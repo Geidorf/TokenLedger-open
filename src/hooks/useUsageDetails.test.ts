@@ -300,6 +300,19 @@ describe('换条件时旧明细留在原位', () => {
     expect(result.current.detailsLoading).toBe(true);
   });
 
+  it('新条件的第一页还没到就要下一页：不拿旧游标去接，读的仍是新条件的第一页', async () => {
+    const { result } = await firstPage(localProps);
+    act(() => { result.current.updateDetailFilter('tools', ['codex']); });
+    act(() => { void result.current.loadDetails(); });
+    act(() => { void result.current.loadDetails('50', true); });
+    const reads = pending.splice(0);
+    expect(invokeMock).toHaveBeenLastCalledWith('get_usage_details', { query: expect.objectContaining({ tools: ['codex'], cursor: null }) });
+    for (const answer of reads) await answer();
+    expect(result.current.details?.items.map((item) => item.id)).toEqual(Array.from({ length: 50 }, (_, index) => index));
+    expect(result.current.details?.meta?.query?.tools).toEqual(['codex']);
+    expect(result.current.detailsLoading || result.current.detailsLoadingMore).toBe(false);
+  });
+
   it('条件没变再读一次（切回这一页）：不进加载中，正在翻的下一页照样接上', async () => {
     const { result } = await firstPage(localProps);
     act(() => { void result.current.loadDetails('50', true); });

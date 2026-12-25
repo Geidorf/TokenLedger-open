@@ -311,6 +311,13 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
     setOffset(0);
   };
 
+  const nextPage = () => {
+    // 眼前这些行和总数还是上一组筛选的，按它们翻会跳过新结果的第一页。
+    if (shownQuery?.filters !== filters) return;
+    setTail(false);
+    setOffset(offset + PAGE_SIZE);
+  };
+
   const runExport = async () => {
     setExporting(true);
     try {
@@ -432,7 +439,7 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
           <div className="mw-log-pager">
             <button type="button" className="mw-btn is-ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>{t('requestLog.page.prev')}</button>
             <span className="mw-caption">{Math.floor(offset / PAGE_SIZE) + 1} / {Math.ceil(total / PAGE_SIZE)}</span>
-            <button type="button" className="mw-btn is-ghost" disabled={pageEnd >= total} onClick={() => { setTail(false); setOffset(offset + PAGE_SIZE); }}>{t('requestLog.page.next')}</button>
+            <button type="button" className="mw-btn is-ghost" disabled={pageEnd >= total} onClick={nextPage}>{t('requestLog.page.next')}</button>
           </div>
         )}
         </div>

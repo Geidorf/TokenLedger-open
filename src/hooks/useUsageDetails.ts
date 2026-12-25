@@ -168,8 +168,10 @@ export function useUsageDetails({
    * 换条件时先留着上一份（`detailsLoading` 为真而 `details` 还在），读到再整份换掉；换了数据源或设备就不留。
    * 条件没变再读一次（扫描、同步、切回这一页）只在后台读，换不换由列表决定。
    */
-  const loadDetails = useCallback(async (cursor: string | null = null, append = false) => {
+  const loadDetails = useCallback(async (cursor: string | null = null, more = false) => {
     const source = `${dataScope}:${deviceFilter}`;
+    // 屏幕上留着的还是上一组条件的行时，它们的下一页接不到新条件上：改读新条件的第一页。
+    const append = more && shownFor.current.fetchPage === fetchDetailsPage;
     const cloudDetailsSupported = hasCloudCapability(stats, 'detailPagination');
     if (!append && shownDetails.current && shownFor.current.fetchPage === fetchDetailsPage
       && (dataScope !== 'cloud' || cloudDetailsSupported)) {
@@ -206,7 +208,7 @@ export function useUsageDetails({
     }
     try {
       let continued = append;
-      const response = await fetchDetailsPage(cursor).catch((err: unknown) => {
+      const response = await fetchDetailsPage(append ? cursor : null).catch((err: unknown) => {
         // 游标作废后再试多少次都一样：从第一页重读，读到再整份换掉。
         if (!append || !isDeadDetailCursor(err) || !isCurrentRequest(detailRequestId, requestId)) throw err;
         continued = false;
