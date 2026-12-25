@@ -113,7 +113,7 @@ function newProviderIdError(id: string, takenIds: readonly string[]): string {
   return '';
 }
 
-function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listReady = true, loadError = '', onRetryLoad, hasKey, busy, onSubmit, onBack, onDeleteKey }: {
+function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listReady = true, loadError = '', onRetryLoad, hasKey, busy, saveError, onSubmit, onDiscard, onBack, onDeleteKey }: {
   target: string;
   initial: FormState;
   baseSlug: string;
@@ -124,14 +124,16 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
   onRetryLoad?: () => void;
   hasKey: boolean;
   busy: boolean;
+  saveError: string;
   onSubmit: (form: FormState) => void;
+  onDiscard: () => void;
   onBack?: () => void;
   onDeleteKey?: () => void;
 }) {
   const saving = useProviderSaving(target);
   const disabled = busy || saving;
   const draft = readProviderDraft(target);
-  const [form, setForm] = useState<FormState>(() => ({ ...initial, ...draft, key: '' }));
+  const [form, setForm] = useState<FormState>(() => ({ ...initial, ...draft, key: initial.key }));
   const [idEditedManually, setIdEditedManually] = useState(() => Boolean(draft?.id && draft.id !== initial.id));
   const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(draft?.id && draft.id !== initial.id));
   const [idError, setIdError] = useState('');
@@ -189,7 +191,6 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
     }
     setIdError('');
     onSubmit({ ...form, id: normalizedId });
-    setForm((current) => ({ ...current, key: '' }));
   };
   const saveBlockedByList = isNew && !listReady;
   return (
@@ -263,9 +264,10 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
       {form.authMode !== 'none' && hasKey && onDeleteKey && (
         <div className="mw-key-row"><KeyRound className="h-4 w-4" aria-hidden="true" /><span>{t('providers.key.set')}</span><button type="button" className="mw-btn is-ghost" disabled={busy} onClick={onDeleteKey}>{t('providers.form.deleteKey')}</button></div>
       )}
+      {saveError && <p className="mw-note is-danger" role="alert">{saveError}</p>}
       <div className="mw-form-actions">
         {onBack && <button type="button" className="mw-btn is-ghost" onClick={onBack}>{t('providers.form.back')}</button>}
-        <button type="button" className="mw-btn is-ghost" disabled={disabled} onClick={() => { clearProviderDraft(target); setIdEditedManually(false); setIdError(''); setForm({ ...initial, key: '' }); }}>{t('providers.form.discard')}</button>
+        <button type="button" className="mw-btn is-ghost" disabled={disabled} onClick={() => { clearProviderDraft(target); setIdEditedManually(false); setIdError(''); setForm({ ...initial, key: '' }); onDiscard(); }}>{t('providers.form.discard')}</button>
         <button type="submit" className="mw-btn is-primary" disabled={disabled || saveBlockedByList || Boolean(idError)}>{disabled ? t('providers.form.saving') : t('providers.form.save')}</button>
       </div>
       </fieldset>
@@ -317,6 +319,10 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   const mutationEpoch = useProviderMutationEpoch();
   const mounted = useRef(false);
   const editSession = useRef(0);
+  const [saveError, setSaveError] = useState('');
+  /** 新增已落盘、key 没写入时带进编辑表单的 key；只在内存里，换对象或关抽屉就清。 */
+  const [retryKey, setRetryKey] = useState('');
+  const nextSession = () => { editSession.current += 1; setSaveError(''); setRetryKey(''); };
   const loadSeqRef = useRef(0);
   const hasLoadedOnceRef = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -372,12 +378,19 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
     && syncedEpoch !== null
     && syncedEpoch >= mutationEpoch;
 
-  const run = async (action: () => Promise<ProviderView[] | void>, success?: string) => (await runBusy('write', async () => {
-    const next = await action();
-    if (next) commitProviders(next);
-    else {
-      bumpProviderMutationEpoch();
-      await load();
+  /** `onFail` 接手失败说明（写在抽屉里）；不传就弹提示。 */
+  const run = async (action: () => Promise<ProviderView[] | void>, success?: string, onFail?: (message: string) => void) => (await runBusy('write', async () => {
+    try {
+      const next = await action();
+      if (next) commitProviders(next);
+      else {
+        bumpProviderMutationEpoch();
+        await load();
+      }
+    } catch (error) {
+      if (!onFail) throw error;
+      onFail(userFacingErrorText(error));
+      return false;
     }
     if (success) onNotify('success', success);
     onChanged?.();
@@ -385,6 +398,13 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   })) === true;
 
   const save = async (form: FormState, existing: ProviderView | null, target: string) => {
+    const session = editSession.current;
+    // 抽屉还开着就写在保存按钮旁；中途关掉或换了对象，改用提示，免得说错对象。
+    const fail = (message: string) => {
+      if (mounted.current && editSession.current === session) setSaveError(message);
+      else onNotify('error', message);
+    };
+    setSaveError('');
     const targetId = existing?.id ?? form.id.trim();
     if (!existing) {
       const currentEpoch = getProviderMutationEpoch();
@@ -395,17 +415,16 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
         || syncedEpoch === null
         || syncedEpoch < currentEpoch
       ) {
-        onNotify('error', t('providers.form.waitList'));
+        fail(t('providers.form.waitList'));
         return;
       }
       const conflict = newProviderIdError(targetId, takenIds);
       if (conflict) {
-        onNotify('error', conflict);
+        fail(conflict);
         return;
       }
     }
     if (!beginProviderSave(target)) return;
-    const session = editSession.current;
     const record: ProviderRecord = {
       id: targetId,
       name: form.name.trim(),
@@ -438,19 +457,22 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
           }
         }
         return next;
-      }, t(existing ? 'providers.toast.saved' : 'providers.toast.added', { name: record.name }));
+      }, t(existing ? 'providers.toast.saved' : 'providers.toast.added', { name: record.name }), fail);
       if (ok) {
         clearProviderDraft(target);
         if (mounted.current && editSession.current === session) {
+          nextSession();
           setAdding(null);
           setEditingId(null);
         }
       } else if (created) {
         // 主体已存在：新增草稿作废，表单转为编辑这条记录，重试只会补写同一 ID 的 key。
+        // 错误说明与已填的 key 一起带过去。
         clearProviderDraft(target);
         onChanged?.();
         if (mounted.current && editSession.current === session) {
           editSession.current += 1;
+          setRetryKey(form.key);
           setAdding(null);
           setEditingId(record.id);
         }
@@ -484,18 +506,18 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
     <>
       <div className="mw-toolbar">
         <span className="mw-caption">{t('providers.toolbar.enabled', { count: on.length })}{missingKey > 0 ? t('providers.toolbar.missing', { count: missingKey }) : ''}{t('providers.toolbar.keychain')}</span>
-        <button type="button" className="mw-btn is-primary" onClick={() => { editSession.current++; setAdding('pick'); }}><Plus className="h-4 w-4" />{t('providers.add')}</button>
+        <button type="button" className="mw-btn is-primary" onClick={() => { nextSession(); setAdding('pick'); }}><Plus className="h-4 w-4" />{t('providers.add')}</button>
       </div>
       {loadError && <p className="mw-note is-danger" role="alert">{t('providers.loadFailed', { error: loadError })} <button type="button" className="mw-btn is-ghost" onClick={() => void load()}>{t('providers.retry')}</button></p>}
       {providers && providers.length === 0 && (
         <EmptyState icon={Plug} title={t('empty.providers.title')} description={t('empty.providers.description')}>
-          <button type="button" className="mw-btn is-primary" onClick={() => { editSession.current++; setAdding('pick'); }}><Plus className="h-4 w-4" />{t('empty.providers.action')}</button>
+          <button type="button" className="mw-btn is-primary" onClick={() => { nextSession(); setAdding('pick'); }}><Plus className="h-4 w-4" />{t('empty.providers.action')}</button>
         </EmptyState>
       )}
       {on.length > 0 && <ProbeBar settings={healthReport?.probe} onReport={setHealthReport} onNotify={onNotify} />}
       {on.length > 0 && (
         <div className="mw-card mw-rows">
-          {on.map((provider) => <ProviderRow key={provider.id} provider={provider} health={health.get(provider.id)} busy={busy || saving} onOpen={() => { editSession.current++; setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}
+          {on.map((provider) => <ProviderRow key={provider.id} provider={provider} health={health.get(provider.id)} busy={busy || saving} onOpen={() => { nextSession(); setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}
         </div>
       )}
       {off.length > 0 && (
@@ -503,7 +525,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
           <button type="button" className="mw-collapse" aria-expanded={showOff} onClick={() => setShowOff((value) => !value)}>
             <ChevronDown className={`h-4 w-4 ${showOff ? '' : 'is-closed'}`} />{t('providers.disabled', { count: off.length })}
           </button>
-          {showOff && <div className="mw-card mw-rows">{off.map((provider) => <ProviderRow key={provider.id} provider={provider} busy={busy || saving} onOpen={() => { editSession.current++; setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}</div>}
+          {showOff && <div className="mw-card mw-rows">{off.map((provider) => <ProviderRow key={provider.id} provider={provider} busy={busy || saving} onOpen={() => { nextSession(); setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}</div>}
         </>
       )}
 
@@ -512,7 +534,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
           title={adding === 'pick' ? t('providers.add') : adding.name}
           subtitle={adding === 'pick' ? t('providers.add.subtitle') : adding.custom ? t('providers.add.customSubtitle', { wire: adding.wire === 'anthropic' ? 'Anthropic' : 'OpenAI' }) : hostOf(adding.baseUrl)}
           icon={adding === 'pick' ? <span className="mw-head-icon"><Plus className="h-4 w-4" /></span> : <BrandIcon id={adding.icon} fallback={adding.monogram} size={36} />}
-          onClose={() => { editSession.current++; setAdding(null); }}
+          onClose={() => { nextSession(); setAdding(null); }}
         >
           {adding === 'pick' ? <PresetPicker onPick={setAdding} /> : (
             <ProviderForm
@@ -526,8 +548,10 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
               onRetryLoad={() => { void load(); }}
               hasKey={false}
               busy={busy || saving}
+              saveError={saveError}
+              onDiscard={() => setSaveError('')}
               initial={{ id: slugId(adding.custom ? 'custom' : adding.id, takenIds), name: adding.custom ? '' : adding.name, baseUrl: adding.baseUrl, wire: adding.wire, authMode: adding.authMode ?? 'key', models: adding.models.join('\n'), key: '' }}
-              onBack={() => { editSession.current++; setAdding('pick'); }}
+              onBack={() => { nextSession(); setAdding('pick'); }}
               onSubmit={(form) => void save(form, null, `new:${adding.id}`)}
             />
           )}
@@ -535,7 +559,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
       )}
 
       {editing && (
-        <Sheet title={editing.name} subtitle={`${editing.id} · ${hostOf(editing.baseUrl)}`} icon={<ProviderIcon provider={editing} size={36} />} onClose={() => { editSession.current++; setEditingId(null); }}>
+        <Sheet title={editing.name} subtitle={`${editing.id} · ${hostOf(editing.baseUrl)}`} icon={<ProviderIcon provider={editing} size={36} />} onClose={() => { nextSession(); setEditingId(null); }}>
           <ProviderForm
             key={editing.id}
             target={`edit:${editing.id}`}
@@ -543,7 +567,9 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
             isNew={false}
             hasKey={editing.hasKey}
             busy={busy || saving}
-            initial={{ id: editing.id, name: editing.name, baseUrl: editing.baseUrl, wire: editing.wire, authMode: editing.authMode ?? 'key', models: editing.models.join('\n'), key: '' }}
+            saveError={saveError}
+            onDiscard={() => setSaveError('')}
+            initial={{ id: editing.id, name: editing.name, baseUrl: editing.baseUrl, wire: editing.wire, authMode: editing.authMode ?? 'key', models: editing.models.join('\n'), key: retryKey }}
             onSubmit={(form) => void save(form, editing, `edit:${editing.id}`)}
             onDeleteKey={() => void removeKey(editing)}
           />
