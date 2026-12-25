@@ -15,8 +15,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.DisplayMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -47,7 +51,7 @@ import com.jeidorf.tokenledger.mobile.R
  *
  * 不再用 M3 [androidx.compose.material3.DatePickerDialog] 包一层——那个容器把宽度定死
  * `requiredWidth(360.dp)`（M3 1.3），320dp 屏上整个弹层左右各约 20dp 出窗。这里改用不限制平台宽度的
- * 裸 [Dialog]（`usePlatformDefaultWidth = false`）+ 自画 [Surface]（popover 底色、20dp 圆角，DESIGN §4.12）。
+ * 裸 [Dialog]（`usePlatformDefaultWidth = false`）+ 自画 [Surface]（popover 底色，圆角与别的对话框一样）。
  *
  * R-69 P2-1 更正：单日 [DatePicker] 的星期头与日期网格本身按 [DATE_PICKER_GRID_WIDTH]（左右各 12dp +
  * 7×48dp）排，直接收窄到 296dp 时周日整列落在画面外、点不到。所以可用宽度不足时，[DatePicker] 仍按
@@ -65,23 +69,39 @@ internal fun V2SingleDayDialog(
 ) {
     val start = axis.selectableStart ?: return
     val end = axis.selectableEnd ?: return
-    val initial = initialDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        ?.takeIf(axis::isDateSelectable) ?: end
     val utc = ZoneId.of("UTC")
-    val allowedDates = remember(axis) {
+    val years = start.year..end.year
+    // 开着的时候数据照样在后台刷新：哪些天能选跟着最新的走，手上已经点的那天和翻到的月份不动。
+    val latestAxis = rememberUpdatedState(axis)
+    val allowedDates = remember {
         object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                axis.isDateSelectable(Instant.ofEpochMilli(utcTimeMillis).atZone(utc).toLocalDate())
-            override fun isSelectableYear(year: Int): Boolean = year in start.year..end.year
+                latestAxis.value.isDateSelectable(Instant.ofEpochMilli(utcTimeMillis).atZone(utc).toLocalDate())
+            override fun isSelectableYear(year: Int): Boolean = year in years
         }
     }
-    val picker = remember(initial, start, end, allowedDates) {
-        DatePickerState(
-            initialSelectedDateMillis = initial.atStartOfDay(utc).toInstant().toEpochMilli(),
-            yearRange = start.year..end.year,
-            selectableDates = allowedDates,
-            locale = Locale.SIMPLIFIED_CHINESE
-        )
+    fun pickerAt(selected: Long?, month: Long?, typing: Boolean) = DatePickerState(
+        locale = Locale.SIMPLIFIED_CHINESE,
+        initialSelectedDateMillis = selected,
+        initialDisplayedMonthMillis = month,
+        yearRange = years,
+        initialDisplayMode = if (typing) DisplayMode.Input else DisplayMode.Picker,
+        selectableDates = allowedDates
+    )
+    // 转屏后还停在刚才那一天；存下来的日子要是已经不在能翻的年份里，就当没存过。
+    val saver = listSaver<DatePickerState, Any?>(
+        save = { listOf(it.selectedDateMillis, it.displayedMonthMillis, it.displayMode == DisplayMode.Input) },
+        restore = { saved ->
+            val (selected, month) = saved.take(2).map { it as Long? }
+            val inYears = listOfNotNull(selected, month).all { Instant.ofEpochMilli(it).atZone(utc).year in years }
+            if (inYears) pickerAt(selected, month, typing = saved[2] == true) else null
+        }
+    )
+    val picker = rememberSaveable(saver = saver) {
+        val initial = initialDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?.takeIf(axis::isDateSelectable) ?: end
+        val millis = initial.atStartOfDay(utc).toInstant().toEpochMilli()
+        pickerAt(millis, millis, typing = false)
     }
     val date = picker.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(utc).toLocalDate() }
     Dialog(

@@ -6042,6 +6042,31 @@ test('安卓趋势图：换了数据旧图盖着淡出，读数跟手而不挡�
   assert.match(androidUiDeclaration('V2TrendInsightCard'), /readingKey = stats\.meta\?\.query/u);
 });
 
+test('安卓选日期的两个对话框：写得出选中的日子，开着时后台刷新和转屏都不抹掉手上点好的', () => {
+  // 界面库自带这些名字，还带着各种语言的翻译：应用里再起一个同名的，中文手机上取到的是库里那句，
+  // 「开始：2026-06-01」就成了没有日期的「范围起点」。
+  const libraryNames = [
+    'autofill', 'close_drawer', 'close_sheet', 'default_error_message', 'default_popup_window_title', 'dropdown_menu',
+    'in_progress', 'indeterminate', 'navigation_menu', 'not_selected', 'off', 'on', 'range_end', 'range_start', 'selected',
+    'snackbar_pane_title', 'state_empty', 'state_off', 'state_on', 'switch_role', 'tab', 'template_percent',
+    'tooltip_description', 'tooltip_label'
+  ];
+  for (const locale of ['values', 'values-en']) {
+    const xml = readSource(path.join(process.cwd(), 'apps/android/app/src/main/res', locale, 'strings.xml'));
+    const clashes = libraryNames.filter((name) => xml.includes(`<string name="${name}"`));
+    assert.deepEqual(clashes, [], `${locale} 里的字符串与界面库自带的重名：${clashes.join('、')}`);
+  }
+  // 日历的可选范围来自看板数据，后台一刷新就是一份新的：跟着重建选择器，会把人刚点的那天改回去。
+  const day = androidUiDeclaration('V2SingleDayDialog');
+  assert.match(day, /val latestAxis = rememberUpdatedState\(axis\)\s*val allowedDates = remember \{/u);
+  assert.match(day, /val picker = rememberSaveable\(saver = saver\) \{/u);
+  const range = androidUiDeclaration('V2CustomRangeDialog');
+  assert.match(range, /rememberSaveable\(initialStart, initialEnd, saver = RangePickerSaver\)/u);
+  // 日历下面那一句时有时无，位子一直占着；只点了一头是没选完，不标红。
+  assert.match(range, /V2Reserved\(palette, visible = guidance != null\)/u);
+  assert.match(range, /V2RangeGuidance\(error, wrong = startDate != null && endDate != null\)/u);
+});
+
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */
 function wcagLuminance(argb) {
   const channel = (hex) => {

@@ -10,13 +10,15 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DateRangePickerState
+import androidx.compose.material3.DisplayMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -28,6 +30,8 @@ import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.RangeKey
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import java.time.Instant
 import java.time.LocalDate
@@ -69,7 +73,7 @@ internal fun V2CustomRangeDialog(
     val today = remember { LocalDate.now() }
     val initialStart = remember(query.start) { runCatching { LocalDate.parse(query.start) }.getOrNull() ?: today }
     val initialEnd = remember(query.end) { runCatching { LocalDate.parse(query.end) }.getOrNull() ?: initialStart }
-    val pickerState = remember(initialStart, initialEnd) {
+    val pickerState = rememberSaveable(initialStart, initialEnd, saver = RangePickerSaver) {
         DateRangePickerState(
             initialSelectedStartDateMillis = initialStart.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli(),
             initialSelectedEndDateMillis = initialEnd.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli(),
@@ -129,14 +133,14 @@ internal fun V2CustomRangeDialog(
                     Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
                         Text(
                             stringResource(
-                                R.string.range_start,
+                                R.string.range_dialog_start,
                                 startDate?.toString() ?: stringResource(R.string.common_unselected)
                             ),
                             style = LedgerType.titleM
                         )
                         Text(
                             stringResource(
-                                R.string.range_end,
+                                R.string.range_dialog_end,
                                 endDate?.toString() ?: stringResource(R.string.common_unselected)
                             ),
                             style = LedgerType.titleM
@@ -147,14 +151,22 @@ internal fun V2CustomRangeDialog(
                 colors = pickerColors,
                 modifier = Modifier.weight(1f)
             )
-                val guidance = error ?: if (endDate != null && endDate > today) stringResource(R.string.range_hint_end_in_future) else null
-                guidance?.let { message ->
+                val guidance = when {
+                    // 只点了一头是还没选完，不是选错：照说，不标红。
+                    error != null -> V2RangeGuidance(error, wrong = startDate != null && endDate != null)
+                    endDate != null && endDate > today ->
+                        V2RangeGuidance(stringResource(R.string.range_hint_end_in_future), wrong = false)
+                    else -> null
+                }
+                // 这一行一直占位：点日期途中它时有时无，跟着进出的话日历一伸一缩，刚点的那天可能正好被盖住。
+                V2Reserved(palette, visible = guidance != null) {
+                    val shown = rememberV2Held(guidance, keep = guidance == null)
                     Text(
-                        message,
-                        color = if (error == null) Color.Unspecified else palette.danger,
+                        shown?.text ?: " ",
+                        color = if (shown?.wrong == true) palette.danger else palette.muted,
                         fontSize = LedgerFont.label,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics {
-                            if (error != null) liveRegion = LiveRegionMode.Polite
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).semantics {
+                            liveRegion = LiveRegionMode.Polite
                         }
                     )
                 }
@@ -162,6 +174,26 @@ internal fun V2CustomRangeDialog(
         }
     }
 }
+
+/** 转屏后已经点好的两头、翻到的月份、是点日历还是手输都还在；M3 自带的那份会把语言换回系统的。 */
+@OptIn(ExperimentalMaterial3Api::class)
+private val RangePickerSaver = listSaver<DateRangePickerState, Any?>(
+    save = {
+        listOf(it.selectedStartDateMillis, it.selectedEndDateMillis, it.displayedMonthMillis, it.displayMode == DisplayMode.Input)
+    },
+    restore = { saved ->
+        DateRangePickerState(
+            locale = Locale.SIMPLIFIED_CHINESE,
+            initialSelectedStartDateMillis = saved[0] as Long?,
+            initialSelectedEndDateMillis = saved[1] as Long?,
+            initialDisplayedMonthMillis = saved[2] as Long?,
+            initialDisplayMode = if (saved[3] == true) DisplayMode.Input else DisplayMode.Picker
+        )
+    }
+)
+
+/** 日历下面那一句。[wrong] 为假时只是提醒，这个范围照样能用或还没选完。 */
+private data class V2RangeGuidance(val text: String, val wrong: Boolean)
 
 @Composable
 internal fun V2CustomRangeDialogPreviewContent(appearance: LedgerAppearance) {
