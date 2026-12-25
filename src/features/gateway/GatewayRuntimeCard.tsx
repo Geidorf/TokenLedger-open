@@ -1,4 +1,5 @@
 import { LogOut, Pause, RotateCcw, Router } from 'lucide-react';
+import { Select } from '../../components/Select';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gatewayStatus, restoreConnectedAgents, setGatewayPaused, setGatewayPort } from './api';
 import { useBusyAction } from '../../hooks/useBusyAction';
@@ -169,9 +170,9 @@ export function GatewayRuntimeCard({ enabled, onNotify, agents = SUPPORTED_AGENT
         </SettingsRow>
         {quitProtection && (
           <SettingsRow label={t('gatewayRuntime.quit.label')} hint={t('gatewayRuntime.quit.hint')} icon={LogOut}>
-            <select className="settings-input" aria-label={t('gatewayRuntime.quit.label')} value={quitProtection.value} onChange={(event) => quitProtection.onChange(event.target.value as QuitChoice)}>
+            <Select className="settings-select" aria-label={t('gatewayRuntime.quit.label')} value={quitProtection.value} onChange={(event) => quitProtection.onChange(event.target.value as QuitChoice)}>
               {QUIT_CHOICES.map(({ value, label }) => <option key={value} value={value}>{t(label)}</option>)}
-            </select>
+            </Select>
           </SettingsRow>
         )}
       </SettingsGroup>
