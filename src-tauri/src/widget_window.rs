@@ -19,9 +19,9 @@
 //!    压在普通窗口之下、壁纸之上，可拖动并记住位置；设置页开关、托盘菜单勾选项
 //!    与窗口关闭三处收敛到同一个持久化开关。
 
+use crate::language::Text;
 // 只在 Windows/Linux 的托盘徽标分支里用（本机是 macOS 时该分支不编译）。
 #[cfg(not(target_os = "macos"))]
-use crate::language::Text;
 use crate::poisoned_lock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
