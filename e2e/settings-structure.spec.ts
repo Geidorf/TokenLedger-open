@@ -309,13 +309,14 @@ test('首启引导标题栏的语言下拉与旁边的图标按钮同高（32px�
   await expect(select).toHaveClass(/tl-select/);
   const look = await select.evaluate((node) => {
     const style = getComputedStyle(node);
-    return { height: Math.round(node.getBoundingClientRect().height), image: style.backgroundImage, appearance: style.appearance };
+    // 量布局高度（offsetHeight）：对话框入场时带缩放，getBoundingClientRect 会在动画中途少 1px。
+    return { height: (node as HTMLElement).offsetHeight, image: style.backgroundImage, appearance: style.appearance };
   });
   expect(look.height).toBe(32);
   expect(look.appearance).toBe('none');
   expect(look.image).toContain('data:image/svg+xml');
-  const close = await dialog.locator('.onboarding-icon-button').first().boundingBox();
-  expect(Math.round(close!.height)).toBe(32);
+  const closeHeight = await dialog.locator('.onboarding-icon-button').first().evaluate((node) => (node as HTMLElement).offsetHeight);
+  expect(closeHeight).toBe(32);
 });
 
 test.describe('云端账户：引导与自动读状态（评审 I7）', () => {

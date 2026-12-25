@@ -1,4 +1,4 @@
-import { builtInIpc, expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
+import { builtInIpc, expect, expectNoHorizontalOverflow, openPage, reloadSettled, test } from './fixtures';
 
 // 概览空状态的「去哪里找」：位置来自 `get_scan_inventory`（Rust 的扫描清单），前端不写目录。
 // `?fresh=1` 让开发 mock 扮演一台刚装好的电脑，此时账本为空、清单里一个工具都没找到。
@@ -39,7 +39,7 @@ test.describe('概览空状态的扫描清单', () => {
         ? { ...tool, detected: true, locations: tool.locations.map((location, at) => ({ ...location, exists: at === 0 })) }
         : tool)),
     });
-    await page.reload();
+    await reloadSettled(page);
 
     const region = page.getByRole('region', { name: '本地日志扫描诊断与支持的工具' });
     await expect(region.getByText('在本机找到 1 个工具的数据位置')).toBeVisible();
@@ -61,7 +61,7 @@ test.describe('概览空状态的扫描清单', () => {
     await ipc.hold('refresh_scan');
     // 第一次加载已经记下「见过引导」，清掉它才是又一次首次启动。
     await page.evaluate(() => window.localStorage.clear());
-    await page.reload();
+    await reloadSettled(page);
     const reading = page.getByRole('status', { name: '正在读取本机日志' });
     await expect(reading.getByText('在本机找到 1 个工具的数据位置，正在读取')).toBeVisible();
     await expect(reading.getByRole('list', { name: '本机找到的工具与位置' })).toContainText(inventory[0].locations[0].path);

@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
+import { expect, expectNoHorizontalOverflow, openPage, reloadSettled, test } from './fixtures';
 
 // 新版本提示（评审 P7）：顶栏的一枚胶囊与设置「数据与帮助 › 关于」里的一行读同一份状态。
 // 开发 mock 默认演示「没有更新的版本」，这里用覆盖回包演示有新版本的样子。
@@ -62,7 +62,7 @@ test.describe('新版本提示', () => {
       const plain = (await header.boundingBox())!.height;
 
       await ipc.override('get_update_check_status', { value: AVAILABLE });
-      await page.reload();
+      await reloadSettled(page);
       const toggle = header.locator('.header-view-toggle');
       await expect(toggle).toHaveAttribute('data-update-available', '');
       await expect(toggle).toHaveAccessibleName(en ? /a new version is available/ : /有新版本/);
