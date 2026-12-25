@@ -19,28 +19,34 @@ const samePlace = (a: DOMRect, b: DOMRect) => (['left', 'top', 'width', 'height'
  * - 项自己变了大小时，排版同样一步到位，`resized` 可以让边框一类的装饰从原来的大小跟过来；
  * - 会换行的小块（几格指标、一段换了说法的说明），写 `follow`：整块的高度一起走，下面的内容跟着移；
  * - 里面有图表的块写 `follow: 'after'`：块一步到位，只让后面的内容滑开。图表每改一次尺寸就要整张重画，
- *   跟着高度走会掉帧。
+ *   跟着高度走会掉帧；
+ * - 整块自己也正被外面一组带着滑时写 `nested`：只追它在这一块里挪了多少。外面那一段再算一遍，
+ *   每一项都会先往反方向跳出去一截。
  *
  * 不经过渲染、直接改在文档上的变化（一张空着的卡片等来了内容），交给返回的函数去做，效果相同。
  */
 export function useMovedItems(
   container: RefObject<HTMLElement | null>,
   arrangement: string,
-  { anchorOf = () => null, resized, follow = false }: {
+  { anchorOf = () => null, resized, follow = false, nested = false }: {
     anchorOf?: (item: Element) => Element | null;
     resized?: (item: Element, was: DOMRect, now: DOMRect, timing: { duration: number; easing: string }) => void;
     follow?: boolean | 'after';
+    nested?: boolean;
   } = {},
 ) {
   const before = useRef<Map<Element, DOMRect> | null>(null);
   const shown = useRef(arrangement);
   const running = useRef(new Map<Element, Animation>());
-  const options = useRef({ anchorOf, resized, follow });
-  options.current = { anchorOf, resized, follow };
+  const options = useRef({ anchorOf, resized, follow, nested });
+  options.current = { anchorOf, resized, follow, nested };
 
   const measure = useCallback(() => {
     const places = new Map<Element, DOMRect>();
-    if (container.current && options.current.follow) places.set(container.current, { height: spanOf(container.current) } as DOMRect);
+    if (container.current && (options.current.follow || options.current.nested)) {
+      const { left, top } = container.current.getBoundingClientRect();
+      places.set(container.current, { left, top, height: spanOf(container.current) } as DOMRect);
+    }
     for (const item of container.current?.children ?? []) {
       const anchor = options.current.anchorOf(item);
       for (const part of anchor ? [item, anchor] : [item]) places.set(part, part.getBoundingClientRect());
@@ -55,12 +61,20 @@ export function useMovedItems(
   }
 
   const play = useCallback((from: Map<Element, DOMRect>) => {
-    const { anchorOf, resized, follow } = options.current;
+    const { anchorOf, resized, follow, nested } = options.current;
     for (const animation of running.current.values()) animation.cancel();
     running.current.clear();
     const timing = motionTiming('--motion-indicator', '--ease-out-expo');
     if (!timing) return;
     // 先全部量完再播，中途不来回触发排版。
+    const box = container.current;
+    const place = box ? from.get(box) : undefined;
+    const carried = { x: 0, y: 0 };
+    if (box && place && nested) {
+      const { left, top } = box.getBoundingClientRect();
+      carried.x = left - place.left;
+      carried.y = top - place.top;
+    }
     const left = [...from].filter(([part]) => !part.isConnected).map(([, rect]) => rect);
     const plays: Array<[Element, Keyframe[]]> = [];
     const sizes: Array<[Element, DOMRect, DOMRect]> = [];
@@ -75,16 +89,14 @@ export function useMovedItems(
         continue;
       }
       if (resized) sizes.push([item, from.get(item)!, item.getBoundingClientRect()]);
-      const x = was.left - now.left;
-      const y = was.top - now.top;
+      const x = was.left - now.left + carried.x;
+      const y = was.top - now.top + carried.y;
       if ((Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) && (onScreen(was) || onScreen(now))) {
         plays.push([item, [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]]);
       }
     }
-    const box = container.current;
-    const was = box ? from.get(box)?.height : undefined;
-    if (box && was !== undefined) {
-      const change = was - spanOf(box);
+    if (box && place && follow) {
+      const change = place.height - spanOf(box);
       const style = getComputedStyle(box);
       const settled = follow === 'after' ? Number.parseFloat(style.marginBottom) || 0 : box.getBoundingClientRect().height;
       const property = follow === 'after' ? 'marginBottom' : 'height';

@@ -4,17 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubWebAnimations } from '../../tests/webAnimations';
 import { useMovedItems } from './useMovedItems';
 
-/** 每项的位置按它在列表里的序号算；`offsets` 是正在滑动时眼前的偏移。 */
+/** 每项的位置按它在列表里的序号算；`offsets` 是正在滑动时眼前的偏移，`pushed` 是满三项时整块被上面的内容推下多少。 */
 const ROW = 100;
+let pushed = 0;
 const animations = stubWebAnimations();
 let offsets: Record<string, number> = {};
 
 const resized = vi.fn();
 let rearrange: (change: () => void) => void;
 
-function List({ items, note = '', heads = false, follow }: { items: string[]; note?: string; heads?: boolean; follow?: boolean | 'after' }) {
+function List({ items, note = '', heads = false, follow, nested }: { items: string[]; note?: string; heads?: boolean; follow?: boolean | 'after'; nested?: boolean }) {
   const ref = useRef<HTMLUListElement>(null);
-  rearrange = useMovedItems(ref, items.join() + (heads ? '|heads' : ''), { anchorOf: (item) => item.querySelector('.body'), resized, follow });
+  rearrange = useMovedItems(ref, items.join() + (heads ? '|heads' : ''), { anchorOf: (item) => item.querySelector('.body'), resized, follow, nested });
   if (items.length === 0) return null;
   return <ul ref={ref} data-heads={heads || undefined} style={follow === 'after' ? { marginBottom: 14 } : undefined}>{items.map((item) => <li key={item} data-item={item}><p className="body">{item}{note}</p></li>)}</ul>;
 }
@@ -23,13 +24,16 @@ const moves = () => Object.fromEntries(animations.live().map(({ target, frames }
 
 beforeEach(() => {
   offsets = {};
+  pushed = 0;
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function place(this: Element) {
-    if (this.tagName === 'UL') return { top: 0, bottom: this.childElementCount * ROW, height: this.childElementCount * ROW + (offsets.整块 ?? 0) } as DOMRect;
+    const list = this.closest('ul')!;
+    const origin = list.childElementCount > 2 ? pushed : 0;
+    if (this === list) return { left: 0, top: origin, bottom: origin + list.childElementCount * ROW, height: list.childElementCount * ROW + (offsets.整块 ?? 0) } as DOMRect;
     const item = this.closest<HTMLElement>('[data-item]')!;
     if (item.hidden) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
     const siblings = Array.from(item.parentElement!.children).filter((sibling) => !(sibling as HTMLElement).hidden);
     const head = item.parentElement!.dataset.heads ? 30 : 0;
-    const rowTop = siblings.indexOf(item) * (ROW + head) + (offsets[item.dataset.item!] ?? 0);
+    const rowTop = origin + siblings.indexOf(item) * (ROW + head) + (offsets[item.dataset.item!] ?? 0);
     const top = this === item ? rowTop : rowTop + head;
     const height = this === item ? head + ROW : ROW;
     return { left: 0, top, right: 10, bottom: top + height, width: 10, height } as DOMRect;
@@ -153,6 +157,15 @@ describe('useMovedItems', () => {
     vi.spyOn(box, 'scrollHeight', 'get').mockReturnValue(900);
     view.rerender(<List items={['甲', '乙', '丙']} follow />);
     expect(frames()).toEqual({ height: '200px' });
+  });
+
+  it('整块自己也被外面带着滑时写 nested，只追每一项在块里挪了多少', () => {
+    animations.install();
+    pushed = 60;
+    const view = render(<List items={['甲', '乙']} nested />);
+    view.rerender(<List items={['丙', '甲', '乙']} nested />);
+    // 屏幕上各挪了 160，其中 60 是整块往下移的那一截。
+    expect(moves()).toEqual({ 丙: 'opacity 0', 甲: 'translate(0px, -100px)', 乙: 'translate(0px, -100px)' });
   });
 
   it('写了 follow: after，块一步到位，只让下面的内容从原处滑开', () => {

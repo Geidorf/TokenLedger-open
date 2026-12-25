@@ -162,6 +162,15 @@ function TrendKpiCell({ cell }: { cell: TrendKpiCellModel }) {
   );
 }
 
+/** 变化写在格子的右边缘：多出一项、几格一起变窄时，它从原来的位置滑过来，不是一帧跳到新的右边。 */
+function changeFollows(cell: Element, was: DOMRect, now: DOMRect, timing: KeyframeAnimationOptions) {
+  const change = cell.querySelector<HTMLElement>('.comparison-kpi-main > strong');
+  const line = change?.parentElement;
+  if (!change || !line || change.offsetLeft + change.offsetWidth < line.offsetLeft + line.offsetWidth - 1) return;
+  const midway = Number(getComputedStyle(change).transform.split(',')[4] ?? 0);
+  change.animate([{ transform: `translateX(${was.width - now.width + midway}px)` }, { transform: 'none' }], timing);
+}
+
 /** 方法句已经点名指标时（“有效 Token 预测不可得”“费用预测不可得”）不再重复指标名。 */
 function mentionsMetric(text: string, metric: ForecastMetricKey): boolean {
   return text.includes(t(metric === 'tokens' ? 'trend.mentions.tokens' : 'trend.mentions.cost'));
@@ -1069,9 +1078,10 @@ function TrendPanelComponent(props: TrendPanelProps) {
   ]);
 
   // 双轨对比多出一项时，另外两项滑开让位；卡片长高一截，图一步到位，后面的卡片滑开。
+  // 本月的预测也从一行变成两行，整块指标跟着往下移，里面的几项只算自己挪的那一截。
   const kpisRef = useRef<HTMLDivElement>(null);
   const kpiKeys = kpiCells.map((cell) => cell.key).join();
-  useMovedItems(kpisRef, kpiKeys);
+  useMovedItems(kpisRef, kpiKeys, { nested: true, resized: changeFollows });
   useMovedItems(panelRef, kpiKeys, { follow: 'after' });
   const showViewToggle = !!comparison && dayBuckets;
   const showStrip = !!comparison && (showViewToggle || forecastLines.length > 0);
