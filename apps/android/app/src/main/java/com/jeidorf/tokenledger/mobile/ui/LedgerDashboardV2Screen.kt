@@ -407,10 +407,9 @@ internal fun LedgerDashboardV2Screen(
             scope.launch { WidgetRefresher.redrawAll(context) }
         },
         LocalOpenFirstRunGuide provides { showGuide = true },
-        // 各子页的页签条读同一份。离开「用量」再回来不算换页签，下划线直接就位，不补滑一次。
-        LocalV2InsightStripMotion provides key(destination == MobileDestination.Usage) {
-            rememberV2InsightStripMotion(palette, insightPane)
-        }
+        // 各子页的页签条读同一份。
+        LocalV2InsightStripMotion provides
+            rememberV2InsightStripMotion(palette, insightPane, present = destination == MobileDestination.Usage)
     ) {
         BoxWithConstraints(
             modifier = Modifier

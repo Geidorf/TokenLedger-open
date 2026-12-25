@@ -2,7 +2,6 @@ package com.jeidorf.tokenledger.mobile.ui.controls
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.Layout
@@ -77,22 +75,17 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Lit
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SegmentTrackHeight
-import kotlin.math.floor
-import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
-
-/** 溢出侧渐隐的宽度（§4.3：28dp）。 */
-internal val V2_RANGE_EDGE_FADE: Dp = LedgerSpace.xxxl - LedgerSpace.xs
 
 /**
  * 范围轨道（§4.3，「永远一行」）：按内容取宽（每项最小 48dp），不再等分挤压；轨道整体放不下时
  * 横向滚动，选中项自动滚到 28dp 渐隐之外；「自定义」是紧跟轨道右侧 8dp 的 48dp 方形按钮，
  * 生效时滑动胶囊离开轨道。
  *
- * **首帧就对（R-67 修复 P1-3）：** 各项的位置由下面的 `Layout` 在测量时写进 [V2RangeTrack]
- * （普通数组，不是快照状态），同一帧稍后的绘制（胶囊）与摆放之前的滚入（[V2RangeTrack.reveal]）
+ * **首帧就对（R-67 修复 P1-3）：** 各项的位置由下面的 `Layout` 在测量时写进 [V2ScrollTrack]
+ * （普通数组，不是快照状态），同一帧稍后的绘制（胶囊）与摆放之前的滚入（[V2ScrollTrack.reveal]）
  * 直接读——不再等 `onGloballyPositioned` 写回快照状态、下一帧才出胶囊。胶囊坐标就是各项在轨道
  * 内容里的坐标，左右与各项对齐、上下内缩 4（轨道 10 − 4 = 胶囊 6 的同心关系，§3.4）。
  * 渐隐在绘制阶段读滚动位置：内容不溢出时一侧也不画（P2-3，首帧不再有「幽灵渐隐」）。
@@ -112,13 +105,13 @@ internal fun V2GlobalRangeControl(
     val trackHeight = remember(density.fontScale) {
         with(density) { v2SegmentTrackHeight(LedgerType.label.lineHeight.toDp()) }
     }
-    val fadePx = with(density) { V2_RANGE_EDGE_FADE.toPx() }
+    val fadePx = with(density) { V2_EDGE_FADE.toPx() }
     val trackShape = RoundedCornerShape(LedgerRadius.segmentTrack)
     val trackColor = if (tokens.isEInk) tokens.card else tokens.raised
     val customActive = query.range == RangeKey.Custom
     val selectedIndex = options.indexOf(query.range)
-    val track = remember(options) { V2RangeTrack(options.size) }
-    val measurePolicy = remember(track, trackHeight) { track.measurePolicy(trackHeight) }
+    val track = remember(options) { V2ScrollTrack() }
+    val measurePolicy = remember(track, trackHeight) { track.rangePolicy(trackHeight) }
 
     // 选中的从轨道换到「自定义」按钮、或换回来，中间没有路可滑：胶囊在原处淡掉，按钮同一拍亮起来。
     val customLit = rememberV2Lit(palette, on = customActive)
@@ -136,16 +129,8 @@ internal fun V2GlobalRangeControl(
     )
     SideEffect { heldSelection = selectedIndex >= 0 }
 
-    // 之后换选中项：滚到两侧渐隐之外。第一帧与尺寸变化由下面的 layout 在摆放前直接落位，不走这里。
-    LaunchedEffect(selectedIndex) {
-        val target = track.revealTarget(selectedIndex, scrollState.value, fadePx) ?: return@LaunchedEffect
-        if (target != scrollState.value) {
-            scrollState.animateScrollTo(
-                target,
-                ledgerTween(LedgerMotion.INDICATOR_MILLIS, motion, easing = LedgerEasing.EaseOutExpo)
-            )
-        }
-    }
+    // 之后换选中项：滚到两侧渐隐之外。第一帧与尺寸变化由下面的 v2RevealSlot 在摆放前直接落位，不走这里。
+    LaunchedEffect(selectedIndex) { track.slideTo(selectedIndex, scrollState, fadePx, motion) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -160,28 +145,27 @@ internal fun V2GlobalRangeControl(
             modifier = Modifier
                 // 按内容取宽、上限为剩余宽度：放得下时视口就是内容本身，按钮紧跟其后（P2-3）。
                 .weight(1f, fill = false)
-                .layout { measurable, constraints ->
-                    val viewport = measurable.measure(constraints)
-                    track.reveal(selectedIndex, viewport.width, scrollState, fadePx)
-                    layout(viewport.width, viewport.height) { viewport.place(0, 0) }
-                }
+                .v2RevealSlot(track, selectedIndex, scrollState, fadePx)
                 // 渐隐画在视口坐标里、不随内容滚动。
                 .drawWithContent {
                     drawContent()
-                    val start = scrollState.value > 0
-                    val end = scrollState.value < scrollState.maxValue
+                    val (start, end) = v2EdgeFades(scrollState.value, scrollState.maxValue, fadePx)
                     val (leftFade, rightFade) = if (layoutDirection == LayoutDirection.Ltr) start to end else end to start
-                    val fade = V2_RANGE_EDGE_FADE.toPx().coerceAtMost(size.width / 2f)
-                    if (leftFade) {
+                    val fade = V2_EDGE_FADE.toPx().coerceAtMost(size.width / 2f)
+                    if (leftFade > 0f) {
                         drawRect(
-                            Brush.horizontalGradient(listOf(trackColor, trackColor.copy(alpha = 0f)), startX = 0f, endX = fade),
+                            Brush.horizontalGradient(
+                                listOf(trackColor.copy(alpha = leftFade), trackColor.copy(alpha = 0f)),
+                                startX = 0f,
+                                endX = fade
+                            ),
                             size = Size(fade, size.height)
                         )
                     }
-                    if (rightFade) {
+                    if (rightFade > 0f) {
                         drawRect(
                             Brush.horizontalGradient(
-                                listOf(trackColor.copy(alpha = 0f), trackColor),
+                                listOf(trackColor.copy(alpha = 0f), trackColor.copy(alpha = rightFade)),
                                 startX = size.width - fade,
                                 endX = size.width
                             ),
@@ -201,7 +185,7 @@ internal fun V2GlobalRangeControl(
                 .drawBehind {
                     val shown = 1f - customLit.value
                     if (shown <= 0f) return@drawBehind
-                    val pill = track.pillRect(pillSlot.value, size.height, V2_SEGMENT_INSET.toPx())
+                    val pill = track.slotRect(pillSlot.value, size.height, V2_SEGMENT_INSET.toPx())
                         ?: return@drawBehind
                     val left = if (layoutDirection == LayoutDirection.Ltr) pill.left else size.width - pill.right
                     drawV2SelectionPill(tokens, Offset(left, pill.top), pill.size, alpha = shown, fill = tokens.selected)
@@ -250,67 +234,23 @@ internal fun V2GlobalRangeControl(
     }
 }
 
-/**
- * 范围轨道的几何（§4.3）：左右内缩 4、项间距 4，各项按内容取宽（最小 48dp 由 [V2RangeOption] 保证）、
- * 高度等于轨道高。坐标一律从起始边量（LTR 即从左量），摆放用 `placeRelative`，RTL 自动镜像。
- * 测量时写、同一帧的绘制与摆放前读；普通字段，写了不触发重组。
- */
-private class V2RangeTrack(count: Int) {
-    val starts = FloatArray(count)
-    val widths = FloatArray(count)
-    var contentWidth = 0f
-        private set
-    private var measured = false
-    private var revealedViewport = -1
-    private var revealedContent = -1f
-
-    fun measurePolicy(trackHeight: Dp) = MeasurePolicy { measurables, _ ->
-        val height = trackHeight.roundToPx()
-        val placeables = measurables.map { it.measure(Constraints(minHeight = height, maxHeight = height)) }
-        val offsets = v2RangeOptionStarts(
-            placeables.map { it.width },
-            inset = V2_SEGMENT_INSET.roundToPx(),
-            gap = V2_SEGMENT_GAP.roundToPx()
-        )
-        placeables.forEachIndexed { index, placeable ->
-            starts[index] = offsets[index].toFloat()
-            widths[index] = placeable.width.toFloat()
-        }
-        val width = offsets.last()
-        contentWidth = width.toFloat()
-        measured = true
-        layout(width, height) {
-            placeables.forEachIndexed { index, placeable -> placeable.placeRelative(offsets[index], 0) }
-        }
-    }
-
-    /** 胶囊矩形（内容坐标、从起始边量）：见 [v2RangePillRect]。 */
-    fun pillRect(slot: Float, trackHeight: Float, inset: Float): Rect? =
-        if (measured) v2RangePillRect(slot, starts, widths, trackHeight, inset) else null
-
-    /** 让第 [index] 项落在渐隐之外的滚动位置；还没量过或不是常规项时返回 null。 */
-    fun revealTarget(index: Int, current: Int, fade: Float): Int? {
-        if (!measured || index !in starts.indices || revealedViewport < 0) return null
-        return v2RangeRevealScroll(
-            current = current.toFloat(),
-            itemStart = starts[index],
-            itemEnd = starts[index] + widths[index],
-            viewport = revealedViewport.toFloat(),
-            content = contentWidth,
-            fade = fade
-        ).roundToInt()
-    }
-
-    /**
-     * 首帧与视口 / 内容宽度变化时：在摆放之前把选中项直接滚到渐隐之外（`dispatchRawDelta` 同步改
-     * 滚动位置，紧接着的摆放就读到新值，所以第一帧就是滚好的）。选中项变化不走这里，由调用方动画滚入。
-     */
-    fun reveal(index: Int, viewport: Int, scrollState: ScrollState, fade: Float) {
-        if (!measured || (viewport == revealedViewport && contentWidth == revealedContent)) return
-        revealedViewport = viewport
-        revealedContent = contentWidth
-        val target = revealTarget(index, scrollState.value, fade) ?: return
-        if (target != scrollState.value) scrollState.dispatchRawDelta((target - scrollState.value).toFloat())
+/** 范围轨道的排法（§4.3）：左右内缩 4、项间距 4，各项按内容取宽（最小 48dp 由 [V2RangeOption] 保证）、高度等于轨道高。 */
+private fun V2ScrollTrack.rangePolicy(trackHeight: Dp) = MeasurePolicy { measurables, _ ->
+    val height = trackHeight.roundToPx()
+    val placeables = measurables.map { it.measure(Constraints(minHeight = height, maxHeight = height)) }
+    val offsets = v2RangeOptionStarts(
+        placeables.map { it.width },
+        inset = V2_SEGMENT_INSET.roundToPx(),
+        gap = V2_SEGMENT_GAP.roundToPx()
+    )
+    val width = offsets.last()
+    record(
+        starts = FloatArray(placeables.size) { offsets[it].toFloat() },
+        widths = FloatArray(placeables.size) { placeables[it].width.toFloat() },
+        content = width.toFloat()
+    )
+    layout(width, height) {
+        placeables.forEachIndexed { index, placeable -> placeable.placeRelative(offsets[index], 0) }
     }
 }
 
@@ -327,50 +267,9 @@ internal fun v2RangeOptionStarts(widths: List<Int>, inset: Int, gap: Int): List<
 }
 
 /**
- * 胶囊矩形：[slot] 是动画中的「第几项」（可带小数），左右在相邻两项之间线性插值；上下各内缩
- * [inset]（§4.3「内缩 4」）。没有项时返回 null。
- */
-internal fun v2RangePillRect(
-    slot: Float,
-    starts: FloatArray,
-    widths: FloatArray,
-    trackHeight: Float,
-    inset: Float
-): Rect? {
-    if (starts.isEmpty() || widths.size != starts.size) return null
-    val clamped = slot.coerceIn(0f, starts.lastIndex.toFloat())
-    val index = floor(clamped).toInt().coerceAtMost(starts.lastIndex)
-    val next = (index + 1).coerceAtMost(starts.lastIndex)
-    val fraction = clamped - index
-    val start = starts[index] + (starts[next] - starts[index]) * fraction
-    val width = widths[index] + (widths[next] - widths[index]) * fraction
-    return Rect(start, inset, start + width, trackHeight - inset)
-}
-
-/**
- * 把 [itemStart, itemEnd] 这一项滚到渐隐之外的滚动位置（从起始边量）。渐隐只画在还能往那一侧
- * 滚的一边：滚到头时那一侧没有渐隐，只要落在视口内即可。项比「视口 − 两侧渐隐」还宽时保起始边。
- */
-internal fun v2RangeRevealScroll(
-    current: Float,
-    itemStart: Float,
-    itemEnd: Float,
-    viewport: Float,
-    content: Float,
-    fade: Float
-): Float {
-    val max = (content - viewport).coerceAtLeast(0f)
-    if (max == 0f) return 0f
-    var target = current.coerceIn(0f, max)
-    if (itemEnd > target + viewport - fade) target = (itemEnd + fade - viewport).coerceAtMost(max)
-    if (itemStart < target + fade) target = (itemStart - fade).coerceAtLeast(0f)
-    return target
-}
-
-/**
  * 范围轨道里的一格：按内容取宽（文字自然宽度 + 左右 [LedgerSpace.sm]），不写死、不等分，
  * 至少 48dp（§4.3「每项最小 48dp」、§6.3 触达下限，R-67 修复 P2-1），所以永远单行、永远不需要缩字
- * 或折行——压窄只会发生在等分宽度的轨道（[V2InsightStrip] 那一类），这里结构上就不会走到 R-40 的
+ * 或折行：压窄只会发生在等分宽度的轨道（`V2SegmentedToggle`），这里结构上就不会走到 R-40 的
  * 折行分支。背景与滑动胶囊由 [V2GlobalRangeControl] 统一画，这一格只负责文字、点击与语义；
  * [minHeight] 与轨道可见高度同值，由调用方算一次传下来，不重复计算。
  */

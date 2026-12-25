@@ -6005,11 +6005,28 @@ test('安卓换页只有一套写法：离开的一页点不到、不换内容�
   assert.match(root, /val state = rememberV2Held\(state, keep = leaving\)[\s\S]*?\.v2Leaving\(leaving\)\.v2PageLayer\(motion\)/u);
 
   // 每个子页各有一条页签条，下划线在哪一格由列表外面的同一份说了算，不然换页时它总是直接出现在新位置。
-  assert.match(androidUiDeclaration('V2InsightStrip'), /LocalV2InsightStripMotion\.current\?\.takeIf \{ it\.selected == selected \}/u);
+  // 正在离开的那一页停在它离开时的样子，不跟着新的一页滑。
+  assert.match(androidUiDeclaration('V2InsightStrip'),
+    /val shared = LocalV2InsightStripMotion\.current\s*val motion = when \{[\s\S]*?shared\.selected == selected -> shared\s*else -> remember\(shared\.track, selected\) \{ shared\.parkedAt\(selected\) \}/u);
   assert.match(screen, /LocalV2InsightStripMotion provides/u);
   // 底栏的选中底是整条上的一块，不是每格各亮各的。
   assert.match(androidUiDeclaration('V2NavigationBar'), /rememberV2MarkerSlot\(/u);
   assert.doesNotMatch(androidUiDeclaration('RowScope.V2DockItem'), /v2DockSelectedFill|\.background\(/u);
+});
+
+test('安卓用量子页签永远一行：放不下就和范围轨道一样横向滚动，不拆词、不缩字', () => {
+  // 英文名比中文长一倍多：等分成六格时「Overview」会被拆成两行。
+  assert.match(androidUiDeclaration('V2InsightTabLabel'), /maxLines = 1,\s*softWrap = false,\s*overflow = TextOverflow\.Visible/u);
+  const strip = androidUiDeclaration('V2InsightStrip');
+  // 宽度按加粗的字量：按眼前的样子量的话，换一次选择各格就要跟着变宽变窄。
+  assert.match(strip, /measurer\.measure\(it, INSIGHT_TAB_TYPE\.copy\(fontWeight = FontWeight\.SemiBold\), softWrap = false\)/u);
+  assert.match(strip, /\.v2RevealSlot\(track, panes\.indexOf\(selected\), motion\.scroll, fade\)\s*\.horizontalScroll\(motion\.scroll\)/u);
+  // 同一件事只有一套手法：首帧直接落位、换选择时同一拍滚过去、溢出侧渐隐随藏着多少变浓。
+  const range = androidUiDeclaration('V2GlobalRangeControl');
+  assert.match(range, /\.v2RevealSlot\(track, selectedIndex, scrollState, fadePx\)/u);
+  assert.match(range, /track\.slideTo\(selectedIndex, scrollState, fadePx, motion\)/u);
+  assert.match(androidUiDeclaration('rememberV2InsightStripMotion'), /track\.slideTo\(index, scroll, fade, motion\)/u);
+  assert.match(range, /v2EdgeFades\(scrollState\.value, scrollState\.maxValue, fadePx\)/u);
 });
 
 test('安卓排名次的行按身份认：换了名次从原处滑过去，条不会从别人的长度滑过来', () => {
