@@ -57,6 +57,31 @@ export type SaveFeedback =
 
 const SAVED_VISIBLE_MS = 2400;
 
+/** 保存期间控件会被禁用，浏览器随之收走焦点；多久之内恢复可用就把焦点还回去。 */
+const REFOCUS_WINDOW_MS = 5000;
+
+/**
+ * 把焦点交给这一行的控件，并在保存期间守住它：控件被禁用时焦点会掉到页面上，
+ * 等它恢复可用、而用户又没把焦点移到别处时再还回去。
+ */
+function focusThroughSave(control: HTMLElement) {
+  control.focus();
+  if (typeof MutationObserver === 'undefined') return;
+  const observer = new MutationObserver(() => {
+    if (!control.isConnected) return stop();
+    if ((control as HTMLInputElement).disabled) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) control.focus();
+    if (document.activeElement === control || (active && active !== document.body)) stop();
+  });
+  const timer = window.setTimeout(() => observer.disconnect(), REFOCUS_WINDOW_MS);
+  function stop() {
+    observer.disconnect();
+    window.clearTimeout(timer);
+  }
+  observer.observe(control, { attributes: true, attributeFilter: ['disabled'] });
+}
+
 /**
  * 自动保存的结果，贴在控件左边：成功是一句会自己消失的「已保存」，失败留在原位并给「重试」。
  * 失败的具体原因仍由全局提示说明，这里负责的是「哪一项没存上」。
@@ -85,7 +110,7 @@ function SettingsSaveStatus({ feedback, label }: { feedback: SaveFeedback; label
             .closest('.settings-row')
             ?.querySelector<HTMLElement>('.settings-row-control :is(select, input, textarea, button):not(.settings-save-retry)');
           feedback.retry();
-          control?.focus();
+          if (control) focusThroughSave(control);
         }}
       >
         {t('settings.autosave.retry')}
