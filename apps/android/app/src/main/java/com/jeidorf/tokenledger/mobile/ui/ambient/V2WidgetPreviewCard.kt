@@ -81,6 +81,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
+import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricRow
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MiniMetric
 import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaStatusColor
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
@@ -483,7 +484,7 @@ internal fun V2WidgetPreview(
                 palette, stats.comparison, stats.trends,
                 Modifier.fillMaxWidth().height(92.dp), compact = true, animateChanges = false
             )
-            Row {
+            V2MetricRow {
                 V2MiniMetric(stringResource(R.string.ambient_metric_cost), v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency), palette, Modifier.weight(1f))
                 V2MetricDivider(palette)
                 V2MiniMetric(stringResource(R.string.hero_metric_records), v2FormatNumber(stats.summary.totalRequests), palette, Modifier.weight(1f))

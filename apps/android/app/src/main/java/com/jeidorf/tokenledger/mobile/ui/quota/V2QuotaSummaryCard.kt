@@ -178,10 +178,15 @@ internal fun V2QuotaSummaryRow(
             }
             if (availablePercent != null) {
                 // 数字不染色（§4.9）。档位写在下面那一行，颜色不再是唯一线索。
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("$availablePercent%", color = palette.text, style = LedgerType.numS)
+                Row {
+                    Text("$availablePercent%", color = palette.text, style = LedgerType.numS, modifier = Modifier.alignByBaseline())
                     Spacer(Modifier.width(LedgerSpace.xs))
-                    Text(res.getString(R.string.quota_summary_available), color = palette.muted, style = LedgerType.caption)
+                    Text(
+                        res.getString(R.string.quota_summary_available),
+                        color = palette.muted,
+                        style = LedgerType.caption,
+                        modifier = Modifier.alignByBaseline()
+                    )
                 }
             } else {
                 Text(

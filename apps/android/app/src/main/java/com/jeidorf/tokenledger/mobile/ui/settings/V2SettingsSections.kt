@@ -164,9 +164,10 @@ internal fun V2SettingsIcon(palette: MobileV2Palette, icon: ImageVector) {
 
 @Composable
 internal fun V2SettingsValue(palette: MobileV2Palette, label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        Text(label, color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.width(82.dp))
-        Text(value, color = palette.text, fontSize = LedgerFont.caption, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+    // 按首行基线对齐：一边只有西文、一边有中文时，按顶边摆会差出两三个像素。
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(label, color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.width(82.dp).alignByBaseline())
+        Text(value, color = palette.text, fontSize = LedgerFont.caption, modifier = Modifier.weight(1f).alignByBaseline(), textAlign = TextAlign.End)
     }
     HorizontalDivider(color = palette.divider)
 }

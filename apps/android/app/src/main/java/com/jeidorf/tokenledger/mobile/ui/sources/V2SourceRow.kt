@@ -76,7 +76,8 @@ internal fun V2SourceRow(
                 Icon(Icons.Default.ChevronRight, contentDescription = null, tint = palette.faint, modifier = Modifier.size(V2_ICON_INLINE))
             }
         }
-        Row(verticalAlignment = Alignment.Top) {
+        // 并排时数值和箭头都对着整行的正中，和用量拆分的行一个样子。
+        Row(verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically) {
             V2SourceTile(palette, label, color)
             Spacer(Modifier.width(12.dp))
             if (stacked) {

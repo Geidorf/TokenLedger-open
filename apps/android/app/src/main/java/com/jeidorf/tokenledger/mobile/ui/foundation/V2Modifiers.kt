@@ -132,7 +132,7 @@ internal fun Modifier.v2Bar(
     }
 }
 
-/** 行底的细数据条，见 [rememberV2Fill]。 */
+/** 行底的细数据条，见 [rememberV2Fill]。先画条、再把里面裁成圆角：圆角是给按下的水波纹的，不该把条的两头切斜。 */
 @Composable
 internal fun Modifier.v2DataBarBackground(
     palette: MobileV2Palette,
@@ -140,7 +140,7 @@ internal fun Modifier.v2DataBarBackground(
     fraction: Float
 ): Modifier {
     val filled = rememberV2Fill(palette, fraction)
-    return clip(RoundedCornerShape(LedgerRadius.sm)).drawWithCache {
+    return drawWithCache {
         val thickness = LedgerStroke.dataBarCompact.toPx()
         val barAlpha = if (palette.isEInk) 0.65f else 0.45f
         val barColor = (if (palette.isEInk) palette.text else color).copy(alpha = barAlpha)
@@ -157,7 +157,7 @@ internal fun Modifier.v2DataBarBackground(
                 )
             }
         }
-    }
+    }.clip(RoundedCornerShape(LedgerRadius.sm))
 }
 
 /** 占比、几步做完了几步：见 [v2Bar]。墨水屏没有浅底可用，空着的那截只留一圈边，和填满的分得开。 */

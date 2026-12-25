@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -169,7 +170,7 @@ internal fun V2FirstRunGuideContent(
                 V2GroupEyebrow(palette, stringResource(R.string.guide_eyebrow_progress, done, steps.size))
                 Spacer(Modifier.weight(1f))
                 // 四步都完成后没有「以后再说」了，但位子留着，下面的内容不上移。
-                V2Reserved(palette, visible = !allDone) {
+                V2Reserved(palette, visible = !allDone, modifier = Modifier.offset(x = LedgerSpace.md)) {
                     TextButton(onClick = onClose, modifier = Modifier.heightIn(min = V2_TOUCH_TARGET)) {
                         Text(stringResource(R.string.guide_later), style = LedgerType.label, color = palette.muted)
                     }

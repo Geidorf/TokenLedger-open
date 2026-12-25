@@ -94,6 +94,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LedgerMotion
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.PrivacyStore
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.RangeKey
@@ -873,8 +874,7 @@ private fun ShareSheetTitle(colors: ShareSheetColors) {
     Text(
         shareRes.getString(R.string.share_generate_title),
         color = colors.text,
-        fontSize = LedgerFont.title,
-        fontWeight = FontWeight.Bold,
+        style = LedgerType.titleL,
         modifier = Modifier.semantics { heading() }
     )
     Text(shareRes.getString(R.string.share_generate_subtitle), color = colors.muted, fontSize = LedgerFont.label)

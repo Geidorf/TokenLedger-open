@@ -465,6 +465,7 @@ private fun V2ActionIcon(
 
 /**
  * 卡片内的图标动作：48dp 触达区、24dp 视觉尺寸，无底色。停用与转动的规则同 [V2RoundIconButton]。
+ * 放在卡片右缘时由 [modifier] 右移 12dp，图标才和卡里别的内容右边对齐，命中区伸进卡片留白里。
  */
 @Composable
 internal fun V2IconAction(
@@ -472,6 +473,7 @@ internal fun V2IconAction(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = palette.blue,
     spinning: Boolean = false
@@ -482,7 +484,7 @@ internal fun V2IconAction(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
-        modifier = Modifier.size(V2_TOUCH_TARGET).semantics { onClick(contentDescription, null) }
+        modifier = modifier.size(V2_TOUCH_TARGET).semantics { onClick(contentDescription, null) }
     ) {
         V2ActionIcon(
             palette, icon, contentDescription, tint, enabled, spinning,

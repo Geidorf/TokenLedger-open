@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LocalSetDashboardCurrency
@@ -116,8 +117,7 @@ internal fun V2SourceAnalysis(
             Text(
                 if (showCost) v2FormatMoney(context, stats.summary.totalCost, masked, currency) else v2FormatTokens(totalTokens),
                 color = palette.text,
-                fontSize = LedgerFont.displaySmall,
-                fontWeight = FontWeight.SemiBold,
+                style = LedgerType.numL,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically).then(
                     if (showCost) Modifier.clickable(role = Role.Button, onClickLabel = res.getString(R.string.sources_switch_currency)) {
                         setCurrency(if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY)

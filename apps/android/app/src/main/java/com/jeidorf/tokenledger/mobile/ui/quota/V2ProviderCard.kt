@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile.ui.quota
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.jeidorf.tokenledger.mobile.toolChartSlot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -334,17 +336,16 @@ internal fun V2ProviderWindowRow(
                     V2QuotaHeadlineValue(palette, value, presentation.status, statusColor)
                 }
             } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
+                // 名字、数、「可用」三样字号不同，落在同一条基线上；名字折成两行时对着末行。
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
                         name, color = palette.text, style = LedgerType.label,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        modifier = Modifier.weight(1f).padding(end = 8.dp).alignBy(LastBaseline),
                         maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
-                    V2QuotaHeadlineValue(palette, value, presentation.status, statusColor)
+                    Box(Modifier.alignByBaseline()) {
+                        V2QuotaHeadlineValue(palette, value, presentation.status, statusColor)
+                    }
                 }
             }
         }
@@ -451,18 +452,17 @@ private fun V2QuotaHeadlineWithQualifier(
     presentation: QuotaHeadlinePresentation,
     numberStyle: TextStyle
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = presentation.primary,
+            modifier = Modifier.alignByBaseline(),
             color = palette.text,
             style = numberStyle
         )
         presentation.qualifier?.let {
             Text(
                 text = it,
+                modifier = Modifier.alignByBaseline(),
                 color = palette.muted,
                 style = LedgerType.caption
             )

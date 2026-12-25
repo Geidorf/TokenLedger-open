@@ -347,14 +347,15 @@ private fun V2CloudProviderRow(
                 color = palette.text,
                 fontSize = LedgerFont.label,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).alignByBaseline()
             )
             Spacer(Modifier.width(LedgerSpace.sm))
             Text(
                 v2FormatTokens(provider.total),
                 color = palette.text,
                 fontSize = LedgerFont.label,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.alignByBaseline()
             )
         }
         Text(
@@ -437,8 +438,13 @@ private fun V2CloudContextCard(palette: MobileV2Palette, dimensions: UsageDimens
                             }
                             .padding(vertical = LedgerSpace.sm, horizontal = LedgerSpace.xs)
                     ) {
-                        Text(sliceLabel, color = palette.text, fontSize = LedgerFont.label, modifier = Modifier.weight(1f))
-                        Text("${formatContextBytes(slice.averageBytes)} · $percent", color = palette.muted, fontSize = LedgerFont.label)
+                        Text(sliceLabel, color = palette.text, fontSize = LedgerFont.label, modifier = Modifier.weight(1f).alignByBaseline())
+                        Text(
+                            "${formatContextBytes(slice.averageBytes)} · $percent",
+                            color = palette.muted,
+                            fontSize = LedgerFont.label,
+                            modifier = Modifier.alignByBaseline()
+                        )
                     }
                 }
                 Spacer(Modifier.height(LedgerSpace.xs))

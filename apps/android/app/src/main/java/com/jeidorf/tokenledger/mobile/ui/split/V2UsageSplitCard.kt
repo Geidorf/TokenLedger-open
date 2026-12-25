@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.StatsData
@@ -147,8 +148,7 @@ internal fun V2UsageSplitCard(
                     Text(
                         format(result.total, metric),
                         color = palette.text,
-                        fontSize = LedgerFont.displaySmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = LedgerType.numL,
                         modifier = Modifier.weight(1f)
                     )
                 }

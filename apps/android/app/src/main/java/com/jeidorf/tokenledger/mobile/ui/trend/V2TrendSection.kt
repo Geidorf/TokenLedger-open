@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -33,7 +35,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import com.jeidorf.tokenledger.mobile.LedgerFont
@@ -130,7 +131,7 @@ internal fun V2TrendInsightCard(
                 }
             }
             // 眼睛只管费用。看 Token 时它隐去、位子还在：标题不会跟着变宽变窄，在原处再按一下也不会误把费用藏起来。
-            V2Reserved(palette, visible = !showTokens) {
+            V2Reserved(palette, visible = !showTokens, modifier = Modifier.offset(x = LedgerSpace.md)) {
                 val toggleMask = LocalToggleCostMask.current
                 IconButton(
                     onClick = toggleMask,
@@ -149,6 +150,8 @@ internal fun V2TrendInsightCard(
         Spacer(Modifier.height(4.dp))
         val formattedTokens = v2FormatTokens(displayedTokens)
         val formattedCost = v2FormatMoney(context, stats.summary.totalCost, isCostMasked, currency)
+        // 变化胶囊占和大数字那一行一样的高、居中摆，两个就对得齐；大字号放不下时它换到下一行。
+        val headlineHeight = with(LocalDensity.current) { LedgerType.numL.lineHeight.toDp() }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -181,11 +184,11 @@ internal fun V2TrendInsightCard(
                         }
                     )
             ) {
-                if (metricMode == ReportMetricMode.Tokens) {
-                    Text(formattedTokens, color = palette.text, fontSize = LedgerFont.displaySmall, fontWeight = FontWeight.SemiBold)
-                } else {
-                    Text(formattedCost, color = palette.text, fontSize = LedgerFont.displaySmall, fontWeight = FontWeight.SemiBold)
-                }
+                Text(
+                    if (metricMode == ReportMetricMode.Tokens) formattedTokens else formattedCost,
+                    color = palette.text,
+                    style = LedgerType.numL
+                )
                 Text(
                     resources.getString(
                         R.string.trend_switch_to,
@@ -205,7 +208,7 @@ internal fun V2TrendInsightCard(
             if (comparison != null) {
                 // 藏起费用时胶囊只隐去、位子还在；淡出途中仍是它原来那句，不会先露出费用的变化。
                 val hidden = !showTokens && isCostMasked
-                V2Reserved(palette, visible = !hidden) {
+                V2Reserved(palette, visible = !hidden, modifier = Modifier.heightIn(min = headlineHeight).wrapContentHeight()) {
                     HeroChangeCapsuleView(palette, rememberV2Held(heroChangeCapsule(comparison, delta), keep = hidden))
                 }
             }

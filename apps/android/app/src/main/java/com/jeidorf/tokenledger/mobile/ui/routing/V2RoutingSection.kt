@@ -372,10 +372,10 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
             .clearAndSetSemantics {
                 contentDescription = RoutingSnapshots.describe(flow) + "，" + rowAgo
             },
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // 右边的结果对着第一行：走过的路折成两行时也不往下掉，一列看下来都在同一处。
+        Column(Modifier.weight(1f).alignByBaseline(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 buildString {
                     append(flow.agent)
@@ -394,7 +394,11 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            Modifier.alignByBaseline(),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(routingPhaseLabel(flow, LocalContext.current.resources), color = phaseColor, style = LedgerType.labelS)
             Text(rowAgo, color = palette.faint, style = LedgerType.caption)
         }

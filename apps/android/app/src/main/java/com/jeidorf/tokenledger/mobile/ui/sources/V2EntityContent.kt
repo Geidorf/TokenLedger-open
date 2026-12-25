@@ -33,6 +33,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -47,12 +48,12 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jeidorf.tokenledger.mobile.CompositionEntry
 import com.jeidorf.tokenledger.mobile.DashboardEntity
 import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.EntityDashboard
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LocalToggleCostMask
@@ -100,6 +101,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageBelow
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.hero.V2KpiGrid
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
+import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricRow
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MiniMetric
 import com.jeidorf.tokenledger.mobile.ui.navigation.v2ScrolledUnder
 import com.jeidorf.tokenledger.mobile.ui.quota.V2QuotaStateCard
@@ -395,14 +397,13 @@ internal fun V2EntityHeroCard(
             V2TokenModeToggle(palette, tokenDisplayMode, onTokenDisplayModeChange)
         }
         Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
+        // 两个数落在同一条基线上。
+        Row {
             Text(
                 v2FormatTokens(displayedTokens),
                 color = palette.text,
-                fontSize = LedgerFont.display,
-                lineHeight = 40.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-1.1).sp
+                style = LedgerType.numXL,
+                modifier = Modifier.alignByBaseline()
             )
             Spacer(Modifier.weight(1f))
             val context = LocalContext.current
@@ -412,6 +413,7 @@ internal fun V2EntityHeroCard(
             Column(
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier
+                    .alignBy(LastBaseline)
                     .heightIn(min = 48.dp)
                     .widthIn(min = 48.dp)
                     .clip(RoundedCornerShape(8.dp))
@@ -473,7 +475,7 @@ internal fun V2EntityContextCard(
     V2Card(palette) {
         Text(res.getString(R.string.entity_context), color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
         Spacer(Modifier.height(8.dp))
-        Row {
+        V2MetricRow {
             V2MiniMetric(res.getString(R.string.entity_active_days), res.getString(R.string.entity_active_days_value, entity.activity.activeDays), palette, Modifier.weight(1f))
             V2MetricDivider(palette)
             V2MiniMetric(res.getString(R.string.entity_peak), v2FormatTokens(entity.peak.tokens), palette, Modifier.weight(1f))
@@ -518,8 +520,7 @@ internal fun V2EntityMachineRow(
             .v2DataBarBackground(palette, palette.green, fraction)
             .semantics(mergeDescendants = true) {
                 contentDescription = "$label，$value"
-            }
-            .padding(horizontal = 8.dp),
+            },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -546,7 +547,6 @@ internal fun V2EntityModelsCard(
     val visibleModels = entity.composition.models.take(8)
     val modelMaximum = visibleModels.mapNotNull { v2CompositionTokens(it, tokenDisplayMode) }.maxOrNull() ?: 0L
     V2Card(palette) {
-        Spacer(Modifier.height(6.dp))
         V2RankedRows(palette, visibleModels, identity = { it.value }, spacing = LedgerSpace.xs) { _, model ->
             val modelTokens = v2CompositionTokens(model, tokenDisplayMode)
             V2SourceRow(

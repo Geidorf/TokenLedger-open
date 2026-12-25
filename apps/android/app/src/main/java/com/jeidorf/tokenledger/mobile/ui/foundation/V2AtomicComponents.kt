@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -565,9 +566,11 @@ internal fun V2StableChoiceText(
  *
  * 数字不换行（§3.7），窄格加大字体时旧写法 `maxLines = 1, softWrap = false` 会把「¥132.46」
  * 裁成「¥132.4」——读成另一个数。这里从 [style] 的字号起往下试，取第一档整段放得下的；
- * 格高固定取首选字号那一行，缩档的字在里面垂直居中，换档不会让格子忽高忽低。
+ * 格高固定取首选字号那一行，写的字都落在这一行的基线上：缩了档、数字后面跟着中文单位（中文字面高，
+ * 整行会被往下推几个像素），都和旁边的格子在一条线上，格子也不会忽高忽低。
  * 缩到 [minFontSize] 仍放不下才折行（最多两行），宁可折行也不丢位。
  * 每档各合成一份文字，测量时只摆放选中的那一份：不重组、不闪，其余几份不绘制、不进无障碍树。
+ * 最前面那个「0」只用来量基线，从不摆出来。
  */
 @Composable
 internal fun V2FittedValueText(
@@ -582,6 +585,7 @@ internal fun V2FittedValueText(
     }
     Layout(
         content = {
+            Text("0", style = style, maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics { })
             styles.forEach { candidate ->
                 Text(
                     text,
@@ -603,7 +607,8 @@ internal fun V2FittedValueText(
         },
         modifier = modifier.semantics { this.text = AnnotatedString(text) }
     ) { measurables, constraints ->
-        val singleLine = measurables.dropLast(1).map { it.measure(Constraints()) }
+        val ruler = measurables.first().measure(Constraints())
+        val singleLine = measurables.subList(1, measurables.lastIndex).map { it.measure(Constraints()) }
         val index = v2FirstFittingIndex(singleLine.map { it.width }, constraints.maxWidth)
         val chosen = if (index != null) {
             singleLine[index]
@@ -612,8 +617,9 @@ internal fun V2FittedValueText(
         }
         val height = maxOf(singleLine.first().height, chosen.height)
             .coerceIn(constraints.minHeight, constraints.maxHeight)
+        val top = if (index != null) ruler[FirstBaseline] - chosen[FirstBaseline] else (height - chosen.height) / 2
         layout(chosen.width.coerceIn(constraints.minWidth, constraints.maxWidth), height) {
-            chosen.placeRelative(0, (height - chosen.height) / 2)
+            chosen.placeRelative(0, top)
         }
     }
 }

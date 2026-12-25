@@ -53,6 +53,7 @@ import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.FilterOption
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
@@ -91,8 +92,7 @@ internal fun V2FilterSheetContent(
         Text(
             stringResource(R.string.filter_title),
             color = palette.text,
-            fontSize = LedgerFont.title,
-            fontWeight = FontWeight.SemiBold,
+            style = LedgerType.titleL,
             modifier = Modifier.semantics { heading() }
         )
         // 只滚动条件区。窄屏、大字或软键盘出现时，清除和完成仍在手边。

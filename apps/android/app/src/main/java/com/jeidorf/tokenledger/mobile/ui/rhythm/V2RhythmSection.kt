@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.rhythm.ActivityRhythm
 import com.jeidorf.tokenledger.mobile.rhythm.RhythmReadFailure
 import com.jeidorf.tokenledger.mobile.stableToolColorIndex
@@ -139,7 +140,7 @@ private fun V2RhythmSummaryCard(palette: MobileV2Palette, rhythm: ActivityRhythm
         )
         V2LastResultNote(palette, lastResult)
         Spacer(Modifier.height(LedgerSpace.sm))
-        Text(v2FormatTokens(summary.tokens), color = palette.text, fontSize = LedgerFont.displaySmall, fontWeight = FontWeight.SemiBold)
+        Text(v2FormatTokens(summary.tokens), color = palette.text, style = LedgerType.numL)
         Text(res.getString(R.string.rhythm_effective_tokens), color = palette.muted, fontSize = LedgerFont.caption)
         Spacer(Modifier.height(LedgerSpace.sm))
         Text(

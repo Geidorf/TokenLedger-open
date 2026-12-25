@@ -6054,8 +6054,8 @@ test('安卓趋势图：换了数据旧图盖着淡出，读数跟手而不挡�
   const card = androidUiDeclaration('V2TrendInsightCard');
   assert.match(card, /readingKey = stats\.meta\?\.query/u);
   // 切指标时眼睛与变化胶囊只隐去、位子还在；藏着费用时胶囊里仍是原来那句，淡出途中不会先露出费用的变化。
-  assert.match(card, /V2Reserved\(palette, visible = !showTokens\)/u);
-  assert.match(card, /V2Reserved\(palette, visible = !hidden\) \{\s*HeroChangeCapsuleView\(palette, rememberV2Held\([\s\S]*?keep = hidden\)\)/u);
+  assert.match(card, /V2Reserved\(palette, visible = !showTokens\b/u);
+  assert.match(card, /V2Reserved\(palette, visible = !hidden\b[^\n]*\{\s*HeroChangeCapsuleView\(palette, rememberV2Held\([\s\S]*?keep = hidden\)\)/u);
 });
 
 test('安卓选日期的两个对话框：写得出选中的日子，开着时后台刷新和转屏都不抹掉手上点好的', () => {
@@ -6097,6 +6097,31 @@ test('安卓会话节律的两张图：钟点正对着自己的柱子，星期�
       .map((match) => `${path.basename(file)}: ${match[0]}`)
   );
   assert.deepEqual(rawPixels, [], `画布里直接写了像素：${rawPixels.join('；')}`);
+});
+
+test('安卓一排数字落在同一条基线上，同一级的大数与面板标题各处一个样子', () => {
+  // 数字后面跟着中文单位时，中文字面高，整行会被往下推几个像素；缩了档的字也会浮起来。一律按首选字号的基线摆。
+  assert.match(androidUiDeclaration('V2FittedValueText'), /ruler\[FirstBaseline\] - chosen\[FirstBaseline\]/u);
+  // 大数写死字号就没有等宽数字：后台刷新时每个数都会左右晃；字距、行高也各处不一样。
+  const bareHeadlines = androidDashboardUiFiles().flatMap((file) =>
+    [...readSource(file).matchAll(/fontSize = LedgerFont\.display(?:Small)?\b/gu)].map(() => path.basename(file))
+  );
+  assert.deepEqual(bareHeadlines, [], `大数应使用 LedgerType.numXL / numL：${bareHeadlines.join('；')}`);
+  assert.match(androidUiDeclaration('V2FilterSheetContent'), /style = LedgerType\.titleL/u);
+  assert.match(
+    readSource(path.join(ANDROID_MOBILE_DIR, 'share', 'SharePosterUi.kt')),
+    /fun ShareSheetTitle\([\s\S]{0,300}?style = LedgerType\.titleL/u
+  );
+  // 卡片里的一行指标格第一格与卡里别的字左边对齐；竖线立在这一行的正中，不顶着上沿。
+  for (const name of ['V2EntityContextCard', 'V2WidgetPreview']) {
+    assert.match(androidUiDeclaration(name), /V2MetricRow \{\s*V2MiniMetric\(/u, `${name} 的指标行应使用 V2MetricRow`);
+  }
+  assert.match(androidUiDeclaration('RowScope.V2MetricDivider'), /\.align\(Alignment\.CenterVertically\)/u);
+  // 行底的条先画、再裁：圆角是给按下的水波纹的，先裁会把条的两头切斜。
+  assert.match(
+    androidUiDeclaration('Modifier.v2DataBarBackground'),
+    /return drawWithCache \{[\s\S]*\}\.clip\(RoundedCornerShape\(LedgerRadius\.sm\)\)/u
+  );
 });
 
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */

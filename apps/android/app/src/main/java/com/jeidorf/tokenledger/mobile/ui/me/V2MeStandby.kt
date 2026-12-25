@@ -112,7 +112,7 @@ private fun V2MeStandbyStage(
     val largeText = LocalDensity.current.fontScale >= 1.5f
     Column(verticalArrangement = Arrangement.spacedBy(LedgerSpace.sm)) {
         val title: @Composable () -> Unit = {
-            Column {
+            Column(Modifier.padding(horizontal = 2.dp)) {
                 Text(
                     stringResource(R.string.me_standby_preview),
                     color = palette.muted,

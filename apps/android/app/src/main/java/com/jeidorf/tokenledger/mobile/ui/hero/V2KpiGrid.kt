@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,9 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
@@ -116,10 +119,26 @@ internal fun V2MiniMetric(
     }
 }
 
-/** 指标格之间的 1dp 竖向装饰线（§4.5 格间 `divider`，无外框）。 */
+/** 指标格之间的 1dp 竖向装饰线（§4.5 格间 `divider`，无外框），立在这一行的正中。 */
 @Composable
-internal fun V2MetricDivider(palette: MobileV2Palette) {
-    Box(Modifier.width(LedgerStroke.hairline).height(32.dp).background(palette.divider))
+internal fun RowScope.V2MetricDivider(palette: MobileV2Palette) {
+    Box(Modifier.align(Alignment.CenterVertically).width(LedgerStroke.hairline).height(32.dp).background(palette.divider))
+}
+
+/**
+ * 卡片里的一行指标格。格子自己左右各留 8dp 给竖线，这一行就往两边各伸出 8dp：
+ * 第一格的字和卡里别的字左边对齐。
+ */
+@Composable
+internal fun V2MetricRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.layout { measurable, constraints ->
+            val overhang = LedgerSpace.sm.roundToPx()
+            val row = measurable.measure(constraints.offset(horizontal = overhang * 2))
+            layout(row.width - overhang * 2, row.height) { row.place(-overhang, 0) }
+        },
+        content = content
+    )
 }
 
 @Composable
