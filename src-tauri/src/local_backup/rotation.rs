@@ -12,11 +12,12 @@
 //! The hold ends when a later backup counts the rows again (the scan or a
 //! restore brought them back), when the user restores this computer's backup and
 //! no count is possible, or when the user says the old ones can go. Rows the
-//! user cleaned up are not a loss: the comparison starts over after a clean-up.
+//! user cleaned up are not a loss: the count is kept by day, and days before the
+//! clean-up date are left out on both sides.
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Local, SecondsFormat, Utc};
+use chrono::{DateTime, Local, NaiveDateTime, NaiveTime, SecondsFormat, Utc};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
@@ -35,11 +36,14 @@ const ALWAYS_NOTABLE_ROWS: i64 = 1_000;
 pub struct Baseline {
     /// The newest row's ledger time.
     pub last: String,
-    /// Rows per computer, so rows restored from another one hide no loss.
-    pub rows: BTreeMap<String, i64>,
-    /// The last clean-up before it.
-    pub cleaned_at: Option<String>,
+    /// Rows per computer and ledger day. Per computer, so rows restored from
+    /// another one hide no loss; per day, so days cleaned up later can be left
+    /// out of the comparison.
+    pub rows: DayCounts,
 }
+
+/// computer → ledger day (`YYYY-MM-DD`) → rows.
+type DayCounts = BTreeMap<String, BTreeMap<String, i64>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,13 +80,48 @@ pub struct Rotation {
     pub handled_repair: Option<String>,
 }
 
-fn rows_until(conn: &Connection, last: Option<&str>) -> rusqlite::Result<BTreeMap<String, i64>> {
-    conn.prepare(
-        "SELECT machine_id, COUNT(*) FROM token_logs
-          WHERE ?1 IS NULL OR timestamp <= ?1 GROUP BY machine_id",
-    )?
-    .query_map([last], |row| Ok((row.get(0)?, row.get(1)?)))?
-    .collect()
+fn rows_until(conn: &Connection, last: &str) -> rusqlite::Result<DayCounts> {
+    let mut stmt = conn.prepare(
+        "SELECT machine_id, substr(timestamp, 1, 10), COUNT(*) FROM token_logs
+          WHERE timestamp <= ?1 GROUP BY 1, 2",
+    )?;
+    let mut rows = stmt.query([last])?;
+    let mut counts = DayCounts::new();
+    while let Some(row) = rows.next()? {
+        counts
+            .entry(row.get(0)?)
+            .or_default()
+            .insert(row.get(1)?, row.get(2)?);
+    }
+    Ok(counts)
+}
+
+/// Rows per computer from the ledger day `since` on.
+fn totals_since(counts: &DayCounts, since: Option<&str>) -> BTreeMap<String, i64> {
+    counts
+        .iter()
+        .map(|(machine, days)| {
+            let kept = days
+                .iter()
+                .filter(|(day, _)| since.is_none_or(|since| day.as_str() >= since));
+            (machine.clone(), kept.map(|(_, rows)| rows).sum())
+        })
+        .collect()
+}
+
+/// The first ledger day no clean-up has touched, given the cutoff in ledger
+/// time. A cutoff inside a day (cleaned up in another time zone) leaves that
+/// day out as well.
+fn first_whole_day(cutoff: &str) -> Result<String, String> {
+    let cutoff = NaiveDateTime::parse_from_str(cutoff, "%Y-%m-%d %H:%M:%S")
+        .map_err(|error| error.to_string())?;
+    let whole = cutoff.time() == NaiveTime::MIN;
+    let day = if whole {
+        cutoff.date()
+    } else {
+        cutoff.date().succ_opt().unwrap_or(cutoff.date())
+    };
+    Ok(day.to_string())
 }
 
 fn missing_rows(before: &BTreeMap<String, i64>, now: &BTreeMap<String, i64>) -> i64 {
@@ -95,13 +134,6 @@ fn missing_rows(before: &BTreeMap<String, i64>, now: &BTreeMap<String, i64>) -> 
 fn notable(missing: i64, before: &BTreeMap<String, i64>) -> bool {
     let total: i64 = before.values().sum();
     missing >= ALWAYS_NOTABLE_ROWS || (missing >= NOTABLE_ROWS && missing * 100 >= total)
-}
-
-pub(super) fn cleaned_at(app: &AppContext) -> Option<String> {
-    ledger_retention::load(&app.db_path())
-        .ok()
-        .flatten()
-        .map(|retention| retention.cleaned_at())
 }
 
 /// `at` written the way backup file names are.
@@ -119,19 +151,24 @@ pub(super) fn after_backup(
     has_older: impl Fn(&str) -> bool,
 ) -> Result<Rotation, String> {
     let conn = db::get_connection(&app.db_path()).map_err(|error| error.to_string())?;
-    let cleaned_at = cleaned_at(app);
-    let missing = match &previous.baseline {
-        Some(baseline) if baseline.cleaned_at == cleaned_at => {
-            let now = rows_until(&conn, Some(&baseline.last)).map_err(|error| error.to_string())?;
-            let missing = missing_rows(&baseline.rows, &now);
-            Some(if notable(missing, &baseline.rows) {
+    let since = ledger_retention::load(&app.db_path())?
+        .map(|retention| first_whole_day(&retention.local_cutoff()))
+        .transpose()?;
+    let missing = previous
+        .baseline
+        .as_ref()
+        .map(|baseline| {
+            let before = totals_since(&baseline.rows, since.as_deref());
+            let now = totals_since(&rows_until(&conn, &baseline.last)?, since.as_deref());
+            let missing = missing_rows(&before, &now);
+            Ok::<_, rusqlite::Error>(if notable(missing, &before) {
                 missing
             } else {
                 0
             })
-        }
-        _ => None,
-    };
+        })
+        .transpose()
+        .map_err(|error| error.to_string())?;
     let last: Option<String> = conn
         .query_row("SELECT MAX(timestamp) FROM token_logs", [], |row| {
             row.get(0)
@@ -140,9 +177,8 @@ pub(super) fn after_backup(
     let current = last
         .map(|last| {
             Ok::<_, rusqlite::Error>(Baseline {
-                rows: rows_until(&conn, Some(&last))?,
+                rows: rows_until(&conn, &last)?,
                 last,
-                cleaned_at,
             })
         })
         .transpose()
@@ -233,5 +269,24 @@ mod tests {
         now.insert("other".to_string(), 5_000);
         assert_eq!(missing_rows(&rows(300), &now), 200);
         assert_eq!(missing_rows(&rows(300), &rows(900)), 0);
+    }
+
+    #[test]
+    fn a_cutoff_inside_a_day_leaves_that_day_out() {
+        assert_eq!(
+            first_whole_day("2026-12-01 00:00:00").unwrap(),
+            "2026-12-01"
+        );
+        assert_eq!(
+            first_whole_day("2026-12-31 05:00:00").unwrap(),
+            "2027-01-01"
+        );
+        let days = [("2026-12-01", 3), ("2026-12-02", 4)];
+        let counts = DayCounts::from([(
+            "pc".to_string(),
+            days.map(|(day, rows)| (day.to_string(), rows)).into(),
+        )]);
+        assert_eq!(totals_since(&counts, None), rows(7));
+        assert_eq!(totals_since(&counts, Some("2026-12-02")), rows(4));
     }
 }

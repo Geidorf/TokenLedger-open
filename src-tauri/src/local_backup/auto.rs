@@ -266,17 +266,10 @@ pub fn resume_pruning(app: &AppContext, secrets: &dyn SecretStore) -> Result<Aut
 /// that the next backup can check by counting rows is left to it; one with
 /// nothing to count against ends here.
 pub(super) fn ledger_restored(app: &AppContext) {
-    let cleaned_at = rotation::cleaned_at(app);
     let _guard = config_lock();
     let mut config = load(app);
-    let countable = config
-        .rotation
-        .baseline
-        .as_ref()
-        .is_some_and(|baseline| baseline.cleaned_at == cleaned_at);
-    if config.rotation.hold.is_some() && !countable {
+    if config.rotation.hold.is_some() && config.rotation.baseline.is_none() {
         config.rotation.hold = None;
-        config.rotation.baseline = None;
         if let Err(error) = store(app, &config) {
             log::warn!("resuming backup pruning after a restore failed: {error}");
         }

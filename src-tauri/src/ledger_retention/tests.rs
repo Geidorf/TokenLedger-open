@@ -49,7 +49,6 @@ fn a_later_clean_up_of_an_earlier_date_never_moves_the_cutoff_back() {
     )
     .unwrap();
     assert_eq!(second.cutoff, first.cutoff);
-    assert_ne!(second.cleaned_at(), first.cleaned_at());
 }
 
 #[test]

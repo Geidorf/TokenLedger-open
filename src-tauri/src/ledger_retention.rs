@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::private_app_data;
@@ -30,8 +30,6 @@ const LEDGER_TIME: &str = "%Y-%m-%d %H:%M:%S";
 pub(crate) struct Retention {
     /// 早于这一刻的记录已被永久清理。
     cutoff: DateTime<Utc>,
-    /// 最近一次清理的时间；自动备份据此知道行数变少是用户自己清理的。
-    cleaned_at: DateTime<Utc>,
 }
 
 /// `date` 当天在 `timezone` 里的第一个时刻；夏令时跳过零点的地方取跳过之后的那一刻。
@@ -58,7 +56,6 @@ impl Retention {
         let cutoff = start_of_day(date, timezone)?.min(just_now);
         Some(Self {
             cutoff: previous.map_or(cutoff, |previous| previous.cutoff.max(cutoff)),
-            cleaned_at: now,
         })
     }
 
@@ -93,10 +90,6 @@ impl Retention {
     /// 界线写成账本时间的样子，给 SQL 比较用。
     pub(crate) fn local_cutoff(&self) -> String {
         self.local_cutoff_in(&Local)
-    }
-
-    pub(crate) fn cleaned_at(&self) -> String {
-        self.cleaned_at.to_rfc3339_opts(SecondsFormat::Millis, true)
     }
 }
 

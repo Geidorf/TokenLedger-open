@@ -367,6 +367,28 @@ fn cleaning_up_old_rows_holds_nothing() {
 }
 
 #[test]
+fn cleaning_up_during_a_hold_still_lets_the_rows_coming_back_end_it() {
+    let schedule = Schedule::new(2);
+    schedule.pc.fill(100, "2026-01-20 10:00:00");
+    schedule.pc.fill(100, "2026-10-20 10:00:00");
+    schedule.back_up();
+    schedule.back_up();
+    schedule.lose_rows("2026-10-20 10:00:00");
+    schedule.back_up();
+    assert_eq!(schedule.hold().unwrap().missing, Some(100));
+
+    // The cleaned rows are neither a loss nor a sign that the others are back.
+    cleanup_db_impl(&schedule.pc.app, "2026-02-01".to_string()).unwrap();
+    schedule.back_up();
+    assert_eq!(schedule.hold().unwrap().missing, Some(100));
+
+    schedule.pc.fill(100, "2026-10-20 10:00:00");
+    schedule.back_up();
+    assert_eq!(schedule.hold(), None);
+    assert_eq!(schedule.names().len(), 2);
+}
+
+#[test]
 fn a_rebuild_with_nothing_to_compare_holds_until_the_user_settles_it() {
     let schedule = Schedule::new(2);
     schedule.pc.fill(50, "2026-10-20 10:00:00");
