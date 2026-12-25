@@ -345,7 +345,7 @@ internal fun formatScrubAccessibilityDescription(
             ?.let { look.text(R.string.trend_cost_value, it) }
             ?: look.text(R.string.daily_amount_unavailable_accessibility)
     }
-    val reqLabel = look.text(R.string.detail_record_count, formatInteger(readout.requests))
+    val reqLabel = recordCountText(readout.requests, look)
     return listOf(timeLabel, mainLabel, reqLabel).joinToString(look.text(R.string.a11y_list_separator))
 }
 

@@ -184,7 +184,7 @@ internal fun V2KpiGrid(
         V2KpiSpec(
             res.getString(R.string.kpi_active_models),
             v2FormatNumber(stats.models.size.toLong()),
-            res.getString(R.string.kpi_tools_in_use, stats.tools.size),
+            res.getQuantityString(R.plurals.kpi_tools_in_use, stats.tools.size, stats.tools.size),
             palette.violet
         )
     )

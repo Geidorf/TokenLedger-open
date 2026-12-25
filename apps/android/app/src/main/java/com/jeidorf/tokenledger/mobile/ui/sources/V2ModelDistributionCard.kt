@@ -59,6 +59,8 @@ import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.pluralQuantity
+import com.jeidorf.tokenledger.mobile.recordCountText
 
 /** 模型卡的排序指标。**不带 `label`**：措辞在 `models_metric_tokens/cost`（ADR-ARCH-268）。 */
 internal enum class ModelMetricMode { Tokens, Cost }
@@ -133,17 +135,17 @@ internal fun V2ModelDistributionCard(
                     color = palette.violet,
                     label = model.name,
                     value = v2FormatTokens(value),
-                    note = res.getString(
-                        R.string.models_row_note,
+                    note = listOf(
                         v2Share(value, max(totalModelTokens, 1L)),
                         cacheNote,
-                        v2FormatNumber(model.requests)
-                    ),
+                        recordCountText(model.requests, res)
+                    ).joinToString(" · "),
                     barFraction = normalizedDataBarFraction(value, maxTokens),
                     onClick = { onOpenModel(model.name) },
                     accessibilityValue = res.getString(R.string.models_accessibility_tokens, formatInteger(value)),
-                    accessibilityNote = res.getString(
-                        R.string.models_accessibility_note,
+                    accessibilityNote = res.getQuantityString(
+                        R.plurals.models_accessibility_note,
+                        pluralQuantity(model.requests),
                         v2Share(value, max(totalModelTokens, 1L)),
                         formatInteger(model.cached),
                         formatInteger(model.requests)

@@ -720,6 +720,21 @@ function workflowsText(root, readFile) {
 }
 
 /**
+ * 资源文件里每一条要显示的文字。`<plurals>` 的每个数量各算一条，名字写成 `键#数量`，
+ * 逐条核的判据（占位符、打包时丢字）就不用各自再认一遍 `<item>`。
+ */
+function androidTexts(content) {
+  const texts = [...content.matchAll(/<string name="([\w.]+)"[^>]*>([\s\S]*?)<\/string>/gu)]
+    .map(([, name, value]) => ({ name, value }));
+  for (const [, key, items] of content.matchAll(/<plurals name="([\w.]+)"[^>]*>([\s\S]*?)<\/plurals>/gu)) {
+    for (const [, quantity, value] of items.matchAll(/<item quantity="(\w+)">([\s\S]*?)<\/item>/gu)) {
+      texts.push({ name: `${key}#${quantity}`, value });
+    }
+  }
+  return texts;
+}
+
+/**
  * 安卓侧的每条字符串资源、每个资源文件都必须真的被用到。
  *
  * 桌面早就有这条原则（`check-unused-exports`：导出但没人 import 就是多余接口）。安卓侧的资源是**另一种
@@ -789,16 +804,16 @@ export function findAndroidUnusedResourceDrift(root = ROOT, readFile = (file) =>
       } catch {
         continue;
       }
-      for (const match of content.matchAll(/<string name="([\w.]+)"/gu)) names.add(match[1]);
+      for (const [, kind, name] of content.matchAll(/<(string|plurals) name="([\w.]+)"/gu)) names.add(`${kind}/${name}`);
     }
   }
-  for (const name of names) {
-    const referenced = new RegExp(`(R\\.string\\.${name.replaceAll('.', '\\.')}\\b|@string/${name.replaceAll('.', '\\.')}\\b)`, 'u').test(text);
-    if (referenced) continue;
+  for (const entry of names) {
+    const [kind, name] = entry.replaceAll('.', '\\.').split('/');
+    if (new RegExp(`(R\\.${kind}\\.${name}\\b|@${kind}/${name}\\b)`, 'u').test(text)) continue;
     drift.push({
       kind: 'android-string-unused',
-      signature: `string/${name}`,
-      detail: `安卓字符串资源没人引用：${name}`,
+      signature: entry,
+      detail: `安卓字符串资源没人引用：${entry}`,
     });
   }
   return drift;
@@ -815,8 +830,8 @@ export function findAndroidUnusedResourceDrift(root = ROOT, readFile = (file) =>
  * - **缺英文**：`values/` 有、`values-en/` 没有 → 英文界面下会掉回中文；
  * - **多英文**：`values-en/` 有、`values/` 没有 → 源文案被删了，译文成了没人知道的死条目。
  *
- * 只核 `<string>`（与「安卓资源必须被引用」一致）；`plurals` / `string-array` 将来加了再说，
- * 现在一条都没有，写进来只会是没被测过的分支。
+ * 核 `<string>` 与 `<plurals>`（与「安卓资源必须被引用」一致）；一边是 `<string>`、另一边是 `<plurals>`
+ * 也算没成对，取法不同，运行时会找不到。`string-array` 一条都没有，写进来只会是没被测过的分支。
  */
 /**
  * 同一个 values 通配目录里的资源键不得重复定义。
@@ -889,7 +904,9 @@ export function findAndroidStringLocaleDrift(root = ROOT, readFile = (file) => f
       } catch {
         continue;
       }
-      for (const match of content.matchAll(/<string name="([\w.]+)"/gu)) keys.add(match[1]);
+      for (const [, kind, name] of content.matchAll(/<(string|plurals) name="([\w.]+)"/gu)) {
+        keys.add(kind === 'plurals' ? `plurals/${name}` : name);
+      }
     }
     return keys;
   };
@@ -945,6 +962,7 @@ export function findAndroidStringLocaleDrift(root = ROOT, readFile = (file) => f
  * - **插值混进资源**：值里出现 `${` 或 `$name`，在任何语言目录都是错的；
  * - **占位符不一致**：同一个键在 `values/` 与语言目录里的 `%1$s` 序号集合必须完全相同。
  *   少一个会让 `getString(id, arg)` 抛 `IllegalFormatException`，多一个则静默丢掉实参。
+ *   `<plurals>` 的每个数量都和 `values/` 的 `other` 比：调用点传的是同一组实参。
  */
 export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
@@ -955,7 +973,6 @@ export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file)
     return [];
   }
 
-  // 只收 `<string>`：`plurals` 的 `quantity` 各写一份，口径不同（与「成对」判据同一条边界）。
   const readStrings = (folder) => {
     const entries = new Map();
     let files = [];
@@ -971,9 +988,7 @@ export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file)
       } catch {
         continue;
       }
-      for (const match of content.matchAll(/<string name="([\w.]+)"[^>]*>([\s\S]*?)<\/string>/gu)) {
-        entries.set(match[1], match[2]);
-      }
+      for (const { name, value } of androidTexts(content)) entries.set(name, value);
     }
     return entries;
   };
@@ -999,7 +1014,8 @@ export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file)
       return { text: 'mixed', explicit: [], implicit: [], literalPercent: sawLiteralPercent };
     }
     if (explicit.length) {
-      return { text: explicit.slice().sort().join(','), explicit, implicit, literalPercent: sawLiteralPercent };
+      // 同一个参数在一句里用两次是合法的（英文「7/2026 · through 7/15」的月份），只比用到了哪几个。
+      return { text: [...new Set(explicit)].sort().join(','), explicit, implicit, literalPercent: sawLiteralPercent };
     }
     return { text: implicit.length ? `implicit:${implicit.join(',')}` : '', explicit, implicit, literalPercent: sawLiteralPercent };
   };
@@ -1022,7 +1038,7 @@ export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file)
       }
       if (folder === 'values') continue;
       // `values` 自己那条已经报过插值了，再拿它当基准只会多出一条噪音。
-      const source = base.get(key) ?? '';
+      const source = base.get(key) ?? base.get(key.replace(/#\w+$/u, '#other')) ?? '';
       if (interpolation.test(withoutPlaceholders(source))) continue;
       const expected = formatSignature(source);
       const actual = formatSignature(value);
@@ -1038,15 +1054,15 @@ export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file)
 }
 
 /**
- * 安卓字符串资源**首尾的空白会被 aapt2 去掉**，要保留就得整句加双引号（ADR-ARCH-254）。
+ * 安卓字符串资源里**打包时会被 aapt2 去掉的字**：首尾的空白，和没转义的双引号（ADR-ARCH-254）。
  *
  * 规矩早就写下了，却没有东西拦：后来的英文译文里又有 18 条以空格开头或结尾，分句因此粘在一起，
- * 读成「120K effective tokens;Weekend: …」「12 data pointspoints」这样。中文靠全角标点分句，
- * 看不出来，截图基线也几乎全是中文，所以得由门禁来看。
+ * 读成「120K effective tokens;Weekend: …」「12 data pointspoints」这样；另有 2 条在句中直接写 `"`，
+ * 引号到了界面上就不见了。中文靠全角标点，看不出来，截图基线也几乎全是中文，所以得由门禁来看。
  *
- * 加了引号的值第一个字符就是 `"`，首尾没有裸空白，天然通过。
+ * 整句用双引号包着的，那对引号本来就是给 aapt2 看的：第一个字符是 `"`，首尾没有裸空白，天然通过。
  */
-export function findAndroidStringEdgeSpaces(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+export function findAndroidStringLostCharacters(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
   let folders = [];
   try {
@@ -1058,13 +1074,56 @@ export function findAndroidStringEdgeSpaces(root = ROOT, readFile = (file) => fs
   const drift = [];
   for (const folder of folders) {
     for (const file of fs.readdirSync(path.join(resRoot, folder)).filter((name) => name.endsWith('.xml')).sort()) {
+      for (const { name, value } of androidTexts(readFile(path.join(resRoot, folder, file)))) {
+        if (value !== value.trim()) {
+          drift.push({
+            kind: 'android-string-edge-space',
+            signature: `${folder}:${name}`,
+            detail: `安卓字符串 ${folder}/${name} 首尾有空白，打包时会被去掉，前后的词会粘在一起（整句加双引号，或去掉空白）`,
+          });
+        } else if (/(?<!\\)"/u.test(value.replace(/^"([\s\S]*)"$/u, '$1'))) {
+          drift.push({
+            kind: 'android-string-bare-quote',
+            signature: `${folder}:${name}`,
+            detail: `安卓字符串 ${folder}/${name} 里有没转义的双引号，打包时会被去掉（引文用 “ ”，真要写就用 \\"）`,
+          });
+        }
+      }
+    }
+  }
+  return drift;
+}
+
+/**
+ * 带数目的句子（`<plurals>`）要写全这种语言分得清的数量，也不写用不到的。
+ *
+ * 英文分 `one` 与 `other`，漏了 `one` 界面上就是「1 devices」；中文名词不随数目变，只有 `other`，
+ * 多写的 `one` 系统永远不会取，改文案时却会漏改，成了没人知道的死条目。
+ */
+const ANDROID_PLURAL_QUANTITIES = new Map([
+  ['values', ['other']],
+  ['values-en', ['one', 'other']],
+]);
+
+export function findAndroidPluralQuantityDrift(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  const drift = [];
+  for (const [folder, expected] of ANDROID_PLURAL_QUANTITIES) {
+    let files = [];
+    try {
+      files = fs.readdirSync(path.join(resRoot, folder)).filter((name) => name.endsWith('.xml')).sort();
+    } catch {
+      continue;
+    }
+    for (const file of files) {
       const content = readFile(path.join(resRoot, folder, file));
-      for (const [, key, value] of content.matchAll(/<string name="([\w.]+)"[^>]*>([\s\S]*?)<\/string>/gu)) {
-        if (value === value.trim()) continue;
+      for (const [, key, items] of content.matchAll(/<plurals name="([\w.]+)"[^>]*>([\s\S]*?)<\/plurals>/gu)) {
+        const actual = [...items.matchAll(/<item quantity="(\w+)"/gu)].map(([, quantity]) => quantity).sort();
+        if (actual.join() === expected.join()) continue;
         drift.push({
-          kind: 'android-string-edge-space',
+          kind: 'android-plural-quantity',
           signature: `${folder}:${key}`,
-          detail: `安卓字符串 ${folder}/${key} 首尾有空白，打包时会被去掉，前后的词会粘在一起（整句加双引号，或去掉空白）`,
+          detail: `安卓带数目的句子 ${folder}/${key} 写了 [${actual.join('、')}]，这种语言要的是 [${expected.join('、')}]`,
         });
       }
     }
@@ -3331,7 +3390,8 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const rustSubmoduleCycles = findRustSubmoduleCycles(root);
   const androidPackageCycles = findAndroidPackageCycles(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
-  const androidStringEdgeSpaces = findAndroidStringEdgeSpaces(root);
+  const androidStringLostCharacters = findAndroidStringLostCharacters(root);
+  const androidPluralQuantityDrift = findAndroidPluralQuantityDrift(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const goldenFixtureDrift = findGoldenFormatFixtureDrift(root);
   let migrationDrift = [];
@@ -3388,7 +3448,8 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...androidStringLocaleDrift,
     ...androidDuplicateKeyDrift,
     ...androidStringPlaceholderDrift,
-    ...androidStringEdgeSpaces,
+    ...androidStringLostCharacters,
+    ...androidPluralQuantityDrift,
     ...deadDesignTokenDrift,
     ...goldenFixtureDrift,
     ...migrationDrift,

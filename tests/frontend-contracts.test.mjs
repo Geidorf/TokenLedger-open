@@ -7328,7 +7328,7 @@ test('Android 洞察共用范围栏，日历明确区分高亮范围与全局覆
   // ADR-ARCH-326 起覆盖区间进了 `heatmap_year_summary` 模板，断言跟着断「五个占位符都在」。
   assert.match(
     calendarCard,
-    /R\.string\.heatmap_year_summary,[\s\S]{0,240}?axis\.selectableStart\.toString\(\)[\s\S]{0,120}?axis\.selectableEnd\.toString\(\)[\s\S]{0,120}?axis\.timezone\.orEmpty\(\)/u,
+    /R\.plurals\.heatmap_year_summary,[\s\S]{0,240}?axis\.selectableStart\.toString\(\)[\s\S]{0,120}?axis\.selectableEnd\.toString\(\)[\s\S]{0,120}?axis\.timezone\.orEmpty\(\)/u,
     '按日复盘卡丢了覆盖区间'
   );
 });

@@ -59,7 +59,8 @@ import {
   findAndroidUnusedResourceDrift,
   findAndroidStringLocaleDrift,
   findAndroidStringPlaceholderDrift,
-  findAndroidStringEdgeSpaces,
+  findAndroidStringLostCharacters,
+  findAndroidPluralQuantityDrift,
   findDeadDesignTokenDrift,
   findUnwiredGates,
   findUntestedJudges,
@@ -1249,6 +1250,8 @@ test('安卓资源没人引用要报出来（字符串与文件资源都算）',
     '<resources>',
     '  <string name="used_title">已用</string>',
     '  <string name="dead_title">没人用</string>',
+    '  <plurals name="used_count"><item quantity="other">%1$d 个</item></plurals>',
+    '  <plurals name="dead_count"><item quantity="other">%1$d 条</item></plurals>',
     '</resources>',
     '',
   ].join(String.fromCharCode(10)));
@@ -1257,10 +1260,11 @@ test('安卓资源没人引用要报出来（字符串与文件资源都算）',
   fs.writeFileSync(path.join(code, 'Screen.kt'), [
     'val title = R.string.used_title',
     'val icon = R.drawable.used_icon',
+    'val count = R.plurals.used_count',
     '',
   ].join(String.fromCharCode(10)));
   const drift = findAndroidUnusedResourceDrift(root).map((entry) => entry.signature).sort();
-  assert.deepEqual(drift, ['drawable/dead_icon', 'string/dead_title']);
+  assert.deepEqual(drift, ['drawable/dead_icon', 'plurals/dead_count', 'string/dead_title']);
 });
 
 test('真实仓库的安卓资源全部有引用', () => {
@@ -1301,6 +1305,8 @@ test('安卓字符串资源缺译文或多译文都要报出来', () => {
     '<resources>',
     '  <string name="paired">成对</string>',
     '  <string name="only_zh">只有中文</string>',
+    '  <string name="records">%1$s 条记录</string>',
+    '  <plurals name="days"><item quantity="other">%1$d 天</item></plurals>',
     '</resources>',
     '',
   ].join(String.fromCharCode(10)));
@@ -1308,6 +1314,8 @@ test('安卓字符串资源缺译文或多译文都要报出来', () => {
     '<resources>',
     '  <string name="paired">paired</string>',
     '  <string name="only_en">only English</string>',
+    '  <plurals name="records"><item quantity="one">%1$s record</item><item quantity="other">%1$s records</item></plurals>',
+    '  <plurals name="days"><item quantity="one">%1$d day</item><item quantity="other">%1$d days</item></plurals>',
     '</resources>',
     '',
   ].join(String.fromCharCode(10)));
@@ -1319,7 +1327,8 @@ test('安卓字符串资源缺译文或多译文都要报出来', () => {
     '',
   ].join(String.fromCharCode(10)));
   const drift = findAndroidStringLocaleDrift(root).map((entry) => entry.signature).sort();
-  assert.deepEqual(drift, ['values-en:only_en', 'values-en:only_zh']);
+  // `records` 一边是普通句子、一边是带数目的句子：取法不同，两边都算没成对。
+  assert.deepEqual(drift, ['values-en:only_en', 'values-en:only_zh', 'values-en:plurals/records', 'values-en:records']);
 });
 
 test('真实仓库的安卓字符串资源中英成对', () => {
@@ -1362,6 +1371,8 @@ test('占位符判据要区分转换类型、隐式参数个数与字面百分�
     '  <string name="implicit">已用 %s</string>',
     '  <string name="percent">完成 %1$d%%</string>',
     '  <string name="reordered">占%1$s %2$s</string>',
+    '  <string name="twice">%1$d月 · 截至%2$d日</string>',
+    '  <plurals name="days"><item quantity="other">%1$d 天</item></plurals>',
     '</resources>',
     '',
   ].join(String.fromCharCode(10)));
@@ -1371,20 +1382,22 @@ test('占位符判据要区分转换类型、隐式参数个数与字面百分�
     '  <string name="implicit">%s %s used</string>',
     '  <string name="percent">%1$d%% done</string>',
     '  <string name="reordered">%2$s of %1$s</string>',
+    '  <string name="twice">month %1$d · through %1$d/%2$d</string>',
+    '  <plurals name="days"><item quantity="one">%1$s day</item><item quantity="other">%1$d days</item></plurals>',
     '</resources>',
     '',
   ].join(String.fromCharCode(10)));
   const drift = findAndroidStringPlaceholderDrift(root).map((entry) => entry.signature).sort();
   // `%1$s` 与 `%1$d` 序号相同但转换类型不同；`%s` 与 `%s %s` 隐式参数个数不同。两者都必须报。
-  // `reordered` 是英译合法的语序调整：序号集合相同，不该报。
-  assert.deepEqual(drift, ['values-en:implicit', 'values-en:typed']);
+  // `reordered` 是英译合法的语序调整：序号集合相同，不该报；`twice` 把同一个参数用了两次也不该报。`days` 的单数和中文那一条比，类型不同要报。
+  assert.deepEqual(drift, ['values-en:days#one', 'values-en:implicit', 'values-en:typed']);
 });
 
 test('真实仓库的安卓字符串占位符跨语言一致且无插值', () => {
   assert.deepEqual(findAndroidStringPlaceholderDrift(process.cwd()), []);
 });
 
-test('安卓字符串首尾的空白会被打包工具去掉，没加引号的要报出来', () => {
+test('安卓字符串里打包时会被去掉的空白和引号要报出来', () => {
   const root = fixture({});
   const res = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
   fs.mkdirSync(path.join(res, 'values'), { recursive: true });
@@ -1393,7 +1406,8 @@ test('安卓字符串首尾的空白会被打包工具去掉，没加引号的�
     '<resources>',
     '  <string name="separator">；</string>',
     '  <string name="suffix"> 个数据点</string>',
-    '  <string name="plain">总览</string>',
+    '  <string name="hint">打开「同步到手机」</string>',
+    '  <plurals name="more"><item quantity="other"> · 另有 %1$d 个</item></plurals>',
     '</resources>',
     '',
   ].join(String.fromCharCode(10)));
@@ -1401,17 +1415,52 @@ test('安卓字符串首尾的空白会被打包工具去掉，没加引号的�
     '<resources>',
     '  <string name="separator">; </string>',
     '  <string name="suffix">" data points"</string>',
-    '  <string name="plain">Overview</string>',
+    '  <string name="hint">Turn on "Sync to phone"</string>',
+    '  <string name="escaped">Turn on \\"Sync to phone\\"</string>',
+    '  <plurals name="more"><item quantity="one">" · %1$d more"</item><item quantity="other">" · %1$d more"</item></plurals>',
     '</resources>',
     '',
   ].join(String.fromCharCode(10)));
-  const drift = findAndroidStringEdgeSpaces(root).map((entry) => entry.signature).sort();
-  // 加了引号的 `" data points"` 会原样保留，不该报。
-  assert.deepEqual(drift, ['values-en:separator', 'values:suffix']);
+  const drift = findAndroidStringLostCharacters(root).map((entry) => `${entry.kind} ${entry.signature}`).sort();
+  // 整句加了引号的会原样保留，转义过的引号也是，都不该报。
+  assert.deepEqual(drift, [
+    'android-string-bare-quote values-en:hint',
+    'android-string-edge-space values-en:separator',
+    'android-string-edge-space values:more#other',
+    'android-string-edge-space values:suffix',
+  ]);
 });
 
-test('真实仓库的安卓字符串首尾没有会被去掉的空白', () => {
-  assert.deepEqual(findAndroidStringEdgeSpaces(process.cwd()), []);
+test('真实仓库的安卓字符串没有会被打包去掉的字', () => {
+  assert.deepEqual(findAndroidStringLostCharacters(process.cwd()), []);
+});
+
+test('带数目的句子要写全这种语言分得清的数量', () => {
+  const root = fixture({});
+  const res = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  fs.mkdirSync(path.join(res, 'values'), { recursive: true });
+  fs.mkdirSync(path.join(res, 'values-en'), { recursive: true });
+  fs.writeFileSync(path.join(res, 'values', 'strings.xml'), [
+    '<resources>',
+    '  <plurals name="days"><item quantity="other">%1$d 天</item></plurals>',
+    '  <plurals name="devices"><item quantity="one">%1$d 台</item><item quantity="other">%1$d 台</item></plurals>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(res, 'values-en', 'strings.xml'), [
+    '<resources>',
+    '  <plurals name="days"><item quantity="other">%1$d days</item></plurals>',
+    '  <plurals name="devices"><item quantity="one">%1$d device</item><item quantity="other">%1$d devices</item></plurals>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findAndroidPluralQuantityDrift(root).map((entry) => entry.signature).sort();
+  // 英文漏了单数会显示「1 days」；中文多写的单数永远取不到。
+  assert.deepEqual(drift, ['values-en:days', 'values:devices']);
+});
+
+test('真实仓库里带数目的句子数量写得正好', () => {
+  assert.deepEqual(findAndroidPluralQuantityDrift(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

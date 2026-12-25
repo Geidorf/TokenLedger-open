@@ -113,6 +113,8 @@ import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
+import com.jeidorf.tokenledger.mobile.pluralQuantity
+import com.jeidorf.tokenledger.mobile.recordCountText
 
 /**
  * 占比的三种结果（ADR-ARCH-243）：有值 / 被脱敏 / 不可得。
@@ -479,7 +481,12 @@ internal fun V2EntityContextCard(
         Text(res.getString(R.string.entity_context), color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
         Spacer(Modifier.height(8.dp))
         V2MetricRow {
-            V2MiniMetric(res.getString(R.string.entity_active_days), res.getString(R.string.entity_active_days_value, entity.activity.activeDays), palette, Modifier.weight(1f))
+            V2MiniMetric(
+                res.getString(R.string.entity_active_days),
+                res.getQuantityString(R.plurals.entity_active_days_value, pluralQuantity(entity.activity.activeDays), entity.activity.activeDays),
+                palette,
+                Modifier.weight(1f)
+            )
             V2MetricDivider(palette)
             V2MiniMetric(res.getString(R.string.entity_peak), v2FormatTokens(entity.peak.tokens), palette, Modifier.weight(1f))
             V2MetricDivider(palette)
@@ -558,13 +565,13 @@ internal fun V2EntityModelsCard(
                 color = palette.violet,
                 label = model.value,
                 value = modelTokens?.let(::v2FormatTokens) ?: res.getString(R.string.common_unavailable),
-                note = res.getString(R.string.entity_records, v2FormatNumber(model.requests)),
+                note = recordCountText(model.requests, res),
                 barFraction = modelTokens?.let { normalizedDataBarFraction(it, modelMaximum) } ?: 0f,
                 onClick = { onOpenModel(model.value) },
                 accessibilityValue = modelTokens?.let {
                     res.getString(R.string.sources_tokens_accessibility, formatInteger(it), tokenDisplayMode.renderLabel(res))
                 } ?: res.getString(R.string.entity_tokens_unavailable),
-                accessibilityNote = res.getString(R.string.entity_records, formatInteger(model.requests))
+                accessibilityNote = recordCountText(model.requests, res)
             )
         }
     }

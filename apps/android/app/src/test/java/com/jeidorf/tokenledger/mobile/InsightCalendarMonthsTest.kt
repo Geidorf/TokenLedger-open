@@ -6,6 +6,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.contrastRatio
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -295,6 +296,32 @@ class InsightCalendarMonthsTest {
     fun monthSummaryWithNoTrustedCellsDoesNotFabricateNumbers() {
         val summary = monthAccessibilitySummary(YearMonth.of(2026, 12), List(42) { null }, heatmapFixtures())
         assertEquals("12月：尚无可信数据。双击选择日期", summary)
+    }
+
+    /** 英文说月份的名字，只有一天时用单数；中文写法见上面几条。 */
+    @Test
+    fun englishSummariesNameTheMonthAndSpeakOfOneDay() {
+        val saved = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val english = resourceTexts("values-en")
+            val cells = (1..3).map { day ->
+                InsightCalendarCell(
+                    date = LocalDate.of(2026, 3, day),
+                    tokens = if (day == 2) 1_500L else 0L,
+                    availability = InsightCalendarCellAvailability.Covered,
+                    inQueryRange = false
+                )
+            }
+            val tokens = v2FormatTokens(1_500L)
+            assertEquals(
+                "March: total $tokens, 1 active day, peak day 2. Double tap to pick a date",
+                monthAccessibilitySummary(YearMonth.of(2026, 3), cells, english)
+            )
+            assertEquals("March 2, $tokens", dayAccessibilityLabel(cells[1], english))
+        } finally {
+            Locale.setDefault(saved)
+        }
     }
 
     @Test

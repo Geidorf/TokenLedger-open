@@ -59,6 +59,7 @@ import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.recordCountText
 
 @Composable
 internal fun V2SourceAnalysis(
@@ -134,17 +135,15 @@ internal fun V2SourceAnalysis(
             }
         }
         Text(
-            res.getString(
-                R.string.sources_summary,
-                rows.size,
-                res.getString(if (showModels) R.string.sources_kind_models else R.string.sources_kind_tools),
-                v2FormatNumber(stats.summary.totalRequests),
+            listOf(
+                res.getQuantityString(if (showModels) R.plurals.count_models else R.plurals.count_tools, rows.size, rows.size),
+                recordCountText(stats.summary.totalRequests, res),
                 if (showCost && masked) {
                     res.getString(R.string.sources_summary_masked)
                 } else {
                     res.getString(if (showCost) R.string.sources_summary_sorted_cost else R.string.sources_summary_sorted_usage)
                 }
-            ),
+            ).joinToString(" · "),
             color = palette.muted,
             fontSize = LedgerFont.caption,
             modifier = Modifier.padding(vertical = 8.dp)
@@ -180,15 +179,14 @@ internal fun V2SourceAnalysis(
                 if (showModels) palette.violet else listOf(palette.blue, palette.green, palette.amber, palette.violet)[stableToolColorIndex(row.name)],
                 if (showModels) row.name else toolDisplayName(row.name, res),
                 value = if (showCost) costText else v2FormatTokens(row.tokens),
-                note = res.getString(
-                    R.string.sources_row_note,
+                note = listOf(
                     if (showCost) {
                         modelCostShare(masked, row.cost?.takeIf { total > 0 }?.let { it / total * 100 }).render(res)
                     } else {
                         v2Share(row.tokens, max(totalTokens, 1L))
                     },
-                    v2FormatNumber(row.requests)
-                ),
+                    recordCountText(row.requests, res)
+                ).joinToString(" · "),
                 barFraction = if ((showCost && masked) || maxValue <= 0) 0f else (value / maxValue).toFloat().coerceIn(0f, 1f),
                 secondaryValue = if (showCost) res.getString(R.string.sources_secondary_tokens, v2FormatTokens(row.tokens)) else costText,
                 accessibilityValue = if (showCost) costSpoken else res.getString(R.string.sources_tokens_accessibility, formatInteger(row.tokens), tokenDisplayMode.renderLabel(res)),

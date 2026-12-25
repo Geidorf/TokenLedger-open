@@ -44,6 +44,8 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.format.DateTimeFormatter
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.pluralQuantity
+import com.jeidorf.tokenledger.mobile.recordCountText
 import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
 
@@ -112,12 +114,12 @@ internal fun LazyListScope.v2RhythmItems(palette: MobileV2Palette, feed: RhythmF
     }
     item(key = "rhythm-tools", contentType = "sources") {
         V2HeldContent(held) {
-            V2RhythmRanking(palette, "Agent", rhythm.tools.map { it.id to it.tokens }, rhythm.summary.tokens, agent = true)
+            V2RhythmRanking(palette, rhythm.tools.map { it.id to it.tokens }, rhythm.summary.tokens, agent = true)
         }
     }
     item(key = "rhythm-models", contentType = "sources") {
         V2HeldContent(held) {
-            V2RhythmRanking(palette, stringResource(R.string.rhythm_models), rhythm.modelTotals, rhythm.summary.tokens, agent = false)
+            V2RhythmRanking(palette, rhythm.modelTotals, rhythm.summary.tokens, agent = false)
         }
     }
     item(key = "rhythm-note", contentType = "context") { V2RhythmNote(palette) }
@@ -144,13 +146,12 @@ private fun V2RhythmSummaryCard(palette: MobileV2Palette, rhythm: ActivityRhythm
         Text(res.getString(R.string.rhythm_effective_tokens), color = palette.muted, fontSize = LedgerFont.caption)
         Spacer(Modifier.height(LedgerSpace.sm))
         Text(
-            res.getString(
-                R.string.rhythm_summary_counts,
-                v2FormatNumber(summary.requests),
-                summary.activeDays,
-                summary.toolCount,
-                summary.modelCount
-            ),
+            listOf(
+                recordCountText(summary.requests, res),
+                res.getQuantityString(R.plurals.rhythm_active_days, pluralQuantity(summary.activeDays), summary.activeDays),
+                res.getQuantityString(R.plurals.count_agents, pluralQuantity(summary.toolCount), summary.toolCount),
+                res.getQuantityString(R.plurals.count_models, pluralQuantity(summary.modelCount), summary.modelCount)
+            ).joinToString(" · "),
             color = palette.muted,
             fontSize = LedgerFont.label
         )
@@ -333,7 +334,6 @@ private fun V2RhythmWeekdayRows(palette: MobileV2Palette, labels: List<String>, 
 @Composable
 private fun V2RhythmRanking(
     palette: MobileV2Palette,
-    title: String,
     rows: List<Pair<String, Long>>,
     total: Long,
     agent: Boolean
@@ -342,8 +342,13 @@ private fun V2RhythmRanking(
     val shown = rows.take(8)
     val maximum = shown.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
     V2Card(palette) {
-        Text(res.getString(R.string.rhythm_ranking_by, title), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
-        Text(res.getString(R.string.rhythm_ranking_count, rows.size, title), color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.padding(bottom = LedgerSpace.sm))
+        Text(res.getString(if (agent) R.string.rhythm_by_agent else R.string.rhythm_by_model), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+        Text(
+            res.getQuantityString(if (agent) R.plurals.rhythm_agents_count else R.plurals.rhythm_models_count, rows.size, rows.size),
+            color = palette.muted,
+            fontSize = LedgerFont.caption,
+            modifier = Modifier.padding(bottom = LedgerSpace.sm)
+        )
         HorizontalDivider(color = palette.divider)
         V2RankedRows(palette, shown, identity = { it.first }) { _, (name, tokens) ->
             val color = if (agent) {
@@ -375,8 +380,14 @@ private fun V2RhythmRanking(
                 Text(v2FormatTokens(tokens), color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.SemiBold)
             }
         }
-        if (rows.size > shown.size) {
-            Text(res.getString(R.string.rhythm_ranking_more, rows.size - shown.size, title), color = palette.faint, fontSize = LedgerFont.caption, modifier = Modifier.padding(top = LedgerSpace.sm))
+        val more = rows.size - shown.size
+        if (more > 0) {
+            Text(
+                res.getQuantityString(if (agent) R.plurals.rhythm_agents_more else R.plurals.rhythm_models_more, more, more),
+                color = palette.faint,
+                fontSize = LedgerFont.caption,
+                modifier = Modifier.padding(top = LedgerSpace.sm)
+            )
         }
     }
 }

@@ -142,7 +142,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android: on tablets, the landscape standby screen shows the unit of the main number again (1.28M could read 1.28), and its chart legend has labels.
 - Android: in the live routing widget, nodes no longer cover one another when there are many of them, the widget is short or the text is large; those that do not fit are counted as "+N". The number inside a quota ring no longer touches the ring.
 - Android: with large text, two-letter badges, the status words in the routing view and long dashboard titles are no longer cut off.
-- Android: with the system set to English, no Chinese is left in the routing view and its widget, the split card, the standby display and the text shared with a poster; words no longer run together in subtitles and in what TalkBack reads; and dates on share posters are in English order.
+- Android: with the system set to English, no Chinese is left in the routing view and its widget, the split card, the standby display and the text shared with a poster; words no longer run together in subtitles and in what TalkBack reads; counts agree with their nouns ("1 device", "2 devices"); months have names; the home screen is no longer called the desktop; and dates on share posters are in English order.
 - A stale local row can no longer be overwritten by a late upload acknowledgement, which previously caused locally corrected usage to be lost.
 - Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window. The quota page and settings now colour low readings like the overview does.
 - Settings deep links no longer land on the wrong tab.

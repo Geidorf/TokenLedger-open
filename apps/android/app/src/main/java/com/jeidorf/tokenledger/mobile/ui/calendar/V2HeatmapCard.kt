@@ -84,8 +84,9 @@ internal fun V2HeatmapCard(
         if (compact) R.string.heatmap_open_insight else R.string.heatmap_view_active_days
     )
     val contentDesc = remember(activeDays, aggregates.formattedPeak, actionLabel) {
-        calendarRes.getString(
-            R.string.heatmap_card_a11y,
+        calendarRes.getQuantityString(
+            R.plurals.heatmap_card_a11y,
+            activeDays,
             activeDays,
             aggregates.formattedPeak,
             actionLabel
@@ -120,7 +121,7 @@ internal fun V2HeatmapCard(
                     fontSize = LedgerFont.caption
                 )
                 Text(
-                    calendarRes.getString(R.string.heatmap_active_days, activeDays),
+                    calendarRes.getQuantityString(R.plurals.heatmap_active_days, activeDays, activeDays),
                     color = palette.text,
                     fontSize = LedgerFont.body,
                     fontWeight = FontWeight.SemiBold

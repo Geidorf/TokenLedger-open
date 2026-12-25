@@ -4,15 +4,16 @@ import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.isKnownCost
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import com.jeidorf.tokenledger.mobile.R
 
 /** 用量拆分的维度，与桌面「用量拆分」同名同序。 */
-internal enum class SplitDimension(@param:StringRes val labelRes: Int) {
-    Agent(R.string.split_dimension_agent),
-    Model(R.string.split_dimension_model),
-    Device(R.string.split_dimension_device),
-    Account(R.string.split_dimension_account)
+internal enum class SplitDimension(@param:StringRes val labelRes: Int, @param:PluralsRes val countRes: Int) {
+    Agent(R.string.split_dimension_agent, R.plurals.count_agents),
+    Model(R.string.split_dimension_model, R.plurals.count_models),
+    Device(R.string.split_dimension_device, R.plurals.count_devices),
+    Account(R.string.split_dimension_account, R.plurals.count_accounts)
 }
 
 /** 拆分指标：Token 跟随概览的 Token 口径，记录数是账本行数，费用是预估。 */

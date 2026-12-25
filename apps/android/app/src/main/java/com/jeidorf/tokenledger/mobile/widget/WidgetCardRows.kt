@@ -131,7 +131,7 @@ internal fun ComboQuotaRow(provider: WidgetQuotaProvider, heightDp: Float, hidde
         WidgetText(
             widgetQuotaCaption(provider, widgetLook) +
                 (if (hiddenSources > 0) {
-                    widgetLook.text(R.string.widget_extra_sources_compact, hiddenSources)
+                    widgetLook.count(R.plurals.widget_extra_sources_compact, hiddenSources, hiddenSources)
                 } else {
                     ""
                 }),

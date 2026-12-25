@@ -26,7 +26,7 @@ internal data class HeatmapValueFormat(
 ) {
     fun format(value: Long, look: TextLookup): String = when (metric) {
         HeatmapMetric.Tokens -> v2FormatTokens(value)
-        HeatmapMetric.Requests -> look.text(R.string.heatmap_requests_value, formatInteger(value))
+        HeatmapMetric.Requests -> look.count(R.plurals.record_count_short, pluralQuantity(value), formatInteger(value))
         HeatmapMetric.Cost -> formatCostForDisplayOrNull(value / HEATMAP_COST_MICROS_PER_USD, exchangeRate, currency = currency)
             ?: look.text(R.string.common_unavailable)
     }

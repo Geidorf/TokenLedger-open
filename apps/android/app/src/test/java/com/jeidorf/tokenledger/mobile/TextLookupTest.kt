@@ -33,6 +33,20 @@ class TextLookupTest {
     }
 
     @Test
+    fun countPicksTheSingularOnlyInALanguageThatHasOne() {
+        val english = resourceTexts("values-en")
+        assertEquals("1 record", english.count(R.plurals.detail_record_count, 1, "1"))
+        assertEquals("0 records", english.count(R.plurals.detail_record_count, 0, "0"))
+        assertEquals("2,048 records", english.count(R.plurals.detail_record_count, 2048, "2,048"))
+        assertEquals("1 条记录", resourceTexts().count(R.plurals.detail_record_count, 1, "1"))
+    }
+
+    @Test
+    fun longCountsFitTheQuantityThatPicksASentence() {
+        assertEquals(listOf(0, 0, 1, Int.MAX_VALUE), listOf(-3L, 0L, 1L, Long.MAX_VALUE).map(::pluralQuantity))
+    }
+
+    @Test
     fun noArgumentTemplateIgnoresExtraArgs() {
         val lookup = MapTextLookup(mapOf(3 to "已完成"))
         assertEquals("已完成", lookup.text(3))
@@ -44,15 +58,26 @@ class TextLookupTest {
  * [dir] 是 `values`（中文）或 `values-en`。
  */
 internal fun resourceTexts(dir: String = "values"): TextLookup {
-    val ids = R.string::class.java.fields.filter { it.type == Int::class.javaPrimitiveType }.associate { it.name to it.getInt(null) }
-    val entries = listOf("strings.xml", "wallpaper_strings.xml").flatMap { file ->
-        val xml = sharedFixture("apps/android/app/src/main/res/$dir/$file")
-        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(xml.byteInputStream()).getElementsByTagName("string")
-        (0 until nodes.length).map { nodes.item(it) as Element }
+    val files = listOf("strings.xml", "wallpaper_strings.xml").map { file ->
+        DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(sharedFixture("apps/android/app/src/main/res/$dir/$file").byteInputStream()).documentElement
     }
-    return MapTextLookup(entries.associate { ids.getValue(it.getAttribute("name")) to resourceText(it.textContent) })
+    val stringIds = resourceIds(R.string::class.java)
+    val pluralIds = resourceIds(R.plurals::class.java)
+    val strings = files.flatMap { it.elements("string") }
+        .associate { stringIds.getValue(it.getAttribute("name")) to resourceText(it.textContent) }
+    fun quantity(name: String) = files.flatMap { it.elements("plurals") }.flatMap { plural ->
+        plural.elements("item").filter { it.getAttribute("quantity") == name }
+            .map { pluralIds.getValue(plural.getAttribute("name")) to resourceText(it.textContent) }
+    }.toMap()
+    return MapTextLookup(strings + quantity("other"), singular = quantity("one"))
 }
+
+private fun resourceIds(type: Class<*>): Map<String, Int> =
+    type.fields.filter { it.type == Int::class.javaPrimitiveType }.associate { it.name to it.getInt(null) }
+
+private fun Element.elements(tag: String): List<Element> =
+    getElementsByTagName(tag).let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
 
 /** 与 aapt2 一样：首尾的空白去掉，整句用双引号包着的才留。 */
 private fun resourceText(raw: String): String {
@@ -113,7 +138,7 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.widget_a11y_no_data to "TokenLedger，暂无数据",
         R.string.widget_a11y_provider_clause to "%1\$s，%2\$s",
         R.string.widget_a11y_clause_separator to "；",
-        R.string.widget_hidden_sources to "+%1\$d 来源",
+        R.plurals.widget_hidden_sources to "+%1\$d 来源",
         // ADR-ARCH-340：状态词、额度周期句与 provider 整句读屏（providerAccessibilityDescription 用）。
         R.string.widget_status_ok to "可用",
         R.string.widget_status_stale to "历史数据",
@@ -124,7 +149,7 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.widget_provider_available_a11y to "%1\$s可用",
         R.string.widget_reset_unavailable to "重置时间不可用",
         R.string.widget_updated_at to "更新于 %1\$s",
-        R.string.widget_extra_sources to "；+%1\$d 来源",
+        R.plurals.widget_extra_sources to "；+%1\$d 来源",
         R.string.widget_countdown_days_hours to "%1\$d天%2\$dh 后重置",
         R.string.widget_countdown_hours_minutes to "%1\$dh%2\$dm 后重置",
         R.string.widget_countdown_minutes to "%1\$dm 后重置",
@@ -244,17 +269,17 @@ internal fun shareFixtures(): TextLookup = MapTextLookup(
         R.string.share_period_custom_span to "%1\$d年%2\$d月%3\$d日—%4\$d年%5\$d月%6\$d日",
         R.string.share_highlight_today_peak to "今天的协作峰值出现在 %1\$s",
         R.string.share_highlight_today_trace to "今天留下了一段可验证的 AI 协作轨迹",
-        R.string.share_highlight_week_days to "这周，我和 AI 并肩协作了 %1\$d 天",
+        R.plurals.share_highlight_week_days to "这周，我和 AI 并肩协作了 %1\$d 天",
         R.string.share_highlight_week_peak to "本周高光落在 %1\$s",
         R.string.share_highlight_week_trace to "这周留下了一段可验证的 AI 协作轨迹",
-        R.string.share_highlight_month_days to "这个月已有 %1\$d 天留下协作记录",
+        R.plurals.share_highlight_month_days to "这个月已有 %1\$d 天留下协作记录",
         R.string.share_highlight_month_trace to "这个月留下了一段可验证的 AI 协作轨迹",
         R.string.share_highlight_year_streak to "今年最长连续记录 %1\$d 天",
-        R.string.share_highlight_year_days to "今年已有 %1\$d 个活跃协作日",
+        R.plurals.share_highlight_year_days to "今年已有 %1\$d 个活跃协作日",
         R.string.share_highlight_year_trace to "今年的 AI 协作记录仍在积累",
-        R.string.share_highlight_all_days to "已有 %1\$d 天写入我的 AI 协作账本",
+        R.plurals.share_highlight_all_days to "已有 %1\$d 天写入我的 AI 协作账本",
         R.string.share_highlight_all_trace to "每一次协作，都在累积成个人里程碑",
-        R.string.share_highlight_custom_days to "这段区间有 %1\$d 个活跃协作日",
+        R.plurals.share_highlight_custom_days to "这段区间有 %1\$d 个活跃协作日",
         R.string.share_highlight_custom_peak to "区间高光落在 %1\$s",
         R.string.share_highlight_custom_trace to "这段区间留下了一段可验证的 AI 协作轨迹",
         R.string.share_highlight_unknown to "时间洞察不可得，核心用量仍按来源数据展示",
@@ -287,7 +312,7 @@ internal fun onboardingFixtures(): TextLookup = MapTextLookup(
         R.string.onboarding_account_todo to "用电脑上 TokenLedger 云端同步的那个账户登录。",
         R.string.onboarding_desktop_title to "在桌面开启云端同步",
         R.string.onboarding_desktop_reading to "正在读取云端数据…",
-        R.string.onboarding_desktop_done_machines to "已收到 %1\$d 台设备的用量。",
+        R.plurals.onboarding_desktop_done_machines to "已收到 %1\$d 台设备的用量。",
         R.string.onboarding_desktop_done to "已收到桌面端同步的用量。",
         R.string.onboarding_desktop_todo to "在电脑上打开 TokenLedger，到「设置 › 云端同步」登录同一个账户并完成首次同步，用量就会出现在这里。",
         R.string.onboarding_desktop_recheck to "重新检查",
@@ -297,7 +322,7 @@ internal fun onboardingFixtures(): TextLookup = MapTextLookup(
         R.string.onboarding_wallpaper_todo to "锁屏显示网关的近实时路由动画。桌面还要在「设置 › 桌面挂件」打开「把实时路由同步到手机」。",
         R.string.onboarding_wallpaper_action to "设为壁纸",
         R.string.onboarding_widget_title to "添加桌面小组件",
-        R.string.onboarding_widget_done to "桌面上已有 %1\$d 个小组件。",
+        R.plurals.onboarding_widget_done to "桌面上已有 %1\$d 个小组件。",
         R.string.onboarding_widget_todo to "今日用量、额度、综合看板，不打开应用也能一眼看到。",
         R.string.onboarding_widget_action to "添加",
         R.string.onboarding_widget_manual to "这台手机的桌面不支持应用内添加：在桌面长按空白处，选「小组件」里的 TokenLedger。",
@@ -325,7 +350,7 @@ internal fun granularityFixtures(): TextLookup = MapTextLookup(
 /** 明细记录数与看板加载读屏的测试替身（ADR-ARCH-315）。 */
 internal fun formattingFixtures(): TextLookup = MapTextLookup(
     mapOf(
-        R.string.detail_record_count to "%1\$s 条记录",
+        R.plurals.detail_record_count to "%1\$s 条记录",
         R.string.dashboard_loading_a11y_refreshing to "正在刷新看板，当前仍显示上一次可验证快照",
         R.string.dashboard_loading_a11y_loading to "正在加载看板",
         R.string.common_unavailable to "不可得",
@@ -351,16 +376,16 @@ internal fun heatmapFixtures(): TextLookup = MapTextLookup(
         R.string.heatmap_empty_tokens to "无消耗",
         R.string.heatmap_empty_requests to "无记录",
         R.string.heatmap_empty_cost to "无费用",
-        R.string.heatmap_requests_value to "%1\$s 条",
-        R.string.heatmap_day_date to "%1\$d月%2\$d日",
+        R.plurals.record_count_short to "%1\$s 条",
+        R.string.heatmap_day_pattern to "M月d日",
         R.string.heatmap_day_future to "未来",
         R.string.heatmap_day_not_queried to "未查询",
         R.string.heatmap_day_a11y to "%1\$s，%2\$s",
-        R.string.heatmap_month_label to "%1\$d月",
+        R.string.heatmap_month_pattern to "M月",
         R.string.heatmap_month_peak to "，最高 %1\$d 日",
-        R.string.heatmap_month_summary to "%1\$s：合计 %2\$s，活跃 %3\$d 天%4\$s。双击选择日期",
+        R.plurals.heatmap_month_summary to "%1\$s：合计 %2\$s，活跃 %3\$d 天%4\$s。双击选择日期",
         R.string.heatmap_color_by to "按%1\$s着色",
-        R.string.heatmap_year_summary to "年度累计%1\$s · %2\$d 天活跃\n%3\$s 至 %4\$s · %5\$s",
+        R.plurals.heatmap_year_summary to "年度累计%1\$s · %2\$d 天活跃\n%3\$s 至 %4\$s · %5\$s",
         R.string.heatmap_peak_label to "峰值 %1\$s",
         R.string.common_unavailable to "不可得",
         R.string.hero_metric_records to "记录数",
@@ -429,7 +454,7 @@ internal fun trendFixtures(): TextLookup = MapTextLookup(
         R.string.common_unavailable to "不可得",
         R.string.trend_tokens_value to "%1\$s 有效 Token",
         R.string.trend_cost_value to "预估费用 %1\$s",
-        R.string.detail_record_count to "%1\$s 条记录",
+        R.plurals.detail_record_count to "%1\$s 条记录",
         R.string.daily_amount_unavailable_accessibility to "预估费用不可得",
         R.string.widget_freshness_just_now to "刚刚",
         R.string.widget_freshness_minutes to "%1\$d 分钟前",
@@ -515,7 +540,7 @@ internal fun quotaBarFixtures(): TextLookup = MapTextLookup(
         R.string.ambient_quota_history to "历史数据",
         R.string.widget_reset_unavailable to "重置时间不可用",
         R.string.widget_updated_at to "更新于 %1\$s",
-        R.string.widget_hidden_windows to "+%1\$d 个窗口",
+        R.plurals.widget_hidden_windows to "+%1\$d 个窗口",
         R.string.widget_reset_within_minute to "1 分钟内重置",
         R.string.widget_reset_days_hours to "%1\$d 天 %2\$d 小时后重置",
         R.string.widget_reset_days to "%1\$d 天后重置",

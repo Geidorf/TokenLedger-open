@@ -223,7 +223,7 @@ internal fun V2QuotaHistoryGroup(
     // `semantics { }` 里不能调 composable：三个句子先算好（ADR-ARCH-272）。
     val expandedWord = res.getString(R.string.quota_history_expanded)
     val collapsedWord = res.getString(R.string.quota_history_collapsed)
-    val historyA11y = res.getString(R.string.quota_history_a11y, providers.size, latestObservedAt)
+    val historyA11y = res.getQuantityString(R.plurals.quota_history_a11y, providers.size, providers.size, latestObservedAt)
     Column {
         Row(
             modifier = Modifier

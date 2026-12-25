@@ -17,7 +17,7 @@ internal fun V2MeAccount.title(res: Resources): String = when (kind) {
 internal fun V2MeAccount.status(res: Resources): String = when (kind) {
     V2MeAccountKind.SignedIn ->
         if (machineCount > 0) {
-            res.getString(R.string.me_account_status_devices, machineCount)
+            res.getQuantityString(R.plurals.me_account_status_devices, machineCount, machineCount)
         } else {
             res.getString(R.string.me_account_status_signed_in)
         }

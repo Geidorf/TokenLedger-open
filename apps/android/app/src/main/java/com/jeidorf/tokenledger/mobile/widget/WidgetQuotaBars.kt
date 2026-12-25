@@ -271,4 +271,4 @@ internal fun widgetQuotaBarsLayout(
 }
 
 internal fun formatHiddenQuotaWindows(count: Int, look: TextLookup): String? =
-    count.takeIf { it > 0 }?.let { look.text(R.string.widget_hidden_windows, it) }
+    count.takeIf { it > 0 }?.let { look.count(R.plurals.widget_hidden_windows, it, it) }

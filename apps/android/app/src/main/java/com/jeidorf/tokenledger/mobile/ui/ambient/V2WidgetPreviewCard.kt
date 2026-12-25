@@ -98,6 +98,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Bar
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
@@ -367,8 +368,9 @@ internal fun V2AmbientPreviewCapsules(palette: MobileV2Palette, state: Dashboard
             }
             if (shown.size == 1) Spacer(Modifier.weight(1f))
         }
-        if (all.size > shown.size) {
-            Text(stringResource(R.string.widget_more_sources, all.size - shown.size), color = palette.faint, fontSize = AmbientFont.small)
+        val more = all.size - shown.size
+        if (more > 0) {
+            Text(pluralStringResource(R.plurals.widget_more_sources, more, more), color = palette.faint, fontSize = AmbientFont.small)
         }
     }
 }
@@ -512,7 +514,7 @@ internal fun V2WidgetPreview(
                     if (windows.size == 1) Spacer(Modifier.weight(1f))
                 }
                 if (hiddenWindows > 0) {
-                    Text(stringResource(R.string.widget_quota_hidden_windows, hiddenWindows), color = palette.faint, fontSize = AmbientFont.small)
+                    Text(pluralStringResource(R.plurals.widget_quota_hidden_windows, hiddenWindows, hiddenWindows), color = palette.faint, fontSize = AmbientFont.small)
                 }
             } else {
                 Text(stringResource(R.string.widget_quota_unsynced), color = palette.muted, fontSize = AmbientFont.body)

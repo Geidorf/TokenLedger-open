@@ -76,6 +76,8 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.pluralQuantity
+import kotlin.math.abs
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -216,8 +218,9 @@ internal fun V2TrendInsightCard(
         // 「 · 记录数 X」整段进模板，而不是只把后缀成键：**Android 字符串资源会去掉首尾空白**，
         // 以空格开头的后缀会被 aapt 削掉前导空格，逗号前后就贴在一起了（ADR-ARCH-254）。
         val comparisonLabel = comparison?.delta?.requests?.let {
-            resources.getString(
-                R.string.trend_comparison_with_records,
+            resources.getQuantityString(
+                R.plurals.trend_comparison_with_records,
+                pluralQuantity(abs(it.absolute).toLong()),
                 comparisonKindText(comparison).render(resources),
                 v2SignedNumber(it.absolute)
             )

@@ -83,6 +83,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2IconAction
 import java.time.LocalDate
 import java.time.YearMonth
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
@@ -168,6 +169,7 @@ internal fun V2InsightCalendarCard(
         }
         val covered = axis.cells.filter(InsightCalendarCell::selectable)
         val total = covered.fold(0L) { sum, cell -> safeTokenAdd(sum, cell.tokens) }
+        val activeDays = covered.count { it.tokens > 0 }
         Text(
             format.format(total, ResourceTextLookup(LocalContext.current.resources)),
             color = palette.text,
@@ -176,10 +178,11 @@ internal fun V2InsightCalendarCard(
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(
-                    R.string.heatmap_year_summary,
+                pluralStringResource(
+                    R.plurals.heatmap_year_summary,
+                    activeDays,
                     stringResource(activeMetric.labelRes),
-                    covered.count { it.tokens > 0 },
+                    activeDays,
                     axis.selectableStart.toString(),
                     axis.selectableEnd.toString(),
                     axis.timezone.orEmpty()

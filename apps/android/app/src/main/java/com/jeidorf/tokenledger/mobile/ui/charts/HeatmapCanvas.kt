@@ -256,10 +256,11 @@ internal fun V2HeatmapChart(
                     .fillMaxHeight()
                     .semantics {
                         contentDescription = if (compactCalendar) {
-                            res.getString(R.string.heatmap_global_active_a11y, active)
+                            res.getQuantityString(R.plurals.heatmap_global_active_a11y, active, active)
                         } else {
-                            res.getString(
-                                R.string.heatmap_consumption_a11y,
+                            res.getQuantityString(
+                                R.plurals.heatmap_consumption_a11y,
+                                active,
                                 weeks,
                                 active,
                                 v2FormatTokens(maximum)

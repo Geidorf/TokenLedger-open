@@ -541,30 +541,30 @@ private fun shareHighlight(
     } ?: look.text(R.string.share_highlight_today_trace)
     RangeKey.Week -> when {
         activeDays != null && activeDays > 0 ->
-            look.text(R.string.share_highlight_week_days, activeDays)
+            look.count(R.plurals.share_highlight_week_days, activeDays, activeDays)
         peak != null -> look.text(R.string.share_highlight_week_peak, peakLabel(peak, look))
         else -> look.text(R.string.share_highlight_week_trace)
     }
     RangeKey.Month -> when {
         activeDays != null && activeDays > 0 ->
-            look.text(R.string.share_highlight_month_days, activeDays)
+            look.count(R.plurals.share_highlight_month_days, activeDays, activeDays)
         else -> look.text(R.string.share_highlight_month_trace)
     }
     RangeKey.Year -> when {
         longestStreak != null && longestStreak > 1 ->
             look.text(R.string.share_highlight_year_streak, longestStreak)
         activeDays != null && activeDays > 0 ->
-            look.text(R.string.share_highlight_year_days, activeDays)
+            look.count(R.plurals.share_highlight_year_days, activeDays, activeDays)
         else -> look.text(R.string.share_highlight_year_trace)
     }
     RangeKey.All -> when {
         activeDays != null && activeDays > 0 ->
-            look.text(R.string.share_highlight_all_days, activeDays)
+            look.count(R.plurals.share_highlight_all_days, activeDays, activeDays)
         else -> look.text(R.string.share_highlight_all_trace)
     }
     RangeKey.Custom -> when {
         activeDays != null && activeDays > 0 ->
-            look.text(R.string.share_highlight_custom_days, activeDays)
+            look.count(R.plurals.share_highlight_custom_days, activeDays, activeDays)
         peak != null -> look.text(R.string.share_highlight_custom_peak, peakLabel(peak, look))
         else -> look.text(R.string.share_highlight_custom_trace)
     }

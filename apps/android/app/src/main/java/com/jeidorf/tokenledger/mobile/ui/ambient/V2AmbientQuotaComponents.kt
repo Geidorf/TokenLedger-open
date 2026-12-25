@@ -69,6 +69,7 @@ import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaStatusColor
 import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
@@ -287,7 +288,7 @@ internal fun V2AmbientQuotaCluster(
     Column(modifier, verticalArrangement = Arrangement.Center) {
         Text(
             if (hiddenWindows > 0) {
-                stringResource(R.string.ambient_quota_label_hidden, hiddenWindows)
+                pluralStringResource(R.plurals.ambient_quota_label_hidden, hiddenWindows, hiddenWindows)
             } else {
                 stringResource(R.string.ambient_quota_label)
             },
@@ -421,7 +422,7 @@ internal fun V2AmbientQuotaBoard(
         }
         if (hidden > 0) {
             Text(
-                stringResource(R.string.ambient_quota_hidden_windows, hidden),
+                pluralStringResource(R.plurals.ambient_quota_hidden_windows, hidden, hidden),
                 color = palette.muted,
                 fontSize = AmbientFont.body
             )

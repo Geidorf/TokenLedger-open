@@ -70,6 +70,7 @@ import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.pluralQuantity
 
 @Composable
 internal fun V2TrendChart(
@@ -162,16 +163,18 @@ internal fun V2TrendChart(
                 fallback.maxByOrNull { it.values.filterKeys { key -> !key.startsWith("__") }.values.sum() } else null
             listOfNotNull(emptyMessage,
                 peak?.let {
-                    look.text(
-                        R.string.trend_peak_a11y,
+                    look.count(
+                        R.plurals.trend_peak_a11y,
+                        pluralQuantity(it.requests),
                         it.bucket,
                         trendTableValue(it, metricMode, currency, exchangeRate, isCostMasked, look),
                         formatInteger(it.requests)
                     )
                 },
                 fallbackPeak?.let {
-                    look.text(
-                        R.string.trend_peak_a11y,
+                    look.count(
+                        R.plurals.trend_peak_a11y,
+                        pluralQuantity(it.requests),
                         it.date,
                         look.text(
                             R.string.trend_tokens_value,

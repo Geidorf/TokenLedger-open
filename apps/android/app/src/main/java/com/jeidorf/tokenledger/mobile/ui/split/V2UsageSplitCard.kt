@@ -60,6 +60,8 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.pluralQuantity
+import com.jeidorf.tokenledger.mobile.recordCountText
 import androidx.compose.ui.res.stringResource
 import android.content.Context
 
@@ -97,7 +99,7 @@ internal fun V2UsageSplitCard(
     fun format(metricValue: Double?, target: SplitMetric): String = when {
         metricValue == null -> unavailable
         target == SplitMetric.Tokens -> v2FormatTokens(metricValue.toLong())
-        target == SplitMetric.Requests -> context.getString(R.string.split_rows_count, v2FormatNumber(metricValue.toLong()))
+        target == SplitMetric.Requests -> context.resources.getQuantityString(R.plurals.record_count_short, pluralQuantity(metricValue.toLong()), v2FormatNumber(metricValue.toLong()))
         else -> v2FormatMoney(context, metricValue, masked, currency)
     }
 
@@ -155,13 +157,7 @@ internal fun V2UsageSplitCard(
                 }
                 Text(
                     buildString {
-                        append(
-                            context.getString(
-                                R.string.split_summary_rows,
-                                rows.size,
-                                spacedLabel(context.getString(dimension.labelRes))
-                            )
-                        )
+                        append(context.resources.getQuantityString(dimension.countRes, rows.size, rows.size))
                         if (result.unknownCount > 0) {
                             append(
                                 context.getString(
@@ -192,7 +188,7 @@ internal fun V2UsageSplitCard(
                     val value = row.value(metric)
                     val share = result.sharePercent(row, metric)
                     val secondary = if (metric == SplitMetric.Tokens) {
-                        context.getString(R.string.detail_record_count, v2FormatNumber(row.requests))
+                        recordCountText(row.requests, context.resources)
                     } else {
                         "${row.tokens?.let(::v2FormatTokens) ?: unavailable} ${tokenDisplayMode.renderTokensLabel(LocalContext.current.resources)}"
                     }

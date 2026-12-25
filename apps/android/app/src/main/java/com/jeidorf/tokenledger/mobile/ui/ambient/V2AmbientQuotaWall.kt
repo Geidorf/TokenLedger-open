@@ -104,7 +104,7 @@ internal fun V2AmbientQuotaWall(
                 if (hidden > 0) {
                     res.getString(R.string.quota_wall_sources_partial, shown.size, allWindows.size, nextVisualLabel)
                 } else {
-                    res.getString(R.string.quota_wall_sources_all, allWindows.size, nextVisualLabel)
+                    res.getQuantityString(R.plurals.quota_wall_sources_all, allWindows.size, allWindows.size, nextVisualLabel)
                 },
                 color = palette.muted,
                 fontSize = AmbientFont.body

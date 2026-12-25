@@ -50,6 +50,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PressLayer
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
@@ -116,7 +117,7 @@ internal fun V2CalendarMonthGrid(
                     ) {
                         Column {
                             Text(
-                                stringResource(R.string.calendar_month_value, month.yearMonth.monthValue),
+                                month.yearMonth.format(DateTimeFormatter.ofPattern(stringResource(R.string.calendar_month_pattern))),
                                 color = palette.text,
                                 fontSize = LedgerFont.caption,
                                 fontWeight = FontWeight.SemiBold,

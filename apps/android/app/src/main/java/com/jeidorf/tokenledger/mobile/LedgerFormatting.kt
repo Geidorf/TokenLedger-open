@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import android.content.res.Resources
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
@@ -545,7 +546,13 @@ internal fun cacheReuseRateLabel(summary: Summary): String? {
  * 旧行为 0 表示来源没给，不显示。
  */
 internal fun detailRequestCountLabel(requests: Long, look: TextLookup): String? =
-    requests.takeIf { it > 0 }?.let { look.text(R.string.detail_record_count, formatInteger(it)) }
+    requests.takeIf { it > 0 }?.let { recordCountText(it, look) }
+
+/** 「1,234 条记录」：汇总行、行内说明与读屏共用。 */
+internal fun recordCountText(count: Long, look: TextLookup): String =
+    look.count(R.plurals.detail_record_count, pluralQuantity(count), formatInteger(count))
+
+internal fun recordCountText(count: Long, res: Resources): String = recordCountText(count, ResourceTextLookup(res))
 
 /**
  * Loading copy is kept in one place so the visual spinner and the accessibility tree announce

@@ -109,7 +109,7 @@ internal fun V2FilterSheetContent(
             )
             V2ChoiceSection(
                 palette,
-                stringResource(R.string.split_dimension_device),
+                stringResource(R.string.filter_devices),
                 resolved.machines,
                 state.query.machines.toSet(),
                 onSelect = { value -> onMachineChange(value) },
@@ -124,7 +124,7 @@ internal fun V2FilterSheetContent(
             )
             V2ChoiceSection(
                 palette,
-                stringResource(R.string.split_dimension_model),
+                stringResource(R.string.filter_models),
                 resolved.models,
                 state.query.models.toSet(),
                 onSelect = { onModelChange(it) }
@@ -220,6 +220,8 @@ internal fun V2ChoiceSection(
     var finding by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     val choices = remember(options, search) { filterChoiceOptions(options, search) }
+    // 标题嵌进句子里用小写（英文「Find devices」）；中文没有大小写，原样。
+    val noun = title.lowercase()
     // 标题与查找框算一格：查找框的上间距写在自己身上，展开和收起时下面的选项平滑让位，不跳一个间距。
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -246,8 +248,8 @@ internal fun V2ChoiceSection(
                     modifier = Modifier.heightIn(min = V2_CONTROL_HEIGHT)
                 ) {
                     V2StableChoiceText(
-                        options = listOf(stringResource(R.string.filter_find, title), stringResource(R.string.filter_find_close)),
-                        value = if (finding) stringResource(R.string.filter_find_close) else stringResource(R.string.filter_find, title),
+                        options = listOf(stringResource(R.string.filter_find, noun), stringResource(R.string.filter_find_close)),
+                        value = if (finding) stringResource(R.string.filter_find_close) else stringResource(R.string.filter_find, noun),
                         style = LocalTextStyle.current.copy(fontSize = LedgerFont.label),
                         color = palette.blue,
                         alignment = Alignment.CenterEnd
@@ -270,7 +272,7 @@ internal fun V2ChoiceSection(
             OutlinedTextField(
                 value = shownSearch,
                 onValueChange = { if (finding) search = it },
-                label = { Text(stringResource(R.string.filter_find_in, title)) },
+                label = { Text(stringResource(R.string.filter_find_in, noun)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).focusRequester(focus)
             )
@@ -291,8 +293,8 @@ internal fun V2ChoiceSection(
     key(search) {
         when {
             choices.isEmpty() -> Text(
-                if (search.isBlank()) stringResource(R.string.filter_none, title)
-                else stringResource(R.string.filter_no_match, title),
+                if (search.isBlank()) stringResource(R.string.filter_none, noun)
+                else stringResource(R.string.filter_no_match, noun),
                 color = palette.muted,
                 fontSize = LedgerFont.caption
             )

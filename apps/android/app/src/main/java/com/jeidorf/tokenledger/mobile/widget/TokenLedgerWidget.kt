@@ -88,7 +88,7 @@ internal fun WidgetBody(
                     if (count > 0 && it.visibleCount == 0) {
                         widgetLook.text(R.string.widget_size_too_small_rings)
                     } else if (count > it.visibleCount) {
-                        widgetLook.text(R.string.widget_extra_sources, count - it.visibleCount)
+                        widgetLook.count(R.plurals.widget_extra_sources, count - it.visibleCount, count - it.visibleCount)
                     } else {
                         ""
                     }
@@ -98,7 +98,7 @@ internal fun WidgetBody(
                     if (!it.sufficient) {
                         widgetLook.text(R.string.widget_size_too_small_usage)
                     } else if (count > it.visibleCount) {
-                        widgetLook.text(R.string.widget_extra_sources, count - it.visibleCount)
+                        widgetLook.count(R.plurals.widget_extra_sources, count - it.visibleCount, count - it.visibleCount)
                     } else {
                         ""
                     }
