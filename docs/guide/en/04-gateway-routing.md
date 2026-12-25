@@ -93,7 +93,9 @@ You can also:
 - **Add rules**, such as "request has images → prefer a vision model" or "input over 120,000 characters → prefer a long-context model". A matching rule goes first; if that member fails, the strategy continues.
 - **Keep sessions** on the same member for a while (for example 1 hour), which helps hit the provider's cache.
 - **Nest** groups: a routing group can be a member of another. Cycles are rejected.
-- **Cool down** failing members: after a failure (for example, rate limiting) a member is skipped for 30 seconds, longer after repeated failures, up to 5 minutes, and comes back after that or once it answers again. Cards mark members that are cooling down.
+- **Automatic failover**: the next member is tried when one can't be reached, is rate limited (429), has an error (5xx), rejects the key (401/403), is out of balance (402), doesn't have the model (404), or returns something that isn't a model result (for example, a relay answering with a web page). Problems with the request itself (400, 413, 422 and so on) don't switch; the agent gets that answer as is. An answer that breaks off after it has started doesn't switch either.
+- **Cool down**: a failed member moves to the end of the line for a while. Rate limits and errors start at 30 seconds and grow with repeated failures, or last as long as the provider asks for, up to 5 minutes. Problems that waiting won't fix (bad key, no balance, missing model, web page) go straight to 5 minutes. The member comes back after that, once it answers again, or when you change that provider's settings or key. Cards mark members that are cooling down.
+- When **every member fails**, the error lists why each one didn't work.
 - Use the switch on a group's card to pause the whole group.
 - The dot before each member is its provider's [health](#health). Nested-group members have no dot.
 

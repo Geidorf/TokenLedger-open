@@ -384,6 +384,7 @@ impl Gateway {
             self.prober.invalidate(&id);
         }
         self.shared.routing_health.invalidate_provider(&id);
+        self.shared.router.recover_provider(&id);
         self.start_if_needed();
         self.list_providers()
     }
@@ -417,6 +418,7 @@ impl Gateway {
         };
         self.prober.invalidate(&input.id);
         self.shared.routing_health.invalidate_provider(&input.id);
+        self.shared.router.recover_provider(&input.id);
         changed
     }
 

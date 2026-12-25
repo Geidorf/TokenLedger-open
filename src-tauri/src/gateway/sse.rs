@@ -54,6 +54,20 @@ impl SseLines {
     }
 }
 
+/// 内容的开头像不像事件流；`None` 是还看不出来，要再读几个字节。
+pub(super) fn looks_like_sse(head: &[u8]) -> Option<bool> {
+    const FIELDS: [&[u8]; 5] = [b":", b"data:", b"event:", b"id:", b"retry:"];
+    let start = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
+    let start = start.trim_ascii_start();
+    if FIELDS.iter().any(|field| start.starts_with(field)) {
+        Some(true)
+    } else if FIELDS.iter().any(|field| field.starts_with(start)) {
+        None
+    } else {
+        Some(false)
+    }
+}
+
 pub(super) fn sse_data(line: &str) -> Option<&str> {
     line.strip_prefix("data:").map(str::trim_start)
 }
@@ -61,6 +75,19 @@ pub(super) fn sse_data(line: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn event_streams_are_told_from_other_replies_by_their_first_bytes() {
+        for head in ["data: {}", "\n\nevent: x", ": keep-alive", "\u{feff}id: 1"] {
+            assert_eq!(looks_like_sse(head.as_bytes()), Some(true), "{head}");
+        }
+        for head in ["", "\r\n", "da", "ev"] {
+            assert_eq!(looks_like_sse(head.as_bytes()), None, "{head}");
+        }
+        for head in ["<!doctype html>", "{\"error\":1}", "database"] {
+            assert_eq!(looks_like_sse(head.as_bytes()), Some(false), "{head}");
+        }
+    }
 
     #[test]
     fn sse_lines_keep_partial_tail() {

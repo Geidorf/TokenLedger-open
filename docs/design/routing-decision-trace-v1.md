@@ -23,7 +23,7 @@
 原因码（界面对未知码原样显示，新增码只需在 `src/features/gateway/helpers.ts` 补中文）：
 
 - 排位：`rule_match` 命中规则、`affinity` 会话保持、`strategy_first` 策略首选、`rotate_turn` 轮到它、`weighted_pick` 按权重选中、`manual_pick` 固定成员、`fallback` 备选、`nested` 来自子组。
-- 尝试结果：`answered` 已响应、`rate_limited` 限流（429）、`quota_exhausted` 额度用尽（402，或 429 且错误里提到额度/余额）、`connect_failed` 连接失败、`upstream_failed` 上游出错（5xx）、`upstream_rejected` 上游拒绝、`auth_failed` 鉴权失败（401/403）、`provider_missing` 供应商不存在、`key_missing` 未设置 Key、`protocol_unsupported` 协议不支持、`credential_unavailable` 凭据不可用、`not_reached` 前一个已响应。
+- 尝试结果：`answered` 已响应、`rate_limited` 限流（429）、`quota_exhausted` 额度用尽（402，或 429 且错误里提到额度/余额）、`connect_failed` 连接失败、`upstream_failed` 上游出错（5xx，或 2xx 但内容不是模型结果）、`upstream_rejected` 上游拒绝（请求本身的 4xx，或 404 模型不存在）、`auth_failed` 鉴权失败（401/403）、`provider_missing` 供应商不存在、`key_missing` 未设置 Key、`protocol_unsupported` 协议不支持、`credential_unavailable` 凭据不可用、`not_reached` 前一个已响应。
 - 计划之外：`manual_only` 固定分配只用一个、`cooling_down` 冷却中、`unhealthy` 健康检查未过、`disabled` 已停用、`not_planned` 未排入候选。
 
 策略在排计划时剔除成员（冷却、额度、健康），往 `Plan.excluded` 推一条 `{member, reason, detail}` 即可，解释链由 `routing.rs` 的 `build_trace` 统一拼装。

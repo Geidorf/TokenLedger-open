@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Routing groups now move on to the next member when one answers 401, 402, 403 or 404, or returns something that isn't a model result (for example, a relay's web page). Those members cool down for 5 minutes, or until their provider's settings or key change. When every member fails, the error says why for each one. Requests sent straight to one provider are unchanged.
 - Online price table updates now come from a separate release channel (the repository's `prices` branch) that maintainers publish to by hand, instead of from every change merged into `main`. Until a table has been published there, the app keeps using its built-in table without showing an error.
 - When the local gateway is already handling its maximum of 8 requests, the `503` it returns now carries `Retry-After: 1`, so clients and SDKs that honour it retry on their own. The gateway status also reports how many requests are in progress and the limit.
 - The desktop crate's package metadata now states the MIT licence, the project as author and the repository address instead of template placeholders.
