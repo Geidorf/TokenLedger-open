@@ -12,6 +12,7 @@ import {
   MAX_BUDGET_RULES,
   newBudgetRuleId,
   OFF_PHONE_SYNC,
+  withNewBudgetRule,
   type BudgetMetric,
   type BudgetPeriod,
   type BudgetRule,
@@ -20,7 +21,8 @@ import {
 } from '../../utils/contracts/budget';
 import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
 import { toolDisplayName } from '../../utils/toolDisplayName';
-import { budgetReading, budgetRuleTitle, phoneSyncHint } from '../../utils/budgetDisplay';
+import { budgetLimitText, budgetReading, budgetRuleTitle, phoneSyncHint } from '../../utils/budgetDisplay';
+import { numberInputText, parseNumberInput } from '../../utils/parseNumberInput';
 import {
   SettingsActionRow,
   SettingsCard,
@@ -61,11 +63,21 @@ const LEVEL_LABELS = localized<BudgetStatus['level']>({
   unavailable: 'budget.level.unavailable',
 });
 
-function parseLimit(metric: BudgetMetric, raw: string): number | null {
-  const value = Number(raw.trim());
-  if (!raw.trim() || !Number.isFinite(value) || value <= 0) return null;
-  if (metric === 'tokens') return value >= 1 ? Math.round(value) : null;
-  return value;
+type LimitReading =
+  | { kind: 'empty' | 'unreadable' | 'too-small' }
+  /** `echo`：写法和读出来的数不是一眼就对得上，保存前要写给用户看。 */
+  | { kind: 'ok'; limit: number; echo: boolean; ambiguous: boolean };
+
+function readLimit(metric: BudgetMetric, raw: string): LimitReading {
+  const text = raw.trim();
+  if (!text) return { kind: 'empty' };
+  const parsed = parseNumberInput(metric === 'cost' ? text.replace(/^[$\uFF04]/, '') : text);
+  if (!parsed) return { kind: 'unreadable' };
+  // Token 是整数，三位一组只可能是千位，不算歧义。
+  const limit = metric === 'tokens' ? Math.round(parsed.value) : parsed.value;
+  if (limit <= 0 || (metric === 'tokens' && parsed.value < 1)) return { kind: 'too-small' };
+  const plain = metric === 'tokens' ? /^\d+$/ : /^\d+(\.\d{1,2})?$/;
+  return { kind: 'ok', limit, echo: !plain.test(text), ambiguous: parsed.ambiguous && metric === 'cost' };
 }
 
 /**
@@ -85,6 +97,10 @@ export function BudgetSection() {
   }, [settings.syncToPhone, phoneState, reload]);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [formError, setFormError] = useState('');
+  /** 刚新增的预算会不会提醒：提醒是这次顺带打开的，或者一直关着，都在按钮旁说清。 */
+  const [reminderNote, setReminderNote] = useState(false);
+  const limitReading = readLimit(draft.metric, draft.limit);
+  const limitEchoId = useId();
   const listId = useId();
   const fallbackFocusRef = useRef<HTMLSelectElement | null>(null);
   const ruleIds = useMemo(() => settings.rules.map((rule) => rule.id), [settings.rules]);
@@ -105,11 +121,14 @@ export function BudgetSection() {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     deleteConfirm.dismiss();
-    const limit = parseLimit(draft.metric, draft.limit);
-    if (limit === null) {
-      setFormError(draft.metric === 'tokens' ? t('budget.form.minTokens') : t('budget.form.positive'));
+    setReminderNote(false);
+    if (limitReading.kind !== 'ok') {
+      setFormError(limitReading.kind === 'unreadable'
+        ? t('budget.form.unreadable')
+        : draft.metric === 'tokens' ? t('budget.form.minTokens') : t('budget.form.positive'));
       return;
     }
+    const { limit } = limitReading;
     const scopeId = draft.scopeKind === 'all' ? '' : draft.scopeId.trim();
     if (draft.scopeKind !== 'all' && !scopeId) {
       setFormError(t('budget.form.missingScope', { scope: BUDGET_SCOPE_LABELS[draft.scopeKind] }));
@@ -126,21 +145,24 @@ export function BudgetSection() {
       limit,
       warnPercent: draft.warnPercent,
     };
-    const rules = draft.id
-      ? settings.rules.map((item) => (item.id === draft.id ? { ...rule, enabled: item.enabled } : item))
-      : [...settings.rules, rule];
-    if (await save({ ...settings, rules })) setDraft(EMPTY_DRAFT);
+    const next = draft.id
+      ? { ...settings, rules: settings.rules.map((item) => (item.id === draft.id ? { ...rule, enabled: item.enabled } : item)) }
+      : withNewBudgetRule(settings, rule);
+    if (!await save(next)) return;
+    setDraft(EMPTY_DRAFT);
+    setReminderNote(!draft.id && settings.notify !== true);
   };
 
   const edit = (rule: BudgetRule) => {
     setFormError('');
+    setReminderNote(false);
     setDraft({
       id: rule.id,
       period: rule.period,
       metric: rule.metric,
       scopeKind: rule.scopeKind,
       scopeId: rule.scopeId,
-      limit: String(rule.limit),
+      limit: numberInputText(rule.limit),
       warnPercent: rule.warnPercent,
     });
   };
@@ -151,9 +173,9 @@ export function BudgetSection() {
         <SettingsGroup>
           <SettingsToggleRow
             label={t('budget.notify.label')}
-            hint={t('budget.notify.hint')}
+            hint={settings.notify ? `${t('budget.notify.hint')}${t('budget.notify.permission')}` : t('budget.notify.hint')}
             icon={Bell}
-            checked={settings.notify}
+            checked={settings.notify === true}
             disabled={disabled}
             busy={saving}
             onChange={(notify) => { deleteConfirm.dismiss(); void save({ ...settings, notify }); }}
@@ -334,7 +356,8 @@ export function BudgetSection() {
                   inputMode="decimal"
                   placeholder={draft.metric === 'cost' ? t('budget.form.costPlaceholder') : t('budget.form.tokensPlaceholder')}
                   value={draft.limit}
-                  onChange={(event) => setDraft({ ...draft, limit: event.target.value })}
+                  aria-describedby={limitEchoId}
+                  onChange={(event) => { setFormError(''); setDraft({ ...draft, limit: event.target.value }); }}
                 />
                 <select
                   className="settings-select"
@@ -344,9 +367,24 @@ export function BudgetSection() {
                 >
                   {BUDGET_WARN_PERCENTS.map((value) => <option key={value} value={value}>{t('budget.form.warnOption', { percent: value })}</option>)}
                 </select>
+                <span id={limitEchoId} className="budget-limit-echo" role="status">
+                  {limitReading.kind === 'ok' && limitReading.echo && t(limitReading.ambiguous ? 'budget.form.echoAmbiguous' : 'budget.form.echo', {
+                    limit: budgetLimitText(draft.metric, limitReading.limit),
+                    other: budgetLimitText(draft.metric, limitReading.limit / 1000),
+                    write: numberInputText(limitReading.limit / 1000),
+                  })}
+                </span>
               </div>
             </SettingsRow>
             {formError && <p className="settings-error" role="alert">{formError}</p>}
+            {reminderNote && (
+              <p className="budget-reminder-note" role="status">
+                <span>{settings.notify ? `${t('budget.form.reminderOn')}${t('budget.notify.permission')}` : t('budget.form.reminderOff')}</span>
+                <button type="button" className="ghost-inline" disabled={disabled} onClick={() => void save({ ...settings, notify: !settings.notify })}>
+                  {settings.notify ? t('budget.form.turnOff') : t('budget.form.turnOn')}
+                </button>
+              </p>
+            )}
             <SettingsActionRow>
               <button
                 type="submit"

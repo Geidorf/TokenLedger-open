@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsData, UsageComparison } from '../types';
 import { generateVisualDigestHtml, resolveEffectiveCustomRange } from './reportExport';
-import { setLangPreference } from '../i18n';
+import { setLangPreference, type Lang } from '../i18n';
 import { isCloudComparisonBaselineUnverified } from './comparisonBaseline';
 
 /**
@@ -19,6 +19,9 @@ function section(html: string, start: string, end?: string): string {
   if (to < 0) throw new Error(`报告片段缺少终点锚点：${end}`);
   return html.slice(from, to);
 }
+
+/** 汉字与全角标点：英文导出里一个都不该有。 */
+const CHINESE_TEXT = /[^\n]*[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef][^\n]*/g;
 
 const baseStats: StatsData = {
   summary: {
@@ -622,7 +625,7 @@ describe('T10.253 离线简报交付边界', () => {
     expect(html).toContain('已完成基线中的 29 个时段，均未出现超过阈值的单桶突增');
     expect(html).not.toMatch(/趋势明细未提供|本期暂无消耗/);
   });
-  it('界面切到英文不改变中文简报：期间、节奏、突增与不可得的费用', () => {
+  it('英文简报没有中文字符，中文简报不受界面语言影响：期间、节奏、突增与不可得的费用', () => {
     const day = (index: number) => `2026-09-${String(index + 1).padStart(2, '0')}`;
     // 30 日是快照当天，仍在进行中：突增写成带说明的时段名。
     const trends = Array.from({ length: 30 }, (_, index) => ({ date: day(index), codex: index === 29 ? 900 : 100 }));
@@ -638,14 +641,18 @@ describe('T10.253 离线简报交付边界', () => {
       [monthStats, 'week'],
       [monthStats, 'year'],
     ];
-    const generate = ([stats, range]: (typeof cases)[number]) => generateVisualDigestHtml({
-      stats, range, scope: 'local', appVersion: 'test', generatedAt: '2026-09-30 10:00',
-    });
-    const chinese = cases.map(generate);
-    expect(chinese[1]).toMatch(/检出 1 个突增时段/);
+    const generate = (lang?: Lang) => cases.flatMap(([stats, range]) => layouts.flatMap((layout) => [false, true].map((hideCosts) => generateVisualDigestHtml({
+      stats, range, layout, hideCosts, lang, scope: 'local', appVersion: 'test', generatedAt: '2026-09-30 10:00',
+    }))));
+    const chinese = generate();
+    expect(chinese.join('')).toMatch(/检出 1 个突增时段/);
     try {
       setLangPreference('en');
-      expect(cases.map(generate)).toEqual(chinese);
+      expect(generate('zh')).toEqual(chinese);
+      const english = generate();
+      expect(english.join('')).toMatch(/Spikes found: 1\./);
+      expect(english.join('')).toContain('<html lang="en">');
+      for (const html of english) expect(html.match(CHINESE_TEXT)).toBeNull();
     } finally {
       setLangPreference('zh');
     }

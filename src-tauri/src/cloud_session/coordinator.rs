@@ -26,8 +26,10 @@ pub(super) const CACHED_KEYRING_READ_FAILURE: &str =
 
 // 用户可见文案：清除失败必须说清「重试为什么没生效」和「下一步做什么」，
 // 否则界面表现就是「点了重试，什么都没发生」。
-const KEYRING_GATE_CLEAR_FAILED: &str =
-    "系统安全存储的重试标记清除失败，本次重试未生效；请关闭其他 TokenLedger 窗口后重试，或重启应用";
+const KEYRING_GATE_CLEAR_FAILED: crate::language::Text = crate::language::Text::new(
+    "系统安全存储的重试标记清除失败，本次重试未生效；请关闭其他 TokenLedger 窗口后重试，或重启应用",
+    "The retry marker in the system’s secure storage could not be cleared, so this retry had no effect. Close other TokenLedger windows and try again, or restart the app."
+);
 
 #[derive(Default)]
 pub(crate) struct CloudSessionCoordinator {
@@ -159,7 +161,12 @@ impl CloudSessionCoordinator {
                         app.app_data_dir(),
                         CLOUD_SESSION_KEYRING_FAILURE_FILE,
                     )
-                    .map_err(|error| format!("{KEYRING_GATE_CLEAR_FAILED}（{error}）"))?;
+                    .map_err(|error| {
+                        msg!(
+                            "{KEYRING_GATE_CLEAR_FAILED}（{error}）",
+                            "{KEYRING_GATE_CLEAR_FAILED} ({error})"
+                        )
+                    })?;
                 }
             } else {
                 return Ok(KeyringReadOutcome::CachedFailure);
@@ -172,7 +179,12 @@ impl CloudSessionCoordinator {
                         app.app_data_dir(),
                         CLOUD_SESSION_KEYRING_FAILURE_FILE,
                     )
-                    .map_err(|error| format!("{KEYRING_GATE_CLEAR_FAILED}（{error}）"))?;
+                    .map_err(|error| {
+                        msg!(
+                            "{KEYRING_GATE_CLEAR_FAILED}（{error}）",
+                            "{KEYRING_GATE_CLEAR_FAILED} ({error})"
+                        )
+                    })?;
                 }
                 Err(_) => {
                     persist_keyring_failure_epoch(app, gate_epoch)?;

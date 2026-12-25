@@ -372,14 +372,23 @@ async fn handle(
         .get::<Arc<AtomicBool>>()
         .is_some_and(|gate| !gate.load(Ordering::SeqCst))
     {
-        return error_response(StatusCode::SERVICE_UNAVAILABLE, "网关已停止，请重新连接。");
+        return error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            pick!(
+                "网关已停止，请重新连接。",
+                "The gateway has stopped. Connect again."
+            ),
+        );
     }
     let permit = match REQUEST_SLOTS.try_acquire() {
         Ok(permit) => permit,
         Err(_) => {
             let mut response = error_response(
                 StatusCode::SERVICE_UNAVAILABLE,
-                "网关同时最多处理 8 个请求，请稍后重试。",
+                pick!(
+                    "网关同时最多处理 8 个请求，请稍后重试。",
+                    "The gateway handles up to 8 requests at a time. Try again later."
+                ),
             );
             response.headers_mut().insert(
                 RETRY_AFTER,
@@ -405,7 +414,10 @@ async fn handle_inner(
     if !host_allowed(request.headers()) {
         return error_response(
             StatusCode::FORBIDDEN,
-            "只接受发往 127.0.0.1 或 localhost 的请求。",
+            pick!(
+                "只接受发往 127.0.0.1 或 localhost 的请求。",
+                "Only requests to 127.0.0.1 or localhost are accepted."
+            ),
         );
     }
     let path = request.uri().path().trim_end_matches('/').to_string();
@@ -417,7 +429,10 @@ async fn handle_inner(
     }
     let gemini_path = gemini::parse_path(&path);
     if !authorized(request.headers(), request.uri().query(), &token) {
-        let message = "缺少或错误的本地网关 token。";
+        let message = pick!(
+            "缺少或错误的本地网关 token。",
+            "The local gateway token is missing or wrong."
+        );
         return match gemini_path {
             Some(_) => gemini_error(StatusCode::UNAUTHORIZED, message),
             None => error_response(StatusCode::UNAUTHORIZED, message),
@@ -432,7 +447,10 @@ async fn handle_inner(
         (Method::POST, "/v1/chat/completions") => proxy(request, shared, Endpoint::Chat).await,
         (Method::POST, "/v1/messages") => proxy(request, shared, Endpoint::Messages).await,
         (Method::POST, "/v1/messages/count_tokens") => count_tokens(request).await,
-        _ => error_response(StatusCode::NOT_FOUND, "网关没有这个接口。"),
+        _ => error_response(
+            StatusCode::NOT_FOUND,
+            pick!("网关没有这个接口。", "The gateway has no such endpoint."),
+        ),
     }
 }
 
@@ -492,8 +510,9 @@ fn resolve_gemini_model(model: &str) -> Result<String, String> {
     {
         Ok(model.to_string())
     } else {
-        Err(format!(
-            "模型名「{model}」需要写成 供应商ID/模型；请在 Gemini CLI 里选择网关返回的完整模型名。"
+        Err(msg!(
+            "模型名「{model}」需要写成 供应商ID/模型；请在 Gemini CLI 里选择网关返回的完整模型名。",
+            "The model name “{model}” must be written as provider-id/model. In Gemini CLI, choose the full model name the gateway lists."
         ))
     }
 }
@@ -515,17 +534,31 @@ async fn gemini_entry(
         (GeminiPath::Model(model), Method::GET) => {
             return match model_ids(&shared).iter().find(|(id, _)| *id == model) {
                 Some((id, _)) => json_response(StatusCode::OK, &gemini::model_entry(id)),
-                None => gemini_error(StatusCode::NOT_FOUND, &format!("网关没有模型「{model}」。")),
+                None => gemini_error(
+                    StatusCode::NOT_FOUND,
+                    &msg!(
+                        "网关没有模型「{model}」。",
+                        "The gateway has no model “{model}”."
+                    ),
+                ),
             };
         }
         (GeminiPath::Call { model, method }, Method::POST) => (model, method),
         (GeminiPath::Unsupported(name), _) => {
             return gemini_error(
                 StatusCode::NOT_FOUND,
-                &format!("网关的 Gemini 接口不支持 {name}。"),
+                &msg!(
+                    "网关的 Gemini 接口不支持 {name}。",
+                    "The gateway’s Gemini API does not support {name}."
+                ),
             );
         }
-        _ => return gemini_error(StatusCode::METHOD_NOT_ALLOWED, "请求方法不受支持。"),
+        _ => {
+            return gemini_error(
+                StatusCode::METHOD_NOT_ALLOWED,
+                pick!("请求方法不受支持。", "The request method is not supported."),
+            )
+        }
     };
     let gate = request.extensions().get::<Arc<AtomicBool>>().cloned();
     let headers = request.headers().clone();
@@ -729,19 +762,26 @@ fn skip(call: &Call, status: StatusCode, message: String) -> Attempt {
 fn not_a_reply(call: &Call, body: &[u8]) -> Attempt {
     let start = String::from_utf8_lossy(&body[..body.len().min(MAX_STREAM_SNIFF_BYTES)]);
     let message = if start.trim_start().starts_with('<') {
-        "上游返回的是网页，不是模型结果；接口地址可能填错了，常见的是少了 /v1。".to_string()
+        msg!(
+            "上游返回的是网页，不是模型结果；接口地址可能填错了，常见的是少了 /v1。",
+            "Upstream returned a web page, not a model result. The API address may be wrong; a missing /v1 is common."
+        )
     } else if start.trim().is_empty() {
-        "上游没有返回内容。".to_string()
+        msg!("上游没有返回内容。", "The upstream reply was empty.")
     } else {
         match serde_json::from_slice::<Value>(body)
             .ok()
             .filter(|value| value.get("error").is_some())
         {
-            Some(_) => format!(
+            Some(_) => msg!(
                 "上游返回的是错误：{}",
+                "Upstream returned an error: {}",
                 clip(&redact_key(&gemini::error_message(body), &call.key))
             ),
-            None => "上游返回的不是模型结果。".to_string(),
+            None => msg!(
+                "上游返回的不是模型结果。",
+                "Upstream returned something that is not a model result."
+            ),
         }
     };
     call.record(502, None, Some(message.clone()));
@@ -759,11 +799,26 @@ fn not_a_reply(call: &Call, body: &[u8]) -> Attempt {
 fn refused(response: Response<Body>, text: &str, error: String, wait: Option<u64>) -> Attempt {
     let status = response.status();
     let (label, pause) = match status.as_u16() {
-        401 | 403 => ("Key 无效或没有权限", Pause::NeedsAttention),
-        402 => ("余额或额度不足", Pause::NeedsAttention),
-        404 => ("找不到模型或接口", Pause::NeedsAttention),
-        429 => ("限流", wait.map_or(Pause::Backoff, Pause::AtLeast)),
-        500.. => ("上游出错", wait.map_or(Pause::Backoff, Pause::AtLeast)),
+        401 | 403 => (
+            pick!("Key 无效或没有权限", "key invalid or not allowed"),
+            Pause::NeedsAttention,
+        ),
+        402 => (
+            pick!("余额或额度不足", "out of balance or quota"),
+            Pause::NeedsAttention,
+        ),
+        404 => (
+            pick!("找不到模型或接口", "model or endpoint not found"),
+            Pause::NeedsAttention,
+        ),
+        429 => (
+            pick!("限流", "rate limited"),
+            wait.map_or(Pause::Backoff, Pause::AtLeast),
+        ),
+        500.. => (
+            pick!("上游出错", "upstream error"),
+            wait.map_or(Pause::Backoff, Pause::AtLeast),
+        ),
         _ => {
             return Attempt::Done {
                 response,
@@ -773,9 +828,13 @@ fn refused(response: Response<Body>, text: &str, error: String, wait: Option<u64
     };
     let detail = clip(&gemini::error_message(text.as_bytes()));
     let mut failure = Failure::new(response, "failed", Some(status.as_u16()), error);
-    failure.reason = format!("返回 {}（{label}）", status.as_u16());
+    failure.reason = msg!(
+        "返回 {}（{label}）",
+        "returned {} ({label})",
+        status.as_u16()
+    );
     if !detail.trim().is_empty() && !detail.trim_start().starts_with('<') {
-        failure.reason = format!("{}：{}", failure.reason, detail.trim());
+        failure.reason = msg!("{}：{}", "{}: {}", failure.reason, detail.trim());
     }
     failure.pause = pause;
     failure.retry_after = wait;
@@ -798,7 +857,13 @@ fn all_failed(group: &RoutingGroup, plan: &Plan, failures: &[(String, Failure)])
     };
     let status = |item: &Failure| item.response.status();
     let Some(last) = tried().next_back().map(status) else {
-        return error_response(StatusCode::SERVICE_UNAVAILABLE, "路由组没有可用成员。");
+        return error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            pick!(
+                "路由组没有可用成员。",
+                "The routing group has no available member."
+            ),
+        );
     };
     let chosen = tried()
         .map(status)
@@ -807,20 +872,33 @@ fn all_failed(group: &RoutingGroup, plan: &Plan, failures: &[(String, Failure)])
         .unwrap_or(last);
     let reasons: Vec<String> = failures
         .iter()
-        .map(|(member, item)| format!("{member}：{}", item.reason.trim_end_matches('。')))
+        .map(|(member, item)| {
+            msg!(
+                "{member}：{}",
+                "{member}: {}",
+                item.reason.trim_end_matches(['。', '.'])
+            )
+        })
         .chain(
             plan.excluded
                 .iter()
                 .filter(|item| item.reason == "unhealthy")
-                .map(|item| format!("{}：最近连续失败，这次没有尝试", item.member)),
+                .map(|item| {
+                    msg!(
+                        "{}：最近连续失败，这次没有尝试",
+                        "{}: failed several times in a row, not tried this time",
+                        item.member
+                    )
+                }),
         )
         .collect();
     let mut response = error_response(
         chosen,
-        &format!(
+        &msg!(
             "路由组「{}」没有成员能完成这次请求。{}。",
+            "No member of routing group “{}” could answer this request. {}.",
             group.name,
-            reasons.join("；")
+            reasons.join(pick!("；", "; "))
         ),
     );
     let retryable = matches!(
@@ -855,7 +933,10 @@ async fn read_json(request: Request<Incoming>) -> Result<Value, Response<Body>> 
     {
         return Err(error_response(
             StatusCode::PAYLOAD_TOO_LARGE,
-            "请求体超过 32MB。",
+            pick!(
+                "请求体超过 32MB。",
+                "The request body is larger than 32 MB."
+            ),
         ));
     }
     let collected = tokio::time::timeout(
@@ -868,18 +949,31 @@ async fn read_json(request: Request<Incoming>) -> Result<Value, Response<Body>> 
         Ok(Err(_)) => {
             return Err(error_response(
                 StatusCode::PAYLOAD_TOO_LARGE,
-                "请求体超过 32MB 或读取失败。",
+                pick!(
+                    "请求体超过 32MB 或读取失败。",
+                    "The request body is larger than 32 MB or could not be read."
+                ),
             ))
         }
         Err(_) => {
             return Err(error_response(
                 StatusCode::REQUEST_TIMEOUT,
-                "读取请求体超过 30 秒。",
+                pick!(
+                    "读取请求体超过 30 秒。",
+                    "Reading the request body took more than 30 seconds."
+                ),
             ))
         }
     };
-    serde_json::from_slice::<Value>(&body)
-        .map_err(|_| error_response(StatusCode::BAD_REQUEST, "请求体不是有效的 JSON。"))
+    serde_json::from_slice::<Value>(&body).map_err(|_| {
+        error_response(
+            StatusCode::BAD_REQUEST,
+            pick!(
+                "请求体不是有效的 JSON。",
+                "The request body is not valid JSON."
+            ),
+        )
+    })
 }
 
 fn request_ctx(
@@ -948,22 +1042,30 @@ async fn proxy(
 /// protocol capabilities, and must never trigger outbound traffic.
 fn validate_structure(endpoint: Endpoint, payload: &Value) -> Result<(), String> {
     if !payload.is_object() {
-        return Err("请求体必须是 JSON 对象。".into());
+        return Err(msg!(
+            "请求体必须是 JSON 对象。",
+            "The request body must be a JSON object."
+        ));
     }
     if payload
         .get("stream")
         .is_some_and(|value| !value.is_boolean())
     {
-        return Err("stream 必须是布尔值。".into());
+        return Err(msg!("stream 必须是布尔值。", "stream must be a boolean."));
     }
     if let Some(tools) = payload.get("tools") {
-        let tools = tools.as_array().ok_or("tools 必须是数组。")?;
+        let tools = tools
+            .as_array()
+            .ok_or(pick!("tools 必须是数组。", "tools must be an array."))?;
         for tool in tools {
             if !tool.is_object() {
-                return Err("工具项必须是对象。".into());
+                return Err(msg!("工具项必须是对象。", "A tool must be an object."));
             }
             if endpoint == Endpoint::Responses && !tool.get("type").is_some_and(Value::is_string) {
-                return Err("Responses 工具缺少 type。".into());
+                return Err(msg!(
+                    "Responses 工具缺少 type。",
+                    "A Responses tool has no type."
+                ));
             }
         }
     }
@@ -971,28 +1073,39 @@ fn validate_structure(endpoint: Endpoint, payload: &Value) -> Result<(), String>
         match payload.get("input") {
             Some(Value::String(_)) => return Ok(()),
             Some(Value::Array(items)) => items,
-            _ => return Err("Responses input 必须是字符串或数组。".into()),
+            _ => {
+                return Err(msg!(
+                    "Responses input 必须是字符串或数组。",
+                    "Responses input must be a string or an array."
+                ))
+            }
         }
     } else {
         payload
             .get("messages")
             .and_then(Value::as_array)
-            .ok_or("请求缺少 messages 数组。")?
+            .ok_or(pick!(
+                "请求缺少 messages 数组。",
+                "The request has no messages array."
+            ))?
     };
     for item in items {
         if !item.is_object() {
-            return Err("消息项必须是对象。".into());
+            return Err(msg!("消息项必须是对象。", "A message must be an object."));
         }
         if endpoint == Endpoint::Responses && item.get("type").is_some_and(|v| v != "message") {
             if !item.get("type").is_some_and(Value::is_string) {
-                return Err("输入 type 必须是字符串。".into());
+                return Err(msg!(
+                    "输入 type 必须是字符串。",
+                    "The input type must be a string."
+                ));
             }
             continue;
         }
         let role = item
             .get("role")
             .and_then(Value::as_str)
-            .ok_or("消息缺少 role。")?;
+            .ok_or(pick!("消息缺少 role。", "A message has no role."))?;
         let allowed = if endpoint == Endpoint::Messages {
             &["user", "assistant"][..]
         } else {
@@ -1006,7 +1119,10 @@ fn validate_structure(endpoint: Endpoint, payload: &Value) -> Result<(), String>
             ][..]
         };
         if !allowed.contains(&role) {
-            return Err("消息 role 不受支持。".into());
+            return Err(msg!(
+                "消息 role 不受支持。",
+                "The message role is not supported."
+            ));
         }
         match item.get("content") {
             Some(Value::String(_)) => {}
@@ -1015,19 +1131,28 @@ fn validate_structure(endpoint: Endpoint, payload: &Value) -> Result<(), String>
                     let kind = block
                         .get("type")
                         .and_then(Value::as_str)
-                        .ok_or("内容块缺少 type。")?;
+                        .ok_or(pick!("内容块缺少 type。", "A content block has no type."))?;
                     if matches!(kind, "text" | "input_text" | "output_text")
                         && !block.get("text").is_some_and(Value::is_string)
                     {
-                        return Err("文本块缺少 text 字符串。".into());
+                        return Err(msg!(
+                            "文本块缺少 text 字符串。",
+                            "A text block has no text string."
+                        ));
                     }
                     if kind == "input_image"
                         && !block.get("image_url").is_some_and(Value::is_string)
                     {
-                        return Err("图片块缺少 image_url 字符串。".into());
+                        return Err(msg!(
+                            "图片块缺少 image_url 字符串。",
+                            "An image block has no image_url string."
+                        ));
                     }
                     if kind == "image" && endpoint == Endpoint::Messages {
-                        let source = block.get("source").ok_or("图片块缺少 source。")?;
+                        let source = block.get("source").ok_or(pick!(
+                            "图片块缺少 source。",
+                            "An image block has no source."
+                        ))?;
                         let valid = match source.get("type").and_then(Value::as_str) {
                             Some("url") => source.get("url").is_some_and(Value::is_string),
                             Some("base64") => {
@@ -1037,14 +1162,22 @@ fn validate_structure(endpoint: Endpoint, payload: &Value) -> Result<(), String>
                             _ => false,
                         };
                         if !valid {
-                            return Err("图片 source 结构无效。".into());
+                            return Err(msg!(
+                                "图片 source 结构无效。",
+                                "The image source is malformed."
+                            ));
                         }
                     }
                 }
             }
             Some(Value::Null)
                 if role == "assistant" && item.get("tool_calls").is_some_and(Value::is_array) => {}
-            _ => return Err("消息 content 必须是字符串或数组。".into()),
+            _ => {
+                return Err(msg!(
+                    "消息 content 必须是字符串或数组。",
+                    "Message content must be a string or an array."
+                ))
+            }
         }
     }
     Ok(())
@@ -1148,7 +1281,10 @@ async fn route_inner(mut ctx: RequestCtx, shared: &Arc<Shared>, payload: &Value)
     let Some(group) = shared.router.enabled_group(group_id) else {
         return error_response(
             StatusCode::NOT_FOUND,
-            &format!("没有启用的路由组「{group_id}」。"),
+            &msg!(
+                "没有启用的路由组「{group_id}」。",
+                "There is no enabled routing group “{group_id}”."
+            ),
         );
     };
     ctx.group = Some(group.id.clone());
@@ -1292,21 +1428,30 @@ async fn attempt(
             return skip(
                 &call,
                 StatusCode::BAD_REQUEST,
-                "这个供应商只提供 Responses 接口，请改用 /v1/responses。".to_string(),
+                msg!(
+                    "这个供应商只提供 Responses 接口，请改用 /v1/responses。",
+                    "This provider only offers the Responses API. Use /v1/responses."
+                ),
             );
         }
         (Endpoint::Messages, WireApi::Responses) => {
             return skip(
                 &call,
                 StatusCode::BAD_REQUEST,
-                "这个供应商只提供 Responses 接口，不能服务 Anthropic Messages 请求，请换用 Chat 或 Anthropic 协议的供应商。".to_string(),
+                msg!(
+                    "这个供应商只提供 Responses 接口，不能服务 Anthropic Messages 请求，请换用 Chat 或 Anthropic 协议的供应商。",
+                    "This provider only offers the Responses API and cannot serve Anthropic Messages requests. Use a provider with the Chat or Anthropic protocol."
+                ),
             );
         }
         (Endpoint::Responses | Endpoint::Chat, WireApi::Anthropic) => {
             return skip(
                 &call,
                 StatusCode::BAD_REQUEST,
-                "这个供应商只提供 Anthropic Messages 接口，请改用 /v1/messages（如 Claude Code），或换用 Chat 协议的供应商。".to_string(),
+                msg!(
+                    "这个供应商只提供 Anthropic Messages 接口，请改用 /v1/messages（如 Claude Code），或换用 Chat 协议的供应商。",
+                    "This provider only offers the Anthropic Messages API. Use /v1/messages (as Claude Code does), or a provider with the Chat protocol."
+                ),
             );
         }
         (Endpoint::Gemini, WireApi::Chat) => {
@@ -1314,8 +1459,9 @@ async fn attempt(
             Conversion::GeminiViaChat
         }
         (Endpoint::Gemini, WireApi::Responses | WireApi::Anthropic) => {
-            let message = format!(
+            let message = msg!(
                 "Gemini 接口只能转发到 Chat 协议的供应商，「{}」不是 Chat 协议。",
+                "The Gemini API can only forward to providers with the Chat protocol, and “{}” is not one.",
                 provider.name
             );
             return skip(&call, StatusCode::BAD_REQUEST, message);
@@ -1333,14 +1479,21 @@ async fn attempt(
     let key = match key {
         Ok(Some(key)) => key,
         Ok(None) => {
-            let message = format!("供应商「{}」还没有设置 API key。", provider.name);
+            let message = msg!(
+                "供应商「{}」还没有设置 API key。",
+                "Provider “{}” has no API key yet.",
+                provider.name
+            );
             return skip(&call, StatusCode::UNAUTHORIZED, message);
         }
         Err(KeyError::Busy) => {
             return skip(
                 &call,
                 StatusCode::SERVICE_UNAVAILABLE,
-                "凭据读取繁忙，请稍后重试。".into(),
+                msg!(
+                    "凭据读取繁忙，请稍后重试。",
+                    "Reading credentials is busy. Try again later."
+                ),
             )
         }
         Err(KeyError::Failed(message)) => {
@@ -1361,7 +1514,10 @@ async fn attempt(
             .as_ref()
             .is_some_and(|gate| !gate.load(Ordering::SeqCst))
         {
-            return Err(format!("网关已停止，{GATEWAY_STOPPED}。"));
+            return Err(msg!(
+                "网关已停止，{GATEWAY_STOPPED}。",
+                "The gateway has stopped; {GATEWAY_STOPPED}."
+            ));
         }
         protocol::authorize(
             client.post(url),
@@ -1373,10 +1529,21 @@ async fn attempt(
         .body(payload.to_string())
         .send()
         .await
-        .map_err(|error| format!("{CONNECT_FAILED}：{}", error.without_url()))
+        .map_err(|error| {
+            msg!(
+                "{CONNECT_FAILED}：{}",
+                "{CONNECT_FAILED}: {}",
+                error.without_url()
+            )
+        })
     })
     .await
-    .unwrap_or_else(|_| Err(format!("{HEADERS_TIMEOUT}超过 60 秒。")));
+    .unwrap_or_else(|_| {
+        Err(msg!(
+            "{HEADERS_TIMEOUT}超过 60 秒。",
+            "{HEADERS_TIMEOUT} took more than 60 seconds."
+        ))
+    });
     let mut upstream = match sent {
         Ok(response) => response,
         Err(message) => {
@@ -1400,8 +1567,9 @@ async fn attempt(
             chrono::Utc::now(),
         );
         let text = redact_key(&read_limited(upstream).await, &call.key);
-        let message = format!(
+        let message = msg!(
             "{UPSTREAM_REPLY} {status}：{}",
+            "{UPSTREAM_REPLY} {status}: {}",
             text.chars().take(200).collect::<String>()
         );
         let usage = serde_json::from_str::<Value>(&text)
@@ -1448,7 +1616,10 @@ async fn attempt(
                 }
             }
             Err(error) => {
-                let message = format!("读取上游响应失败：{error}");
+                let message = msg!(
+                    "读取上游响应失败：{error}",
+                    "Could not read the upstream response: {error}"
+                );
                 call.record(502, None, Some(message.clone()));
                 error_response(StatusCode::BAD_GATEWAY, &message)
             }
@@ -1496,11 +1667,19 @@ async fn read_upstream_body(
             .map(Bytes::from)
             .map_err(|error| match error {
                 BodyError::Transport(error) => error.without_url().to_string(),
-                BodyError::TooLarge => format!("上游响应超过 {max_bytes} 字节限制。"),
+                BodyError::TooLarge => msg!(
+                    "上游响应超过 {max_bytes} 字节限制。",
+                    "The upstream response is over the limit of {max_bytes} bytes."
+                ),
             })
     })
     .await
-    .unwrap_or_else(|_| Err("上游非流式请求超过 300 秒总时限。".into()))
+    .unwrap_or_else(|_| {
+        Err(msg!(
+            "上游非流式请求超过 300 秒总时限。",
+            "The upstream request without streaming took more than 300 seconds."
+        ))
+    })
 }
 
 async fn read_limited(response: reqwest::Response) -> String {
@@ -1512,7 +1691,11 @@ async fn read_limited(response: reqwest::Response) -> String {
     {
         Ok(Ok(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
         Ok(Err(message)) => json!({"error":{"message": message}}).to_string(),
-        Err(_) => json!({"error":{"message":"读取上游错误响应超过 30 秒。"}}).to_string(),
+        Err(_) => json!({"error":{"message":pick!(
+            "读取上游错误响应超过 30 秒。",
+            "Reading the upstream error response took more than 30 seconds."
+        )}})
+        .to_string(),
     }
 }
 
@@ -1535,7 +1718,10 @@ enum Conversion {
 
 fn convert_whole(call: &Call, parsed: Option<Value>, conversion: Conversion) -> Response<Body> {
     let Some(chat) = parsed else {
-        let message = "上游返回的不是有效 JSON。".to_string();
+        let message = msg!(
+            "上游返回的不是有效 JSON。",
+            "Upstream returned invalid JSON."
+        );
         call.record(502, None, Some(message.clone()));
         return error_response(StatusCode::BAD_GATEWAY, &message);
     };
@@ -1588,13 +1774,19 @@ where
     let closed = sender.closed();
     futures_util::pin_mut!(next, closed);
     match futures_util::future::select(next, closed).await {
-        futures_util::future::Either::Right(_) => Err(format!("{CLIENT_GONE}提前断开。")),
-        futures_util::future::Either::Left((Err(_), _)) => {
-            Err("上游 SSE 连续 120 秒没有数据。".into())
-        }
-        futures_util::future::Either::Left((Ok(Some(Err(error))), _)) => {
-            Err(format!("上游流中断：{}", error.without_url()))
-        }
+        futures_util::future::Either::Right(_) => Err(msg!(
+            "{CLIENT_GONE}提前断开。",
+            "{CLIENT_GONE} disconnected early."
+        )),
+        futures_util::future::Either::Left((Err(_), _)) => Err(msg!(
+            "上游 SSE 连续 120 秒没有数据。",
+            "The upstream SSE stream sent no data for 120 seconds."
+        )),
+        futures_util::future::Either::Left((Ok(Some(Err(error))), _)) => Err(msg!(
+            "上游流中断：{}",
+            "The upstream stream was cut off: {}",
+            error.without_url()
+        )),
         futures_util::future::Either::Left((Ok(Some(Ok(bytes))), _)) => Ok(Some(bytes)),
         futures_util::future::Either::Left((Ok(None), _)) => Ok(None),
     }
@@ -1603,8 +1795,14 @@ where
 async fn send_chunk(sender: &mpsc::Sender<Bytes>, bytes: Bytes) -> Result<(), String> {
     match tokio::time::timeout(CLIENT_SEND_TIMEOUT, sender.send(bytes)).await {
         Ok(Ok(())) => Ok(()),
-        Ok(Err(_)) => Err(format!("{CLIENT_GONE}提前断开。")),
-        Err(_) => Err(format!("{CLIENT_GONE}连续 30 秒未读取响应。")),
+        Ok(Err(_)) => Err(msg!(
+            "{CLIENT_GONE}提前断开。",
+            "{CLIENT_GONE} disconnected early."
+        )),
+        Err(_) => Err(msg!(
+            "{CLIENT_GONE}连续 30 秒未读取响应。",
+            "{CLIENT_GONE} did not read the response for 30 seconds."
+        )),
     }
 }
 
@@ -1643,7 +1841,10 @@ where
                 }
             };
             if chunk.len() > MAX_STREAM_BYTES.saturating_sub(total) {
-                error = Some("上游 SSE 总响应超过 64MiB。".into());
+                error = Some(msg!(
+                    "上游 SSE 总响应超过 64MiB。",
+                    "The upstream SSE response is larger than 64 MiB."
+                ));
                 break;
             }
             total += chunk.len();
@@ -1685,7 +1886,10 @@ where
                 }
             }
             if !terminal && error.is_none() {
-                error = Some("上游 SSE 在结束事件前中断。".into());
+                error = Some(msg!(
+                    "上游 SSE 在结束事件前中断。",
+                    "The upstream SSE stream was cut off before its end event."
+                ));
             }
         }
         if let Some(message) = &error {
@@ -1725,7 +1929,10 @@ async fn send_events(
         if event.len() > MAX_CONVERTED_EVENT_BYTES
             || event.len() > MAX_STREAM_BYTES.saturating_sub(*emitted)
         {
-            return Err("转换后的 SSE 事件超过 8MiB 或总响应超过 64MiB。".into());
+            return Err(msg!(
+                "转换后的 SSE 事件超过 8MiB 或总响应超过 64MiB。",
+                "A converted SSE event is larger than 8 MiB, or the whole response is larger than 64 MiB."
+            ));
         }
         *emitted += event.len();
         send_chunk(sender, Bytes::from(event)).await?;
@@ -1763,7 +1970,10 @@ where
                 }
             };
             if chunk.len() > MAX_CONVERSION_BYTES.saturating_sub(converted) {
-                error = Some("SSE 转换累计输入超过 8MiB。".into());
+                error = Some(msg!(
+                    "SSE 转换累计输入超过 8MiB。",
+                    "The SSE conversion took in more than 8 MiB."
+                ));
                 break;
             }
             converted += chunk.len();
@@ -1785,7 +1995,10 @@ where
                 let value = match serde_json::from_str::<Value>(data) {
                     Ok(value) => value,
                     Err(_) => {
-                        error = Some("上游 SSE 数据不是有效 JSON。".into());
+                        error = Some(msg!(
+                            "上游 SSE 数据不是有效 JSON。",
+                            "The upstream SSE data is not valid JSON."
+                        ));
                         break;
                     }
                 };
@@ -1819,7 +2032,10 @@ where
                 }
             }
             if !terminal && error.is_none() {
-                error = Some("上游 SSE 在结束事件前中断。".into());
+                error = Some(msg!(
+                    "上游 SSE 在结束事件前中断。",
+                    "The upstream SSE stream was cut off before its end event."
+                ));
             }
         }
         if error.is_none() {

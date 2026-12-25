@@ -213,6 +213,15 @@ describe('额度总览 364×272', () => {
     expect(container.querySelector('[title*="看全"]')).toBeNull();
   });
 
+  it('用完的格子写几点恢复，窗口名并到来源那行', () => {
+    const base = quota(2) as Extract<CardQuota, { kind: 'ready' }>;
+    base.items[0] = { ...base.items[0], available: 0 };
+    const { container } = renderCard('quota', model({ quota: base }));
+    const cell = container.querySelector('.wl-cell')!;
+    expect(cell.querySelector('.wl-who')?.textContent?.replace(/\s+/g, ' ')).toBe('Claude · 5 小时');
+    expect(cell.querySelector('.wl-st')?.textContent?.replace(/\s+/g, ' ')).toBe('已用完 · 15:08');
+  });
+
   it('不超过 6 个时不写「+N」；每格写来源、分组 窗口与档位字，读屏读整句', () => {
     const { container } = renderCard('quota');
     expect(container.querySelector('.wl-title .wl-meta')?.textContent).toMatch(/^6 个窗口 · 更新于 /);

@@ -151,6 +151,7 @@ describe('CostEfficiencyQuadrantPanel responsive disclosure', () => {
     expect(option.series.map((series) => series.name)).toEqual(['模型', '用量均值线', '费用均值线']);
     const tooltip = option.tooltip.formatter({ data: option.series[0].data[0] });
     expect(tooltip).toContain('预估费用: <b');
+    expect(tooltip).not.toContain('style=');
     expect(tooltip).toContain('≈$6.00');
     // $6 ÷ 6M 有效 Token × 1M = $1.00 每百万 Token（原为每千 Token 的成本密度）。
     expect(tooltip).toContain('单位费用: ≈$1.00/百万 Token');

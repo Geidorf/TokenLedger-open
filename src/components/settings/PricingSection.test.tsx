@@ -107,7 +107,10 @@ describe('PricingSection', () => {
       output: 2,
       cache_input: cacheInput,
       cache_write: 1.5,
-      _meta: { status: 'user_edited', price_source: 'user_override', fallback_key: 'codex-agent' },
+      _meta: {
+        status: 'user_edited', price_source: 'user_override', fallback_key: 'codex-agent',
+        estimated_fields: ['output', 'cache_input', 'cache_write'],
+      },
     });
     // 未碰过的待核价行保留标记，后端据此不写入覆盖文件。
     expect(afterPendingEdit['future-model-z']).toEqual(prices['future-model-z']);
@@ -193,5 +196,42 @@ describe('PricingSection', () => {
     const reloadButton = screen.getByRole('button', { name: '正在读取价格表' });
     expect(screen.getByRole('status')).toHaveTextContent('正在读取价格表');
     expect(reloadButton).toBeDisabled();
+  });
+
+  it('改过价的型号标出起用日期，点开可以撤回；没核完的写明还有几项是估算', () => {
+    const onPricesChange = vi.fn();
+    render(
+      <PricingSection
+        pricesText={JSON.stringify({
+          'claude-opus-4-1': {
+            input: 7.5, output: 75, cache_input: 1.5, cache_write: 18.75,
+            history: [{ until: new Date(2026, 11, 1).toISOString(), input: 15, output: 75, cache_input: 1.5, cache_write: 18.75, set_by: 'user' }],
+          },
+          'relay-model': {
+            input: 1, output: 3,
+            _meta: { status: 'user_edited', estimated_fields: ['output', 'cache_input'] },
+          },
+        })}
+        pricesError=""
+        pricesLoadError=""
+        pricesLoading={false}
+        pricesDirty={false}
+        busy={busyState()}
+        onPricesChange={onPricesChange}
+        onReloadPrices={vi.fn()}
+        onSavePrices={vi.fn()}
+        onResetPrices={vi.fn()}
+        onImportModelsDevPrice={vi.fn(async () => true)}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /2 个模型/ }));
+    expect(screen.getByText('还有 2 项是估算')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /2026-12-01/ }));
+    const dialog = screen.getByRole('dialog', { name: 'claude-opus-4-1 的价格段' });
+    expect(within(dialog).getByRole('row', { name: /2026-12-01 之前 15 75/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: '撤回这次改价' }));
+    const table = JSON.parse(onPricesChange.mock.calls[0][0] as string) as Record<string, unknown>;
+    expect(table['claude-opus-4-1']).toEqual({ input: 15, output: 75, cache_input: 1.5, cache_write: 18.75 });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

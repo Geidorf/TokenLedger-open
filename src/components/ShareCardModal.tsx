@@ -89,6 +89,8 @@ export function ShareCardModal({
   const [hideCosts, setHideCosts] = useState(true);
   const [copied, setCopied] = useState(false);
   const [exportAction, setExportAction] = useState<'copy' | 'download' | null>(null);
+  const [result, setResult] = useState<{ failed: boolean; message: string } | null>(null);
+  const openRef = useRef(false);
   const [previewState, setPreviewState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [previewError, setPreviewError] = useState(t('shareCard.assetsFailed'));
   const [previewRetry, setPreviewRetry] = useState(0);
@@ -101,6 +103,21 @@ export function ShareCardModal({
     tabSequence: visibleControls,
   });
   useExitTransition(dialogRef);
+
+  useEffect(() => {
+    openRef.current = true;
+    return () => { openRef.current = false; };
+  }, []);
+
+  // 提示条在弹窗之下，看不全：结果写在弹窗里，弹窗已经关掉时才改用提示。
+  const showResult = (message: string, failed = false) => {
+    if (openRef.current) setResult({ failed, message });
+    else onNotify?.(failed ? 'error' : 'success', message);
+  };
+
+  // 换了版式或费用开关，上一次的结果说的就不是眼前这张图了。
+  const chooseLayout = (next: ShareLayoutKey) => { setLayout(next); setResult(null); };
+  const toggleHideCosts = () => { setHideCosts((value) => !value); setResult(null); };
 
   // Preview and export share the exact same Canvas renderer.
   useEffect(() => {
@@ -131,13 +148,12 @@ export function ShareCardModal({
           const dataUnavailable = error instanceof Error && error.message === SHARE_DATA_UNAVAILABLE;
           setPreviewState('error');
           setPreviewError(dataUnavailable ? t(SHARE_DATA_UNAVAILABLE) : t('shareCard.assetsFailed'));
-          onNotify?.('error', dataUnavailable ? t(SHARE_DATA_UNAVAILABLE) : t('shareCard.assetsLoadFailed'));
         }
       }
     };
     void drawPreview();
     return () => { cancelled = true; };
-  }, [stats, range, scope, layout, hideCosts, appVersion, onNotify, previewRetry]);
+  }, [stats, range, scope, layout, hideCosts, appVersion, previewRetry]);
 
   // T10.154 D56：按当前布局写这张图实际画了哪些费用，取代原先笼统的提示；简报沿用同一开关。
   let currentSummary: ReturnType<typeof buildShareSummary> | null = null;
@@ -147,6 +163,7 @@ export function ShareCardModal({
 
   const handleCopy = async () => {
     setExportAction('copy');
+    setResult(null);
     try {
       const success = await copyShareCardToClipboard({
         stats,
@@ -158,13 +175,13 @@ export function ShareCardModal({
       });
       if (success) {
         setCopied(true);
-        onNotify?.('success', t('shareCard.copied'));
+        showResult(t('shareCard.copied'));
         setTimeout(() => setCopied(false), 2500);
       } else {
-        onNotify?.('warning', t('shareCard.copyFailedSave'));
+        showResult(t('shareCard.copyFailedSave'), true);
       }
     } catch {
-      onNotify?.('warning', t('shareCard.copyFailedRetry'));
+      showResult(t('shareCard.copyFailedRetry'), true);
     } finally {
       setExportAction(null);
     }
@@ -172,6 +189,7 @@ export function ShareCardModal({
 
   const handleDownload = async () => {
     setExportAction('download');
+    setResult(null);
     try {
       await downloadShareCardImage({
         stats,
@@ -182,9 +200,9 @@ export function ShareCardModal({
         appVersion,
       });
       // <a download> 只能确认已发起，无法获知下载目录写入是否成功。
-      onNotify?.('success', t('shareCard.downloadStarted'));
+      showResult(t('shareCard.downloadStarted'));
     } catch {
-      onNotify?.('error', t('shareCard.imageFailed'));
+      showResult(t('shareCard.imageFailed'), true);
     } finally {
       setExportAction(null);
     }
@@ -202,10 +220,7 @@ export function ShareCardModal({
       appVersion: appVersion ?? '',
       hideCosts,
     });
-    onNotify?.(
-      exported ? 'success' : 'error',
-      exported ? t('shareCard.htmlStarted') : t('shareCard.htmlFailed'),
-    );
+    showResult(exported ? t('shareCard.htmlStarted') : t('shareCard.htmlFailed'), !exported);
   };
 
   const handleLayoutKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -225,7 +240,7 @@ export function ShareCardModal({
     if (nextIndex === null || nextIndex === currentIndex) return;
 
     event.preventDefault();
-    setLayout(layoutKeys[nextIndex]);
+    chooseLayout(layoutKeys[nextIndex]);
     requestAnimationFrame(() => layoutButtonRefs.current[nextIndex]?.focus());
   };
 
@@ -235,7 +250,7 @@ export function ShareCardModal({
       role="switch"
       aria-checked={hideCosts}
       className={`share-privacy-toggle ${className} ${hideCosts ? 'is-active' : ''}`.trim()}
-      onClick={() => setHideCosts((value) => !value)}
+      onClick={toggleHideCosts}
       disabled={exporting}
     >
       <ShieldCheck className="h-4 w-4" aria-hidden="true" />
@@ -313,7 +328,7 @@ export function ShareCardModal({
                       aria-checked={active}
                       tabIndex={active ? 0 : -1}
                       className={`share-layout-btn ${active ? 'is-active' : ''} is-${key}`}
-                      onClick={() => setLayout(key)}
+                      onClick={() => chooseLayout(key)}
                       onKeyDown={handleLayoutKeyDown}
                       ref={(element) => { layoutButtonRefs.current[index] = element; }}
                       disabled={exporting}
@@ -342,19 +357,23 @@ export function ShareCardModal({
           </div>
         </div>
         <footer className="share-modal-footer">
-          {exportAction && (
+          <div className="share-export-notes">
+            {/* 播报区一直在页面上，读屏才会念出后来写进去的字。 */}
             <p className="share-export-status" role="status" aria-live="polite">
-              {exportAction === 'copy' ? t('shareCard.action.copying') : t('shareCard.action.rendering')}
+              {exportAction
+                ? t(exportAction === 'copy' ? 'shareCard.action.copying' : 'shareCard.action.rendering')
+                : result && !result.failed && result.message}
             </p>
-          )}
-          <p
-            id="share-privacy-export-summary"
-            className={`share-export-privacy ${hideCosts ? 'is-safe' : 'is-exposed'}`}
-            aria-live="polite"
-          >
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            <span>{hideCosts ? t('shareCard.footer.hidden') : exposedCostNote}</span>
-          </p>
+            {result?.failed && <p className="share-export-status is-error" role="alert">{result.message}</p>}
+            <p
+              id="share-privacy-export-summary"
+              className={`share-export-privacy ${hideCosts ? 'is-safe' : 'is-exposed'}`}
+              aria-live="polite"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>{hideCosts ? t('shareCard.footer.hidden') : exposedCostNote}</span>
+            </p>
+          </div>
           <div className="share-privacy-mobile">
             {renderPrivacyToggle('share-privacy-toggle-footer')}
           </div>

@@ -11,6 +11,11 @@ import com.jeidorf.tokenledger.mobile.formatCurrencyAmount
 import com.jeidorf.tokenledger.mobile.formatTokenMagnitude
 import com.jeidorf.tokenledger.mobile.formatWidgetChangePercent
 import com.jeidorf.tokenledger.mobile.quotaAvailablePercent
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToLong
 import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.formatCurrencyAmountOrNull
@@ -138,23 +143,16 @@ internal data class WidgetQuotaProvider(
     /** 生效后的状态（Ok 但窗口已过期时降级为 Stale）。 */
     val status: QuotaProviderStatus,
     val primary: WidgetQuotaWindow?,
-    val secondary: WidgetQuotaWindow?,
     /** 最近一次未来重置的时刻（epoch 毫秒）；无未来重置时为 null。倒计时在渲染时算（ADR-ARCH-342）。 */
     val resetAtMillis: Long?,
     /** 该 Provider 最新来源观测时刻（epoch 毫秒），而不是云端投影生成时间；缺失时为 null。 */
     val freshnessAtMillis: Long?,
     val stale: Boolean,
     /**
-     * primary/secondary 之外还剩多少个可绘制窗口。Antigravity 常有 4 个窗口而小组件只放得下 2 个，
+     * primary 之外还剩多少个可绘制窗口。Antigravity 常有 4 个窗口而这里只放得下 1 个，
      * 剩余数量必须能显式呈现（“+N”），不得静默截断。
      */
     val hiddenWindowCount: Int = 0,
-    /**
-     * primary 是否**不是**该 Provider 偏好的角色（Codex 偏好周额度、其余偏好 5 小时）。
-     * 为 true 说明想要的窗口这次没拿到，卡片上那个百分比讲的不是用户以为的那件事，
-     * 必须把窗口标签显示出来，且不得再被 compact 版面省略。
-     */
-    val primaryIsRoleSubstitute: Boolean = false,
     /**
      * 窄宽度（环形/组合卡标题、钉住来源的卡头）用的紧凑名，由 `QuotaProviderLabel` 派生（ADR-ARCH-249）。
      * 完整 `name` 留给读屏；默认与 `name` 相同，只为兼容手工构造的测试夹具。
@@ -211,12 +209,10 @@ internal data class WidgetUsage(
     /** 已换算成 [currency] 的预估费用；汇总费用或汇率非有限时为 null，挂件写「不可得」而不是 0（T10.154 A19）。 */
     val cost: Double?,
     val requests: Long,
-    /** 这份统计的观测时刻（epoch 毫秒）；渲染时算相对时间（ADR-ARCH-343）。 */
+    /** 这份统计写入缓存的时刻（epoch 毫秒）；渲染时算相对时间与所属日期（ADR-ARCH-343）。 */
     val freshnessAtMillis: Long?,
     /** 同期涨跌，来自缓存中的 comparison.delta.tokens；缓存不含 comparison 时为 null。 */
     val tokenDelta: WidgetDelta?,
-    /** 这份统计写入缓存的时间；「今日」跨过零点后就不再是今天的数。未知时为 null。 */
-    val savedAtEpochMillis: Long? = null,
     /** [cost] 的币种：与应用里选的显示币种相同（`PrivacyStore.getPreferredCurrency`）。 */
     val currency: CurrencyUnit = CurrencyUnit.DEFAULT
 )
@@ -224,6 +220,41 @@ internal data class WidgetUsage(
 internal data class WidgetDelta(
     val direction: String,
     val percent: Double?
+)
+
+/** 手机上现在的时刻与时区；「今日」从这个时区的 0 点起，与查询云端用的时区相同。 */
+internal fun widgetNow(): ZonedDateTime = ZonedDateTime.now()
+
+/**
+ * 缓存里的统计还算不算当前这一期，小组件与快捷设置磁贴共用这一个判断：写入时刻不早于本期起点才算
+ * （今日从 0 点、本周从周一、本月从 1 号起，与云端 `date_trunc` 同口径）。时刻未知时不算。
+ */
+internal fun isWidgetUsageCurrent(usage: WidgetUsage, now: ZonedDateTime): Boolean {
+    val savedAt = usage.freshnessAtMillis ?: return false
+    val today = now.toLocalDate()
+    val start = when (usage.range) {
+        WidgetRange.Today -> today
+        WidgetRange.Week -> today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        WidgetRange.Month -> today.withDayOfMonth(1)
+    }
+    return savedAt >= start.atStartOfDay(now.zone).toInstant().toEpochMilli()
+}
+
+/**
+ * 用量前面写哪一期：还是当前这一期就写「今日／本周／本月」，跨期后手机没读到新数就写数据日期
+ * （今日写「12-24」，本周与本月写「截至 12-24」），时刻未知写「时间未知」，不把旧数冒充今日。
+ */
+internal fun widgetUsagePeriod(usage: WidgetUsage, look: TextLookup, now: ZonedDateTime): String {
+    if (isWidgetUsageCurrent(usage, now)) return look.text(usage.range.labelRes)
+    val savedAt = usage.freshnessAtMillis ?: return look.text(R.string.widget_freshness_unknown)
+    val date = Instant.ofEpochMilli(savedAt).atZone(now.zone).format(DateTimeFormatter.ofPattern("MM-dd"))
+    return if (usage.range == WidgetRange.Today) date else look.text(R.string.widget_usage_until, date)
+}
+
+/** 「今日有效 Token」；跨期后是「12-24 有效 Token」。 */
+internal fun widgetUsageTokensLabel(usage: WidgetUsage, look: TextLookup, now: ZonedDateTime): String = look.text(
+    if (isWidgetUsageCurrent(usage, now)) R.string.widget_range_effective_tokens else R.string.widget_dated_effective_tokens,
+    widgetUsagePeriod(usage, look, now)
 )
 
 /**
@@ -287,10 +318,6 @@ internal fun formatWidgetCostOrNull(value: Double?, currency: CurrencyUnit, mask
 /** 受限版面未展示的额度窗口数；非正数不占用布局。 */
 internal fun formatHiddenWindowCount(count: Int): String? =
     count.takeIf { it > 0 }?.let { "+$it" }
-
-/** 角色替换必须有文字语义，不能只依赖琥珀色。 */
-internal fun formatWidgetWindowLabel(label: String, roleSubstitute: Boolean, look: TextLookup): String =
-    if (roleSubstitute) look.text(R.string.widget_label_substituted, label) else label
 
 internal fun formatDeltaArrow(direction: String): String = when (direction) {
     "up" -> "↑"

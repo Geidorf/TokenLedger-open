@@ -8,6 +8,8 @@ import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaBarRow
 import com.jeidorf.tokenledger.mobile.widget.WidgetRange
 import com.jeidorf.tokenledger.mobile.widget.WidgetState
 import com.jeidorf.tokenledger.mobile.widget.WidgetUsage
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,15 +25,13 @@ class QuickTileContentTest {
         provider: String,
         window: String?,
         percent: Int?,
-        rank: Int,
         status: QuotaProviderStatus = QuotaProviderStatus.Ok,
         reset: Long? = null,
-        substitute: Boolean = false,
         compact: String = provider
     ) = WidgetQuotaBarRow(
         key = "$provider:$window", providerId = provider.lowercase(), providerName = provider, windowLabel = window,
         status = status, availableFraction = percent?.let { it / 100f }, availablePercent = percent,
-        resetAtMillis = reset, freshnessAtMillis = System.currentTimeMillis() - 150_000L, rank = rank, groupOrder = rank, roleSubstitute = substitute,
+        resetAtMillis = reset, freshnessAtMillis = System.currentTimeMillis() - 150_000L,
         compactProviderName = compact
     )
 
@@ -45,11 +45,11 @@ class QuickTileContentTest {
     fun showsTheTightestAvailableWindowAndTodaysCost() {
         val content = quickTileContent(
             ready(listOf(
-                row("Codex", "每周", 72, rank = 0),
-                row("Claude 订阅额度", "5 小时", 12, rank = 1, // 多给 30 秒余量：格式化在稍后才发生，不能正好卡在分钟边界上。
+                row("Claude 订阅额度", "5 小时", 12, // 多给 30 秒余量：格式化在稍后才发生，不能正好卡在分钟边界上。
                 reset = System.currentTimeMillis() + 49 * 60_000L + 30_000L,
                 compact = "Claude"),
-                row("Antigravity", "5 小时", 40, rank = 2)
+                row("Antigravity", "5 小时", 40),
+                row("Codex", "每周", 72)
             )),
             costMasked = false
         , look = tileFixtures())
@@ -61,25 +61,22 @@ class QuickTileContentTest {
     }
 
     @Test
-    fun tiesGoToTheHigherPriorityWindowAndErrorsAreSkipped() {
+    fun takesTheFirstRowWithACurrentNumberInQuotaBarOrder() {
+        // 行已经最紧的在前（同比例的先后也在那里定），磁贴不再另排；历史窗口更紧也让给正常窗口。
         val rows = listOf(
-            row("Codex", "5 小时", 30, rank = 3),
-            row("Claude", "每周", 30, rank = 1),
-            row("Antigravity", null, null, rank = 4, status = QuotaProviderStatus.Error)
+            row("Codex", "5 小时", 10, status = QuotaProviderStatus.Stale),
+            row("Claude", "每周", 30),
+            row("Codex", "每周", 30),
+            row("Antigravity", null, null, status = QuotaProviderStatus.Error)
         )
         assertEquals("Claude", tightestQuotaRow(rows)?.providerName)
-    }
-
-    @Test
-    fun substituteWindowIsLabelledInText() {
-        val content = quickTileContent(ready(listOf(row("Codex", "5 小时", 50, 0, substitute = true))), costMasked = false, look = tileFixtures())
-        assertEquals("Codex 替代·5 小时", content.subtitle)
+        assertEquals("Codex", tightestQuotaRow(rows.filter { it.status != QuotaProviderStatus.Ok })?.providerName)
     }
 
     @Test
     fun staleWindowsAreHistoricalAndNotActive() {
         val content = quickTileContent(
-            ready(listOf(row("Claude", "5 小时", 40, 0, status = QuotaProviderStatus.Stale)), usage = null),
+            ready(listOf(row("Claude", "5 小时", 40, status = QuotaProviderStatus.Stale)), usage = null),
             costMasked = false
         , look = tileFixtures())
         assertEquals("历史 40%", content.label)
@@ -104,19 +101,20 @@ class QuickTileContentTest {
 
     @Test
     fun costCachedBeforeMidnightIsNotCalledToday() {
-        val midnight = 1_800_000_000_000L
-        fun saved(at: Long?) = usage(12.5).copy(savedAtEpochMillis = at)
-        val yesterday = quickTileContent(ready(emptyList(), saved(midnight - 60_000L)), costMasked = false, todayStartEpochMs = midnight, look = tileFixtures())
+        val now = ZonedDateTime.of(2026, 12, 25, 9, 0, 0, 0, ZoneId.of("Asia/Shanghai"))
+        val midnight = now.toLocalDate().atStartOfDay(now.zone).toInstant().toEpochMilli()
+        fun saved(at: Long?) = usage(12.5).copy(freshnessAtMillis = at)
+        val yesterday = quickTileContent(ready(emptyList(), saved(midnight - 60_000L)), costMasked = false, now = now, look = tileFixtures())
         assertEquals("暂无数据", yesterday.subtitle)
         assertFalse(yesterday.active)
-        val unknown = quickTileContent(ready(emptyList(), saved(null)), costMasked = false, todayStartEpochMs = midnight, look = tileFixtures())
+        val unknown = quickTileContent(ready(emptyList(), saved(null)), costMasked = false, now = now, look = tileFixtures())
         assertEquals("暂无数据", unknown.subtitle)
         // 额度仍在，只是不再带上隔夜的「今日」费用。
         val withQuota = quickTileContent(
-            ready(listOf(row("Claude", "5 小时", 30, 0)), saved(midnight - 60_000L)), costMasked = false, todayStartEpochMs = midnight
+            ready(listOf(row("Claude", "5 小时", 30)), saved(midnight - 60_000L)), costMasked = false, now = now
         , look = tileFixtures())
         assertEquals("Claude 5 小时", withQuota.subtitle)
-        val fresh = quickTileContent(ready(emptyList(), saved(midnight + 60_000L)), costMasked = false, todayStartEpochMs = midnight, look = tileFixtures())
+        val fresh = quickTileContent(ready(emptyList(), saved(midnight + 60_000L)), costMasked = false, now = now, look = tileFixtures())
         assertEquals("今日 ≈¥12.50", fresh.label)
     }
 
@@ -128,7 +126,7 @@ class QuickTileContentTest {
 
     @Test
     fun olderSystemsHearTheCostThroughTheContentDescription() {
-        val content = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = false, look = tileFixtures())
+        val content = quickTileContent(ready(listOf(row("Codex", "每周", 72))), costMasked = false, look = tileFixtures())
         // Android 11 起：看得见的两行，完整的那段走 stateDescription，不念两遍。
         assertEquals("可用 72%，Codex 每周", quickTileContentDescription(content, 30))
         // 更早的系统没有 stateDescription：完整的那段（含今日费用）放进 contentDescription。
@@ -136,14 +134,14 @@ class QuickTileContentTest {
             assertEquals(content.stateDescription, quickTileContentDescription(content, sdk))
             assertTrue(quickTileContentDescription(content, sdk).contains("今日预估费用 ≈¥12.50"))
         }
-        val masked = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = true, look = tileFixtures())
+        val masked = quickTileContent(ready(listOf(row("Codex", "每周", 72))), costMasked = true, look = tileFixtures())
         assertTrue(quickTileContentDescription(masked, 29).endsWith("今日预估费用已隐藏"))
         assertFalse(quickTileContentDescription(masked, 29).contains("12.50"))
     }
 
     @Test
     fun maskedCostNeverLeaks() {
-        val content = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = true, look = tileFixtures())
+        val content = quickTileContent(ready(listOf(row("Codex", "每周", 72))), costMasked = true, look = tileFixtures())
         assertEquals("Codex 每周", content.subtitle)
         assertTrue(content.stateDescription.endsWith("今日预估费用已隐藏"))
         assertFalse(content.stateDescription.contains("12.50"))
@@ -151,7 +149,7 @@ class QuickTileContentTest {
 
     @Test
     fun withoutSubtitleTheLabelCarriesTheSource() {
-        val content = quickTileContent(ready(listOf(row("Codex", "每周", 72, 0))), costMasked = false, supportsSubtitle = false, look = tileFixtures())
+        val content = quickTileContent(ready(listOf(row("Codex", "每周", 72))), costMasked = false, supportsSubtitle = false, look = tileFixtures())
         assertEquals("Codex 每周 可用 72%", content.label)
         assertNull(content.subtitle)
     }

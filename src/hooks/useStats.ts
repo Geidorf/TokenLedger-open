@@ -42,6 +42,7 @@ import {
 import { t } from '../i18n';
 import { reportError } from '../utils/reportError';
 import { useNativeEvents } from './useNativeEvents';
+import { causeText } from '../utils/errorText';
 
 /** 「云端汇总」暂时切不过去时，顶栏在原位显示的说明。 */
 export type CloudScopeNotice = 'checking' | 'unavailable';
@@ -190,7 +191,7 @@ export function useStats({
       });
     } catch (err) {
       if (!isCurrentRequest(statsRequestId, requestId)) return;
-      const { message: causeMessage } = reportError(err, 'stats', String(err));
+      const { message: causeMessage } = reportError(err, 'stats', causeText(err));
       const failure = classifyCloudFailure(err);
       const errorMessage = dataScope === 'cloud'
         ? t('cloudMsg.failure', { label: failure.label, message: failure.message || t('cloudMsg.retryLater') })
@@ -237,7 +238,7 @@ export function useStats({
       showMessage('success', t('statsMsg.completedAt', { message: res.message, time: formatLocalDateTime(completedAt) }));
       setRefreshCompletedAt(completedAt.toISOString());
     } catch (err) {
-      const { message } = reportError(err, 'stats', String(err));
+      const { message } = reportError(err, 'stats', causeText(err));
       const errorMessage = t('statsMsg.scanFailed', { error: message });
       setStatsError(errorMessage);
       setStatsErrorAction('scan');
@@ -319,7 +320,7 @@ export function useStats({
       if (!applied) throw new Error(t('statsMsg.wallpaperNotApplied', { target }));
       showMessage('success', res.message);
     } catch (err) {
-      const { message } = reportError(err, 'stats', String(err));
+      const { message } = reportError(err, 'stats', causeText(err));
       showMessage('error', t('statsMsg.wallpaperFailed', { error: message }));
     } finally {
       setBusy((p) => ({ ...p, wallpaper: false }));

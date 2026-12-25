@@ -254,15 +254,29 @@ pub async fn probe(
         protocol::authorize(client.get(url), provider, key.unwrap_or_default(), &[])
             .send()
             .await
-            .map_err(|error| format!("连接上游失败：{}", error.without_url()))
+            .map_err(|error| {
+                msg!(
+                    "连接上游失败：{}",
+                    "Could not connect to upstream: {}",
+                    error.without_url()
+                )
+            })
     };
     match tokio::time::timeout(PROBE_TIMEOUT, attempt).await {
-        Err(_) => done(None, "connect_failed", Some("探活等待超过 20 秒。".into())),
+        Err(_) => done(
+            None,
+            "connect_failed",
+            Some(msg!(
+                "探活等待超过 20 秒。",
+                "The probe took more than 20 seconds."
+            )),
+        ),
         Ok(Err(error)) => done(None, "connect_failed", Some(error)),
         Ok(Ok(response)) => {
             let status = response.status().as_u16();
             let code = status_code(status);
-            let error = (code != "answered").then(|| format!("上游返回 {status}"));
+            let error = (code != "answered")
+                .then(|| msg!("上游返回 {status}", "Upstream returned {status}"));
             done(Some(status), code, error)
         }
     }

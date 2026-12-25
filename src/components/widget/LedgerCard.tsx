@@ -5,6 +5,7 @@ import {
   QUOTA_OVERVIEW_LIMIT,
   TIER_WORDS,
   describeQuotaItem,
+  quotaItemBlock,
   hiddenQuotaHint,
   quotaStateTail,
   type CardModel,
@@ -66,8 +67,11 @@ export function ChangeChip({ change, short = false }: { change: MetricChange | n
   );
 }
 
-function TierWord({ item }: { item: CardQuotaItem }) {
-  return <span className="wl-tier" data-level={item.level}>{TIER_WORDS[item.level]}</span>;
+/** 档位词；此刻用不了时改写「已用完」或是哪个更长的窗口用完了，颜色仍是告急那一档。 */
+function TierWord({ item, now }: { item: CardQuotaItem; now: number }) {
+  const block = quotaItemBlock(item, now);
+  const level = block ? 'critical' : item.level;
+  return <span className="wl-tier" data-level={level}>{block?.state ?? TIER_WORDS[level]}</span>;
 }
 
 /**
@@ -130,7 +134,7 @@ function MiniRing({ item, now }: { item: CardQuotaItem; now: number }) {
       <LedgerRing size={44} available={item.available} level={item.level} stale={item.stale} />
       <span className="wl-mini-text" aria-hidden="true">
         <span className="wl-who" title={`${item.provider} · ${item.window}`}>{`${item.provider} · ${item.window}`}</span>
-        <span className="wl-st"><TierWord item={item} />{tail && ` · ${tail}`}</span>
+        <span className="wl-st"><TierWord item={item} now={now} />{tail && ` · ${tail}`}</span>
       </span>
     </li>
   );
@@ -190,7 +194,7 @@ function ComboLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
             <span className="sr-only">{describeQuotaItem(top, now)}</span>
             <LedgerRing size={92} available={top.available} level={top.level} stale={top.stale} sub={t('widgetCard.available')} />
             <span className="wl-who" aria-hidden="true"><WindowName item={top} withProvider /></span>
-            <span className="wl-st" aria-hidden="true"><TierWord item={top} />{tail && ` · ${tail}`}</span>
+            <span className="wl-st" aria-hidden="true"><TierWord item={top} now={now} />{tail && ` · ${tail}`}</span>
           </>
         ) : (
           <QuotaNotice quota={quota as Exclude<CardQuota, { kind: 'ready' }>} actions={noticeActions} ringSize={92} />
@@ -228,15 +232,27 @@ function ComboLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
 // ── 额度总览 ──────────────────────────────────────────────────────────────────
 
 function QuotaCell({ item, now }: { item: CardQuotaItem; now: number }) {
+  // 用完的格子第二行要写几点恢复，窗口名并到第一行。
+  const usedUp = quotaItemBlock(item, now)?.self;
+  const tail = quotaStateTail(item, now);
   return (
     <li className="wl-cell">
       <span className="sr-only">{describeQuotaItem(item, now)}</span>
       <LedgerRing size={64} available={item.available} level={item.level} stale={item.stale} />
-      <span className="wl-who" aria-hidden="true" title={item.provider}>{item.provider}</span>
-      <span className="wl-st" aria-hidden="true">
-        <WindowName item={item} withProvider={false} />
-        <span className="wl-st-tier">{' · '}<TierWord item={item} /></span>
-      </span>
+      {usedUp ? (
+        <>
+          <span className="wl-who" aria-hidden="true"><WindowName item={item} withProvider /></span>
+          <span className="wl-st" aria-hidden="true"><TierWord item={item} now={now} />{tail && ` · ${tail}`}</span>
+        </>
+      ) : (
+        <>
+          <span className="wl-who" aria-hidden="true" title={item.provider}>{item.provider}</span>
+          <span className="wl-st" aria-hidden="true">
+            <WindowName item={item} withProvider={false} />
+            <span className="wl-st-tier">{' · '}<TierWord item={item} now={now} /></span>
+          </span>
+        </>
+      )}
     </li>
   );
 }

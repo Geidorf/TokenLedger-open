@@ -15,6 +15,7 @@ import { t } from '../i18n';
 import { useBusyTask } from './useBusyTask';
 import { useNativeEvents } from './useNativeEvents';
 import { useSettingsEdits } from './useSettingsEdits';
+import { causeText } from '../utils/errorText';
 
 export interface UseSettingsProps {
   showMessage: ShowMessage;
@@ -80,7 +81,7 @@ export function useSettings({
       showMessage('success', enabled ? t('settingsHook.autostart.on') : t('settingsHook.autostart.off'));
       return true;
     } catch (err) {
-      showMessage('error', t('settingsHook.autostart.failed', { error: String(err) }));
+      showMessage('error', t('settingsHook.autostart.failed', { error: causeText(err) }));
       await loadSettings(true);
       return false;
     } finally {
@@ -111,7 +112,7 @@ export function useSettings({
     await runBusy({
       busy: 'wallpaper',
       failure: (error) => {
-        const message = t('settingsHook.wallpaper.applyFailed', { error: String(error) });
+        const message = t('settingsHook.wallpaper.applyFailed', { error: causeText(error) });
         setWallpaperError(message);
         return message;
       },
@@ -134,7 +135,7 @@ export function useSettings({
         tone: 'danger',
       },
       cancelled: t('settingsHook.wallpaper.cleanupCancelled'),
-      failure: (error) => t('settingsHook.wallpaper.cleanupFailed', { error: String(error) }),
+      failure: (error) => t('settingsHook.wallpaper.cleanupFailed', { error: causeText(error) }),
       run: async () => {
         const result = await invoke<{ message: string }>('cleanup_wallpaper');
         showMessage('success', result.message);

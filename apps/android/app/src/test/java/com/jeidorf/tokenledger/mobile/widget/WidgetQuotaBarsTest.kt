@@ -113,16 +113,13 @@ class WidgetQuotaBarsTest {
     }
 
     @Test
-    fun displayGroupsWindowsByProviderWhileTruncationKeepsEveryProviderVisible() {
-        val rows = widgetQuotaBarRows(listOf(claude, codex), now)
-        // 截断优先级：先每个来源的主窗口（Codex 周、Claude 5 小时），再各自的次窗口。
-        val byRank = rows.sortedBy { it.rank }.map { it.providerId }
-        assertEquals("openai-codex-local", byRank[0])
-        assertEquals("anthropic-claude-consumer", byRank[1])
-        // 只放得下两行时两个来源各占一行，并且按来源分组展示。
+    fun shortCardsKeepTheTightestRowsAndCountTheRest() {
+        val rows = widgetQuotaBarRows(listOf(codex, claude), now)
+        assertEquals(listOf(28, 57, 72, 96, 100), rows.map { it.availablePercent })
+        // 只放得下两行时留最紧的两行，哪怕都来自同一个来源；其余写成「+N」。
         val plan = widgetQuotaBarsLayout(260f, 100f, 1f, rows, routingRequested = false)
         assertEquals(2, plan.visible.size)
-        assertEquals(listOf("openai-codex-local", "anthropic-claude-consumer"), plan.visible.map { it.providerId })
+        assertEquals(listOf(28, 57), plan.visible.map { it.availablePercent })
         assertEquals(3, plan.hiddenCount)
         assertEquals("+3 个窗口", formatHiddenQuotaWindows(plan.hiddenCount, quotaBarFixtures()))
     }
@@ -148,9 +145,9 @@ class WidgetQuotaBarsTest {
         assertEquals(QuotaProviderStatus.AuthRequired, pending.status)
         assertNull(pending.availableFraction)
         assertEquals("需授权", widgetQuotaBarValueText(pending, quotaBarFixtures()))
-        assertEquals("Codex", widgetQuotaBarTitle(pending, pinnedProvider = false, look = quotaBarFixtures()))
+        assertEquals("Codex", widgetQuotaBarTitle(pending, pinnedProvider = false))
         // 待处理来源排在所有窗口行之后，不挤掉能给数的窗口。
-        assertEquals(rows.maxOf { it.rank }, pending.rank)
+        assertEquals(rows.last(), pending)
     }
 
     @Test
@@ -167,7 +164,7 @@ class WidgetQuotaBarsTest {
         val rows = widgetQuotaBarRows(listOf(claude, codex), now)
         val pinned = widgetQuotaBarRowsFor(rows, "anthropic-claude-consumer")
         assertEquals(3, pinned.size)
-        assertTrue(pinned.none { widgetQuotaBarTitle(it, pinnedProvider = true, look = quotaBarFixtures()).startsWith("Claude") })
+        assertTrue(pinned.none { widgetQuotaBarTitle(it, pinnedProvider = true).startsWith("Claude") })
         assertTrue(widgetQuotaBarRowsFor(rows, "missing").isEmpty())
     }
 

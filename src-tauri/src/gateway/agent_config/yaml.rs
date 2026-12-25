@@ -170,15 +170,24 @@ impl YamlDoc {
         for line in &lines {
             let leading: String = line.chars().take_while(|ch| ch.is_whitespace()).collect();
             if leading.contains('\t') && !line.trim().is_empty() {
-                return Err("YAML 缩进里有制表符".to_string());
+                return Err(msg!(
+                    "YAML 缩进里有制表符",
+                    "the YAML indentation contains tabs"
+                ));
             }
             let trimmed = line.trim_end();
             if trimmed.starts_with('%') || trimmed == "..." {
-                return Err("YAML 含指令或文档结束标记".to_string());
+                return Err(msg!(
+                    "YAML 含指令或文档结束标记",
+                    "the YAML has directives or a document end marker"
+                ));
             }
             if trimmed.starts_with("---") {
                 if seen_content || trimmed != "---" {
-                    return Err("YAML 含多个文档或文档标记后带内容".to_string());
+                    return Err(msg!(
+                        "YAML 含多个文档或文档标记后带内容",
+                        "the YAML has several documents, or content after a document marker"
+                    ));
                 }
                 continue;
             }
@@ -237,8 +246,9 @@ impl YamlDoc {
         let (_, _, rest) = parse_key(self.lines[index].trim_start()).unwrap_or_default();
         let (value, _) = split_comment(rest);
         if !value.is_empty() && value != "{}" {
-            return Err(format!(
-                "配置里的「{key}」不是块状映射，为安全起见未做改动。"
+            return Err(msg!(
+                "配置里的「{key}」不是块状映射，为安全起见未做改动。",
+                "“{key}” in the config is not a block mapping. To be safe, nothing was changed."
             ));
         }
         let first = self
@@ -249,8 +259,9 @@ impl YamlDoc {
             })
             .next();
         match first {
-            Some(line) if is_sequence_item(self.lines[line].trim_start()) => Err(format!(
-                "配置里的「{key}」是列表不是映射，为安全起见未做改动。"
+            Some(line) if is_sequence_item(self.lines[line].trim_start()) => Err(msg!(
+                "配置里的「{key}」是列表不是映射，为安全起见未做改动。",
+                "“{key}” in the config is a list, not a mapping. To be safe, nothing was changed."
             )),
             Some(line) => Ok(Block {
                 start: index + 1,
@@ -274,10 +285,16 @@ impl YamlDoc {
                 continue;
             }
             if indent_of(line) != block.indent {
-                return Err("YAML 缩进不一致，为安全起见未做改动。".to_string());
+                return Err(msg!(
+                    "YAML 缩进不一致，为安全起见未做改动。",
+                    "The YAML indentation is inconsistent. To be safe, nothing was changed."
+                ));
             }
             let Some((found, _, _)) = parse_key(line.trim_start()) else {
-                return Err("YAML 含无法安全解析的写法（如列表或复杂键），未做改动。".to_string());
+                return Err(msg!(
+                    "YAML 含无法安全解析的写法（如列表或复杂键），未做改动。",
+                    "The YAML uses a form that cannot be parsed safely (such as a list or complex key). Nothing was changed."
+                ));
             };
             if found == key {
                 return Ok(Some(index));
@@ -318,8 +335,9 @@ impl YamlDoc {
             let line = self.lines[index].trim_start().to_string();
             let (_, token_len, rest) = parse_key(&line).unwrap_or_default();
             if rest.starts_with(['&', '*', '!']) {
-                return Err(format!(
-                    "配置里的「{key}」带锚点或标签，为安全起见未做改动。"
+                return Err(msg!(
+                    "配置里的「{key}」带锚点或标签，为安全起见未做改动。",
+                    "“{key}” in the config has an anchor or tag. To be safe, nothing was changed."
                 ));
             }
             let (_, comment) = split_comment(rest);
@@ -375,7 +393,10 @@ impl YamlDoc {
                 None => split_comment(trimmed).0,
             };
             if value.starts_with('&') {
-                return Err(format!("配置里的「{key}」带锚点，为安全起见未做改动。"));
+                return Err(msg!(
+                    "配置里的「{key}」带锚点，为安全起见未做改动。",
+                    "“{key}” in the config has an anchor. To be safe, nothing was changed."
+                ));
             }
         }
         Ok(())
@@ -490,13 +511,22 @@ impl YamlDoc {
             }
             let trimmed = line.trim_start();
             if indent_of(line) != block.indent {
-                return Err("YAML 缩进不一致".to_string());
+                return Err(msg!(
+                    "YAML 缩进不一致",
+                    "the YAML indentation is inconsistent"
+                ));
             }
             let Some((key, _, rest)) = parse_key(trimmed) else {
                 return Err(if is_sequence_item(trimmed) && block.start == 0 {
-                    "YAML 顶层不是映射".to_string()
+                    msg!(
+                        "YAML 顶层不是映射",
+                        "the top level of the YAML is not a mapping"
+                    )
                 } else {
-                    "YAML 含无法安全解析的写法（如复杂键）".to_string()
+                    msg!(
+                        "YAML 含无法安全解析的写法（如复杂键）",
+                        "the YAML uses a form that cannot be parsed safely (such as a complex key)"
+                    )
                 });
             };
             let end = self.extent(index, block.indent, block.end);

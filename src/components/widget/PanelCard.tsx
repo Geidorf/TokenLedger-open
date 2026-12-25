@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { CloudUpload, Power, ScanLine } from 'lucide-react';
 import { RoutingStage, RoutingStageEmpty } from '../../features/gateway/RoutingStage';
 import type { RoutingScene, SceneFlow } from '../../features/gateway/routingScene';
-import { describeQuotaItem, quotaStateTail, type CardModel, type CardQuotaItem } from './cardModel';
+import { describeQuotaItem, quotaItemBlock, quotaStateTail, type CardModel, type CardQuotaItem } from './cardModel';
 import { ChangeChip, QuotaNotice, Status, type QuotaNoticeActions } from './LedgerCard';
 import { meterFillTransform } from '../../utils/motion';
 import { t } from '../../i18n';
@@ -76,7 +76,8 @@ export function describeRecentRoute(flow: SceneFlow): { path: string; outcome: '
 }
 
 function QuotaBar({ item, now }: { item: CardQuotaItem; now: number }) {
-  const tail = quotaStateTail(item, now);
+  const block = quotaItemBlock(item, now);
+  const tail = block ? (block.self ? block.recovery : block.text) : quotaStateTail(item, now);
   const source = `${item.provider}${item.group ? ` · ${item.group}` : ''}`;
   return (
     <li className="wl-qbar" data-level={item.level} data-stale={item.stale ? 'true' : undefined} aria-label={describeQuotaItem(item, now)}>
@@ -86,7 +87,7 @@ function QuotaBar({ item, now }: { item: CardQuotaItem; now: number }) {
           <span className="wl-wname-tail">{` ${item.label}`}</span>
         </span>
         {tail && <span className="wl-qbar-tail">{tail}</span>}
-        <span className="wl-qbar-value">{t('widgetPanel.quotaAvailable', { percent: item.available })}</span>
+        <span className="wl-qbar-value">{block?.self ? block.state : t('widgetPanel.quotaAvailable', { percent: item.available })}</span>
       </div>
       <div className="wl-qbar-track" aria-hidden="true">
         <i style={{ transform: meterFillTransform(item.available) }} />

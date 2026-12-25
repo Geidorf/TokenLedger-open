@@ -12,7 +12,7 @@ use crate::app_paths::AppContext;
 fn source_switches(app_data_dir: &Path) -> SourceSwitches {
     let period_report = crate::period_report::load_settings(app_data_dir);
     SourceSwitches {
-        budget: crate::budget::load_settings(app_data_dir).notify,
+        budget: crate::budget::load_settings(app_data_dir).reminders_on(),
         quota: crate::quota::alerts::load_settings(app_data_dir).enabled,
         anomaly: crate::usage_anomaly::load_settings(app_data_dir).notify,
         period_report: Some(period_report.weekly || period_report.monthly),
@@ -63,7 +63,7 @@ pub async fn delete_alert_webhook(
     id: String,
 ) -> Result<AlertWebhookView, String> {
     if !alert_webhook::valid_id(&id) {
-        return Err("Webhook 配置 ID 无效。".to_string());
+        return Err(msg!("Webhook 配置 ID 无效。", "The webhook ID is invalid."));
     }
     let app = app_state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {

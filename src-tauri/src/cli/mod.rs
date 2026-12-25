@@ -21,6 +21,7 @@ use std::io::Write;
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
+use crate::language;
 use crate::usage::LedgerExportFormat;
 use args::{Command, ExportArgs, Invocation};
 use render::{Align, Table};
@@ -31,15 +32,29 @@ const EXIT_USAGE: i32 = 2;
 
 /// 命令行入口：解析 `args`（不含程序名），把结果写到标准输出，返回进程退出码。
 pub fn run_cli(args: Vec<String>) -> i32 {
-    // MCP 服务独占标准输入输出，不走下面的一次性命令流程。
+    // MCP 服务独占标准输入输出，不走下面的一次性命令流程。它的文字给模型看，契约固定用中文，
+    // 所以不看语言设置。
     if args.first().map(String::as_str) == Some("mcp") {
         return crate::mcp::run_stdio();
     }
-    let invocation = match args::parse(&args) {
+    let saved = crate::language_file::saved(&crate::app_paths::resolve_app_data_dir());
+    let follow = |flag| language::for_cli(flag, saved, |name| std::env::var(name).ok());
+    language::set_current(follow(None));
+    let parsed = args::take_lang(args).and_then(|(flag, rest)| {
+        language::set_current(follow(flag));
+        args::parse(&rest)
+    });
+    let invocation = match parsed {
         Ok(invocation) => invocation,
         Err(error) => {
             eprintln!("tokenledger-cli: {error}");
-            eprintln!("运行 `tokenledger-cli help` 查看用法。");
+            eprintln!(
+                "{}",
+                pick!(
+                    "运行 `tokenledger-cli help` 查看用法。",
+                    "Run `tokenledger-cli help` to see how to use it."
+                )
+            );
             return EXIT_USAGE;
         }
     };
@@ -72,7 +87,13 @@ pub fn run_cli(args: Vec<String>) -> i32 {
                 Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => EXIT_OK,
                 // 磁盘满等写入失败要报出来，脚本才分得清导出是否完整。
                 Err(error) => {
-                    eprintln!("tokenledger-cli: 写入标准输出失败：{error}");
+                    eprintln!(
+                        "tokenledger-cli: {}",
+                        msg!(
+                            "写入标准输出失败：{error}",
+                            "Could not write to standard output: {error}"
+                        )
+                    );
                     EXIT_FAILURE
                 }
             }
@@ -157,13 +178,14 @@ fn to_json_text(value: &Value) -> String {
 
 fn range_label(value: &Value) -> String {
     match value["range"].as_str().unwrap_or_default() {
-        "today" => "今日".to_string(),
-        "week" => "本周".to_string(),
-        "month" => "本月".to_string(),
-        "year" => "今年".to_string(),
-        "all" => "全部".to_string(),
-        "custom" => format!(
+        "today" => msg!("今日", "Today"),
+        "week" => msg!("本周", "This week"),
+        "month" => msg!("本月", "This month"),
+        "year" => msg!("今年", "This year"),
+        "all" => msg!("全部", "All time"),
+        "custom" => msg!(
             "{} 至 {}",
+            "{} to {}",
             value["start"].as_str().unwrap_or("?"),
             value["end"].as_str().unwrap_or("?")
         ),
@@ -174,24 +196,30 @@ fn range_label(value: &Value) -> String {
 fn render_breakdown(breakdown: &Value) -> String {
     let label = match breakdown["by"].as_str() {
         Some("agent") => "Agent",
-        Some("model") => "模型",
-        _ => "账号",
+        Some("model") => pick!("模型", "Model"),
+        _ => pick!("账号", "Account"),
     };
     if breakdown["available"] != json!(true) {
-        return format!("按{label}拆分不可用：账号来自本机网关账本，没有网关记录时无法拆分。\n");
+        return msg!(
+            "按{label}拆分不可用：账号来自本机网关账本，没有网关记录时无法拆分。\n",
+            "Split by {label} is not available: accounts come from the local gateway ledger, which has no records.\n"
+        );
     }
     let rows = breakdown["rows"].as_array().cloned().unwrap_or_default();
     if rows.is_empty() {
-        return format!("按{label}拆分：这段时间没有记录。\n");
+        return msg!(
+            "按{label}拆分：这段时间没有记录。\n",
+            "Split by {label}: no records in this period.\n"
+        );
     }
     let mut table = Table::new(&[
         (label, Align::Left),
-        ("Token", Align::Right),
-        ("输入", Align::Right),
-        ("输出", Align::Right),
-        ("缓存", Align::Right),
-        ("费用", Align::Right),
-        ("请求", Align::Right),
+        (pick!("Token", "Tokens"), Align::Right),
+        (pick!("输入", "Input"), Align::Right),
+        (pick!("输出", "Output"), Align::Right),
+        (pick!("缓存", "Cached"), Align::Right),
+        (pick!("费用", "Cost"), Align::Right),
+        (pick!("请求", "Requests"), Align::Right),
     ]);
     for row in &rows {
         table.row(vec![
@@ -206,7 +234,10 @@ fn render_breakdown(breakdown: &Value) -> String {
     }
     let mut out = table.render();
     if breakdown["by"] == json!("account") {
-        out.push_str("注：只统计经本机网关与导入的记录，扫描记录没有账号，合计可小于总量。\n");
+        out.push_str(pick!(
+            "注：只统计经本机网关与导入的记录，扫描记录没有账号，合计可小于总量。\n",
+            "Note: only records from the local gateway and imports are counted. Scanned records have no account, so the sum can be lower than the total.\n"
+        ));
     }
     out
 }
@@ -214,28 +245,50 @@ fn render_breakdown(breakdown: &Value) -> String {
 fn render_usage(value: &Value) -> String {
     let summary = &value["summary"];
     let mut out = String::new();
-    out.push_str(&format!(
+    out.push_str(&msg!(
         "{}用量（{}）\n",
+        "Usage · {} ({})\n",
         range_label(value),
         value["timezone"].as_str().unwrap_or("local")
     ));
-    let mut table = Table::new(&[("指标", Align::Left), ("数值", Align::Right)]);
-    table.row(vec!["Token".into(), fmt_tokens(&summary["totalTokens"])]);
-    table.row(vec!["  输入".into(), fmt_tokens(&summary["inputTokens"])]);
-    table.row(vec!["  输出".into(), fmt_tokens(&summary["outputTokens"])]);
-    table.row(vec!["缓存".into(), fmt_tokens(&summary["cachedTokens"])]);
+    let mut table = Table::new(&[
+        (pick!("指标", "Metric"), Align::Left),
+        (pick!("数值", "Value"), Align::Right),
+    ]);
+    table.row(vec![
+        pick!("Token", "Tokens").into(),
+        fmt_tokens(&summary["totalTokens"]),
+    ]);
+    table.row(vec![
+        msg!("  输入", "  Input"),
+        fmt_tokens(&summary["inputTokens"]),
+    ]);
+    table.row(vec![
+        msg!("  输出", "  Output"),
+        fmt_tokens(&summary["outputTokens"]),
+    ]);
+    table.row(vec![
+        msg!("缓存", "Cached"),
+        fmt_tokens(&summary["cachedTokens"]),
+    ]);
     if summary.get("cacheReadTokens").is_some() {
         table.row(vec![
-            "  读缓存".into(),
+            msg!("  读缓存", "  Cache read"),
             fmt_tokens(&summary["cacheReadTokens"]),
         ]);
         table.row(vec![
-            "  写缓存".into(),
+            msg!("  写缓存", "  Cache write"),
             fmt_tokens(&summary["cacheWriteTokens"]),
         ]);
     }
-    table.row(vec!["预估费用".into(), fmt_cost(&summary["totalCost"])]);
-    table.row(vec!["请求数".into(), fmt_count(&summary["totalRequests"])]);
+    table.row(vec![
+        msg!("预估费用", "Estimated cost"),
+        fmt_cost(&summary["totalCost"]),
+    ]);
+    table.row(vec![
+        msg!("请求数", "Requests"),
+        fmt_count(&summary["totalRequests"]),
+    ]);
     out.push_str(&table.render());
 
     // 快照早于本期时没有拆分可列，末尾的快照说明已经讲清原因。
@@ -261,17 +314,17 @@ fn append_snapshot_message(out: &mut String, value: &Value) {
 
 fn window_remaining_text(window: &Value) -> String {
     if let Some(percent) = window_remaining_percent(window) {
-        return format!("{} 剩余", fmt_remaining(percent));
+        return msg!("{} 剩余", "{} left", fmt_remaining(percent));
     }
     if window["reasonCode"] == json!("credits_unlimited") {
-        return "无限".to_string();
+        return msg!("无限", "Unlimited");
     }
     let unit = match window["unit"].as_str().unwrap_or_default() {
         "usd" => "USD".to_string(),
         "currency" => window["currency"].as_str().unwrap_or_default().to_string(),
         "credits" => "Credits".to_string(),
-        "requests" => "次".to_string(),
-        "tokens" => "Token".to_string(),
+        "requests" => msg!("次", "requests"),
+        "tokens" => pick!("Token", "tokens").to_string(),
         other => other.to_string(),
     };
     match (window["remaining"].as_f64(), window["limit"].as_f64()) {
@@ -293,11 +346,11 @@ fn trim_number(value: f64) -> String {
 
 fn status_label(status: &str) -> &str {
     match status {
-        "ok" => "正常",
-        "stale" => "过期",
-        "auth-required" => "未授权",
-        "unsupported" => "不支持",
-        "error" => "出错",
+        "ok" => pick!("正常", "OK"),
+        "stale" => pick!("过期", "Outdated"),
+        "auth-required" => pick!("未授权", "Not authorized"),
+        "unsupported" => pick!("不支持", "Not supported"),
+        "error" => pick!("出错", "Error"),
         other => other,
     }
 }
@@ -308,11 +361,11 @@ fn render_quota(value: &Value) -> String {
         return format!("{}\n", value["message"].as_str().unwrap_or_default());
     }
     let mut table = Table::new(&[
-        ("来源", Align::Left),
-        ("窗口", Align::Left),
-        ("剩余", Align::Right),
-        ("重置时间", Align::Left),
-        ("状态", Align::Left),
+        (pick!("来源", "Source"), Align::Left),
+        (pick!("窗口", "Window"), Align::Left),
+        (pick!("剩余", "Left"), Align::Right),
+        (pick!("重置时间", "Resets"), Align::Left),
+        (pick!("状态", "Status"), Align::Left),
     ]);
     for provider in &providers {
         let name = provider["displayName"].as_str().unwrap_or_default();
@@ -360,20 +413,20 @@ fn render_quota(value: &Value) -> String {
 fn budget_scope_label(status: &Value) -> String {
     let id = status["scopeId"].as_str().unwrap_or_default();
     match status["scopeKind"].as_str().unwrap_or_default() {
-        "all" => "全部用量".to_string(),
+        "all" => msg!("全部用量", "All usage"),
         "tool" => format!("Agent · {}", crate::wallpaper::tool_display_name(id)),
-        "model" => format!("模型 · {id}"),
-        "provider" => format!("账号 · {id}"),
+        "model" => msg!("模型 · {id}", "Model · {id}"),
+        "provider" => msg!("账号 · {id}", "Account · {id}"),
         other => other.to_string(),
     }
 }
 
 fn level_label(level: &str) -> &str {
     match level {
-        "ok" => "正常",
-        "warn" => "接近上限",
-        "over" => "已超出",
-        "unavailable" => "不可用",
+        "ok" => pick!("正常", "OK"),
+        "warn" => pick!("接近上限", "Near the limit"),
+        "over" => pick!("已超出", "Over"),
+        "unavailable" => pick!("不可用", "Not available"),
         other => other,
     }
 }
@@ -381,23 +434,26 @@ fn level_label(level: &str) -> &str {
 fn render_budget(value: &Value) -> String {
     let statuses = value["statuses"].as_array().cloned().unwrap_or_default();
     if statuses.is_empty() {
-        let mut text = "还没有启用的预算。可在桌面端「设置 · 预算」里添加。\n".to_string();
+        let mut text = msg!(
+            "还没有启用的预算。可在桌面端「设置 · 预算」里添加。\n",
+            "No budget is on yet. Add one in the desktop app under Settings · Budget alerts.\n"
+        );
         append_snapshot_message(&mut text, value);
         return text;
     }
     let mut table = Table::new(&[
-        ("预算", Align::Left),
-        ("周期", Align::Left),
-        ("已用", Align::Right),
-        ("上限", Align::Right),
-        ("比例", Align::Right),
-        ("状态", Align::Left),
+        (pick!("预算", "Budget"), Align::Left),
+        (pick!("周期", "Period"), Align::Left),
+        (pick!("已用", "Used"), Align::Right),
+        (pick!("上限", "Limit"), Align::Right),
+        (pick!("比例", "Share"), Align::Right),
+        (pick!("状态", "Status"), Align::Left),
     ]);
     for status in &statuses {
         let period = match status["period"].as_str().unwrap_or_default() {
-            "day" => "今日",
-            "week" => "本周",
-            "month" => "本月",
+            "day" => pick!("今日", "Today"),
+            "week" => pick!("本周", "This week"),
+            "month" => pick!("本月", "This month"),
             other => other,
         };
         let is_cost = status["metric"] == json!("cost");
@@ -432,34 +488,53 @@ fn render_budget(value: &Value) -> String {
 fn render_gateway(value: &Value) -> String {
     let mut out = String::new();
     let state = if value["running"] == json!(true) {
-        format!("运行中 {}", value["baseUrl"].as_str().unwrap_or_default())
+        msg!(
+            "运行中 {}",
+            "running {}",
+            value["baseUrl"].as_str().unwrap_or_default()
+        )
     } else if value["modelAccessEnabled"] == json!(false) {
-        "未开启（桌面端「模型接入」开关已关）".to_string()
+        msg!(
+            "未开启（桌面端「模型接入」开关已关）",
+            "off (the “Model access” switch in the desktop app is off)"
+        )
     } else {
-        "未运行（桌面端没有打开，或还没有启用的供应商）".to_string()
+        msg!(
+            "未运行（桌面端没有打开，或还没有启用的供应商）",
+            "not running (the desktop app is closed, or no provider is enabled)"
+        )
     };
-    out.push_str(&format!("网关：{state}\n"));
-    out.push_str(&format!(
+    out.push_str(&msg!("网关：{state}\n", "Gateway: {state}\n"));
+    out.push_str(&msg!(
         "供应商：{} 个（启用 {}） · 路由组：{} 个\n",
-        value["providerCount"], value["enabledProviderCount"], value["routingGroupCount"]
+        "Providers: {} ({} enabled) · Routing groups: {}\n",
+        value["providerCount"],
+        value["enabledProviderCount"],
+        value["routingGroupCount"]
     ));
     if let Some(error) = value["configError"].as_str() {
-        out.push_str(&format!("配置读取出错：{error}\n"));
+        out.push_str(&msg!(
+            "配置读取出错：{error}\n",
+            "Could not read the configuration: {error}\n"
+        ));
     }
     let recent = value["recent"].as_array().cloned().unwrap_or_default();
     out.push('\n');
     if recent.is_empty() {
-        out.push_str("最近没有经过网关的请求。\n");
+        out.push_str(pick!(
+            "最近没有经过网关的请求。\n",
+            "No recent requests through the gateway.\n"
+        ));
         return out;
     }
     let mut table = Table::new(&[
-        ("时间", Align::Left),
+        (pick!("时间", "Time"), Align::Left),
         ("Agent", Align::Left),
-        ("请求模型", Align::Left),
-        ("实际路由", Align::Left),
-        ("状态", Align::Right),
-        ("耗时", Align::Right),
-        ("Token", Align::Right),
+        (pick!("请求模型", "Requested model"), Align::Left),
+        (pick!("实际路由", "Route used"), Align::Left),
+        (pick!("状态", "Status"), Align::Right),
+        (pick!("耗时", "Duration"), Align::Right),
+        (pick!("Token", "Tokens"), Align::Right),
     ]);
     for record in &recent {
         let route = match (record["member"].as_str(), record["group"].as_str()) {
@@ -516,7 +591,11 @@ fn scan_json(app: &AppContext) -> Result<Value, String> {
 }
 
 fn render_scan(value: &Value) -> String {
-    let mut out = format!("扫描完成，新增 {} 条记录。\n", value["inserted"]);
+    let mut out = msg!(
+        "扫描完成，新增 {} 条记录。\n",
+        "Scan finished: {} new records.\n",
+        value["inserted"]
+    );
     if value["codexRebuildDeferred"] == json!(true) {
         out.push_str(&format!(
             "{}\n",
@@ -525,15 +604,17 @@ fn render_scan(value: &Value) -> String {
     }
     if let Some(models) = value["discoveredPriceModels"].as_array() {
         if !models.is_empty() {
-            out.push_str(&format!(
+            out.push_str(&msg!(
                 "发现 {} 个价格表里没有的模型，已按兜底价估算，可在桌面端「设置 · 价格」核对。\n",
+                "Found {} models that are not in the price table. They use fallback prices; check them in the desktop app under Settings · Model prices.\n",
                 models.len()
             ));
         }
     }
     if let Some(error) = value["snapshotError"].as_str() {
-        out.push_str(&format!(
-            "记录已入库，但统计快照没有更新，查询结果仍是旧的：{error}。请再运行一次 scan。\n"
+        out.push_str(&msg!(
+            "记录已入库，但统计快照没有更新，查询结果仍是旧的：{error}。请再运行一次 scan。\n",
+            "The records were saved, but the usage snapshot was not refreshed, so queries still show old results: {error}. Run scan again.\n"
         ));
     }
     out
@@ -562,7 +643,12 @@ fn run_export(app: &AppContext, export: &ExportArgs, json_mode: bool) -> Result<
     } else {
         body
     };
-    std::fs::write(path, body.as_bytes()).map_err(|error| format!("写入 {path} 失败：{error}"))?;
+    std::fs::write(path, body.as_bytes()).map_err(|error| {
+        msg!(
+            "写入 {path} 失败：{error}",
+            "Could not write {path}: {error}"
+        )
+    })?;
     Ok(if json_mode {
         to_json_text(&json!({
             "schemaVersion": SCHEMA_VERSION,
@@ -571,7 +657,10 @@ fn run_export(app: &AppContext, export: &ExportArgs, json_mode: bool) -> Result<
             "records": count,
         }))
     } else {
-        format!("已导出 {count} 条记录到 {path}\n")
+        msg!(
+            "已导出 {count} 条记录到 {path}\n",
+            "Exported {count} records to {path}\n"
+        )
     })
 }
 

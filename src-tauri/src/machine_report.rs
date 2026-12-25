@@ -132,18 +132,22 @@ fn unknown_name(
     known.sort();
     known.dedup();
     if known.is_empty() {
-        return format!("没有名为「{name}」的{dimension}：账本里还没有记录。");
+        return msg!(
+            "没有名为「{name}」的{dimension}：账本里还没有记录。",
+            "No {dimension} named “{name}”: the ledger has no records yet."
+        );
     }
     let total = known.len();
     known.truncate(LISTED_NAMES);
     let more = if total > LISTED_NAMES {
-        format!(" 等 {total} 个")
+        msg!(" 等 {total} 个", " and others, {total} in all")
     } else {
         String::new()
     };
-    format!(
+    msg!(
         "账本里没有名为「{name}」的{dimension}。已有：{}{more}。",
-        known.join("、")
+        "The ledger has no {dimension} named “{name}”. Known: {}{more}.",
+        known.join(pick!("、", ", "))
     )
 }
 
@@ -209,8 +213,18 @@ pub(crate) fn usage_json(app: &AppContext, usage: &UsageArgs) -> Result<Value, S
     let (tools, models) = if filtered {
         let recorded = ledger.recorded_names()?;
         (
-            resolve_names(" Agent", &usage.tools, &recorded.tools, agent_display_name)?,
-            resolve_names("模型", &usage.models, &recorded.models, str::to_string)?,
+            resolve_names(
+                pick!(" Agent", "agent"),
+                &usage.tools,
+                &recorded.tools,
+                agent_display_name,
+            )?,
+            resolve_names(
+                pick!("模型", "model"),
+                &usage.models,
+                &recorded.models,
+                str::to_string,
+            )?,
         )
     } else {
         Default::default()
@@ -265,7 +279,10 @@ pub(crate) fn quota_json(providers: &[QuotaProviderEnvelope]) -> Value {
 /// 说不出最紧额度时的原因：没有来源，或来源都过期了（写明最后一次读到什么）。
 fn quota_message(providers: &[QuotaProviderEnvelope], now: DateTime<Utc>) -> Option<String> {
     if providers.is_empty() {
-        return Some("没有可读的本机额度快照。请先启动桌面端并刷新额度。".to_string());
+        return Some(msg!(
+            "没有可读的本机额度快照。请先启动桌面端并刷新额度。",
+            "No quota snapshot on this computer. Start the desktop app and refresh quotas first."
+        ));
     }
     if tightest_window(providers, now).is_some() {
         return None;
@@ -273,8 +290,9 @@ fn quota_message(providers: &[QuotaProviderEnvelope], now: DateTime<Utc>) -> Opt
     let expired: Vec<String> = expired_readings(providers, now)
         .iter()
         .map(|reading| {
-            format!(
+            msg!(
                 "{} 未知（{} 读到余 {}%）",
+                "{} unknown (last read {}: {}% left)",
                 reading.label,
                 reading
                     .observed_at
@@ -284,7 +302,7 @@ fn quota_message(providers: &[QuotaProviderEnvelope], now: DateTime<Utc>) -> Opt
             )
         })
         .collect();
-    (!expired.is_empty()).then(|| expired.join("、"))
+    (!expired.is_empty()).then(|| expired.join(pick!("、", ", ")))
 }
 
 /// 现在没有新鲜读数的来源，以及最后一次读到的值。
@@ -381,10 +399,16 @@ impl crate::gateway::SecretStore for NoSecrets {
         Ok(None)
     }
     fn set(&self, _account: &str, _value: &str) -> Result<(), String> {
-        Err("命令行不修改网关密钥".to_string())
+        Err(msg!(
+            "命令行不修改网关密钥",
+            "The command line does not change gateway keys"
+        ))
     }
     fn delete(&self, _account: &str) -> Result<(), String> {
-        Err("命令行不修改网关密钥".to_string())
+        Err(msg!(
+            "命令行不修改网关密钥",
+            "The command line does not change gateway keys"
+        ))
     }
 }
 
@@ -523,25 +547,32 @@ pub(crate) fn status_from(
     let snapshot = &today["meta"]["snapshot"];
     let today_known = snapshot["coversPeriod"] != json!(false);
     let mut parts = vec![if today_known {
-        format!(
+        msg!(
             "今日 {} · {}",
+            "Today {} · {}",
             fmt_tokens(&summary["totalTokens"]),
             fmt_cost(&summary["totalCost"])
         )
     } else {
-        format!("今日 未知（数据到 {}）", ledger.freshness.short_time())
+        msg!(
+            "今日 未知（数据到 {}）",
+            "Today unknown (data up to {})",
+            ledger.freshness.short_time()
+        )
     }];
     if let Some(status) = &tightest_budget {
-        parts.push(format!(
+        parts.push(msg!(
             "预算 {}",
+            "Budget {}",
             fmt_budget_percent(status["percent"].as_f64().unwrap_or(0.0))
         ));
     } else if budget_unknown > 0 {
-        parts.push("预算 未知".to_string());
+        parts.push(msg!("预算 未知", "Budget unknown"));
     }
     if let Some(window) = &tightest_quota {
-        parts.push(format!(
+        parts.push(msg!(
             "{} {} 余 {}",
+            "{} {} {} left",
             window["provider"].as_str().unwrap_or_default(),
             window["window"].as_str().unwrap_or_default(),
             fmt_remaining(window["remainingPercent"].as_f64().unwrap_or(0.0))

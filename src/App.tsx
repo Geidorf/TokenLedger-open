@@ -58,6 +58,7 @@ import { errorMessage } from './utils/errorText';
 import { behaviorDayRange, dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
 import { useNativeEvents } from './hooks/useNativeEvents';
+import { useBackendLanguage } from './hooks/useBackendLanguage';
 import { focusWhenMounted } from './utils/focusWhenMounted';
 
 const EntityDashboardModal = lazy(() => import('./components/EntityDashboardModal'));
@@ -91,6 +92,7 @@ function MainApp() {
   // 订阅界面语言：本组件里既有一次性提示（回调里取当前语言即可），
   // 也有渲染期文案（aria-label 与壁纸提示），后者需要语言变化时重渲染。
   useLang();
+  useBackendLanguage();
   const theme = useTheme();
 
   useNativeEvents(async () => {

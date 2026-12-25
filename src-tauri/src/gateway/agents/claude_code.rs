@@ -111,14 +111,18 @@ fn warnings(docs: &Docs) -> Vec<String> {
     let mut out = Vec::new();
     if lookup(doc, &["apiKeyHelper"]).is_some() {
         out.push(
-            "settings.json 配置了 apiKeyHelper，它给出的密钥会顶替网关令牌，请求会被网关拒绝；接入前请先移除。"
-                .to_string(),
+            msg!(
+                "settings.json 配置了 apiKeyHelper，它给出的密钥会顶替网关令牌，请求会被网关拒绝；接入前请先移除。",
+                "settings.json sets apiKeyHelper. The key it returns replaces the gateway token, so the gateway would refuse requests; remove it before connecting."
+            ),
         );
     }
     if lookup(doc, &["env", "ANTHROPIC_API_KEY"]).is_some() {
         out.push(
-            "settings.json 的 env 里还有 ANTHROPIC_API_KEY；网关只认本地令牌，建议移除，避免 Claude Code 询问用哪个凭据。"
-                .to_string(),
+            msg!(
+                "settings.json 的 env 里还有 ANTHROPIC_API_KEY；网关只认本地令牌，建议移除，避免 Claude Code 询问用哪个凭据。",
+                "The env in settings.json still has ANTHROPIC_API_KEY. The gateway only accepts the local token; remove it so Claude Code does not ask which credential to use."
+            ),
         );
     }
     out

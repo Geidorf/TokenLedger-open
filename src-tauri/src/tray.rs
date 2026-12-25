@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::menu::{
-    CheckMenuItemBuilder, MenuBuilder, MenuEvent, MenuItem, MenuItemBuilder, PredefinedMenuItem,
+    CheckMenuItemBuilder, IsMenuItem, MenuBuilder, MenuEvent, MenuItem, MenuItemBuilder,
+    MenuItemKind, PredefinedMenuItem,
 };
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
@@ -15,30 +16,63 @@ use tauri::{AppHandle, Manager};
 use crate::alert_delivery::{AlertNotifier, TauriNotifier};
 use crate::app_paths::AppContext;
 use crate::gateway::{Gateway, SamplingActivity};
+use crate::language::Text;
 use crate::main_window::show_main_window_from_tray;
 use crate::settings::{self, AppSettings};
 use crate::widget_window::{self, DesktopWidgetState, WidgetPopoverState};
 
+/// 菜单上文字固定的几项，换语言时照着重写；采样状态那一项由 `follow_content_sampling` 更新。
+pub(crate) struct TrayLabels(Vec<(MenuItemKind<tauri::Wry>, Text)>);
+
+const QUIT: Text = Text::new("退出", "Quit");
+const SHOW: Text = Text::new("显示窗口", "Show window");
+const TOGGLE_WIDGET: Text = Text::new("显示 / 隐藏托盘挂件", "Show / hide tray widget");
+const DESKTOP_WIDGET: Text = Text::new(
+    "桌面小组件（长驻桌面）",
+    "Desktop widget (stays on the desktop)",
+);
+const STOP_SAMPLING: Text = Text::new("停止采样并删除样本", "Stop sampling and delete samples");
+
+/// 界面换了语言：菜单文字跟着换。悬停提示由 `tray_status::refresh` 重写。
+pub(crate) fn relabel(app: &AppHandle) {
+    let Some(labels) = app.try_state::<TrayLabels>() else {
+        return;
+    };
+    for (item, text) in &labels.0 {
+        let done = match item {
+            MenuItemKind::MenuItem(item) => item.set_text(text.get()),
+            MenuItemKind::Check(item) => item.set_text(text.get()),
+            _ => Ok(()),
+        };
+        if let Err(error) = done {
+            log::warn!("tray menu text not updated: {error}");
+        }
+    }
+}
+
 /// 建好托盘并接上事件。要在相关状态都已 `manage` 之后、主线程上调用。
 pub(crate) fn install(app: &AppHandle) -> tauri::Result<()> {
-    let quit_i = MenuItemBuilder::with_id("quit", "退出").build(app)?;
-    let show_i = MenuItemBuilder::with_id("show", "显示窗口").build(app)?;
-    let widget_i = MenuItemBuilder::with_id("widget", "显示 / 隐藏托盘挂件").build(app)?;
+    let quit_i = MenuItemBuilder::with_id("quit", QUIT.get()).build(app)?;
+    let show_i = MenuItemBuilder::with_id("show", SHOW.get()).build(app)?;
+    let widget_i = MenuItemBuilder::with_id("widget", TOGGLE_WIDGET.get()).build(app)?;
     let desktop_widget_enabled = app
         .state::<Arc<Mutex<AppSettings>>>()
         .lock()
         .map(|guard| guard.desktop_widget_enabled)
         .unwrap_or(false);
     // 勾选项直接表达“桌面上现在有没有小组件”，和设置页开关是同一个持久化字段。
-    let desktop_i = CheckMenuItemBuilder::with_id("desktop-widget", "桌面小组件（长驻桌面）")
+    let desktop_i = CheckMenuItemBuilder::with_id("desktop-widget", DESKTOP_WIDGET.get())
         .checked(desktop_widget_enabled)
         .build(app)?;
     app.state::<Arc<DesktopWidgetState>>()
         .set_menu_item(desktop_i.clone());
-    let sampling_i = MenuItemBuilder::with_id("content-sampling-status", "内容采样已关闭")
-        .enabled(false)
-        .build(app)?;
-    let stop_sampling_i = MenuItemBuilder::with_id("content-sampling-stop", "停止采样并删除样本")
+    let sampling_i = MenuItemBuilder::with_id(
+        "content-sampling-status",
+        pick!("内容采样已关闭", "Content sampling is off"),
+    )
+    .enabled(false)
+    .build(app)?;
+    let stop_sampling_i = MenuItemBuilder::with_id("content-sampling-stop", STOP_SAMPLING.get())
         .enabled(false)
         .build(app)?;
     follow_content_sampling(
@@ -46,6 +80,13 @@ pub(crate) fn install(app: &AppHandle) -> tauri::Result<()> {
         sampling_i.clone(),
         stop_sampling_i.clone(),
     );
+    app.manage(TrayLabels(vec![
+        (show_i.kind(), SHOW),
+        (widget_i.kind(), TOGGLE_WIDGET),
+        (desktop_i.kind(), DESKTOP_WIDGET),
+        (stop_sampling_i.kind(), STOP_SAMPLING),
+        (quit_i.kind(), QUIT),
+    ]));
     let menu_separator = PredefinedMenuItem::separator(app)?;
     let menu = MenuBuilder::new(app)
         .items(&[
@@ -68,7 +109,10 @@ pub(crate) fn install(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id(widget_window::TRAY_ID)
         .icon(tray_icon)
         .icon_as_template(cfg!(target_os = "macos"))
-        .tooltip("TokenLedger · 悬停或单击查看托盘挂件 · 菜单显示窗口或退出")
+        .tooltip(pick!(
+            "TokenLedger · 悬停或单击查看托盘挂件 · 菜单显示窗口或退出",
+            "TokenLedger · hover or click for the tray widget · menu to show the window or quit"
+        ))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(on_menu_event)
@@ -77,7 +121,7 @@ pub(crate) fn install(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 采样状态没有事件可听，每两秒看一次，变了才改菜单文字。
+/// 采样状态没有事件可听，每两秒看一次，状态或语言变了才改菜单文字。
 fn follow_content_sampling(
     gateway: Arc<Gateway>,
     notice: MenuItem<tauri::Wry>,
@@ -87,14 +131,19 @@ fn follow_content_sampling(
         let mut previous = None;
         loop {
             let (activity, can_stop) = gateway.content_sampling_tray_state();
-            if previous != Some((activity, can_stop)) {
+            let now = Some((activity, can_stop, crate::language::current()));
+            if previous != now {
                 let _ = notice.set_text(match activity {
-                    SamplingActivity::Active => "正在采样请求内容",
-                    SamplingActivity::Paused => "内容采样已暂停",
-                    SamplingActivity::Off => "内容采样已关闭",
+                    SamplingActivity::Active => {
+                        pick!("正在采样请求内容", "Sampling request content")
+                    }
+                    SamplingActivity::Paused => {
+                        pick!("内容采样已暂停", "Content sampling is paused")
+                    }
+                    SamplingActivity::Off => pick!("内容采样已关闭", "Content sampling is off"),
                 });
                 let _ = stop.set_enabled(can_stop);
-                previous = Some((activity, can_stop));
+                previous = now;
             }
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
@@ -114,7 +163,10 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             let notifier = TauriNotifier(app.clone());
             std::mem::drop(tauri::async_runtime::spawn_blocking(move || {
                 gateway.stop_content_sampling_from_tray(|error| {
-                    if notifier.notify("内容采样", &error).is_err() {
+                    if notifier
+                        .notify(pick!("内容采样", "Content sampling"), &error)
+                        .is_err()
+                    {
                         eprintln!("Failed to display the content sampling notification");
                     }
                 });

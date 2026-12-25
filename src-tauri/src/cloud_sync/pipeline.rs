@@ -400,7 +400,10 @@ fn collect_raw_sync_logs(
     if !scanner_sync::gateway_snapshot_matches(&tx, gateway_hours, &sync.fallback_machine)
         .map_err(|e| e.to_string())?
     {
-        return Err("扫描数据在同步准备期间发生变化，请重试同步。".to_string());
+        return Err(msg!(
+            "扫描数据在同步准备期间发生变化，请重试同步。",
+            "The scanned data changed while the sync was being prepared. Sync again."
+        ));
     }
     let mut deferred_hours = sync.history_guard.deferred_hours(&tx)?;
     if gateway_deferred {
@@ -615,7 +618,10 @@ async fn sync_to_supabase_locked(
         sync.session_lease.ensure_current(app)?;
         return Ok(json!({
             "success": true,
-            "message": if sync.history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
+            "message": if sync.history_guard.pending() { pick!(
+                "当前可同步数据已处理，旧网关历史待核对。",
+                "All data that can be synced now has been handled; older gateway history still needs checking."
+            ) } else { pick!("云端数据已是最新状态。", "The cloud data is already up to date.") },
             "synced_count": 0,
             "purged_count": 0,
             "summary_refreshed": false,
@@ -736,7 +742,10 @@ async fn sync_to_supabase_locked(
         sync.session_lease.ensure_current(app)?;
         return Ok(json!({
             "success": true,
-            "message": if sync.history_guard.pending() { "当前可同步数据已处理，旧网关历史待核对。" } else { "云端数据已是最新状态。" },
+            "message": if sync.history_guard.pending() { pick!(
+                "当前可同步数据已处理，旧网关历史待核对。",
+                "All data that can be synced now has been handled; older gateway history still needs checking."
+            ) } else { pick!("云端数据已是最新状态。", "The cloud data is already up to date.") },
             "synced_count": 0,
             "purged_count": 0,
             "summary_refreshed": true,
@@ -811,7 +820,10 @@ async fn sync_to_supabase_locked(
         Ok(_) => None,
         Err(error) => {
             log::warn!("Post-sync cloud refresh failed: {error}");
-            Some("Token 数据已上传，但云端汇总刷新尚未确认；看板数据可能短暂不完整。")
+            Some(pick!(
+                "Token 数据已上传，但云端汇总刷新尚未确认；看板数据可能短暂不完整。",
+                "The token data was uploaded, but the cloud totals have not confirmed their refresh yet. The dashboard may be briefly incomplete."
+            ))
         }
     };
     let summary_refreshed = refresh_warning.is_none();
@@ -821,16 +833,22 @@ async fn sync_to_supabase_locked(
     };
     let synced_count = sync_logs.len() + shared.changed;
     let mut message = if purged_count > 0 {
-        format!(
+        msg!(
             "已同步 {} 个云端小时聚合组，并完成 {} 项历史清理。",
-            synced_count, purged_count
+            "Synced {} hourly groups to the cloud and finished {} history cleanups.",
+            synced_count,
+            purged_count
         )
     } else {
-        format!("已同步 {synced_count} 个云端小时聚合组。")
+        msg!(
+            "已同步 {synced_count} 个云端小时聚合组。",
+            "Synced {synced_count} hourly groups to the cloud."
+        )
     };
     if moved_count > 0 {
-        message.push_str(&format!(
-            "本机原先按电脑名上传的 {moved_count} 条云端记录已改用随机设备 ID。"
+        message.push_str(&msg!(
+            "本机原先按电脑名上传的 {moved_count} 条云端记录已改用随机设备 ID。",
+            "{moved_count} cloud records that this computer had uploaded under its name now use a random device ID."
         ));
     }
 

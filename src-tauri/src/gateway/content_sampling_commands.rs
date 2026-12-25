@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use super::{ContentSample, Gateway, SamplingInput, SamplingStatus};
 
-const TASK_ERROR: &str = "内容采样操作未完成，请重试。";
+const TASK_ERROR: crate::language::Text = crate::language::Text::new(
+    "内容采样操作未完成，请重试。",
+    "The content sampling action did not finish. Try again.",
+);
 
 #[tauri::command]
 pub async fn gateway_content_sampling_status(

@@ -165,7 +165,10 @@ fn convert_tools(tools: &[Value]) -> Vec<Value> {
 }
 
 fn validate_messages(request: &Value) -> Result<(), String> {
-    let object = request.as_object().ok_or("Messages 请求必须是对象。")?;
+    let object = request.as_object().ok_or(pick!(
+        "Messages 请求必须是对象。",
+        "A Messages request must be an object."
+    ))?;
     for key in object.keys() {
         if ![
             "model",
@@ -182,8 +185,9 @@ fn validate_messages(request: &Value) -> Result<(), String> {
         ]
         .contains(&key.as_str())
         {
-            return Err(format!(
-                "Chat 转换不支持 Anthropic 字段「{key}」，请选择原生 Anthropic 供应商。"
+            return Err(msg!(
+                "Chat 转换不支持 Anthropic 字段「{key}」，请选择原生 Anthropic 供应商。",
+                "Chat conversion does not support the Anthropic field “{key}”. Choose a native Anthropic provider."
             ));
         }
     }
@@ -191,39 +195,67 @@ fn validate_messages(request: &Value) -> Result<(), String> {
         if content.is_string() {
             return Ok(());
         }
-        let parts = content
-            .as_array()
-            .ok_or("Messages 内容必须是字符串或内容块数组。")?;
+        let parts = content.as_array().ok_or(pick!(
+            "Messages 内容必须是字符串或内容块数组。",
+            "Messages content must be a string or an array of content blocks."
+        ))?;
         for block in parts {
             if block.get("cache_control").is_some() {
                 return Err(
-                    "Chat 转换不能保留 cache_control，请选择原生 Anthropic 供应商。".into(),
+                    msg!(
+                        "Chat 转换不能保留 cache_control，请选择原生 Anthropic 供应商。",
+                        "Chat conversion cannot keep cache_control. Choose a native Anthropic provider."
+                    ),
                 );
             }
             match kind(block) {
                 "text" if block.get("text").is_some_and(Value::is_string) => {
-                    supported_fields(block, &["type", "text", "citations", "id", "status"], "Anthropic 文本块")?;
+                    supported_fields(block, &["type", "text", "citations", "id", "status"], pick!(
+                        "Anthropic 文本块",
+                        "Anthropic text block"
+                    ))?;
                     if block.get("citations").is_some_and(|v| !v.as_array().is_some_and(Vec::is_empty)) {
-                        return Err("Chat 转换不能保留文本 citations，请选择原生 Anthropic 供应商。".into());
+                        return Err(msg!(
+                            "Chat 转换不能保留文本 citations，请选择原生 Anthropic 供应商。",
+                            "Chat conversion cannot keep text citations. Choose a native Anthropic provider."
+                        ));
                     }
                 },
                 "image" if role == "user" && image_url(block).is_some() => {
-                    supported_fields(block, &["type", "source", "id", "status"], "Anthropic 图片块")?;
+                    supported_fields(block, &["type", "source", "id", "status"], pick!(
+                        "Anthropic 图片块",
+                        "Anthropic image block"
+                    ))?;
                     let source = &block["source"];
                     let fields = if source["type"] == "base64" { &["type", "media_type", "data"][..] }
                         else { &["type", "url"][..] };
-                    supported_fields(source, fields, "Anthropic 图片 source")?;
+                    supported_fields(source, fields, pick!(
+                        "Anthropic 图片 source",
+                        "Anthropic image source"
+                    ))?;
                 },
                 "tool_use" if role == "assistant" && block.get("id").is_some_and(Value::is_string)
                     && block.get("name").is_some_and(Value::is_string) && block.get("input").is_some_and(Value::is_object) => {
-                        supported_fields(block, &["type", "id", "name", "input", "status"], "Anthropic 工具调用")?;
+                        supported_fields(block, &["type", "id", "name", "input", "status"], pick!(
+                            "Anthropic 工具调用",
+                            "Anthropic tool call"
+                        ))?;
                     },
                 "tool_result" if role == "user" && block.get("tool_use_id").is_some_and(Value::is_string) => {
-                    supported_fields(block, &["type", "tool_use_id", "content", "is_error", "id", "status"], "Anthropic 工具结果")?;
-                    if block.get("is_error").is_some_and(|v| !v.is_boolean()) {return Err("tool_result is_error 必须是布尔值。".into());}
+                    supported_fields(block, &["type", "tool_use_id", "content", "is_error", "id", "status"], pick!(
+                        "Anthropic 工具结果",
+                        "Anthropic tool result"
+                    ))?;
+                    if block.get("is_error").is_some_and(|v| !v.is_boolean()) {return Err(msg!(
+                        "tool_result is_error 必须是布尔值。",
+                        "tool_result is_error must be a boolean."
+                    ));}
                     if let Some(content) = block.get("content") { blocks(content, "tool")?; }
                 },
-                unsupported => return Err(format!("Chat 转换不支持或无法解析 Anthropic 内容块「{unsupported}」，请选择原生 Anthropic 供应商。")),
+                unsupported => return Err(msg!(
+                    "Chat 转换不支持或无法解析 Anthropic 内容块「{unsupported}」，请选择原生 Anthropic 供应商。",
+                    "Chat conversion does not support or cannot parse the Anthropic content block “{unsupported}”. Choose a native Anthropic provider."
+                )),
             }
         }
         Ok(())
@@ -234,25 +266,38 @@ fn validate_messages(request: &Value) -> Result<(), String> {
     for item in request
         .get("messages")
         .and_then(Value::as_array)
-        .ok_or("请求缺少 messages 数组。")?
+        .ok_or(pick!(
+            "请求缺少 messages 数组。",
+            "The request has no messages array."
+        ))?
     {
         supported_fields(
             item,
             &["role", "content", "id", "status"],
-            "Anthropic 消息项",
+            pick!("Anthropic 消息项", "Anthropic message"),
         )?;
         let role = item
             .get("role")
             .and_then(Value::as_str)
-            .ok_or("消息缺少 role。")?;
+            .ok_or(pick!("消息缺少 role。", "A message has no role."))?;
         if !["user", "assistant"].contains(&role) {
-            return Err("Messages role 不受支持。".into());
+            return Err(msg!(
+                "Messages role 不受支持。",
+                "The Messages role is not supported."
+            ));
         }
-        blocks(item.get("content").ok_or("消息缺少 content。")?, role)?;
+        blocks(
+            item.get("content")
+                .ok_or(pick!("消息缺少 content。", "A message has no content."))?,
+            role,
+        )?;
     }
     let mut names = std::collections::HashSet::new();
     if let Some(tools) = request.get("tools") {
-        for tool in tools.as_array().ok_or("tools 必须是数组。")? {
+        for tool in tools
+            .as_array()
+            .ok_or(pick!("tools 必须是数组。", "tools must be an array."))?
+        {
             supported_fields(
                 tool,
                 &[
@@ -262,26 +307,35 @@ fn validate_messages(request: &Value) -> Result<(), String> {
                     "description",
                     "cache_control",
                 ],
-                "Anthropic 工具定义",
+                pick!("Anthropic 工具定义", "Anthropic tool definition"),
             )?;
             if tool.get("description").is_some_and(|v| !v.is_string()) {
-                return Err("工具 description 必须是字符串。".into());
+                return Err(msg!(
+                    "工具 description 必须是字符串。",
+                    "A tool’s description must be a string."
+                ));
             }
             if !tool.get("input_schema").is_some_and(Value::is_object)
                 || tool.get("type").is_some_and(|v| v != "custom")
             {
                 return Err(
-                    "Chat 转换不支持 Anthropic 服务端工具或无 input_schema 的工具。".into(),
+                    msg!(
+                        "Chat 转换不支持 Anthropic 服务端工具或无 input_schema 的工具。",
+                        "Chat conversion does not support Anthropic server tools or tools without an input_schema."
+                    ),
                 );
             }
             if tool.get("cache_control").is_some() {
-                return Err("Chat 转换不能保留工具 cache_control。".into());
+                return Err(msg!(
+                    "Chat 转换不能保留工具 cache_control。",
+                    "Chat conversion cannot keep cache_control on tools."
+                ));
             }
             let name = tool
                 .get("name")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                .ok_or("工具缺少 name。")?;
+                .ok_or(pick!("工具缺少 name。", "A tool has no name."))?;
             names.insert(name);
         }
     }
@@ -296,7 +350,10 @@ fn validate_messages(request: &Value) -> Result<(), String> {
             .get("disable_parallel_tool_use")
             .is_some_and(|v| !v.is_boolean())
         {
-            return Err("disable_parallel_tool_use 必须是布尔值。".into());
+            return Err(msg!(
+                "disable_parallel_tool_use 必须是布尔值。",
+                "disable_parallel_tool_use must be a boolean."
+            ));
         }
         match kind(choice) {
             "auto" | "any" | "none" => {}
@@ -305,10 +362,18 @@ fn validate_messages(request: &Value) -> Result<(), String> {
                     .get("name")
                     .and_then(Value::as_str)
                     .is_some_and(|name| names.contains(name)) => {}
-            _ => return Err("Chat 转换不支持 tool_choice 或其工具不存在。".into()),
+            _ => {
+                return Err(msg!(
+                "Chat 转换不支持 tool_choice 或其工具不存在。",
+                "Chat conversion does not support this tool_choice, or its tool does not exist."
+            ))
+            }
         }
         if names.is_empty() && kind(choice) != "none" {
-            return Err("tool_choice 要求至少一个工具。".into());
+            return Err(msg!(
+                "tool_choice 要求至少一个工具。",
+                "tool_choice needs at least one tool."
+            ));
         }
     }
     Ok(())
@@ -321,7 +386,7 @@ pub fn messages_to_chat(
 ) -> Result<Value, String> {
     validate_messages(request)?;
     let Some(Value::Array(items)) = request.get("messages") else {
-        return Err("请求缺少 messages。".to_string());
+        return Err(msg!("请求缺少 messages。", "The request has no messages."));
     };
     let mut messages = Vec::new();
     if let Some(system) = request.get("system") {

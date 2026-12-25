@@ -43,6 +43,13 @@ internal fun shouldCancelWidgetRefresh(installedInstanceCount: Int): Boolean =
     installedInstanceCount <= 0
 
 /**
+ * 瞬时失败最多退避重试 3 次，之后回到 30 分钟的正常周期。退避按失败次数翻倍、上限 5 小时，
+ * 手机整夜没网时一直重试，会让联网后的下一次刷新迟到几个小时。
+ */
+internal fun shouldRetryWidgetRefresh(transientFailure: Boolean, runAttemptCount: Int): Boolean =
+    transientFailure && runAttemptCount < 3
+
+/**
  * 大字体或窄组件优先保证一个完整的“来源 + 状态 + 数值”语义单元，剩余来源用 +N 告知；
  * 不通过逆向缩放系统字体把三列硬塞回去。
  */

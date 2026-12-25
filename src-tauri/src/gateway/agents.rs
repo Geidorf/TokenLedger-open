@@ -45,7 +45,7 @@ const AGENTS: [&Agent; 12] = [
 ];
 
 fn home() -> Result<PathBuf, String> {
-    dirs::home_dir().ok_or_else(|| "找不到用户主目录。".to_string())
+    dirs::home_dir().ok_or_else(|| msg!("找不到用户主目录。", "Could not find your home folder."))
 }
 
 /// An absolute directory from `var`, else `fallback`.
@@ -59,7 +59,10 @@ fn env_dir(
             if dir.is_absolute() {
                 Ok(dir)
             } else {
-                Err(format!("{var} 不是绝对路径，无法确定配置位置。"))
+                Err(msg!(
+                    "{var} 不是绝对路径，无法确定配置位置。",
+                    "{var} is not an absolute path, so the config location is unknown."
+                ))
             }
         }
         _ => fallback(),
@@ -76,7 +79,12 @@ pub(super) fn discover(agent: &str, gateway_dir: &Path) -> Result<AgentConfig, S
     let entry = AGENTS
         .into_iter()
         .find(|entry| entry.id == agent)
-        .ok_or_else(|| format!("暂不支持 Agent「{agent}」。"))?;
+        .ok_or_else(|| {
+            msg!(
+                "暂不支持 Agent「{agent}」。",
+                "The agent “{agent}” is not supported yet."
+            )
+        })?;
     Ok(AgentConfig::new((entry.discover)()?, gateway_dir))
 }
 

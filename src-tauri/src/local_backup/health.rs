@@ -439,8 +439,12 @@ pub fn salvage(damaged: &Path, target: &Path) -> Result<SalvageReport, String> {
             .execute_batch("BEGIN")
             .map_err(|error| error.to_string())?;
         for table in SALVAGED_TABLES {
-            let copied = salvage_table(&source, &fresh, table)
-                .map_err(|error| format!("写入修复后的数据库失败：{error}"))?;
+            let copied = salvage_table(&source, &fresh, table).map_err(|error| {
+                msg!(
+                    "写入修复后的数据库失败：{error}",
+                    "Could not write the repaired database: {error}"
+                )
+            })?;
             if table == "token_logs" {
                 report = SalvageReport {
                     rows_recovered: copied.recovered,
@@ -514,8 +518,12 @@ fn finish_swap(
                 }
             }
             if db_path.exists() {
-                fs::rename(db_path, &damaged_copy)
-                    .map_err(|error| format!("移开损坏的数据库失败：{error}"))?;
+                fs::rename(db_path, &damaged_copy).map_err(|error| {
+                    msg!(
+                        "移开损坏的数据库失败：{error}",
+                        "Could not move the damaged database away: {error}"
+                    )
+                })?;
             }
         }
         for sidecar in [
@@ -526,8 +534,12 @@ fn finish_swap(
         ] {
             let _ = fs::remove_file(sidecar);
         }
-        fs::rename(&rebuilt, db_path)
-            .map_err(|error| format!("换入修复后的数据库失败：{error}"))?;
+        fs::rename(&rebuilt, db_path).map_err(|error| {
+            msg!(
+                "换入修复后的数据库失败：{error}",
+                "Could not put the repaired database in place: {error}"
+            )
+        })?;
     }
     let notice = RepairNotice {
         at: swap.at,
@@ -569,8 +581,12 @@ fn load_pending(app: &AppContext) -> Option<Pending> {
 
 fn store_pending(app: &AppContext, pending: &Pending) -> Result<(), String> {
     let bytes = serde_json::to_vec(pending).map_err(|error| error.to_string())?;
-    write_private_app_data_file(app.app_data_dir(), PENDING_FILE, &bytes)
-        .map_err(|error| format!("安排修复失败：{error}"))
+    write_private_app_data_file(app.app_data_dir(), PENDING_FILE, &bytes).map_err(|error| {
+        msg!(
+            "安排修复失败：{error}",
+            "Could not schedule the repair: {error}"
+        )
+    })
 }
 
 /// Asks the next primary instance to rebuild the ledger before opening it.

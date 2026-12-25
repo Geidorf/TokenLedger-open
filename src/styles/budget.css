@@ -44,3 +44,25 @@
   flex: 1 1 120px;
   min-width: 0;
 }
+/* 上限的读法回显：占满一行，写在输入框下面；没话说时不占地方。 */
+.budget-limit-echo { flex: 1 0 100%; color: var(--color-text-secondary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.budget-limit-echo:empty { display: none; }
+.budget-reminder-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+/* 概览上接近或超出的预算：没有就整块不出现。 */
+.budget-alerts { display: grid; gap: 2px; padding: 6px 16px; }
+.budget-alerts-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; font-size: var(--font-size-sm); }
+.budget-alerts-level { flex: none; font-weight: 600; }
+.budget-alerts-row[data-level="warn"] .budget-alerts-level { color: var(--color-warning-text); }
+.budget-alerts-row[data-level="over"] .budget-alerts-level { color: var(--color-danger-text); }
+.budget-alerts-title { min-width: 0; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.budget-alerts-reading { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.budget-alerts-row .ghost-inline { margin-left: auto; }

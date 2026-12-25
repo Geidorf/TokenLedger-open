@@ -4,6 +4,7 @@ import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens, local
 import { toolDisplayName } from '../../utils/toolDisplayName';
 import { comparisonClip } from '../../utils/insightRules';
 import { quotaHighlightKey, type QuotaLevel, type QuotaWindowHighlight } from '../../utils/quotaOverview';
+import { describeQuotaBlock, describeReset, type QuotaBlock, type QuotaBlocker } from '../../utils/quotaDisplay';
 import { WIDGET_RANGES, selectWidgetQuota, type WidgetLayout, type WidgetRange, type WidgetSurface } from '../../utils/widgetConfig';
 import { describeMetricChange, type MetricChange } from '../../utils/metricChange';
 import { getLang, localized, t } from '../../i18n';
@@ -227,6 +228,8 @@ export interface CardQuotaItem {
   stale: boolean;
   resetsAt?: string;
   observedAt?: string;
+  /** 同一账号里管着它、又已经用完的更长窗口。 */
+  blocker?: QuotaBlocker | null;
 }
 
 export type CardQuota =
@@ -242,8 +245,8 @@ export interface WidgetQuotaRead {
   highlights: QuotaWindowHighlight[];
   /** 来源 id → 短名：钉住的是来源、不是账号；钉住的来源即使一条窗口都读不到，也要能说出它叫什么。 */
   names: Map<string, string>;
-  /** `quotaHighlightKey` → 分组、窗口短名与观测时间。 */
-  parts: Map<string, { group: string; label: string; observedAt?: string }>;
+  /** `quotaHighlightKey` → 分组、窗口短名、观测时间与卡住它的更长窗口。 */
+  parts: Map<string, { group: string; label: string; observedAt?: string; blocker?: QuotaBlocker | null }>;
   /**
    * 整次读取失败（`invoke('get_local_quota_providers')` 被拒绝）时为 true；
    * 契约不合法仍按原样落到 `highlights: []`（= 没有来源），未在本修复轮改动（P2-1）。
@@ -273,36 +276,15 @@ export function buildCardQuota(read: WidgetQuotaRead | null, providerId: string 
         stale: item.status === 'stale',
         resetsAt: item.resetsAt,
         observedAt: part?.observedAt,
+        blocker: part?.blocker,
       };
     }),
   };
 }
 
-/** 重置时间：完整写法给读屏（「38 分钟后重置」），短写法放在环外（「38 分钟后」）。 */
-export function describeReset(resetsAt: string | undefined, now: number): { long: string; short: string } | null {
-  if (!resetsAt) return null;
-  const at = new Date(resetsAt).getTime();
-  if (!Number.isFinite(at)) return null;
-  const minutes = Math.round((at - now) / 60_000);
-  if (minutes <= 0) return { long: t('widgetCard.reset.now'), short: t('widgetCard.reset.nowShort') };
-  if (minutes < 60) {
-    return {
-      long: t('widgetCard.reset.minutes', { minutes }),
-      short: t('widgetCard.reset.minutesShort', { minutes }),
-    };
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return {
-      long: t('widgetCard.reset.hours', { hours, minutes: minutes % 60 }),
-      short: t('widgetCard.reset.hoursShort', { hours, minutes: minutes % 60 }),
-    };
-  }
-  const days = Math.floor(hours / 24);
-  return {
-    long: t('widgetCard.reset.days', { days, hours: hours % 24 }),
-    short: t('widgetCard.reset.daysShort', { days, hours: hours % 24 }),
-  };
+/** 这个窗口此刻用不了时的说法，与额度页、概览同一份；用得了时为 null。 */
+export function quotaItemBlock(item: CardQuotaItem, now: number): QuotaBlock | null {
+  return describeQuotaBlock({ remaining: item.available, status: item.stale ? 'stale' : 'ok', resetsAt: item.resetsAt }, item.blocker ?? null, now);
 }
 
 // 观测时刻跟随界面语言；此前这里写死 `zh-CN`，英文界面会看到中式日期。
@@ -313,10 +295,11 @@ const observedAt = (date: Date) => formatLocalDateTime(date, getLang(), 'monthDa
  * （DESIGN §6.4 Ledger Rings 的 stale 规则）。圆环、环心数字与环外的字对读屏都是装饰，整格只读这一句。
  */
 export function describeQuotaItem(item: CardQuotaItem, now: number): string {
+  const block = quotaItemBlock(item, now);
   const parts = [
     `${item.provider} · ${item.window}`,
-    t('widgetCard.quotaAvailable', { percent: item.available }),
-    TIER_WORDS[item.level],
+    ...(block?.self ? [] : [t('widgetCard.quotaAvailable', { percent: item.available })]),
+    block ? block.text : TIER_WORDS[item.level],
   ];
   if (item.stale) {
     parts.push(t('widgetCard.stale'));
@@ -324,15 +307,17 @@ export function describeQuotaItem(item: CardQuotaItem, now: number): string {
     if (observed && Number.isFinite(observed.getTime())) {
       parts.push(t('widgetCard.observedAt', { time: observedAt(observed) }));
     }
-  } else {
+  } else if (!block) {
     const reset = describeReset(item.resetsAt, now);
     if (reset) parts.push(reset.long);
   }
   return parts.join(t('widgetCard.separator'));
 }
 
-/** 环外档位后面那半句：重置时间的短写法；历史快照写「待刷新」，不给已经过去的倒计时。 */
+/** 环外档位后面那半句：重置时间的短写法；用完了写几点恢复，被更长窗口卡住时不写（档位词已说明）；历史快照写「待刷新」，不给已经过去的倒计时。 */
 export function quotaStateTail(item: CardQuotaItem, now: number): string | null {
+  const block = quotaItemBlock(item, now);
+  if (block) return block.self ? block.when : null;
   if (item.stale) return t('widgetCard.stale');
   return describeReset(item.resetsAt, now)?.short ?? null;
 }

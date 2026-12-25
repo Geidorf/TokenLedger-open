@@ -177,7 +177,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
               ))}
             </ol>
             <SettingsActionRow busy={capabilityBusy || props.busy.sync}>
-              {firstSyncHint && <span className="settings-action-note" id={firstSyncHintId}>{firstSyncHint}</span>}
+              {firstSyncHint && <span className="settings-action-note" id={firstSyncHintId} data-label={t('cloud.nextStep')}>{firstSyncHint}</span>}
               {!props.setup.authenticated ? (
                 <button className="primary-inline" type="button" onClick={focusLoginField}>
                   {t('cloud.signInCloud')}

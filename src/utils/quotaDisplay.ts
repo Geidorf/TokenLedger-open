@@ -16,7 +16,7 @@ import {
   validateQuotaWindowTimeline,
   validateQuotaWindowValues,
 } from './frontendContracts';
-import { quotaWindowOutdated, remainingPercent } from './quotaOverview';
+import { quotaUsedUp, quotaWindowOutdated, readQuotaWindow, remainingPercent, type QuotaWindowReading } from './quotaOverview';
 import { isCompanyQuotaProvider, localQuotaProvider } from './quotaProviders';
 import { computeQuotaPace, describeQuotaPace, type QuotaPace, type QuotaPaceCopy } from './quotaPace';
 
@@ -318,16 +318,114 @@ export const CAPABILITY_LABELS = localized<QuotaProviderEnvelope['capability']>(
   unsupported: 'quota.capability.unsupported',
 });
 
+/** 离重置还有多久：完整写法（「38 分钟后重置」）与短写法（「38 分钟后」）。 */
+export function describeReset(resetsAt: string | undefined, now: number): { long: string; short: string } | null {
+  if (!resetsAt) return null;
+  const at = new Date(resetsAt).getTime();
+  if (!Number.isFinite(at)) return null;
+  const minutes = Math.round((at - now) / 60_000);
+  if (minutes <= 0) return { long: t('widgetCard.reset.now'), short: t('widgetCard.reset.nowShort') };
+  if (minutes < 60) {
+    return {
+      long: t('widgetCard.reset.minutes', { minutes }),
+      short: t('widgetCard.reset.minutesShort', { minutes }),
+    };
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return {
+      long: t('widgetCard.reset.hours', { hours, minutes: minutes % 60 }),
+      short: t('widgetCard.reset.hoursShort', { hours, minutes: minutes % 60 }),
+    };
+  }
+  const days = Math.floor(hours / 24);
+  return {
+    long: t('widgetCard.reset.days', { days, hours: hours % 24 }),
+    short: t('widgetCard.reset.daysShort', { days, hours: hours % 24 }),
+  };
+}
+
+/** 重置是几点：今天只写钟点，一周内写星期，再远写日期（只写星期会认错周）。 */
+function resetClock(at: Date, now: number): string {
+  const today = new Date(now);
+  const days = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
+    - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000);
+  if (days >= 7) return formatLocalDateTime(at, getLang(), 'monthDayTimeNarrow');
+  return formatLocalDateTime(at, getLang(), days >= 1 ? 'weekdayTime' : 'clock');
+}
+
+/** 24 小时内同时写钟点和还有多久，更远只写哪天几点。 */
 export function formatReset(value: string | undefined, now: number) {
   if (!value) return t('quota.reset.unknown');
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return t('quota.reset.raw', { value });
-  const diffMinutes = Math.round((date.getTime() - now) / 60_000);
-  if (diffMinutes <= 0) return t('quota.reset.now');
-  if (diffMinutes < 120) return t('quota.reset.minutes', { n: Math.max(1, diffMinutes) });
-  if (diffMinutes < 1_440) return t('quota.reset.hours', { n: Math.round(diffMinutes / 60) });
-  const absolute = formatLocalDateTime(date, getLang(), 'weekdayTime');
-  return t('quota.reset.at', { time: absolute });
+  const minutes = Math.round((date.getTime() - now) / 60_000);
+  if (minutes <= 0) return t('quota.reset.now');
+  const time = resetClock(date, now);
+  return minutes < 1_440
+    ? t('quota.reset.soon', { time, left: describeReset(value, now)!.short })
+    : t('quota.reset.at', { time });
+}
+
+/** 这个窗口此刻用不了：自己用完，或同一账号更长的窗口用完了。各处都用这一份说法。 */
+export interface QuotaBlock {
+  /** 自己用完了；false 表示自己还有余量，是被更长的窗口卡住。 */
+  self: boolean;
+  /** 「已用完」或「每周已用完」。 */
+  state: string;
+  /** 「周五 00:20」，给窄格子用；来源没给重置时间时为 null。 */
+  when: string | null;
+  /** 「周五 00:20 恢复」；来源没给重置时间就写未知，不猜。 */
+  recovery: string;
+  /** 完整一句。 */
+  text: string;
+}
+
+function quotaBlock(self: boolean, state: string, resetsAt: string | undefined, now: number): QuotaBlock {
+  const when = resetsAt ? resetClock(new Date(resetsAt), now) : null;
+  const recovery = when ? t('quota.block.recovers', { time: when }) : t('quota.block.unknown');
+  return { self, state, when, recovery, text: t('quota.block.text', { state, recovery }) };
+}
+
+export interface QuotaBlocker {
+  label: string;
+  resetsAt?: string;
+}
+
+/**
+ * 同一来源、同一账号或模型分组里，比这个窗口更长又已经用完的窗口；有几个时取最晚恢复的。
+ * 时长认不出来的窗口不参与：不知道谁管着谁，就不下结论。
+ */
+export function quotaBlocker(window: QuotaWindowSnapshot, siblings: readonly QuotaWindowSnapshot[], now: number): QuotaBlocker | null {
+  const length = quotaWindowOrder(window);
+  const { groupLabel } = quotaWindowParts(window);
+  let found: QuotaBlocker | null = null;
+  let latest = Number.NEGATIVE_INFINITY;
+  for (const other of siblings) {
+    const otherLength = quotaWindowOrder(other);
+    if (otherLength <= length || otherLength === Number.MAX_SAFE_INTEGER) continue;
+    const parts = quotaWindowParts(other);
+    const reading = readQuotaWindow(other, now);
+    if (parts.groupLabel !== groupLabel || !reading || !quotaUsedUp(reading, now)) continue;
+    const at = resetTime(reading.resetsAt);
+    if (at > latest) { latest = at; found = { label: parts.label, resetsAt: reading.resetsAt }; }
+  }
+  return found;
+}
+
+/** 没给重置时间当作最晚：不知道就不能说会先恢复。 */
+function resetTime(resetsAt: string | undefined): number {
+  return resetsAt ? new Date(resetsAt).getTime() : Number.POSITIVE_INFINITY;
+}
+
+/** 由读数与 `quotaBlocker` 的结果得出；都没用完时为 null。自己也用完时，恢复时间取两者里更晚的。 */
+export function describeQuotaBlock(reading: QuotaWindowReading, blocker: QuotaBlocker | null, now: number): QuotaBlock | null {
+  const active = blocker && resetTime(blocker.resetsAt) > now ? blocker : null;
+  if (quotaUsedUp(reading, now)) {
+    const later = active && resetTime(active.resetsAt) > resetTime(reading.resetsAt) ? active : reading;
+    return quotaBlock(true, t('quota.block.usedUp'), later.resetsAt, now);
+  }
+  return active ? quotaBlock(false, t('quota.block.byWindow', { window: active.label }), active.resetsAt, now) : null;
 }
 
 function intlLocale(): string {

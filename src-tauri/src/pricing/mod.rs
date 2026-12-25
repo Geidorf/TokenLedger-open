@@ -5,9 +5,11 @@
 //! - `saved`：把默认价、用户改动与待核价型号合成当前生效的表；
 //! - `overrides` / `legacy` / `migration`：用户改价的存储，以及旧版整表怎么瘦成改动；
 //! - `feed`：联网价格表；`schedule`：历史价与分档；`repricing`：改价后哪些旧记录要重算；
+//! - `effective_from`：新价从今天起还是连历史一起换；
 //! - `editor`：设置页价格表的读写入口。
 
 mod editor;
+mod effective_from;
 pub(crate) mod feed;
 mod legacy;
 mod migration;
@@ -21,6 +23,7 @@ pub(crate) use editor::{
     get_price_migration_notice_impl, get_prices_impl, price_overrides_for_backup,
     reset_prices_impl, restore_price_overrides, save_prices_for_editor,
 };
+pub(crate) use effective_from::{EffectiveFrom, PriceDay};
 pub(crate) use migration::{dismiss_price_migration_notice_impl, PriceMigrationNoticeView};
 pub(crate) use rates::{
     estimate_cache_savings_parts, estimate_cost_at, estimate_cost_with_price,
@@ -37,6 +40,9 @@ pub(crate) use rates::{
     DiscoveredModelPrice,
 };
 
+#[cfg(test)]
+#[path = "tests/effective_from_tests.rs"]
+mod effective_from_tests;
 #[cfg(test)]
 #[path = "tests/effective_rates_shared_cases.rs"]
 mod effective_rates_shared_cases;

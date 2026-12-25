@@ -56,16 +56,25 @@ fn safe_file(path: &Path, max: u64) -> Result<bool, String> {
     let m = match fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(_) => return Err("无法检查旧版恢复文件，请确认目录权限。".into()),
+        Err(_) => return Err(msg!(
+            "无法检查旧版恢复文件，请确认目录权限。",
+            "Could not check the restore file from the older version. Check the folder’s permissions."
+        )),
     };
     if !m.is_file() || m.file_type().is_symlink() || m.len() > max {
-        return Err("旧版恢复文件不是安全的普通文件或超过大小限制。".into());
+        return Err(msg!(
+            "旧版恢复文件不是安全的普通文件或超过大小限制。",
+            "The restore file from the older version is not a safe regular file or is too large."
+        ));
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         if m.nlink() != 1 {
-            return Err("旧版恢复文件有多个硬链接，未做改动。".into());
+            return Err(msg!(
+                "旧版恢复文件有多个硬链接，未做改动。",
+                "The restore file from the older version has several hard links. Nothing was changed."
+            ));
         }
     }
     Ok(true)
@@ -76,35 +85,58 @@ fn bounded(value: Option<String>) -> Result<Option<String>, String> {
         .as_ref()
         .is_some_and(|v| v.is_empty() || v.len() > 512 || v.chars().any(char::is_control))
     {
-        return Err("旧版恢复凭据的选择键无效。".into());
+        return Err(msg!(
+            "旧版恢复凭据的选择键无效。",
+            "The selection key in the older restore record is invalid."
+        ));
     }
     Ok(value)
 }
 
 fn read_config(path: &Path) -> Result<(Vec<u8>, Document), String> {
     if !safe_file(path, MAX_FILE)? {
-        return Err("当前 Codex 配置不存在，无法安全恢复旧选择。".into());
+        return Err(msg!(
+            "当前 Codex 配置不存在，无法安全恢复旧选择。",
+            "There is no Codex config, so the old selection cannot be restored safely."
+        ));
     }
-    let bytes = fs::read(path).map_err(|_| "无法读取当前 Codex 配置。".to_string())?;
+    let bytes = fs::read(path).map_err(|_| {
+        msg!(
+            "无法读取当前 Codex 配置。",
+            "Could not read the current Codex config."
+        )
+    })?;
     if bytes.len() > MAX_FILE as usize {
-        return Err("当前 Codex 配置超过大小限制。".into());
+        return Err(msg!(
+            "当前 Codex 配置超过大小限制。",
+            "The current Codex config is over the size limit."
+        ));
     }
-    let text =
-        std::str::from_utf8(&bytes).map_err(|_| "当前 Codex 配置不是 UTF-8。".to_string())?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| {
+        msg!(
+            "当前 Codex 配置不是 UTF-8。",
+            "The current Codex config is not UTF-8."
+        )
+    })?;
     // Never return parser diagnostics containing configuration content.
-    let doc = text
-        .parse::<Document>()
-        .map_err(|_| "当前 Codex 配置格式无效。".to_string())?;
+    let doc = text.parse::<Document>().map_err(|_| {
+        msg!(
+            "当前 Codex 配置格式无效。",
+            "The current Codex config has an invalid format."
+        )
+    })?;
     Ok((bytes, doc))
 }
 
 fn root_value(doc: &Document, key: &str) -> Result<Option<String>, String> {
     match doc.get(key) {
         None => Ok(None),
-        Some(item) => item
-            .as_str()
-            .map(|v| Some(v.to_string()))
-            .ok_or_else(|| "当前 Codex 选择键不是字符串。".into()),
+        Some(item) => item.as_str().map(|v| Some(v.to_string())).ok_or_else(|| {
+            msg!(
+                "当前 Codex 选择键不是字符串。",
+                "The current Codex selection key is not a string."
+            )
+        }),
     }
 }
 
@@ -132,10 +164,17 @@ impl LegacyRestore {
     }
 
     pub fn discover(data: &Path) -> Result<Self, String> {
-        let home = crate::codex_home::codex_home()
-            .ok_or_else(|| "无法确定 Codex 配置目录。".to_string())?;
+        let home = crate::codex_home::codex_home().ok_or_else(|| {
+            msg!(
+                "无法确定 Codex 配置目录。",
+                "Could not determine the Codex config folder."
+            )
+        })?;
         if !home.is_absolute() {
-            return Err("CODEX_HOME 必须是绝对路径。".into());
+            return Err(msg!(
+                "CODEX_HOME 必须是绝对路径。",
+                "CODEX_HOME must be an absolute path."
+            ));
         }
         Ok(Self::new(data, home.join("config.toml")))
     }
@@ -151,36 +190,67 @@ impl LegacyRestore {
             OpenFlags::SQLITE_OPEN_READ_ONLY
         };
         let c = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NOFOLLOW)
-            .map_err(|_| "无法打开旧版恢复数据库。".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "无法打开旧版恢复数据库。",
+                    "Could not open the older version’s restore database."
+                )
+            })?;
         c.busy_timeout(std::time::Duration::from_millis(1500))
-            .map_err(|_| "无法设置旧版恢复锁。".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "无法设置旧版恢复锁。",
+                    "Could not lock the older version’s restore data."
+                )
+            })?;
         let app: i64 = c
             .query_row("PRAGMA application_id", [], |r| r.get(0))
-            .map_err(|_| "旧数据库身份无效。".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "旧数据库身份无效。",
+                    "The old database’s identity is invalid."
+                )
+            })?;
         let schema: i64 = c
             .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(|_| "旧数据库版本无效。".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "旧数据库版本无效。",
+                    "The old database’s version is invalid."
+                )
+            })?;
         let meta: i64 = c
             .query_row(
                 "SELECT schema_version FROM api_profile_meta WHERE singleton=1",
                 [],
                 |r| r.get(0),
             )
-            .map_err(|_| "旧数据库元数据无效。".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "旧数据库元数据无效。",
+                    "The old database’s metadata is invalid."
+                )
+            })?;
         if app != APPLICATION_ID || !(1..=2).contains(&schema) || schema != meta {
-            return Err("旧数据库来自其他应用或版本不受支持，未做改动。".into());
+            return Err(msg!(
+                "旧数据库来自其他应用或版本不受支持，未做改动。",
+                "The old database comes from another app or an unsupported version. Nothing was changed."
+            ));
         }
         Ok(Some(c))
     }
 
     fn receipt(c: &Connection) -> Result<Option<Receipt>, String> {
-        let exists: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='codex_provider_switch_receipt')", [], |r| r.get(0)).map_err(|_| "无法检查旧恢复表。".to_string())?;
+        let exists: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='codex_provider_switch_receipt')", [], |r| r.get(0)).map_err(|_| msg!(
+            "无法检查旧恢复表。",
+            "Could not check the old restore table."
+        ))?;
         if !exists {
             return Ok(None);
         }
         let r = c.query_row("SELECT operation_id,state,before_provider_present,before_provider,before_model_present,before_model,target_provider,manage_model,target_model,codex_home,config_file_path FROM codex_provider_switch_receipt WHERE singleton=1", [], |row| {
             Ok((row.get::<_,String>(0)?, row.get::<_,String>(1)?, row.get::<_,i64>(2)?, row.get::<_,Option<String>>(3)?, row.get::<_,i64>(4)?, row.get::<_,Option<String>>(5)?, row.get::<_,String>(6)?, row.get::<_,i64>(7)?, row.get::<_,Option<String>>(8)?, row.get::<_,String>(9)?, row.get::<_,String>(10)?))
-        }).optional().map_err(|_| "无法读取旧恢复凭据。".to_string())?;
+        }).optional().map_err(|_| msg!("无法读取旧恢复凭据。", "Could not read the old restore record."))?;
         r.map(|r| {
             if r.0.is_empty()
                 || r.0.len() > 128
@@ -195,7 +265,10 @@ impl LegacyRestore {
                 || (r.4 == 0) != r.5.is_none()
                 || (r.7 == 0) != r.8.is_none()
             {
-                return Err("旧恢复凭据格式无效。".into());
+                return Err(msg!(
+                    "旧恢复凭据格式无效。",
+                    "The old restore record has an invalid format."
+                ));
             }
             Ok(Receipt {
                 id: r.0,
@@ -216,14 +289,22 @@ impl LegacyRestore {
         let parent = self
             .config
             .parent()
-            .ok_or_else(|| "配置目录无效。".to_string())?;
-        let home = fs::canonicalize(parent).map_err(|_| "当前 Codex 目录不可读取。".to_string())?;
+            .ok_or_else(|| msg!("配置目录无效。", "The config folder is invalid."))?;
+        let home = fs::canonicalize(parent).map_err(|_| {
+            msg!(
+                "当前 Codex 目录不可读取。",
+                "The current Codex folder cannot be read."
+            )
+        })?;
         if !r.home.is_absolute()
             || !r.config.is_absolute()
             || r.home != home
             || r.config != home.join("config.toml")
         {
-            return Err("旧凭据对应另一处 Codex 配置，未做改动。".into());
+            return Err(msg!(
+                "旧凭据对应另一处 Codex 配置，未做改动。",
+                "The old record belongs to another Codex config. Nothing was changed."
+            ));
         }
         Ok(())
     }
@@ -231,9 +312,17 @@ impl LegacyRestore {
     fn view(&self, c: &Connection) -> Result<Inspection, String> {
         let count: i64 = c
             .query_row("SELECT count(*) FROM api_profiles", [], |r| r.get(0))
-            .map_err(|_| "无法读取旧配置数量。".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "无法读取旧配置数量。",
+                    "Could not read the number of old configs."
+                )
+            })?;
         if !(0..=16).contains(&count) {
-            return Err("旧配置数量超出支持范围。".into());
+            return Err(msg!(
+                "旧配置数量超出支持范围。",
+                "The number of old configs is outside the supported range."
+            ));
         }
         let mut v = Inspection {
             profile_count: count as usize,
@@ -246,7 +335,10 @@ impl LegacyRestore {
         if let Some(r) = Self::receipt(c)? {
             v.receipt_id = Some(r.id.clone());
             v.state = r.state.clone();
-            let resolutions: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='tokenledger_legacy_resolution')",[],|r|r.get(0)).map_err(|_| "无法读取旧凭据封存状态。".to_string())?;
+            let resolutions: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='tokenledger_legacy_resolution')",[],|r|r.get(0)).map_err(|_| msg!(
+                "无法读取旧凭据封存状态。",
+                "Could not read whether the old record is closed."
+            ))?;
             if resolutions {
                 let action: Option<String> = c
                     .query_row(
@@ -255,7 +347,12 @@ impl LegacyRestore {
                         |r| r.get(0),
                     )
                     .optional()
-                    .map_err(|_| "无法读取旧凭据封存状态。".to_string())?;
+                    .map_err(|_| {
+                        msg!(
+                            "无法读取旧凭据封存状态。",
+                            "Could not read whether the old record is closed."
+                        )
+                    })?;
                 if action.as_deref() == Some("kept") {
                     v.state = "kept".into();
                     return Ok(v);
@@ -270,7 +367,10 @@ impl LegacyRestore {
                     v.can_restore = matches(&doc, &r, false)? || matches(&doc, &r, true)?;
                     if !v.can_restore {
                         v.reason = Some(
-                            "选择键已被外部改动；不会覆盖。可保留当前配置，或先自行对账。".into(),
+                            msg!(
+                                "选择键已被外部改动；不会覆盖。可保留当前配置，或先自行对账。",
+                                "The selection key was changed outside TokenLedger and will not be overwritten. Keep the current config, or sort it out yourself first."
+                            ),
                         );
                     }
                 }
@@ -281,9 +381,12 @@ impl LegacyRestore {
     }
 
     pub fn inspect(&self) -> Result<Inspection, String> {
-        let _g = GUARD
-            .lock()
-            .map_err(|_| "旧版恢复操作正在处理中。".to_string())?;
+        let _g = GUARD.lock().map_err(|_| {
+            msg!(
+                "旧版恢复操作正在处理中。",
+                "A restore from the older version is already running."
+            )
+        })?;
         match self.registry(false)? {
             Some(c) => self.view(&c),
             None => Ok(Inspection {
@@ -298,9 +401,12 @@ impl LegacyRestore {
     }
 
     pub fn restore(&self, input: RestoreInput) -> Result<Inspection, String> {
-        let _g = GUARD
-            .lock()
-            .map_err(|_| "旧版恢复操作正在处理中。".to_string())?;
+        let _g = GUARD.lock().map_err(|_| {
+            msg!(
+                "旧版恢复操作正在处理中。",
+                "A restore from the older version is already running."
+            )
+        })?;
         // Cooperate with retired processes using their original lease database.
         let lease_path = self.data.join("codex_provider_switch_lease_v1.sqlite3");
         let lease = if safe_file(&lease_path, 2 * 1024 * 1024)? {
@@ -308,44 +414,83 @@ impl LegacyRestore {
                 lease_path,
                 OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
             )
-            .map_err(|_| "无法锁定旧恢复租约。".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "无法锁定旧恢复租约。",
+                    "Could not lock the old restore record."
+                )
+            })?;
             c.busy_timeout(std::time::Duration::from_millis(1500))
-                .map_err(|_| "无法锁定旧恢复租约。".to_string())?;
-            c.execute_batch("BEGIN EXCLUSIVE")
-                .map_err(|_| "旧版配置操作仍在运行，请稍后重试。".to_string())?;
+                .map_err(|_| {
+                    msg!(
+                        "无法锁定旧恢复租约。",
+                        "Could not lock the old restore record."
+                    )
+                })?;
+            c.execute_batch("BEGIN EXCLUSIVE").map_err(|_| {
+                msg!(
+                    "旧版配置操作仍在运行，请稍后重试。",
+                    "An older config operation is still running. Try again later."
+                )
+            })?;
             Some(c)
         } else {
             None
         };
         let c = self
             .registry(true)?
-            .ok_or_else(|| "旧数据库已不存在。".to_string())?;
+            .ok_or_else(|| msg!("旧数据库已不存在。", "The old database no longer exists."))?;
         c.execute_batch("PRAGMA synchronous=FULL; BEGIN EXCLUSIVE")
-            .map_err(|_| "旧恢复数据库正在使用。".to_string())?;
-        let r = Self::receipt(&c)?.ok_or_else(|| "旧恢复凭据已不存在。".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "旧恢复数据库正在使用。",
+                    "The old restore database is in use."
+                )
+            })?;
+        let r = Self::receipt(&c)?.ok_or_else(|| {
+            msg!(
+                "旧恢复凭据已不存在。",
+                "The old restore record no longer exists."
+            )
+        })?;
         if r.id != input.receipt_id || r.state == "restored" {
-            return Err("旧恢复凭据已变化，请刷新。".into());
+            return Err(msg!(
+                "旧恢复凭据已变化，请刷新。",
+                "The old restore record changed. Refresh."
+            ));
         }
         // A previous keep decision leaves the retired receipt intact. Check
         // its seal under the same exclusive transaction before touching files,
         // so a confirmation from another window cannot undo that decision.
         let has_resolution: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='tokenledger_legacy_resolution')", [], |row| row.get(0))
-            .map_err(|_| "无法读取旧凭据封存状态。".to_string())?;
+            .map_err(|_| msg!("无法读取旧凭据封存状态。", "Could not read whether the old record is closed."))?;
         if has_resolution {
             let resolved: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM tokenledger_legacy_resolution WHERE receipt_id=?1)", [&r.id], |row| row.get(0))
-                .map_err(|_| "无法读取旧凭据封存状态。".to_string())?;
+                .map_err(|_| msg!(
+                    "无法读取旧凭据封存状态。",
+                    "Could not read whether the old record is closed."
+                ))?;
             if resolved {
-                return Err("旧凭据已封存，请刷新；当前配置未改动。".into());
+                return Err(msg!(
+                    "旧凭据已封存，请刷新；当前配置未改动。",
+                    "The old record is closed. Refresh; the current config was not changed."
+                ));
             }
         }
         self.identity(&r)?;
         let (bytes, mut doc) = read_config(&self.config)?;
         if version(Some(&bytes)) != input.expected_version {
-            return Err("Codex 配置已变化，请刷新后再确认。".into());
+            return Err(msg!(
+                "Codex 配置已变化，请刷新后再确认。",
+                "The Codex config changed. Refresh and confirm again."
+            ));
         }
         if !input.keep_current {
             if !matches(&doc, &r, false)? && !matches(&doc, &r, true)? {
-                return Err("当前选择键与旧凭据不符，未做改动。".into());
+                return Err(msg!(
+                    "当前选择键与旧凭据不符，未做改动。",
+                    "The current selection key does not match the old record. Nothing was changed."
+                ));
             }
             if !matches(&doc, &r, true)? {
                 for (key, value) in [
@@ -403,7 +548,10 @@ impl LegacyRestore {
                     let (current, _) = read_config(&self.config)?;
                     self.identity(&r)?;
                     if current != bytes {
-                        return Err("写入前配置发生变化，未做改动。".into());
+                        return Err(msg!(
+                            "写入前配置发生变化，未做改动。",
+                            "The config changed before writing. Nothing was changed."
+                        ));
                     }
                     Ok(())
                 })?;
@@ -412,24 +560,45 @@ impl LegacyRestore {
             // recognizes exact before roots, and explicit retry only seals it.
             let (_, after_doc) = read_config(&self.config)?;
             if !matches(&after_doc, &r, true)? {
-                return Err("恢复结果无法确认，凭据保留，请刷新对账。".into());
+                return Err(msg!(
+                    "恢复结果无法确认，凭据保留，请刷新对账。",
+                    "The result of the restore cannot be confirmed. The record was kept; refresh to check."
+                ));
             }
         }
         if input.keep_current {
-            c.execute_batch("CREATE TABLE IF NOT EXISTS tokenledger_legacy_resolution(receipt_id TEXT PRIMARY KEY, action TEXT NOT NULL CHECK(action='kept'))").map_err(|_| "无法封存旧凭据。".to_string())?;
+            c.execute_batch("CREATE TABLE IF NOT EXISTS tokenledger_legacy_resolution(receipt_id TEXT PRIMARY KEY, action TEXT NOT NULL CHECK(action='kept'))").map_err(|_| msg!(
+                "无法封存旧凭据。",
+                "Could not close the old record."
+            ))?;
             c.execute(
                 "INSERT INTO tokenledger_legacy_resolution(receipt_id,action) VALUES(?1,'kept')",
                 [&r.id],
             )
-            .map_err(|_| "旧凭据已处理，请刷新。".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "旧凭据已处理，请刷新。",
+                    "The old record has been handled. Refresh."
+                )
+            })?;
         } else {
-            let changed=c.execute("UPDATE codex_provider_switch_receipt SET state='restored',updated_at=?1 WHERE singleton=1 AND operation_id=?2 AND state=?3",params![chrono::Utc::now().to_rfc3339(),r.id,r.state]).map_err(|_| "配置已处理，但旧凭据未封存，请刷新后重试。".to_string())?;
+            let changed=c.execute("UPDATE codex_provider_switch_receipt SET state='restored',updated_at=?1 WHERE singleton=1 AND operation_id=?2 AND state=?3",params![chrono::Utc::now().to_rfc3339(),r.id,r.state]).map_err(|_| msg!(
+                "配置已处理，但旧凭据未封存，请刷新后重试。",
+                "The config was handled, but the old record was not closed. Refresh and try again."
+            ))?;
             if changed != 1 {
-                return Err("旧凭据已变化，配置结果需要对账。".into());
+                return Err(msg!(
+                    "旧凭据已变化，配置结果需要对账。",
+                    "The old record changed, so the config result needs checking."
+                ));
             }
         }
-        c.execute_batch("COMMIT")
-            .map_err(|_| "旧凭据封存尚未确认，请刷新。".to_string())?;
+        c.execute_batch("COMMIT").map_err(|_| {
+            msg!(
+                "旧凭据封存尚未确认，请刷新。",
+                "Closing the old record is not confirmed yet. Refresh."
+            )
+        })?;
         drop(lease);
         self.view(&c)
     }

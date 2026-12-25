@@ -172,7 +172,7 @@ fn quota_alerts_and_budget_reminders_follow_the_same_rule() {
     };
     alerts::save_settings(old.app.app_data_dir(), &alerts_on).unwrap();
     let budgets = |notify: bool, rules: Vec<BudgetRule>| BudgetSettings {
-        notify,
+        notify: Some(notify),
         rules,
         ..BudgetSettings::default()
     };
@@ -198,12 +198,15 @@ fn quota_alerts_and_budget_reminders_follow_the_same_rule() {
     );
     assert_eq!(result.quota_alerts.unwrap().changed, 0);
     let kept = budget::load_settings(here.app.app_data_dir());
-    assert!(!kept.notify);
+    assert_eq!(kept.notify, Some(false));
     assert_eq!(kept.rules.len(), 2);
 
     let new = Computer::new("new");
     let (_, result) = restore(&new, &bundle, Conflict::KeepLocal);
     assert_eq!(alerts::load_settings(new.app.app_data_dir()), alerts_on);
     assert_eq!(result.quota_alerts.unwrap().kept, 0);
-    assert!(budget::load_settings(new.app.app_data_dir()).notify);
+    assert_eq!(
+        budget::load_settings(new.app.app_data_dir()).notify,
+        Some(true)
+    );
 }

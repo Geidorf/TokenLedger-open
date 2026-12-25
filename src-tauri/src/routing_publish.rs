@@ -49,7 +49,13 @@ const GROUP_PREFIX: &str = "group/";
 pub fn routing_publish_status(
     window: tauri::WebviewWindow,
 ) -> Result<RoutingPublishStatus, String> {
-    crate::app_windows::require_main(window.label(), "实时路由同步状态只允许主窗口读取。")?;
+    crate::app_windows::require_main(
+        window.label(),
+        pick!(
+            "实时路由同步状态只允许主窗口读取。",
+            "Only the main window can read the live routing sync status."
+        ),
+    )?;
     Ok(poisoned_lock::lock(status_cell()).clone())
 }
 
@@ -339,7 +345,10 @@ impl Publisher {
             None => {
                 set_status(|status| {
                     status.state = "error";
-                    status.error = Some("读取云端登录信息失败".to_string());
+                    status.error = Some(msg!(
+                        "读取云端登录信息失败",
+                        "Could not read the cloud sign-in information"
+                    ));
                 });
                 return on(self.back_off());
             }
@@ -381,7 +390,10 @@ impl Publisher {
                 set_status(|status| {
                     status.state = "error";
                     status.error =
-                        Some("本机时钟早于上次发布的时间，时钟追上后自动恢复".to_string());
+                        Some(msg!(
+                            "本机时钟早于上次发布的时间，时钟追上后自动恢复",
+                            "This computer’s clock is behind the last publish time. Publishing resumes once the clock catches up."
+                        ));
                 });
                 on(self.back_off())
             }

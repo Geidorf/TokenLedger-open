@@ -17,8 +17,8 @@ import { finite } from './contracts/numeric';
  * 本期统计上复算（与 `src-tauri/src/budget.rs` 的 `used_for` 同一套取数）。
  * 本文件零 React 依赖，应用内视图、HTML/PDF 与图片导出共用它的结果。
  *
- * 文字（期次名、亮点、「其他 N 项」等）按传入的 `lang` 生成，缺省中文：导出固定中文，
- * 只有应用内视图按界面语言另建一份。
+ * 文字（期次名、亮点、「其他 N 项」等）按传入的 `lang` 生成，缺省中文；报告记下这个语言，
+ * 应用内视图与导出用同一份报告、写同一种语言。
  */
 
 export type ReportKind = 'week' | 'month';
@@ -242,6 +242,8 @@ export interface ReportDay {
 }
 
 export interface PeriodReport {
+  /** 文字所用的语言，导出照它写。 */
+  lang: Lang;
   period: ReportPeriod;
   scope: DataScope;
   generatedAt: string;
@@ -279,7 +281,7 @@ export interface BuildPeriodReportInput {
   quotaLabels?: ReportQuotaLabels;
   budgetRules?: readonly BudgetRule[];
   now?: Date;
-  /** 报告里文字的语言；缺省中文（导出固定中文）。 */
+  /** 报告里文字的语言；缺省中文。 */
   lang?: Lang;
   breakdownLimit?: number;
   sessionLimit?: number;
@@ -455,9 +457,9 @@ function formatCompactTokens(value: number): string {
   return String(Math.round(value));
 }
 
-function buildHighlights(report: Omit<PeriodReport, 'highlights'>, lang: Lang): string[] {
+function buildHighlights(report: Omit<PeriodReport, 'highlights'>): string[] {
   const lines: string[] = [];
-  const { totals, deltas, period } = report;
+  const { totals, deltas, period, lang } = report;
   const say = (key: Parameters<typeof t>[0], vars?: Record<string, string | number>) => t(key, vars, lang);
   if (totals.effectiveTokens === 0 && totals.requests === 0) return [say('periodReport.highlights.empty', { period: period.shortLabel })];
   const tokenDelta = describeDelta(deltas.tokens, lang);
@@ -503,10 +505,10 @@ function buildHighlights(report: Omit<PeriodReport, 'highlights'>, lang: Lang): 
 
 /** Hiding amounts also hides cost-derived limits, status counts and their prose.
  * Token budgets stay visible. Never mutate the loaded report when toggling. */
-export function visibleReportBudgets(report: PeriodReport, hideCosts: boolean, lang: Lang = 'zh') {
+export function visibleReportBudgets(report: PeriodReport, hideCosts: boolean) {
   const budgets = hideCosts ? report.budgets.filter((budget) => budget.rule.metric !== 'cost') : report.budgets;
   const omitted = budgets.length !== report.budgets.length;
-  return { budgets, omitted, highlights: omitted ? buildHighlights({ ...report, budgets }, lang) : report.highlights };
+  return { budgets, omitted, highlights: omitted ? buildHighlights({ ...report, budgets }) : report.highlights };
 }
 
 export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
@@ -533,6 +535,7 @@ export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
   const peakDay = !daysComplete ? null : days.reduce<ReportDay | null>((best, day) => (day.tokens > 0 && (!best || day.tokens > best.tokens) ? day : best), null);
   const sessions = topSessions(scope === 'local' ? input.behavior : null, input.sessionLimit ?? 5);
   const withoutHighlights: Omit<PeriodReport, 'highlights'> = {
+    lang,
     period,
     scope,
     generatedAt: now.toISOString(),
@@ -559,7 +562,7 @@ export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
     quotas: quotaRows(input.quotaProviders, now.getTime(), input.quotaLabels ?? DEFAULT_QUOTA_LABELS),
     budgets: budgetRows(input.budgetRules, period.kind, current, scope),
   };
-  return { ...withoutHighlights, highlights: buildHighlights(withoutHighlights, lang) };
+  return { ...withoutHighlights, highlights: buildHighlights(withoutHighlights) };
 }
 
 /** 文件名片段，例如 `weekly-2026-10-13_2026-10-19`。 */

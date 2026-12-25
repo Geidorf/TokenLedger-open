@@ -17,15 +17,16 @@ use crate::cloud_stats::{
 };
 use crate::cloud_sync::{background_sync_to_supabase_impl, sync_to_supabase_impl};
 use crate::device_identity::local_machine_id;
+use crate::language::{self, Lang};
 use crate::pricing::{
     dismiss_price_migration_notice_impl, get_price_migration_notice_impl, get_prices_impl,
-    reset_prices_impl, save_prices_for_editor, PriceMigrationNoticeView,
+    reset_prices_impl, save_prices_for_editor, EffectiveFrom, PriceDay, PriceMigrationNoticeView,
 };
 use crate::quota::claude_setup;
 use crate::settings;
 use crate::usage::{
-    get_db_info_impl, get_local_behavior_analysis_impl, EntityDashboardQuery, LocalStatsQuery,
-    SessionSort, UsageDetailsQuery,
+    get_db_info_impl, get_local_behavior_analysis_impl, DayStart, EntityDashboardQuery,
+    LocalStatsQuery, SessionSort, UsageDetailsQuery,
 };
 use crate::wallpaper_update::{cleanup_history_files_strict, perform_wallpaper_update};
 use crate::{account_sign_out, ledger_maintenance, ledger_scan};
@@ -138,7 +139,12 @@ pub fn get_settings(
 pub async fn get_autostart_status() -> Result<crate::autostart::Status, String> {
     tauri::async_runtime::spawn_blocking(crate::autostart::status)
         .await
-        .map_err(|_| "读取登录启动状态的任务失败，请重试。".to_string())
+        .map_err(|_| {
+            msg!(
+                "读取登录启动状态的任务失败，请重试。",
+                "Reading the launch-at-login status failed. Try again."
+            )
+        })
 }
 
 #[tauri::command]
@@ -150,9 +156,12 @@ pub async fn set_autostart_enabled(
     let app = state.inner().clone();
     let runtime_settings = settings_state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = runtime_settings
-            .lock()
-            .map_err(|_| "设置状态暂不可用，请重试。".to_string())?;
+        let mut guard = runtime_settings.lock().map_err(|_| {
+            msg!(
+                "设置状态暂不可用，请重试。",
+                "The settings are not available right now. Try again."
+            )
+        })?;
         // 锁顺序与普通设置保存一致；系统登记成功后才持久化这一字段。
         let next = crate::autostart::change_with_persistence(enabled, || {
             settings::update_autostart_enabled(&app, enabled)
@@ -161,7 +170,12 @@ pub async fn set_autostart_enabled(
         Ok(next)
     })
     .await
-    .map_err(|_| "更新登录启动状态的任务失败，请重试。".to_string())?
+    .map_err(|_| {
+        msg!(
+            "更新登录启动状态的任务失败，请重试。",
+            "Updating launch at login failed. Try again."
+        )
+    })?
 }
 
 #[tauri::command]
@@ -209,8 +223,14 @@ pub async fn save_settings(
         .await
         {
             Ok(Ok(())) => None,
-            Ok(Err(error)) => Some(format!("壁纸设置已保存，但应用失败：{error}")),
-            Err(error) => Some(format!("壁纸设置已保存，但后台任务失败：{error}")),
+            Ok(Err(error)) => Some(msg!(
+                "壁纸设置已保存，但应用失败：{error}",
+                "Wallpaper settings saved, but applying them failed: {error}"
+            )),
+            Err(error) => Some(msg!(
+                "壁纸设置已保存，但后台任务失败：{error}",
+                "Wallpaper settings saved, but the background task failed: {error}"
+            )),
         }
     } else {
         None
@@ -224,12 +244,44 @@ pub async fn save_settings(
     }
 
     Ok(json!({
-        "message": "保存设置成功",
+        "message": pick!("保存设置成功", "Settings saved"),
         "settings": settings,
         // 收回来源授权只影响本机读取，不删云端快照，所以这里没有待清理的内容。
         "quotaCleanupPending": false,
         "wallpaperWarning": wallpaper_warning
     }))
+}
+
+/// 界面用的语言：托盘、通知、告警推送和错误句子从现在起跟着它，下次启动也照用。
+#[tauri::command]
+pub async fn set_ui_language(
+    app_handle: tauri::AppHandle,
+    state: tauri::State<'_, Arc<AppContext>>,
+    language: Lang,
+) -> Result<(), String> {
+    let dir = state.app_data_dir();
+    if crate::language_file::saved(dir) != Some(language) {
+        crate::language_file::save(dir, language);
+    }
+    if language::current() == language {
+        return Ok(());
+    }
+    language::set_current(language);
+    crate::tray::relabel(&app_handle);
+    crate::widget_window::retitle(&app_handle);
+    if cfg!(target_os = "macos") {
+        let handle = app_handle.clone();
+        app_handle
+            .run_on_main_thread(move || {
+                if let Err(error) = crate::app_quit::install_menu(&handle) {
+                    log::warn!("application menu text not updated: {error}");
+                }
+            })
+            .map_err(|error| error.to_string())?;
+    }
+    let ctx = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || crate::tray_status::refresh(&ctx, &app_handle));
+    Ok(())
 }
 
 #[tauri::command]
@@ -256,23 +308,40 @@ pub fn get_prices(state: tauri::State<'_, Arc<AppContext>>) -> Result<Value, Str
 // 以下几个命令会做整表 UPDATE / 全表导出 / COUNT(*)：同步 #[tauri::command]
 // 在 Tauri 2 里跑在主线程，UI 冻结随表规模线性增长，因此统一改为
 // async + spawn_blocking（与 refresh_scan 同一范式）。
+/// 改价「从今天起」的今天，跟随用户设置的一天起始时刻。
+fn price_day(app: &AppContext) -> PriceDay {
+    let now = chrono::Local::now();
+    let (date, began) = DayStart::from_settings(app).today(now);
+    PriceDay {
+        date,
+        began: began.to_utc(),
+        now: now.to_utc(),
+    }
+}
+
 #[tauri::command]
 pub async fn save_prices(
     state: tauri::State<'_, Arc<AppContext>>,
     prices: Value,
     price_table_revision: Option<u64>,
+    effective_from: Option<EffectiveFrom>,
 ) -> Result<Value, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        save_prices_for_editor(&app, prices, price_table_revision)
+        let day = price_day(&app);
+        save_prices_for_editor(&app, prices, price_table_revision, effective_from, day)
     })
     .await
     .map_err(|error| format!("save_prices task panicked: {error}"))?
 }
 
 #[tauri::command]
-pub fn reset_prices(state: tauri::State<'_, Arc<AppContext>>) -> Result<Value, String> {
-    reset_prices_impl(state.inner())
+pub fn reset_prices(
+    state: tauri::State<'_, Arc<AppContext>>,
+    effective_from: EffectiveFrom,
+) -> Result<Value, String> {
+    let app = state.inner();
+    reset_prices_impl(app, effective_from, price_day(app))
 }
 
 /// The settings page's one-time notice about the last migration of the price
@@ -391,7 +460,10 @@ pub fn cleanup_wallpaper(state: tauri::State<'_, Arc<AppContext>>) -> Result<Val
     let lockscreen_removed = cleanup_history_files_strict(&ls_dir, "lockscreen_")?;
 
     Ok(json!({
-        "message": "历史壁纸已清理，当前壁纸与设置保持不变",
+        "message": pick!(
+            "历史壁纸已清理，当前壁纸与设置保持不变",
+            "Old wallpapers removed. The current wallpaper and settings are unchanged."
+        ),
         "wallpaperRemoved": wallpaper_removed,
         "lockscreenRemoved": lockscreen_removed
     }))
@@ -552,7 +624,7 @@ fn commands_update_wallpaper(app: &AppContext, target: &str) -> Result<Value, St
         return Err(format!("Wallpaper target was not applied: {target}"));
     }
     Ok(json!({
-        "message": "壁纸已更新",
+        "message": pick!("壁纸已更新", "Wallpaper updated"),
         "desktop": desktop,
         "lockscreen": lockscreen,
         "path": path,

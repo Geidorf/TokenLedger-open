@@ -68,6 +68,7 @@ Usage seen per session, for Today, the last 3, 7 or 30 days, or a custom range.
 Remaining quota for your subscriptions and providers in one place. TokenLedger only shows what the source actually reports. It never extrapolates or fills gaps:
 
 - Percentages are always the **available** share. Below 50% is tight; below 20% is critical.
+- A window with nothing left says "Used up" and when it comes back. When the weekly quota is used up, the 5-hour window can't be used even if it has quota left, and says so.
 - Each window shows when it was observed and when it resets. Stale data is labelled as historical instead of pretending to be current.
 - "Refresh quota" reads again now. "Pending sources" lists sources that are not authorized or cannot be read; "Go to settings" takes you to authorize them.
 

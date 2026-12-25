@@ -36,7 +36,7 @@ fn hidden(value: &Value, token: &str) -> Value {
     } else if value.is_null() {
         Value::Null
     } else {
-        Value::String("[已隐藏]".into())
+        Value::String(msg!("[已隐藏]", "[hidden]"))
     }
 }
 fn safe_string(text: &str, token: &str) -> String {
@@ -46,11 +46,15 @@ fn safe_string(text: &str, token: &str) -> String {
         let authority = &rest[..authority_end];
         let host = authority
             .rsplit_once('@')
-            .map(|(_, host)| format!("[已隐藏]@{host}"))
+            .map(|(_, host)| msg!("[已隐藏]@{host}", "[hidden]@{host}"))
             .unwrap_or_else(|| authority.to_string());
         let tail = &rest[authority_end..];
         let end = tail.find(['?', '#']).unwrap_or(tail.len());
-        let suffix = if end < tail.len() { "?[已隐藏]" } else { "" };
+        let suffix = if end < tail.len() {
+            pick!("?[已隐藏]", "?[hidden]")
+        } else {
+            ""
+        };
         return format!("{scheme}://{host}{}{suffix}", &tail[..end]);
     }
     text

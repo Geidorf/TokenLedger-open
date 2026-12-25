@@ -25,7 +25,7 @@ use crate::pricing::overrides::{
     store_price_overrides, write_price_file, PriceOverridesRead, PRICE_MIGRATION_DISMISSED_LIMIT,
     PRICE_MIGRATION_NOTICE_FILE, PRICE_MIGRATION_NOTICE_FORMAT, PRICE_OVERRIDES_FILE,
 };
-use crate::pricing::rates::{estimate_cost_with_price, matching_model_price};
+use crate::pricing::rates::{effective_price_rate, matching_model_price};
 use crate::pricing::schedule::PRICE_RATE_FIELDS;
 
 /// The override files whose migration this run postponed because their
@@ -305,26 +305,6 @@ pub(super) struct PriceMigrationNoticeRecord {
     pub(super) dismissed_ids: Vec<String>,
 }
 
-/// The rate `estimate_cost_with_price` charges per million tokens of `field`
-/// with `entry`, its defaults included.
-pub(super) fn effective_price_rate(entry: &Value, field: &str) -> Option<f64> {
-    const MILLION: i64 = 1_000_000;
-    let [input, output, cache_read, cache_write] = match field {
-        "input" => [MILLION, 0, 0, 0],
-        "output" => [0, MILLION, 0, 0],
-        "cache_input" => [0, 0, MILLION, 0],
-        "cache_write" => [0, 0, 0, MILLION],
-        _ => return None,
-    };
-    Some(estimate_cost_with_price(
-        entry,
-        input,
-        output,
-        cache_read,
-        cache_write,
-    ))
-}
-
 /// The price entry `model` is priced with once a migration is in effect
 /// (`after` is the table with the migrated overrides applied): its own row,
 /// else the row its name matches, else, for a model auto-discovery found,
@@ -510,7 +490,10 @@ pub fn dismiss_price_migration_notice_impl(app: &AppContext, id: &str) -> Result
             .bytes()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     {
-        return Err("价格整理提示的编号无效".to_string());
+        return Err(msg!(
+            "价格整理提示的编号无效",
+            "The ID of the price notice is invalid"
+        ));
     }
     let _guard = lock_price_overrides();
     let app_dir = app.app_data_dir();

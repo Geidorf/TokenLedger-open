@@ -10,6 +10,7 @@ import { isRecord } from '../../utils/typeGuards';
 import { formatLocalDateTime } from '../../utils/format';
 import '../../styles/price-migration-notice.css';
 import { localized, t, useLang } from '../../i18n';
+import { causeText } from '../../utils/errorText';
 
 const FIELD_LABELS: Record<string, string> = localized({
   input: 'priceMig.field.input',
@@ -144,7 +145,7 @@ export function PriceMigrationNotice() {
       rootRef.current?.closest<HTMLElement>('section[tabindex]')?.focus({ preventScroll: true });
       setNotice(null);
     } catch (error) {
-      setDismissError(String(error));
+      setDismissError(causeText(error));
     } finally {
       setDismissing(false);
     }

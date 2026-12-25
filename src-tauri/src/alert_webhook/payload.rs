@@ -64,9 +64,9 @@ impl WebhookPlatform {
 
     fn name(self) -> &'static str {
         match self {
-            Self::Feishu => "飞书",
-            Self::Dingtalk => "钉钉",
-            Self::Wecom => "企业微信",
+            Self::Feishu => pick!("飞书", "Feishu"),
+            Self::Dingtalk => pick!("钉钉", "DingTalk"),
+            Self::Wecom => pick!("企业微信", "WeCom"),
             Self::Slack => "Slack",
             Self::Discord => "Discord",
             Self::Generic => "Webhook",
@@ -80,18 +80,37 @@ impl WebhookPlatform {
 pub(crate) fn normalize_url(platform: WebhookPlatform, raw: &str) -> Result<String, String> {
     let raw = raw.trim();
     if raw.is_empty() || raw.len() > MAX_URL_BYTES {
-        return Err("Webhook 地址为空或过长。".to_string());
+        return Err(msg!(
+            "Webhook 地址为空或过长。",
+            "The webhook address is empty or too long."
+        ));
     }
-    let url = Url::parse(raw).map_err(|_| "Webhook 地址不是有效的网址。".to_string())?;
+    let url = Url::parse(raw).map_err(|_| {
+        msg!(
+            "Webhook 地址不是有效的网址。",
+            "The webhook address is not a valid URL."
+        )
+    })?;
     if !url.username().is_empty() || url.password().is_some() {
-        return Err("Webhook 地址不能包含用户名或密码。".to_string());
+        return Err(msg!(
+            "Webhook 地址不能包含用户名或密码。",
+            "The webhook address cannot contain a username or password."
+        ));
     }
     if url.fragment().is_some() {
-        return Err("Webhook 地址不能包含 # 片段。".to_string());
+        return Err(msg!(
+            "Webhook 地址不能包含 # 片段。",
+            "The webhook address cannot contain a # fragment."
+        ));
     }
     let host = url
         .host_str()
-        .ok_or_else(|| "Webhook 地址缺少主机名。".to_string())?
+        .ok_or_else(|| {
+            msg!(
+                "Webhook 地址缺少主机名。",
+                "The webhook address has no host name."
+            )
+        })?
         .to_ascii_lowercase();
     if platform == WebhookPlatform::Generic {
         let loopback = host == "localhost"
@@ -102,12 +121,19 @@ pub(crate) fn normalize_url(platform: WebhookPlatform, raw: &str) -> Result<Stri
                 .map(|address| address.is_loopback())
                 .unwrap_or(false);
         if url.scheme() != "https" && !(url.scheme() == "http" && loopback) {
-            return Err("Webhook 必须使用 HTTPS；只有本机地址可以用 HTTP。".to_string());
+            return Err(msg!(
+                "Webhook 必须使用 HTTPS；只有本机地址可以用 HTTP。",
+                "Webhooks must use HTTPS; only addresses on this computer may use HTTP."
+            ));
         }
         return Ok(url.to_string());
     }
     if url.scheme() != "https" || url.port().is_some_and(|port| port != 443) {
-        return Err(format!("{} 机器人地址必须是 HTTPS。", platform.name()));
+        return Err(msg!(
+            "{} 机器人地址必须是 HTTPS。",
+            "{} bot addresses must use HTTPS.",
+            platform.name()
+        ));
     }
     if !platform.allowed_hosts().contains(&host.as_str())
         || !platform
@@ -115,8 +141,9 @@ pub(crate) fn normalize_url(platform: WebhookPlatform, raw: &str) -> Result<Stri
             .iter()
             .any(|prefix| url.path().starts_with(prefix))
     {
-        return Err(format!(
+        return Err(msg!(
             "这不像{}机器人地址，请从群机器人设置里复制完整的 Webhook 地址。",
+            "This does not look like a {} bot address. Copy the full webhook address from the group bot’s settings.",
             platform.name()
         ));
     }
@@ -125,12 +152,14 @@ pub(crate) fn normalize_url(platform: WebhookPlatform, raw: &str) -> Result<Stri
             .any(|(name, value)| name == key && !value.is_empty())
     };
     match platform {
-        WebhookPlatform::Dingtalk if !has_query("access_token") => {
-            Err("钉钉机器人地址缺少 access_token。".to_string())
-        }
-        WebhookPlatform::Wecom if !has_query("key") => {
-            Err("企业微信机器人地址缺少 key。".to_string())
-        }
+        WebhookPlatform::Dingtalk if !has_query("access_token") => Err(msg!(
+            "钉钉机器人地址缺少 access_token。",
+            "The DingTalk bot address has no access_token."
+        )),
+        WebhookPlatform::Wecom if !has_query("key") => Err(msg!(
+            "企业微信机器人地址缺少 key。",
+            "The WeCom bot address has no key."
+        )),
         _ => Ok(url.to_string()),
     }
 }
@@ -150,7 +179,10 @@ pub(crate) fn validate_secret(secret: &str) -> Result<(), String> {
         || secret.trim() != secret
         || secret.chars().any(char::is_control)
     {
-        return Err("签名密钥为空、过长，或包含首尾空白和控制字符。".to_string());
+        return Err(msg!(
+            "签名密钥为空、过长，或包含首尾空白和控制字符。",
+            "The signing secret is empty, too long, or has leading or trailing spaces or control characters."
+        ));
     }
     Ok(())
 }
@@ -168,9 +200,12 @@ pub(crate) struct MessageText {
 
 impl MessageText {
     fn plain(&self) -> String {
-        let mut text = format!(
+        let mut text = msg!(
             "【TokenLedger · {}】{}\n{}",
-            self.kind_label, self.title, self.body
+            "[TokenLedger · {}] {}\n{}",
+            self.kind_label,
+            self.title,
+            self.body
         );
         if let Some(cost) = &self.cost {
             text.push('\n');
@@ -243,7 +278,8 @@ pub(crate) fn build_request(
 ) -> Result<PreparedRequest, String> {
     let text = message.plain();
     let seconds = sent_at_ms.div_euclid(1000);
-    let mut url = Url::parse(url).map_err(|_| "Webhook 地址无效。".to_string())?;
+    let mut url = Url::parse(url)
+        .map_err(|_| msg!("Webhook 地址无效。", "The webhook address is invalid."))?;
     let mut headers = vec![("Content-Type", "application/json".to_string())];
     let body = match platform {
         WebhookPlatform::Feishu => {
@@ -311,9 +347,15 @@ pub(crate) fn check_response(
 ) -> Result<(), String> {
     if !(200..300).contains(&status) {
         let hint = match status {
-            401 | 403 => "，地址或密钥可能已失效",
-            404 => "，机器人可能已被删除",
-            429 => "，发送太频繁被平台限流",
+            401 | 403 => pick!(
+                "，地址或密钥可能已失效",
+                "; the address or secret may no longer be valid"
+            ),
+            404 => pick!("，机器人可能已被删除", "; the bot may have been removed"),
+            429 => pick!(
+                "，发送太频繁被平台限流",
+                "; the platform is limiting how often messages can be sent"
+            ),
             _ => "",
         };
         return Err(format!("HTTP {status}{hint}"));
@@ -327,7 +369,10 @@ pub(crate) fn check_response(
             .and_then(|value| value.get(code_key))
             .and_then(Value::as_i64)
         else {
-            return Err("平台回包里没有结果码，无法确认是否送达。".to_string());
+            return Err(msg!(
+                "平台回包里没有结果码，无法确认是否送达。",
+                "The platform’s reply has no result code, so delivery is not confirmed."
+            ));
         };
         let value = parsed.as_ref().expect("code came from parsed");
         if code == 0 {
@@ -337,8 +382,9 @@ pub(crate) fn check_response(
             .get(message_key)
             .and_then(Value::as_str)
             .unwrap_or_default();
-        Err(format!(
+        Err(msg!(
             "平台返回错误 {code}：{}",
+            "The platform returned error {code}: {}",
             truncate_chars(message, MAX_ERROR_CHARS)
         ))
     };

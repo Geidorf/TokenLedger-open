@@ -43,6 +43,7 @@ import { localized, t } from '../i18n';
 import './dashboard/Overview.css';
 
 // 预算卡片读设置页的预算文案，只在卡片可见时才加载那部分代码。
+const BudgetAlerts = lazy(() => import('./dashboard/BudgetAlerts').then(module => ({ default: module.BudgetAlerts })));
 const BudgetOverviewCard = lazy(() => import('./dashboard/BudgetOverviewCard').then(module => ({ default: module.BudgetOverviewCard })));
 
 interface DashboardTabProps {
@@ -854,6 +855,8 @@ export function DashboardTab({
           {renderStatsRecoveryActions('banner')}
         </div>
       )}
+
+      {!cardVisible('budget') && <Suspense fallback={null}><BudgetAlerts scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>}
 
       {editingLayout && <DashboardLayoutToolbar
         layout={dashboardLayouts.layout}

@@ -1,7 +1,7 @@
 // Shared formatting helpers. These are intentionally tiny and side-effect
 // free so they can be imported from any component without dragging in
 // chart code. Words and dates follow the UI language by themselves; callers
-// that write Chinese-only files (report exports) check for unknown values first.
+// that write files in a fixed language (report exports) check for unknown values first.
 
 import { getLang, t, type Lang } from '../i18n';
 
@@ -117,7 +117,7 @@ export function formatSharePercent(share: number): string {
 /**
  * 缓存复用率（`cacheHitRate` 的 0–1 结果）的唯一写法：一律 1 位小数，缓存读为 0 写 `0.0%`；
  * 只有 null（没有可信的读写拆分，或输入与缓存读都是 0）才写「不可得」。
- * 界面、报告与导出都走这里；`lang` 只给固定中文的导出件传。
+ * 界面、报告与导出都走这里；`lang` 只给语言固定的导出件传。
  */
 export function formatCacheReuse(rate: number | null, lang?: Lang): string {
   return rate === null ? t('format.unavailable', undefined, lang) : `${(Math.round(rate * 1000) / 10).toFixed(1)}%`;
@@ -218,6 +218,7 @@ export function formatAxisTokens(value: number): string {
 //   compact       明细表行时间（原 LogsTable.formatTimestamp）
 //   minute        实体面板首次/最近出现与记录时间（原 EntityDashboardModal.formatDateTime）
 //   weekdayTime   额度重置的绝对时间（原 quotaDisplay.formatReset）
+//   clock         今天之内的额度重置钟点
 //   monthDayTime  额度读数时间（原 quotaDisplay.observedTime）——en 保留 AM/PM
 //   monthDayTime24 额度来源「截至」（原 quotaSourceView.formatSourceAsOf）——24 小时制
 // monthDayTime 与 monthDayTime24 只差 hour12，en-US 下前者是 `10/06, 04:05 PM`、
@@ -227,6 +228,7 @@ const DATE_TIME_PRESETS = {
   compact: { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' },
   minute: { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
   weekdayTime: { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false },
+  clock: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
   monthDayTime: { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
   monthDayTime24: { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false },
   // 与 monthDayTime24 只差「月不补零」：桌面小组件宽度固定，`7/15 14:05` 比 `07/15 14:05`

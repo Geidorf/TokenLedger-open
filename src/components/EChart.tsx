@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { EChartsCoreOption, EChartsType } from 'echarts/core';
 import { t } from '../i18n';
+import '../styles/chartTooltip.css';
 
 interface EChartProps {
   option: unknown;

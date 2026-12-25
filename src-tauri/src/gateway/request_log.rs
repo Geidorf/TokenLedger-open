@@ -33,8 +33,12 @@ pub(super) fn append_decision(dir: &Path, decision: &RouteDecision) -> Result<()
         .map(|meta| meta.len() >= DECISION_ROTATE_BYTES)
         .unwrap_or(false)
     {
-        fs::rename(&path, path.with_extension("jsonl.1"))
-            .map_err(|error| format!("轮转路由决策日志失败：{error}"))?;
+        fs::rename(&path, path.with_extension("jsonl.1")).map_err(|error| {
+            msg!(
+                "轮转路由决策日志失败：{error}",
+                "Could not rotate the routing decision log: {error}"
+            )
+        })?;
     }
     // Stored without the session id: the ledger line already links the two.
     let mut line =
@@ -42,7 +46,12 @@ pub(super) fn append_decision(dir: &Path, decision: &RouteDecision) -> Result<()
     line.push(b'\n');
     crate::private_app_data::open_append_private(&path)
         .and_then(|mut file| file.write_all(&line))
-        .map_err(|error| format!("写入路由决策日志失败：{error}"))
+        .map_err(|error| {
+            msg!(
+                "写入路由决策日志失败：{error}",
+                "Could not write the routing decision log: {error}"
+            )
+        })
 }
 
 /// A routing decision read back from disk (or copied from memory).
@@ -457,9 +466,12 @@ fn decision_only_entry(decision: &StoredDecision) -> RequestLogEntry {
         // The client got the last member's 404, or 503 when nothing was tried.
         status: if last.is_some() { 404 } else { 503 },
         ok: false,
-        error: last
-            .and_then(|attempt| attempt.error.clone())
-            .or_else(|| Some("路由组没有可用成员。".to_string())),
+        error: last.and_then(|attempt| attempt.error.clone()).or_else(|| {
+            Some(msg!(
+                "路由组没有可用成员。",
+                "The routing group has no available member."
+            ))
+        }),
         latency_ms: 0,
         first_token_ms: None,
         output_tps: None,

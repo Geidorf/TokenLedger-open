@@ -197,7 +197,10 @@ async fn move_one(
             .filter_map(|row| moved_row(row, legacy, device_id))
             .collect();
         if copies.len() != rows.len() {
-            return Err("云端数据格式无法识别，设备 ID 迁移已停止，请稍后重试。".to_string());
+            return Err(msg!(
+                "云端数据格式无法识别，设备 ID 迁移已停止，请稍后重试。",
+                "The cloud data has an unrecognized format, so the device ID move was stopped. Try again later."
+            ));
         }
         // Rows under a renamed key may already exist under the device id.
         let renamed: Vec<String> = rows

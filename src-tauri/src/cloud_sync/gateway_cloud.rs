@@ -498,10 +498,19 @@ pub(super) fn save_state(db_path: &Path, state: &CloudState) -> Result<(), Strin
     }
     let body = serde_json::to_vec(state).map_err(|error| error.to_string())?;
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|error| format!("写入网关云同步状态失败：{error}"))?;
+        fs::create_dir_all(dir).map_err(|error| {
+            msg!(
+                "写入网关云同步状态失败：{error}",
+                "Could not save the gateway cloud sync state: {error}"
+            )
+        })?;
     }
-    crate::private_app_data::write_atomic_private(&path, &body)
-        .map_err(|error| format!("写入网关云同步状态失败：{error}"))?;
+    crate::private_app_data::write_atomic_private(&path, &body).map_err(|error| {
+        msg!(
+            "写入网关云同步状态失败：{error}",
+            "Could not save the gateway cloud sync state: {error}"
+        )
+    })?;
     if path == gateway_state_path(db_path) {
         // The gateway's state now carries the imported hours too.
         let _ = fs::remove_file(import_state_path(db_path));

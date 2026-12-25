@@ -84,13 +84,23 @@ impl ProviderStore {
         let text = match fs::read_to_string(&self.path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(format!("读取网关供应商列表失败：{error}")),
+            Err(error) => {
+                return Err(msg!(
+                    "读取网关供应商列表失败：{error}",
+                    "Could not read the gateway’s provider list: {error}"
+                ))
+            }
         };
-        let file: StoreFile = serde_json::from_str(&text)
-            .map_err(|error| format!("网关供应商列表已损坏：{error}"))?;
+        let file: StoreFile = serde_json::from_str(&text).map_err(|error| {
+            msg!(
+                "网关供应商列表已损坏：{error}",
+                "The gateway’s provider list is damaged: {error}"
+            )
+        })?;
         if file.schema_version != STORE_SCHEMA_VERSION {
-            return Err(format!(
+            return Err(msg!(
                 "网关供应商列表版本 {} 不受支持。",
+                "Version {} of the gateway’s provider list is not supported.",
                 file.schema_version
             ));
         }
@@ -103,14 +113,23 @@ impl ProviderStore {
             providers: providers.to_vec(),
         })
         .map_err(|error| error.to_string())?;
-        write_json_atomic(&self.path, &body)
-            .map_err(|error| format!("写入网关供应商列表失败：{error}"))
+        write_json_atomic(&self.path, &body).map_err(|error| {
+            msg!(
+                "写入网关供应商列表失败：{error}",
+                "Could not save the gateway’s provider list: {error}"
+            )
+        })
     }
 }
 
 pub fn write_json_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|error| format!("创建网关目录失败：{error}"))?;
+        fs::create_dir_all(dir).map_err(|error| {
+            msg!(
+                "创建网关目录失败：{error}",
+                "Could not create the gateway folder: {error}"
+            )
+        })?;
     }
     crate::private_app_data::write_atomic_private(path, body).map_err(|error| error.to_string())
 }
@@ -136,7 +155,7 @@ pub fn load_providers_readonly(gateway_dir: &Path) -> Result<Vec<ProviderRecord>
 /// Reads the gateway's own `provider:<id>` entry without writing or copying it.
 pub fn read_provider_key(secrets: &dyn SecretStore, id: &str) -> Result<Option<String>, String> {
     if !valid_id(id) {
-        return Err("供应商 ID 无效。".to_string());
+        return Err(msg!("供应商 ID 无效。", "The provider ID is invalid."));
     }
     secrets.get(&provider_account(id))
 }
@@ -164,8 +183,12 @@ pub struct KeyringSecrets;
 
 impl KeyringSecrets {
     fn entry(account: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(KEYRING_SERVICE, account)
-            .map_err(|error| format!("无法打开系统钥匙串：{error}"))
+        keyring::Entry::new(KEYRING_SERVICE, account).map_err(|error| {
+            msg!(
+                "无法打开系统钥匙串：{error}",
+                "Could not open the system keychain: {error}"
+            )
+        })
     }
 }
 
@@ -178,7 +201,10 @@ impl SecretStore for KeyringSecrets {
         match Self::entry(account)?.get_password() {
             Ok(value) => Ok(Some(value)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(format!("读取系统钥匙串失败：{error}")),
+            Err(error) => Err(msg!(
+                "读取系统钥匙串失败：{error}",
+                "Could not read the system keychain: {error}"
+            )),
         }
     }
 
@@ -206,15 +232,21 @@ impl SecretStore for KeyringSecrets {
     }
 
     fn set(&self, account: &str, value: &str) -> Result<(), String> {
-        Self::entry(account)?
-            .set_password(value)
-            .map_err(|error| format!("写入系统钥匙串失败：{error}"))
+        Self::entry(account)?.set_password(value).map_err(|error| {
+            msg!(
+                "写入系统钥匙串失败：{error}",
+                "Could not write to the system keychain: {error}"
+            )
+        })
     }
 
     fn delete(&self, account: &str) -> Result<(), String> {
         match Self::entry(account)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(format!("删除系统钥匙串条目失败：{error}")),
+            Err(error) => Err(msg!(
+                "删除系统钥匙串条目失败：{error}",
+                "Could not delete the system keychain entry: {error}"
+            )),
         }
     }
 }
@@ -248,7 +280,12 @@ pub fn ensure_local_token(secrets: &dyn SecretStore) -> Result<String, String> {
         }
     }
     let mut raw = [0u8; 24];
-    getrandom::fill(&mut raw).map_err(|error| format!("生成本地 token 失败：{error}"))?;
+    getrandom::fill(&mut raw).map_err(|error| {
+        msg!(
+            "生成本地 token 失败：{error}",
+            "Could not create a local token: {error}"
+        )
+    })?;
     let token = format!("tl-{}", crate::stable_hash::hex(&raw));
     secrets.set(LOCAL_TOKEN_ACCOUNT, &token)?;
     Ok(token)
@@ -256,11 +293,18 @@ pub fn ensure_local_token(secrets: &dyn SecretStore) -> Result<String, String> {
 
 pub fn validate_auth_mode(record: &ProviderRecord) -> Result<(), String> {
     if record.auth_mode == AuthMode::None {
-        let url =
-            Url::parse(&record.base_url).map_err(|_| "接口地址不是有效的 URL。".to_string())?;
+        let url = Url::parse(&record.base_url).map_err(|_| {
+            msg!(
+                "接口地址不是有效的 URL。",
+                "The API address is not a valid URL."
+            )
+        })?;
         // Literal addresses only; localhost/DNS aliases cannot widen this exemption.
         if !matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "::1")) {
-            return Err("免密模式只允许本机地址 127.0.0.1 或 ::1。".into());
+            return Err(msg!(
+                "免密模式只允许本机地址 127.0.0.1 或 ::1。",
+                "Using no key is only allowed for the local addresses 127.0.0.1 or ::1."
+            ));
         }
     }
     Ok(())
@@ -269,35 +313,64 @@ pub fn validate_auth_mode(record: &ProviderRecord) -> Result<(), String> {
 pub fn validate_provider(record: &ProviderRecord) -> Result<(), String> {
     validate_auth_mode(record)?;
     if !valid_id(&record.id) {
-        return Err("供应商 ID 只能用 1–32 个小写字母、数字或连字符。".to_string());
+        return Err(msg!(
+            "供应商 ID 只能用 1–32 个小写字母、数字或连字符。",
+            "A provider ID can only use 1–32 lowercase letters, digits or hyphens."
+        ));
     }
     if record.id == "group" {
-        return Err("供应商 ID「group」留给路由组使用。".to_string());
+        return Err(msg!(
+            "供应商 ID「group」留给路由组使用。",
+            "The provider ID “group” is reserved for routing groups."
+        ));
     }
     let name = record.name.trim();
     if name.is_empty() || name.chars().count() > 64 {
-        return Err("供应商名称需要 1–64 个字符。".to_string());
+        return Err(msg!(
+            "供应商名称需要 1–64 个字符。",
+            "A provider name needs 1–64 characters."
+        ));
     }
-    let url = Url::parse(&record.base_url).map_err(|_| "接口地址不是有效的 URL。".to_string())?;
+    let url = Url::parse(&record.base_url).map_err(|_| {
+        msg!(
+            "接口地址不是有效的 URL。",
+            "The API address is not a valid URL."
+        )
+    })?;
     if url.scheme() != "https" && url.scheme() != "http" {
-        return Err("接口地址只支持 http 或 https。".to_string());
+        return Err(msg!(
+            "接口地址只支持 http 或 https。",
+            "The API address must use http or https."
+        ));
     }
     if !url.username().is_empty()
         || url.password().is_some()
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        return Err("接口地址不能包含账号、查询参数或片段。".to_string());
+        return Err(msg!(
+            "接口地址不能包含账号、查询参数或片段。",
+            "The API address cannot contain an account, query parameters or a fragment."
+        ));
     }
     if url.host_str().is_none() {
-        return Err("接口地址缺少主机名。".to_string());
+        return Err(msg!(
+            "接口地址缺少主机名。",
+            "The API address has no host name."
+        ));
     }
     if record.models.len() > MAX_MODELS {
-        return Err(format!("每个供应商最多 {MAX_MODELS} 个模型。"));
+        return Err(msg!(
+            "每个供应商最多 {MAX_MODELS} 个模型。",
+            "Each provider can have up to {MAX_MODELS} models."
+        ));
     }
     for model in &record.models {
         if model.is_empty() || model.len() > 128 || model.chars().any(char::is_whitespace) {
-            return Err(format!("模型名「{model}」无效。"));
+            return Err(msg!(
+                "模型名「{model}」无效。",
+                "The model name “{model}” is invalid."
+            ));
         }
     }
     Ok(())
@@ -310,7 +383,10 @@ pub fn upsert(providers: &mut Vec<ProviderRecord>, record: ProviderRecord) -> Re
         return Ok(());
     }
     if providers.len() >= MAX_PROVIDERS {
-        return Err(format!("最多添加 {MAX_PROVIDERS} 个供应商。"));
+        return Err(msg!(
+            "最多添加 {MAX_PROVIDERS} 个供应商。",
+            "You can add up to {MAX_PROVIDERS} providers."
+        ));
     }
     providers.push(record);
     Ok(())

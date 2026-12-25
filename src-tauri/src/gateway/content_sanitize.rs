@@ -11,9 +11,18 @@ use serde_json::{json, Map, Value};
 
 pub(super) const ATTACHMENT_TYPE: &str = "attachment";
 pub(super) const MAX_DEPTH: usize = 128;
-pub(super) const NONSTREAM_INVALID: &str = "正文不可解析或已截断，未保存原文。";
-pub(super) const SANITIZE_OVERSIZE: &str = "正文超过采样上限，未保存原文。";
-pub(super) const STREAM_OVERSIZE: &str = "采样内容超过上限，已截断。";
+pub(super) const NONSTREAM_INVALID: crate::language::Text = crate::language::Text::new(
+    "正文不可解析或已截断，未保存原文。",
+    "The body could not be parsed or was cut off, so the original text was not saved.",
+);
+pub(super) const SANITIZE_OVERSIZE: crate::language::Text = crate::language::Text::new(
+    "正文超过采样上限，未保存原文。",
+    "The body is over the sampling limit, so the original text was not saved.",
+);
+pub(super) const STREAM_OVERSIZE: crate::language::Text = crate::language::Text::new(
+    "采样内容超过上限，已截断。",
+    "The sampled content is over the limit and was cut.",
+);
 
 pub(super) fn empty_or_notice(max_bytes: usize, notice: &str) -> String {
     if max_bytes >= 2 {

@@ -138,6 +138,34 @@ fn tray_tooltip_adds_the_tightest_quota_and_title_follows_the_metric() {
 }
 
 #[test]
+fn english_tray_text_has_no_chinese() {
+    use crate::language::{has_chinese, with_lang, Lang};
+    with_lang(Lang::En, || {
+        let quota = TightestQuota {
+            remaining: 37,
+            source: "Claude".to_string(),
+            window: "5-hour quota".to_string(),
+        };
+        let (tooltip, _) = tray_status_text(Some(1_234_567), Some(12.345));
+        assert_eq!(
+            tooltip,
+            "TokenLedger · Today’s estimated cost ≈$12.35 · 1.23M effective tokens · hover or click for the widget"
+        );
+        let with_quota = tray_tooltip(&tooltip, Some(&quota));
+        assert!(with_quota.contains("Claude 5-hour quota"), "{with_quota}");
+        let (unknown, title) = tray_status_text(None, None);
+        for text in [
+            with_quota,
+            unknown,
+            tray_title("quota", &title, None),
+            title,
+        ] {
+            assert!(!has_chinese(&text), "{text}");
+        }
+    });
+}
+
+#[test]
 fn panel_layout_has_its_own_height_and_the_popover_adds_the_bar() {
     assert_eq!(
         widget_card_size("desktop", "panel"),

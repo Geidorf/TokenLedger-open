@@ -7,7 +7,10 @@ use rusqlite::Connection;
 use crate::cloud_sync::gateway_cloud;
 use crate::gateway::accounting::Coverage;
 
-const WARNING: &str = "旧网关历史可能不完整，已保留云端旧记录并暂停这些时段的覆盖与历史清理；其他完整时段按正常条件继续同步。";
+const WARNING: crate::language::Text = crate::language::Text::new(
+    "旧网关历史可能不完整，已保留云端旧记录并暂停这些时段的覆盖与历史清理；其他完整时段按正常条件继续同步。",
+    "Older gateway history may be incomplete. The old cloud records were kept, and overwriting and history cleanup are paused for those periods; other complete periods keep syncing as usual."
+);
 
 pub(super) struct HistoryGuard(Option<Coverage>);
 

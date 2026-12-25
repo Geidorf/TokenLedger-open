@@ -26,10 +26,18 @@ pub(crate) fn local_usage_dimension_days(
     let mut query = NormalizedStatsQuery::from_query(raw_query.clone())?;
     let machine = query
         .single_machine()
-        .ok_or_else(|| "用量维度只允许读取本机".to_string())?
+        .ok_or_else(|| {
+            msg!(
+                "用量维度只允许读取本机",
+                "Usage dimensions can only be read on this computer"
+            )
+        })?
         .to_string();
     if crate::device_identity::for_data_dir(app.app_data_dir())? != machine {
-        return Err("用量维度只允许读取本机".to_string());
+        return Err(msg!(
+            "用量维度只允许读取本机",
+            "Usage dimensions can only be read on this computer"
+        ));
     }
     let zoned_now = now.with_timezone(&query.tz);
     let bounds = query_bounds(query.range, zoned_now, DayStart::CALENDAR)?;
@@ -74,7 +82,10 @@ pub(crate) fn local_usage_dimension_days(
         .map(|signature| gateway_overlay::row_contexts(&db_path, signature))
         .transpose()?;
     if gateway_overlay::ledger_signature(&db_path) != signature {
-        return Err("用量来源在读取期间变化，请重试".to_string());
+        return Err(msg!(
+            "用量来源在读取期间变化，请重试",
+            "The usage sources changed while they were read. Try again"
+        ));
     }
     let prices = load_prices(app);
     let mut groups: BTreeMap<String, Vec<StatRow>> = BTreeMap::new();

@@ -1479,10 +1479,18 @@ fn migrate_legacy_db_from(
     // Immutable SQLite reads do not lock, recover journals, or write sidecars.
     // Retry after the old application has closed and checkpointed its ledger.
     if has_pending_sqlite_log(&old_db_path)? {
-        return Err("旧账本有未清理的 SQLite 日志".into());
+        return Err(msg!(
+            "旧账本有未清理的 SQLite 日志",
+            "The old ledger has a SQLite journal that was not cleaned up"
+        )
+        .into());
     }
-    let source_url =
-        reqwest::Url::from_file_path(&old_db_path).map_err(|()| "旧账本路径无法编码")?;
+    let source_url = reqwest::Url::from_file_path(&old_db_path).map_err(|()| {
+        pick!(
+            "旧账本路径无法编码",
+            "The old ledger’s path cannot be encoded"
+        )
+    })?;
     let source_uri = if source_url.has_host() {
         // SQLite expects a UNC path in the URI path, with an empty authority.
         format!("file://{}?mode=ro&immutable=1", &source_url.as_str()[5..])

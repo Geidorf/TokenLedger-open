@@ -103,19 +103,30 @@ pub(super) fn serialize_env(original: Option<&[u8]>, doc: &Map<String, Value>) -
 }
 
 pub(super) fn text<'a>(bytes: &'a [u8], path: &Path, name: &str) -> Result<&'a str, String> {
-    std::str::from_utf8(bytes)
-        .map_err(|_| format!("{name} 配置不是 UTF-8 文本：{}", path.display()))
+    std::str::from_utf8(bytes).map_err(|_| {
+        msg!(
+            "{name} 配置不是 UTF-8 文本：{}",
+            "The {name} config is not UTF-8 text: {}",
+            path.display()
+        )
+    })
 }
 
 pub(super) fn parse_toml(text: &str, path: &Path, name: &str) -> Result<Document, String> {
-    text.parse::<Document>()
-        .map_err(|_| format!("{name} 配置不是有效的 TOML，未做改动：{}", path.display()))
+    text.parse::<Document>().map_err(|_| {
+        msg!(
+            "{name} 配置不是有效的 TOML，未做改动：{}",
+            "The {name} config is not valid TOML. Nothing was changed: {}",
+            path.display()
+        )
+    })
 }
 
 pub(super) fn parse_yaml(text: &str, path: &Path, name: &str) -> Result<YamlDoc, String> {
     YamlDoc::parse(text).map_err(|_| {
-        format!(
+        msg!(
             "{name} 配置里有本工具不能安全改写的 YAML，未做改动：{}",
+            "The {name} config contains YAML this tool cannot edit safely. Nothing was changed: {}",
             path.display()
         )
     })
@@ -171,7 +182,12 @@ pub fn toml_child<'a>(parent: &'a mut Table, key: &str) -> Result<&'a mut Table,
     parent
         .get_mut(key)
         .and_then(Item::as_table_mut)
-        .ok_or_else(|| format!("配置里的「{key}」不是标准表格写法，为安全起见未做改动。"))
+        .ok_or_else(|| {
+            msg!(
+                "配置里的「{key}」不是标准表格写法，为安全起见未做改动。",
+                "“{key}” in the config is not a standard table. To be safe, nothing was changed."
+            )
+        })
 }
 
 /// Sets a value, keeping the comments and spacing around an existing one.
@@ -197,7 +213,10 @@ pub(super) fn parse(
         Render::Yaml(_) => {
             return parse_yaml(text, path, name)?
                 .to_map()
-                .map_err(|_| format!("{name} YAML 配置结构无法安全读取，未做改动。"))
+                .map_err(|_| msg!(
+                    "{name} YAML 配置结构无法安全读取，未做改动。",
+                    "The structure of the {name} YAML config could not be read safely. Nothing was changed."
+                ))
         }
         Render::Json(_) => {}
     }
@@ -209,13 +228,15 @@ pub(super) fn parse(
     }
     match serde_json::from_str::<Value>(text) {
         Ok(Value::Object(map)) => Ok(map),
-        Ok(_) => Err(format!(
+        Ok(_) => Err(msg!(
             "{name} 配置顶层不是 JSON 对象，未做改动：{}",
+            "The top level of the {name} config is not a JSON object. Nothing was changed: {}",
             path.display()
         )),
         Err(_) => jsonc::parse(text).ok_or_else(|| {
-            format!(
+            msg!(
                 "{name} 配置不是有效的 JSON 或 JSONC 对象，为安全起见未做改动：{}",
+                "The {name} config is not a valid JSON or JSONC object. To be safe, nothing was changed: {}",
                 path.display()
             )
         }),
@@ -238,8 +259,9 @@ pub(super) fn render_jsonc(
         jsonc::patch(text, doc)
             .map(String::into_bytes)
             .map_err(|_| {
-                format!(
+                msg!(
                     "{name} 配置含注释或尾逗号且无法安全定位改动，为安全起见未做改动：{}",
+                    "The {name} config has comments or trailing commas and the edit could not be placed safely. Nothing was changed: {}",
                     path.display()
                 )
             }),
@@ -260,9 +282,12 @@ pub fn object_at<'a>(
     let entry = parent
         .entry(key.to_string())
         .or_insert_with(|| Value::Object(Map::new()));
-    entry
-        .as_object_mut()
-        .ok_or_else(|| format!("配置里的「{key}」不是对象，为安全起见未做改动。"))
+    entry.as_object_mut().ok_or_else(|| {
+        msg!(
+            "配置里的「{key}」不是对象，为安全起见未做改动。",
+            "“{key}” in the config is not an object. To be safe, nothing was changed."
+        )
+    })
 }
 
 /// `parent[key]` as an array, created when missing; errors on another type.
@@ -273,9 +298,12 @@ pub fn array_at<'a>(
     let entry = parent
         .entry(key.to_string())
         .or_insert_with(|| Value::Array(Vec::new()));
-    entry
-        .as_array_mut()
-        .ok_or_else(|| format!("配置里的「{key}」不是数组，为安全起见未做改动。"))
+    entry.as_array_mut().ok_or_else(|| {
+        msg!(
+            "配置里的「{key}」不是数组，为安全起见未做改动。",
+            "“{key}” in the config is not an array. To be safe, nothing was changed."
+        )
+    })
 }
 
 /// Read-only path lookup through nested objects.

@@ -93,6 +93,7 @@ fn main() {
         "restore_claude_statusline_setup",
         "get_settings",
         "save_settings",
+        "set_ui_language",
         "get_autostart_status",
         "set_autostart_enabled",
         "get_quota_providers",

@@ -51,7 +51,12 @@ pub fn is_valid(id: &str) -> bool {
 
 fn generate() -> Result<String, String> {
     let mut raw = [0u8; ID_HEX_LEN / 2];
-    getrandom::fill(&mut raw).map_err(|error| format!("生成设备 ID 失败：{error}"))?;
+    getrandom::fill(&mut raw).map_err(|error| {
+        msg!(
+            "生成设备 ID 失败：{error}",
+            "Could not create a device ID: {error}"
+        )
+    })?;
     Ok(format!("{ID_PREFIX}{}", crate::stable_hash::hex(&raw)))
 }
 
@@ -69,7 +74,12 @@ fn load_or_create(dir: &Path) -> Result<String, String> {
     if let Some(id) = read_valid(&path) {
         return Ok(id);
     }
-    fs::create_dir_all(dir).map_err(|error| format!("无法创建应用数据目录：{error}"))?;
+    fs::create_dir_all(dir).map_err(|error| {
+        msg!(
+            "无法创建应用数据目录：{error}",
+            "Could not create the app data folder: {error}"
+        )
+    })?;
     let id = generate()?;
     let temp = dir.join(format!(".{DEVICE_ID_FILE}.{}.tmp", std::process::id()));
     let write = || -> std::io::Result<()> {
@@ -77,7 +87,12 @@ fn load_or_create(dir: &Path) -> Result<String, String> {
         file.write_all(format!("{id}\n").as_bytes())?;
         file.sync_all()
     };
-    write().map_err(|error| format!("无法保存设备 ID：{error}"))?;
+    write().map_err(|error| {
+        msg!(
+            "无法保存设备 ID：{error}",
+            "Could not save the device ID: {error}"
+        )
+    })?;
     let linked = fs::hard_link(&temp, &path);
     let _ = fs::remove_file(&temp);
     match linked {
@@ -86,12 +101,19 @@ fn load_or_create(dir: &Path) -> Result<String, String> {
             Some(existing) => Ok(existing),
             // Unreadable leftovers (an empty or edited file) are replaced.
             None => {
-                fs::write(&path, format!("{id}\n"))
-                    .map_err(|error| format!("无法保存设备 ID：{error}"))?;
+                fs::write(&path, format!("{id}\n")).map_err(|error| {
+                    msg!(
+                        "无法保存设备 ID：{error}",
+                        "Could not save the device ID: {error}"
+                    )
+                })?;
                 Ok(id)
             }
         },
-        Err(error) => Err(format!("无法保存设备 ID：{error}")),
+        Err(error) => Err(msg!(
+            "无法保存设备 ID：{error}",
+            "Could not save the device ID: {error}"
+        )),
     }
 }
 
@@ -130,7 +152,10 @@ pub(crate) fn local_machine_id(app: &crate::app_paths::AppContext) -> String {
 pub fn for_connection(conn: &Connection) -> Result<String, String> {
     match conn.path().filter(|path| !path.is_empty()) {
         Some(path) => for_db(Path::new(path)),
-        None => Err("内存数据库没有设备 ID".to_string()),
+        None => Err(msg!(
+            "内存数据库没有设备 ID",
+            "An in-memory database has no device ID"
+        )),
     }
 }
 

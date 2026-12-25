@@ -15,16 +15,29 @@ const MAX_BACKUP_BYTES: usize = 32 * 1024 * 1024;
 
 /// The WebDAV base as the peer reads it: http(s), a host, no trailing slash.
 pub fn parse_base(address: &str) -> Result<Url, String> {
-    let mut url = Url::parse(address.trim())
-        .map_err(|_| "WebDAV 地址无效（应为 https://…）。".to_string())?;
+    let mut url = Url::parse(address.trim()).map_err(|_| {
+        msg!(
+            "WebDAV 地址无效（应为 https://…）。",
+            "The WebDAV address is invalid (it should be https://…)."
+        )
+    })?;
     if !matches!(url.scheme(), "https" | "http") || url.host_str().is_none() {
-        return Err("WebDAV 地址无效（应为 https://…）。".to_string());
+        return Err(msg!(
+            "WebDAV 地址无效（应为 https://…）。",
+            "The WebDAV address is invalid (it should be https://…)."
+        ));
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err("WebDAV 地址里不要写账号密码，请填在下方的用户名与密码里。".to_string());
+        return Err(msg!(
+            "WebDAV 地址里不要写账号密码，请填在下方的用户名与密码里。",
+            "Do not put the account in the WebDAV address. Use the username and password fields below."
+        ));
     }
     if url.query().is_some() || url.fragment().is_some() {
-        return Err("WebDAV 地址不能包含查询参数或片段。".to_string());
+        return Err(msg!(
+            "WebDAV 地址不能包含查询参数或片段。",
+            "The WebDAV address cannot contain query parameters or a fragment."
+        ));
     }
     let path = url.path().trim_end_matches('/').to_string();
     url.set_path(&path);
@@ -55,7 +68,12 @@ impl DavClient {
             // redirect must not take a listing or download to another host.
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|error| format!("无法创建 WebDAV 客户端：{error}"))?;
+            .map_err(|error| {
+                msg!(
+                    "无法创建 WebDAV 客户端：{error}",
+                    "Could not create a WebDAV client: {error}"
+                )
+            })?;
         Ok(Self {
             base: parse_base(address)?,
             user: user.to_string(),
@@ -73,8 +91,10 @@ impl DavClient {
         }
         if !may_send_credentials(&self.base) {
             return Err(
-                "WebDAV 地址是 http://，账号密码会明文传输。请改用 https://（本机或局域网地址除外）。"
-                    .to_string(),
+                msg!(
+                    "WebDAV 地址是 http://，账号密码会明文传输。请改用 https://（本机或局域网地址除外）。",
+                    "The WebDAV address uses http://, which sends the password unprotected. Use https:// (addresses on this computer or local network are fine)."
+                ),
             );
         }
         Ok(request.basic_auth(&self.user, Some(&self.password)))
@@ -95,23 +115,39 @@ impl DavClient {
                 // The file as it is, not a compressed copy (the peer #1362).
                 .header(reqwest::header::ACCEPT_ENCODING, "identity"),
         )?;
-        let response = request
-            .send()
-            .await
-            .map_err(|error| format!("连接 WebDAV 服务器失败：{}", error.without_url()))?;
+        let response = request.send().await.map_err(|error| {
+            msg!(
+                "连接 WebDAV 服务器失败：{}",
+                "Could not connect to the WebDAV server: {}",
+                error.without_url()
+            )
+        })?;
         match response.status() {
             StatusCode::NOT_FOUND => return Ok(None),
             StatusCode::UNAUTHORIZED => {
-                return Err("WebDAV 服务器拒绝了用户名或密码（HTTP 401）。".to_string())
+                return Err(msg!(
+                    "WebDAV 服务器拒绝了用户名或密码（HTTP 401）。",
+                    "The WebDAV server refused the username or password (HTTP 401)."
+                ))
             }
             StatusCode::FORBIDDEN => {
-                return Err("WebDAV 账号无权访问这个文件夹（HTTP 403）。".to_string())
+                return Err(msg!(
+                    "WebDAV 账号无权访问这个文件夹（HTTP 403）。",
+                    "The WebDAV account may not access this folder (HTTP 403)."
+                ))
             }
             StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => {
-                return Err("WebDAV 服务器繁忙或限制了访问频率，请稍后再试。".to_string())
+                return Err(msg!(
+                    "WebDAV 服务器繁忙或限制了访问频率，请稍后再试。",
+                    "The WebDAV server is busy or limiting requests. Try again later."
+                ))
             }
             status if !status.is_success() => {
-                return Err(format!("WebDAV 服务器返回 HTTP {}。", status.as_u16()))
+                return Err(msg!(
+                    "WebDAV 服务器返回 HTTP {}。",
+                    "The WebDAV server returned HTTP {}.",
+                    status.as_u16()
+                ))
             }
             _ => {}
         }
@@ -120,9 +156,16 @@ impl DavClient {
             .map(Some)
             .map_err(|error| match error {
                 BodyError::Transport(error) => {
-                    format!("读取 WebDAV 文件失败：{}", error.without_url())
+                    msg!(
+                        "读取 WebDAV 文件失败：{}",
+                        "Could not read the WebDAV file: {}",
+                        error.without_url()
+                    )
                 }
-                BodyError::TooLarge => "服务器上的同步文件过大，不像外部网关的备份。".to_string(),
+                BodyError::TooLarge => msg!(
+                    "服务器上的同步文件过大，不像外部网关的备份。",
+                    "The sync file on the server is too large to be an external gateway backup."
+                ),
             })
     }
 
@@ -139,21 +182,28 @@ impl DavClient {
                 .header("Depth", "1")
                 .header(reqwest::header::CONTENT_TYPE, "application/xml"),
         )?;
-        let response = request
-            .send()
-            .await
-            .map_err(|error| format!("连接 WebDAV 服务器失败：{}", error.without_url()))?;
+        let response = request.send().await.map_err(|error| {
+            msg!(
+                "连接 WebDAV 服务器失败：{}",
+                "Could not connect to the WebDAV server: {}",
+                error.without_url()
+            )
+        })?;
         match response.status() {
             StatusCode::NOT_FOUND | StatusCode::CONFLICT | StatusCode::GONE => {
                 return Ok(Vec::new())
             }
             StatusCode::UNAUTHORIZED => {
-                return Err("WebDAV 服务器拒绝了用户名或密码（HTTP 401）。".to_string())
+                return Err(msg!(
+                    "WebDAV 服务器拒绝了用户名或密码（HTTP 401）。",
+                    "The WebDAV server refused the username or password (HTTP 401)."
+                ))
             }
             StatusCode::MULTI_STATUS => {}
             status => {
-                return Err(format!(
+                return Err(msg!(
                     "列出 WebDAV 文件夹失败（HTTP {}）。",
+                    "Could not list the WebDAV folder (HTTP {}).",
                     status.as_u16()
                 ))
             }
@@ -162,9 +212,16 @@ impl DavClient {
             .await
             .map_err(|error| match error {
                 BodyError::Transport(error) => {
-                    format!("读取 WebDAV 文件夹列表失败：{}", error.without_url())
+                    msg!(
+                        "读取 WebDAV 文件夹列表失败：{}",
+                        "Could not read the WebDAV folder listing: {}",
+                        error.without_url()
+                    )
                 }
-                BodyError::TooLarge => "WebDAV 文件夹列表过大。".to_string(),
+                BodyError::TooLarge => msg!(
+                    "WebDAV 文件夹列表过大。",
+                    "The WebDAV folder listing is too large."
+                ),
             })?;
         Ok(listed_files(&String::from_utf8_lossy(&body), url.path()))
     }

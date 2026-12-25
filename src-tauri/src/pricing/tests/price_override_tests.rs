@@ -15,6 +15,7 @@ use crate::pricing::editor::{
     get_price_migration_notice_impl, get_prices_impl, reset_prices_impl, save_prices_impl,
     PRICE_RESET_WAITS_FOR_BACKUP, PRICE_SAVE_WAITS_FOR_BACKUP,
 };
+use crate::pricing::effective_from::{EffectiveFrom, PriceDay};
 use crate::pricing::legacy::{
     has_legacy_override_traits, price_number_in, price_numbers_equal, price_values_equal,
 };
@@ -603,7 +604,8 @@ fn legacy_traits_are_found_in_old_files_and_never_in_this_format() {
     edit_in_visual_editor(&mut editor, "claude-sonnet-5", "input", 3.0);
     edit_in_visual_editor(&mut editor, "future-model-x", "input", 0.9);
     import_from_models_dev(&mut editor, "future-model-y", 0.4, 1.6, None, true);
-    let overrides = price_overrides_from_edit(&bundled, &previous, &editor).expect("overrides");
+    let overrides =
+        price_overrides_from_edit(&bundled, &Map::new(), &previous, &editor).expect("overrides");
     assert_eq!(overrides.len(), 3);
     assert!(!has_legacy_override_traits(&bundled, &overrides));
 }
@@ -946,7 +948,7 @@ fn saving_the_loaded_table_unchanged_writes_nothing() {
 
     let saved = save_prices_impl(&app, editor).expect("save prices");
 
-    assert_eq!(saved["message"], json!("Using bundled default prices."));
+    assert_eq!(saved["message"], json!("价格已保存。"));
     assert_eq!(saved["repriced"], json!(0));
     assert!(override_file(&app).is_none());
     let _ = fs::remove_dir_all(app.app_data_dir());
@@ -971,7 +973,7 @@ fn saving_after_a_trip_through_json_text_keeps_every_pending_row_pending() {
     // text; nothing was edited.
     let saved = save_prices_impl(&app, as_sent_by_editor(&loaded)).expect("save prices");
 
-    assert_eq!(saved["message"], json!("Using bundled default prices."));
+    assert_eq!(saved["message"], json!("价格已保存。"));
     assert_eq!(saved["repriced"], json!(0));
     assert!(override_file(&app).is_none());
     let reloaded = get_prices_impl(&app).expect("reload prices");
@@ -1083,7 +1085,8 @@ fn bundled_updates_reach_everything_the_user_did_not_edit() {
     ));
     edit_in_visual_editor(&mut editor, "claude-sonnet-5", "input", 2.25);
     edit_in_visual_editor(&mut editor, "future-model-x", "input", 0.9);
-    let overrides = price_overrides_from_edit(&bundled, &previous, &editor).expect("overrides");
+    let overrides =
+        price_overrides_from_edit(&bundled, &Map::new(), &previous, &editor).expect("overrides");
 
     // A later release corrects Sonnet 5's output and adds future-model-x.
     let mut updated = bundled.clone();
@@ -1117,7 +1120,8 @@ fn json_edit_that_keeps_the_pending_marker_is_saved_as_a_user_edit() {
     // JSON view: the price changes, `_meta` still says auto_discovered.
     editor["future-model-x"]["output"] = json!(7.5);
 
-    let overrides = price_overrides_from_edit(&bundled, &previous, &editor).expect("overrides");
+    let overrides =
+        price_overrides_from_edit(&bundled, &Map::new(), &previous, &editor).expect("overrides");
 
     assert_eq!(overrides.len(), 1);
     assert_eq!(overrides["future-model-x"]["output"], json!(7.5));
@@ -1467,7 +1471,8 @@ fn reset_removes_overrides_and_keeps_the_migration_backup() {
     get_prices_impl(&app).expect("load and migrate");
     assert!(override_file(&app).is_some());
 
-    let reset = reset_prices_impl(&app).expect("reset prices");
+    let reset = reset_prices_impl(&app, EffectiveFrom::All, PriceDay::beginning_now())
+        .expect("reset prices");
 
     assert!(override_file(&app).is_none());
     assert!(!app.app_data_dir().join(PRICE_OVERRIDES_STATE_FILE).exists());
@@ -1908,11 +1913,12 @@ fn a_file_whose_backup_failed_is_priced_as_it_is_and_never_overwritten() {
     edit_in_visual_editor(&mut editor, "gpt-4.1", "output", 7.5);
     assert_eq!(
         save_prices_impl(&app, editor.clone()).expect_err("the save is refused"),
-        PRICE_SAVE_WAITS_FOR_BACKUP
+        PRICE_SAVE_WAITS_FOR_BACKUP.get()
     );
     assert_eq!(
-        reset_prices_impl(&app).expect_err("the reset is refused"),
-        PRICE_RESET_WAITS_FOR_BACKUP
+        reset_prices_impl(&app, EffectiveFrom::All, PriceDay::beginning_now())
+            .expect_err("the reset is refused"),
+        PRICE_RESET_WAITS_FOR_BACKUP.get()
     );
     assert_eq!(override_bytes(&app), original);
     // Still refused once a backup could be written: the editor holds the
@@ -1921,7 +1927,7 @@ fn a_file_whose_backup_failed_is_priced_as_it_is_and_never_overwritten() {
     fs::remove_dir(&blocker).expect("unblock the backup");
     assert_eq!(
         save_prices_impl(&app, editor).expect_err("the save is refused"),
-        PRICE_SAVE_WAITS_FOR_BACKUP
+        PRICE_SAVE_WAITS_FOR_BACKUP.get()
     );
     assert_eq!(override_bytes(&app), original);
     assert!(backups(&app).is_empty());

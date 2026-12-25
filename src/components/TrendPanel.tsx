@@ -540,7 +540,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
       : activePreviousSeries.map((point) => point[metric]));
     const cumulativeSuffix = isCumulative ? t('trend.cumulativeSuffix') : '';
 
-    const neutralDelta = (text: string) => `<span style="color: ${theme.textSecondary}; font-weight: 600;">${text}</span>`;
+    const neutralDelta = (text: string) => `<span class="chart-tip-delta">${text}</span>`;
     const forecastMetric: ForecastMetricKey = track === 'cost' ? 'cost' : 'tokens';
     const formatForecastPoint = (point: { point: number; low: number; high: number }) => (
       formatForecastTriple(forecastMetric, point.point, point.low, point.high)
@@ -553,20 +553,20 @@ function TrendPanelComponent(props: TrendPanelProps) {
       const weekday = getWeekdayName(bucket);
       const formatted = formatForecastPoint(point);
       return `
-        <div style="min-width: 220px; font-family: ${CHART_FONT_FAMILY}; font-size: 12px; line-height: 1.55;">
-          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; border-bottom: 1px solid ${theme.borderStrong}; padding-bottom: 4px;">
-            <strong style="color: ${theme.textPrimary}; font-size: 13px;">${escapeHtml(`${bucket}${weekday ? ` (${weekday})` : ''}`)}</strong>
-            <span style="color: ${theme.textTertiary}; font-size: 11px;">${t('trend.tip.notHappened')}</span>
+        <div class="chart-tip">
+          <div class="chart-tip-head">
+            <strong>${escapeHtml(`${bucket}${weekday ? ` (${weekday})` : ''}`)}</strong>
+            <span>${t('trend.tip.notHappened')}</span>
           </div>
-          <div style="display: flex; justify-content: space-between; gap: 12px; margin: 3px 0;">
-            <span style="color: ${theme.textSecondary};">${t(track === 'cost' ? 'trend.tip.forecastCost' : 'trend.tip.forecastTokens')}:</span>
-            <strong style="color: ${theme.textPrimary}; font-variant-numeric: tabular-nums;">${escapeHtml(formatted.point)}</strong>
+          <div class="chart-tip-row">
+            <span>${t(track === 'cost' ? 'trend.tip.forecastCost' : 'trend.tip.forecastTokens')}:</span>
+            <strong>${escapeHtml(formatted.point)}</strong>
           </div>
-          <div style="display: flex; justify-content: space-between; gap: 12px; margin: 3px 0;">
-            <span style="color: ${theme.textSecondary};">${t('trend.tip.range')}:</span>
-            <span style="color: ${theme.textPrimary}; font-variant-numeric: tabular-nums;">${escapeHtml(`${formatted.low}–${formatted.high}`)}</span>
+          <div class="chart-tip-row">
+            <span>${t('trend.tip.range')}:</span>
+            <span class="chart-tip-value">${escapeHtml(`${formatted.low}–${formatted.high}`)}</span>
           </div>
-          <div style="color: ${theme.textTertiary}; font-size: 11px; margin-top: 4px;">${t('trend.tip.notActual', { method: escapeHtml(overlayMethod) })}</div>
+          <div class="chart-tip-note">${t('trend.tip.notActual', { method: escapeHtml(overlayMethod) })}</div>
         </div>
       `;
     };
@@ -600,11 +600,11 @@ function TrendPanelComponent(props: TrendPanelProps) {
       // 括号里的绝对值同样不能混用 ASCII 减号：符号统一在这里按 U+2212 拼出来，`formatTokens`
       // 只吃绝对值、不再自己签一次名（T10.197 评审 P3-5）。
       const tokenDeltaBadge = cloudBaselineUnverified
-        ? `<span style="color: ${theme.textTertiary};">${t('trend.tip.cloudUnverified')}</span>`
+        ? `<span class="chart-tip-faint">${t('trend.tip.cloudUnverified')}</span>`
         : prevPoint.tokens === 0 && currPoint.tokens > 0
           ? neutralDelta(t('trend.new'))
           : prevPoint.tokens === 0 && currPoint.tokens === 0
-            ? `<span style="color: ${theme.textTertiary};">${t('trend.flat')}</span>`
+            ? `<span class="chart-tip-faint">${t('trend.flat')}</span>`
             : neutralDelta(`${formatSignedPercent(tokenPercent)} (${tokenDelta > 0 ? '+' : tokenDelta < 0 ? '−' : ''}${formatTokens(Math.abs(tokenDelta))})`);
 
       // 两端有一端不可得时不画徽标（空字符串），不写「不可得」三个字——不可得是「没有这个数」，
@@ -615,7 +615,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
         : prevPoint.cost === 0 && currPoint.cost > 0
           ? neutralDelta(t('trend.new'))
           : prevPoint.cost === 0 && currPoint.cost === 0
-            ? `<span style="color: ${theme.textTertiary};">${t('trend.flat')}</span>`
+            ? `<span class="chart-tip-faint">${t('trend.flat')}</span>`
             : neutralDelta(`${formatSignedPercent(costPercent)} (${formatSignedUsd(costDelta)})`);
 
       let headerTitle = '';
@@ -644,40 +644,40 @@ function TrendPanelComponent(props: TrendPanelProps) {
       const todayForecast = overlay && index === overlay.startIndex ? formatForecastPoint(overlay.points[0]) : null;
       const todayForecastRow = todayForecast
         ? `
-          <div style="margin-top: 6px; border-top: 1px dashed ${theme.borderFaint}; padding-top: 4px; font-size: 11px; color: ${theme.textSecondary}; display: flex; justify-content: space-between; gap: 8px;">
+          <div class="chart-tip-foot">
             <span>${t('trend.tip.todayForecast')}:</span>
-            <span><b style="color: ${theme.textPrimary};">${escapeHtml(todayForecast.point)}</b> · ${escapeHtml(t('forecast.interval', { low: todayForecast.low, high: todayForecast.high }))}</span>
+            <span><b>${escapeHtml(todayForecast.point)}</b> · ${escapeHtml(t('forecast.interval', { low: todayForecast.low, high: todayForecast.high }))}</span>
           </div>
         `
         : '';
 
       return `
-        <div style="min-width: 220px; font-family: ${CHART_FONT_FAMILY}; font-size: 12px; line-height: 1.55;">
-          <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; border-bottom: 1px solid ${theme.borderStrong}; padding-bottom: 4px;">
-            <strong style="color: ${theme.textPrimary}; font-size: 13px;">${escapeHtml(headerTitle)}</strong>
-            <span style="color: ${theme.textTertiary}; font-size: 11px;">${escapeHtml(headerSub)}</span>
+        <div class="chart-tip">
+          <div class="chart-tip-head">
+            <strong>${escapeHtml(headerTitle)}</strong>
+            <span>${escapeHtml(headerSub)}</span>
           </div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin: 3px 0;">
-            <span style="color: ${theme.textSecondary};">${t('trend.seriesTokens')}:</span>
-            <div style="display: flex; align-items: baseline; gap: 6px;">
-              <strong style="color: ${theme.primary}; font-variant-numeric: tabular-nums;">${formatTokens(currPoint.tokens)}</strong>
+          <div class="chart-tip-row">
+            <span>${t('trend.seriesTokens')}:</span>
+            <div class="chart-tip-value">
+              <strong class="is-tokens">${formatTokens(currPoint.tokens)}</strong>
               ${tokenDeltaBadge}
             </div>
           </div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin: 3px 0;">
-            <span style="color: ${theme.textSecondary};">${t('trend.seriesCost')}:</span>
-            <div style="display: flex; align-items: baseline; gap: 6px;">
-              <strong style="color: ${theme.success}; font-variant-numeric: tabular-nums;">${formatEstimatedUsd(currentCostKnown ? currPoint.cost : null)}</strong>
+          <div class="chart-tip-row">
+            <span>${t('trend.seriesCost')}:</span>
+            <div class="chart-tip-value">
+              <strong class="is-cost">${formatEstimatedUsd(currentCostKnown ? currPoint.cost : null)}</strong>
               ${costDeltaBadge}
             </div>
           </div>
-          <div style="display: flex; justify-content: space-between; gap: 8px; color: ${theme.textTertiary}; font-size: 11px; margin-top: 4px;">
+          <div class="chart-tip-note">
             <span>${t('trend.tip.requests', { n: formatNum(reqs) })}${reqs > 0 ? t('trend.tip.avgPerRequest', { tokens: formatTokens(avgReqTokens) }) : ''}</span>
             <span>${unitCostLabel()}: ${escapeHtml(unitCost)}</span>
           </div>
-          <div style="margin-top: 6px; border-top: 1px dashed ${theme.borderFaint}; padding-top: 4px; font-size: 11px; color: ${theme.textSecondary}; display: flex; justify-content: space-between;">
+          <div class="chart-tip-foot">
             <span>${t('trend.tip.cumulativeSoFar')}:</span>
-            <span><b>${formatTokens(cumPoint.tokens)}</b> · <b style="color: ${theme.success};">${formatEstimatedUsd(cumPoint.cost)}</b></span>
+            <span><b>${formatTokens(cumPoint.tokens)}</b> · <b class="is-cost">${formatEstimatedUsd(cumPoint.cost)}</b></span>
           </div>
           ${todayForecastRow}
         </div>
@@ -786,12 +786,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
         backgroundColor: 'transparent',
         ...getChartAnimation(reduceMotion),
         textStyle: { fontFamily: CHART_FONT_FAMILY },
-        tooltip: {
-          ...getChartTooltip(theme),
-          trigger: 'axis',
-          renderMode: 'html',
-          formatter: formatTooltipHtml,
-        },
+        tooltip: getChartTooltip(theme, { trigger: 'axis', formatter: formatTooltipHtml }),
         legend: {
           show: false,
           top: 0,
@@ -820,12 +815,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
       backgroundColor: 'transparent',
       ...getChartAnimation(reduceMotion),
       textStyle: { fontFamily: CHART_FONT_FAMILY },
-      tooltip: {
-        ...getChartTooltip(theme),
-        trigger: 'axis',
-        renderMode: 'html',
-        formatter: formatTooltipHtml,
-      },
+      tooltip: getChartTooltip(theme, { trigger: 'axis', formatter: formatTooltipHtml }),
       legend: {
         top: 0,
         itemWidth: 18,
@@ -942,11 +932,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
       // own lineStyle/itemStyle colour from toolColors, so a fallback
       // palette would only ever mislead a future reader into thinking the
       // legend/tooltip marker colour could still come from somewhere else.
-      tooltip: {
-        ...getChartTooltip(theme),
-        trigger: 'axis',
-        renderMode: 'richText',
-      },
+      tooltip: getChartTooltip(theme, { trigger: 'axis' }),
       legend: {
         top: 0,
         itemWidth: 10,

@@ -97,6 +97,16 @@ export function readQuotaWindow(window: QuotaWindowSnapshot, now: number): Quota
   };
 }
 
+/**
+ * 显示出来的可用是 0，并且还没到重置时间。重置前额度不会自己回来，所以读数过期也照样算用完；
+ * 没有重置时间时只信新鲜读数。
+ */
+export function quotaUsedUp({ remaining, status, resetsAt }: QuotaWindowReading, now: number): boolean {
+  if (remaining > 0) return false;
+  const at = resetsAt ? new Date(resetsAt).getTime() : Number.NaN;
+  return Number.isFinite(at) ? at > now : status === 'ok';
+}
+
 export interface QuotaWindowHighlight extends QuotaWindowReading {
   providerId: string;
   scope: QuotaWindowSnapshot['scope'];

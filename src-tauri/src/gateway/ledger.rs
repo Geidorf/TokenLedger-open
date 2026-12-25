@@ -107,7 +107,10 @@ impl Ledger {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         }
-        let dir = self.path.parent().ok_or("网关账本目录缺失")?;
+        let dir = self.path.parent().ok_or(pick!(
+            "网关账本目录缺失",
+            "The gateway ledger folder is missing"
+        ))?;
         if !accounting::append(dir, record)? {
             log::warn!("gateway diagnostic rotation deferred: legacy accounting import pending");
             return Ok(());
@@ -125,14 +128,23 @@ impl Ledger {
             .map(|meta| meta.len() >= ROTATE_BYTES)
             .unwrap_or(false)
         {
-            fs::rename(&self.path, self.path.with_extension("jsonl.1"))
-                .map_err(|error| format!("轮转网关诊断日志失败：{error}"))?;
+            fs::rename(&self.path, self.path.with_extension("jsonl.1")).map_err(|error| {
+                msg!(
+                    "轮转网关诊断日志失败：{error}",
+                    "Could not rotate the gateway diagnostic log: {error}"
+                )
+            })?;
         }
         let mut line = serde_json::to_vec(record).map_err(|error| error.to_string())?;
         line.push(b'\n');
         crate::private_app_data::open_append_private(&self.path)
             .and_then(|mut file| file.write_all(&line))
-            .map_err(|error| format!("写入网关记账失败：{error}"))
+            .map_err(|error| {
+                msg!(
+                    "写入网关记账失败：{error}",
+                    "Could not write the gateway record: {error}"
+                )
+            })
     }
 
     pub fn recent(&self, limit: usize) -> Result<Vec<LedgerRecord>, String> {

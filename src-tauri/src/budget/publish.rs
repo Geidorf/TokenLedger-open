@@ -424,7 +424,10 @@ impl<I: PublishIo> Publisher<I> {
             None => {
                 self.io.set_status(|status| {
                     status.state = "error";
-                    status.error = Some("读取云端登录信息失败".to_string());
+                    status.error = Some(msg!(
+                        "读取云端登录信息失败",
+                        "Could not read the cloud sign-in information"
+                    ));
                 });
                 return self.back_off();
             }
@@ -464,7 +467,10 @@ impl<I: PublishIo> Publisher<I> {
                 self.io.set_status(|status| {
                     status.state = "error";
                     status.error =
-                        Some("本机时钟早于上次发布的时间，时钟追上后自动恢复".to_string());
+                        Some(msg!(
+                            "本机时钟早于上次发布的时间，时钟追上后自动恢复",
+                            "This computer’s clock is behind the last publish time. Publishing resumes once the clock catches up."
+                        ));
                 });
                 self.back_off()
             }
@@ -579,7 +585,7 @@ mod tests {
         let mut disabled = rule("off", BudgetScopeKind::All, "");
         disabled.enabled = false;
         let settings = BudgetSettings {
-            notify: false,
+            notify: Some(false),
             sync_to_phone: true,
             rules: vec![
                 rule("codex1", BudgetScopeKind::Tool, "codex"),
@@ -647,7 +653,7 @@ mod tests {
         week.metric = BudgetMetric::Tokens;
         let month = rule("month", BudgetScopeKind::Tool, "codex");
         let settings = BudgetSettings {
-            notify: false,
+            notify: Some(false),
             sync_to_phone: true,
             rules: vec![day, week, month],
         };
@@ -686,7 +692,7 @@ mod tests {
     #[test]
     fn percent_is_whole_and_capped_and_key_ignores_the_clock() {
         let settings = BudgetSettings {
-            notify: false,
+            notify: Some(false),
             sync_to_phone: true,
             rules: vec![rule("r1", BudgetScopeKind::All, "")],
         };
@@ -720,7 +726,7 @@ mod tests {
             .map(|rule| status(&rule.id, Some(1e9), Some(99_999.0), BudgetLevel::Over))
             .collect();
         let settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: true,
             rules,
         };
@@ -741,7 +747,7 @@ mod tests {
     #[test]
     fn over_and_fuller_budgets_come_first() {
         let settings = BudgetSettings {
-            notify: false,
+            notify: Some(false),
             sync_to_phone: true,
             rules: vec![
                 rule("a", BudgetScopeKind::All, ""),

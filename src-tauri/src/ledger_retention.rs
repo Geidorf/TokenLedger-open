@@ -116,8 +116,9 @@ pub(crate) fn load(db_path: &Path) -> Result<Option<Retention>, String> {
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .map(Some)
         .ok_or_else(|| {
-            format!(
-                "清理旧数据的截止日期读不出来（{RETENTION_FILE}）。为免已清理的记录回来，先不扫描；请重新做一次「清理旧数据」。"
+            msg!(
+                "清理旧数据的截止日期读不出来（{RETENTION_FILE}）。为免已清理的记录回来，先不扫描；请重新做一次「清理旧数据」。",
+                "The cutoff date for cleaned-up data cannot be read ({RETENTION_FILE}). Scanning is paused so removed records do not come back; run “Clean up old data” once more."
             )
         })
 }
@@ -125,7 +126,12 @@ pub(crate) fn load(db_path: &Path) -> Result<Option<Retention>, String> {
 fn store(db_path: &Path, retention: &Retention) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(retention).map_err(|error| error.to_string())?;
     private_app_data::write_private_app_data_file(data_dir(db_path), RETENTION_FILE, &bytes)
-        .map_err(|_| "保存清理截止日期失败，没有删除任何记录。".to_string())
+        .map_err(|_| {
+            msg!(
+                "保存清理截止日期失败，没有删除任何记录。",
+                "Could not save the cleanup cutoff date. No records were deleted."
+            )
+        })
 }
 
 /// 记下「`date` 之前的都清理掉」，再执行 `delete`；`delete` 失败就回到原来的状态：
@@ -142,7 +148,7 @@ pub(crate) fn clean_before<T>(
     let previous = load(db_path);
     let known = previous.as_ref().ok().and_then(Option::as_ref);
     let next = Retention::after_cleanup(known, date, Utc::now(), &Local)
-        .ok_or_else(|| "无法识别这个日期。".to_string())?;
+        .ok_or_else(|| msg!("无法识别这个日期。", "This date is not recognized."))?;
     store(db_path, &next)?;
     let deleted = delete();
     if deleted.is_err() {

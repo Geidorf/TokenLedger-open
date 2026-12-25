@@ -142,7 +142,12 @@ pub(super) fn read_table(conn: &Connection, table: &str) -> Result<LedgerTable, 
         })
         .map_err(|error| error.to_string())?
         .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|error| format!("读取账本失败：{error}"))?;
+        .map_err(|error| {
+            msg!(
+                "读取账本失败：{error}",
+                "Could not read the ledger: {error}"
+            )
+        })?;
     Ok(LedgerTable { columns, rows })
 }
 
@@ -197,10 +202,16 @@ pub fn collect(app: &AppContext, gateway: &Gateway) -> Result<Bundle, String> {
 
 pub(crate) fn check_passphrase(passphrase: &str) -> Result<(), String> {
     if passphrase.chars().count() < MIN_PASSPHRASE_CHARS {
-        return Err(format!("备份密码至少 {MIN_PASSPHRASE_CHARS} 个字符。"));
+        return Err(msg!(
+            "备份密码至少 {MIN_PASSPHRASE_CHARS} 个字符。",
+            "The backup passphrase needs at least {MIN_PASSPHRASE_CHARS} characters."
+        ));
     }
     if passphrase.len() > MAX_PASSPHRASE_BYTES || passphrase.contains('\0') {
-        return Err("备份密码过长或含有无效字符。".to_string());
+        return Err(msg!(
+            "备份密码过长或含有无效字符。",
+            "The backup passphrase is too long or has invalid characters."
+        ));
     }
     Ok(())
 }
@@ -214,8 +225,9 @@ pub(crate) fn check_sizes(
     max_sealed: u64,
 ) -> Result<(), String> {
     if plain as u64 > max_plain || sealed as u64 > max_sealed {
-        return Err(format!(
+        return Err(msg!(
             "备份内容超过 {} MiB，这个版本无法再恢复它，已停止导出。",
+            "The backup is larger than {} MiB, which this version could not restore. The export was stopped.",
             max_plain.min(max_sealed) / (1024 * 1024)
         ));
     }
@@ -235,11 +247,26 @@ pub fn seal_bundle(bundle: &Bundle, passphrase: &str, iterations: u32) -> Result
 
 pub(super) fn open_error(error: seal::OpenError) -> String {
     match error {
-        seal::OpenError::NotSealed => "这个文件不是 TokenLedger 备份。".to_string(),
-        seal::OpenError::Corrupt => "备份文件已损坏或不完整。".to_string(),
-        seal::OpenError::Newer => "这个备份由更新版本的 TokenLedger 生成，请先升级。".to_string(),
-        seal::OpenError::Passphrase => "备份密码不对，或文件已被改动。".to_string(),
-        seal::OpenError::TooManyKeys => "备份文件的加密参数无效。".to_string(),
+        seal::OpenError::NotSealed => msg!(
+            "这个文件不是 TokenLedger 备份。",
+            "This file is not a TokenLedger backup."
+        ),
+        seal::OpenError::Corrupt => msg!(
+            "备份文件已损坏或不完整。",
+            "The backup file is damaged or incomplete."
+        ),
+        seal::OpenError::Newer => msg!(
+            "这个备份由更新版本的 TokenLedger 生成，请先升级。",
+            "This backup was made by a newer version of TokenLedger. Update first."
+        ),
+        seal::OpenError::Passphrase => msg!(
+            "备份密码不对，或文件已被改动。",
+            "The backup passphrase is wrong, or the file was changed."
+        ),
+        seal::OpenError::TooManyKeys => msg!(
+            "备份文件的加密参数无效。",
+            "The backup file’s encryption parameters are invalid."
+        ),
     }
 }
 
@@ -248,20 +275,40 @@ pub fn open_bundle(sealed: &[u8], passphrase: &str) -> Result<Bundle, String> {
     let packed = seal::open(sealed, passphrase, FORMAT).map_err(open_error)?;
     let mut json = Vec::new();
     zstd::stream::read::Decoder::new(packed.as_slice())
-        .map_err(|_| "备份文件已损坏或不完整。".to_string())?
+        .map_err(|_| {
+            msg!(
+                "备份文件已损坏或不完整。",
+                "The backup file is damaged or incomplete."
+            )
+        })?
         .take(MAX_PLAIN_BYTES + 1)
         .read_to_end(&mut json)
-        .map_err(|_| "备份文件已损坏或不完整。".to_string())?;
+        .map_err(|_| {
+            msg!(
+                "备份文件已损坏或不完整。",
+                "The backup file is damaged or incomplete."
+            )
+        })?;
     if json.len() as u64 > MAX_PLAIN_BYTES {
-        return Err("备份内容过大。".to_string());
+        return Err(msg!("备份内容过大。", "The backup is too large."));
     }
-    let bundle: Bundle =
-        serde_json::from_slice(&json).map_err(|_| "备份的内容无法识别。".to_string())?;
+    let bundle: Bundle = serde_json::from_slice(&json).map_err(|_| {
+        msg!(
+            "备份的内容无法识别。",
+            "The backup’s contents are not recognized."
+        )
+    })?;
     if bundle.kind != KIND {
-        return Err("备份的内容无法识别。".to_string());
+        return Err(msg!(
+            "备份的内容无法识别。",
+            "The backup’s contents are not recognized."
+        ));
     }
     if bundle.schema > SCHEMA {
-        return Err("这个备份由更新版本的 TokenLedger 生成，请先升级。".to_string());
+        return Err(msg!(
+            "这个备份由更新版本的 TokenLedger 生成，请先升级。",
+            "This backup was made by a newer version of TokenLedger. Update first."
+        ));
     }
     Ok(bundle)
 }
@@ -272,20 +319,33 @@ pub fn digest(sealed: &[u8]) -> String {
 }
 
 pub(crate) fn read_sealed(path: &Path) -> Result<Vec<u8>, String> {
-    let metadata = fs::metadata(path).map_err(|_| "找不到这个备份文件。".to_string())?;
+    let metadata = fs::metadata(path)
+        .map_err(|_| msg!("找不到这个备份文件。", "This backup file was not found."))?;
     if !metadata.is_file() {
-        return Err("找不到这个备份文件。".to_string());
+        return Err(msg!(
+            "找不到这个备份文件。",
+            "This backup file was not found."
+        ));
     }
     if metadata.len() > MAX_SEALED_BYTES {
-        return Err("备份文件过大。".to_string());
+        return Err(msg!("备份文件过大。", "The backup file is too large."));
     }
-    fs::read(path).map_err(|error| format!("读取备份文件失败：{error}"))
+    fs::read(path).map_err(|error| {
+        msg!(
+            "读取备份文件失败：{error}",
+            "Could not read the backup file: {error}"
+        )
+    })
 }
 
 /// Writes `bytes` next to `path` and renames it into place, owner-only.
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    crate::private_app_data::write_atomic_private(path, bytes)
-        .map_err(|error| format!("写入备份文件失败：{error}"))
+    crate::private_app_data::write_atomic_private(path, bytes).map_err(|error| {
+        msg!(
+            "写入备份文件失败：{error}",
+            "Could not write the backup file: {error}"
+        )
+    })
 }
 
 /// Where backups go unless the user picks a folder.
@@ -300,7 +360,10 @@ pub(crate) fn backup_dir(raw: &str) -> Result<PathBuf, String> {
     let raw = raw.trim();
     let path = PathBuf::from(raw);
     if raw.is_empty() || !path.is_absolute() || raw.contains('\0') {
-        return Err("请填写备份文件夹的完整路径。".to_string());
+        return Err(msg!(
+            "请填写备份文件夹的完整路径。",
+            "Enter the full path of the backup folder."
+        ));
     }
     Ok(path)
 }
