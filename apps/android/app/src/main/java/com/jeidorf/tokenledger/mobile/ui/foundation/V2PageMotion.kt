@@ -171,7 +171,7 @@ internal fun rememberV2Arrival(palette: MobileV2Palette, present: Boolean): V2Pa
     val missing = remember { Animatable(if (present) 0f else 1f) }
     LaunchedEffect(present) {
         if (present) {
-            missing.animateTo(0f, ledgerTween(LedgerMotion.POP_MILLIS, motion, easing = LedgerEasing.EaseOutCubic))
+            missing.animateTo(0f, ledgerTween(LedgerMotion.POP_MILLIS, motion))
         } else {
             missing.snapTo(1f)
         }

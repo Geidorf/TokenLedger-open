@@ -111,6 +111,7 @@
 | 设置里一行按钮和它的结果 | `src/components/settings/SettingsPrimitives.tsx::SettingsActionRow` | 出错传 `error`、说明传 `note`，由它写在按钮下面并在需要时滚到看得见；卡片不自己摆结果 |
 | 设置里一列东西空着时的那一行 | `src/components/settings/SettingsPrimitives.tsx::SettingsEmptyRow` | 预算、推送端点、公司额度共用；读到之前先占好位置，读完是空的下面不动 |
 | 按钮里的图标与文字怎么换 | `src/components/ActionLabel.tsx`（`ActionLabel`、`IconSwap`、`SpinIcon`） | 忙、完成的说法盖在原位，按钮宽度不变；转圈停在整圈 |
+| 安卓动效时长、曲线与状态变化的写法 | `LedgerTheme.kt`（`LedgerMotion`、`LedgerEasing`、`ledgerTween`、`ledgerMotionEnabled`）、`ui/foundation/`（`V2Motion.kt`、`V2PageMotion.kt`、`V2RankedRows.kt`、`V2HeldContent.kt`） | 页面不直接写 `tween` 和字面时长；展开收起、换内容、换页、列表换位、返回手势各只有一处实现，契约测试守着。墨水屏与系统「移除动画」在 `ledgerMotionEnabled` 一处判断。用法见 `docs/design/android-visual-refresh-v2.md` §5 |
 | 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |
 | 公历日算术（加减天、月界、自然周从周一开始） | `src/utils/civilDate.ts` | 预测与用量分析共用；`DAY_MS` 也只此一份 |
 | 把异常变成一句话 | `src/utils/errorText.ts` | `errorText` 用兜底句，`errorMessage` 转文本 |
@@ -337,7 +338,7 @@ node scripts/run-android-gradle.mjs :app:validateDebugScreenshotTest   # 需匹�
 | `share/` | 分享海报，自己不取数 |
 | `budget/`、`routing/`、`dimensions/`、`rhythm/` | 各份云端快照的读取、解析与提醒判断，不含界面 |
 | `tile/` | 快捷设置磁贴 |
-| `ui/foundation/` | 设计系统：`LedgerTokens`（与桌面 `tokens.css` 同值）、`LedgerMaterialTheme`、原子组件、格式化器 |
+| `ui/foundation/` | 设计系统：`LedgerTokens`（与桌面 `tokens.css` 同值）、`LedgerMaterialTheme`、原子组件、按钮与底部面板、状态变化的共用写法、格式化器 |
 | `ui/` 其余子包 | 版面：`hero`、`charts`、`calendar`、`quota`、`sources`、`details`、`navigation`、`controls`、`trend`、`split`、`dimensions`、`me`、`onboarding`、`adaptive`、`routing`、`rhythm`、`settings` |
 | `ui/ambient/` | 常亮/待机版面与全屏小组件 |
 | `widget/` | Glance 小组件：账本卡、实时路由、行与图形、配置存储与刷新（标签渲染适配在 `WidgetQuotaLabelsAndroid.kt`，纯逻辑文件不 import Android） |

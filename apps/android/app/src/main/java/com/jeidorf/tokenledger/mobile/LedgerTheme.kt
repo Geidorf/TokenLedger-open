@@ -111,9 +111,9 @@ internal const val TABULAR_NUMERALS = "tnum"
  * - 行高居中且不裁首末行（`Trim.None`）：单行文字的盒高就是行高，徽标 24dp = 16 行高 + 2×4 内边距。
  */
 internal object LedgerType {
-    /** 今日主数、专属看板主数。 */
+    /** 专属看板的主数。 */
     val numXL: TextStyle = ledgerTextStyle(fontSize = LedgerFont.display, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em, tabular = true)
-    /** 复盘趋势主数、年历总量。 */
+    /** 概览与趋势的主数、年历总量、会话节律与用量拆分的合计。 */
     val numL: TextStyle = ledgerTextStyle(fontSize = LedgerFont.displaySmall, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em, tabular = true)
     /** 费用副数、额度页百分比、专属看板构成格。 */
     val numM: TextStyle = ledgerTextStyle(fontSize = LedgerFont.headline, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em, tabular = true)
@@ -160,66 +160,57 @@ private fun ledgerTextStyle(
 )
 
 /**
- * 动效时长（T10.173 §3.9，与桌面动效原语一一对应）。改造前整份 8000 行 UI 只有一个
- * 箭头旋转动画，模式切换、展开收起、进度条与数据条全是硬跳。`FAST / STANDARD / EMPHASIZED`
- * 保留名字，其余为 T10.177 新增；配 [ledgerTween] 与 [LedgerEasing] 使用。2026-10 对齐参考设计：
- * 状态类 120ms、弹出与标准过渡 150–180ms、页面与指示器不超过 240ms，曲线取 参考设计的 `--ease`。
+ * 动效时长（T10.173 §3.9）。每一种都答得出在说什么，哪种变化用哪一件见
+ * `docs/design/android-visual-refresh-v2.md` §5；配 [ledgerTween] 与 [LedgerEasing] 使用。
+ * 状态类 120ms、补位与标准过渡 150–180ms、页面与指示器不超过 240ms；只有数据条滑到新读数给到 320ms。
  *
  * 墨水屏与「关闭动画」的系统设置都会把时长与延迟压到 0：墨水屏每一帧重绘都是可见的残影，
- * 补间动画在上面不是好看不好看的问题，是必须没有。无限循环（[LIVE_MILLIS]、[SPIN_MILLIS]）
- * 在关闭时不启动，改为静态文字状态。
+ * 补间动画在上面不是好看不好看的问题，是必须没有。无限循环只有刷新图标（[SPIN_MILLIS]），
+ * 关闭时不启动，靠文字说在忙。
  */
 internal object LedgerMotion {
     /** 离散对象（按钮、卡片、分段、图标按钮）按压缩到 [PRESSED_SCALE]；列表行保留水波纹，不缩放。 */
     const val PRESS_MILLIS = 90
-    /** 切页与退场淡出时长（对齐桌面 `--motion-press` 90ms）。 */
+    /** 离开的那一页淡出：先让出地方，进来的那页才看得清。 */
     const val EXIT_MILLIS = 90
-    /** 颜色类状态：选中文字色、Switch、芯片。 */
+    /** 颜色与深浅：选中、变灰、旧内容变淡、时有时无的小块、换图标、顶栏底边线，以及收回返回手势。 */
     const val FAST_MILLIS = 120
     /**
      * 忙满这么久才说在忙（变灰、转圈、换字、旧内容变淡）；更快回来的当没发生，不闪一下。
      * 这是判断不是动画，不随系统动画倍率缩放，见 `rememberV2Overdue`。
      */
     const val GRACE_MILLIS = 120
-    /** 菜单、读数气泡：淡入并从 97% 放大，原点在触点。 */
+    /** 等来的内容补上空位；图换了数据，旧的一份盖在上面淡出。 */
     const val POP_MILLIS = 150
-    /** 用户主动改变查询或档位后的条宽、数字、重排；**后台刷新立即完成，不动**。 */
+    /** 换了名次的行滑到新位置、新来的一行淡入；读数气泡换到另一边。 */
     const val UPDATE_MILLIS = 180
-    /** 对话框从 98% 落定（[LedgerEasing.EaseOutExpo]）。 */
+    /** 展开与收起，行尾箭头同一拍；额度条换档变色。 */
     const val STANDARD_MILLIS = 180
-    /** 分段胶囊与导航胶囊的偏移与宽度（[LedgerEasing.EaseOutExpo]）；首帧直接落位不滑。 */
+    /** 选中的标记滑到新的一格：分段胶囊、页签下划线、底栏选中底（[LedgerEasing.EaseOutExpo]）；首帧直接就位。 */
     const val INDICATOR_MILLIS = 220
-    /** 切一级页、切复盘页签：新页淡入并上移 [ENTER_OFFSET]（[LedgerEasing.EaseOutExpo]）。 */
+    /**
+     * 换页：进来的那页淡入，平级上移 [ENTER_OFFSET]、往里走或退回来横移 [PAGE_OFFSET]（[LedgerEasing.EaseOutExpo]）；
+     * 战报大图双击放大与复位。
+     */
     const val EMPHASIZED_MILLIS = 240
-    /** 数据条、额度条挂载时从起点生长（[LedgerEasing.EaseOutExpo]）。 */
+    /** 数据条从旧读数滑到新读数（[LedgerEasing.EaseOutExpo]）；第一次出现直接就位，不从零长出来。 */
     const val GROW_MILLIS = 320
-    /** 首次进入的卡片逐项错开；骨架屏不逐卡延迟。 */
-    const val STAGGER_MILLIS = 40
-    const val STAGGER_MAX_ITEMS = 4
-    /** 曲线首次揭示（裁剪矩形由左向右，[LedgerEasing.EaseOutCubic]）。 */
-    const val CHART_REVEAL_MILLIS = 480
-    /** 用户切换指标或范围后的曲线形变（[LedgerEasing.EaseOutCubic]）。 */
-    const val CHART_UPDATE_MILLIS = 300
-    /** 同步中的状态点呼吸环，循环；空闲时静止。 */
-    const val LIVE_MILLIS = 1800
-    /** 刷新图标旋转，循环、线性，只在刷新进行中。 */
+    /** 刷新图标转一圈，循环、线性；停下时走完这一圈再停。 */
     const val SPIN_MILLIS = 900
     /** 按压缩放的终点（桌面 `.tl-press`）。 */
     const val PRESSED_SCALE = 0.97f
-    /** [EMPHASIZED_MILLIS] 页面揭示时的上移距离。 */
+    /** 平级换页时进来的那页从下面多少升上来。 */
     val ENTER_OFFSET: Dp = 10.dp
     /** 往里走一层、退回来时的横移距离（设置、专属看板、待机屏），返回手势最多也只让开这么多。 */
     val PAGE_OFFSET: Dp = 24.dp
 }
 
-/** §3.9 的三条曲线；数据相关的元素不用回弹（阻尼比 < 1 的弹簧只留给底部面板这类系统手势）。 */
+/** §3.9 的两条曲线；都是缓出，带数据的元素不用回弹（阻尼比 < 1 的弹簧只留给底部面板这类系统手势）。 */
 internal object LedgerEasing {
-    /** 状态、按压、弹出、数据更新。取 参考设计的 `--ease: cubic-bezier(.2, .8, .2, 1)`，名字保留。 */
+    /** 默认：状态、按压、补位、换位、展开与收起。曲线是 `cubic-bezier(.2, .8, .2, 1)`，名字沿用旧的。 */
     val EaseOutQuart: Easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
-    /** 落定、指示器、入场、生长。 */
+    /** 走一段路再落定的：指示器、换页、数据条。 */
     val EaseOutExpo: Easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-    /** 图表揭示与形变。 */
-    val EaseOutCubic: Easing = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
 }
 
 /**
@@ -321,7 +312,7 @@ internal fun chartXFractions(
  * 系统「移除动画」/ 开发者选项里的动画倍率是否为 0。
  *
  * 以前用 `remember(context)` 只读一次：用户在系统设置里关掉动画、切回应用后，
- * 这一次会话里补间照放。现在每次 `ON_RESUME` 重读（T10.173 §5 第 7 条），改完回来即生效；
+ * 这一次会话里补间照放。现在每次 `ON_RESUME` 重读（设计文档 §5.4），改完回来即生效；
  * 首次组合时直接读当前值，不等生命周期事件。
  */
 @Composable

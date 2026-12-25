@@ -5800,7 +5800,7 @@ test('Compose 主看板的动效走统一时长，并且墨水屏与系统关动
   assert.match(theme, /fun <T> ledgerTween\(\s*durationMillis: Int,\s*enabled: Boolean = true,\s*delayMillis: Int = 0,\s*easing: Easing = LedgerEasing\.\w+\s*\)/u);
   assert.match(theme, /tween\(\s*durationMillis = if \(enabled\) durationMillis else 0,\s*delayMillis = if \(enabled\) delayMillis else 0,/u);
   assert.match(theme, /fun ledgerMotionEnabled\(isEInk: Boolean\): Boolean = !isEInk && systemAnimationsEnabled\(\)/u);
-  // 系统「移除动画」改完切回应用就要生效：只在首次组合读一次，这次会话里补间会照放（T10.173 §5 第 7 条）。
+  // 系统「移除动画」改完切回应用就要生效：只在首次组合读一次，这次会话里补间会照放（设计文档 §5.4）。
   // 只看文本邻近会被变量遮蔽骗过（T10.177 评审 P3-3：观察者里写 `val enabled = …` 照样全绿，外层状态却永远不更新），
   // 所以取出整个函数体：外层状态只许声明一次；ON_RESUME 分支里是对它赋值而不是新声明；返回的就是它。
   const animationStart = theme.indexOf('fun systemAnimationsEnabled(): Boolean {');

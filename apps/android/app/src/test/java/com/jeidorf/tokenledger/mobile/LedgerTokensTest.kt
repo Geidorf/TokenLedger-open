@@ -671,14 +671,12 @@ class LedgerTokensTest {
     @Test
     fun motionTokensMatchTheDesktopPrimitives() {
         assertEquals(
-            listOf(90, 90, 120, 120, 150, 180, 180, 220, 240, 320, 40, 4, 480, 300, 1800, 900),
+            listOf(90, 90, 120, 120, 150, 180, 180, 220, 240, 320, 900),
             listOf(
                 LedgerMotion.PRESS_MILLIS, LedgerMotion.EXIT_MILLIS, LedgerMotion.FAST_MILLIS,
                 LedgerMotion.GRACE_MILLIS, LedgerMotion.POP_MILLIS,
                 LedgerMotion.UPDATE_MILLIS, LedgerMotion.STANDARD_MILLIS, LedgerMotion.INDICATOR_MILLIS,
-                LedgerMotion.EMPHASIZED_MILLIS, LedgerMotion.GROW_MILLIS, LedgerMotion.STAGGER_MILLIS,
-                LedgerMotion.STAGGER_MAX_ITEMS, LedgerMotion.CHART_REVEAL_MILLIS,
-                LedgerMotion.CHART_UPDATE_MILLIS, LedgerMotion.LIVE_MILLIS, LedgerMotion.SPIN_MILLIS
+                LedgerMotion.EMPHASIZED_MILLIS, LedgerMotion.GROW_MILLIS, LedgerMotion.SPIN_MILLIS
             )
         )
         assertEquals(0.97f, LedgerMotion.PRESSED_SCALE, 0f)
@@ -697,8 +695,8 @@ class LedgerTokensTest {
         assertEquals("关动画时延迟也归零，否则错开的卡片仍要等", 0, off.delay)
         val default = ledgerTween<Float>(LedgerMotion.FAST_MILLIS) as TweenSpec<Float>
         assertSame("默认曲线是 EaseOutQuart", LedgerEasing.EaseOutQuart, default.easing)
-        // 三条曲线的端点与中段形状（单调、先快后慢）。
-        listOf(LedgerEasing.EaseOutQuart, LedgerEasing.EaseOutExpo, LedgerEasing.EaseOutCubic).forEach { easing ->
+        // 两条曲线的端点与中段形状（单调、先快后慢）。
+        listOf(LedgerEasing.EaseOutQuart, LedgerEasing.EaseOutExpo).forEach { easing ->
             assertEquals(0f, easing.transform(0f), 1e-4f)
             assertEquals(1f, easing.transform(1f), 1e-4f)
             assertTrue("缓出曲线的中点应已走过一半以上", easing.transform(0.5f) > 0.5f)
