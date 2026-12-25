@@ -72,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restoring a backup with "Keep this computer's" no longer overwrites settings, quota alerts or budget reminders changed on this computer. Settings never changed here can be filled in from the backup, and the result lists how many changed and how many were kept.
 - Records removed with "Delete old data" no longer come back when an old session continues, scan progress is lost or the ledger is rebuilt. The confirmation now shows how many records will be deleted and warns separately when that is all of them.
 - A failed dashboard load or scan no longer shows a toast on top of the error card that already explains it and offers a retry.
 - Dismissing a dialog with Esc no longer leaves a focus ring around the whole content area.

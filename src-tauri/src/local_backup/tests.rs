@@ -6,6 +6,8 @@ use super::*;
 use crate::gateway::{MemorySecrets, SecretStore, WireApi};
 use crate::peer_sync::backup as seal;
 
+mod settings_merge;
+
 /// The lowest count a sealed file may name; keeps debug-build tests quick.
 const FAST: u32 = 100_000;
 const PASSPHRASE: &str = "correct horse battery";
@@ -254,6 +256,7 @@ fn restore_merges_rows_by_unique_key_and_adds_setup() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(result.ledger_added, 2);
@@ -276,6 +279,7 @@ fn restore_merges_rows_by_unique_key_and_adds_setup() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!((again.ledger_added, again.gateway_added), (0, 0));
@@ -329,6 +333,7 @@ fn conflicts_keep_local_unless_the_backup_should_win() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!((kept.providers_replaced, kept.budgets_replaced), (0, 0));
@@ -343,6 +348,7 @@ fn conflicts_keep_local_unless_the_backup_should_win() {
         &bundle,
         &everything(),
         Conflict::UseBackup,
+        true,
     )
     .unwrap();
     assert_eq!(
@@ -400,9 +406,10 @@ fn settings_keep_what_belongs_to_this_computer() {
         &bundle,
         &sections,
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
-    assert!(result.settings_restored && result.restart_suggested);
+    assert!(result.settings.unwrap().changed > 0 && result.restart_suggested);
     let restored = settings::load_settings_result(&new.app).unwrap();
     assert_eq!(restored.scan_interval_secs, 1800);
     assert_eq!(
@@ -434,6 +441,7 @@ fn only_the_picked_sections_are_restored() {
         &bundle,
         &sections,
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(result.ledger_added, 0);
@@ -761,6 +769,7 @@ fn cumulative_scan_state_travels_with_the_ledger() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     // Missing keys come in; a later generation wins either way.
@@ -776,6 +785,7 @@ fn cumulative_scan_state_travels_with_the_ledger() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(state(&new, "src-e"), Some((40, 0)));
@@ -815,6 +825,7 @@ fn gateway_requests_restore_only_onto_the_computer_that_made_them() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(result.gateway_added, 0);
@@ -851,6 +862,7 @@ fn restored_gateway_hours_never_overwrite_cloud_history() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     let coverage = accounting::coverage_of(new.gateway.dir()).unwrap().unwrap();
@@ -868,6 +880,7 @@ fn restored_gateway_hours_never_overwrite_cloud_history() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     let coverage = accounting::coverage_of(new.gateway.dir()).unwrap().unwrap();
@@ -931,6 +944,7 @@ fn only_changed_prices_travel_and_merge_by_model() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert!(result.prices_restored);
@@ -981,6 +995,7 @@ fn restoring_prices_over_an_online_table_keeps_only_the_backed_up_overrides() {
         &bundle,
         &everything(),
         Conflict::UseBackup,
+        true,
     )
     .unwrap();
     assert!(result.prices_restored);
@@ -1038,6 +1053,7 @@ fn a_cumulative_source_scanned_on_both_sides_is_not_counted_twice() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(result.ledger_added, 1);
@@ -1180,6 +1196,7 @@ fn another_computers_rows_are_restored_and_its_unuploaded_ones_counted() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(result.ledger_added, 4);
@@ -1246,6 +1263,7 @@ fn legacy_backup_machine_fills_missing_cloud_local_rows() {
         &missing_bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(result.ledger_added, 1);
@@ -1283,6 +1301,7 @@ fn legacy_backup_machine_fills_missing_cloud_local_rows() {
         &values_bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(result.ledger_added, 2);
@@ -1398,6 +1417,7 @@ fn legacy_local_alias_rows_are_restored_under_the_current_device_id() {
         &bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(result.ledger_added, 2);
@@ -1458,6 +1478,7 @@ fn legacy_local_alias_rows_are_restored_under_the_current_device_id() {
         &foreign_bundle,
         &everything(),
         Conflict::KeepLocal,
+        true,
     )
     .unwrap();
     assert_eq!(

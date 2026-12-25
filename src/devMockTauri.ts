@@ -2644,13 +2644,14 @@ export function installDevMockTauri() {
           providersWithoutKey: ['deepseek', 'openrouter'],
           routingGroups: [{ id: 'coding', name: 'coding', status: 'new' }, { id: 'cheap', name: 'cheap', status: 'new' }],
           budgets: [{ id: 'daily-cost', name: 'daily-cost', status: 'new' }],
-          settings: 'differs', prices: 'same', quotaAlerts: 'differs',
+          settings: 'differs', settingDiffs: { changedHere: 2, untouchedHere: 5 }, prices: 'same',
+          quotaAlerts: 'differs', quotaAlertDiffs: { changedHere: 0, untouchedHere: 1 }, fillUntouched: true,
         };
       case 'local_backup_apply':
         return {
           snapshot: '<app data>/backups/pre-restore-20261024-123000-000', ledgerAdded: 46_977, gatewayAdded: 1_904,
           providersAdded: 1, providersReplaced: 0, providersNeedKey: ['deepseek'], groupsAdded: 2, groupsReplaced: 0, groupsSkipped: [],
-          budgetsAdded: 1, budgetsReplaced: 0, settingsRestored: true, pricesRestored: false, quotaAlertsRestored: true, restartSuggested: true,
+          budgetsAdded: 1, budgetsReplaced: 0, settings: { changed: 5, kept: 2 }, pricesRestored: false, quotaAlerts: { changed: 1, kept: 0 }, restartSuggested: true,
         };
       case 'local_backup_save_auto': {
         const input = (payload.input ?? {}) as Record<string, unknown>;

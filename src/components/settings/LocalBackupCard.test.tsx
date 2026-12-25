@@ -24,8 +24,11 @@ const preview: LocalBackupPreview = {
   routingGroups: [],
   budgets: [{ id: 'daily', name: 'daily', status: 'same' }],
   settings: 'differs',
+  settingDiffs: { changedHere: 1, untouchedHere: 2 },
   prices: 'same',
   quotaAlerts: null,
+  quotaAlertDiffs: { changedHere: 0, untouchedHere: 0 },
+  fillUntouched: true,
 };
 
 describe('LocalBackupCard', () => {
@@ -60,7 +63,7 @@ describe('LocalBackupCard', () => {
         return {
           snapshot: '/app/backups/pre-restore-1', ledgerAdded: 2, gatewayAdded: 0, providersAdded: 1, providersReplaced: 0,
           providersNeedKey: ['p1'], groupsAdded: 0, groupsReplaced: 0, groupsSkipped: [], budgetsAdded: 0, budgetsReplaced: 0,
-          settingsRestored: true, pricesRestored: false, quotaAlertsRestored: false, restartSuggested: true,
+          settings: { changed: 2, kept: 1 }, pricesRestored: false, quotaAlerts: null, restartSuggested: true,
         };
       }
       return status;
@@ -77,6 +80,7 @@ describe('LocalBackupCard', () => {
     expect(screen.getByText(/本机还没有 API key.*p1/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '恢复选中的部分' }));
     expect(await screen.findByText(/已恢复：账本 2 行/)).toBeInTheDocument();
+    expect(screen.getByText('设置：改了 2 项，保留本机 1 项。')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '退出 TokenLedger' })).toBeInTheDocument();
     expect(vi.mocked(invoke)).toHaveBeenCalledWith('local_backup_apply', {
       input: {
@@ -85,6 +89,7 @@ describe('LocalBackupCard', () => {
         digest: 'cd'.repeat(32),
         sections: defaultSections(preview),
         conflict: 'keepLocal',
+        fillUntouched: true,
       },
     });
   });
@@ -137,6 +142,21 @@ describe('LocalBackupCard', () => {
     expect(screen.queryByRole('button', { name: '恢复选中的部分' })).not.toBeInTheDocument();
     expect(path).toHaveValue('/backups/test.tlbackup');
     expect(pass).toHaveValue('');
+  });
+
+  it('在用的电脑默认不补没改过的设置；选用备份覆盖时不再问', async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => cmd === 'local_backup_preview'
+      ? { ...preview, fillUntouched: false, ledger: { ...preview.ledger, cleanedUp: 2 } } : status);
+    render(<LocalBackupCard />);
+    fireEvent.change(await screen.findByLabelText('备份文件'), { target: { value: '/b.tlbackup' } });
+    fireEvent.change(screen.getAllByLabelText('备份密码')[1], { target: { value: 'long enough' } });
+    fireEvent.click(screen.getByRole('button', { name: '预览备份' }));
+    const fill = await screen.findByRole('checkbox', { name: '本机没改过的 2 项设置，用备份里的补上' });
+    expect(fill).not.toBeChecked();
+    expect(screen.getByText('3 项与本机不同，其中 1 项你在本机改过')).toBeInTheDocument();
+    expect(screen.getByText(/其中 2 行是你清理过的旧记录/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: '用备份里的覆盖' }));
+    expect(screen.queryByRole('checkbox', { name: /用备份里的补上/ })).not.toBeInTheDocument();
   });
 
   it('defaultSections 不勾与本机相同或备份里没有的部分', () => {
