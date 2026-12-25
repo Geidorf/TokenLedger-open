@@ -82,10 +82,10 @@ impl AlertKind {
 
     fn label(self) -> &'static str {
         match self {
-            Self::Budget => "预算提醒",
-            Self::Quota => "额度提醒",
-            Self::Anomaly => "用量异常",
-            Self::PeriodReport => "用量报告",
+            Self::Budget => pick!("预算提醒", "Budget alert"),
+            Self::Quota => pick!("额度提醒", "Quota alert"),
+            Self::Anomaly => pick!("用量异常", "Usage anomaly"),
+            Self::PeriodReport => pick!("用量报告", "Usage report"),
         }
     }
 }
@@ -237,10 +237,14 @@ pub(crate) struct KeyringStore {
 
 fn keyring_entry(id: &str) -> Result<keyring::Entry, String> {
     if !valid_id(id) {
-        return Err("Webhook 配置 ID 无效。".to_string());
+        return Err(msg!("Webhook 配置 ID 无效。", "The webhook ID is invalid."));
     }
-    keyring::Entry::new(KEYRING_SERVICE, &format!("{KEYRING_ACCOUNT_PREFIX}{id}"))
-        .map_err(|_| "无法访问系统钥匙串。".to_string())
+    keyring::Entry::new(KEYRING_SERVICE, &format!("{KEYRING_ACCOUNT_PREFIX}{id}")).map_err(|_| {
+        msg!(
+            "无法访问系统钥匙串。",
+            "Could not access the system keychain."
+        )
+    })
 }
 
 impl CredentialStore for KeyringStore {
@@ -252,13 +256,25 @@ impl CredentialStore for KeyringStore {
         let raw = match keyring_entry(id)?.get_password() {
             Ok(raw) => raw,
             Err(keyring::Error::NoEntry) => return Ok(None),
-            Err(_) => return Err("无法读取系统钥匙串里的 Webhook 地址。".to_string()),
+            Err(_) => {
+                return Err(msg!(
+                    "无法读取系统钥匙串里的 Webhook 地址。",
+                    "Could not read the webhook address from the system keychain."
+                ))
+            }
         };
         if raw.len() > MAX_CREDENTIAL_BYTES {
-            return Err("钥匙串里的 Webhook 记录无效，请重新填写地址。".to_string());
+            return Err(msg!(
+                "钥匙串里的 Webhook 记录无效，请重新填写地址。",
+                "The webhook record in the keychain is invalid. Enter the address again."
+            ));
         }
-        let credential: StoredCredential = serde_json::from_str(&raw)
-            .map_err(|_| "钥匙串里的 Webhook 记录无效，请重新填写地址。".to_string())?;
+        let credential: StoredCredential = serde_json::from_str(&raw).map_err(|_| {
+            msg!(
+                "钥匙串里的 Webhook 记录无效，请重新填写地址。",
+                "The webhook record in the keychain is invalid. Enter the address again."
+            )
+        })?;
         cache.insert(id.to_string(), credential.clone());
         Ok(Some(credential))
     }
@@ -267,9 +283,12 @@ impl CredentialStore for KeyringStore {
         let raw = serde_json::to_string(credential).map_err(|error| error.to_string())?;
         let mut cache = poisoned_lock::lock(&self.cache);
         cache.remove(id);
-        keyring_entry(id)?
-            .set_password(&raw)
-            .map_err(|_| "无法写入系统钥匙串。".to_string())?;
+        keyring_entry(id)?.set_password(&raw).map_err(|_| {
+            msg!(
+                "无法写入系统钥匙串。",
+                "Could not write to the system keychain."
+            )
+        })?;
         cache.insert(id.to_string(), credential.clone());
         Ok(())
     }
@@ -279,7 +298,10 @@ impl CredentialStore for KeyringStore {
         cache.remove(id);
         match keyring_entry(id)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(_) => Err("无法从系统钥匙串删除 Webhook 地址。".to_string()),
+            Err(_) => Err(msg!(
+                "无法从系统钥匙串删除 Webhook 地址。",
+                "Could not delete the webhook address from the system keychain."
+            )),
         }
     }
 }
@@ -303,7 +325,12 @@ pub(crate) fn valid_id(id: &str) -> bool {
 /// 取不到随机数就不添加：ID 重复会让两个 Webhook 共用钥匙串里的同一个地址。
 fn new_id() -> Result<String, String> {
     let mut raw = [0_u8; 8];
-    getrandom::fill(&mut raw).map_err(|error| format!("生成 Webhook ID 失败：{error}"))?;
+    getrandom::fill(&mut raw).map_err(|error| {
+        msg!(
+            "生成 Webhook ID 失败：{error}",
+            "Could not create a webhook ID: {error}"
+        )
+    })?;
     Ok(format!("wh-{}", crate::stable_hash::hex(&raw)))
 }
 
@@ -330,9 +357,9 @@ fn sanitize_name(name: &str, platform: WebhookPlatform) -> String {
 
 fn default_name(platform: WebhookPlatform) -> &'static str {
     match platform {
-        WebhookPlatform::Feishu => "飞书群",
-        WebhookPlatform::Dingtalk => "钉钉群",
-        WebhookPlatform::Wecom => "企业微信群",
+        WebhookPlatform::Feishu => pick!("飞书群", "Feishu group"),
+        WebhookPlatform::Dingtalk => pick!("钉钉群", "DingTalk group"),
+        WebhookPlatform::Wecom => pick!("企业微信群", "WeCom group"),
         WebhookPlatform::Slack => "Slack",
         WebhookPlatform::Discord => "Discord",
         WebhookPlatform::Generic => "Webhook",
@@ -392,7 +419,10 @@ pub(crate) fn load_settings(app_data_dir: &Path) -> AlertWebhookSettings {
 fn save_settings(app_data_dir: &Path, settings: &AlertWebhookSettings) -> Result<(), String> {
     let bytes = serde_json::to_vec(settings).map_err(|error| error.to_string())?;
     if bytes.len() > MAX_SETTINGS_BYTES {
-        return Err("Webhook 设置过大。".to_string());
+        return Err(msg!(
+            "Webhook 设置过大。",
+            "The webhook settings are too large."
+        ));
     }
     crate::private_app_data::write_private_app_data_file(app_data_dir, SETTINGS_FILE, &bytes)
 }
@@ -454,12 +484,20 @@ pub(crate) fn upsert_endpoint(
                 .endpoints
                 .iter()
                 .position(|endpoint| endpoint.id == id)
-                .ok_or_else(|| "这个 Webhook 已被删除，请刷新后重试。".to_string())?,
+                .ok_or_else(|| {
+                    msg!(
+                        "这个 Webhook 已被删除，请刷新后重试。",
+                        "This webhook has been deleted. Refresh and try again."
+                    )
+                })?,
         ),
         None => None,
     };
     if existing.is_none() && settings.endpoints.len() >= MAX_ENDPOINTS {
-        return Err(format!("最多添加 {MAX_ENDPOINTS} 个 Webhook。"));
+        return Err(msg!(
+            "最多添加 {MAX_ENDPOINTS} 个 Webhook。",
+            "You can add up to {MAX_ENDPOINTS} webhooks."
+        ));
     }
     let id = input.id.clone().map_or_else(new_id, Ok)?;
     let previous = existing.map(|index| settings.endpoints[index].clone());
@@ -491,11 +529,16 @@ pub(crate) fn upsert_endpoint(
         .filter(|url| !url.is_empty())
     {
         Some(url) => payload::normalize_url(input.platform, url)?,
-        None if platform_changed => return Err("换了平台，请重新填写 Webhook 地址。".to_string()),
+        None if platform_changed => {
+            return Err(msg!(
+                "换了平台，请重新填写 Webhook 地址。",
+                "The platform changed. Enter the webhook address again."
+            ))
+        }
         None => stored
             .as_ref()
             .map(|stored| stored.url.clone())
-            .ok_or_else(|| "请填写 Webhook 地址。".to_string())?,
+            .ok_or_else(|| msg!("请填写 Webhook 地址。", "Enter the webhook address."))?,
     };
     let same_host = stored
         .as_ref()
@@ -531,7 +574,10 @@ pub(crate) fn upsert_endpoint(
     // that is actually stored against the size `load` accepts.
     let serialized = serde_json::to_string(&credential).map_err(|error| error.to_string())?;
     if serialized.len() > MAX_CREDENTIAL_BYTES {
-        return Err("Webhook 地址或签名密钥过长。".to_string());
+        return Err(msg!(
+            "Webhook 地址或签名密钥过长。",
+            "The webhook address or signing secret is too long."
+        ));
     }
     if stored.as_ref() != Some(&credential) {
         store.save(&id, &credential)?;
@@ -686,10 +732,12 @@ fn current_credential(
     if !unchanged {
         return Ok(None);
     }
-    store
-        .load(&planned.id)?
-        .map(Some)
-        .ok_or_else(|| "钥匙串里找不到这个 Webhook 的地址，请重新填写。".to_string())
+    store.load(&planned.id)?.map(Some).ok_or_else(|| {
+        msg!(
+            "钥匙串里找不到这个 Webhook 的地址，请重新填写。",
+            "The keychain has no address for this webhook. Enter it again."
+        )
+    })
 }
 
 /// Sends planned messages one after another. Each send first checks that
@@ -712,7 +760,7 @@ pub(crate) async fn run_deliveries<F, Fut>(
             current_credential(&dir, store, &endpoint)
         })
         .await
-        .map_err(|_| "读取钥匙串失败。".to_string())
+        .map_err(|_| msg!("读取钥匙串失败。", "Could not read the keychain."))
         .and_then(|checked| checked);
         let result = match checked {
             Ok(None) => {
@@ -760,8 +808,13 @@ async fn deliver(
     let id = endpoint.id.clone();
     let credential = tauri::async_runtime::spawn_blocking(move || store.load(&id))
         .await
-        .map_err(|_| "读取钥匙串失败。".to_string())??
-        .ok_or_else(|| "钥匙串里找不到这个 Webhook 的地址，请重新填写。".to_string())?;
+        .map_err(|_| msg!("读取钥匙串失败。", "Could not read the keychain."))??
+        .ok_or_else(|| {
+            msg!(
+                "钥匙串里找不到这个 Webhook 的地址，请重新填写。",
+                "The keychain has no address for this webhook. Enter it again."
+            )
+        })?;
     send_with(endpoint, &credential, message).await
 }
 
@@ -774,7 +827,12 @@ pub(crate) async fn send(
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
         .build()
-        .map_err(|_| "无法创建网络连接。".to_string())?;
+        .map_err(|_| {
+            msg!(
+                "无法创建网络连接。",
+                "Could not create a network connection."
+            )
+        })?;
     let mut builder = client.post(&request.url).body(request.body.clone());
     for (name, value) in &request.headers {
         builder = builder.header(*name, value);
@@ -791,11 +849,17 @@ pub(crate) async fn send(
 
 fn describe_error(error: &reqwest::Error) -> String {
     if error.is_timeout() {
-        "连接超时。".to_string()
+        msg!("连接超时。", "The connection timed out.")
     } else if error.is_connect() {
-        "连不上平台服务器，检查网络或代理。".to_string()
+        msg!(
+            "连不上平台服务器，检查网络或代理。",
+            "Could not reach the platform’s server. Check your network or proxy."
+        )
     } else {
-        "发送失败，网络请求出错。".to_string()
+        msg!(
+            "发送失败，网络请求出错。",
+            "Sending failed because of a network error."
+        )
     }
 }
 
@@ -803,11 +867,12 @@ fn describe_error(error: &reqwest::Error) -> String {
 /// the body, so an unread body is an unconfirmed delivery.
 async fn read_capped(mut response: reqwest::Response) -> Result<String, String> {
     let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| "读取平台回包失败，无法确认是否送达。".to_string())?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|_| {
+        msg!(
+            "读取平台回包失败，无法确认是否送达。",
+            "Could not read the platform’s reply, so delivery is not confirmed."
+        )
+    })? {
         let room = MAX_RESPONSE_BYTES.saturating_sub(bytes.len());
         bytes.extend_from_slice(&chunk[..chunk.len().min(room)]);
         if bytes.len() >= MAX_RESPONSE_BYTES {
@@ -820,9 +885,12 @@ async fn read_capped(mut response: reqwest::Response) -> Result<String, String> 
 fn test_message() -> MessageText {
     MessageText {
         kind_key: "test",
-        kind_label: "测试",
-        title: "Webhook 已接通".to_string(),
-        body: "收到这条消息，说明 TokenLedger 的提醒可以推送到这里了。".to_string(),
+        kind_label: pick!("测试", "Test"),
+        title: msg!("Webhook 已接通", "Webhook connected"),
+        body: msg!(
+            "收到这条消息，说明 TokenLedger 的提醒可以推送到这里了。",
+            "If you can read this, TokenLedger alerts can reach this chat."
+        ),
         cost: None,
     }
 }
@@ -839,7 +907,7 @@ pub async fn test_alert_webhook(
     id: String,
 ) -> Result<TestResult, String> {
     if !valid_id(&id) {
-        return Err("Webhook 配置 ID 无效。".to_string());
+        return Err(msg!("Webhook 配置 ID 无效。", "The webhook ID is invalid."));
     }
     let now = Utc::now();
     {
@@ -850,7 +918,10 @@ pub async fn test_alert_webhook(
         {
             return Ok(TestResult {
                 ok: false,
-                error: Some("刚刚测试过，请稍等几秒再试。".to_string()),
+                error: Some(msg!(
+                    "刚刚测试过，请稍等几秒再试。",
+                    "You just ran a test. Wait a few seconds and try again."
+                )),
             });
         }
         last.insert(id.clone(), now);
@@ -861,7 +932,12 @@ pub async fn test_alert_webhook(
         .endpoints
         .into_iter()
         .find(|endpoint| endpoint.id == id)
-        .ok_or_else(|| "这个 Webhook 已被删除，请刷新后重试。".to_string())?;
+        .ok_or_else(|| {
+            msg!(
+                "这个 Webhook 已被删除，请刷新后重试。",
+                "This webhook has been deleted. Refresh and try again."
+            )
+        })?;
     let result = deliver(keyring_store(), &endpoint, &test_message()).await;
     let outcome = DeliveryResult {
         at: Utc::now(),

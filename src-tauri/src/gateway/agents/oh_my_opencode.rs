@@ -149,8 +149,9 @@ fn opencode_provider(path: &Path) -> Option<Map<String, Value>> {
 fn warnings(docs: &Docs, opencode: &Path) -> Vec<String> {
     let mut out = Vec::new();
     match opencode_provider(opencode) {
-        None => out.push(format!(
+        None => out.push(msg!(
             "oh-my-opencode 的子 Agent 经由 OpenCode 里名为 {PROVIDER_ID} 的供应商访问网关，但 {} 里还没有它：请先在上方接入 OpenCode。",
+            "oh-my-opencode’s sub-agents reach the gateway through the OpenCode provider named {PROVIDER_ID}, but {} does not have it yet: connect OpenCode above first.",
             opencode.display()
         )),
         Some(provider) => {
@@ -162,8 +163,9 @@ fn warnings(docs: &Docs, opencode: &Path) -> Vec<String> {
                 .collect();
             missing.dedup();
             for model in missing {
-                out.push(format!(
-                    "子 Agent 与任务类别用的模型 {model} 不在 OpenCode 的 {PROVIDER_ID} 供应商里，OpenCode 会找不到它：在 OpenCode 接入里选一次这个模型即可登记。"
+                out.push(msg!(
+                    "子 Agent 与任务类别用的模型 {model} 不在 OpenCode 的 {PROVIDER_ID} 供应商里，OpenCode 会找不到它：在 OpenCode 接入里选一次这个模型即可登记。",
+                    "The model {model} used by sub-agents and task categories is not in OpenCode’s {PROVIDER_ID} provider, so OpenCode will not find it. Choose this model once when connecting OpenCode to register it."
                 ));
             }
         }
@@ -176,9 +178,10 @@ fn warnings(docs: &Docs, opencode: &Path) -> Vec<String> {
             .map(|(_, name)| name)
             .collect();
         if !chained.is_empty() {
-            out.push(format!(
+            out.push(msg!(
                 "{} 设置了 models 模型链，可能先于这里写入的 model 生效。",
-                chained.join("、")
+                "{} sets a models chain, which may take effect before the model written here.",
+                chained.join(pick!("、", ", "))
             ));
         }
     }
@@ -187,13 +190,17 @@ fn warnings(docs: &Docs, opencode: &Path) -> Vec<String> {
         .any(|var| std::env::var_os(var).is_some_and(|value| !value.is_empty()))
     {
         out.push(
-            "检测到 OMO_PROFILE 或 OCX_PROFILE：所选配置档 profiles.<名字> 里的 [opencode] 设置会覆盖这里。"
-                .to_string(),
+            msg!(
+                "检测到 OMO_PROFILE 或 OCX_PROFILE：所选配置档 profiles.<名字> 里的 [opencode] 设置会覆盖这里。",
+                "OMO_PROFILE or OCX_PROFILE is set: the [opencode] settings in the chosen profiles.<name> override these."
+            ),
         );
     }
     out.push(
-        "只改子 Agent（oracle、librarian、explore、metis、momus、sisyphus-junior）与内置任务类别（quick、writing、ultrabrain 等 9 个）的模型；主会话沿用 OpenCode 的模型，multimodal-looker 需要识图模型，保持原样。项目目录里的 .omo/omo.jsonc 优先级更高。"
-            .to_string(),
+        msg!(
+            "只改子 Agent（oracle、librarian、explore、metis、momus、sisyphus-junior）与内置任务类别（quick、writing、ultrabrain 等 9 个）的模型；主会话沿用 OpenCode 的模型，multimodal-looker 需要识图模型，保持原样。项目目录里的 .omo/omo.jsonc 优先级更高。",
+            "Only the models of the sub-agents (oracle, librarian, explore, metis, momus, sisyphus-junior) and the built-in task categories (quick, writing, ultrabrain and others, 9 in all) are changed. The main session keeps OpenCode’s model, and multimodal-looker needs a vision model, so it is left as is. A .omo/omo.jsonc in the project folder has higher priority."
+        ),
     );
     out
 }

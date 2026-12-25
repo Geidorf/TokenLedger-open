@@ -19,7 +19,12 @@ fn cleanup_date(date: &str) -> Result<NaiveDate, String> {
     NaiveDate::parse_from_str(date, "%Y-%m-%d")
         .ok()
         .filter(|parsed| parsed.to_string() == date)
-        .ok_or_else(|| "日期格式必须为 YYYY-MM-DD".to_string())
+        .ok_or_else(|| {
+            msg!(
+                "日期格式必须为 YYYY-MM-DD",
+                "The date must be written as YYYY-MM-DD"
+            )
+        })
 }
 
 /// 账本时间是本地时间，日期的起点就是当天零点。
@@ -67,23 +72,29 @@ pub fn cleanup_db_impl(app: &AppContext, date: String) -> Result<Value, String> 
     drop(snapshot_writer);
     crate::usage::refresh_query_snapshot(app);
 
-    let mut message =
-        format!("成功清理了 {affected} 条在 {date} 之前的记录，以后扫描也不会再带回来");
+    let mut message = msg!(
+        "成功清理了 {affected} 条在 {date} 之前的记录，以后扫描也不会再带回来",
+        "Removed {affected} records from before {date}. Later scans will not bring them back"
+    );
     if affected > 0 {
         cache::invalidate_all(&db_path);
         // 删除只会把页面挂到空闲链表上，文件不会变小；清理本来就是用户确认过的
         // 重操作，顺手回收超过一成的空闲页，用户才能看到“清理”真的释放了磁盘。
         match db::reclaim_space_if_fragmented(&db_path, CLEANUP_RECLAIM_MIN_FREE_RATIO) {
             Ok(Some(reclaimed)) => {
-                message.push_str(&format!(
+                message.push_str(&msg!(
                     "，并回收了 {} 磁盘空间",
+                    ", and reclaimed {} of disk space",
                     format_megabytes(reclaimed.freed_bytes())
                 ));
             }
             Ok(None) => {}
             Err(error) => {
                 log::warn!("post-cleanup vacuum skipped: {error}");
-                message.push_str("；空间回收未完成，可稍后在“数据库概览”手动回收");
+                message.push_str(pick!(
+                    "；空间回收未完成，可稍后在“数据库概览”手动回收",
+                    ". Space was not reclaimed; you can do it later under “Database overview”"
+                ));
             }
         }
     }
@@ -101,11 +112,14 @@ pub fn format_megabytes(bytes: u64) -> String {
 /// 用户在设置页显式触发的空间回收；不改数据，因此不动统计缓存。
 pub fn reclaim_db_space_impl(app: &AppContext) -> Result<Value, String> {
     let db_path = app.db_path();
-    let reclaimed = db::reclaim_space(&db_path)
-        .map_err(|e| format!("空间回收失败：{e}。若正在扫描或同步，请稍后再试"))?;
+    let reclaimed = db::reclaim_space(&db_path).map_err(|e| {
+        msg!(
+            "空间回收失败：{e}。若正在扫描或同步，请稍后再试",
+            "Could not reclaim space: {e}. If a scan or sync is running, try again later"
+        )
+    })?;
     Ok(json!({
-        "message": format!(
-            "已回收 {}，数据库现为 {}",
+        "message": msg!("已回收 {}，数据库现为 {}", "Reclaimed {}. The database is now {}",
             format_megabytes(reclaimed.freed_bytes()),
             format_megabytes(reclaimed.after_bytes)
         ),
@@ -146,7 +160,11 @@ pub fn reset_local_sync_impl(app: &AppContext) -> Result<Value, String> {
         )
         .map_err(|e| e.to_string())?;
     Ok(json!({
-        "message": format!("本地同步状态重置成功，并已加入云端清理队列，共标记 {} 条历史日志为未同步", affected)
+        "message": msg!(
+            "本地同步状态重置成功，并已加入云端清理队列，共标记 {} 条历史日志为未同步",
+            "Local sync state was reset and queued for cloud cleanup. {} past records are marked as not synced",
+            affected
+        )
     }))
 }
 

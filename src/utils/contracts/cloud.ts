@@ -1,3 +1,4 @@
+import { t, type MessageKey } from '../../i18n';
 import type { AppSettings, StatsData } from '../../types';
 
 export type CloudFailureKind = 'session-expired' | 'capability-missing' | 'offline' | 'permission' | 'range-unsupported' | 'service';
@@ -76,7 +77,7 @@ export function resolveWallpaperConsentSettings(
   ) {
     return {
       kind: 'blocked',
-      message: '历史设置选择了云端壁纸。请先完成登录、Stats v2 验证和首次同步；授权仍保持暂停。',
+      message: t('cloudCheck.wallpaperNotReady'),
     };
   }
 
@@ -93,13 +94,13 @@ export function resolveWallpaperConsentSettings(
   };
 }
 
-const CLOUD_FAILURE_LABELS: Record<CloudFailureKind, string> = {
-  'session-expired': '登录状态已过期',
-  'capability-missing': '云端版本不兼容',
-  offline: '网络连接中断',
-  permission: '云端权限不足',
-  'range-unsupported': '云端范围受限',
-  service: '云端服务暂不可用',
+const CLOUD_FAILURE_LABEL_KEYS: Record<CloudFailureKind, MessageKey> = {
+  'session-expired': 'cloudFailure.sessionExpired',
+  'capability-missing': 'cloudFailure.capabilityMissing',
+  offline: 'cloudFailure.offline',
+  permission: 'cloudFailure.permission',
+  'range-unsupported': 'cloudFailure.rangeUnsupported',
+  service: 'cloudFailure.service',
 };
 
 /**
@@ -131,7 +132,7 @@ const RUST_CLOUD_FAILURE_RULES: readonly RustCloudFailureRule[] = [
   [/Cloud capability '[^']*' is unavailable\./, 'capability-missing'], // MissingSignature
   // CUSTOM_RANGE_CLOUD_UNSUPPORTED：旧服务器（v2 签名缺失，或有签名但未跑日期迁移）诚实降级的统一措辞，
   // 不是云端服务故障，不能归入「云端服务暂不可用」（T10.180、T10.185）。
-  [/暂不支持自定义日期范围/, 'range-unsupported'],
+  [/暂不支持自定义日期范围|do not support custom date ranges/, 'range-unsupported'],
   // AuthRequired：Rust 把 HTTP 401 与 403 合成这一句（classify_cloud_rpc_failure），前端分不出是哪一个；
   // 原文要求重新登录，看板能做的也只有重新登录。
   [/Cloud session is not authorized\. Please sign in again\./, 'session-expired'],
@@ -166,7 +167,7 @@ const RUST_CLOUD_FAILURE_RULES: readonly RustCloudFailureRule[] = [
 ];
 
 function describeCloudFailure(kind: CloudFailureKind, message: string): CloudFailureDescription {
-  return { kind, label: CLOUD_FAILURE_LABELS[kind], message };
+  return { kind, label: t(CLOUD_FAILURE_LABEL_KEYS[kind]), message };
 }
 
 /**
@@ -179,8 +180,12 @@ function describeCloudFailure(kind: CloudFailureKind, message: string): CloudFai
  */
 export function classifyCloudFailure(value: unknown): CloudFailureDescription {
   const message = value instanceof Error ? value.message : String(value ?? '');
-  for (const [kind, label] of Object.entries(CLOUD_FAILURE_LABELS) as Array<[CloudFailureKind, string]>) {
-    if (message.startsWith(`${label}：`)) return describeCloudFailure(kind, message.slice(label.length + 1));
+  // 存下来的标签可能是切换语言之前写的，两种语言都认。
+  for (const [kind, key] of Object.entries(CLOUD_FAILURE_LABEL_KEYS) as Array<[CloudFailureKind, MessageKey]>) {
+    for (const lang of ['zh', 'en'] as const) {
+      const prefix = t('cloudMsg.failure', { label: t(key, undefined, lang), message: '' }, lang);
+      if (message.startsWith(prefix)) return describeCloudFailure(kind, message.slice(prefix.length));
+    }
   }
   for (const [pattern, kind] of RUST_CLOUD_FAILURE_RULES) {
     const match = pattern.exec(message);
@@ -225,18 +230,18 @@ export function validateCloudConnectionConfig(
 ): string | null {
   const rawUrl = config.supabase_url.trim();
   const key = config.supabase_key.trim();
-  if (!rawUrl) return '请输入 Supabase Project URL';
+  if (!rawUrl) return t('cloudCheck.urlMissing');
   let url: URL;
   try {
     url = new URL(rawUrl);
   } catch {
-    return 'Project URL 格式无效';
+    return t('cloudCheck.urlInvalid');
   }
   const localHost = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
   if (url.protocol !== 'https:' && !(localHost && url.protocol === 'http:')) {
-    return 'Project URL 必须使用 HTTPS（本机开发环境除外）';
+    return t('cloudCheck.urlHttps');
   }
-  if (!key) return '请输入 publishable key 或旧版 anon key';
+  if (!key) return t('cloudCheck.keyMissing');
   const normalizedKey = key.toLowerCase();
   let jwtRole = '';
   const jwtParts = key.split('.');
@@ -259,16 +264,16 @@ export function validateCloudConnectionConfig(
     || normalizedKey.includes('service-role')
     || jwtRole === 'service_role'
   ) {
-    return '不能使用 secret/service role key，请改用 publishable key';
+    return t('cloudCheck.keySecret');
   }
-  if (key.length < 20) return '公开密钥长度异常，请重新复制完整 key';
+  if (key.length < 20) return t('cloudCheck.keyLength');
   return null;
 }
 
 export function validateCloudCredentials(email: string, password: string): string | null {
   const normalizedEmail = email.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return '请输入有效邮箱地址';
-  if (!password) return '请输入密码';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return t('cloudCheck.emailInvalid');
+  if (!password) return t('cloudCheck.passwordMissing');
   return null;
 }
 

@@ -357,7 +357,7 @@ test('数据库信息失败保留上次快照并明确刷新恢复路径', () =>
   assert.match(settings, /const \[dbInfoError, setDbInfoError\] = useState\(''\);/);
   assert.match(settings, /setDbInfoError\(''\);[\s\S]*setDbInfo\(await invoke<DbInfo>\('get_db_info'\)\)/);
   // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
-  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.dbFailed', \{ error: String\(err\) \}\);[\s\S]*setDbInfoError\(errorMessage\);/);
+  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.dbFailed', \{ error: causeText\(err\) \}\);[\s\S]*setDbInfoError\(errorMessage\);/);
   assert.match(dataHelp, /dbInfoError: string;/);
   assert.match(dataHelp, /const hasDbInfoSnapshot = dbInfo !== null;/);
   assert.match(dataHelp, /className="settings-data-error" role="alert"[\s\S]*dataHelp\.dbCard\.staleHint/);
@@ -1629,6 +1629,12 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
     assert.ok(match, `Rust 源码里找不到常量 ${name}`);
     return match[1];
   };
+  // 中英两句的常量（`language::Text`）：界面可能收到任一种，归类必须相同。
+  const rustTexts = (name) => {
+    const match = new RegExp(`const ${name}: crate::language::Text =\\s*crate::language::Text::new\\(\\s*"([^"]*)",\\s*"([^"]*)",?\\s*\\);`).exec(rust);
+    assert.ok(match, `Rust 源码里找不到双语常量 ${name}`);
+    return [match[1], match[2]];
+  };
   const format = (literal, ...values) => {
     let index = 0;
     return rustLiteral(literal).replace(/\{[a-z_]*\}/g, () => values[index++]);
@@ -1638,7 +1644,7 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
     [format("Cloud capability '{}' is unavailable.", 'get_dashboard_stats_v2'), 'capability-missing'],
     // 旧服务器诚实降级的统一措辞（含中文弯引号），原先写死中文原文的那条断言（T10.180 评审 P2-2、
     // T10.185 评审 FI-3a/FI-3b）改为直接读 Rust 常量，覆盖不变。
-    [rustConst('CUSTOM_RANGE_CLOUD_UNSUPPORTED'), 'range-unsupported'],
+    ...rustTexts('CUSTOM_RANGE_CLOUD_UNSUPPORTED').map((text) => [text, 'range-unsupported']),
     [rustLiteral('Cloud session is not authorized. Please sign in again.'), 'session-expired'],
     [format('Cloud RPC request failed (HTTP {status}).', '500'), 'service'],
     [format('Cloud RPC request failed (HTTP {status}).', '502'), 'service'],
@@ -3122,8 +3128,8 @@ test('quota dashboard is a continuous provider list without legacy hero, rings, 
   assert.match(source, /summaryProps=\{\{ 'aria-label': t\(/);
   assert.match(source, /t\('quota\.details\.sr'\)/);
   assert.match(source, /aria-label=\{t\('quota\.meterAria', \{ label: windowLabel \}\)\}/);
-  // 数字和条用同一个等级，旧读数两处都按「旧」画，与概览一致。
-  assert.match(source, /const level = effectiveStatus === 'stale' \? 'stale' : quotaLevel\(remainingDisplay \?\? 0\);/);
+  // 数字和条用同一个等级，与概览一致：旧读数按「旧」画，用完了的始终按告急画。
+  assert.match(source, /const level = effectiveStatus === 'stale' && !block\?\.self \? 'stale' : quotaLevel\(remainingDisplay \?\? 0\);/);
   assert.match(source, /className="quota-value-row" data-level=\{level\}/);
   assert.match(source, /<Meter percent=\{100 - used\} level=\{level\}/);
   assert.match(css, /\.quota-dashboard \{[\s\S]{0,360}display: grid;[\s\S]{0,360}grid-template-columns: 1fr;/);
@@ -3293,10 +3299,11 @@ test('company quota providers keep their daily/monthly filter while using the sh
 });
 
 test('all percentage quota meters expose localized available-value text', () => {
+  // 自己这个窗口用完时读「已用完，几点恢复」，其余读「N% 可用」。
   const source = readSource(
     path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
   assert.equal(
-    (source.match(/aria-valuetext=\{remainingDisplay === null \? undefined : t\('quota\.meterText', \{ n: remainingDisplay \}\)\}/g) || []).length,
+    (source.match(/aria-valuetext=\{remainingDisplay === null \? undefined : block\?\.self \? block\.text : t\('quota\.meterText', \{ n: remainingDisplay \}\)\}/g) || []).length,
     1,
   );
 });
@@ -4086,7 +4093,7 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   assert.match(nativeSource, /if start_minimized \{[\s\S]*?hide_main_window_to_tray\(app\.handle\(\)\);[\s\S]*?\} else \{[\s\S]*?show_main_window_from_tray\(app\.handle\(\)\);/);
   // T10.105a：托盘单击弹出挂件，菜单仍保留“显示窗口”作为主窗口恢复入口，并与退出隔开。
   assert.match(nativeSource, /TrayIconBuilder::with_id\(widget_window::TRAY_ID\)/);
-  assert.match(nativeSource, /tooltip\("TokenLedger · 悬停或单击查看托盘挂件 · 菜单显示窗口或退出"\)/);
+  assert.match(nativeSource, /tooltip\(pick!\(\s*"TokenLedger · 悬停或单击查看托盘挂件 · 菜单显示窗口或退出",/);
   assert.match(nativeSource, /items\(&\[\s*&show_i,\s*&widget_i,\s*&desktop_i,\s*&sampling_i,\s*&stop_sampling_i,\s*&menu_separator,\s*&quit_i,?\s*\]\)/, 'tray menu must keep recovery and sampling controls separate from exit');
   assert.match(nativeSource, /"content-sampling-stop" => \{[\s\S]*?gateway\.stop_content_sampling_from_tray\(/);
   const gatewaySource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'gateway', 'mod.rs'));
@@ -4100,7 +4107,7 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   // 托盘菜单勾选项“桌面小组件”与设置页开关同源；桌面小组件关闭/拖动分别回写开关与位置。
   assert.match(nativeSource, /TrayIconEvent::Enter \{[\s\S]*?tray_hover_widget_enabled[\s\S]*?widget_window::on_tray_enter\(/);
   assert.match(nativeSource, /TrayIconEvent::Leave \{[\s\S]*?widget_window::on_tray_leave\(/);
-  assert.match(nativeSource, /CheckMenuItemBuilder::with_id\(\s*"desktop-widget",\s*"桌面小组件（长驻桌面）",?\s*\)/);
+  assert.match(nativeSource, /CheckMenuItemBuilder::with_id\(\s*"desktop-widget",\s*DESKTOP_WIDGET\.get\(\),?\s*\)/);
   assert.match(nativeSource, /DESKTOP_WIDGET_LABEL \{[\s\S]*?widget_window::on_desktop_widget_closed\(/);
   assert.match(nativeSource, /WindowEvent::Moved\(position\)[\s\S]*?DESKTOP_WIDGET_LABEL[\s\S]*?widget_window::on_desktop_widget_moved\(/);
   assert.match(nativeSource, /"open-settings",\s*serde_json::json!\(\{ "anchor": anchor \}\)/);
@@ -4151,7 +4158,7 @@ test('pricing load failures retain the editor snapshot and expose a retry action
   // 竞态保护用权威的 beginRequest（ADR-ARCH-433）：这条守的是「读表前先清空错误」，
   // 不是「用 ++ 自增」这个写法。
   assert.match(settings, /const requestId = beginRequest\(pricesRequestId\);[\s\S]*setPricesLoadError\(''\);/);
-  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.pricesFailed', \{ error: String\(err\) \}\);[\s\S]*setPricesLoadError\(errorMessage\);/);
+  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.pricesFailed', \{ error: causeText\(err\) \}\);[\s\S]*setPricesLoadError\(errorMessage\);/);
   assert.match(pricing, /pricesLoadError: string;/);
   assert.match(pricing, /pricesLoading: boolean;/);
   assert.match(pricing, /onReloadPrices: \(\) => void \| Promise<void>;/);
@@ -4301,7 +4308,7 @@ test('报告文档头只有一个实现：两份导出都走 reportDocumentOpen'
   const digest = readSource(path.join(process.cwd(), 'src', 'utils', 'reportExport.ts'));
 
   for (const [name, source] of [['periodReportExport.ts', periodReport], ['reportExport.ts', digest]]) {
-    assert.match(source, /import \{ reportDocumentOpen \} from '\.\/reportHtml';/, `${name} 应引用共享外壳`);
+    assert.match(source, /import \{[^}]*\breportDocumentOpen\b[^}]*\} from '\.\/reportHtml';/, `${name} 应引用共享外壳`);
     assert.match(source, /reportDocumentOpen\(\{/, `${name} 应调用共享外壳`);
     // 头部约束（CSP / charset / color-scheme）不得再内联一份：那正是两份导出会各自漂移的地方。
     assert.doesNotMatch(source, /Content-Security-Policy/, `${name} 不应自带 CSP`);
@@ -5609,8 +5616,8 @@ test('钥匙串闸门清除失败必须向上暴露，而不是静默吞掉', ()
   // 删除这个标记是「停止再向系统要钥匙串」状态的唯一出口。删除失败却继续往下走，
   // 界面表现就是「点了重试，什么都没发生」，而闸门继续生效。
   assert.match(quota, /pub\(crate\) fn remove_private_app_data_file_checked\(\s*app_data_dir: &Path,\s*file_name: &str,\s*\) -> Result<\(\), String>/);
-  assert.match(commands, /const KEYRING_GATE_CLEAR_FAILED: &str =/);
-  assert.match(commands, /remove_private_app_data_file_checked\([\s\S]{0,160}?CLOUD_SESSION_KEYRING_FAILURE_FILE,[\s\S]{0,80}?\.map_err\(\|error\| format!\("\{KEYRING_GATE_CLEAR_FAILED\}（\{error\}）"\)\)\?;/);
+  assert.match(commands, /const KEYRING_GATE_CLEAR_FAILED: crate::language::Text =/);
+  assert.match(commands, /remove_private_app_data_file_checked\([\s\S]{0,160}?CLOUD_SESSION_KEYRING_FAILURE_FILE,[\s\S]{0,80}?\.map_err\(\|error\| \{\s*msg!\(\s*"\{KEYRING_GATE_CLEAR_FAILED\}（\{error\}）",[^)]*\)"\s*\)\s*\}\)\?;/);
   assert.doesNotMatch(
     commands,
     /crate::quota::remove_private_app_data_file\(\s*app\.app_data_dir\(\),\s*CLOUD_SESSION_KEYRING_FAILURE_FILE,/,
@@ -6524,7 +6531,8 @@ test('两块桌面挂件有唯一的名字，侧栏不再重复托盘的点击�
   // 只禁 JSX 上的旧标签；正文注释里为了说明这次改名，仍要允许提到旧文案。
   assert.doesNotMatch(widgetSection, /label="启动时显示桌面挂件"/);
   assert.match(nativeSource, /"显示 \/ 隐藏托盘挂件"/);
-  assert.match(nativeSource, /CheckMenuItemBuilder::with_id\(\s*"desktop-widget",\s*"桌面小组件（长驻桌面）",?\s*\)/);
+  assert.match(nativeSource, /const DESKTOP_WIDGET: Text = Text::new\(\s*"桌面小组件（长驻桌面）",/);
+  assert.match(nativeSource, /CheckMenuItemBuilder::with_id\(\s*"desktop-widget",\s*DESKTOP_WIDGET\.get\(\),?\s*\)/);
 });
 
 test('两块挂件各存一份内容配置，取值与 Rust 侧的闭合集合逐字对齐', () => {

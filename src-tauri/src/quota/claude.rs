@@ -100,10 +100,19 @@ impl FallbackCliFailure {
 
     pub(super) fn user_message(self) -> &'static str {
         match self {
-            Self::Unavailable => "未找到可执行的备用命令行，且 Claude 内置 /usage 回退未能返回额度",
-            Self::Timeout => "备用命令行读取 Claude 额度超时，请稍后重试",
+            Self::Unavailable => pick!(
+                "未找到可执行的备用命令行，且 Claude 内置 /usage 回退未能返回额度",
+                "No fallback command line was found, and Claude’s built-in /usage returned no quota"
+            ),
+            Self::Timeout => pick!(
+                "备用命令行读取 Claude 额度超时，请稍后重试",
+                "The fallback command line timed out reading the Claude quota. Try again later"
+            ),
             Self::ResponseInvalid => {
-                "备用命令行未返回可验证的 Claude 消费者额度，请在该工具中确认 Claude 来源已授权"
+                pick!(
+                    "备用命令行未返回可验证的 Claude 消费者额度，请在该工具中确认 Claude 来源已授权",
+                    "The fallback command line returned no verifiable Claude quota. Check in that tool that the Claude source is authorized"
+                )
             }
         }
     }

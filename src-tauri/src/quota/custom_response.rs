@@ -178,21 +178,21 @@ pub(super) fn parse_quota_response(
     let specs = [
         PercentWindowSpec {
             id: "key-daily",
-            label: "API Key 今日限额",
+            label: pick!("API Key 今日限额", "API key daily limit"),
             window_minutes: Some(1_440),
             used_paths: &[&["key_day_cost_cny"]],
             limit_paths: &[&["key_daily_limit_effective_cny"]],
         },
         PercentWindowSpec {
             id: "user-daily",
-            label: "用户今日限额",
+            label: pick!("用户今日限额", "User daily limit"),
             window_minutes: Some(1_440),
             used_paths: &[&["user_quota", "day_cost_cny"]],
             limit_paths: &[&["user_quota", "day_limit_cny"]],
         },
         PercentWindowSpec {
             id: "user-monthly",
-            label: "用户本月限额",
+            label: pick!("用户本月限额", "User monthly limit"),
             window_minutes: None,
             used_paths: &[&["user_quota", "month_cost_cny"]],
             limit_paths: &[&["user_quota", "month_limit_cny"]],

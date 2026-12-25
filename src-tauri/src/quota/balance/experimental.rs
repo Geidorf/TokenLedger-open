@@ -90,10 +90,19 @@ fn load_config(app_data_dir: &Path) -> Result<Vec<PlanConfig>, String> {
     let bytes = match read_bounded_private_file(app_data_dir, CONFIG_FILE, MAX_CONFIG_BYTES) {
         Ok(bytes) => bytes,
         Err(SnapshotFailure::Missing) => return Ok(Vec::new()),
-        Err(_) => return Err("无法安全读取实验来源配置。".to_string()),
+        Err(_) => {
+            return Err(msg!(
+                "无法安全读取实验来源配置。",
+                "Could not read the experimental source settings safely."
+            ))
+        }
     };
-    let file: ConfigFile =
-        serde_json::from_slice(&bytes).map_err(|_| "实验来源配置已损坏。".to_string())?;
+    let file: ConfigFile = serde_json::from_slice(&bytes).map_err(|_| {
+        msg!(
+            "实验来源配置已损坏。",
+            "The experimental source settings are damaged."
+        )
+    })?;
     let mut seen = HashSet::new();
     let valid = file.schema_version == CONFIG_SCHEMA_VERSION
         && file.plans.len() <= PlanVendor::ALL.len()
@@ -102,7 +111,10 @@ fn load_config(app_data_dir: &Path) -> Result<Vec<PlanConfig>, String> {
                 && seen.insert(plan.provider_id.clone())
         });
     if !valid {
-        return Err("实验来源配置版本不受支持。".to_string());
+        return Err(msg!(
+            "实验来源配置版本不受支持。",
+            "The version of the experimental source settings is not supported."
+        ));
     }
     Ok(file.plans)
 }
@@ -112,12 +124,24 @@ fn save_config(app_data_dir: &Path, plans: Vec<PlanConfig>) -> Result<(), String
         schema_version: CONFIG_SCHEMA_VERSION,
         plans,
     })
-    .map_err(|_| "无法保存实验来源配置。".to_string())?;
+    .map_err(|_| {
+        msg!(
+            "无法保存实验来源配置。",
+            "Could not save the experimental source settings."
+        )
+    })?;
     if bytes.len() > MAX_CONFIG_BYTES {
-        return Err("实验来源配置过大。".to_string());
+        return Err(msg!(
+            "实验来源配置过大。",
+            "The experimental source settings are too large."
+        ));
     }
-    atomic_write_private(app_data_dir, CONFIG_FILE, &bytes)
-        .map_err(|_| "无法安全保存实验来源配置。".to_string())
+    atomic_write_private(app_data_dir, CONFIG_FILE, &bytes).map_err(|_| {
+        msg!(
+            "无法安全保存实验来源配置。",
+            "Could not save the experimental source settings safely."
+        )
+    })
 }
 
 fn consent_current(config: &PlanConfig, risk_version: u32) -> bool {
@@ -181,7 +205,7 @@ fn set_plan_at(
     now: DateTime<Utc>,
 ) -> Result<Vec<ExperimentalPlanView>, String> {
     let vendor = PlanVendor::from_provider_id(&input.provider_id)
-        .ok_or_else(|| "未知的实验来源。".to_string())?;
+        .ok_or_else(|| msg!("未知的实验来源。", "Unknown experimental source."))?;
     let mut configs = load_config(app_data_dir)?;
     let index = match configs
         .iter()
@@ -200,20 +224,29 @@ fn set_plan_at(
     };
     if let Some(accepted) = input.accept_risk_version {
         if accepted != risk_version {
-            return Err("风险提示已更新，请重新阅读后再确认。".to_string());
+            return Err(msg!(
+                "风险提示已更新，请重新阅读后再确认。",
+                "The risk notice was updated. Read it again before confirming."
+            ));
         }
         configs[index].consented_risk_version = Some(accepted);
         configs[index].consented_at = Some(format_timestamp(now));
     }
     if input.enabled {
         if !consent_current(&configs[index], risk_version) {
-            return Err("开启前需要先确认风险提示。".to_string());
+            return Err(msg!(
+                "开启前需要先确认风险提示。",
+                "Confirm the risk notice before turning this on."
+            ));
         }
         let records = gateway::load_providers_readonly(&gateway_dir(app_data_dir))?;
         if matching_provider(&records, vendor).is_none() {
-            return Err(format!(
+            return Err(msg!(
                 "先在「供应商」页添加 {} 的官方地址并填入 API key。",
-                vendor.display_name().trim_end_matches(" 套餐")
+                "First add the official address of {} on the Providers page and enter the API key.",
+                vendor
+                    .display_name()
+                    .trim_end_matches(pick!(" 套餐", " plan"))
             ));
         }
     }

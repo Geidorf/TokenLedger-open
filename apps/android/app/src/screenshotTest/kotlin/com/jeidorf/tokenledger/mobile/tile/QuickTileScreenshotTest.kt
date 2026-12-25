@@ -43,26 +43,26 @@ import androidx.compose.ui.platform.LocalContext
  * 画一个近似的磁贴外形（图标 + 主行 + 副行，点亮/未激活两种底色），用来核对文字口径与截断。
  * 不是通知栏实拍，各厂商系统的磁贴外观不同。
  */
-private fun row(provider: String, window: String, percent: Int, rank: Int, status: QuotaProviderStatus = QuotaProviderStatus.Ok) =
+private fun row(provider: String, window: String, percent: Int, status: QuotaProviderStatus = QuotaProviderStatus.Ok) =
     WidgetQuotaBarRow(
         key = "$provider:$window", providerId = provider.lowercase(), providerName = provider, windowLabel = window,
         status = status, availableFraction = percent / 100f, availablePercent = percent, resetAtMillis = System.currentTimeMillis() + 49 * 60_000L + 30_000L,
-        freshnessAtMillis = System.currentTimeMillis() - 150_000L, rank = rank, groupOrder = rank
+        freshnessAtMillis = System.currentTimeMillis() - 150_000L
     )
 
 private val today = WidgetUsage(WidgetRange.Today, 12_400_000, 38.62, 120, System.currentTimeMillis(), null)
 
 private fun cases(look: TextLookup): List<Pair<String, QuickTileContent>> = listOf(
     "最紧额度" to quickTileContent(
-        WidgetState.Ready(WidgetQuota(emptyList(), listOf(row("Codex", "每周", 72, 0), row("Claude", "5 小时", 12, 1))), today),
+        WidgetState.Ready(WidgetQuota(emptyList(), listOf(row("Claude", "5 小时", 12), row("Codex", "每周", 72))), today),
         costMasked = false
     , look = look),
     "隐藏费用" to quickTileContent(
-        WidgetState.Ready(WidgetQuota(emptyList(), listOf(row("Codex", "每周", 72, 0))), today),
+        WidgetState.Ready(WidgetQuota(emptyList(), listOf(row("Codex", "每周", 72))), today),
         costMasked = true
     , look = look),
     "历史数据" to quickTileContent(
-        WidgetState.Ready(WidgetQuota(emptyList(), listOf(row("Claude", "5 小时", 40, 0, QuotaProviderStatus.Stale))), null),
+        WidgetState.Ready(WidgetQuota(emptyList(), listOf(row("Claude", "5 小时", 40, QuotaProviderStatus.Stale))), null),
         costMasked = false
     , look = look),
     "只有费用" to quickTileContent(WidgetState.Ready(WidgetQuota(emptyList(), emptyList()), today), costMasked = false, look = look),

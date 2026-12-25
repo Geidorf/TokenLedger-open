@@ -86,7 +86,7 @@ describe('usePriceEditor 价格表保存与导入（T10.171）', () => {
     invokeMock.mockReset();
     invokeMock.mockImplementation(async (command: string) => {
       if (command === 'get_prices') return current;
-      if (command === 'save_prices') return { message: 'Saved price overrides.', repriced: 0 };
+      if (command === 'save_prices') return { message: '价格已保存。', repriced: 0 };
       if (command === 'reset_prices') return { message: '已恢复默认价格。', prices: backendPrices(), repriced: 0 };
       return undefined;
     });
@@ -121,7 +121,7 @@ describe('usePriceEditor 价格表保存与导入（T10.171）', () => {
     invokeMock.mockImplementation(async (command: string) => {
       if (command === 'get_prices') return current;
       if (command === 'save_prices') {
-        throw '价格表已更新到第 3 版，编辑框里还是第 2 版的价格。为了不把旧价当成你的自定义价格保存，这次没有保存；请先复制需要保留的修改，点「重新读取」后再改。';
+        throw 'price_table_moved: 价格表已更新到第 3 版，编辑框里还是第 2 版的价格。为了不把旧价当成你的自定义价格保存，这次没有保存；请先复制需要保留的修改，点「重新读取」后再改。';
       }
       return undefined;
     });
@@ -129,7 +129,7 @@ describe('usePriceEditor 价格表保存与导入（T10.171）', () => {
     await act(async () => { await result.current.loadPrices(); });
     act(() => result.current.editPrices(result.current.pricesText));
     await act(async () => { await result.current.savePrices(); });
-    expect(result.current.pricesLoadError).toContain('重新读取');
+    expect(result.current.pricesLoadError).toContain('保存价格表失败: 价格表已更新到第 3 版');
     expect(result.current.pricesDirty).toBe(true);
     await act(async () => { await result.current.loadPrices(); });
     expect(result.current.pricesLoadError).toBe('');
@@ -241,13 +241,63 @@ describe('usePriceEditor 价格表保存与导入（T10.171）', () => {
     expect(sent['future-model-y']).toMatchObject({ input: 0.4, _meta: { status: 'models_dev_imported' } });
   });
 
+  describe('改了核过的价格', () => {
+    const ask = { saved: false, effective_choice: { models: ['claude-sonnet-5'], today: '2026-12-25' } };
+
+    async function saveWith(confirm: Parameters<typeof renderPrices>[0]) {
+      invokeMock.mockImplementation(async (command: string, args?: { effectiveFrom?: string | null }) => {
+        if (command === 'get_prices') return current;
+        if (command === 'save_prices') {
+          return args?.effectiveFrom ? { message: '价格已保存。', from_today: args.effectiveFrom === 'today' } : ask;
+        }
+        return undefined;
+      });
+      const rendered = renderPrices(confirm);
+      await act(async () => { await rendered.result.current.loadPrices(); });
+      act(() => rendered.result.current.editPrices(rendered.result.current.pricesText));
+      await act(async () => { await rendered.result.current.savePrices(); });
+      const scopes = invokeMock.mock.calls
+        .filter(([command]) => command === 'save_prices')
+        .map(([, args]) => (args as { effectiveFrom: string | null }).effectiveFrom);
+      return { ...rendered, scopes };
+    }
+
+    it('先问从哪天算起，默认从今天起，并说明以前的费用不变', async () => {
+      const confirm = vi.fn(async () => true);
+      const { scopes, props } = await saveWith(confirm);
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+        confirmLabel: '从今天起',
+        description: expect.stringContaining('claude-sonnet-5'),
+      }));
+      expect(scopes).toEqual([null, 'today']);
+      expect(props.showMessage).toHaveBeenCalledWith('success', '价格已保存，从今天起生效，以前的费用不变');
+    });
+
+    it('选全部历史就按全部历史提交', async () => {
+      const confirm = vi.fn(async (request?: { alternative?: { onSelect: () => void } }) => {
+        request?.alternative?.onSelect();
+        return true;
+      });
+      const { scopes, props } = await saveWith(confirm as never);
+      expect(scopes).toEqual([null, 'all']);
+      expect(props.showMessage).toHaveBeenCalledWith('success', '价格已保存');
+    });
+
+    it('取消时什么都不存，修改留在编辑框', async () => {
+      const { scopes, result, props } = await saveWith(vi.fn(async () => false));
+      expect(scopes).toEqual([null]);
+      expect(result.current.pricesDirty).toBe(true);
+      expect(props.showMessage).not.toHaveBeenCalled();
+    });
+  });
+
   it('恢复默认用后端返回的价格表替换编辑器内容', async () => {
     const { result } = renderPrices();
     act(() => result.current.editPrices(JSON.stringify({ 'claude-sonnet-5': { input: 9, output: 9 } })));
 
     await act(async () => { await result.current.resetPrices(); });
 
-    expect(invokeMock).toHaveBeenCalledWith('reset_prices');
+    expect(invokeMock).toHaveBeenCalledWith('reset_prices', { effectiveFrom: 'today' });
     expect(JSON.parse(result.current.pricesText)).toEqual(backendPrices());
     expect(result.current.pricesDirty).toBe(false);
   });

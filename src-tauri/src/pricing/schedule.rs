@@ -12,13 +12,14 @@
 //!   单价，所以用户覆盖的单价同样带长上下文加价。分档只对逐请求记账的工具生效
 //!   （`scanner/catalog.rs` 的 `per_request`）：别的工具一行可能是多次请求的合计，按合计长度判档会高估。
 //!
-//! 用户覆盖了某型号的单价时，覆盖值对该型号全部时间生效：合并时去掉内置的 `history`
-//! （见 `strip_overridden_history`），分档倍率保留。
+//! 用户改价时选「从今天起」，旧价同样写成 `history` 段存进覆盖文件（见 `effective_from`）；选「全部
+//! 历史」就不写，覆盖值对该型号全部时间生效。两种都由 `overridden_history` 接上默认表以后的调价，
+//! 分档倍率保留。
 
 use std::borrow::Cow;
 
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use crate::scanner::catalog::ledger_tool;
 
@@ -45,7 +46,14 @@ fn record_instant(timestamp: &str) -> Option<DateTime<Utc>> {
         .map(|local| local.with_timezone(&Utc))
 }
 
-fn segment_until(segment: &Value) -> Option<DateTime<Utc>> {
+/// `record_instant` 的反向：某一刻在账本里写成什么。
+pub(super) fn ledger_time(at: DateTime<Utc>) -> String {
+    at.with_timezone(&Local)
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string()
+}
+
+pub(super) fn segment_until(segment: &Value) -> Option<DateTime<Utc>> {
     segment
         .get("until")
         .and_then(Value::as_str)
@@ -67,7 +75,7 @@ fn has_history(entry: &Value) -> bool {
 }
 
 /// 记录落在哪一段：0 是现价，`i + 1` 是 `history[i]`。时间未知时取现价。
-fn segment_index(entry: &Value, at: Option<DateTime<Utc>>) -> usize {
+pub(super) fn segment_index(entry: &Value, at: Option<DateTime<Utc>>) -> usize {
     let Some(at) = at else {
         return 0;
     };
@@ -78,7 +86,7 @@ fn segment_index(entry: &Value, at: Option<DateTime<Utc>>) -> usize {
 }
 
 /// 第 `segment` 段的分档：段里写了 `tiers` 用段里的，否则用条目的。
-fn tiers_of(entry: &Value, segment: usize) -> &[Value] {
+pub(super) fn tiers_of(entry: &Value, segment: usize) -> &[Value] {
     let own = segment
         .checked_sub(1)
         .and_then(|index| history(entry).get(index))
@@ -182,24 +190,54 @@ pub(crate) fn record_position(
     (segment, tier)
 }
 
-/// 合并用户覆盖时：覆盖了任一单价、又没自己写 `history` 的型号，去掉内置旧价段。
-pub(super) fn strip_overridden_history(table: &mut Value, overrides: &Map<String, Value>) {
-    let Some(table) = table.as_object_mut() else {
-        return;
-    };
-    for (model, entry) in overrides {
-        let Some(fields) = entry.as_object() else {
-            continue;
-        };
-        let overrides_rate = PRICE_RATE_FIELDS
-            .iter()
-            .any(|field| fields.contains_key(*field));
-        if overrides_rate && !fields.contains_key("history") {
-            if let Some(Value::Object(merged)) = table.get_mut(model) {
-                merged.remove("history");
+/// 自定义价格从这一刻起按日期叠加默认表的调价：在它之后生效的调价，没改过的字段在生效日之前
+/// 仍按旧价。更早的调价照旧只看现价，这样已有自定义价格算出来的金额不变。
+const COMPOSED_SINCE: &str = "2026-12-25T00:00:00Z";
+
+/// 用户覆盖了单价或自己写了 `history` 的型号，生效的旧价段由两部分接成：
+/// 用户自己的段，再接上默认价（`base`）在那之后的调价——只管用户没改的字段。
+pub(super) fn overridden_history(base: &Value, own: &Map<String, Value>) -> Vec<Value> {
+    let mut segments = own
+        .get("history")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let since = segments
+        .last()
+        .and_then(segment_until)
+        .max(segment_until(&json!({ "until": COMPOSED_SINCE })));
+    let later: Vec<Value> = history(base)
+        .iter()
+        .filter(|segment| segment_until(segment) > since)
+        .map(|segment| {
+            let mut segment = segment.clone();
+            if let Some(fields) = segment.as_object_mut() {
+                fields.retain(|field, _| {
+                    !(PRICE_RATE_FIELDS.contains(&field.as_str()) || field == "tiers")
+                        || !own.contains_key(field)
+                });
             }
-        }
+            segment
+        })
+        .collect();
+    let still_matters = |segment: &Value| {
+        segment.get("tiers").is_some()
+            || PRICE_RATE_FIELDS
+                .iter()
+                .any(|field| segment.get(field).is_some())
+    };
+    if later.iter().any(still_matters) {
+        segments.extend(later);
     }
+    segments
+}
+
+/// 覆盖有没有动到按时间取价：写了任一单价，或自己写了 `history`。
+pub(super) fn overrides_schedule(own: &Map<String, Value>) -> bool {
+    own.contains_key("history")
+        || PRICE_RATE_FIELDS
+            .iter()
+            .any(|field| own.contains_key(*field))
 }
 
 fn valid_rate(value: &Value) -> bool {
@@ -211,36 +249,50 @@ fn valid_rate(value: &Value) -> bool {
 /// 校验一个条目的单价、`history` 与 `tiers`。内置表与在线更新的表都要通过。
 pub(super) fn validate_entry(model: &str, entry: &Value) -> Result<(), String> {
     let Some(fields) = entry.as_object() else {
-        return Err(format!("{model}: 条目不是对象"));
+        return Err(msg!(
+            "{model}: 条目不是对象",
+            "{model}: the entry is not an object"
+        ));
     };
     for field in PRICE_RATE_FIELDS {
         if let Some(value) = fields.get(field) {
             if !valid_rate(value) {
-                return Err(format!(
-                    "{model}.{field}: 单价必须是 0 到 {MAX_RATE} 的数字"
+                return Err(msg!(
+                    "{model}.{field}: 单价必须是 0 到 {MAX_RATE} 的数字",
+                    "{model}.{field}: the price must be a number from 0 to {MAX_RATE}"
                 ));
             }
         }
     }
     if let Some(history) = fields.get("history") {
         let Some(segments) = history.as_array() else {
-            return Err(format!("{model}.history: 必须是数组"));
+            return Err(msg!(
+                "{model}.history: 必须是数组",
+                "{model}.history: must be an array"
+            ));
         };
         let mut previous: Option<DateTime<Utc>> = None;
         for (index, segment) in segments.iter().enumerate() {
             let Some(until) = segment_until(segment) else {
-                return Err(format!(
-                    "{model}.history[{index}].until: 必须是 RFC 3339 时间"
+                return Err(msg!(
+                    "{model}.history[{index}].until: 必须是 RFC 3339 时间",
+                    "{model}.history[{index}].until: must be an RFC 3339 time"
                 ));
             };
             if previous.is_some_and(|previous| until <= previous) {
-                return Err(format!("{model}.history: until 必须严格升序"));
+                return Err(msg!(
+                    "{model}.history: until 必须严格升序",
+                    "{model}.history: until must be in strictly ascending order"
+                ));
             }
             previous = Some(until);
             for field in PRICE_RATE_FIELDS {
                 if let Some(value) = segment.get(field) {
                     if !valid_rate(value) {
-                        return Err(format!("{model}.history[{index}].{field}: 单价无效"));
+                        return Err(msg!(
+                            "{model}.history[{index}].{field}: 单价无效",
+                            "{model}.history[{index}].{field}: invalid price"
+                        ));
                     }
                 }
             }
@@ -257,18 +309,25 @@ pub(super) fn validate_entry(model: &str, entry: &Value) -> Result<(), String> {
 
 fn validate_tiers(path: &str, tiers: &Value) -> Result<(), String> {
     let Some(tiers) = tiers.as_array() else {
-        return Err(format!("{path}.tiers: 必须是数组"));
+        return Err(msg!(
+            "{path}.tiers: 必须是数组",
+            "{path}.tiers: must be an array"
+        ));
     };
     let mut previous = 0;
     for (index, tier) in tiers.iter().enumerate() {
         let Some(above) = tier_threshold(tier).filter(|above| *above > previous) else {
-            return Err(format!(
-                "{path}.tiers[{index}].above_prompt_tokens: 必须是严格升序的正整数"
+            return Err(msg!(
+                "{path}.tiers[{index}].above_prompt_tokens: 必须是严格升序的正整数",
+                "{path}.tiers[{index}].above_prompt_tokens: must be positive integers in strictly ascending order"
             ));
         };
         previous = above;
         let Some(multipliers) = tier.get("multipliers").and_then(Value::as_object) else {
-            return Err(format!("{path}.tiers[{index}].multipliers: 必须是对象"));
+            return Err(msg!(
+                "{path}.tiers[{index}].multipliers: 必须是对象",
+                "{path}.tiers[{index}].multipliers: must be an object"
+            ));
         };
         for (field, factor) in multipliers {
             let known = PRICE_RATE_FIELDS.contains(&field.as_str());
@@ -276,8 +335,9 @@ fn validate_tiers(path: &str, tiers: &Value) -> Result<(), String> {
                 factor.is_finite() && factor > 0.0 && factor <= MAX_TIER_MULTIPLIER
             });
             if !known || !valid {
-                return Err(format!(
-                    "{path}.tiers[{index}].multipliers.{field}: 倍率无效"
+                return Err(msg!(
+                    "{path}.tiers[{index}].multipliers.{field}: 倍率无效",
+                    "{path}.tiers[{index}].multipliers.{field}: invalid multiplier"
                 ));
             }
         }
@@ -288,7 +348,7 @@ fn validate_tiers(path: &str, tiers: &Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::pricing::overrides::apply_price_overrides;
 
     fn terra() -> Value {
         json!({
@@ -386,7 +446,7 @@ mod tests {
     fn overriding_a_rate_drops_the_bundled_history() {
         let mut table = json!({ "gpt-5.6-terra": terra(), "other": terra() });
         let overrides = json!({ "gpt-5.6-terra": { "input": 1.0 } });
-        strip_overridden_history(&mut table, overrides.as_object().unwrap());
+        table = apply_price_overrides(&table, overrides.as_object().unwrap());
         assert!(table["gpt-5.6-terra"].get("history").is_none());
         assert!(
             table["gpt-5.6-terra"].get("tiers").is_some(),

@@ -316,7 +316,9 @@ pub(super) fn has_legacy_override_traits(defaults: &Value, overrides: &Map<Strin
         let Some(fields) = entry.as_object() else {
             return false;
         };
-        if price_override_status(entry) == Some("auto_discovered") {
+        if price_override_status(entry) == Some("auto_discovered")
+            && !fields.contains_key("history")
+        {
             return true;
         }
         match bundled.and_then(|bundled| bundled.get(model)) {

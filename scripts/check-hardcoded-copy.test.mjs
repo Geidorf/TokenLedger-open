@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { chineseLiterals, compareBaseline, frozenLanguageTables, inlineLocaleTernaries, kotlinChineseLiterals, scanDirectory, validateBaseline } from './check-hardcoded-copy.mjs';
+import { chineseLiterals, compareBaseline, frozenLanguageTables, inlineLocaleTernaries, kotlinChineseLiterals, rustCopyProblems, scanDirectory, scanRustCopy, validateBaseline } from './check-hardcoded-copy.mjs';
 
 // 这个判据是棘轮：基线记录当前每个文件的中文字面量条数，只拦「超过基线」。
 // 为什么不是「必须为零」：一次性清零要给 100+ 条文案补英文，不适合与结构治理混在一批；
@@ -140,4 +140,25 @@ test('自己拼的 en-US / zh-CN 三元组会被找出来', () => {
 test('排序用的 localeCompare 不报——collation 与界面语言是两件事', () => {
   const source = "items.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));";
   assert.deepEqual(inlineLocaleTernaries(source), []);
+});
+
+test('Rust 文案必须写成中英两句：只有中文的报出，英文那句里带中文也报出', () => {
+  const clean = rustCopyProblems([
+    'let a = msg!("找不到 {name}", "{name} was not found");',
+    'let b = pick!(\n    "今日",\n    "Today"\n);',
+    'const C: Text = Text::new("退出", "Quit");',
+    'let d = msg!(r#"叫 "它" 吧"#, r#"call it "it""#, 1);',
+    'log::warn!("只写进日志：{error}");',
+    'let quote = \'"\'; let e = "plain";',
+  ].join('\n'));
+  assert.deepEqual(clean, { bare: [], english: [] });
+  assert.deepEqual(rustCopyProblems('Err("数据库忙".to_string())').bare, ['"数据库忙"']);
+  assert.deepEqual(rustCopyProblems('format!("（{name}）")').bare, ['"（{name}）"']);
+  assert.deepEqual(rustCopyProblems('msg!("读取失败：{e}", "Read failed：{e}")').english, ['"Read failed：{e}"']);
+  // 参数里的中文也要写成两句。
+  assert.deepEqual(rustCopyProblems('msg!("用{}", "Use {}", "这个")').bare, ['"这个"']);
+});
+
+test('真实仓库的后端文字都写成了中英两句', () => {
+  assert.deepEqual(scanRustCopy(path.resolve(import.meta.dirname, '..')), []);
 });

@@ -31,8 +31,10 @@ fn data_dir(home: &Path) -> Result<PathBuf, String> {
     let dir = home.join(".minimax");
     if !dir.exists() && home.join(".mavis").exists() {
         return Err(
-            "MiniMax Code 还在用旧的 ~/.mavis 数据目录，请先运行一次 mcode 让它迁移到 ~/.minimax，再来接入。"
-                .to_string(),
+            msg!(
+                "MiniMax Code 还在用旧的 ~/.mavis 数据目录，请先运行一次 mcode 让它迁移到 ~/.minimax，再来接入。",
+                "MiniMax Code still uses the old ~/.mavis data folder. Run mcode once so it moves to ~/.minimax, then connect it."
+            ),
         );
     }
     Ok(dir)
@@ -87,26 +89,38 @@ fn default_model(docs: &Docs) -> Option<&str> {
 
 fn warnings(doc: Option<&Map<String, Value>>) -> Vec<String> {
     let mut warnings = vec![
-        "请先退出 MiniMax Code（含桌面应用）再写入，它运行时可能用内存里的旧配置覆盖这次改动；重新打开后生效。".to_string(),
-        "手机端消息或标题生成等辅助请求可能仍走内置的 minimax_api，不经过网关（MiniMax Code issue #126）。".to_string(),
+        msg!(
+            "请先退出 MiniMax Code（含桌面应用）再写入，它运行时可能用内存里的旧配置覆盖这次改动；重新打开后生效。",
+            "Quit MiniMax Code (including its desktop app) before writing. While running it may overwrite this change with the old config in memory; the change takes effect when you open it again."
+        ),
+        msg!(
+            "手机端消息或标题生成等辅助请求可能仍走内置的 minimax_api，不经过网关（MiniMax Code issue #126）。",
+            "Helper requests such as phone messages or title generation may still use the built-in minimax_api and bypass the gateway (MiniMax Code issue #126)."
+        ),
     ];
     let light = doc.and_then(|doc| lookup_str(doc, &["defaultLightModel"]));
     if light.is_some_and(|model| !model.starts_with(MODEL_PREFIX)) {
         warnings.push(
-            "配置里的 defaultLightModel 指向别的模型，标题生成等辅助任务会继续用它。".to_string(),
+            msg!(
+                "配置里的 defaultLightModel 指向别的模型，标题生成等辅助任务会继续用它。",
+                "defaultLightModel in the config points to another model, so helper tasks such as title generation keep using it."
+            ),
         );
     }
     if std::env::var_os("MINIMAX_DATA_DIR").is_none()
         && std::env::var_os("MAVIS_DATA_DIR").is_some()
     {
-        warnings.push("正在按环境变量 MAVIS_DATA_DIR 定位配置目录。".to_string());
+        warnings.push(msg!(
+            "正在按环境变量 MAVIS_DATA_DIR 定位配置目录。",
+            "The config folder is taken from the MAVIS_DATA_DIR environment variable."
+        ));
     }
     warnings
 }
 
 fn render(doc: &mut YamlDoc, target: &AgentTarget<'_>) -> Result<(), String> {
     let provider = |key: &'static str| ["custom_provider", PROVIDER_ID, key];
-    doc.set(&provider("name"), &yaml(&Value::from(PROVIDER_NAME)))?;
+    doc.set(&provider("name"), &yaml(&Value::from(PROVIDER_NAME.get())))?;
     doc.set(&provider("kind"), &yaml(&Value::from("custom")))?;
     doc.set(&provider("enabled"), "true")?;
     doc.set(&provider("api"), &yaml(&Value::from(API_FORMAT)))?;

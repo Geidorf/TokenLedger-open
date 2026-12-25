@@ -73,9 +73,15 @@ pub(crate) fn merge_supabase_sign_out_result(
             "localSignOutError": true,
             "quotaCleanupPending": quota_cleanup_pending,
             "message": if quota_cleanup_pending || quota_warning.is_some() {
-                "退出未完成：本机安全存储或额度同步停止状态未能安全保存，请修复本地存储后重试。"
+                pick!(
+                    "退出未完成：本机安全存储或额度同步停止状态未能安全保存，请修复本地存储后重试。",
+                    "Sign-out is not finished: secure storage on this computer, or the stopped state of quota sync, could not be saved safely. Fix local storage and try again."
+                )
             } else {
-                "退出未完成：本机安全存储或配置清理失败，请重试。"
+                pick!(
+                    "退出未完成：本机安全存储或配置清理失败，请重试。",
+                    "Sign-out is not finished: secure storage or settings on this computer could not be cleared. Try again."
+                )
             }
         }),
     }

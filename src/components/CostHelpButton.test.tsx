@@ -123,7 +123,7 @@ describe('CostHelpButton：打开聚焦、滚动收起、Shift+Tab 与云端说�
     const { unmount } = render(<CostHelpButton scope="local" />);
     const popover = openPopover();
     expect(await screen.findByText('价格来源：内置价格表（第 2 版） · 官方价核验于 2026-09-24 · 1 个型号用自定义价格')).toBeInTheDocument();
-    expect(popover).toHaveTextContent('调价前的记录仍按当时的价格估算');
+    expect(popover).toHaveTextContent('价格变动前的记录仍按旧价估算');
     unmount();
 
     vi.mocked(invoke).mockClear();

@@ -160,7 +160,10 @@ pub fn save(
         }
     }
     if input.enabled && secrets.get(PASSPHRASE_ACCOUNT)?.is_none() {
-        return Err("开启自动备份前请先设置备份密码。".to_string());
+        return Err(msg!(
+            "开启自动备份前请先设置备份密码。",
+            "Set a backup passphrase before turning on automatic backups."
+        ));
     }
     let _guard = config_lock();
     let previous = load(app);
@@ -292,7 +295,14 @@ pub fn run_now(
     let prefix = computer_prefix(app);
     let outcome = secrets
         .get(PASSPHRASE_ACCOUNT)
-        .and_then(|passphrase| passphrase.ok_or_else(|| "还没有设置自动备份的密码。".to_string()))
+        .and_then(|passphrase| {
+            passphrase.ok_or_else(|| {
+                msg!(
+                    "还没有设置自动备份的密码。",
+                    "No passphrase is set for automatic backups yet."
+                )
+            })
+        })
         .and_then(|passphrase| export_to(app, gateway, &dir, &prefix, &passphrase, iterations));
     // Settings saved while the export ran win; only the outcome is recorded.
     let _guard = config_lock();

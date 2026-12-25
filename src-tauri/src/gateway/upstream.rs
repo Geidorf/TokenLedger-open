@@ -41,8 +41,8 @@ pub(super) async fn read_key_in_background(
 ) -> Result<Option<String>, String> {
     let permit = tokio::time::timeout(CONNECT_TIMEOUT, BACKGROUND_SECRET_SLOTS.acquire())
         .await
-        .map_err(|_| "凭据读取繁忙。".to_string())?
-        .map_err(|_| "凭据读取繁忙。".to_string())?;
+        .map_err(|_| msg!("凭据读取繁忙。", "Reading credentials is busy."))?
+        .map_err(|_| msg!("凭据读取繁忙。", "Reading credentials is busy."))?;
     read_key_holding(permit, secrets, account).await
 }
 
@@ -61,8 +61,13 @@ async fn read_key_holding(
         }),
     )
     .await
-    .unwrap_or_else(|_| Ok(Err("读取钥匙串超过 15 秒。".into())))
-    .unwrap_or_else(|_| Err("读取钥匙串失败。".to_string()))
+    .unwrap_or_else(|_| {
+        Ok(Err(msg!(
+            "读取钥匙串超过 15 秒。",
+            "Reading the keychain took more than 15 seconds."
+        )))
+    })
+    .unwrap_or_else(|_| Err(msg!("读取钥匙串失败。", "Could not read the keychain.")))
 }
 
 pub(super) async fn client(url: &Url) -> Result<reqwest::Client, String> {
@@ -86,7 +91,12 @@ pub(super) async fn client(url: &Url) -> Result<reqwest::Client, String> {
         .connect_timeout(CONNECT_TIMEOUT)
         .resolve(&host, upstream.addr)
         .build()
-        .map_err(|error| format!("创建上游连接失败：{error}"))
+        .map_err(|error| {
+            msg!(
+                "创建上游连接失败：{error}",
+                "Could not create the upstream connection: {error}"
+            )
+        })
 }
 
 /// Some upstreams echo the presented key in their error text, which then
@@ -95,7 +105,8 @@ pub(super) async fn client(url: &Url) -> Result<reqwest::Client, String> {
 /// provider key prefix, a bearer token, a JWT) is masked too, since an
 /// upstream may echo a cut or differently spelled key.
 pub(super) fn redact_key(text: &str, key: &str) -> String {
-    const HIDDEN: &str = "[已隐去 API key]";
+    const HIDDEN: crate::language::Text =
+        crate::language::Text::new("[已隐去 API key]", "[API key hidden]");
     static SHAPES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(concat!(
             r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}",
@@ -107,11 +118,11 @@ pub(super) fn redact_key(text: &str, key: &str) -> String {
     });
     let key = key.trim();
     let text = if key.len() >= 8 {
-        text.replace(key, HIDDEN)
+        text.replace(key, HIDDEN.get())
     } else {
         text.to_string()
     };
-    SHAPES.replace_all(&text, HIDDEN).into_owned()
+    SHAPES.replace_all(&text, HIDDEN.get()).into_owned()
 }
 
 #[cfg(test)]

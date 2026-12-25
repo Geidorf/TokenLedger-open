@@ -365,9 +365,13 @@ export function describeQuotaPace(pace: QuotaPace, now: number): QuotaPaceCopy |
   const range = pace.projectedRange as { low: number; high: number };
   if (pace.status === 'critical') {
     const exhaustsAt = pace.exhaustsAt as number;
-    const text = exhaustsAt > now
-      ? t('pace.critical', { d: formatPaceDuration(exhaustsAt - now) })
-      : t('pace.criticalNow');
+    // 粗粒度时长写出来不早于重置，就不能再说「早于重置」。
+    const left = formatPaceDuration(exhaustsAt - now);
+    const text = exhaustsAt <= now
+      ? t('pace.criticalNow')
+      : left === formatPaceDuration((pace.resetsAt as number) - now)
+        ? t('pace.criticalNear')
+        : t('pace.critical', { d: left });
     return paceCopy('danger', text, method, exhaustionInterval(pace.exhaustsAtRange, now));
   }
   const interval = t('pace.interval.reset', { low: percentText(range.low), high: percentText(range.high) });

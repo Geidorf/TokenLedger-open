@@ -60,9 +60,18 @@ struct Manifest {
 }
 
 fn parse(bytes: &[u8]) -> Result<Document, String> {
-    let text = std::str::from_utf8(bytes).map_err(|_| "Codex 配置不是 UTF-8 文本。".to_string())?;
-    text.parse::<Document>()
-        .map_err(|_| "Codex 配置不是有效的 TOML，未做改动。".to_string())
+    let text = std::str::from_utf8(bytes).map_err(|_| {
+        msg!(
+            "Codex 配置不是 UTF-8 文本。",
+            "The Codex config is not UTF-8 text."
+        )
+    })?;
+    text.parse::<Document>().map_err(|_| {
+        msg!(
+            "Codex 配置不是有效的 TOML，未做改动。",
+            "The Codex config is not valid TOML. Nothing was changed."
+        )
+    })
 }
 
 fn str_at<'a>(table: &'a Table, key: &str) -> Option<&'a str> {
@@ -82,7 +91,12 @@ fn child_table<'a>(
     parent
         .get_mut(key)
         .and_then(Item::as_table_mut)
-        .ok_or_else(|| format!("Codex 配置里的「{key}」不是标准表格写法，为安全起见未做改动。"))
+        .ok_or_else(|| {
+            msg!(
+            "Codex 配置里的「{key}」不是标准表格写法，为安全起见未做改动。",
+            "“{key}” in the Codex config is not a standard table. To be safe, nothing was changed."
+        )
+        })
 }
 
 fn provider_table(document: &Document) -> Option<&Table> {
@@ -100,14 +114,17 @@ fn render(before: &[u8], target: &AgentTarget<'_>) -> Result<Vec<u8>, String> {
     toml_set(root, "model", target.model);
     let providers = child_table(root, "model_providers", true)?;
     let provider = child_table(providers, PROVIDER_ID, false)?;
-    toml_set(provider, "name", PROVIDER_NAME);
+    toml_set(provider, "name", PROVIDER_NAME.get());
     toml_set(provider, "base_url", target.base_url);
     toml_set(provider, "wire_api", "responses");
     toml_set(provider, "experimental_bearer_token", target.token);
     provider.remove("env_key");
     let rendered = document.to_string().into_bytes();
     if rendered.len() > MAX_CONFIG_BYTES {
-        return Err("写入后的 Codex 配置超过 256KB，未做改动。".to_string());
+        return Err(msg!(
+            "写入后的 Codex 配置超过 256KB，未做改动。",
+            "The Codex config would be larger than 256 KB. Nothing was changed."
+        ));
     }
     parse(&rendered)?;
     Ok(rendered)
@@ -211,9 +228,15 @@ fn profile_warnings(document: &Document) -> (Option<String>, Vec<String>) {
         .and_then(Item::as_table_like)
         .is_some_and(|table| table.contains_key("model_provider") || table.contains_key("model"));
     let warning = if overrides {
-        format!("当前启用的 profile「{profile}」自带 model_provider 或 model，会覆盖顶层设置，Codex 可能不会走网关。")
+        msg!(
+            "当前启用的 profile「{profile}」自带 model_provider 或 model，会覆盖顶层设置，Codex 可能不会走网关。",
+            "The active profile “{profile}” sets its own model_provider or model, which overrides the top-level settings, so Codex may not use the gateway."
+        )
     } else {
-        format!("当前启用了 profile「{profile}」，请确认它没有覆盖模型设置。")
+        msg!(
+            "当前启用了 profile「{profile}」，请确认它没有覆盖模型设置。",
+            "The profile “{profile}” is active. Make sure it does not override the model settings."
+        )
     };
     (Some(profile), vec![warning])
 }
@@ -238,10 +261,13 @@ impl CodexConfig {
 
     /// `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`.
     pub fn discover(gateway_dir: &Path) -> Result<Self, String> {
-        let home =
-            crate::codex_home::codex_home().ok_or_else(|| "找不到用户主目录。".to_string())?;
+        let home = crate::codex_home::codex_home()
+            .ok_or_else(|| msg!("找不到用户主目录。", "Could not find your home folder."))?;
         if !home.is_absolute() {
-            return Err("CODEX_HOME 不是绝对路径，无法确定 Codex 配置位置。".to_string());
+            return Err(msg!(
+                "CODEX_HOME 不是绝对路径，无法确定 Codex 配置位置。",
+                "CODEX_HOME is not an absolute path, so the Codex config location is unknown."
+            ));
         }
         Ok(Self::new(home.join("config.toml"), gateway_dir))
     }
@@ -272,16 +298,27 @@ impl CodexConfig {
         let present = transaction::read(&self.backup_dir.join(MANIFEST_FILE))?.is_some();
         let manifest = self.load_manifest();
         if present && manifest.is_none() {
-            return Err("Codex 备份记录损坏或目标不匹配，已保留备份。".into());
+            return Err(msg!(
+                "Codex 备份记录损坏或目标不匹配，已保留备份。",
+                "The Codex backup record is damaged or belongs to another file. The backup was kept."
+            ));
         }
         let backup = transaction::read(&self.backup_dir.join(BACKUP_FILE))?;
         match manifest {
             Some(m) if m.original_existed => {
                 if version(backup.as_deref()) != m.original_version {
-                    return Err("Codex 备份缺失或已损坏，已保留现有文件。".into());
+                    return Err(msg!(
+                        "Codex 备份缺失或已损坏，已保留现有文件。",
+                        "The Codex backup is missing or damaged. The existing files were kept."
+                    ));
                 }
             }
-            _ if backup.is_some() => return Err("发现未关联的 Codex 配置备份，已保留备份。".into()),
+            _ if backup.is_some() => {
+                return Err(msg!(
+                    "发现未关联的 Codex 配置备份，已保留备份。",
+                    "Found a Codex config backup that belongs to nothing. The backup was kept."
+                ))
+            }
             _ => (),
         }
         Ok(())
@@ -314,11 +351,19 @@ impl CodexConfig {
         if !self.attached_to_old_port(&before, &document, base_url) {
             return Ok(false);
         }
-        let text = std::str::from_utf8(&before).map_err(|_| "Codex 配置不是 UTF-8 文本。")?;
+        let text = std::str::from_utf8(&before).map_err(|_| {
+            pick!(
+                "Codex 配置不是 UTF-8 文本。",
+                "The Codex config is not UTF-8 text."
+            )
+        })?;
         let moved = config_file::readdress(text, base_url, |candidate, base| {
             parse(candidate.as_bytes()).is_ok_and(|document| points_to_gateway(&document, base))
         })
-        .ok_or("没能在 Codex 配置里定位网关地址，未做改动。")?
+        .ok_or(pick!(
+            "没能在 Codex 配置里定位网关地址，未做改动。",
+            "Could not find the gateway address in the Codex config. Nothing was changed."
+        ))?
         .into_bytes();
         if manifest.applied_version == version(Some(&before)) {
             manifest.applied_version = version(Some(&moved));
@@ -435,7 +480,10 @@ impl CodexConfig {
         let before = read_file(&self.path, "Codex")?;
         let current = version(before.as_deref());
         if expected_version.is_some_and(|expected| expected != current) {
-            return Err("Codex 配置在预览后被修改过，请重新预览。".to_string());
+            return Err(msg!(
+                "Codex 配置在预览后被修改过，请重新预览。",
+                "The Codex config changed after the preview. Preview it again."
+            ));
         }
         let rendered = render(before.as_deref().unwrap_or_default(), target)?;
         let applied = version(Some(&rendered));
@@ -472,8 +520,10 @@ impl CodexConfig {
                     )
                 }
                 Some(_) => return Err(
-                    "Codex 配置恢复租约与当前配置冲突，已保留首次备份；请先恢复或处理外部修改。"
-                        .into(),
+                    msg!(
+                        "Codex 配置恢复租约与当前配置冲突，已保留首次备份；请先恢复或处理外部修改。",
+                        "The Codex config conflicts with its saved restore record. The first backup was kept; restore it or resolve the outside change first."
+                    ),
                 ),
                 None => {
                     let backup = self.backup_dir.join(BACKUP_FILE);
@@ -515,9 +565,12 @@ impl CodexConfig {
     pub fn restore(&self, force: bool) -> Result<AgentRestoreResult, String> {
         let _lock = transaction::lock();
         self.recover()?;
-        let manifest = self
-            .load_manifest()
-            .ok_or_else(|| "没有可恢复的 Codex 配置备份。".to_string())?;
+        let manifest = self.load_manifest().ok_or_else(|| {
+            msg!(
+                "没有可恢复的 Codex 配置备份。",
+                "There is no Codex config backup to restore."
+            )
+        })?;
         let before = read_file(&self.path, "Codex")?;
         let current = version(before.as_deref());
         if !force
@@ -528,15 +581,24 @@ impl CodexConfig {
             )
         {
             return Err(
-                "Codex 配置在接入网关后又被修改过，恢复会丢掉这些修改；确认后请选择强制恢复。"
-                    .to_string(),
+                msg!(
+                    "Codex 配置在接入网关后又被修改过，恢复会丢掉这些修改；确认后请选择强制恢复。",
+                    "The Codex config was changed after it was connected to the gateway. Restoring would lose those changes; choose force restore if that is what you want."
+                ),
             );
         }
         let restored = if manifest.original_existed {
-            let backup = fs::read(self.backup_dir.join(BACKUP_FILE))
-                .map_err(|error| format!("读取 Codex 配置备份失败：{error}"))?;
+            let backup = fs::read(self.backup_dir.join(BACKUP_FILE)).map_err(|error| {
+                msg!(
+                    "读取 Codex 配置备份失败：{error}",
+                    "Could not read the Codex config backup: {error}"
+                )
+            })?;
             if version(Some(&backup)) != manifest.original_version {
-                return Err("Codex 配置备份已损坏，未做改动。".to_string());
+                return Err(msg!(
+                    "Codex 配置备份已损坏，未做改动。",
+                    "The Codex config backup is damaged. Nothing was changed."
+                ));
             }
             Some(backup)
         } else {
@@ -557,7 +619,10 @@ impl CodexConfig {
         // the limit must not fall back by discarding unrelated external edits.
         if let Some(bytes) = restored.as_deref() {
             if bytes.len() > MAX_CONFIG_BYTES {
-                return Err("恢复后的 Codex 配置超过 256KB，已保留当前配置和首次备份。".into());
+                return Err(msg!(
+                    "恢复后的 Codex 配置超过 256KB，已保留当前配置和首次备份。",
+                    "The restored Codex config would be larger than 256 KB. The current config and first backup were kept."
+                ));
             }
             parse(bytes)?;
         }

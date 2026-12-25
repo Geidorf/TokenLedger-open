@@ -216,17 +216,41 @@ fn antigravity_error(failure: AntigravityFailure) -> QuotaProviderEnvelope {
 pub(super) fn antigravity_failure_user_message(reason_code: &str) -> &'static str {
     match reason_code {
         "antigravity_native_authorization_required" => {
-            "Antigravity 本地服务拒绝访问，请先在 Antigravity 中完成登录"
+            pick!(
+                "Antigravity 本地服务拒绝访问，请先在 Antigravity 中完成登录",
+                "Antigravity’s local service refused access. Sign in to Antigravity first"
+            )
         }
         "antigravity_native_source_not_found" => {
-            "未发现正在运行的 Antigravity App、IDE 或 agy 本地服务"
+            pick!(
+                "未发现正在运行的 Antigravity App、IDE 或 agy 本地服务",
+                "No running Antigravity app, IDE or agy local service was found"
+            )
         }
-        "antigravity_native_port_unavailable" => "未发现 Antigravity 本地额度服务端口",
-        "antigravity_native_timeout" => "Antigravity 本地额度读取超时",
-        "antigravity_codexbar_unavailable" => "内置读取失败，且未找到可用的备用命令行",
-        "antigravity_codexbar_timeout" => "备用命令行读取 Antigravity 额度超时",
-        "antigravity_codexbar_response_invalid" => "备用命令行未返回可验证的 Antigravity 本地额度",
-        _ => "Antigravity 本地服务未返回可验证的额度窗口",
+        "antigravity_native_port_unavailable" => pick!(
+            "未发现 Antigravity 本地额度服务端口",
+            "Antigravity’s local quota service port was not found"
+        ),
+        "antigravity_native_timeout" => pick!(
+            "Antigravity 本地额度读取超时",
+            "Reading Antigravity’s local quota timed out"
+        ),
+        "antigravity_codexbar_unavailable" => pick!(
+            "内置读取失败，且未找到可用的备用命令行",
+            "The built-in reader failed and no fallback command line was found"
+        ),
+        "antigravity_codexbar_timeout" => pick!(
+            "备用命令行读取 Antigravity 额度超时",
+            "The fallback command line timed out reading the Antigravity quota"
+        ),
+        "antigravity_codexbar_response_invalid" => pick!(
+            "备用命令行未返回可验证的 Antigravity 本地额度",
+            "The fallback command line returned no verifiable Antigravity quota"
+        ),
+        _ => pick!(
+            "Antigravity 本地服务未返回可验证的额度窗口",
+            "Antigravity’s local service returned no verifiable quota window"
+        ),
     }
 }
 

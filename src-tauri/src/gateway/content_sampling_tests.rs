@@ -390,7 +390,7 @@ fn missing_and_wrong_length_keys_fail_closed() {
     secrets.delete(KEY_ACCOUNT).unwrap();
     let status = sampling.status();
     assert_eq!(status.mode, SamplingMode::Off);
-    assert_eq!(status.error.as_deref(), Some(KEY_ERROR));
+    assert_eq!(status.error.as_deref(), Some(KEY_ERROR.get()));
     assert!(sample_files(&root).is_empty());
     let _ = fs::remove_dir_all(root);
 
@@ -407,7 +407,10 @@ fn missing_and_wrong_length_keys_fail_closed() {
             assert!(sampling.configure(next(1, true)).is_ok());
             assert_eq!(sampling.status().mode, SamplingMode::Next);
         } else {
-            assert_eq!(sampling.configure(next(1, true)).err().unwrap(), KEY_ERROR);
+            assert_eq!(
+                sampling.configure(next(1, true)).err().unwrap(),
+                KEY_ERROR.get()
+            );
             assert_eq!(sampling.status().mode, SamplingMode::Off);
             assert!(sample_files(&root).is_empty());
         }
@@ -439,7 +442,7 @@ fn temporary_key_read_failure_preserves_samples_and_remaining_authorization() {
         Err(KEY_UNAVAILABLE.to_string())
     );
     let status = sampling.status();
-    assert_eq!(status.error.as_deref(), Some(KEY_UNAVAILABLE));
+    assert_eq!(status.error.as_deref(), Some(KEY_UNAVAILABLE.get()));
     assert!(status.paused);
     assert!(!status.pending);
     assert_eq!(sampling.activity(), SamplingActivity::Paused);
@@ -629,7 +632,7 @@ fn ciphertext_and_sample_exchange_fail_without_returning_plaintext() {
     *bytes.last_mut().unwrap() ^= 0x80;
     fs::write(&path, bytes).unwrap();
     let error = sampling.read(&id(0)).err().unwrap();
-    assert_eq!(error, READ_ERROR);
+    assert_eq!(error, READ_ERROR.get());
     assert!(!path.exists());
 
     for number in 1..=2 {
@@ -653,8 +656,8 @@ fn ciphertext_and_sample_exchange_fail_without_returning_plaintext() {
     fs::write(&first, second_bytes).unwrap();
     fs::write(&second, first_bytes).unwrap();
 
-    assert_eq!(sampling.read(&id(1)).err().unwrap(), READ_ERROR);
-    assert_eq!(sampling.read(&id(2)).err().unwrap(), READ_ERROR);
+    assert_eq!(sampling.read(&id(1)).err().unwrap(), READ_ERROR.get());
+    assert_eq!(sampling.read(&id(2)).err().unwrap(), READ_ERROR.get());
     assert!(!first.exists());
     assert!(!second.exists());
     let _ = fs::remove_dir_all(root);
@@ -677,7 +680,10 @@ fn temporarily_unreadable_sample_is_retained_and_can_be_retried() {
         .open(&path)
         .unwrap();
 
-    assert_eq!(sampling.read(&id(0)).err().as_deref(), Some(READ_RETRY));
+    assert_eq!(
+        sampling.read(&id(0)).err().as_deref(),
+        Some(READ_RETRY.get())
+    );
     assert_eq!(sampling.status().remaining, Some(1));
     assert_eq!(sampling.status().stored_count, 2);
     assert_eq!(sampling.read(&id(1)).unwrap().request, "second");
@@ -753,7 +759,10 @@ fn invalid_sample_header_removes_only_that_sample() {
     ciphertext[0] ^= 1;
     fs::write(&path, ciphertext).unwrap();
 
-    assert_eq!(sampling.read(&id(0)).err().as_deref(), Some(READ_ERROR));
+    assert_eq!(
+        sampling.read(&id(0)).err().as_deref(),
+        Some(READ_ERROR.get())
+    );
     assert!(!path.exists());
     assert_eq!(sampling.read(&id(1)).unwrap().request, "second");
     fs::remove_dir_all(root).unwrap();
@@ -783,8 +792,11 @@ fn locked_corrupt_sample_does_not_cancel_authorization_or_hide_good_samples() {
     assert_eq!(status.remaining, Some(1));
     assert!(status.sample_ids.contains(&id(0)));
     assert!(status.sample_ids.contains(&id(1)));
-    assert_eq!(status.error.as_deref(), Some(CLEANUP_ERROR));
-    assert_eq!(sampling.read(&id(0)).err().as_deref(), Some(CLEANUP_ERROR));
+    assert_eq!(status.error.as_deref(), Some(CLEANUP_ERROR.get()));
+    assert_eq!(
+        sampling.read(&id(0)).err().as_deref(),
+        Some(CLEANUP_ERROR.get())
+    );
     assert_eq!(sampling.read(&id(1)).unwrap().request, "good");
 
     drop(lock);
@@ -815,11 +827,17 @@ fn invalid_sample_cleanup_reports_a_deletion_failure() {
         .open(&path)
         .unwrap();
 
-    assert_eq!(sampling.read(&id(0)).err().as_deref(), Some(CLEANUP_ERROR));
+    assert_eq!(
+        sampling.read(&id(0)).err().as_deref(),
+        Some(CLEANUP_ERROR.get())
+    );
     assert_eq!(fs::read(&path).unwrap(), ciphertext);
 
     drop(lock);
-    assert_eq!(sampling.read(&id(0)).err().as_deref(), Some(READ_ERROR));
+    assert_eq!(
+        sampling.read(&id(0)).err().as_deref(),
+        Some(READ_ERROR.get())
+    );
     assert!(!path.exists());
     fs::remove_dir_all(root).unwrap();
 }
@@ -886,7 +904,7 @@ fn tray_can_clear_when_the_first_sample_listing_is_denied() {
 
     assert!(sampling.tray_state() == (SamplingActivity::Off, true));
     let scan = sampling.files_with(|| Err(io::ErrorKind::PermissionDenied.into()));
-    assert_eq!(scan.err().as_deref(), Some(STORE_ERROR));
+    assert_eq!(scan.err().as_deref(), Some(STORE_ERROR.get()));
     assert!(sampling.tray_state() == (SamplingActivity::Off, true));
     assert_eq!(sampling.status().sample_ids, vec![id(0)]);
 
@@ -1119,7 +1137,7 @@ fn symbolic_links_fail_closed_and_are_never_followed() {
     symlink(&outside, &linked).unwrap();
     let status = sampling.status();
     assert_eq!(status.mode, SamplingMode::Off);
-    assert_eq!(status.error.as_deref(), Some(STORE_ERROR));
+    assert_eq!(status.error.as_deref(), Some(STORE_ERROR.get()));
     assert_eq!(fs::read(&outside).unwrap(), b"outside-content");
     assert!(fs::symlink_metadata(&linked)
         .unwrap()
@@ -1136,7 +1154,7 @@ fn symbolic_links_fail_closed_and_are_never_followed() {
     let sampling = ContentSampling::new(&root, secrets);
     assert_eq!(
         sampling.configure(next(1, true)).err().unwrap(),
-        STORE_ERROR
+        STORE_ERROR.get()
     );
     assert!(fs::read_dir(&outside).unwrap().next().is_none());
     let _ = fs::remove_dir_all(root);

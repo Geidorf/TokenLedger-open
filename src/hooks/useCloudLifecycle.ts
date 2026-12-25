@@ -7,6 +7,7 @@ import type { useEntityDashboard } from './useEntityDashboard';
 import type { useQuota } from './useQuota';
 import type { useStats } from './useStats';
 import type { useUsageDetails } from './useUsageDetails';
+import { causeText } from '../utils/errorText';
 
 export interface UseCloudLifecycleProps {
   activeTab: Tab;
@@ -85,7 +86,7 @@ export function useCloudLifecycle({
         setActiveCloudConfig(normalizedConfig);
       })
       .catch((err) => {
-        if (!cancelled) showMessage('error', t('app.error.cloudConfigRead', { error: String(err) }));
+        if (!cancelled) showMessage('error', t('app.error.cloudConfigRead', { error: causeText(err) }));
       })
       .finally(() => {
         if (!cancelled) setInitialCloudConfigSettled(true);
@@ -185,7 +186,7 @@ export function useCloudLifecycle({
       await reload(false);
     } catch (err) {
       resumeInterruptedReads();
-      showMessage('error', t('app.error.signOut', { error: String(err) }));
+      showMessage('error', t('app.error.signOut', { error: causeText(err) }));
     } finally {
       clearAuthPassword();
       setCloudAuthError('');

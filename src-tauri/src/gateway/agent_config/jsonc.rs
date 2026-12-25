@@ -7,7 +7,10 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-const REFUSED: &str = "无法安全定位要修改的位置";
+const REFUSED: crate::language::Text = crate::language::Text::new(
+    "无法安全定位要修改的位置",
+    "Could not safely find the place to edit",
+);
 
 /// `text` with comments and trailing commas replaced by spaces (newlines
 /// kept), so every byte offset matches the original. `None` for an

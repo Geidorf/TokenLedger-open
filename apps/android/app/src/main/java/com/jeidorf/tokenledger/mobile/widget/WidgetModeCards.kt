@@ -137,7 +137,8 @@ internal fun SingleUsageCard(
         )
         return
     }
-    val description = widgetUsageDescription(usage, isCostMasked, widgetLook)
+    val now = widgetNow()
+    val description = widgetUsageDescription(usage, isCostMasked, widgetLook, now)
     val modifier = GlanceModifier.fillMaxSize().semantics { contentDescription = description }
     val costText = formatWidgetCostOrNull(usage.cost, usage.currency, isCostMasked) ?: widgetString(R.string.common_unavailable)
     val usageLayout = widgetUsageLayout(
@@ -152,8 +153,8 @@ internal fun SingleUsageCard(
         ) {
             val tokens = formatCompactTokens(usage.effectiveTokens)
             val line = widgetPrimaryLine(
-                inline = widgetString(R.string.widget_range_inline, widgetString(usage.range.labelRes), tokens),
-                number = tokens,
+                inline = widgetString(R.string.widget_range_inline, widgetUsagePeriod(usage, widgetLook, now), tokens),
+                fallback = if (isWidgetUsageCurrent(usage, now)) tokens else widgetString(R.string.widget_usage_outdated),
                 baseFontSp = if (WidgetMetrics.isNarrow(size.width)) 15f else 17f,
                 availableWidthDp = WidgetMetrics.innerWidthDp(size.width.value),
                 fontScale = fontScale
@@ -176,7 +177,7 @@ internal fun SingleUsageCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 WidgetText(
-                    widgetString(R.string.widget_range_effective_tokens, widgetString(usage.range.labelRes)),
+                    widgetUsageTokensLabel(usage, widgetLook, now),
                     colors.muted,
                     9.sp,
                     modifier = GlanceModifier.defaultWeight()
@@ -211,7 +212,7 @@ internal fun SingleUsageCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = GlanceModifier.defaultWeight()) {
-                WidgetText(widgetString(R.string.widget_range_effective_tokens, widgetString(usage.range.labelRes)), colors.muted, 9.sp)
+                WidgetText(widgetUsageTokensLabel(usage, widgetLook, now), colors.muted, 9.sp)
                 WidgetText(
                     formatCompactTokens(usage.effectiveTokens),
                     colors.text,
@@ -294,6 +295,8 @@ internal fun BarUsageComboCard(
     costMasked: Boolean
 ) {
     val colors = LocalWidgetColors.current
+    val widgetLook = ResourceTextLookup(LocalContext.current.resources)
+    val now = widgetNow()
     val plan = widgetComboLayout(size.width.value, size.height.value, fontScale, providers.size)
     if (!plan.sufficient) {
         CenterMessage(
@@ -309,7 +312,7 @@ internal fun BarUsageComboCard(
                 WidgetText(widgetString(R.string.widget_dash_usage_unsynced), colors.text, 12.sp, FontWeight.Bold)
             } else if (plan.stackedUsage) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    WidgetText(widgetString(R.string.widget_range_effective_tokens, widgetString(usage.range.labelRes)), colors.muted, 9.sp,
+                    WidgetText(widgetUsageTokensLabel(usage, widgetLook, now), colors.muted, 9.sp,
                         modifier = GlanceModifier.defaultWeight())
                     WidgetText(formatCompactTokens(usage.effectiveTokens),
                         colors.text, 17.sp, FontWeight.Bold, align = TextAlign.End)
@@ -318,7 +321,7 @@ internal fun BarUsageComboCard(
             } else {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(GlanceModifier.defaultWeight()) {
-                        WidgetText(widgetString(R.string.widget_range_effective_tokens, widgetString(usage.range.labelRes)), colors.muted, 11.sp)
+                        WidgetText(widgetUsageTokensLabel(usage, widgetLook, now), colors.muted, 11.sp)
                         WidgetText(formatCompactTokens(usage.effectiveTokens), colors.text, 22.sp, FontWeight.Bold)
                     }
                     Spacer(GlanceModifier.width(12.dp))
@@ -389,7 +392,7 @@ internal fun QuotaBarsCard(
                     usage?.let {
                     widgetString(
                         R.string.widget_range_usage_line,
-                        widgetString(it.range.labelRes),
+                        widgetUsagePeriod(it, widgetLook, widgetNow()),
                         formatCompactTokens(it.effectiveTokens),
                         formatWidgetCostOrNull(it.cost, it.currency, costMasked) ?: widgetString(R.string.common_unavailable)
                     )

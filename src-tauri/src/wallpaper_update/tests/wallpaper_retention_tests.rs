@@ -865,7 +865,7 @@ fn schema_rejection_of_custom_range_is_classified_as_range_unsupported() {
             CloudRpcFailureKind::RangeUnsupported
         )
         .safe_message(),
-        CUSTOM_RANGE_CLOUD_UNSUPPORTED
+        CUSTOM_RANGE_CLOUD_UNSUPPORTED.get()
     );
 }
 
@@ -1066,7 +1066,7 @@ fn missing_signature_with_custom_range_keeps_the_range_message_for_dashboard() {
             )),
         ))
         .unwrap_err();
-    assert_eq!(error, CUSTOM_RANGE_CLOUD_UNSUPPORTED);
+    assert_eq!(error, CUSTOM_RANGE_CLOUD_UNSUPPORTED.get());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -1129,7 +1129,7 @@ fn missing_signature_with_custom_range_keeps_the_range_message_for_details() {
             )),
         ))
         .unwrap_err();
-    assert_eq!(error, CUSTOM_RANGE_CLOUD_UNSUPPORTED);
+    assert_eq!(error, CUSTOM_RANGE_CLOUD_UNSUPPORTED.get());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -1168,7 +1168,7 @@ fn missing_signature_with_custom_range_keeps_the_range_message_for_entity() {
             )),
         ))
         .unwrap_err();
-    assert_eq!(error, CUSTOM_RANGE_CLOUD_UNSUPPORTED);
+    assert_eq!(error, CUSTOM_RANGE_CLOUD_UNSUPPORTED.get());
     fs::remove_dir_all(root).unwrap();
 }
 

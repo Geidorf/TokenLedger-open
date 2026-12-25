@@ -8,7 +8,9 @@
 //! - 热力图与按日趋势的日期键（契约：所选时区的本地日期）；
 //! - 上传云端的按日分片：服务端按日整体替换，见传入的 [`DayStart::CALENDAR`]。
 
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use chrono::{
+    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
+};
 
 use crate::app_paths::AppContext;
 use crate::usage::MAX_CUSTOM_RANGE_DAYS;
@@ -150,6 +152,23 @@ impl DayStart {
         Self::from_hour(crate::settings::load_settings(app).day_rollover_hour)
     }
 
+    /// 本机时钟下的今天：哪一天，从哪一刻开始。
+    pub(crate) fn today(self, now: DateTime<Local>) -> (NaiveDate, DateTime<Local>) {
+        let date = self.day_of(now.naive_local());
+        let wall = self.begins(date);
+        // 夏令时拨快时起始钟点可能不存在，取拨快之后的第一个整点。
+        let began = Local
+            .from_local_datetime(&wall)
+            .earliest()
+            .or_else(|| {
+                Local
+                    .from_local_datetime(&(wall + Duration::hours(1)))
+                    .earliest()
+            })
+            .unwrap_or(now);
+        (date, began)
+    }
+
     /// 起始时刻的钟点，0–6。
     pub(crate) fn hour(self) -> u32 {
         self.hour
@@ -237,6 +256,17 @@ mod tests {
         assert_eq!(day(4, "2026-10-20 04:00:00"), "2026-10-20");
         assert_eq!(day(0, "2026-10-20 00:00:00"), "2026-10-20");
         assert_eq!(day(4, "2026-01-01 02:00:00"), "2025-12-31");
+    }
+
+    #[test]
+    fn today_begins_at_the_day_start_hour_of_the_machine() {
+        let now = Local
+            .from_local_datetime(&wall("2026-06-02 02:00:00"))
+            .unwrap();
+        let (date, began) = DayStart::from_hour(4).today(now);
+        assert_eq!(date.to_string(), "2026-06-01");
+        assert_eq!(began.naive_local(), wall("2026-06-01 04:00:00"));
+        assert_eq!(DayStart::CALENDAR.today(now).0.to_string(), "2026-06-02");
     }
 
     #[test]

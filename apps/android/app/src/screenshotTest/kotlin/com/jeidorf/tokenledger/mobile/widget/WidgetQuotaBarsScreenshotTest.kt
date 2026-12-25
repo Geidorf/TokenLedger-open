@@ -43,8 +43,6 @@ private fun row(
     window: String?,
     percent: Int?,
     reset: Long?,
-    rank: Int,
-    group: Int,
     status: QuotaProviderStatus = QuotaProviderStatus.Ok
 ) = WidgetQuotaBarRow(
     key = "$provider:$window",
@@ -55,28 +53,27 @@ private fun row(
     availableFraction = percent?.let { it / 100f },
     availablePercent = percent,
     resetAtMillis = reset,
-    freshnessAtMillis = System.currentTimeMillis() - 150_000L,
-    rank = rank,
-    groupOrder = group
+    freshnessAtMillis = System.currentTimeMillis() - 150_000L
 )
 
 // 重置时刻按「距现在多久」给出（ADR-ARCH-338：行里存时刻，渲染时再落字）。
 private fun minutesFromNow(minutes: Long): Long =
     System.currentTimeMillis() + minutes * 60_000L + 30_000L
 
+// 顺序与 [widgetQuotaBarRows] 的输出一致：最紧的在前，待处理的来源在最后。
 private val okRows = listOf(
-    row("codex", "Codex", "每周", 72, minutesFromNow(2 * 24 * 60L + 3 * 60L), rank = 0, group = 0),
-    row("claude", "Claude", "5 小时", 28, minutesFromNow(49), rank = 1, group = 2),
-    row("antigravity", "Antigravity", "5 小时", 12, minutesFromNow(65), rank = 2, group = 4),
-    row("codex", "Codex", "5 小时", 96, minutesFromNow(3 * 60L + 12L), rank = 3, group = 1),
-    row("claude", "Claude", "每周", 57, minutesFromNow(6 * 60L + 29L), rank = 4, group = 3),
-    row("antigravity", "Antigravity", "每周", 81, minutesFromNow(4 * 24 * 60L), rank = 5, group = 5)
+    row("antigravity", "Antigravity", "5 小时", 12, minutesFromNow(65)),
+    row("claude", "Claude", "5 小时", 28, minutesFromNow(49)),
+    row("claude", "Claude", "每周", 57, minutesFromNow(6 * 60L + 29L)),
+    row("codex", "Codex", "每周", 72, minutesFromNow(2 * 24 * 60L + 3 * 60L)),
+    row("antigravity", "Antigravity", "每周", 81, minutesFromNow(4 * 24 * 60L)),
+    row("codex", "Codex", "5 小时", 96, minutesFromNow(3 * 60L + 12L))
 )
 
 private val mixedRows = listOf(
-    row("codex", "Codex", "每周", 72, minutesFromNow(2 * 24 * 60L + 3 * 60L), rank = 0, group = 0),
-    row("claude", "Claude", "5 小时", 40, null, rank = 1, group = 1, status = QuotaProviderStatus.Stale),
-    row("antigravity", "Antigravity", null, null, null, rank = 2, group = 2, status = QuotaProviderStatus.AuthRequired)
+    row("claude", "Claude", "5 小时", 40, null, status = QuotaProviderStatus.Stale),
+    row("codex", "Codex", "每周", 72, minutesFromNow(2 * 24 * 60L + 3 * 60L)),
+    row("antigravity", "Antigravity", null, null, null, status = QuotaProviderStatus.AuthRequired)
 )
 
 private val routing = WidgetRoutingSummary(
@@ -146,10 +143,7 @@ private fun QuotaBarsFixture(
                         Text(
                             widgetQuotaBarTitle(
                                 row,
-                                pinnedProvider = false,
-                                look = com.jeidorf.tokenledger.mobile.ResourceTextLookup(
-                                    androidx.compose.ui.platform.LocalContext.current.resources
-                                )
+                                pinnedProvider = false
                             ), color = palette.textColor, fontSize = 12.sp,
                             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f))

@@ -492,9 +492,10 @@ internal fun V2WidgetPreview(
             }
             val quota = state.quota as? QuotaUiState.Available
             val pillSlots = quotaWindowLimit.coerceIn(0, 2)
-            val allWindows = quota?.snapshot?.providers?.rankedQuotaWindowsForDisplay().orEmpty()
-            val windows = allWindows.take(pillSlots)
-            val hiddenWindows = allWindows.size - windows.size
+            val quotaProviders = quota?.snapshot?.providers.orEmpty()
+            // 胶囊上只写来源名，所以一个来源只占一枚；其余窗口计入「另有 N 个」。
+            val windows = quotaProgressWindowsForDisplay(quotaProviders, pillSlots)
+            val hiddenWindows = quotaProviders.rankedQuotaWindowsForDisplay().size - windows.size
             if (windows.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     windows.forEach { (provider, window) ->

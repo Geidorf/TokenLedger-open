@@ -34,11 +34,11 @@ impl BalanceVendor {
 
     pub(crate) fn display_name(self) -> &'static str {
         match self {
-            Self::Moonshot => "Moonshot 余额",
-            Self::Deepseek => "DeepSeek 余额",
-            Self::Openrouter => "OpenRouter 余额",
-            Self::Siliconflow => "SiliconFlow 余额",
-            Self::Relay => "中转余额",
+            Self::Moonshot => pick!("Moonshot 余额", "Moonshot balance"),
+            Self::Deepseek => pick!("DeepSeek 余额", "DeepSeek balance"),
+            Self::Openrouter => pick!("OpenRouter 余额", "OpenRouter balance"),
+            Self::Siliconflow => pick!("SiliconFlow 余额", "SiliconFlow balance"),
+            Self::Relay => pick!("中转余额", "Relay balance"),
         }
     }
 }

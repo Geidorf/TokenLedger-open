@@ -28,7 +28,6 @@ use crate::app_paths::AppContext;
 use crate::pricing::overrides::{lock_price_overrides, PRICE_OVERRIDES_FILE};
 use crate::pricing::rates::default_prices;
 use crate::pricing::schedule;
-use crate::pricing::schedule::PRICE_RATE_FIELDS;
 use crate::stable_hash::sha256_hex;
 use crate::{cache, poisoned_lock};
 
@@ -104,7 +103,7 @@ pub struct PriceTableStatus {
     pub last_checked_at: Option<String>,
     pub last_error: Option<String>,
     pub auto_update: bool,
-    /// 自定义了价格的型号数（覆盖文件里写了单价的条目）。
+    /// 自定义了价格的型号数（覆盖文件里写了单价或旧价段的条目）。
     pub override_models: usize,
 }
 
@@ -115,36 +114,57 @@ fn bundled_meta() -> TableMeta {
 /// 校验一张完整价格表（内置表与在线表同一规则）。
 fn validate_table(prices: &Value) -> Result<(), String> {
     let Some(models) = prices.as_object() else {
-        return Err("价格表必须是 JSON 对象".to_string());
+        return Err(msg!(
+            "价格表必须是 JSON 对象",
+            "The price table must be a JSON object"
+        ));
     };
     if models.is_empty() || models.len() > MAX_MODELS {
-        return Err(format!("价格表型号数必须在 1 到 {MAX_MODELS} 之间"));
+        return Err(msg!(
+            "价格表型号数必须在 1 到 {MAX_MODELS} 之间",
+            "The price table must have between 1 and {MAX_MODELS} models"
+        ));
     }
     if !models.contains_key("default") {
-        return Err("价格表缺少 default 兜底条目".to_string());
+        return Err(msg!(
+            "价格表缺少 default 兜底条目",
+            "The price table has no default entry"
+        ));
     }
     // 匹配型号时会去掉首尾空白并忽略 ASCII 大小写（`rates::evaluate_model_match`）：这样看来相同的
     // 两个键里只有一个生效，发布检查逐键比价看不出是哪个。所以带首尾空白的键、规整后重名的键都不收。
     let mut normalized_keys = std::collections::HashSet::new();
     for (model, entry) in models {
         if model.trim().is_empty() || model.chars().count() > MAX_MODEL_KEY_CHARS {
-            return Err(format!("型号键无效：{model}"));
+            return Err(msg!("型号键无效：{model}", "Invalid model key: {model}"));
         }
         // 与发布检查（scripts/check-price-table.mjs）同一套规则：首尾空白 = Unicode White_Space 加 U+FEFF。
         let trimmed = model.trim_matches(|edge: char| edge.is_whitespace() || edge == '\u{feff}');
         if trimmed != model {
-            return Err(format!("型号键带首尾空白：{model:?}"));
+            return Err(msg!(
+                "型号键带首尾空白：{model:?}",
+                "The model key has leading or trailing spaces: {model:?}"
+            ));
         }
         if !normalized_keys.insert(model.to_ascii_lowercase()) {
-            return Err(format!("型号键重名（忽略大小写）：{model}"));
+            return Err(msg!(
+                "型号键重名（忽略大小写）：{model}",
+                "Duplicate model key (ignoring case): {model}"
+            ));
         }
         if entry.get("_meta").is_some() {
-            return Err(format!("{model}: 默认价格表不能带 _meta"));
+            return Err(msg!(
+                "{model}: 默认价格表不能带 _meta",
+                "{model}: the default price table cannot contain _meta"
+            ));
         }
         if entry.get("input").and_then(Value::as_f64).is_none()
             || entry.get("output").and_then(Value::as_f64).is_none()
         {
-            return Err(format!("{model}: 缺少输入或输出单价"));
+            return Err(msg!(
+                "{model}: 缺少输入或输出单价",
+                "{model}: the input or output price is missing"
+            ));
         }
         schedule::validate_entry(model, entry)?;
     }
@@ -153,14 +173,18 @@ fn validate_table(prices: &Value) -> Result<(), String> {
 
 fn validate_meta(meta: &TableMeta) -> Result<(), String> {
     if meta.schema == 0 || meta.schema > SUPPORTED_SCHEMA {
-        return Err(format!(
+        return Err(msg!(
             "在线价格表格式为 {}，本版本只支持到 {SUPPORTED_SCHEMA}，请升级应用",
+            "The online price table uses format {}, but this version only supports up to {SUPPORTED_SCHEMA}. Update the app",
             meta.schema
         ));
     }
     let date_ok = |date: &str| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok();
     if !date_ok(&meta.verified_at) || meta.updated_at.as_deref().is_some_and(|d| !date_ok(d)) {
-        return Err("在线价格表的日期格式无效".to_string());
+        return Err(msg!(
+            "在线价格表的日期格式无效",
+            "The online price table’s date is invalid"
+        ));
     }
     let digest_ok = meta.prices_sha256.as_deref().is_some_and(|digest| {
         digest.len() == 64
@@ -169,7 +193,10 @@ fn validate_meta(meta: &TableMeta) -> Result<(), String> {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     });
     if !digest_ok {
-        return Err("在线价格表的版本信息缺少 prices_sha256".to_string());
+        return Err(msg!(
+            "在线价格表的版本信息缺少 prices_sha256",
+            "The online price table’s version information has no prices_sha256"
+        ));
     }
     Ok(())
 }
@@ -256,11 +283,7 @@ fn override_models(app_dir: &Path) -> usize {
         .map(|models| {
             models
                 .values()
-                .filter(|entry| {
-                    PRICE_RATE_FIELDS
-                        .iter()
-                        .any(|field| entry.get(*field).is_some())
-                })
+                .filter(|entry| entry.as_object().is_some_and(schedule::overrides_schedule))
                 .count()
         })
         .unwrap_or(0)
@@ -311,11 +334,18 @@ fn decide(
     validate_meta(meta)?;
     if meta.prices_sha256.as_deref() != Some(sha256_hex(prices_bytes).as_str()) {
         return Err(
-            "在线价格表与版本信息的摘要不一致（可能是 CDN 缓存未同步），这次不采用".to_string(),
+            msg!(
+                "在线价格表与版本信息的摘要不一致（可能是 CDN 缓存未同步），这次不采用",
+                "The online price table does not match its version information (the CDN cache may be behind), so it was not used this time"
+            ),
         );
     }
-    let prices: Value = serde_json::from_slice(prices_bytes)
-        .map_err(|error| format!("在线价格表无法解析：{error}"))?;
+    let prices: Value = serde_json::from_slice(prices_bytes).map_err(|error| {
+        msg!(
+            "在线价格表无法解析：{error}",
+            "The online price table cannot be parsed: {error}"
+        )
+    })?;
     validate_table(&prices)?;
     let decision = if meta.revision > current_revision {
         FeedDecision::Store
@@ -342,7 +372,12 @@ fn feed_client() -> Result<reqwest::Client, String> {
         .timeout(Duration::from_secs(20))
         .user_agent(concat!("TokenLedger/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|error| format!("创建网络客户端失败：{error}"))
+        .map_err(|error| {
+            msg!(
+                "创建网络客户端失败：{error}",
+                "Could not create a network client: {error}"
+            )
+        })
 }
 
 /// 下载一对文件。`Ok(None)`：发布通道上还没有价格表（版本信息 404）。版本信息在而表
@@ -355,17 +390,25 @@ async fn fetch_feed(
         client,
         urls.meta,
         MAX_RESPONSE_BYTES,
-        "服务器",
+        pick!("服务器", "The server"),
     )
     .await?
     else {
         return Ok(None);
     };
-    let meta: TableMeta = serde_json::from_slice(&meta_bytes)
-        .map_err(|error| format!("在线价格表版本信息无法解析：{error}"))?;
-    let prices =
-        crate::bounded_http::fetch_bounded_bytes(client, urls.prices, MAX_RESPONSE_BYTES, "服务器")
-            .await?;
+    let meta: TableMeta = serde_json::from_slice(&meta_bytes).map_err(|error| {
+        msg!(
+            "在线价格表版本信息无法解析：{error}",
+            "The online price table’s version information cannot be parsed: {error}"
+        )
+    })?;
+    let prices = crate::bounded_http::fetch_bounded_bytes(
+        client,
+        urls.prices,
+        MAX_RESPONSE_BYTES,
+        pick!("服务器", "The server"),
+    )
+    .await?;
     Ok(Some((meta, prices)))
 }
 
@@ -391,8 +434,12 @@ fn install(
         prices,
         fetched_at: now,
     };
-    write_json_atomically(&app_dir.join(FEED_FILE), &feed)
-        .map_err(|error| format!("在线价格表没能写入本机：{error}"))?;
+    write_json_atomically(&app_dir.join(FEED_FILE), &feed).map_err(|error| {
+        msg!(
+            "在线价格表没能写入本机：{error}",
+            "The online price table could not be saved on this computer: {error}"
+        )
+    })?;
     Ok(FeedDecision::Store)
 }
 
@@ -455,14 +502,16 @@ async fn check_for_update_from(
 
 /// 编辑器载入价格表时的修订号与现在不同：保存会把旧默认价当成用户改动写进覆盖文件，
 /// 所以拒绝，请用户先重新读取。没带修订号（旧前端）时不检查。
+/// 句子前的 `price_table_moved: ` 是给价格编辑器认的代码，显示前会去掉。
 pub(super) fn ensure_editor_revision(
     app_dir: &Path,
     editor_revision: Option<u64>,
 ) -> Result<(), String> {
     let current = status(app_dir).revision;
     match editor_revision {
-        Some(revision) if revision != current => Err(format!(
-            "价格表已更新到第 {current} 版，编辑框里还是第 {revision} 版的价格。为了不把旧价当成你的自定义价格保存，这次没有保存；请先复制需要保留的修改，点「重新读取」后再改。"
+        Some(revision) if revision != current => Err(msg!(
+            "price_table_moved: 价格表已更新到第 {current} 版，编辑框里还是第 {revision} 版的价格。为了不把旧价当成你的自定义价格保存，这次没有保存；请先复制需要保留的修改，点「重新读取」后再改。",
+            "price_table_moved: The price table is now at version {current}, but the editor still holds the prices of version {revision}. Nothing was saved, so old prices do not become your custom prices. Copy the edits you want to keep, choose “Read again”, then edit."
         )),
         _ => Ok(()),
     }
@@ -672,8 +721,14 @@ mod tests {
         let app = crate::AppContext::for_test(dir.clone());
         let bundled = bundled_meta().revision;
         store(dir.as_path(), bundled + 1, table());
-        let error = crate::pricing::editor::save_prices_for_editor(&app, json!({}), Some(bundled))
-            .unwrap_err();
+        let error = crate::pricing::editor::save_prices_for_editor(
+            &app,
+            json!({}),
+            Some(bundled),
+            None,
+            crate::pricing::PriceDay::beginning_now(),
+        )
+        .unwrap_err();
         assert!(error.contains("重新读取"), "{error}");
         assert!(!dir.join(PRICE_OVERRIDES_FILE).exists());
     }

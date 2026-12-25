@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Changing a model's price now asks when it starts: "From today" (the default) keeps earlier amounts, "All history" recalculates them. Restoring defaults and removing a custom price follow the same choice; a first price for a model that had none still applies to all history. Settings shows the date a changed price started and lets you undo it or change the date. Later online price changes no longer alter the history of models you customised. Existing custom prices give the same amounts as before.
+- With the interface set to English, exported weekly/monthly reports and usage cards, the tray, system notifications, webhook alerts, action results, error messages and `tokenledger-cli` are now in English too. `tokenledger-cli` also takes `--lang zh|en`, and otherwise uses the app's language, then the system's. JSON field names and values are unchanged, but the readable sentences in `--json` output follow the language. MCP output and the desktop wallpaper stay in Chinese.
 - When saving a provider or routing group fails, the reason now appears in the drawer next to the Save button and everything you typed stays, including the API key.
 - Changing the gateway port now updates the address in every agent TokenLedger connected, using the same backed-up writes, and tells you which ones moved or failed. Pausing the gateway and quitting from the tray now list the agents that would lose their connection and let you choose; "When quitting the app" in Settings › Model access can restore or quit without asking. Shutting down never asks. The Gateway page says "Paused" when it is paused.
 - Routing groups now move on to the next member when one answers 401, 402, 403 or 404, or returns something that isn't a model result (for example, a relay's web page). Those members cool down for 5 minutes, or until their provider's settings or key change. When every member fails, the error says why for each one. Requests sent straight to one provider are unchanged.
@@ -80,9 +82,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The dashboard of a single tool or model shows its four key figures in one row at a 1200px window (they used to take two half-empty rows), and the facts below them in one row as well. The view switch of its trend chart stays beside the chart's title, and the label that says what kind of dashboard it is sits right after the name.
 - Copy buttons all show their result the same way: green once copied, red when it did not work. They used to differ from page to page, and some turned back to the normal colour under the mouse pointer.
 - Charts on the sessions page start right below their titles instead of after a blank strip, weekday letters in the year calendar are readable, and the calendar breaks into two half-years in a narrow window instead of shrinking its days.
+- Android: the quota bars widget, the home quota card, quota rings and the standby display now put the tightest quota first, using the same order as the desktop overview. They no longer favour a fixed window per source, and the "Substitute" label is gone.
 
 ### Fixed
 
+- The share dialog now says inside the dialog whether copying, saving or exporting worked, instead of in a message hidden behind it; screen readers announce it.
+- PDFs of weekly and monthly reports keep their layout again, and the daily chart shows its bars. The installed app's security policy was dropping the report's styles; the policy itself is unchanged.
+- Hovering a chart shows names and numbers in separate columns again, and the tip always stays inside the chart instead of being cut off at the top.
+- Budget limits typed as `1.500`, `1.500,00`, `1 500`, `1,500.50` or in full-width digits are no longer read as a thousandth of the amount or rejected. When a number could be read two ways, the amount that will be saved is shown under the box before you save.
+- Adding your first budget now turns budget alerts on, says so next to the button and offers one click to turn them off; alerts you turned off stay off. Budgets that are close to or over the limit are listed at the top of the overview even when the budget card is not in the layout.
+- A quota window with nothing left now says "Used up" and when it comes back, with the same wording on the overview, the quota page, the widgets and the tray panel. When a longer window such as the weekly quota is used up, the shorter one says so instead of predicting it will last. Resets within 24 hours show the clock time and the time left.
 - Today, this week, this month and this year now switch over when the period changes, including a custom start of day. Previously the dashboard could keep showing yesterday's figures as today's for up to ten minutes.
 - `tokenledger-cli`, the MCP server and the VS Code extension no longer report 0 for a period that began after the last saved data. Figures and budgets are `null` with a "data as of" note, `snapshot.coversPeriod` tells scripts why, and stale notes also appear with an empty breakdown. The VS Code extension marks stale data in the status bar and shows the data time.
 - The MCP prompt `pace_usage` no longer calls quota plentiful when it is unknown. It has a separate `unknown` level that names the last reading and its time. The command line and MCP also read the figures the Claude status line writes, whichever is newer, so quota no longer disappears while the desktop window is hidden.
@@ -136,6 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The reason next to a quota source in Settings opens like every other explanation in the app, also from the keyboard. It used to be a tooltip that only appeared after hovering for a while.
 - When the first request arrives on the routing page, the route groups below it slide down instead of jumping.
 - The project card on the sessions page: the search field has a visible box, the project you are looking at is highlighted, a search without results says so, and filtering by "Unattributed" no longer claims that nothing in the range has a project.
+- Android: home-screen widgets keep updating in the background after the sign-in token expires, without opening the app. When the cached numbers are from an earlier day, week or month, widgets show the date of the data instead of "Today".
+- Android: the Hologram standby display no longer cuts the unit off the main token number (for example "1.28" instead of "1.28M") on narrower screens; the number shrinks to fit.
 
 ### Removed
 

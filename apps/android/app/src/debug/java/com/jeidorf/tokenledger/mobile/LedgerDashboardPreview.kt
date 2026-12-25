@@ -511,7 +511,7 @@ internal fun ledgerFreshQuotaSnapshotFixture(): DashboardUiState {
  * 挂件预览胶囊按 `widgetAvailabilityBand`（<20% 危 / <50% 警 / 其余正常，严格小于，
  * D4/T10.152）上色，而此前**没有任何一张参考图能拍到 Ok 这一支**——所有夹具的
  * 观测时间都早得让 `effectiveStatus` 判成 Stale，于是三档颜色一档也没被拍下来过。
- * 剩余量按 `rankedQuotaWindowsForDisplay` 的确定序落在 3% / 35% / 65% / 90% 上，
+ * 剩余量按夹具里窗口的先后依次取 3% / 35% / 65% / 90%，
  * 分别代表告急、偏紧与两个正常样本。
  */
 internal fun ledgerWidgetBandQuotaSnapshotFixture(): DashboardUiState {

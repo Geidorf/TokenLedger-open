@@ -5,6 +5,10 @@ use std::path::Path;
 
 use chrono::{Duration, Local};
 
+#[allow(dead_code, unused_macros)]
+#[macro_use]
+#[path = "../src/language.rs"]
+mod language;
 #[allow(dead_code)]
 #[path = "../src/number_format.rs"]
 mod number_format;

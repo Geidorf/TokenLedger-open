@@ -51,13 +51,13 @@ describe('singleBarOption', () => {
 
   it('缺省按 Token：提示框带单位', () => {
     const { tooltip, yAxis } = singleBarOption(base);
-    expect((tooltip as { valueFormatter?: (value: number) => string }).valueFormatter?.(1_500)).toBe('1.5K Tokens');
+    expect(tooltip.formatter([{ axisValueLabel: '01', value: 1_500, color: '#000000' }])).toContain('<strong>1.5K Tokens</strong>');
     expect(yAxis.axisLabel.formatter(1_500)).toContain('K');
   });
 
   it('给了纵轴写法时按记录数，不再标 Token', () => {
     const { tooltip, yAxis } = singleBarOption({ ...base, countLabel: String });
-    expect(tooltip).not.toHaveProperty('valueFormatter');
+    expect(tooltip.formatter([{ axisValueLabel: '01', value: 1_500, color: '#000000' }])).toContain('<strong>1,500</strong>');
     expect(yAxis.axisLabel.formatter(1_500)).toBe('1500');
   });
 });

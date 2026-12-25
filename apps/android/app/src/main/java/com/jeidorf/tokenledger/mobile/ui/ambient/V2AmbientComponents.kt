@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +92,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.floor
 import kotlin.math.min
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
@@ -178,6 +181,19 @@ internal fun V2LandscapeDailyQuote(
     }
 }
 
+/**
+ * 全息主数字的字号（dp）：先按字数取 [preferred]，再按 [widthAt] 量出的整串宽度收到 [available] 以内。
+ * 单位和数字是一个整体，少画一个「M」就差一百万倍，所以放不下时只缩小、不裁也不换行。
+ */
+internal fun ambientHeroFontSize(preferred: Float, available: Float, widthAt: (Float) -> Float): Float {
+    val width = widthAt(preferred)
+    if (width <= available || available <= 0f) return preferred
+    // 字宽随字号成比例；取整后再逐级减，抵消字体微调与像素取整。
+    var size = floor(preferred * available / width).coerceAtLeast(1f)
+    while (size > 1f && widthAt(size) > available) size -= 1f
+    return size
+}
+
 @Composable
 internal fun V2AmbientTokenBlock(
     palette: MobileV2Palette,
@@ -227,13 +243,27 @@ internal fun V2AmbientTokenBlock(
             }
     ) {
         val reservedHeight = 54f
-        val tokenSize = min(
-            preferredTokenSize,
-            (maxHeight.value - reservedHeight).coerceAtLeast(54f)
+        val textMeasurer = rememberTextMeasurer()
+        val baseStyle = LocalTextStyle.current
+        fun tokenStyle(size: Float) = baseStyle.merge(
+            color = palette.text,
+            fontSize = (size / density.fontScale).sp,
+            lineHeight = ((size + 2f) / density.fontScale).sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-size * 0.07f / density.fontScale).sp
         )
-        val tokenFontSize = (tokenSize / density.fontScale).sp
-        val tokenLineHeight = ((tokenSize + 2f) / density.fontScale).sp
-        val tokenLetterSpacing = (-tokenSize * 0.07f / density.fontScale).sp
+        val tokenSize = ambientHeroFontSize(
+            preferred = min(
+                preferredTokenSize,
+                (maxHeight.value - reservedHeight).coerceAtLeast(54f)
+            ),
+            available = maxWidth.value
+        ) { size ->
+            with(density) {
+                textMeasurer.measure(displayedTokenLabel, tokenStyle(size), softWrap = false, maxLines = 1)
+                    .size.width.toDp().value
+            }
+        }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
             Text(
                 "TOKENLEDGER",
@@ -245,11 +275,8 @@ internal fun V2AmbientTokenBlock(
             Spacer(Modifier.height(12.dp))
             Text(
                 displayedTokenLabel,
-                color = palette.text,
-                fontSize = tokenFontSize,
-                lineHeight = tokenLineHeight,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = tokenLetterSpacing,
+                style = tokenStyle(tokenSize),
+                softWrap = false,
                 maxLines = 1
             )
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -7,13 +7,10 @@ import com.jeidorf.tokenledger.mobile.QuotaWindowSnapshot
 import com.jeidorf.tokenledger.mobile.QuotaWindowStatus
 import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.effectiveStatus
-import com.jeidorf.tokenledger.mobile.groupedQuotaWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
-import com.jeidorf.tokenledger.mobile.primaryWindowIsRoleSubstitute
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
 import com.jeidorf.tokenledger.mobile.quotaAvailablePercent
 import com.jeidorf.tokenledger.mobile.rankedQuotaWindowsForDisplay
-import com.jeidorf.tokenledger.mobile.selectPrimaryDisplayWindow
 import java.time.Instant
 import kotlin.math.floor
 import com.jeidorf.tokenledger.mobile.R
@@ -42,12 +39,6 @@ internal data class WidgetQuotaBarRow(
     val resetAtMillis: Long?,
     /** 这个窗口自己的观测时刻（epoch 毫秒）；缺失时为 null，渲染时写「时间未知」。 */
     val freshnessAtMillis: Long?,
-    /** 截断时的优先级：先每个来源的主窗口，再次窗口，再其余（与其他受限表面同序）。 */
-    val rank: Int,
-    /** 展示顺序：同一来源的窗口挨在一起（与完整额度页同序）。 */
-    val groupOrder: Int,
-    /** 来源偏好的窗口这次没拿到、这一行是替代窗口时为 true，须写「替代」字样。 */
-    val roleSubstitute: Boolean = false,
     /** 窄宽度标题用的紧凑来源名（ADR-ARCH-249）；完整 `providerName` 留给读屏。 */
     val compactProviderName: String = providerName
 )
@@ -66,10 +57,9 @@ internal fun widgetQuotaBarValueText(row: WidgetQuotaBarRow, look: TextLookup): 
 /** 行标题：全部来源时写「来源 · 窗口」，钉住单一来源时只写窗口（来源在卡头）。 */
 internal fun widgetQuotaBarTitle(
     row: WidgetQuotaBarRow,
-    pinnedProvider: Boolean,
-    look: TextLookup
+    pinnedProvider: Boolean
 ): String {
-    val window = row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute, look) }
+    val window = row.windowLabel
     val provider = row.compactProviderName
     return when {
         window == null -> provider
@@ -80,8 +70,7 @@ internal fun widgetQuotaBarTitle(
 
 /** 读屏一行念完：来源、窗口、可用百分比与档位、重置、观测时间。颜色只是第二编码。 */
 internal fun widgetQuotaBarAccessibility(row: WidgetQuotaBarRow, look: TextLookup): String = buildList {
-    add(listOfNotNull(row.providerName, row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute, look) })
-        .joinToString(" "))
+    add(listOfNotNull(row.providerName, row.windowLabel).joinToString(" "))
     when {
         row.status == QuotaProviderStatus.Ok && row.availablePercent != null ->
             add(quotaAvailableAccessibilityLabel(row.availablePercent, look))
@@ -131,9 +120,9 @@ internal data class WidgetQuotaLabels(
 )
 
 /**
- * 额度快照 → 额度条的行。来源顺序与窗口挑选全部复用既有共用函数（[rankedQuotaWindowsForDisplay]、
- * [groupedQuotaWindowsForDisplay]），与 transport 数组下标无关。没有可绘制窗口但处于错误、需授权或
- * 不支持的来源各占一行，只写状态，不画伪造的进度。
+ * 额度快照 → 额度条的行，最紧的在前（[rankedQuotaWindowsForDisplay]）。返回的顺序就是展示、截断与
+ * 磁贴挑选的顺序，下游不再另排。没有可绘制窗口但处于错误、需授权或不支持的来源各占一行，
+ * 排在最后，只写状态，不画伪造的进度。
  */
 internal fun widgetQuotaBarRows(
     providers: List<QuotaProviderEnvelope>,
@@ -144,21 +133,8 @@ internal fun widgetQuotaBarRows(
     val ordered = providers.orderedQuotaProvidersForDisplay()
     if (ordered.isEmpty()) return emptyList()
     val ranked = providers.rankedQuotaWindowsForDisplay()
-    val rankByKey = ranked.withIndex().associate { (index, pair) -> pair.second.stableKey to index }
-    val groupByKey = providers.groupedQuotaWindowsForDisplay().withIndex()
-        .associate { (index, pair) -> pair.second.stableKey to index }
-    val providerOrder = ordered.withIndex().associate { (index, provider) -> provider.stableKey to index }
-
     val windowRows = ranked.map { (provider, window) ->
-        mapQuotaBarRow(
-            provider = provider,
-            window = window,
-            now = now,
-            nowMillis = nowMillis,
-            rank = rankByKey.getValue(window.stableKey),
-            groupOrder = groupByKey[window.stableKey] ?: Int.MAX_VALUE,
-            labels = labels
-        )
+        mapQuotaBarRow(provider = provider, window = window, now = now, nowMillis = nowMillis, labels = labels)
     }
     val withWindows = ranked.map { it.first.stableKey }.toSet()
     // 只有积分等不能画条的窗口、但来源本身正常的，不占行；错误、需授权、不支持的来源各占一行如实说明。
@@ -166,7 +142,7 @@ internal fun widgetQuotaBarRows(
         .filter { it.stableKey !in withWindows }
         .map { it to it.effectiveStatus(now) }
         .filter { (_, status) -> status != QuotaProviderStatus.Ok && status != QuotaProviderStatus.Stale }
-        .mapIndexed { index, (provider, status) ->
+        .map { (provider, status) ->
             WidgetQuotaBarRow(
                 key = provider.stableKey,
                 providerId = provider.providerId,
@@ -177,10 +153,7 @@ internal fun widgetQuotaBarRows(
                 availableFraction = null,
                 availablePercent = null,
                 resetAtMillis = null,
-                freshnessAtMillis = null,
-                rank = ranked.size + index,
-                // 排在所有窗口行之后，彼此按来源的稳定顺序。
-                groupOrder = ranked.size + (providerOrder[provider.stableKey] ?: index)
+                freshnessAtMillis = null
             )
         }
     return windowRows + pendingRows
@@ -191,8 +164,6 @@ private fun mapQuotaBarRow(
     window: QuotaWindowSnapshot,
     now: Instant,
     nowMillis: Long,
-    rank: Int,
-    groupOrder: Int,
     labels: WidgetQuotaLabels
 ): WidgetQuotaBarRow {
     val providerName = labels.providerName(provider)
@@ -212,7 +183,6 @@ private fun mapQuotaBarRow(
         ?.let(::quotaAvailablePercent)
         ?.takeIf { status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale }
     val resetAtMillis = window.resetInstant?.takeIf { it.isAfter(now) }?.toEpochMilli()
-    val primary = provider.selectPrimaryDisplayWindow()
     return WidgetQuotaBarRow(
         key = window.stableKey,
         providerId = provider.providerId,
@@ -223,11 +193,7 @@ private fun mapQuotaBarRow(
         availableFraction = percent?.let { it / 100f },
         availablePercent = percent,
         resetAtMillis = resetAtMillis,
-        freshnessAtMillis = primaryWindowFreshnessAtMillis(window),
-        rank = rank,
-        groupOrder = groupOrder,
-        // 「替代」只标在来源的主窗口上：那一格本该是偏好角色，次窗口本来就是另一角色。
-        roleSubstitute = window.stableKey == primary?.stableKey && provider.primaryWindowIsRoleSubstitute(primary)
+        freshnessAtMillis = primaryWindowFreshnessAtMillis(window)
     )
 }
 
@@ -238,7 +204,7 @@ internal fun widgetQuotaBarRowsFor(rows: List<WidgetQuotaBarRow>, providerId: St
 /** 额度条的版面预算。尺寸只决定放几行，放不下的在卡头写「+N 个窗口」，不静默截断。 */
 internal data class WidgetQuotaBarsLayout(
     val sufficient: Boolean,
-    /** 按展示顺序排好的可见行。 */
+    /** 可见行，最紧的在前。 */
     val visible: List<WidgetQuotaBarRow>,
     val hiddenCount: Int,
     /** 宽度够时右侧同时写重置倒计时；窄卡只留百分比，倒计时仍在读屏里。 */
@@ -292,7 +258,7 @@ internal fun widgetQuotaBarsLayout(
     val enoughWidth = innerWidth >= 120f * scale
     val sufficient = enoughWidth && (rows.isEmpty() || count >= 1)
     if (!sufficient) return WidgetQuotaBarsLayout(false, emptyList(), rows.size, false, false, rowHeight)
-    val visible = rows.sortedBy { it.rank }.take(count).sortedWith(compareBy({ it.groupOrder }, { it.rank }))
+    val visible = rows.take(count)
     return WidgetQuotaBarsLayout(
         sufficient = true,
         visible = visible,

@@ -13,6 +13,7 @@ import {
   SettingsToggleRow,
 } from "./SettingsPrimitives";
 import { IntervalSelect } from "./IntervalSelect";
+import { causeText } from '../../utils/errorText';
 
 export interface ScanStartupSectionProps {
   appSettings: AppSettings;
@@ -105,7 +106,7 @@ function useAutostartStatus(busy: boolean) {
       if (isCurrentRequest(requestIdRef, requestId)) {
         setState({
           phase: "error",
-          message: t("scanStartup.autostart.readFailed", { error: String(error) }),
+          message: t("scanStartup.autostart.readFailed", { error: causeText(error) }),
         });
       }
     }

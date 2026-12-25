@@ -71,11 +71,11 @@ internal fun ProviderBarRow(provider: WidgetQuotaProvider, compact: Boolean = fa
             )
             // 窗口标签常驻。真机截图（2026-07-25）里这一行只有"Codex 100%"，用户无从判断这
             // 100% 说的是周额度还是 5 小时窗口——而当时它说的正是后者。一个不写明窗口的百分比
-            // 没有意义，compact 版面也不例外；替换窗口同时显示“替代”文字，不能只靠高亮色。
+            // 没有意义，compact 版面也不例外。
             if (status == QuotaProviderStatus.Ok && window != null) {
                 WidgetText(
-                    formatWidgetWindowLabel(window.label, provider.primaryIsRoleSubstitute, widgetLook),
-                    if (provider.primaryIsRoleSubstitute) colors.amber else colors.faint,
+                    window.label,
+                    colors.faint,
                     8.sp
                 )
                 Spacer(GlanceModifier.width(if (compact) 3.dp else 5.dp))
@@ -174,8 +174,8 @@ internal fun QuotaBarRow(row: WidgetQuotaBarRow, plan: WidgetQuotaBarsLayout, pi
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             WidgetText(
-                widgetQuotaBarTitle(row, pinned, widgetLook),
-                if (row.roleSubstitute) colors.amber else colors.text,
+                widgetQuotaBarTitle(row, pinned),
+                colors.text,
                 12.sp, FontWeight.Medium, modifier = GlanceModifier.defaultWeight()
             )
             val resetLabel = row.resetAtMillis

@@ -51,8 +51,12 @@ pub(super) fn snapshot() -> Result<Snapshot, String> {
                 "/bin/launchctl",
                 &["print-disabled", &format!("gui/{}", current_uid()?)],
             )?;
-            let output = String::from_utf8(output.stdout)
-                .map_err(|_| "系统启动项覆盖信息格式未知。".to_string())?;
+            let output = String::from_utf8(output.stdout).map_err(|_| {
+                msg!(
+                    "系统启动项覆盖信息格式未知。",
+                    "The system’s login item override data has an unknown format."
+                )
+            })?;
             let override_state = parse_print_disabled(&output)?;
             Registration::Legacy {
                 path,
@@ -98,8 +102,14 @@ fn native_enabled(status: isize) -> Result<bool, String> {
     match status {
         0 | 2 => Ok(false),
         1 => Ok(true),
-        3 => Err("系统后台项目状态未知，无法判断登录启动是否启用。".to_string()),
-        _ => Err("系统后台项目返回未知状态，无法判断登录启动是否启用。".to_string()),
+        3 => Err(msg!(
+            "系统后台项目状态未知，无法判断登录启动是否启用。",
+            "The system background item status is unknown, so launch at login cannot be checked."
+        )),
+        _ => Err(msg!(
+            "系统后台项目返回未知状态，无法判断登录启动是否启用。",
+            "The system background item returned an unknown status, so launch at login cannot be checked."
+        )),
     }
 }
 
@@ -111,10 +121,19 @@ fn enable_native(service: &ReferenceService) -> Result<(), String> {
             check_native_status(service, 1)
         }
         2 => Err(
-            "系统已阻止本应用的登录启动，请在“系统设置 > 通用 > 登录项与扩展”中允许。".to_string(),
+            msg!(
+                "系统已阻止本应用的登录启动，请在“系统设置 > 通用 > 登录项与扩展”中允许。",
+                "The system is blocking this app from launching at login. Allow it in “System Settings > General > Login Items & Extensions”."
+            ),
         ),
-        3 => Err("系统后台项目登记不可用，无法开启登录启动。".to_string()),
-        _ => Err("系统后台项目返回未知状态，无法开启登录启动。".to_string()),
+        3 => Err(msg!(
+            "系统后台项目登记不可用，无法开启登录启动。",
+            "The system background item is not available, so launch at login cannot be turned on."
+        )),
+        _ => Err(msg!(
+            "系统后台项目返回未知状态，无法开启登录启动。",
+            "The system background item returned an unknown status, so launch at login cannot be turned on."
+        )),
     }
 }
 
@@ -125,14 +144,23 @@ fn disable_native(service: &ReferenceService) -> Result<(), String> {
             unregister_native(service)?;
             check_native_status(service, 0)
         }
-        3 => Err("系统后台项目登记不可用，无法关闭登录启动。".to_string()),
-        _ => Err("系统后台项目返回未知状态，无法关闭登录启动。".to_string()),
+        3 => Err(msg!(
+            "系统后台项目登记不可用，无法关闭登录启动。",
+            "The system background item is not available, so launch at login cannot be turned off."
+        )),
+        _ => Err(msg!(
+            "系统后台项目返回未知状态，无法关闭登录启动。",
+            "The system background item returned an unknown status, so launch at login cannot be turned off."
+        )),
     }
 }
 
 fn restore_native(original: isize) -> Result<(), String> {
     let Some(service) = native_service()? else {
-        return Err("系统后台项目接口已不可用，无法恢复原登录启动状态。".to_string());
+        return Err(msg!(
+            "系统后台项目接口已不可用，无法恢复原登录启动状态。",
+            "The system background item interface is no longer available, so the previous launch-at-login state cannot be restored."
+        ));
     };
     let current = service_status(&service)?;
     if current == original {
@@ -148,9 +176,15 @@ fn restore_native(original: isize) -> Result<(), String> {
             check_native_status(&service, 1)
         }
         (2, _) => Err(
-            "系统授权状态无法精确恢复，请在“系统设置 > 通用 > 登录项与扩展”中检查。".to_string(),
+            msg!(
+                "系统授权状态无法精确恢复，请在“系统设置 > 通用 > 登录项与扩展”中检查。",
+                "The system permission state cannot be restored exactly. Check “System Settings > General > Login Items & Extensions”."
+            ),
         ),
-        _ => Err("系统后台项目当前状态与原登记不一致，无法精确恢复。".to_string()),
+        _ => Err(msg!(
+            "系统后台项目当前状态与原登记不一致，无法精确恢复。",
+            "The system background item no longer matches the original entry, so it cannot be restored exactly."
+        )),
     }
 }
 
@@ -186,7 +220,12 @@ fn legacy_entry_enabled(
     let disabled = match entry.get("Disabled") {
         None => false,
         Some(plist::Value::Boolean(disabled)) => *disabled,
-        Some(_) => return Err("登录启动条目的禁用状态格式未知。".to_string()),
+        Some(_) => {
+            return Err(msg!(
+                "登录启动条目的禁用状态格式未知。",
+                "The disabled state of the launch-at-login entry has an unknown format."
+            ))
+        }
     };
     Ok(match override_state {
         OverrideState::None => !disabled,
@@ -222,10 +261,17 @@ fn restore_legacy_with(
     let override_result = restore_override();
     match (file_result, override_result) {
         (Ok(()), Ok(())) => Ok(()),
-        (Err(error), Ok(())) => Err(format!("登录启动文件恢复失败：{error}")),
-        (Ok(()), Err(error)) => Err(format!("系统禁用覆盖恢复失败：{error}")),
-        (Err(file_error), Err(override_error)) => Err(format!(
-            "登录启动文件恢复失败：{file_error}；系统禁用覆盖恢复失败：{override_error}"
+        (Err(error), Ok(())) => Err(msg!(
+            "登录启动文件恢复失败：{error}",
+            "Could not restore the launch-at-login file: {error}"
+        )),
+        (Ok(()), Err(error)) => Err(msg!(
+            "系统禁用覆盖恢复失败：{error}",
+            "Could not restore the system’s disabled override: {error}"
+        )),
+        (Err(file_error), Err(override_error)) => Err(msg!(
+            "登录启动文件恢复失败：{file_error}；系统禁用覆盖恢复失败：{override_error}",
+            "Could not restore the launch-at-login file: {file_error}; could not restore the system’s disabled override: {override_error}"
         )),
     }
 }
@@ -240,8 +286,14 @@ fn restore_override_action(
     match (original, current) {
         (OverrideState::Enabled, OverrideState::Disabled) => Ok(Some(true)),
         (OverrideState::Disabled, OverrideState::Enabled) => Ok(Some(false)),
-        (OverrideState::None, _) => Err("原本没有覆盖，无法精确移除后来写入的覆盖。".to_string()),
-        _ => Err("无法精确恢复系统禁用覆盖。".to_string()),
+        (OverrideState::None, _) => Err(msg!(
+            "原本没有覆盖，无法精确移除后来写入的覆盖。",
+            "There was no override before, so the one written later cannot be removed exactly."
+        )),
+        _ => Err(msg!(
+            "无法精确恢复系统禁用覆盖。",
+            "The system’s disabled override cannot be restored exactly."
+        )),
     }
 }
 
@@ -249,7 +301,10 @@ fn confirm_legacy_override(expected: OverrideState) -> Result<(), String> {
     if parse_print_disabled(&print_disabled()?)? == expected {
         return Ok(());
     }
-    Err("系统未接受登录启动覆盖恢复。".to_string())
+    Err(msg!(
+        "系统未接受登录启动覆盖恢复。",
+        "The system did not accept restoring the launch-at-login override."
+    ))
 }
 
 fn set_legacy_override(enabled: bool) -> Result<(), String> {
@@ -264,7 +319,12 @@ fn set_legacy_override(enabled: bool) -> Result<(), String> {
 fn print_disabled() -> Result<String, String> {
     let uid = current_uid()?;
     let output = run_checked("/bin/launchctl", &["print-disabled", &format!("gui/{uid}")])?;
-    String::from_utf8(output.stdout).map_err(|_| "系统启动项覆盖信息格式未知。".to_string())
+    String::from_utf8(output.stdout).map_err(|_| {
+        msg!(
+            "系统启动项覆盖信息格式未知。",
+            "The system’s login item override data has an unknown format."
+        )
+    })
 }
 
 fn parse_print_disabled(output: &str) -> Result<OverrideState, String> {
@@ -291,10 +351,16 @@ fn parse_print_disabled(output: &str) -> Result<OverrideState, String> {
             continue;
         }
         let Some(value) = line.strip_prefix('"') else {
-            return Err("系统启动项覆盖信息格式未知。".to_string());
+            return Err(msg!(
+                "系统启动项覆盖信息格式未知。",
+                "The system’s login item override data has an unknown format."
+            ));
         };
         let Some(end_quote) = value.find('"') else {
-            return Err("系统启动项覆盖信息格式未知。".to_string());
+            return Err(msg!(
+                "系统启动项覆盖信息格式未知。",
+                "The system’s login item override data has an unknown format."
+            ));
         };
         let (key, rest) = value.split_at(end_quote);
         let rest = rest[1..].trim();
@@ -303,34 +369,55 @@ fn parse_print_disabled(output: &str) -> Result<OverrideState, String> {
             .or_else(|| rest.strip_prefix('='))
             .map(str::trim)
         else {
-            return Err("系统启动项覆盖信息格式未知。".to_string());
+            return Err(msg!(
+                "系统启动项覆盖信息格式未知。",
+                "The system’s login item override data has an unknown format."
+            ));
         };
         let value = value.trim_end_matches([',', ';']).trim();
         let state = match value {
             "true" => OverrideState::Disabled,
             "false" => OverrideState::Enabled,
-            _ => return Err("系统启动项覆盖信息格式未知。".to_string()),
+            _ => {
+                return Err(msg!(
+                    "系统启动项覆盖信息格式未知。",
+                    "The system’s login item override data has an unknown format."
+                ))
+            }
         };
         if key != LABEL {
             continue;
         }
         if found.replace(state).is_some() {
-            return Err("系统启动项覆盖信息存在冲突。".to_string());
+            return Err(msg!(
+                "系统启动项覆盖信息存在冲突。",
+                "The system’s login item override data is contradictory."
+            ));
         }
     }
     if !saw_close || in_block {
-        return Err("系统启动项覆盖信息格式未知。".to_string());
+        return Err(msg!(
+            "系统启动项覆盖信息格式未知。",
+            "The system’s login item override data has an unknown format."
+        ));
     }
     Ok(found.unwrap_or(OverrideState::None))
 }
 
 fn current_uid() -> Result<u32, String> {
     let output = run_checked("/usr/bin/id", &["-u"])?;
-    let text = String::from_utf8(output.stdout)
-        .map_err(|_| "无法确定当前用户，未修改登录启动项。".to_string())?;
-    text.trim()
-        .parse::<u32>()
-        .map_err(|_| "无法确定当前用户，未修改登录启动项。".to_string())
+    let text = String::from_utf8(output.stdout).map_err(|_| {
+        msg!(
+            "无法确定当前用户，未修改登录启动项。",
+            "Could not determine the current user. The login item was not changed."
+        )
+    })?;
+    text.trim().parse::<u32>().map_err(|_| {
+        msg!(
+            "无法确定当前用户，未修改登录启动项。",
+            "Could not determine the current user. The login item was not changed."
+        )
+    })
 }
 
 struct CommandOutput {
@@ -340,7 +427,10 @@ struct CommandOutput {
 fn run_checked(program: &str, args: &[&str]) -> Result<CommandOutput, String> {
     let output = run_bounded(program, args)?;
     if !output.success {
-        return Err("系统启动项命令执行失败。".to_string());
+        return Err(msg!(
+            "系统启动项命令执行失败。",
+            "The system login item command failed."
+        ));
     }
     Ok(CommandOutput {
         stdout: output.stdout,
@@ -359,7 +449,12 @@ fn run_bounded(program: &str, args: &[&str]) -> Result<BoundedOutput, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "系统启动项命令无法启动。".to_string())?;
+        .map_err(|_| {
+            msg!(
+                "系统启动项命令无法启动。",
+                "The system login item command could not be started."
+            )
+        })?;
     let stdout = child.stdout.take();
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     let reader = stdout.map(|stdout| {
@@ -381,13 +476,21 @@ fn run_bounded(program: &str, args: &[&str]) -> Result<BoundedOutput, String> {
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("系统启动项命令执行超时或失败。".to_string());
+                return Err(msg!(
+                    "系统启动项命令执行超时或失败。",
+                    "The system login item command timed out or failed."
+                ));
             }
         }
     };
     let stdout = match receiver.recv_timeout(Duration::from_millis(200)) {
         Ok(Ok(bytes)) if bytes.len() <= MAX_COMMAND_OUTPUT => bytes,
-        _ => return Err("系统启动项命令输出不可用。".to_string()),
+        _ => {
+            return Err(msg!(
+                "系统启动项命令输出不可用。",
+                "The output of the system login item command is not available."
+            ))
+        }
     };
     if let Some(reader) = reader {
         let _ = reader.join();
@@ -399,16 +502,30 @@ fn entry_path() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .ok_or_else(|| "找不到当前用户的登录启动目录。".to_string())?;
+        .ok_or_else(|| {
+            msg!(
+                "找不到当前用户的登录启动目录。",
+                "Could not find the current user’s autostart folder."
+            )
+        })?;
     Ok(home.join("Library/LaunchAgents").join(PLIST_NAME))
 }
 
 fn parse_plist(bytes: &[u8]) -> Result<plist::Dictionary, String> {
-    let value = plist::Value::from_reader(std::io::Cursor::new(bytes))
-        .map_err(|_| "登录启动条目格式未知。".to_string())?;
+    let value = plist::Value::from_reader(std::io::Cursor::new(bytes)).map_err(|_| {
+        msg!(
+            "登录启动条目格式未知。",
+            "The launch-at-login entry has an unknown format."
+        )
+    })?;
     let dictionary = value
         .as_dictionary()
-        .ok_or_else(|| "登录启动条目格式未知。".to_string())?
+        .ok_or_else(|| {
+            msg!(
+                "登录启动条目格式未知。",
+                "The launch-at-login entry has an unknown format."
+            )
+        })?
         .clone();
     if dictionary.get("Label").and_then(plist::Value::as_string) != Some(LABEL)
         || dictionary
@@ -434,13 +551,21 @@ fn parse_plist(bytes: &[u8]) -> Result<plist::Dictionary, String> {
                     || executable.contains(['\0', '\n', '\r'])
             })
     {
-        return Err("登录启动条目不是本应用的有效登记。".to_string());
+        return Err(msg!(
+            "登录启动条目不是本应用的有效登记。",
+            "The launch-at-login entry is not a valid entry for this app."
+        ));
     }
     Ok(dictionary)
 }
 
 fn plist_bytes() -> Result<Vec<u8>, String> {
-    let executable = std::env::current_exe().map_err(|_| "无法确定应用位置。".to_string())?;
+    let executable = std::env::current_exe().map_err(|_| {
+        msg!(
+            "无法确定应用位置。",
+            "Could not determine where the app is installed."
+        )
+    })?;
     plist_bytes_for(&executable)
 }
 
@@ -448,7 +573,12 @@ fn plist_bytes_for(executable: &Path) -> Result<Vec<u8>, String> {
     let executable = executable
         .to_str()
         .filter(|path| !path.contains(['\0', '\n', '\r']))
-        .ok_or_else(|| "应用位置含不可用于登录启动的字符。".to_string())?;
+        .ok_or_else(|| {
+            msg!(
+                "应用位置含不可用于登录启动的字符。",
+                "The app’s location contains characters that cannot be used for launch at login."
+            )
+        })?;
     let mut dictionary = plist::Dictionary::new();
     dictionary.insert("Label".to_string(), plist::Value::String(LABEL.to_string()));
     dictionary.insert(
@@ -460,7 +590,12 @@ fn plist_bytes_for(executable: &Path) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     plist::Value::Dictionary(dictionary)
         .to_writer_xml(&mut bytes)
-        .map_err(|_| "无法序列化登录启动条目。".to_string())?;
+        .map_err(|_| {
+            msg!(
+                "无法序列化登录启动条目。",
+                "Could not serialize the launch-at-login entry."
+            )
+        })?;
     Ok(bytes)
 }
 
@@ -488,8 +623,12 @@ struct ReferenceService;
 impl ReferenceService {
     fn with<R>(&self, action: impl FnOnce(&Service) -> Result<R, String>) -> Result<R, String> {
         objc::rc::autoreleasepool(|| {
-            let service =
-                unsafe { Service::new() }.ok_or_else(|| "系统后台项目服务不可用。".to_string())?;
+            let service = unsafe { Service::new() }.ok_or_else(|| {
+                msg!(
+                    "系统后台项目服务不可用。",
+                    "The system background item service is not available."
+                )
+            })?;
             action(&service)
         })
     }
@@ -522,9 +661,15 @@ fn call_native(service: &ReferenceService, register: bool) -> Result<(), String>
             Ok(())
         } else {
             Err(if register {
-                "系统拒绝登记登录启动，请检查系统设置中的登录项权限。"
+                pick!(
+                    "系统拒绝登记登录启动，请检查系统设置中的登录项权限。",
+                    "The system refused to register launch at login. Check the login item permission in your system settings."
+                )
             } else {
-                "系统拒绝取消登录启动登记，请稍后重试。"
+                pick!(
+                    "系统拒绝取消登录启动登记，请稍后重试。",
+                    "The system refused to remove launch at login. Try again later."
+                )
             }
             .to_string())
         }
@@ -535,7 +680,10 @@ fn check_native_status(service: &ReferenceService, expected: isize) -> Result<()
     if service_status(service)? == expected {
         Ok(())
     } else {
-        Err("系统未接受登录启动设置，请检查系统登录项权限。".to_string())
+        Err(msg!(
+            "系统未接受登录启动设置，请检查系统登录项权限。",
+            "The system did not accept the launch-at-login setting. Check your system’s login item permission."
+        ))
     }
 }
 

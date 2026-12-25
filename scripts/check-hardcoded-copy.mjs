@@ -11,6 +11,9 @@
 // 做法是棘轮（ratchet）：基线文件记录每个文件当前的条数，门禁只拦「超过基线」。
 // 迁移某个文件后把它的基线调低（或删掉该条目），棘轮就再也退不回去。
 //
+// 桌面后端（`src-tauri/src`）没有基线：中文必须写成中英两句（`language.rs` 的 `msg!`、`pick!`、
+// `Text::new`），英文那句不许带中文；少数不给用户看的例外列在 `RUST_COPY_EXEMPT`，数目要对得上。
+//
 // 用 TypeScript 编译器取字符串字面量而不是正则：注释里的中文、正则字面量、模板串的
 // 静态片段要区别对待，正则做不到这一点。
 
@@ -19,6 +22,7 @@ import path from 'node:path';
 import { collectFiles } from './collect-files.mjs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { rustProductionSources } from './check-architecture.mjs';
 
 export const BASELINE_PATH = 'docs/architecture/hardcoded-copy-baseline.json';
 const CJK = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
@@ -209,6 +213,54 @@ export function scanAndroidDirectory(root) {
   return counts;
 }
 
+/** 汉字与全角标点：英文句子里两样都不该有。 */
+const CJK_TEXT = /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/u;
+const RUST_LITERAL = String.raw`(?:r(#*)"[\s\S]*?"\1|"(?:[^"\\]|\\[\s\S])*")`;
+
+/** 后端里允许只写中文的地方：路径前缀（相对 `src-tauri/src`）、条数与原因。 */
+export const RUST_COPY_EXEMPT = [
+  { file: 'wallpaper/', reason: '原生壁纸固定中文（ADR-ARCH-581）' },
+  { file: 'mcp/', reason: 'MCP 给模型看，契约固定中文（docs/mcp.md）' },
+  { file: 'gateway/routing.rs', count: 2, reason: '认上游报错里的「余额」「额度」，不是文案' },
+];
+
+/**
+ * 一段 Rust 生产代码（注释与测试已去掉）里没有写成中英两句的中文：
+ * `bare` 是只有中文的字面量，`english` 是英文那句里带着中文的。日志宏不算，日志不给用户看。
+ */
+export function rustCopyProblems(source) {
+  const problems = { bare: [], english: [] };
+  const rest = source
+    .replace(new RegExp(String.raw`\blog::\w+!\(\s*${RUST_LITERAL}`, 'gu'), ' ')
+    .replace(new RegExp(String.raw`(?:\bmsg!|\bpick!|\bText::new)\(\s*${RUST_LITERAL}\s*,\s*(${RUST_LITERAL.replace(String.raw`\1`, String.raw`\3`)})`, 'gu'), (_, _hash, english) => {
+      if (CJK_TEXT.test(english)) problems.english.push(english);
+      return ' ';
+    });
+  for (const [literal] of rest.matchAll(new RegExp(`${RUST_LITERAL}|'(?:[^'\\\\]|\\\\.)'`, 'gu'))) {
+    if (literal.length > 3 && CJK_TEXT.test(literal)) problems.bare.push(literal);
+  }
+  return problems;
+}
+
+/** 扫桌面后端，返回要报的问题（一行一条）。 */
+export function scanRustCopy(root) {
+  const found = [];
+  const seen = new Map();
+  for (const { relative, raw } of rustProductionSources(root, (file) => fs.readFileSync(file, 'utf8'))) {
+    const { bare, english } = rustCopyProblems(raw);
+    for (const text of english) found.push(`src-tauri/src/${relative}: 英文那句里有中文：${text}`);
+    const exempt = RUST_COPY_EXEMPT.find(({ file }) => (file.endsWith('/') ? relative.startsWith(file) : relative === file));
+    if (!exempt) for (const text of bare) found.push(`src-tauri/src/${relative}: 只写了中文：${text}`);
+    else if (exempt.count !== undefined) seen.set(exempt.file, bare.length);
+  }
+  for (const { file, count } of RUST_COPY_EXEMPT) {
+    if (count !== undefined && (seen.get(file) ?? 0) !== count) {
+      found.push(`src-tauri/src/${file}: 只写中文的有 ${seen.get(file) ?? 0} 条，RUST_COPY_EXEMPT 里登记的是 ${count} 条`);
+    }
+  }
+  return found;
+}
+
 export function scanDirectory(root) {
   const counts = {};
   for (const full of collectFiles(path.join(root, 'src'), { accept: (name) => /\.tsx?$/u.test(name) })) {
@@ -306,6 +358,16 @@ function main() {
     return 1;
   }
   const { regressions, improvements } = compareBaseline(current, baseline);
+
+  const rustProblems = scanRustCopy(root);
+  if (rustProblems.length) {
+    for (const problem of rustProblems) console.error(problem);
+    console.error(
+      `文案门禁失败：桌面后端有 ${rustProblems.length} 处文字没有写成中英两句。`
+      + '请用 src-tauri/src/language.rs 的 msg! / pick! / Text::new。',
+    );
+    return 1;
+  }
 
   const inlineLocales = scanInlineLocales(root);
   if (inlineLocales.length) {

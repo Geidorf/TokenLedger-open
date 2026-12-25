@@ -188,7 +188,10 @@ impl Gateway {
 
     pub fn set_port(&self, port: u16) -> Result<u16, String> {
         if port < 1024 {
-            return Err("端口必须大于等于 1024".to_string());
+            return Err(msg!(
+                "端口必须大于等于 1024",
+                "The port must be 1024 or higher"
+            ));
         }
         let current_port = self.port.load(Ordering::SeqCst);
         if current_port == port {
@@ -201,12 +204,16 @@ impl Gateway {
             match std::net::TcpListener::bind(("127.0.0.1", port)) {
                 Ok(probe_listener) => drop(probe_listener),
                 Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
-                    return Err(format!(
-                        "端口 {port} 已被本机其他程序占用，请更换端口或先关闭占用程序"
+                    return Err(msg!(
+                        "端口 {port} 已被本机其他程序占用，请更换端口或先关闭占用程序",
+                        "Port {port} is in use by another program on this computer. Choose another port or close that program first"
                     ));
                 }
                 Err(error) => {
-                    return Err(format!("端口 {port} 不可用：{error}"));
+                    return Err(msg!(
+                        "端口 {port} 不可用：{error}",
+                        "Port {port} is not available: {error}"
+                    ));
                 }
             }
         }
@@ -295,10 +302,11 @@ impl Gateway {
         if errors.is_empty() {
             return Ok(restored);
         }
-        Err(format!(
+        Err(msg!(
             "已恢复 {restored} 个，{} 个没有恢复：{}",
+            "Restored {restored}; {} could not be restored: {}",
             errors.len(),
-            errors.join("；")
+            errors.join(pick!("；", "; "))
         ))
     }
 
@@ -355,7 +363,10 @@ impl Gateway {
             return;
         }
         if let Err(error) = self.recover_pending_configs() {
-            *state = RunState::Failed(format!("未完成的配置事务需要处理：{error}"));
+            *state = RunState::Failed(msg!(
+                "未完成的配置事务需要处理：{error}",
+                "An unfinished config change needs attention: {error}"
+            ));
             return;
         }
         let token = match ensure_local_token(self.shared.secrets.as_ref()) {
@@ -371,7 +382,10 @@ impl Gateway {
         {
             Ok(listener) => listener,
             Err(error) => {
-                *state = RunState::Failed(format!("无法监听 127.0.0.1:{target_port}：{error}"));
+                *state = RunState::Failed(msg!(
+                    "无法监听 127.0.0.1:{target_port}：{error}",
+                    "Could not listen on 127.0.0.1:{target_port}: {error}"
+                ));
                 return;
             }
         };
@@ -469,7 +483,7 @@ impl Gateway {
             .iter()
             .any(|provider| provider.id == input.id)
         {
-            return Err("找不到这个供应商。".to_string());
+            return Err(msg!("找不到这个供应商。", "This provider was not found."));
         }
         let key = input.key.trim();
         let account = provider_account(&input.id);
@@ -479,7 +493,7 @@ impl Gateway {
                     .chars()
                     .any(|character| character.is_whitespace() || character.is_control()))
         {
-            return Err("API key 格式无效。".to_string());
+            return Err(msg!("API key 格式无效。", "The API key format is invalid."));
         }
         // Probe results were for the old key: drop them before the change and
         // again after it, so a round that read the old key in between is lost.
@@ -505,7 +519,7 @@ impl Gateway {
                 .cloned()
                 .collect();
             if next.len() == providers.len() {
-                return Err("找不到这个供应商。".to_string());
+                return Err(msg!("找不到这个供应商。", "This provider was not found."));
             }
             self.store.save(&next)?;
             *providers = next;
@@ -561,17 +575,24 @@ impl Gateway {
         if let Some(group_id) = model.strip_prefix(routing::GROUP_PREFIX) {
             return match self.shared.router.enabled_group(group_id) {
                 Some(_) => Ok(Vec::new()),
-                None => Err(format!("没有启用的路由组「{group_id}」。")),
+                None => Err(msg!(
+                    "没有启用的路由组「{group_id}」。",
+                    "There is no enabled routing group “{group_id}”."
+                )),
             };
         }
         if model.len() > 160 || model.chars().any(|c| c.is_whitespace() || c.is_control()) {
-            return Err(format!("模型名「{model}」无效。"));
+            return Err(msg!(
+                "模型名「{model}」无效。",
+                "The model name “{model}” is invalid."
+            ));
         }
         let (provider, upstream_model) = resolve_enabled_provider(&self.providers(), model)?;
         let mut warnings = Vec::new();
         if !provider.models.is_empty() && !provider.models.contains(&upstream_model) {
-            warnings.push(format!(
+            warnings.push(msg!(
                 "供应商「{}」的模型列表里没有「{upstream_model}」，请确认上游支持它。",
+                "Provider “{}” does not list the model “{upstream_model}”. Check that the upstream supports it.",
                 provider.name
             ));
         }
@@ -595,12 +616,14 @@ impl Gateway {
             return Ok(());
         };
         match (agent == "claude-code", provider.wire) {
-            (true, WireApi::Responses) => Err(format!(
+            (true, WireApi::Responses) => Err(msg!(
                 "Claude Code 走 Anthropic 接口，供应商「{}」只提供 Responses，请改选 Chat 或 Anthropic 协议的供应商。",
+                "Claude Code uses the Anthropic API, but provider “{}” only offers Responses. Choose a provider with the Chat or Anthropic protocol.",
                 provider.name
             )),
-            (false, WireApi::Anthropic) => Err(format!(
+            (false, WireApi::Anthropic) => Err(msg!(
                 "供应商「{}」只提供 Anthropic 接口，目前只能给 Claude Code 使用。",
+                "Provider “{}” only offers the Anthropic API, which currently only Claude Code can use.",
                 provider.name
             )),
             _ => Ok(()),
@@ -882,17 +905,33 @@ pub(crate) fn resolve_enabled_provider(
     let (provider_id, upstream_model) = model
         .split_once('/')
         .filter(|(id, rest)| !id.is_empty() && !rest.is_empty())
-        .ok_or_else(|| format!("模型名「{model}」需要写成 供应商ID/模型。"))?;
+        .ok_or_else(|| {
+            msg!(
+                "模型名「{model}」需要写成 供应商ID/模型。",
+                "The model name “{model}” must be written as provider-id/model."
+            )
+        })?;
     let provider = providers
         .iter()
         .find(|provider| provider.id == provider_id && provider.enabled)
         .cloned()
-        .ok_or_else(|| format!("没有启用的供应商「{provider_id}」。"))?;
+        .ok_or_else(|| {
+            msg!(
+                "没有启用的供应商「{provider_id}」。",
+                "There is no enabled provider “{provider_id}”."
+            )
+        })?;
     Ok((provider, upstream_model.to_string()))
 }
 
 fn ensure_main_label(label: &str) -> Result<(), String> {
-    crate::app_windows::require_main(label, "网关设置只允许主窗口调用。")
+    crate::app_windows::require_main(
+        label,
+        pick!(
+            "网关设置只允许主窗口调用。",
+            "Only the main window can change gateway settings."
+        ),
+    )
 }
 
 fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
@@ -901,7 +940,13 @@ fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
 
 /// The routing feed is the one gateway read the widget windows may make.
 fn ensure_routing_feed_label(label: &str) -> Result<(), String> {
-    crate::app_windows::require_main_or_widget(label, "实时路由只允许主窗口与挂件读取。")
+    crate::app_windows::require_main_or_widget(
+        label,
+        pick!(
+            "实时路由只允许主窗口与挂件读取。",
+            "Only the main window and widgets can read live routing."
+        ),
+    )
 }
 
 /// The full local token, only for an explicit 「复制」 click in the main
@@ -1199,7 +1244,12 @@ pub async fn gateway_provider_health(
     let gateway = Arc::clone(&gateway);
     tauri::async_runtime::spawn_blocking(move || gateway.provider_health())
         .await
-        .map_err(|error| format!("读取健康度失败：{error}"))?
+        .map_err(|error| {
+            msg!(
+                "读取健康度失败：{error}",
+                "Could not read provider health: {error}"
+            )
+        })?
 }
 
 /// Turns the optional active probe on or off and sets its interval.
@@ -1229,7 +1279,12 @@ pub async fn gateway_probe_providers(
     gateway.probe_providers().await;
     tauri::async_runtime::spawn_blocking(move || gateway.provider_health())
         .await
-        .map_err(|error| format!("读取健康度失败：{error}"))?
+        .map_err(|error| {
+            msg!(
+                "读取健康度失败：{error}",
+                "Could not read provider health: {error}"
+            )
+        })?
 }
 
 /// Group members currently cooling down after failures; main window only.

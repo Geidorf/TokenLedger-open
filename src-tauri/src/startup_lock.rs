@@ -9,16 +9,19 @@ pub(crate) const STARTUP_LOCK_WAIT: Duration = Duration::from_secs(120);
 
 const STARTUP_LOCK_POLL: Duration = Duration::from_millis(50);
 
-pub(crate) const STARTUP_BUSY_HINT: &str =
-    "如果刚安装或升级，另一个 TokenLedger 可能仍在启动并迁移数据，请等一两分钟再试。";
+pub(crate) const STARTUP_BUSY_HINT: crate::language::Text = crate::language::Text::new(
+    "如果刚安装或升级，另一个 TokenLedger 可能仍在启动并迁移数据，请等一两分钟再试。",
+    "If you just installed or upgraded, another TokenLedger may still be starting and moving data. Wait a minute or two and try again."
+);
 
 pub(crate) fn startup_lock_path(db_path: &Path) -> PathBuf {
     db_path.with_extension("startup.lock")
 }
 
 pub(crate) fn database_busy_message(error: &str, db_path: &Path) -> String {
-    format!(
+    msg!(
         "{STARTUP_BUSY_HINT}\n数据库初始化失败: {error}\n路径: {}\n\n请确认该文件未被其他程序（如旧版 server.js）占用。",
+        "{STARTUP_BUSY_HINT}\nDatabase initialization failed: {error}\nPath: {}\n\nMake sure no other program (such as the old server.js) is using this file.",
         db_path.display()
     )
 }
@@ -130,7 +133,7 @@ mod tests {
     #[test]
     fn busy_message_keeps_the_original_failure_and_adds_the_upgrade_hint() {
         let message = database_busy_message("database is locked", Path::new("tokenboard.db"));
-        assert!(message.starts_with(STARTUP_BUSY_HINT));
+        assert!(message.starts_with(STARTUP_BUSY_HINT.get()));
         assert!(message.contains("数据库初始化失败: database is locked"));
         assert!(message.contains("路径: tokenboard.db"));
         assert!(message.contains("请确认该文件未被其他程序（如旧版 server.js）占用。"));

@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use super::args::{parse, Command, Invocation};
 use super::*;
 use crate::db;
+use crate::language::{has_chinese, with_lang, Lang};
 use crate::machine_report::{
     budget_json, gateway_json, stats_query, status_json, usage_json, GatewayArgs, RangeArg,
     UsageArgs, UsageGroup, SCHEMA_VERSION,
@@ -519,4 +520,96 @@ fn filters_accept_any_case_and_display_names_and_reject_unknown_ones() {
 fn a_failed_publish_after_scan_is_reported() {
     let text = render_scan(&json!({ "inserted": 3, "snapshotError": "磁盘已满" }));
     assert!(text.contains("新增 3 条") && text.contains("磁盘已满"));
+}
+
+#[test]
+fn the_language_flag_works_anywhere_on_the_line() {
+    let (lang, rest) = args::take_lang(args(&["--lang", "en", "usage", "--json"])).unwrap();
+    assert_eq!((lang, rest), (Some(Lang::En), args(&["usage", "--json"])));
+    let (lang, rest) = args::take_lang(args(&["quota", "--lang=zh"])).unwrap();
+    assert_eq!((lang, rest), (Some(Lang::Zh), args(&["quota"])));
+    assert_eq!(args::take_lang(args(&["quota"])).unwrap().0, None);
+    for bad in [&["--lang"][..], &["--lang", "fr"], &["--lang="]] {
+        assert!(args::take_lang(args(bad)).is_err(), "{bad:?}");
+    }
+}
+
+/// 英文模式下每个命令的文字输出、帮助与参数报错都不含中文；JSON 的字段与中文模式相同。
+#[test]
+fn english_output_has_no_chinese() {
+    let (app, root) = test_app("english");
+    seed(&app);
+    let settings: crate::budget::BudgetSettings = serde_json::from_value(json!({
+        "notify": false,
+        "rules": [
+            { "id": "a", "period": "day", "metric": "tokens", "scopeKind": "all", "limit": 2000, "warnPercent": 70 },
+            { "id": "b", "period": "week", "metric": "cost", "scopeKind": "tool", "scopeId": "codex", "limit": 0.1, "warnPercent": 70 },
+            { "id": "c", "period": "month", "metric": "cost", "scopeKind": "provider", "scopeId": "acct", "limit": 5, "warnPercent": 70 },
+        ]
+    }))
+    .unwrap();
+    crate::budget::save_settings(app.app_data_dir(), &settings).unwrap();
+    let commands: &[&[&str]] = &[
+        &["usage"],
+        &["usage", "week", "--by", "agent"],
+        &["usage", "month", "--by", "model"],
+        &["usage", "all", "--by", "account"],
+        &["quota"],
+        &["budget"],
+        &["gateway"],
+        &["status"],
+    ];
+    let run = |lang, list: &[&str]| {
+        with_lang(lang, || execute(&app, &invocation(list))).unwrap_or_else(|error| error)
+    };
+    for list in commands {
+        let text = run(Lang::En, list);
+        assert!(!has_chinese(&text), "{list:?}\n{text}");
+        assert!(!text.trim().is_empty(), "{list:?}");
+    }
+    assert!(run(Lang::En, &["budget"]).contains("Near the limit"));
+    let keys = |lang| {
+        let value: Value =
+            serde_json::from_str(&run(lang, &["usage", "--by", "agent", "--json"])).unwrap();
+        value
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(keys(Lang::En), keys(Lang::Zh));
+
+    with_lang(Lang::En, || {
+        for text in [
+            args::HELP.to_string(),
+            render_scan(&json!({ "inserted": 3, "snapshotError": "disk full" })),
+            render_scan(&json!({ "inserted": 0 })),
+            render_gateway(
+                &json!({ "running": true, "baseUrl": "http://127.0.0.1:3462/v1", "providerCount": 1,
+                "recent": [{ "ts": "2026-10-24T01:02:03Z", "ok": false, "status": 502, "requestedModel": "m" }] }),
+            ),
+            window_remaining_text(&json!({ "unit": "percent", "used": 80.4, "remaining": 19.6 })),
+        ] {
+            assert!(!has_chinese(&text), "{text}");
+        }
+        for bad in [
+            &["nope"][..],
+            &["usage", "someday"],
+            &["usage", "--by", "color"],
+            &["usage", "--by"],
+            &["export", "--format", "xml"],
+            &["export", "--from", "2026-13-40"],
+            &["gateway", "--limit", "x"],
+            &["quota", "--nope"],
+            &["--lang", "fr"],
+        ] {
+            let error = args::take_lang(args(bad))
+                .and_then(|(_, rest)| args::parse(&rest))
+                .err()
+                .unwrap_or_else(|| panic!("{bad:?} was accepted"));
+            assert!(!has_chinese(&error), "{bad:?}: {error}");
+        }
+    });
+    let _ = fs::remove_dir_all(root);
 }

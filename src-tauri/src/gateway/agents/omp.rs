@@ -59,8 +59,10 @@ fn spec(agent_dir: &Path) -> AgentSpec {
         },
         warnings: Box::new(|_: &Docs| {
             vec![
-                "使用命名 profile 启动时 Oh My Pi 读取的是该 profile 的目录，不是这里。"
-                    .to_string(),
+                msg!(
+                    "使用命名 profile 启动时 Oh My Pi 读取的是该 profile 的目录，不是这里。",
+                    "When Oh My Pi starts with a named profile it reads that profile’s folder, not this one."
+                ),
             ]
         }),
     }

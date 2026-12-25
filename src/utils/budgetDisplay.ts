@@ -7,11 +7,12 @@
 //
 // 依赖方向：`utils` 不得依赖 `components`（架构门禁会拦）。
 
-import type { BudgetMetric, BudgetRule, BudgetStatus, PhoneSyncStatus } from './contracts/budget';
+import type { BudgetMetric, BudgetRule, BudgetSettings, BudgetStatus, BudgetStatusReport, PhoneSyncStatus } from './contracts/budget';
 import { BUDGET_METRIC_LABELS, BUDGET_PERIOD_LABELS, BUDGET_SCOPE_LABELS } from './contracts/budget';
 import { formatEstimatedUsd, formatTokens, localeForLang } from './format';
 import { toolDisplayName } from './toolDisplayName';
 import { getLang, t } from '../i18n';
+
 export function budgetScopeName(rule: Pick<BudgetRule, 'scopeKind' | 'scopeId'>): string {
   if (rule.scopeKind === 'all') return BUDGET_SCOPE_LABELS.all;
   const name = rule.scopeKind === 'tool' ? toolDisplayName(rule.scopeId) : rule.scopeId;
@@ -44,6 +45,29 @@ export function budgetRuleTitle(rule: BudgetRule): string {
 
 function formatAmount(metric: BudgetMetric, value: number | null): string {
   return metric === 'cost' ? formatEstimatedUsd(value) : formatTokens(value);
+}
+
+/** 上限的确切写法：金额固定两位小数，点和逗号哪个是千位一眼能看出来。 */
+export function budgetLimitText(metric: BudgetMetric, limit: number): string {
+  return metric === 'cost'
+    ? `$${limit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`
+    : `${limit.toLocaleString('en-US')} Token`;
+}
+
+export interface BudgetAlert {
+  rule: BudgetRule;
+  status: BudgetStatus & { level: 'warn' | 'over'; used: number; percent: number };
+}
+
+/** 接近或超出的预算，与系统通知同一顺序：先超出，再按已用比例从高到低。读数与当前规则对不上的不算。 */
+export function budgetAlerts(settings: BudgetSettings, report: BudgetStatusReport | null): BudgetAlert[] {
+  const statusById = new Map((report?.statuses ?? []).map((status) => [status.ruleId, status]));
+  return settings.rules.flatMap((rule): BudgetAlert[] => {
+    const status = rule.enabled ? statusById.get(rule.id) : undefined;
+    if (!status || status.limit !== rule.limit || status.used === null || status.percent === null) return [];
+    if (status.level !== 'warn' && status.level !== 'over') return [];
+    return [{ rule, status: { ...status, level: status.level, used: status.used, percent: status.percent } }];
+  }).sort((a, b) => Number(b.status.level === 'over') - Number(a.status.level === 'over') || b.status.percent - a.status.percent);
 }
 
 /** 读数文案：已用 / 上限 · 百分比；读不到时说明原因，不当成 0。 */

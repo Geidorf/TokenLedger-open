@@ -13,7 +13,7 @@ import {
   buildTools,
   buildTrend,
   describeQuotaItem,
-  describeReset,
+  quotaItemBlock,
   describeWidgetChange,
   formatShare,
   hiddenQuotaHint,
@@ -24,6 +24,7 @@ import {
   type CardTrend,
   type WidgetQuotaRead,
 } from './cardModel';
+import { describeReset } from '../../utils/quotaDisplay';
 import { trendGeometry, trendXs } from './TrendSpark';
 
 function summary(overrides: Partial<Summary> = {}): Summary {
@@ -327,6 +328,21 @@ describe('额度', () => {
     expect(quotaStateTail(stale, NOW)).toBe('待刷新');
     expect(describeQuotaItem({ ...item, available: 55, level: 'ok', resetsAt: undefined }, NOW)).toBe('Claude · 5 小时，可用 55%，充足');
     expect(quotaStateTail({ ...item, resetsAt: undefined }, NOW)).toBeNull();
+  });
+
+  it('用完写「已用完」和几点恢复；被更长窗口卡住写是哪个用完了；没有重置时间不猜', () => {
+    const tomorrow = new Date(new Date(NOW).getFullYear(), new Date(NOW).getMonth(), new Date(NOW).getDate() + 1, 0, 20).toISOString();
+    const weekly: CardQuotaItem = {
+      key: 'claude:weekly', provider: 'Claude', group: '', label: '每周', window: '每周',
+      available: 0, level: 'critical', stale: false, resetsAt: tomorrow,
+    };
+    expect(describeQuotaItem(weekly, NOW)).toBe('Claude · 每周，已用完，周四 00:20 恢复');
+    expect(quotaStateTail(weekly, NOW)).toBe('周四 00:20');
+    expect(quotaStateTail({ ...weekly, resetsAt: undefined }, NOW)).toBeNull();
+    const short: CardQuotaItem = { ...weekly, label: '5 小时', window: '5 小时', available: 66, level: 'ok', resetsAt: minutes(38), blocker: { label: '每周', resetsAt: tomorrow } };
+    expect(describeQuotaItem(short, NOW)).toBe('Claude · 5 小时，可用 66%，每周已用完，周四 00:20 恢复');
+    // 到了每周的重置时间，不再说被卡住。
+    expect(quotaItemBlock(short, Date.parse(tomorrow))).toBeNull();
   });
 
   it('没画出来的窗口去哪看全：不超过 6 个换「额度总览」，超过 6 个去主窗口（R-52 P3-1）', () => {

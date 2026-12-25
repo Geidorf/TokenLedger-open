@@ -46,11 +46,26 @@ pub enum OpenError {
 impl OpenError {
     pub fn message(&self) -> &'static str {
         match self {
-            Self::NotSealed => "服务器上的文件不是外部网关的同步文件。",
-            Self::Corrupt => "外部网关同步文件已损坏或不完整。",
-            Self::Newer => "这个同步文件由更新版本的外部网关生成，TokenLedger 还读不了。",
-            Self::Passphrase => "同步密码不对，或文件已被改动。",
-            Self::TooManyKeys => "服务器上的共享用量文件用了过多不同的加密参数，已停止读取。",
+            Self::NotSealed => pick!(
+                "服务器上的文件不是外部网关的同步文件。",
+                "The file on the server is not a sync file from the external gateway."
+            ),
+            Self::Corrupt => pick!(
+                "外部网关同步文件已损坏或不完整。",
+                "The external gateway’s sync file is damaged or incomplete."
+            ),
+            Self::Newer => pick!(
+                "这个同步文件由更新版本的外部网关生成，TokenLedger 还读不了。",
+                "This sync file was made by a newer version of the external gateway, which TokenLedger cannot read yet."
+            ),
+            Self::Passphrase => pick!(
+                "同步密码不对，或文件已被改动。",
+                "The sync passphrase is wrong, or the file was changed."
+            ),
+            Self::TooManyKeys => pick!(
+                "服务器上的共享用量文件用了过多不同的加密参数，已停止读取。",
+                "The shared usage files on the server use too many different encryption parameters, so reading stopped."
+            ),
         }
     }
 }
@@ -220,7 +235,7 @@ pub fn seal(
     iterations: u32,
 ) -> Result<Vec<u8>, String> {
     if passphrase.is_empty() {
-        return Err("需要同步密码。".to_string());
+        return Err(msg!("需要同步密码。", "A sync passphrase is needed."));
     }
     let mut salt = vec![0u8; 16];
     let mut nonce = vec![0u8; 12];
@@ -239,7 +254,7 @@ pub fn seal(
     let nonce = Nonce::try_assume_unique_for_key(&envelope.nonce).map_err(|_| "nonce")?;
     let mut buffer = plain.to_vec();
     key.seal_in_place_append_tag(nonce, Aad::from(header(&envelope)), &mut buffer)
-        .map_err(|_| "加密失败。".to_string())?;
+        .map_err(|_| msg!("加密失败。", "Encryption failed."))?;
     envelope.data = buffer;
     if format == BACKUP_FORMAT {
         serde_json::to_vec_pretty(&envelope)

@@ -1,8 +1,10 @@
 //! 给人看的 Token、次数与预估费用写法（DESIGN §4.4）。托盘、菜单栏标题、壁纸、命令行与 MCP
 //! 的文字共用，与前端、Android 对同一份黄金用例。
 
+use crate::language::Text;
+
 /// 读不到费用时的写法，与前端 `COST_UNAVAILABLE`（`src/utils/format.ts`）同字。
-pub(crate) const COST_UNAVAILABLE: &str = "不可得";
+pub(crate) const COST_UNAVAILABLE: Text = Text::new("不可得", "Unavailable");
 
 /// Token 量级缩写，与前端 `formatTokens`（`src/utils/format.ts`，DESIGN §4.4）逐字相同，两端共用
 /// `fixtures/token-format-v1/cases.json`（T10.191）：不足 1,000 写整数；K 保留 1 位小数，M、B 保留

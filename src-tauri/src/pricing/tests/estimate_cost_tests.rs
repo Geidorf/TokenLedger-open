@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 use crate::app_paths::AppContext;
 use crate::db;
 use crate::pricing::editor::{get_prices_impl, price_rate_snapshot, reset_prices_impl};
+use crate::pricing::effective_from::{EffectiveFrom, PriceDay};
 use crate::pricing::overrides::{merge_price_overrides, price_overrides_from_edit};
 use crate::pricing::rates::{
     default_prices, estimate_cache_savings, estimate_cache_savings_parts, estimate_cost,
@@ -51,7 +52,7 @@ fn unchanged_default_prices_do_not_create_overrides() {
     });
 
     assert_eq!(
-        price_overrides_from_edit(&defaults, &defaults, &defaults),
+        price_overrides_from_edit(&defaults, &Map::new(), &defaults, &defaults),
         Ok(Map::new())
     );
     // The editor sends integral prices back as JSON integers.
@@ -60,7 +61,7 @@ fn unchanged_default_prices_do_not_create_overrides() {
         "model": { "input": 2, "output": 8 }
     });
     assert_eq!(
-        price_overrides_from_edit(&defaults, &defaults, &resent),
+        price_overrides_from_edit(&defaults, &Map::new(), &defaults, &resent),
         Ok(Map::new())
     );
 
@@ -69,7 +70,7 @@ fn unchanged_default_prices_do_not_create_overrides() {
         "model": { "input": 2.25, "output": 8.0 }
     });
     assert_eq!(
-        price_overrides_from_edit(&defaults, &defaults, &edited).map(Value::Object),
+        price_overrides_from_edit(&defaults, &Map::new(), &defaults, &edited).map(Value::Object),
         Ok(json!({ "model": { "input": 2.25 } }))
     );
 }
@@ -352,7 +353,8 @@ fn discovered_models_are_merged_into_effective_prices_and_survive_reset() {
         json!("codex-agent")
     );
 
-    let reset = reset_prices_impl(&app).expect("reset effective prices");
+    let reset = reset_prices_impl(&app, EffectiveFrom::All, PriceDay::beginning_now())
+        .expect("reset effective prices");
     assert_eq!(
         reset["prices"]["provider-future-2027"]["_meta"]["status"],
         json!("auto_discovered")

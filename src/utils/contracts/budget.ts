@@ -34,7 +34,8 @@ export interface BudgetRule {
 }
 
 export interface BudgetSettings {
-  notify: boolean;
+  /** null = 用户还没选过；存着的 false 一律当作用户自己关的。 */
+  notify: boolean | null;
   syncToPhone: boolean;
   rules: BudgetRule[];
 }
@@ -70,7 +71,7 @@ export interface BudgetStatusReport {
   phoneSync: PhoneSyncStatus;
 }
 
-export const DEFAULT_BUDGET_SETTINGS: BudgetSettings = { notify: false, syncToPhone: false, rules: [] };
+export const DEFAULT_BUDGET_SETTINGS: BudgetSettings = { notify: null, syncToPhone: false, rules: [] };
 export const OFF_PHONE_SYNC: PhoneSyncStatus = { state: 'off', lastPublishedAt: null, error: null };
 export const EMPTY_BUDGET_CHOICES: BudgetChoices = { tools: [], models: [], providers: [], providersAvailable: false };
 
@@ -115,7 +116,7 @@ export function parseBudgetSettings(value: unknown): BudgetSettings {
   const rules = Array.isArray(record.rules)
     ? record.rules.map(parseRule).filter((rule): rule is BudgetRule => rule !== null)
     : [];
-  return { notify: record.notify === true, syncToPhone: record.syncToPhone === true, rules };
+  return { notify: typeof record.notify === 'boolean' ? record.notify : null, syncToPhone: record.syncToPhone === true, rules };
 }
 
 const stringList = (value: unknown): string[] =>
@@ -157,6 +158,11 @@ export function parseBudgetStatusReport(value: unknown): BudgetStatusReport | nu
       error: typeof phone.error === 'string' ? phone.error : null,
     },
   };
+}
+
+/** 新增一条预算。新建预算就是想被提醒：还没选过时提醒随之打开，用户关过的不动。 */
+export function withNewBudgetRule(settings: BudgetSettings, rule: BudgetRule): BudgetSettings {
+  return { ...settings, notify: settings.notify ?? true, rules: [...settings.rules, rule] };
 }
 
 /** 规则 id 只在本机区分规则，不进云端；字母数字即可。 */

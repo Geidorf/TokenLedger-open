@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import type { CustomQuotaEndpointView } from '../types';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
+import { causeText } from '../utils/errorText';
 
 export type CustomEndpointAction = { kind: 'toggle' | 'delete'; id: string } | null;
 
@@ -49,7 +50,7 @@ export function useQuotaCustomEndpoints({
       setLoaded(true);
       setCustomEndpointError('');
     } catch (error) {
-      setCustomEndpointError(String(error));
+      setCustomEndpointError(causeText(error));
     }
   };
 
@@ -92,7 +93,7 @@ export function useQuotaCustomEndpoints({
       resetCustomEditor();
       onChanged();
     } catch (error) {
-      setCustomEndpointError(String(error));
+      setCustomEndpointError(causeText(error));
     } finally {
       setCustomEndpointBusy(false);
     }
@@ -122,7 +123,7 @@ export function useQuotaCustomEndpoints({
       accept(endpoints);
       onChanged();
     } catch (error) {
-      setCustomEndpointError(String(error));
+      setCustomEndpointError(causeText(error));
     } finally {
       setCustomEndpointBusy(false);
       setActiveCustomEndpointAction(null);
@@ -147,7 +148,7 @@ export function useQuotaCustomEndpoints({
       if (customEditingId === endpoint.id) resetCustomEditor();
       onChanged();
     } catch (error) {
-      setCustomEndpointError(String(error));
+      setCustomEndpointError(causeText(error));
     } finally {
       setCustomEndpointBusy(false);
       setActiveCustomEndpointAction(null);

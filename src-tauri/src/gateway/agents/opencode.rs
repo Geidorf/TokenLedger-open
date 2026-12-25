@@ -43,15 +43,18 @@ fn spec(config_dir: &Path) -> AgentSpec {
         warnings: Box::new(move |_: &Docs| {
             let mut warnings = Vec::new();
             if jsonc.exists() {
-                warnings.push(format!(
+                warnings.push(msg!(
                     "检测到 {}：OpenCode 会合并读取它，若其中也设置了 model 或 tokenledger 供应商，可能覆盖这次写入。",
+                    "Found {}: OpenCode merges it in, and if it also sets model or a tokenledger provider it may override what is written here.",
                     jsonc.display()
                 ));
             }
             if std::env::var_os("OPENCODE_CONFIG").is_some() {
                 warnings.push(
-                    "环境变量 OPENCODE_CONFIG 指向了另一份配置，OpenCode 启动时会叠加读取它。"
-                        .to_string(),
+                    msg!(
+                        "环境变量 OPENCODE_CONFIG 指向了另一份配置，OpenCode 启动时会叠加读取它。",
+                        "The OPENCODE_CONFIG environment variable points to another config, which OpenCode also reads at startup."
+                    ),
                 );
             }
             warnings
@@ -66,7 +69,7 @@ fn model(docs: &Docs) -> Option<&str> {
 fn render(doc: &mut Map<String, Value>, target: &AgentTarget<'_>) -> Result<(), String> {
     let provider = object_at(object_at(doc, "provider")?, PROVIDER_ID)?;
     provider.insert("npm".into(), Value::from(NPM_PACKAGE));
-    provider.insert("name".into(), Value::from(PROVIDER_NAME));
+    provider.insert("name".into(), Value::from(PROVIDER_NAME.get()));
     let options = object_at(provider, "options")?;
     options.insert("baseURL".into(), Value::from(target.base_url));
     options.insert("apiKey".into(), Value::from(target.token));

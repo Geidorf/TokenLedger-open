@@ -1587,7 +1587,7 @@ let mockSettings: AppSettings = normalizeMockClaudeToggles({
 let mockQuotaSyncStatus: QuotaSyncStatus = { enabled: false, state: 'disabled' };
 // 预算规则直接用 `utils/contracts/budget` 的 `BudgetRule`：此前这里手抄了一份 `MockBudgetRule`，
 // 生产契约加字段或收紧 `scopeKind` 时这里不会报错，浏览器预览就会返回不同形的对象。
-let mockBudgetSettings: BudgetSettings = { notify: false, syncToPhone: false, rules: [] };
+let mockBudgetSettings: BudgetSettings = { notify: null, syncToPhone: false, rules: [] };
 let mockPeriodReportSettings = { weekly: true, monthly: false };
 
 /** 与 `budget.rs` 同一读法：从同一份本机统计取今日 / 本周 / 本月的合计或分组行。 */
@@ -2212,7 +2212,7 @@ export function installDevMockTauri() {
       case 'set_budget_settings': {
         const next = (payload.settings ?? {}) as { notify?: unknown; syncToPhone?: unknown; rules?: unknown };
         mockBudgetSettings = {
-          notify: next.notify === true,
+          notify: typeof next.notify === 'boolean' ? next.notify : null,
           syncToPhone: next.syncToPhone === true,
           rules: Array.isArray(next.rules) ? next.rules.slice(0, 32) as BudgetRule[] : [],
         };
@@ -2312,9 +2312,25 @@ export function installDevMockTauri() {
       case 'save_prices': {
         const request = args as Record<string, unknown>;
         if (request.prices && typeof request.prices === 'object') {
-          prices = request.prices as Record<string, unknown>;
+          const edited = request.prices as Record<string, Record<string, unknown>>;
+          const changed = Object.keys(edited).filter((model) => {
+            const before = prices[model] as Record<string, unknown> | undefined;
+            return before && !before._meta && ['input', 'output', 'cache_input', 'cache_write'].some((field) => before[field] !== edited[model][field])
+              && JSON.stringify(before.history) === JSON.stringify(edited[model].history);
+          });
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          if (changed.length > 0 && !request.effectiveFrom) {
+            return { saved: false, effective_choice: { models: changed, today: today.toLocaleDateString('sv') } };
+          }
+          for (const model of request.effectiveFrom === 'today' ? changed : []) {
+            const { history, ...rates } = prices[model] as Record<string, unknown>;
+            edited[model].history = [...(Array.isArray(history) ? history : []), { ...rates, until: today.toISOString(), set_by: 'user' }];
+          }
+          prices = edited;
+          return { message: '价格已保存。', from_today: request.effectiveFrom === 'today', repriced: 12 };
         }
-        return { message: '价格表保存成功', repriced: 12 };
+        return { message: '价格已保存。', repriced: 0 };
       }
       case 'reset_prices':
         prices = { ...bundledPrices };
@@ -2469,6 +2485,8 @@ export function installDevMockTauri() {
       case 'authorize_antigravity_quota':
         if (!mockSettings.quota_antigravity_local_enabled) throw new Error('请先开启 Antigravity 本地额度读取');
         return 'Antigravity 本地额度读取成功，共识别 4 个额度窗口';
+      case 'set_ui_language':
+        return undefined;
       case 'refresh_scan':
         if (mockFreshInstall && mockHistory.length === 0 && mockFreshLedger.length > 0) {
           mockHistory.push(...mockFreshLedger);

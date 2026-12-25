@@ -37,10 +37,18 @@ pub const CHAIN_TIMEOUT: Duration = Duration::from_secs(2);
 pub const CHAIN_OUTPUT_LIMIT: usize = 4 * 1024;
 pub const MAX_CHAIN_INPUT_BYTES: usize = 256 * 1024;
 
-const STALE_PREVIEW: &str = "Claude Code 配置在预览后被修改过，未做改动，请重新预览。";
-const CHANGED_DURING_WRITE: &str = "Claude Code 配置刚被其他程序修改，未做改动，请重新预览。";
-pub const RESTORE_NEEDS_FORCE: &str =
-    "Claude Code 的 statusLine 在接入后又被修改过，恢复会丢掉这项修改；确认后请选择强制恢复。";
+const STALE_PREVIEW: crate::language::Text = crate::language::Text::new(
+    "Claude Code 配置在预览后被修改过，未做改动，请重新预览。",
+    "The Claude Code config changed after the preview. Nothing was changed; preview it again.",
+);
+const CHANGED_DURING_WRITE: crate::language::Text = crate::language::Text::new(
+    "Claude Code 配置刚被其他程序修改，未做改动，请重新预览。",
+    "Another program just changed the Claude Code config. Nothing was changed; preview it again.",
+);
+pub const RESTORE_NEEDS_FORCE: crate::language::Text = crate::language::Text::new(
+    "Claude Code 的 statusLine 在接入后又被修改过，恢复会丢掉这项修改；确认后请选择强制恢复。",
+    "Claude Code’s statusLine was changed after setup. Restoring would lose that change; choose force restore if that is what you want."
+);
 
 static SETUP_LOCK: Mutex<()> = Mutex::new(());
 
@@ -115,16 +123,26 @@ fn points_to_helper(status_line: &Value) -> bool {
 }
 
 fn parse_settings(bytes: &[u8]) -> Result<Map<String, Value>, String> {
-    let text =
-        std::str::from_utf8(bytes).map_err(|_| "Claude Code 配置不是 UTF-8 文本。".to_string())?;
+    let text = std::str::from_utf8(bytes).map_err(|_| {
+        msg!(
+            "Claude Code 配置不是 UTF-8 文本。",
+            "The Claude Code config is not UTF-8 text."
+        )
+    })?;
     if text.trim().is_empty() {
         return Ok(Map::new());
     }
     match serde_json::from_str::<Value>(text) {
         Ok(Value::Object(map)) => Ok(map),
-        Ok(_) => Err("Claude Code 配置顶层不是 JSON 对象，未做改动。".to_string()),
+        Ok(_) => Err(msg!(
+            "Claude Code 配置顶层不是 JSON 对象，未做改动。",
+            "The top level of the Claude Code config is not a JSON object. Nothing was changed."
+        )),
         Err(_) => Err(
-            "Claude Code 配置不是标准 JSON（可能含注释或尾逗号），为安全起见未做改动。".to_string(),
+            msg!(
+                "Claude Code 配置不是标准 JSON（可能含注释或尾逗号），为安全起见未做改动。",
+                "The Claude Code config is not standard JSON (it may have comments or trailing commas). To be safe, nothing was changed."
+            ),
         ),
     }
 }
@@ -151,7 +169,10 @@ fn render_status_line(existing: Option<&Value>, command: &str) -> Result<Value, 
             Ok(Value::Object(object))
         }
         Some(_) => {
-            Err("Claude Code 配置里的 statusLine 不是对象，为安全起见未做改动。".to_string())
+            Err(msg!(
+                "Claude Code 配置里的 statusLine 不是对象，为安全起见未做改动。",
+                "statusLine in the Claude Code config is not an object. To be safe, nothing was changed."
+            ))
         }
     }
 }
@@ -174,7 +195,10 @@ fn plan(settings: &Path, command: &str) -> Result<Plan, String> {
     doc.insert(STATUS_LINE_KEY.to_string(), next.clone());
     let rendered = serialize(&doc);
     if rendered.len() > MAX_CONFIG_BYTES {
-        return Err("写入后的 Claude Code 配置超过 256KB，未做改动。".to_string());
+        return Err(msg!(
+            "写入后的 Claude Code 配置超过 256KB，未做改动。",
+            "The Claude Code config would be larger than 256 KB. Nothing was changed."
+        ));
     }
     Ok(Plan {
         before_version: version(raw.as_deref()),
@@ -283,8 +307,12 @@ fn save_backup(
         _ => {
             let backup = dir.join(BACKUP_FILE);
             match plan.raw.as_deref() {
-                Some(bytes) => atomic_write(&backup, bytes, || Ok(()))
-                    .map_err(|error| format!("备份 Claude Code 配置失败：{error}"))?,
+                Some(bytes) => atomic_write(&backup, bytes, || Ok(())).map_err(|error| {
+                    msg!(
+                        "备份 Claude Code 配置失败：{error}",
+                        "Could not back up the Claude Code config: {error}"
+                    )
+                })?,
                 None => {
                     let _ = fs::remove_file(&backup);
                 }
@@ -303,8 +331,12 @@ fn save_backup(
         }
     };
     let body = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
-    atomic_write(&dir.join(MANIFEST_FILE), &body, || Ok(()))
-        .map_err(|error| format!("保存 Claude Code 配置备份记录失败：{error}"))?;
+    atomic_write(&dir.join(MANIFEST_FILE), &body, || Ok(())).map_err(|error| {
+        msg!(
+            "保存 Claude Code 配置备份记录失败：{error}",
+            "Could not save the Claude Code config backup record: {error}"
+        )
+    })?;
     Ok(created)
 }
 
@@ -315,15 +347,26 @@ fn write_chain(app_data_dir: &Path, status_line: &Value) -> Result<(), String> {
     };
     let body = serde_json::to_vec(&chain).map_err(|error| error.to_string())?;
     if body.len() > MAX_CHAIN_FILE_BYTES {
-        return Err("原有 status line 配置过大，未做改动。".to_string());
+        return Err(msg!(
+            "原有 status line 配置过大，未做改动。",
+            "The existing status line config is too large. Nothing was changed."
+        ));
     }
-    super::write_private_app_data_file(app_data_dir, CHAIN_FILE, &body)
-        .map_err(|_| "保存原有 status line 失败，未做改动。".to_string())
+    super::write_private_app_data_file(app_data_dir, CHAIN_FILE, &body).map_err(|_| {
+        msg!(
+            "保存原有 status line 失败，未做改动。",
+            "Could not save the existing status line. Nothing was changed."
+        )
+    })
 }
 
 fn remove_chain(app_data_dir: &Path) -> Result<(), String> {
-    super::remove_private_app_data_file_checked(app_data_dir, CHAIN_FILE)
-        .map_err(|_| "清理旧的 status line 记录失败，未做改动。".to_string())
+    super::remove_private_app_data_file_checked(app_data_dir, CHAIN_FILE).map_err(|_| {
+        msg!(
+            "清理旧的 status line 记录失败，未做改动。",
+            "Could not remove the old status line record. Nothing was changed."
+        )
+    })
 }
 
 pub fn chain_present(app_data_dir: &Path) -> bool {
@@ -407,8 +450,12 @@ pub fn restore(
     force: bool,
 ) -> Result<ClaudeStatuslineRestoreResult, String> {
     let _lock = setup_lock();
-    let manifest = load_manifest(app_data_dir, settings)
-        .ok_or_else(|| "没有可恢复的 Claude Code 配置备份。".to_string())?;
+    let manifest = load_manifest(app_data_dir, settings).ok_or_else(|| {
+        msg!(
+            "没有可恢复的 Claude Code 配置备份。",
+            "There is no Claude Code config backup to restore."
+        )
+    })?;
     let raw = read_file(settings, "Claude Code")?;
     let current = version(raw.as_deref());
     if !status_line_is_ours(raw.as_deref()) && !force {
@@ -416,10 +463,17 @@ pub fn restore(
     }
     let dir = backup_dir(app_data_dir);
     let original = if manifest.original_existed {
-        let bytes = fs::read(dir.join(BACKUP_FILE))
-            .map_err(|error| format!("读取 Claude Code 配置备份失败：{error}"))?;
+        let bytes = fs::read(dir.join(BACKUP_FILE)).map_err(|error| {
+            msg!(
+                "读取 Claude Code 配置备份失败：{error}",
+                "Could not read the Claude Code config backup: {error}"
+            )
+        })?;
         if version(Some(&bytes)) != manifest.original_version {
-            return Err("Claude Code 配置备份已损坏，未做改动。".to_string());
+            return Err(msg!(
+                "Claude Code 配置备份已损坏，未做改动。",
+                "The Claude Code config backup is damaged. Nothing was changed."
+            ));
         }
         Some(bytes)
     } else {
@@ -480,7 +534,10 @@ fn remove_settings(settings: &Path) -> Result<bool, String> {
     match fs::remove_file(settings) {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(format!("删除 Claude Code 配置失败：{error}")),
+        Err(error) => Err(msg!(
+            "删除 Claude Code 配置失败：{error}",
+            "Could not delete the Claude Code config: {error}"
+        )),
     }
 }
 
@@ -540,7 +597,10 @@ pub fn apply_this_app(
     expected_version: &str,
 ) -> Result<ClaudeStatuslineApplyResult, String> {
     if !crate::settings::load_settings(app).quota_claude_statusline_enabled {
-        return Err("请先打开「读取 Claude 额度」，再一键接入。".to_string());
+        return Err(msg!(
+            "请先打开「读取 Claude 额度」，再一键接入。",
+            "Turn on reading the Claude quota first, then use one-click setup."
+        ));
     }
     apply(
         &required_settings_path()?,
@@ -569,8 +629,12 @@ fn helper_command(executable: &Path) -> String {
 }
 
 fn this_app_helper_command() -> Result<String, String> {
-    let executable =
-        std::env::current_exe().map_err(|_| "无法确定 TokenLedger 可执行文件路径。".to_string())?;
+    let executable = std::env::current_exe().map_err(|_| {
+        msg!(
+            "无法确定 TokenLedger 可执行文件路径。",
+            "Could not determine the path of the TokenLedger program."
+        )
+    })?;
     Ok(helper_command(&executable))
 }
 
@@ -606,8 +670,12 @@ pub fn claude_config_dir() -> Option<PathBuf> {
 }
 
 fn required_settings_path() -> Result<PathBuf, String> {
-    claude_settings_file_path()
-        .ok_or_else(|| "找不到用户主目录，无法定位 Claude Code 配置。".to_string())
+    claude_settings_file_path().ok_or_else(|| {
+        msg!(
+            "找不到用户主目录，无法定位 Claude Code 配置。",
+            "Could not find your home folder, so the Claude Code config cannot be located."
+        )
+    })
 }
 
 fn claude_settings_path_from(
@@ -1011,7 +1079,7 @@ mod tests {
         );
         assert_eq!(
             restore(&home.settings(), &home.app(), false).unwrap_err(),
-            RESTORE_NEEDS_FORCE
+            RESTORE_NEEDS_FORCE.get()
         );
         assert_eq!(home.read(), edited);
         restore(&home.settings(), &home.app(), true).unwrap();

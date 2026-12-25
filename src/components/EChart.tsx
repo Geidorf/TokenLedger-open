@@ -3,6 +3,7 @@ import type { EChartsCoreOption, EChartsType } from 'echarts/core';
 import { t } from '../i18n';
 import { motionTiming } from '../utils/motion';
 import { isOnScreen } from '../utils/scrollToElement';
+import '../styles/chartTooltip.css';
 
 interface Point { x: number; y: number }
 
