@@ -59,6 +59,7 @@ import {
   findAndroidUnusedResourceDrift,
   findAndroidStringLocaleDrift,
   findAndroidStringPlaceholderDrift,
+  findAndroidStringEdgeSpaces,
   findDeadDesignTokenDrift,
   findUnwiredGates,
   findUntestedJudges,
@@ -1381,6 +1382,36 @@ test('占位符判据要区分转换类型、隐式参数个数与字面百分�
 
 test('真实仓库的安卓字符串占位符跨语言一致且无插值', () => {
   assert.deepEqual(findAndroidStringPlaceholderDrift(process.cwd()), []);
+});
+
+test('安卓字符串首尾的空白会被打包工具去掉，没加引号的要报出来', () => {
+  const root = fixture({});
+  const res = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  fs.mkdirSync(path.join(res, 'values'), { recursive: true });
+  fs.mkdirSync(path.join(res, 'values-en'), { recursive: true });
+  fs.writeFileSync(path.join(res, 'values', 'strings.xml'), [
+    '<resources>',
+    '  <string name="separator">；</string>',
+    '  <string name="suffix"> 个数据点</string>',
+    '  <string name="plain">总览</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  fs.writeFileSync(path.join(res, 'values-en', 'strings.xml'), [
+    '<resources>',
+    '  <string name="separator">; </string>',
+    '  <string name="suffix">" data points"</string>',
+    '  <string name="plain">Overview</string>',
+    '</resources>',
+    '',
+  ].join(String.fromCharCode(10)));
+  const drift = findAndroidStringEdgeSpaces(root).map((entry) => entry.signature).sort();
+  // 加了引号的 `" data points"` 会原样保留，不该报。
+  assert.deepEqual(drift, ['values-en:separator', 'values:suffix']);
+});
+
+test('真实仓库的安卓字符串首尾没有会被去掉的空白', () => {
+  assert.deepEqual(findAndroidStringEdgeSpaces(process.cwd()), []);
 });
 
 test('索引的触发列必须真的调用那一份脚本', () => {

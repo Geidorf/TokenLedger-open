@@ -1038,6 +1038,41 @@ export function findAndroidStringPlaceholderDrift(root = ROOT, readFile = (file)
 }
 
 /**
+ * 安卓字符串资源**首尾的空白会被 aapt2 去掉**，要保留就得整句加双引号（ADR-ARCH-254）。
+ *
+ * 规矩早就写下了，却没有东西拦：后来的英文译文里又有 18 条以空格开头或结尾，分句因此粘在一起，
+ * 读成「120K effective tokens;Weekend: …」「12 data pointspoints」这样。中文靠全角标点分句，
+ * 看不出来，截图基线也几乎全是中文，所以得由门禁来看。
+ *
+ * 加了引号的值第一个字符就是 `"`，首尾没有裸空白，天然通过。
+ */
+export function findAndroidStringEdgeSpaces(root = ROOT, readFile = (file) => fs.readFileSync(file, 'utf8')) {
+  const resRoot = path.join(root, 'apps', 'android', 'app', 'src', 'main', 'res');
+  let folders = [];
+  try {
+    folders = fs.readdirSync(resRoot).filter((name) => /^values(-[a-z]{2}(-r[A-Z]{2})?)?$/u.test(name));
+  } catch {
+    return [];
+  }
+
+  const drift = [];
+  for (const folder of folders) {
+    for (const file of fs.readdirSync(path.join(resRoot, folder)).filter((name) => name.endsWith('.xml')).sort()) {
+      const content = readFile(path.join(resRoot, folder, file));
+      for (const [, key, value] of content.matchAll(/<string name="([\w.]+)"[^>]*>([\s\S]*?)<\/string>/gu)) {
+        if (value === value.trim()) continue;
+        drift.push({
+          kind: 'android-string-edge-space',
+          signature: `${folder}:${key}`,
+          detail: `安卓字符串 ${folder}/${key} 首尾有空白，打包时会被去掉，前后的词会粘在一起（整句加双引号，或去掉空白）`,
+        });
+      }
+    }
+  }
+  return drift;
+}
+
+/**
  * 设计令牌定义了就必须有人读：`:root` 里一条没人 `var()` 的令牌不是「备用」，是**误导**。
  *
  * 实测（2026-12-01）清掉了 17 个：六档行高、两档字距、`--weight-heavy`、五个动效曲线、
@@ -3296,6 +3331,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
   const rustSubmoduleCycles = findRustSubmoduleCycles(root);
   const androidPackageCycles = findAndroidPackageCycles(root);
   const androidStringPlaceholderDrift = findAndroidStringPlaceholderDrift(root);
+  const androidStringEdgeSpaces = findAndroidStringEdgeSpaces(root);
   const deadDesignTokenDrift = findDeadDesignTokenDrift(root);
   const goldenFixtureDrift = findGoldenFormatFixtureDrift(root);
   let migrationDrift = [];
@@ -3352,6 +3388,7 @@ export function evaluateArchitecture(root = ROOT, graph = buildGraph(root), exem
     ...androidStringLocaleDrift,
     ...androidDuplicateKeyDrift,
     ...androidStringPlaceholderDrift,
+    ...androidStringEdgeSpaces,
     ...deadDesignTokenDrift,
     ...goldenFixtureDrift,
     ...migrationDrift,
