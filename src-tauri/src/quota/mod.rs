@@ -271,6 +271,7 @@ pub(crate) fn retry_after_seconds(value: Option<&str>, now: DateTime<Utc>) -> Op
     (seconds > 0).then_some((seconds as u64).min(MAX_RETRY_AFTER_SECONDS))
 }
 
+/// 命令行与 MCP 用：只读已授权来源在本机写下的文件，不启动进程、不联网、不写盘。
 pub(crate) fn get_local_quota_snapshots_only(
     app: &crate::app_paths::AppContext,
 ) -> Vec<QuotaProviderEnvelope> {
@@ -282,13 +283,8 @@ pub(crate) fn get_local_quota_snapshots_only(
     let mut providers = Vec::new();
     let switches = LocalQuotaSwitches::from_settings(&settings);
     for provider in LOCAL_PROVIDERS {
-        if !(provider.enabled)(&switches) {
-            continue;
-        }
-        if let Ok(snapshot) =
-            read_persisted_last_good(app_data_dir, provider.last_good_file, provider.id, now)
-        {
-            providers.push(snapshot);
+        if (provider.enabled)(&switches) {
+            providers.extend((provider.read_saved)(app_data_dir, &switches, now));
         }
     }
     providers.extend(custom::read_saved_providers(
@@ -298,39 +294,44 @@ pub(crate) fn get_local_quota_snapshots_only(
     ));
     providers.extend(balance::read_saved_providers(app_data_dir, now));
     for envelope in &mut providers {
-        for window in &mut envelope.windows {
-            if window.status != QuotaWindowStatus::Ok {
-                continue;
-            }
-            let expired = DateTime::parse_from_rfc3339(&window.observed_at)
-                .ok()
-                .and_then(|observed| {
-                    let ttl = i64::try_from(window.stale_after_seconds).ok()?;
-                    observed.checked_add_signed(chrono::Duration::try_seconds(ttl)?)
-                })
-                .is_none_or(|until| until <= now);
-            let reset = window
-                .resets_at
-                .as_deref()
-                .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
-                .is_some_and(|until| until <= now);
-            if expired || reset {
-                window.status = QuotaWindowStatus::Stale;
-                window.reason_code = Some("observation_stale".into());
-            }
-        }
-        if envelope
-            .windows
-            .iter()
-            .any(|window| window.status == QuotaWindowStatus::Stale)
-        {
-            envelope.status = QuotaStatus::Stale;
-            envelope
-                .reason_code
-                .get_or_insert_with(|| "observation_stale".into());
-        }
+        mark_expired(envelope, now);
     }
     providers
+}
+
+/// 落盘的快照写着当时的状态；读的时候按现在的时间把超过时效或已到重置时间的窗口改成过期。
+fn mark_expired(envelope: &mut QuotaProviderEnvelope, now: DateTime<Utc>) {
+    for window in &mut envelope.windows {
+        if window.status != QuotaWindowStatus::Ok {
+            continue;
+        }
+        let expired = DateTime::parse_from_rfc3339(&window.observed_at)
+            .ok()
+            .and_then(|observed| {
+                let ttl = i64::try_from(window.stale_after_seconds).ok()?;
+                observed.checked_add_signed(chrono::Duration::try_seconds(ttl)?)
+            })
+            .is_none_or(|until| until <= now);
+        let reset = window
+            .resets_at
+            .as_deref()
+            .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+            .is_some_and(|until| until <= now);
+        if expired || reset {
+            window.status = QuotaWindowStatus::Stale;
+            window.reason_code = Some("observation_stale".into());
+        }
+    }
+    if envelope
+        .windows
+        .iter()
+        .any(|window| window.status == QuotaWindowStatus::Stale)
+    {
+        envelope.status = QuotaStatus::Stale;
+        envelope
+            .reason_code
+            .get_or_insert_with(|| "observation_stale".into());
+    }
 }
 
 /// Read local sources authorized by this device for display and sync.

@@ -339,16 +339,10 @@ pub(crate) fn fresh_percent_reading(
     window: &QuotaWindowSnapshot,
     now: DateTime<Utc>,
 ) -> Option<(u8, Option<DateTime<Utc>>)> {
-    if window.status != QuotaWindowStatus::Ok || window.unit != QuotaUnit::Percent {
+    if window.status != QuotaWindowStatus::Ok {
         return None;
     }
-    let used = window.used?;
-    if !used.is_finite() || !(0.0..=100.0).contains(&used) {
-        return None;
-    }
-    if window.limit.is_some_and(|limit| limit != 100.0) {
-        return None;
-    }
+    let remaining = percent_reading(window)?;
     let observed_at = DateTime::parse_from_rfc3339(&window.observed_at)
         .ok()?
         .with_timezone(&Utc);
@@ -370,7 +364,18 @@ pub(crate) fn fresh_percent_reading(
         }
         None => None,
     };
-    Some((shown_remaining(used), resets_at))
+    Some((remaining, resets_at))
+}
+
+/// 百分比窗口读到的剩余，不管新旧；其他单位或数字不合法返回 `None`。
+pub(crate) fn percent_reading(window: &QuotaWindowSnapshot) -> Option<u8> {
+    let used = window
+        .used
+        .filter(|used| window.unit == QuotaUnit::Percent && (0.0..=100.0).contains(used))?;
+    if window.limit.is_some_and(|limit| limit != 100.0) {
+        return None;
+    }
+    Some(shown_remaining(used))
 }
 
 fn alert_title(source: &str, remaining: u8) -> String {
