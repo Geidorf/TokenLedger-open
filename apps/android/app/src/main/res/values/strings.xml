@@ -1136,7 +1136,7 @@
     <string name="pane_trend">趋势</string>
     <string name="pane_sources">来源</string>
     <string name="pane_calendar">日历</string>
-    <string name="pane_details">请求</string>
+    <string name="pane_details">明细</string>
     <string name="pane_sessions">会话</string>
     <string name="action_view_trend">查看趋势</string>
     <string name="quota_wall_title">额度墙</string>

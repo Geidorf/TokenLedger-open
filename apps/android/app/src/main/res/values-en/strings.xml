@@ -1174,7 +1174,7 @@
     <string name="pane_trend">Trend</string>
     <string name="pane_sources">Sources</string>
     <string name="pane_calendar">Calendar</string>
-    <string name="pane_details">Requests</string>
+    <string name="pane_details">Records</string>
     <string name="pane_sessions">Sessions</string>
     <string name="action_view_trend">View trend</string>
     <string name="quota_wall_title">Quota wall</string>
