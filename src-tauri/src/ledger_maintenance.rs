@@ -18,9 +18,9 @@ pub fn cleanup_db_impl(app: &AppContext, date: String) -> Result<Value, String> 
         return Err("日期格式必须为 YYYY-MM-DD".to_string());
     }
 
-    let snapshot_writer = crate::query_snapshot::writer();
-    crate::query_snapshot::invalidate(app.app_data_dir())?;
     let db_path = app.db_path();
+    let snapshot_writer = crate::query_snapshot::writer(&db_path);
+    crate::query_snapshot::invalidate(app.app_data_dir())?;
     let mut conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
 
     let cutoff = format!("{} 00:00:00", date);

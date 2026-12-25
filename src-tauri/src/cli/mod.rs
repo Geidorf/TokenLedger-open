@@ -171,6 +171,46 @@ fn range_label(value: &Value) -> String {
     }
 }
 
+fn render_breakdown(breakdown: &Value) -> String {
+    let label = match breakdown["by"].as_str() {
+        Some("agent") => "Agent",
+        Some("model") => "模型",
+        _ => "账号",
+    };
+    if breakdown["available"] != json!(true) {
+        return format!("按{label}拆分不可用：账号来自本机网关账本，没有网关记录时无法拆分。\n");
+    }
+    let rows = breakdown["rows"].as_array().cloned().unwrap_or_default();
+    if rows.is_empty() {
+        return format!("按{label}拆分：这段时间没有记录。\n");
+    }
+    let mut table = Table::new(&[
+        (label, Align::Left),
+        ("Token", Align::Right),
+        ("输入", Align::Right),
+        ("输出", Align::Right),
+        ("缓存", Align::Right),
+        ("费用", Align::Right),
+        ("请求", Align::Right),
+    ]);
+    for row in &rows {
+        table.row(vec![
+            row["name"].as_str().unwrap_or_default().to_string(),
+            fmt_tokens(&row["totalTokens"]),
+            fmt_tokens(&row["inputTokens"]),
+            fmt_tokens(&row["outputTokens"]),
+            fmt_tokens(&row["cachedTokens"]),
+            fmt_cost(&row["cost"]),
+            fmt_count(&row["requests"]),
+        ]);
+    }
+    let mut out = table.render();
+    if breakdown["by"] == json!("account") {
+        out.push_str("注：只统计经本机网关与导入的记录，扫描记录没有账号，合计可小于总量。\n");
+    }
+    out
+}
+
 fn render_usage(value: &Value) -> String {
     let summary = &value["summary"];
     let mut out = String::new();
@@ -198,48 +238,13 @@ fn render_usage(value: &Value) -> String {
     table.row(vec!["请求数".into(), fmt_count(&summary["totalRequests"])]);
     out.push_str(&table.render());
 
-    if let Some(breakdown) = value.get("breakdown") {
-        let label = match breakdown["by"].as_str() {
-            Some("agent") => "Agent",
-            Some("model") => "模型",
-            _ => "账号",
-        };
+    // 快照早于本期时没有拆分可列，末尾的快照说明已经讲清原因。
+    if let Some(breakdown) = value
+        .get("breakdown")
+        .filter(|_| value["snapshot"]["coversPeriod"] != json!(false))
+    {
         out.push('\n');
-        if breakdown["available"] != json!(true) {
-            out.push_str(&format!(
-                "按{label}拆分不可用：账号来自本机网关账本，没有网关记录时无法拆分。\n"
-            ));
-            return out;
-        }
-        let rows = breakdown["rows"].as_array().cloned().unwrap_or_default();
-        if rows.is_empty() {
-            out.push_str(&format!("按{label}拆分：这段时间没有记录。\n"));
-            return out;
-        }
-        let mut table = Table::new(&[
-            (label, Align::Left),
-            ("Token", Align::Right),
-            ("输入", Align::Right),
-            ("输出", Align::Right),
-            ("缓存", Align::Right),
-            ("费用", Align::Right),
-            ("请求", Align::Right),
-        ]);
-        for row in &rows {
-            table.row(vec![
-                row["name"].as_str().unwrap_or_default().to_string(),
-                fmt_tokens(&row["totalTokens"]),
-                fmt_tokens(&row["inputTokens"]),
-                fmt_tokens(&row["outputTokens"]),
-                fmt_tokens(&row["cachedTokens"]),
-                fmt_cost(&row["cost"]),
-                fmt_count(&row["requests"]),
-            ]);
-        }
-        out.push_str(&table.render());
-        if breakdown["by"] == json!("account") {
-            out.push_str("注：只统计经本机网关与导入的记录，扫描记录没有账号，合计可小于总量。\n");
-        }
+        out.push_str(&render_breakdown(breakdown));
     }
     append_snapshot_message(&mut out, value);
     out
@@ -342,7 +347,12 @@ fn render_quota(value: &Value) -> String {
             ]);
         }
     }
-    table.render()
+    let mut out = table.render();
+    if let Some(message) = value["message"].as_str() {
+        out.push_str(message);
+        out.push('\n');
+    }
+    out
 }
 
 // ---------------------------------------------------------------- budget
@@ -491,6 +501,8 @@ fn scan_json(app: &AppContext) -> Result<Value, String> {
         .map_err(|error| error.to_string())?
         .to_json();
     let pick = |key: &str| result.get(key).cloned().unwrap_or(Value::Null);
+    // 查询命令只读快照，所以扫完就发布，不用等桌面端。记录已经入库，发布失败不算扫描失败。
+    let published = crate::usage::publish_query_snapshot(app);
     Ok(json!({
         "schemaVersion": SCHEMA_VERSION,
         "command": "scan",
@@ -498,6 +510,8 @@ fn scan_json(app: &AppContext) -> Result<Value, String> {
         "message": pick("message"),
         "codexRebuildDeferred": pick("codexRebuildDeferred"),
         "discoveredPriceModels": pick("discoveredPriceModels"),
+        "snapshotPublished": published.is_ok(),
+        "snapshotError": published.err(),
     }))
 }
 
@@ -516,6 +530,11 @@ fn render_scan(value: &Value) -> String {
                 models.len()
             ));
         }
+    }
+    if let Some(error) = value["snapshotError"].as_str() {
+        out.push_str(&format!(
+            "记录已入库，但统计快照没有更新，查询结果仍是旧的：{error}。请再运行一次 scan。\n"
+        ));
     }
     out
 }

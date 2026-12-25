@@ -11,12 +11,12 @@ tokenledger-cli —— TokenLedger 命令行
 命令：
   usage [范围]            用量合计（默认今日）
       --by agent|model|account   按 Agent / 模型 / 账号拆分
-      --agent <名>               只看某个 Agent（可重复）
-      --model <名>               只看某个模型（可重复）
+      --agent <名>               只看某个 Agent（可重复，不分大小写）
+      --model <名>               只看某个模型（可重复，不分大小写）
   quota                   订阅额度剩余（只读设置里已授权的来源）
   budget                  预算状态
   gateway [--limit N]     本机网关状态与最近 N 条路由（默认 10）
-  scan                    立即扫描本机日志入库
+  scan                    立即扫描本机日志入库，并更新查询用的统计快照
   export [范围]           导出账本（默认全部）
       --format csv|json          默认 csv
       --output <文件>            写到文件；默认写到标准输出

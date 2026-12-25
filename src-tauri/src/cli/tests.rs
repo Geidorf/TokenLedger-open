@@ -379,8 +379,10 @@ fn json_keeps_raw_numbers_and_field_names() {
         keys(&status),
         [
             "budget",
+            "budgetUnknown",
             "command",
             "quota",
+            "quotaExpired",
             "quotaMessage",
             "schemaVersion",
             "snapshot",
@@ -390,4 +392,123 @@ fn json_keeps_raw_numbers_and_field_names() {
         ]
     );
     let _ = fs::remove_dir_all(root);
+}
+
+fn usage_args(range: &str, by: Option<UsageGroup>, tools: &[&str], models: &[&str]) -> UsageArgs {
+    UsageArgs {
+        range: RangeArg::Named(range.into()),
+        by,
+        tools: args(tools),
+        models: args(models),
+    }
+}
+
+#[test]
+fn a_snapshot_from_an_earlier_day_reports_unknown_instead_of_zero() {
+    let (app, root) = test_app("unknown_period");
+    seed(&app);
+    crate::query_snapshot::backdate_for_test(
+        app.app_data_dir(),
+        (Local::now() - Duration::days(2)).to_utc(),
+    );
+    let value = usage_json(
+        &app,
+        &usage_args("today", Some(UsageGroup::Agent), &[], &[]),
+    )
+    .unwrap();
+    assert!(value["summary"]
+        .as_object()
+        .unwrap()
+        .values()
+        .all(Value::is_null));
+    assert_eq!(value["snapshot"]["stale"], json!(true));
+    assert_eq!(value["snapshot"]["coversPeriod"], json!(false));
+    assert_eq!(value["breakdown"]["available"], json!(false));
+    assert_eq!(value["breakdown"]["rows"], json!([]));
+    let text = render_usage(&value);
+    assert!(text.contains("数据到 "), "{text}");
+    assert!(!text.contains("网关"), "{text}");
+
+    // 全部历史没有起点：旧快照里的数照样给，只标过期。
+    let all = usage_json(&app, &usage_args("all", None, &[], &[])).unwrap();
+    assert_eq!(all["summary"]["totalTokens"], json!(1610));
+    assert_eq!(all["snapshot"]["coversPeriod"], json!(true));
+    assert_eq!(all["snapshot"]["stale"], json!(true));
+
+    let settings: crate::budget::BudgetSettings = serde_json::from_value(json!({ "rules": [
+        { "id": "d", "period": "day", "metric": "tokens", "scopeKind": "all", "limit": 2000 },
+        { "id": "t", "period": "day", "metric": "tokens", "scopeKind": "tool", "scopeId": "codex", "limit": 2000 }
+    ]}))
+    .unwrap();
+    crate::budget::save_settings(app.app_data_dir(), &settings).unwrap();
+    let budget = budget_json(&app).unwrap();
+    for status in budget["statuses"].as_array().unwrap() {
+        assert!(status["used"].is_null() && status["percent"].is_null());
+        assert_eq!(status["level"], json!("unavailable"));
+    }
+    assert_eq!(budget["snapshot"]["coversPeriod"], json!(false));
+
+    let status = status_json(&app, false).unwrap();
+    assert!(status["today"]["totalTokens"].is_null());
+    assert!(status["budget"].is_null());
+    assert_eq!(status["budgetUnknown"], json!(2));
+    let text = status["text"].as_str().unwrap();
+    assert!(text.starts_with("今日 未知（数据到 "), "{text}");
+    assert!(text.ends_with(" | 预算 未知"), "{text}");
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn an_empty_breakdown_still_shows_that_the_snapshot_is_old() {
+    for (by, available) in [("agent", true), ("account", false)] {
+        let text = render_usage(&json!({
+            "range": "today", "summary": {}, "snapshotMessage": "统计快照已过期",
+            "breakdown": { "by": by, "available": available, "rows": [] },
+        }));
+        assert!(text.ends_with("统计快照已过期\n"), "{text}");
+    }
+}
+
+#[test]
+fn filters_accept_any_case_and_display_names_and_reject_unknown_ones() {
+    let (app, root) = test_app("filter_names");
+    seed(&app);
+    let conn = db::get_connection(&app.db_path()).unwrap();
+    conn.execute(
+        "INSERT INTO token_logs(tool,model,input_tokens,output_tokens,timestamp,session_id,unique_key,machine_id) \
+         VALUES ('qwen','qwen3-coder',1,1,'2026-01-01 00:00:00','s4','k4','m')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    crate::usage::gateway_overlay::publish_query_snapshot(&app).unwrap();
+    let total = |tools: &[&str], models: &[&str]| {
+        usage_json(&app, &usage_args("all", None, tools, models))
+            .map(|value| value["summary"]["totalTokens"].clone())
+    };
+    for name in ["claude", "Claude", " CLAUDE ", "claude-code"] {
+        assert_eq!(total(&[name], &[]).unwrap(), json!(400), "{name}");
+    }
+    assert_eq!(total(&["qwen code"], &[]).unwrap(), json!(2));
+    assert_eq!(total(&["Codex", "codex"], &["GPT-5"]).unwrap(), json!(1210));
+    let echoed = usage_json(&app, &usage_args("all", None, &["Claude"], &[])).unwrap();
+    assert_eq!(echoed["filters"]["agents"], json!(["claude"]));
+
+    let error = total(&["nosuch"], &[]).unwrap_err();
+    assert!(
+        error.contains("nosuch") && error.contains("Claude、Codex、Qwen Code"),
+        "{error}"
+    );
+    let error = total(&[], &["opus"]).unwrap_err();
+    assert!(error.contains("claude-sonnet-4、gpt-5"), "{error}");
+    // 用过但这段时间没用：是 0，不是错误。
+    let today = usage_json(&app, &usage_args("today", None, &["qwen"], &[])).unwrap();
+    assert_eq!(today["summary"]["totalTokens"], json!(0));
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_failed_publish_after_scan_is_reported() {
+    let text = render_scan(&json!({ "inserted": 3, "snapshotError": "磁盘已满" }));
+    assert!(text.contains("新增 3 条") && text.contains("磁盘已满"));
 }

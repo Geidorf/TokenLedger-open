@@ -545,9 +545,10 @@ fn install_overlay_with_identity(
 }
 
 pub(crate) fn publish_query_snapshot(app: &crate::app_paths::AppContext) -> Result<(), String> {
-    let _writer = crate::query_snapshot::writer();
-    let captured_at = Utc::now();
     let path = app.existing_db_path();
+    let _writer = crate::query_snapshot::writer(&path);
+    // 拿到租约之后才取时间：等锁期间另一个进程可能刚发布过更新的一份。
+    let captured_at = Utc::now();
     let conn = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
         .map_err(|error| error.to_string())?;
     conn.busy_timeout(std::time::Duration::from_secs(5))

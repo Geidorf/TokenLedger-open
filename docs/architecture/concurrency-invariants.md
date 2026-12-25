@@ -42,11 +42,15 @@ purge 与其后的聚合上传构成**一次逻辑上的云端变更**。用 `st
 | `SETTINGS_LOCK_FILE` | 设置文件的读改写 | 2 秒 | `settings.rs` |
 | `REMOTE_CLEAR_PENDING_LOCK_FILE` | 云端清除没做完的标记 | 2 秒 | `quota_sync_state/local_state.rs` |
 | `LOCAL_STATE_LOCK_FILE` | 本机停止标记，以及它与清除标记的先后 | 2 秒 | `quota_sync_state/local_state.rs` |
+| `tokenboard.scan.lock` | 账本的读源与落库、查询快照的发布与作废（桌面端与命令行都会做） | 一直等 | `cross_process_lock.rs::lock_ledger_across_processes` |
 
-实现只有一份 `cross_process_lock.rs`，是**打开文件 + 在它上面起一个 SQLite 连接**（`busy_timeout` 即锁等待）。因此：
+前四把的实现只有一份 `cross_process_lock.rs`，是**打开文件 + 在它上面起一个 SQLite 连接**（`busy_timeout` 即锁等待）。因此：
 
 - 锁的语义完全由 SQLite 提供，不依赖 OS 文件锁的可移植性；
 - Unix 上额外校验 `nlink == 1` 且权限 `0600`，防止符号链接替换；
+- 最后一把是普通文件锁（`File::lock`）：扫描可能要几分钟，不能 2 秒就放弃；进程退出时系统自动释放。
+  查询快照先拿进程内的 `query_snapshot::WRITER`，再拿它；扫描只拿它。同一进程重复获取会等自己，
+  所以扫描期间不得发布快照。
 - **锁的获取是阻塞的**，所以持有期间不得再去做可能阻塞很久的网络调用。
 
 ## 3. 世代与纪元（generation / epoch）

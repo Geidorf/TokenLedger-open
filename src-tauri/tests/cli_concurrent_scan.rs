@@ -77,27 +77,6 @@ fn exported_ids(home: &Path, data: &Path) -> Vec<String> {
     keys
 }
 
-fn publish_fixture_snapshot(data: &Path) {
-    let source = rusqlite::Connection::open(data.join("tokenboard.db")).unwrap();
-    let path = data.join("query-ledger-v1.sqlite3");
-    source
-        .execute("VACUUM INTO ?1", [path.to_str().unwrap()])
-        .unwrap();
-    let snapshot = rusqlite::Connection::open(&path).unwrap();
-    snapshot.execute_batch("PRAGMA journal_mode=DELETE; CREATE TABLE snapshot_info(version INTEGER, captured_at TEXT, gateway INTEGER);").unwrap();
-    snapshot
-        .execute(
-            "INSERT INTO snapshot_info VALUES (1, ?1, 0)",
-            [chrono::Utc::now().to_rfc3339()],
-        )
-        .unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
-    }
-}
-
 #[test]
 fn concurrent_scans_from_separate_processes_count_each_record_once() {
     let root = temp_root("concurrent");
@@ -110,7 +89,6 @@ fn concurrent_scans_from_separate_processes_count_each_record_once() {
             .output()
             .unwrap(),
     );
-    publish_fixture_snapshot(&baseline_data);
     let baseline_keys = exported_ids(&home, &baseline_data);
     assert_eq!(
         baseline["inserted"].as_u64(),
@@ -149,7 +127,7 @@ fn concurrent_scans_from_separate_processes_count_each_record_once() {
         })
         .sum();
 
-    publish_fixture_snapshot(&shared_data);
+    // 不启动桌面端：几个进程各自发布过快照，最后留下的必须是扫全之后的一份。
     let shared_keys = exported_ids(&home, &shared_data);
     assert_eq!(shared_keys, baseline_keys);
     assert_eq!(inserted, baseline_keys.len() as u64);
@@ -209,10 +187,6 @@ fn queries_use_the_snapshot_without_opening_the_closed_ledger() {
         }
     }
     assert_eq!(&fs::read(&ledger).unwrap()[18..20], &[2, 2]);
-    let missing = cli(&home, &data, &["usage", "--json"]).output().unwrap();
-    assert!(!missing.status.success());
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("启动桌面端"));
-    publish_fixture_snapshot(&data);
     let before = directory_bytes(&data);
     let result = cli(&home, &data, &["usage", "all", "--json"])
         .output()

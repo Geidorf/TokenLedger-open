@@ -73,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Today, this week, this month and this year now switch over when the period changes, including a custom start of day. Previously the dashboard could keep showing yesterday's figures as today's for up to ten minutes.
+- `tokenledger-cli`, the MCP server and the VS Code extension no longer report 0 for a period that began after the last saved data. Figures and budgets are `null` with a "data as of" note, `snapshot.coversPeriod` tells scripts why, and stale notes also appear with an empty breakdown. The VS Code extension marks stale data in the status bar and shows the data time.
+- The MCP prompt `pace_usage` no longer calls quota plentiful when it is unknown. It has a separate `unknown` level that names the last reading and its time. The command line and MCP also read the figures the Claude status line writes, whichever is newer, so quota no longer disappears while the desktop window is hidden.
+- `usage --agent`/`--model` and the MCP filters ignore case and accept display names; a name that was never recorded is an error listing the recorded ones instead of a zero. MCP tools reject unknown arguments and list the accepted ones.
+- `tokenledger-cli scan` now updates the data that `usage`, `budget`, `status` and `export` read, so the command line works on machines where the desktop app was never opened. Publishing is serialized across the desktop app and concurrent CLI processes.
 - A failed dashboard load or scan no longer shows a toast on top of the error card that already explains it and offers a retry.
 - Dismissing a dialog with Esc no longer leaves a focus ring around the whole content area.
 - Estimated costs in the records table line up on the decimal point.

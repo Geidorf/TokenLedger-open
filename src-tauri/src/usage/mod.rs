@@ -37,7 +37,7 @@ pub(crate) use details::{get_usage_details_impl, is_legacy_detail_cursor};
 pub(crate) use entity::{
     get_local_entity_dashboard_impl, normalize_entity_query, NormalizedEntityRequest,
 };
-pub(crate) use gateway_overlay::refresh_query_snapshot;
+pub(crate) use gateway_overlay::{publish_query_snapshot, refresh_query_snapshot};
 pub(crate) use ledger::QueryLedger;
 pub(crate) use ledger_export::{
     csv_field, export_db_csv_impl, export_ledger_impl, export_usage_csv_impl, get_db_info_impl,
