@@ -242,6 +242,15 @@ fn normalized(defaults: &Value, model: &str, mut entry: Map<String, Value>) -> O
     (!entry.is_empty()).then_some(Value::Object(entry))
 }
 
+/// 型号由哪一行计价。先按行名精确找：`default` 不参与型号匹配，却是没有别的价可用时的兜底。
+fn priced_by<'a>(prices: &'a Value, model: &str) -> Option<(&'a str, &'a Value)> {
+    prices
+        .as_object()
+        .and_then(|rows| rows.get_key_value(model))
+        .map(|(key, entry)| (key.as_str(), entry))
+        .or_else(|| matching_model_price(prices, model))
+}
+
 /// 给这次改动排日期。`stored` / `previous` 是改动前的覆盖与生效表，`edited` / `next` 是改动后的；
 /// `by_hand` 是用户亲手改了 `history` 的型号。
 #[allow(clippy::too_many_arguments)]
@@ -267,8 +276,8 @@ pub(super) fn schedule_edit(
         let Some(new_fields) = new.map_or(Some(Map::new()), |new| new.as_object().cloned()) else {
             continue;
         };
-        let before = matching_model_price(previous, model);
-        let successor = matching_model_price(next, model);
+        let before = priced_by(previous, model);
+        let successor = priced_by(next, model);
         let fallback;
         let after = match successor {
             Some((_, after)) => after,

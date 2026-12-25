@@ -76,6 +76,8 @@ export function withdrawPriceChange(config: PriceConfig): PriceConfig {
   for (const field of PRICE_FIELDS) {
     if (typeof last[field] === 'number') next[field] = last[field];
   }
+  // 旧价没有长上下文分档时写成空数组：删掉字段会退回默认表的分档。
+  if (Array.isArray(last.tiers) && (last.tiers.length > 0 || Array.isArray(next.tiers))) next.tiers = last.tiers;
   if (isRecord(next._meta) && Array.isArray(last.estimated_fields)) {
     next._meta = { ...next._meta, estimated_fields: last.estimated_fields };
   }

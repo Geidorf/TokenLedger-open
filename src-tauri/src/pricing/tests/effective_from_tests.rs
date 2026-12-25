@@ -315,6 +315,39 @@ fn restoring_defaults_from_today_keeps_the_custom_price_before_it() {
     assert_cost(&app, PENDING, "2026-11-05T00:00:00Z", guess);
 }
 
+/// `default` 不参与型号匹配，但没有别的价可用的记录都按它算。
+#[test]
+fn the_generic_fallback_price_follows_the_same_choice() {
+    const UNKNOWN: &str = "some-unlisted-model";
+    let cost = |app: &AppContext, time: &str| {
+        let million = 1_000_000;
+        estimate_cost_at(
+            &load_prices(app),
+            "no-such-tool",
+            UNKNOWN,
+            time,
+            million,
+            0,
+            0,
+            0,
+        )
+    };
+    let (_dir, app, _) = ledger();
+    let original = cost(&app, "2026-11-05T00:00:00Z");
+    let mut table = get_prices_impl(&app).unwrap();
+    table["default"]["input"] = json!(original + 7.0);
+    let asked = save(&app, table.clone(), None, "2026-12-25");
+    assert_eq!(asked["effective_choice"]["models"], json!(["default"]));
+    save(&app, table, Some(EffectiveFrom::Today), "2026-12-25");
+    assert_eq!(cost(&app, "2026-11-05T00:00:00Z"), original);
+    assert_eq!(cost(&app, "2026-12-26T00:00:00Z"), original + 7.0);
+
+    reset_prices_impl(&app, EffectiveFrom::Today, day("2026-12-27")).unwrap();
+    assert_eq!(cost(&app, "2026-11-05T00:00:00Z"), original);
+    assert_eq!(cost(&app, "2026-12-26T00:00:00Z"), original + 7.0);
+    assert_eq!(cost(&app, "2026-12-28T00:00:00Z"), original);
+}
+
 #[test]
 fn deleting_a_row_in_the_json_view_follows_the_same_choice() {
     let (_dir, app, _) = ledger();

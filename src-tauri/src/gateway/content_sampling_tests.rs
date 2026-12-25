@@ -680,7 +680,10 @@ fn temporarily_unreadable_sample_is_retained_and_can_be_retried() {
         .open(&path)
         .unwrap();
 
-    assert_eq!(sampling.read(&id(0)).err().as_deref(), Some(READ_RETRY));
+    assert_eq!(
+        sampling.read(&id(0)).err().as_deref(),
+        Some(READ_RETRY.get())
+    );
     assert_eq!(sampling.status().remaining, Some(1));
     assert_eq!(sampling.status().stored_count, 2);
     assert_eq!(sampling.read(&id(1)).unwrap().request, "second");
@@ -789,8 +792,11 @@ fn locked_corrupt_sample_does_not_cancel_authorization_or_hide_good_samples() {
     assert_eq!(status.remaining, Some(1));
     assert!(status.sample_ids.contains(&id(0)));
     assert!(status.sample_ids.contains(&id(1)));
-    assert_eq!(status.error.as_deref(), Some(CLEANUP_ERROR));
-    assert_eq!(sampling.read(&id(0)).err().as_deref(), Some(CLEANUP_ERROR));
+    assert_eq!(status.error.as_deref(), Some(CLEANUP_ERROR.get()));
+    assert_eq!(
+        sampling.read(&id(0)).err().as_deref(),
+        Some(CLEANUP_ERROR.get())
+    );
     assert_eq!(sampling.read(&id(1)).unwrap().request, "good");
 
     drop(lock);
@@ -821,11 +827,17 @@ fn invalid_sample_cleanup_reports_a_deletion_failure() {
         .open(&path)
         .unwrap();
 
-    assert_eq!(sampling.read(&id(0)).err().as_deref(), Some(CLEANUP_ERROR));
+    assert_eq!(
+        sampling.read(&id(0)).err().as_deref(),
+        Some(CLEANUP_ERROR.get())
+    );
     assert_eq!(fs::read(&path).unwrap(), ciphertext);
 
     drop(lock);
-    assert_eq!(sampling.read(&id(0)).err().as_deref(), Some(READ_ERROR));
+    assert_eq!(
+        sampling.read(&id(0)).err().as_deref(),
+        Some(READ_ERROR.get())
+    );
     assert!(!path.exists());
     fs::remove_dir_all(root).unwrap();
 }

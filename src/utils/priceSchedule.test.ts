@@ -37,6 +37,17 @@ describe('价格段', () => {
     expect(applyPriceToAllHistory(config)).not.toHaveProperty('history');
   });
 
+  it('撤回时长上下文分档也回到旧的，旧价没有分档时同样', () => {
+    const tiers = (input: number) => [{ above_prompt_tokens: 200_000, multipliers: { input } }];
+    const withTiers = (old: unknown) => ({ ...config, tiers: tiers(3), history: [{ ...config.history[1], tiers: old }] });
+    expect(withdrawPriceChange(withTiers(tiers(2)))).toMatchObject({ tiers: tiers(2) });
+    expect(withdrawPriceChange(withTiers([]))).toMatchObject({ tiers: [] });
+    // 段里没写分档：一直用的就是现在这份。
+    expect(withdrawPriceChange(withTiers(undefined))).toMatchObject({ tiers: tiers(3) });
+    // 前后都没有分档的型号不多出一个空字段。
+    expect(withdrawPriceChange({ ...config, history: [{ ...config.history[1], tiers: [] }] })).not.toHaveProperty('tiers');
+  });
+
   it('换日期保留钟点，不能早于上一段', () => {
     const moved = movePriceChange(config, '2027-01-05') as typeof config;
     expect(new Date(moved.history[1].until)).toEqual(new Date(2027, 0, 5, 4));
