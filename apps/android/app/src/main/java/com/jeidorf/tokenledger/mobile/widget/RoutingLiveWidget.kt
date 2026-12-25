@@ -298,27 +298,23 @@ internal object RoutingLiveFrameRenderer {
         fun dp(value: Float) = value * scale
         val width = canvas.width.toFloat()
         val height = canvas.height.toFloat()
-        val agents = view.agents.orEmpty()
-        val targets = view.targets
-        val agentSlots = RoutingSnapshots.agentChartSlots(agents.filter { it.more == null }.map { it.label })
+        // 身份色按全部 Agent 定，不按这一帧画得下的几个定，同一个 Agent 在哪种尺寸的卡上都是同一个颜色。
+        val agentSlots = RoutingSnapshots.agentChartSlots(view.agents.orEmpty().filter { it.more == null }.map { it.label })
+        val frame = routingLiveFrame(view.agents.orEmpty(), view.targets, height / scale)
+        val agents = frame.agents
+        val targets = frame.targets
 
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
         val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(10f) }
 
-        val nodeHeight = dp(18f).coerceAtMost(height / 4f + dp(4f))
+        val nodeHeight = dp(frame.nodeHeightDp)
         val nodeWidth = (width * 0.34f).coerceAtMost(dp(150f))
         val hubRadius = dp(13f).coerceAtMost(height / 3f)
         val hubX = width / 2f
         val hubY = height / 2f
-        fun column(count: Int): List<Float> {
-            if (count <= 0) return emptyList()
-            val gap = ((height - nodeHeight) / count.coerceAtLeast(1)).coerceAtMost(nodeHeight + dp(10f))
-            val top = hubY - (count - 1) * gap / 2f
-            return List(count) { top + it * gap }
-        }
-        val agentYs = column(agents.size)
-        val targetYs = column(targets.size)
+        val agentYs = frame.agentCentersDp.map { dp(it) }
+        val targetYs = frame.targetCentersDp.map { dp(it) }
         val agentRight = nodeWidth
         val targetLeft = width - nodeWidth
 
@@ -343,12 +339,12 @@ internal object RoutingLiveFrameRenderer {
         val dash = DashPathEffect(floatArrayOf(dp(4f), dp(3f)), 0f)
         stroke.strokeWidth = dp(1.75f)
         routingLiveEdges(view).asReversed().forEach { edge ->
-            val agentIndex = agents.indexOfFirst { it.label == edge.agent }
+            val agentIndex = agents.slotOf(edge.agent)
             if (agentIndex < 0) return@forEach
             stroke.color = if (edge.ok) tokens.success.toArgb() else tokens.danger.toArgb()
             stroke.pathEffect = if (edge.ok) null else dash
             wire(agentRight, agentYs[agentIndex], hubX - hubRadius, hubY)
-            val targetIndex = edge.target?.let { label -> targets.indexOfFirst { it.label == label } } ?: -1
+            val targetIndex = edge.target?.let { targets.slotOf(it) } ?: -1
             if (targetIndex >= 0) wire(hubX + hubRadius, hubY, targetLeft, targetYs[targetIndex])
         }
         stroke.pathEffect = null

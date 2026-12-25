@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile.widget
 
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
+import kotlin.math.ceil
 import kotlin.math.floor
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.TextLookup
@@ -17,7 +18,8 @@ internal fun widgetRingLayout(widthDp: Float, heightDp: Float, fontScale: Float,
     val slots = floor(contentWidth / (84f * scale)).toInt().coerceIn(0, 3)
     val visible = minOf(count, slots)
     val footer = if (count > visible) 16f * scale else 0f
-    val diameter = minOf(72f, heightDp - 14f - 44f * scale - footer)
+    // 环下面三行 11sp：名字约 15dp，带中文的周期与状态各约 16dp。算少了，矮卡上末行会被切掉一截。
+    val diameter = minOf(72f, heightDp - 14f - 47f * scale - footer)
     if (visible > 0 && diameter >= maxOf(40f, 30f * scale)) {
         return WidgetRingLayout(visible, diameter)
     }
@@ -51,7 +53,10 @@ internal fun widgetComboLayout(widthDp: Float, heightDp: Float, fontScale: Float
     val remaining = heightDp - 14f - usageHeight - 12f
     val slots = floor(remaining / rowHeight).toInt().coerceIn(0, 3)
     val fits = widthDp >= 150f * scale && slots >= 1
-    return WidgetComboLayout(fits, stacked, if (fits) minOf(count, slots) else 0, usageHeight, rowHeight)
+    val visible = if (fits) minOf(count, slots) else 0
+    // 放几行仍按最低行高算，剩下的高度匀给每一行（每行最多加 8dp）：条才跟着自己那一行，不贴着下一行的名字。
+    val spread = if (visible > 0) (remaining / visible).coerceIn(rowHeight, rowHeight + 8f) else rowHeight
+    return WidgetComboLayout(fits, stacked, visible, usageHeight, spread)
 }
 
 /**
@@ -93,6 +98,19 @@ internal fun widgetFittingText(
     bold: Boolean = false
 ): String = candidates.firstOrNull { estimateWidgetTextWidthDp(it, fontSp, fontScale, bold) <= availableWidthDp }
     ?: candidates.lastOrNull().orEmpty()
+
+/**
+ * 环中间那个数多大（sp）：平时 17sp，小环 14sp。「100%」「剩 128K」这类长的，或系统字号放大之后，
+ * 按环内圈的宽度收小，不压到环上，最小到放大后的 8dp。环宽是直径的 1/12（[createRingBitmap]），两边再各留 2dp。
+ */
+internal fun widgetRingValueSp(text: String, diameterDp: Float, fontScale: Float): Int {
+    val preferred = if (diameterDp >= 56f) 17 else 14
+    val inner = diameterDp * 10f / 12f - 4f
+    val width = estimateWidgetTextWidthDp(text, preferred.toFloat(), fontScale, bold = true)
+    if (width <= inner) return preferred
+    val smallest = ceil(8f / (if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f)).toInt()
+    return floor(preferred * inner / width).toInt().coerceAtLeast(smallest)
+}
 
 /** 只留主数字时写什么、用多大字。 */
 internal data class WidgetPrimaryLine(val text: String, val fontSp: Float)

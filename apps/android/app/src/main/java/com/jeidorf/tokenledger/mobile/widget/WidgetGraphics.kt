@@ -7,7 +7,6 @@ import android.graphics.RectF
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -59,7 +58,13 @@ internal fun QuotaRingGauge(provider: WidgetQuotaProvider?, diameter: Dp) {
             progressArgb = ringColor
         )
     }
-    val gaugeLook = ResourceTextLookup(LocalContext.current.resources)
+    val resources = LocalContext.current.resources
+    val gaugeLook = ResourceTextLookup(resources)
+    val value = if (status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale) {
+        window?.value?.render(gaugeLook) ?: "—"
+    } else {
+        "—"
+    }
     val description = when {
         provider == null -> gaugeLook.text(R.string.widget_quota_unsynced_a11y)
         else -> providerAccessibilityDescription(provider, gaugeLook)
@@ -77,13 +82,9 @@ internal fun QuotaRingGauge(provider: WidgetQuotaProvider?, diameter: Dp) {
             contentScale = ContentScale.Fit
         )
         WidgetText(
-            if (status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale) {
-                window?.value?.render(gaugeLook) ?: "—"
-            } else {
-                "—"
-            },
+            value,
             if (status == QuotaProviderStatus.Ok) colors.text else providerAccentColor(colors, provider),
-            if (diameter >= 56.dp) 17.sp else 14.sp,
+            widgetRingValueSp(value, diameter.value, resources.configuration.fontScale).sp,
             FontWeight.Bold,
             align = TextAlign.Center
         )
