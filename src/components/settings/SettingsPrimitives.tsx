@@ -1,17 +1,18 @@
 import { Children, isValidElement, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Disclosure, DisclosureChevron, DisclosureNote } from '../Disclosure';
 import { Switch } from '../Switch';
+import { useExitTransition } from '../../hooks/useExitTransition';
 import { useMovedItems } from '../../hooks/useMovedItems';
 import { t, useLang } from '../../i18n';
 import { watchOutsidePress } from '../../utils/outsidePress';
 import { isOnScreen, scrollToElement } from '../../utils/scrollToElement';
+import { expectInlineSaveFeedback } from '../../utils/settingsSaveFeedback';
 
 interface SettingsSectionProps {
   id: string;
   title: string;
-  saveMode?: "automatic" | "wallpaper" | "explicit";
   children: React.ReactNode;
 }
 
@@ -19,20 +20,16 @@ interface SettingsSectionProps {
  * A settings section is only the anchor target + heading. Each section composes
  * its own cards/groups so we can mix rows, info cards, disclosures and danger
  * zones without forcing everything through one row container.
+ *
+ * 保存方式不再写在标题下面（评审 I11）：能自动保存的行各自回应「已保存」，
+ * 需要点按钮的那一组在按钮旁用 `SettingsSubmitNote` 说明原因。
  */
-const SETTINGS_SAVE_MESSAGES = {
-  automatic: 'settingsTab.saveAutomatic',
-  wallpaper: 'settingsTab.saveWallpaper',
-  explicit: 'settingsTab.saveExplicit',
-} as const;
-
-export function SettingsSection({ id, title, saveMode, children }: SettingsSectionProps) {
+export function SettingsSection({ id, title, children }: SettingsSectionProps) {
   useLang();
   const titleId = `settings-${id}-title`;
   return (
     <section className="settings-section" id={`settings-${id}`} tabIndex={-1} aria-labelledby={titleId}>
       <h2 className="settings-section-title" id={titleId}>{title}</h2>
-      {saveMode && <p className="settings-save-note">{t(SETTINGS_SAVE_MESSAGES[saveMode])}</p>}
       {children}
     </section>
   );
@@ -47,14 +44,222 @@ export function SettingsGroup({ children }: { children: React.ReactNode }) {
  * 两块挂件（托盘挂件 / 桌面小组件）光靠标题分不清，逐条开关的 hint 又只能解释
  * 单个开关的行为。省略时卡片外观与以前完全一致。
  */
-export function SettingsCard({ title, description, children }: { title?: string; description?: string; children: React.ReactNode }) {
+export function SettingsCard({ id, title, description, children }: { id?: string; title?: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="settings-card">
+    <div className="settings-card" id={id} tabIndex={id ? -1 : undefined}>
       {title && <h3 className="settings-card-title">{title}</h3>}
       {description && <p className="settings-card-description">{description}</p>}
       {children}
     </div>
   );
+}
+
+/** 一行自动保存设置的回应。 */
+export type SaveFeedback =
+  | { state: 'saving' }
+  | { state: 'saved' }
+  | { state: 'failed'; retry: () => void }
+  | null;
+
+const SAVED_VISIBLE_MS = 2400;
+
+/** 三句话各自淡入，离开的那句原地淡出。 */
+function SaveNote({ feedback, label }: { feedback: NonNullable<SaveFeedback>; label: string }) {
+  useLang();
+  const note = useRef<HTMLSpanElement>(null);
+  useExitTransition(note);
+  const { state } = feedback;
+  return (
+    <span ref={note} className={`settings-save-status is-${state}`} role={state === 'failed' ? 'alert' : 'status'}>
+      {state === 'saving' && t('settings.toggle.saving')}
+      {state === 'saved' && <><Check className="h-3.5 w-3.5" aria-hidden="true" />{t('settings.autosave.saved')}</>}
+      {state === 'failed' && (
+        <>
+          {t('settings.autosave.failed')}
+          <button
+            type="button"
+            className="settings-save-retry"
+            aria-label={t('settings.autosave.retryAria', { label })}
+            onClick={(event) => {
+              const row = event.currentTarget.closest('.settings-row');
+              feedback.retry();
+              // 「重试」一点下去这句话就撤了；把焦点交给这一行的控件，键盘用户不至于掉回页面开头。
+              row?.querySelector<HTMLElement>('.settings-row-control :is(select, input, textarea, button)')?.focus();
+            }}
+          >
+            {t('settings.autosave.retry')}
+          </button>
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * 设置的名字，后面接着说自动保存到哪一步了：拖久了才说「保存中…」，存上说一声「已保存」再自己淡掉，
+ * 没存上就留着并给「重试」。三句在同一处接替；名字后面本来就空着，说明不用重新折行，控件也不挪位，
+ * 实在放不下才换到下一行，行高滑过去。失败的具体原因仍由全局提示说明，这里负责的是「哪一项没存上」。
+ */
+function RowLabel({ label, feedback }: { label: string; feedback: SaveFeedback | undefined }) {
+  const line = useRef<HTMLDivElement>(null);
+  useMovedItems(line, feedback?.state ?? '', { follow: true });
+  return (
+    <div ref={line} className="settings-row-label">
+      {label}
+      {feedback !== undefined && <span className="settings-save-line">{feedback && <SaveNote key={feedback.state} feedback={feedback} label={label} />}</span>}
+    </div>
+  );
+}
+
+/**
+ * 需要点按钮才生效的一组字段，在按钮旁说明原因（凭据、会联网、要一起校验）。
+ * 放在 `SettingsActionRow` 里、按钮之前。
+ */
+export function SettingsSubmitNote({ children }: { children: React.ReactNode }) {
+  return <span className="settings-submit-note">{children}</span>;
+}
+
+/**
+ * 非开关控件（下拉、文本）的自动保存回应。`onSettingChange` 实际返回「是否存上」
+ * （`useSettings.updateSetting`）；返回空值的调用方（测试替身、纯本机偏好）不显示回应。
+ *
+ * 用它发起的保存会告诉 `useSettings`「这一项有原位回应」，成功时不再弹全局提示。
+ */
+export function useSettingAutoSave<Key extends string>(
+  onSettingChange: (key: never, value: never) => unknown,
+) {
+  const [states, setStates] = useState<Partial<Record<Key, 'saved' | 'failed'>>>({});
+  const attempts = useRef(new Map<Key, { value: unknown; id: number }>());
+  const timers = useRef(new Map<Key, number>());
+  const handler = useRef(onSettingChange);
+  handler.current = onSettingChange;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const pending = timers.current;
+    return () => {
+      mounted.current = false;
+      pending.forEach((timer) => window.clearTimeout(timer));
+      pending.clear();
+    };
+  }, []);
+
+  const settle = useCallback((key: Key, state: 'saved' | 'failed' | null) => {
+    if (!mounted.current) return;
+    const timer = timers.current.get(key);
+    if (timer !== undefined) window.clearTimeout(timer);
+    timers.current.delete(key);
+    setStates((previous) => {
+      if (previous[key] === (state ?? undefined)) return previous;
+      const next = { ...previous };
+      if (state) next[key] = state;
+      else delete next[key];
+      return next;
+    });
+    if (state === 'saved') {
+      timers.current.set(key, window.setTimeout(() => settle(key, null), SAVED_VISIBLE_MS));
+    }
+  }, []);
+
+  const change = useCallback((key: Key, value: unknown) => {
+    const id = (attempts.current.get(key)?.id ?? 0) + 1;
+    attempts.current.set(key, { value, id });
+    settle(key, null);
+    expectInlineSaveFeedback();
+    let result: unknown;
+    try {
+      result = (handler.current as (key: Key, value: unknown) => unknown)(key, value);
+    } catch {
+      result = false;
+    }
+    const finish = (outcome: unknown) => {
+      if (attempts.current.get(key)?.id !== id) return;
+      if (outcome === true) settle(key, 'saved');
+      else if (outcome === false) settle(key, 'failed');
+    };
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      void (result as PromiseLike<unknown>).then(finish, () => finish(false));
+    } else {
+      finish(result);
+    }
+  }, [settle]);
+
+  const feedbackFor = useCallback((key: Key): SaveFeedback => {
+    const state = states[key];
+    if (state === 'saved') return { state: 'saved' };
+    if (state === 'failed') {
+      return { state: 'failed', retry: () => change(key, attempts.current.get(key)?.value) };
+    }
+    return null;
+  }, [change, states]);
+
+  return { change, feedbackFor };
+}
+
+/** 开关点下去之后多久还没看到忙碌态，就当这次点击没有发起保存（例如弹了确认框被取消）。 */
+const TOGGLE_PENDING_GRACE_MS = 1500;
+
+/**
+ * 开关行自己判断「存上了没有」：点下去记住目标值，忙碌结束后值等于目标就是已保存，
+ * 忙碌过却没变成目标值就是没存上。各处开关的保存入口不一样（通用设置、预算、Webhook、
+ * 项目维度……），但都有 `checked` 与 `busy`，所以判据放在行里，调用方不用接线。
+ */
+function useToggleSaveFeedback(checked: boolean, busy: boolean, onChange: (checked: boolean) => void): {
+  feedback: SaveFeedback;
+  request: (next: boolean) => void;
+} {
+  const [state, setState] = useState<'saving' | 'saved' | 'failed' | null>(null);
+  const pending = useRef<{ value: boolean; sawBusy: boolean } | null>(null);
+  const failedValue = useRef(false);
+  const graceTimer = useRef<number | null>(null);
+  const savedTimer = useRef<number | null>(null);
+  const clearTimer = (timer: { current: number | null }) => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => () => {
+    clearTimer(graceTimer);
+    clearTimer(savedTimer);
+  }, []);
+
+  useEffect(() => {
+    const attempt = pending.current;
+    if (!attempt) return;
+    if (busy) {
+      attempt.sawBusy = true;
+      clearTimer(graceTimer);
+      setState('saving');
+      return;
+    }
+    if (checked === attempt.value) {
+      pending.current = null;
+      clearTimer(graceTimer);
+      clearTimer(savedTimer);
+      setState('saved');
+      savedTimer.current = window.setTimeout(() => setState(null), SAVED_VISIBLE_MS);
+    } else if (attempt.sawBusy) {
+      pending.current = null;
+      failedValue.current = attempt.value;
+      setState('failed');
+    }
+  }, [busy, checked]);
+
+  const request = useCallback((next: boolean) => {
+    pending.current = { value: next, sawBusy: false };
+    clearTimer(graceTimer);
+    clearTimer(savedTimer);
+    setState(null);
+    graceTimer.current = window.setTimeout(() => {
+      if (pending.current && !pending.current.sawBusy) pending.current = null;
+    }, TOGGLE_PENDING_GRACE_MS);
+    expectInlineSaveFeedback();
+    onChange(next);
+  }, [onChange]);
+
+  const feedback: SaveFeedback = state === 'failed'
+    ? { state, retry: () => request(failedValue.current) }
+    : state && { state };
+  return { feedback, request };
 }
 
 interface SettingsRowProps {
@@ -65,8 +270,13 @@ interface SettingsRowProps {
   /** 省略时这一行只有一句话：不留控件的位置，说明用满整行。 */
   children?: React.ReactNode;
   danger?: boolean;
+  /** 多行输入、成组字段或一排按钮：控件另起一行、占满整行宽度。 */
   wideControl?: boolean;
+  /** 控件很小（开关）：任何宽度下都留在说明右侧，不换行。 */
+  compactControl?: boolean;
   busy?: boolean;
+  /** 自动保存到哪一步了，写在名字后面；不会自己保存的行不传。 */
+  saveFeedback?: SaveFeedback;
 }
 
 /** 说明换了说法、行数跟着变时，高度滑过去：下面的行不一下跳开。 */
@@ -76,10 +286,15 @@ function RowHint({ id, text }: { id?: string; text: string }) {
   return <div ref={line} className="settings-row-hint" id={id}>{text}</div>;
 }
 
-export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger, wideControl, busy: rowBusy }: SettingsRowProps) {
+/**
+ * 设置行只有两种版式（评审 V7）：默认「左说明、右控件」；`wideControl` 时控件另起一行并占满
+ * 整行。窄窗口下默认行仍是左右排，只有在放不下输入框时才上下叠，开关行（`compactControl`）
+ * 永远不叠。
+ */
+export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger, wideControl, compactControl, busy: rowBusy, saveFeedback }: SettingsRowProps) {
   return (
     <div
-      className={`settings-row ${danger ? 'settings-row-danger' : ''} ${wideControl ? 'settings-row-wide-control' : ''}`}
+      className={`settings-row ${danger ? 'settings-row-danger' : ''} ${wideControl ? 'settings-row-wide-control' : ''} ${compactControl ? 'settings-row-compact' : ''}`}
       aria-busy={rowBusy || undefined}
     >
       <div className="settings-row-main">
@@ -89,7 +304,7 @@ export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger,
           </span>
         )}
         <div className="min-w-0">
-          <div className="settings-row-label">{label}</div>
+          <RowLabel label={label} feedback={saveFeedback} />
           {hint && <RowHint id={hintId} text={hint} />}
         </div>
       </div>
@@ -123,19 +338,17 @@ interface SettingsToggleRowProps {
 export function SettingsToggleRow({ label, hint, icon, checked, disabled, busy = false, onChange }: SettingsToggleRowProps) {
   useLang();
   const hintId = useId();
+  const { feedback, request } = useToggleSaveFeedback(checked, busy, onChange);
   return (
-    <SettingsRow label={label} hint={hint} hintId={hint ? hintId : undefined} icon={icon}>
-      <div className="settings-toggle-control">
-        <Switch
-          aria-label={label}
-          aria-describedby={hint ? hintId : undefined}
-          checked={checked}
-          disabled={disabled}
-          saving={busy}
-          savingNote={t('settings.toggle.saving')}
-          onChange={onChange}
-        />
-      </div>
+    <SettingsRow label={label} hint={hint} hintId={hint ? hintId : undefined} icon={icon} compactControl saveFeedback={feedback}>
+      <Switch
+        aria-label={label}
+        aria-describedby={hint ? hintId : undefined}
+        checked={checked}
+        disabled={disabled}
+        saving={busy}
+        onChange={request}
+      />
     </SettingsRow>
   );
 }

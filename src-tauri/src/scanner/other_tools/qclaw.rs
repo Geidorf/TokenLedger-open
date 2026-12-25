@@ -7,11 +7,19 @@ use rusqlite::{params, Connection, Result};
 use serde_json::Value;
 use std::fs::File;
 use std::io::BufReader;
+use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
+/// QClaw 的会话目录，与它内置 Hermes 的响应库。
+pub(crate) fn qclaw_locations(home: &Path) -> [PathBuf; 2] {
+    [
+        home.join(".qclaw/agents"),
+        home.join(".qclaw-hermes/response_store.db"),
+    ]
+}
+
 pub(crate) fn scan_qclaw(logs: &mut Vec<LogRecord>) -> usize {
-    let home = get_home_dir();
-    let jsonl_pattern = home.join(".qclaw/agents");
+    let [jsonl_pattern, db_path] = qclaw_locations(&get_home_dir());
     let mut count = 0;
 
     // 1. Scan jsonl files
@@ -112,7 +120,6 @@ pub(crate) fn scan_qclaw(logs: &mut Vec<LogRecord>) -> usize {
     }
 
     // 2. Scan hermes response db
-    let db_path = home.join(".qclaw-hermes/response_store.db");
     if db_path.exists() {
         if let Ok(conn) = Connection::open(&db_path) {
             let table_check: Result<i64> = conn.query_row(

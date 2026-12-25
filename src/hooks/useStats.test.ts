@@ -124,6 +124,27 @@ describe('useStats 失败与后台重试', () => {
     vi.mocked(invoke).mockImplementation(() => Promise.reject(new Error('fixture stats unavailable')));
   });
 
+  it('首次使用的安静扫描不弹开始与完成提示；点击事件当参数传进来不算安静（评审 P6）', async () => {
+    vi.mocked(invoke).mockImplementation(((command: string) => command === 'refresh_scan'
+      ? Promise.resolve({ message: '扫描完成' })
+      : Promise.resolve(statsFixture(1_000))) as typeof invoke);
+    const showMessage = vi.fn();
+    const props = statsPropsFixture({ showMessage });
+    const { result } = renderHook(() => useStats(props));
+    await waitFor(() => expect(statsReadCount()).toBe(2));
+    await waitFor(() => expect(result.current.statsLoading).toBe(false));
+
+    await act(async () => { await result.current.triggerScan({ quiet: true }); });
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'refresh_scan')).toHaveLength(1);
+    expect(showMessage).not.toHaveBeenCalled();
+    expect(result.current.refreshCompletedAt).not.toBe('');
+
+    await act(async () => { await result.current.triggerScan({ type: 'click' }); });
+    expect(showMessage).toHaveBeenCalledWith('info', expect.any(String), { transient: true });
+    expect(showMessage).toHaveBeenCalledWith('success', expect.any(String));
+    vi.mocked(invoke).mockImplementation(() => Promise.reject(new Error('fixture stats unavailable')));
+  });
+
   it('后台重试失败只留在恢复状态里；主动重试失败时，不在概览才弹提示（评审 I9）', async () => {
     const showMessage = vi.fn();
     let activeTab: UseStatsProps['activeTab'] = 'dashboard';
@@ -156,6 +177,54 @@ describe('useStats 失败与后台重试', () => {
     rerender();
     await act(async () => { await result.current.loadStats(); });
     expect(showMessage).toHaveBeenCalledExactlyOnceWith('error', result.current.statsError);
+    unmount();
+  });
+
+  it('要提示的读取被静默重读顶掉时，失败仍然提示一次，之后的静默失败不再提示', async () => {
+    const showMessage = vi.fn();
+    const props = statsPropsFixture({ showMessage, activeTab: 'behavior' });
+    const { result, unmount } = renderHook(() => useStats(props));
+    await waitFor(() => expect(result.current.statsErrorAction).toBe('load'));
+    showMessage.mockClear();
+
+    // 主动读取还没出结果，紧跟着来一次静默重读：生效的是后一次，但提示不能丢。
+    await act(async () => {
+      const first = result.current.loadStats();
+      const second = result.current.loadStats({ notifyOnError: false });
+      await Promise.all([first, second]);
+    });
+    expect(showMessage).toHaveBeenCalledExactlyOnceWith('error', result.current.statsError);
+
+    // 没有悬着的主动读取时，静默重读失败照旧不提示。
+    showMessage.mockClear();
+    await act(async () => { await result.current.loadStats({ notifyOnError: false }); });
+    expect(showMessage).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('本机报告页自己会画同一次读取失败，人在那里时不弹；会话、额度与本机明细页看不到，仍然弹（评审 I9 延伸）', async () => {
+    const showMessage = vi.fn();
+    let activeTab: UseStatsProps['activeTab'] = 'reports';
+    const props = statsPropsFixture({ showMessage });
+    const { result, rerender, unmount } = renderHook(() => useStats({ ...props, activeTab }));
+    await waitFor(() => expect(result.current.statsErrorAction).toBe('load'));
+    await act(async () => { await result.current.loadStats(); });
+    expect(showMessage).not.toHaveBeenCalled();
+
+    for (const tab of ['behavior', 'allowances', 'logs'] as const) {
+      showMessage.mockClear();
+      activeTab = tab;
+      rerender();
+      await act(async () => { await result.current.loadStats(); });
+      expect(showMessage).toHaveBeenCalledExactlyOnceWith('error', result.current.statsError);
+    }
+
+    // 扫描失败只有概览会画，报告页照常提示。
+    showMessage.mockClear();
+    activeTab = 'reports';
+    rerender();
+    await act(async () => { await result.current.triggerScan(); });
+    expect(showMessage).toHaveBeenLastCalledWith('error', result.current.statsError);
     unmount();
   });
 

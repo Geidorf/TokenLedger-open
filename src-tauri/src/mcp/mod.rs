@@ -449,7 +449,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
         json!({
             "name": "get_anomalies",
             "title": "Usage anomalies",
-            "description": "Unusual usage found by the same rules as the desktop app: token or cost spikes, cache hit drops, agent or model surges, expensive sessions and gateway error bursts, plus which checks had enough history to run.",
+            "description": "Unusual usage found by the same rules as the desktop app: token or cost spikes, cache reuse drops, agent or model surges, expensive sessions and gateway error bursts, plus which checks had enough history to run.",
             "inputSchema": no_arguments(),
             "annotations": read_only(false),
         }),

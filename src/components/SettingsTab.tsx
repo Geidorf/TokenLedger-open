@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AppWindow,
+  Archive,
   CircleGauge,
   Cloud,
   Database,
@@ -18,8 +19,8 @@ import {
 } from "../utils/frontendContracts";
 import {
   findSettingsDestinations,
+  resolveSettingsAnchor,
   settingsNavigationStatus,
-  SETTINGS_DESTINATIONS,
 } from "../utils/settingsNavigation";
 import { useSegmentedIndicator } from "../hooks/useSegmentedIndicator";
 import "../styles/settings-navigation.css";
@@ -37,6 +38,7 @@ import type { WidgetSectionProps } from "./settings/WidgetSection";
 import { PricingSection } from "./settings/PricingSection";
 import type { PricingSectionProps } from "./settings/PricingSection";
 import { PriceMigrationNoticeOpenContext } from "./settings/PriceMigrationNotice";
+import { BackupSyncSection } from "./settings/BackupSyncSection";
 import { DataHelpSection } from "./settings/DataHelpSection";
 import type { DataHelpSectionProps } from "./settings/DataHelpSection";
 import { SettingsSection } from "./settings/SettingsPrimitives";
@@ -61,20 +63,18 @@ interface SettingsTabProps {
   settingsAnchor?: string | null;
   onSettingsAnchorHandled?: () => void;
 }
-const ICONS = { Cloud, CircleGauge, Sliders, ImageIcon, DollarSign, Database, AppWindow, Route, Wallet };
+const ICONS = { Cloud, CircleGauge, Sliders, ImageIcon, DollarSign, Database, AppWindow, Route, Wallet, Archive };
 const DEFAULT_SECTION = "settings-scan";
 
-function hashSection(): string {
-  const value = window.location.hash.slice(1);
-  return SETTINGS_DESTINATIONS.some((destination) => destination.id === value)
-    ? value
-    : DEFAULT_SECTION;
+/** 地址栏里的锚点落在哪个分区、哪张卡；认不出的回到第一个分区。 */
+function hashTarget() {
+  return resolveSettingsAnchor(window.location.hash) ?? { section: DEFAULT_SECTION };
 }
 
 export function SettingsTab(props: SettingsTabProps) {
   useLang();
   const [activeSection, setActiveSection] = useState(() =>
-    typeof window === "undefined" ? DEFAULT_SECTION : hashSection(),
+    typeof window === "undefined" ? DEFAULT_SECTION : hashTarget().section,
   );
   const [query, setQuery] = useState("");
   const queryInput = useRef<HTMLInputElement>(null);
@@ -86,6 +86,10 @@ export function SettingsTab(props: SettingsTabProps) {
   const previousSectionRef = useRef(activeSection);
   const focusSectionAfterNavigation = useRef(false);
   const pendingExternalAnchor = useRef<string | null>(null);
+  // 分区内的卡片锚点（如 #settings-local-backup）：切到分区后还要滚到那张卡。
+  const pendingItem = useRef<string | null>(
+    typeof window === "undefined" ? null : hashTarget().item ?? null,
+  );
   const onSettingsAnchorHandledRef = useRef(props.onSettingsAnchorHandled);
   const directoryIndicatorRef = useSegmentedIndicator<HTMLElement>();
   const showDynamicBackgroundControls = showsMacDynamicBackgroundControls();
@@ -111,8 +115,10 @@ export function SettingsTab(props: SettingsTabProps) {
   useEffect(() => () => flushSettingChange(), [flushSettingChange]);
   useEffect(() => {
     const syncFromLocation = () => {
+      const target = hashTarget();
       focusSectionAfterNavigation.current = true;
-      setActiveSection(hashSection());
+      pendingItem.current = target.item ?? null;
+      setActiveSection(target.section);
       setNavigationRequest((value) => value + 1);
     };
     window.addEventListener("hashchange", syncFromLocation);
@@ -123,15 +129,13 @@ export function SettingsTab(props: SettingsTabProps) {
     };
   }, []);
   useEffect(() => {
-    if (
-      !props.settingsAnchor ||
-      !SETTINGS_DESTINATIONS.some((item) => item.id === props.settingsAnchor)
-    )
-      return;
-    window.history.replaceState(null, "", `#${props.settingsAnchor}`);
+    const target = resolveSettingsAnchor(props.settingsAnchor);
+    if (!target) return;
+    window.history.replaceState(null, "", `#${target.item ?? target.section}`);
     focusSectionAfterNavigation.current = true;
-    pendingExternalAnchor.current = props.settingsAnchor;
-    setActiveSection(props.settingsAnchor);
+    pendingExternalAnchor.current = target.section;
+    pendingItem.current = target.item ?? null;
+    setActiveSection(target.section);
     setNavigationRequest((value) => value + 1);
   }, [props.settingsAnchor]);
   useEffect(() => {
@@ -147,13 +151,22 @@ export function SettingsTab(props: SettingsTabProps) {
       pendingExternalAnchor.current !== activeSection
     )
       return;
-    if (!focusSectionAfterNavigation.current) return;
-    focusSectionAfterNavigation.current = false;
+    const itemId = pendingItem.current;
+    if (!focusSectionAfterNavigation.current && !itemId) return;
     const frame = window.requestAnimationFrame(() => {
+      // 到真正执行时才清标记：效果被重跑（StrictMode、同帧内的二次导航）时，被取消的那一帧不能把请求吞掉。
+      focusSectionAfterNavigation.current = false;
+      pendingItem.current = null;
       const target = document.getElementById(activeSection);
-      target?.focus({ preventScroll: true });
-      // On compact windows the directory is stacked above the content.
-      if (window.innerWidth <= 760) target?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+      const item = itemId ? document.getElementById(itemId) : null;
+      if (item) {
+        item.focus({ preventScroll: true });
+        item.scrollIntoView?.({ block: "start", behavior: "instant" });
+      } else {
+        target?.focus({ preventScroll: true });
+        // On compact windows the directory is stacked above the content.
+        if (window.innerWidth <= 760) target?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+      }
       if (pendingExternalAnchor.current === activeSection && target) {
         pendingExternalAnchor.current = null;
         onSettingsAnchorHandledRef.current?.();
@@ -166,6 +179,7 @@ export function SettingsTab(props: SettingsTabProps) {
       window.history.pushState(null, "", `#${id}`);
     focusSectionAfterNavigation.current = focusContent;
     pendingExternalAnchor.current = null;
+    pendingItem.current = null;
     if (id === activeSection) return;
     setActiveSection(id);
     setNavigationRequest((value) => value + 1);
@@ -266,7 +280,7 @@ export function SettingsTab(props: SettingsTabProps) {
           hidden={activeSection !== "settings-scan"}
           aria-hidden={activeSection !== "settings-scan"}
         >
-          <ScanStartupSection {...props.scanStartup} />
+          <ScanStartupSection {...props.scanStartup} dayRollover={props.dataHelp.dayRollover} />
         </section>
         <section
           hidden={activeSection !== "settings-widget"}
@@ -322,6 +336,12 @@ export function SettingsTab(props: SettingsTabProps) {
           <PriceMigrationNoticeOpenContext.Provider value={setPriceMigrationNoticeOpen}>
             <PricingSection {...props.pricing} />
           </PriceMigrationNoticeOpenContext.Provider>
+        </section>
+        <section
+          hidden={activeSection !== "settings-backup"}
+          aria-hidden={activeSection !== "settings-backup"}
+        >
+          <BackupSyncSection isActive={activeSection === "settings-backup"} />
         </section>
         <section
           hidden={activeSection !== "settings-data"}

@@ -966,7 +966,8 @@ export function LogsTable({
           </div>
         ) : (
           <>
-            <div className={`tl-drawer-frame tl-held ${arrived ?? ''}`} data-held={held}>
+            {/* 右侧还有没露出来的列时，右缘渐隐并在表头给出「横向查看更多字段」（评审 V3）。 */}
+            <div className={`log-table-shell tl-drawer-frame tl-held ${arrived ?? ''}`} data-held={held} data-more-columns={hasMoreTableColumns ? '' : undefined}>
               <div
                 ref={tableWrapRef}
                 id="detail-log-table"

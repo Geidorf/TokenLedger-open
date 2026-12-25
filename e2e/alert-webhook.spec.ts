@@ -29,7 +29,8 @@ test.describe('设置：提醒推送到 Webhook', () => {
     await expect(card.getByRole('note')).toContainText('额度窗口、用量异常');
 
     await card.getByRole('button', { name: '测试发送到 值班群' }).click();
-    await expect(card.getByRole('status')).toHaveText('已发送测试消息，去群里看看是否收到。');
+    // 开关行自己的「已保存」也是 status，这里只看测试发送那一句。
+    await expect(card.getByRole('status').filter({ hasText: '测试消息' })).toHaveText('已发送测试消息，去群里看看是否收到。');
     await expect(card.getByText(/测试成功/)).toBeVisible();
   });
 

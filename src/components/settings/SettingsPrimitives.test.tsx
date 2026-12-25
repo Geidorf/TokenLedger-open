@@ -3,7 +3,16 @@ import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Power } from 'lucide-react';
 import { stubWebAnimations } from '../../../tests/webAnimations';
-import { DisclosurePanel, SettingsActionRow, SettingsEmptyRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
+import {
+  DisclosurePanel,
+  SettingsActionRow,
+  SettingsEmptyRow,
+  SettingsRow,
+  SettingsSubmitNote,
+  SettingsToggleRow,
+  useInlineDeleteConfirm,
+  useSettingAutoSave,
+} from './SettingsPrimitives';
 
 describe('DisclosurePanel', () => {
   it('只在展开时声明已挂载的控制目标', () => {
@@ -125,6 +134,153 @@ describe('SettingsToggleRow', () => {
       animations.restore();
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe('自动保存的原位回应（评审 I11）', () => {
+  function ToggleHarness({ save }: { save: (next: boolean) => Promise<boolean> }) {
+    const [checked, setChecked] = useState(false);
+    const [busy, setBusy] = useState(false);
+    return (
+      <SettingsToggleRow
+        label="启动时最小化到托盘"
+        icon={Power}
+        checked={checked}
+        busy={busy}
+        disabled={busy}
+        onChange={(next) => {
+          setChecked(next);
+          setBusy(true);
+          void save(next).then((ok) => {
+            if (!ok) setChecked(!next);
+            setBusy(false);
+          });
+        }}
+      />
+    );
+  }
+
+  it('开关存上后在设置的名字后面说「已保存」，过一会儿自己消失', async () => {
+    vi.useFakeTimers();
+    try {
+      render(<ToggleHarness save={async () => true} />);
+      fireEvent.click(screen.getByRole('switch', { name: '启动时最小化到托盘' }));
+      expect(screen.getByRole('status')).toHaveTextContent('保存中…');
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.getByRole('status')).toHaveTextContent('已保存');
+      expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+      act(() => { vi.advanceTimersByTime(2500); });
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('开关没存上：值退回去，原位说「没有保存」并能重试', async () => {
+    const save = vi.fn<(next: boolean) => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<ToggleHarness save={save} />);
+    fireEvent.click(screen.getByRole('switch', { name: '启动时最小化到托盘' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('没有保存');
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: '重试保存：启动时最小化到托盘' }));
+    expect(save).toHaveBeenLastCalledWith(true);
+    expect(await screen.findByText('已保存')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('点了开关却没有发起保存（例如确认框被取消）时不乱报结果', () => {
+    vi.useFakeTimers();
+    try {
+      const view = render(<SettingsToggleRow label="按项目统计" icon={Power} checked={false} onChange={() => undefined} />);
+      fireEvent.click(screen.getByRole('switch'));
+      act(() => { vi.advanceTimersByTime(2000); });
+      // 很久以后别的动作让这张卡忙了一下，也不该算到这次点击头上。
+      view.rerender(<SettingsToggleRow label="按项目统计" icon={Power} checked={false} busy onChange={() => undefined} />);
+      view.rerender(<SettingsToggleRow label="按项目统计" icon={Power} checked={false} onChange={() => undefined} />);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.queryByText('已保存')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  function SelectHarness({ onSettingChange }: { onSettingChange: (key: string, value: number) => unknown }) {
+    const save = useSettingAutoSave<'scan_interval_secs'>(onSettingChange);
+    return (
+      <SettingsRow label="扫描本地日志" saveFeedback={save.feedbackFor('scan_interval_secs')}>
+        <button type="button" onClick={() => save.change('scan_interval_secs', 300)}>选 5 分钟</button>
+      </SettingsRow>
+    );
+  }
+
+  it('下拉这类控件：保存返回 true 说「已保存」，返回 false 留下「重试」并用同一个值再存', async () => {
+    const onSettingChange = vi.fn<(key: string, value: number) => Promise<boolean>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    render(<SelectHarness onSettingChange={onSettingChange} />);
+    fireEvent.click(screen.getByRole('button', { name: '选 5 分钟' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('没有保存');
+
+    fireEvent.click(screen.getByRole('button', { name: '重试保存：扫描本地日志' }));
+    expect(onSettingChange).toHaveBeenCalledTimes(2);
+    expect(onSettingChange).toHaveBeenLastCalledWith('scan_interval_secs', 300);
+    expect(await screen.findByRole('status')).toHaveTextContent('已保存');
+  });
+
+  it('保存入口抛错也算没存上；不报告结果的入口不显示回应', async () => {
+    const view = render(<SelectHarness onSettingChange={() => Promise.reject(new Error('boom'))} />);
+    fireEvent.click(screen.getByRole('button', { name: '选 5 分钟' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('没有保存');
+    view.unmount();
+
+    render(<SelectHarness onSettingChange={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: '选 5 分钟' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('较晚的一次保存顶掉较早那次的结果', async () => {
+    let failFirst: (ok: boolean) => void = () => undefined;
+    const onSettingChange = vi.fn<(key: string, value: number) => Promise<boolean>>()
+      .mockImplementationOnce(() => new Promise<boolean>((resolve) => { failFirst = resolve; }))
+      .mockResolvedValueOnce(true);
+    render(<SelectHarness onSettingChange={onSettingChange} />);
+    fireEvent.click(screen.getByRole('button', { name: '选 5 分钟' }));
+    fireEvent.click(screen.getByRole('button', { name: '选 5 分钟' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('已保存');
+    await act(async () => { failFirst(false); await Promise.resolve(); });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('设置行的两种版式（评审 V7）', () => {
+  it('默认行、整行宽的行与开关行各有自己的类名，开关行永远是紧凑行', () => {
+    const view = render(
+      <>
+        <SettingsRow label="默认行"><span>值</span></SettingsRow>
+        <SettingsRow label="宽行" wideControl><textarea aria-label="宽行" /></SettingsRow>
+        <SettingsToggleRow label="开关行" icon={Power} checked={false} onChange={() => undefined} />
+      </>,
+    );
+    const rows = [...view.container.querySelectorAll('.settings-row')];
+    expect(rows[0].className).not.toMatch(/settings-row-(wide-control|compact)/);
+    expect(rows[1]).toHaveClass('settings-row-wide-control');
+    expect(rows[1]).not.toHaveClass('settings-row-compact');
+    expect(rows[2]).toHaveClass('settings-row-compact');
+    // 说明在前、控件在后：读屏与视觉顺序一致。
+    for (const row of rows) {
+      expect(row.firstElementChild).toHaveClass('settings-row-main');
+      expect(row.lastElementChild).toHaveClass('settings-row-control');
+    }
+  });
+
+  it('需要点按钮的一组，在按钮旁说明原因', () => {
+    render(<SettingsSubmitNote>含密钥，所以需要点保存。</SettingsSubmitNote>);
+    expect(screen.getByText('含密钥，所以需要点保存。')).toHaveClass('settings-submit-note');
   });
 });
 

@@ -145,14 +145,24 @@ export function useStats({
   activeTabRef.current = activeTab;
   // 概览页自己会把这条错误画成错误卡并给出「重试」；人就在那一页时不再弹一条同样的提示（评审 I9）。
   // 在别的页面时页内看不到它，仍然弹。
-  const notifyStatsError = useCallback((message: string) => {
-    if (activeTabRef.current !== 'dashboard') showMessage('error', message);
+  // 延伸核对（I9）：还有两页会把同一次读取失败画在页内——云端明细在统计没到时转述这条错误并给
+  // 「重新加载」，本机报告自己读同一份统计、失败时给「重试」。人在这两页且属于这两种情况时同样不弹；
+  // 会话、额度页不显示统计错误，本机明细也不依赖统计，仍然弹。扫描失败只有概览画，其余页都弹。
+  const notifyStatsError = useCallback((message: string, shownOnPage: Partial<Record<Tab, boolean>> = {}) => {
+    const tab = activeTabRef.current;
+    if (tab !== 'dashboard' && shownOnPage[tab] !== true) showMessage('error', message);
   }, [showMessage]);
+
+  // 一次要提示的读取还没出结果，就被一次静默重读（订阅就绪后的对账、窗口回到前台）顶掉时，
+  // 「失败要提示」这件事不能跟着丢：记在这里，由最终生效的那次读取代为提示；任何一次生效的读取
+  // 出了结果（成功或失败）就清掉。否则冷启动直达会话、额度页且统计读不出来时，页面上什么都不说。
+  const pendingErrorNotice = useRef(false);
 
   const loadStats = useCallback(async ({ notifyOnError = true }: LoadStatsOptions = {}) => {
     setClaimedStatsQueryKey(statsQueryKey);
     const bounds = range === 'custom' ? customRange : null;
     if (range === 'custom' && !bounds) return;
+    if (notifyOnError) pendingErrorNotice.current = true;
     const requestId = beginRequest(statsRequestId);
     const statsKey = snapshotKeyFor(
       dataScope,
@@ -178,6 +188,7 @@ export function useStats({
         { check: 'ifPresent', mismatch: t('statsMsg.mismatch') },
       );
       if (!isCurrentRequest(statsRequestId, requestId)) return;
+      pendingErrorNotice.current = false;
       setStats((previous) => (sameStatsSnapshot(previous, res) ? previous : res));
       if (statsKey) lastTrustedStats.current.set(statsKey, res);
       if (dataScope === 'cloud' && isStatsV2Capable(res)) {
@@ -198,8 +209,10 @@ export function useStats({
         : t('statsMsg.loadLocalFailed', { error: causeMessage });
       setStatsError(errorMessage);
       setStatsErrorAction('load');
-      if (notifyOnError) notifyStatsError(errorMessage);
       const trusted = statsKey ? lastTrustedStats.current.get(statsKey) || null : null;
+      const shouldNotify = notifyOnError || pendingErrorNotice.current;
+      pendingErrorNotice.current = false;
+      if (shouldNotify) notifyStatsError(errorMessage, { logs: dataScope === 'cloud' && !trusted, reports: dataScope === 'local' });
       setStats(trusted);
       setDeviceList(trusted?.machines || []);
       if (dataScope === 'cloud') {
@@ -227,15 +240,19 @@ export function useStats({
   const allModels = useMemo(() => projectAllModels(stats, showTotalTokens), [stats, showTotalTokens]);
   const topModels = useMemo(() => projectTopModels(allModels), [allModels]);
 
-  const triggerScan = useCallback(async () => {
+  // `quiet`：首次使用时由 App 自动发起，看板原位已经在说「正在读取本机日志…」，开始与完成不再弹
+  // 提示；失败照常进页内恢复条并提示（评审 P6）。按钮的点击事件也会作为第一个参数传进来，所以只认
+  // 明确的 `quiet: true`。
+  const triggerScan = useCallback(async (options?: { quiet?: boolean } | unknown) => {
+    const quiet = typeof options === 'object' && options !== null && (options as { quiet?: unknown }).quiet === true;
     setBusy((p) => ({ ...p, scan: true }));
-    showMessage('info', t('statsMsg.scanning'), { transient: true });
+    if (!quiet) showMessage('info', t('statsMsg.scanning'), { transient: true });
     try {
       const res = await invoke<{ message: string }>('refresh_scan');
       const completedAt = new Date();
       setStatsError('');
       setStatsErrorAction(null);
-      showMessage('success', t('statsMsg.completedAt', { message: res.message, time: formatLocalDateTime(completedAt) }));
+      if (!quiet) showMessage('success', t('statsMsg.completedAt', { message: res.message, time: formatLocalDateTime(completedAt) }));
       setRefreshCompletedAt(completedAt.toISOString());
     } catch (err) {
       const { message } = reportError(err, 'stats', causeText(err));
@@ -364,6 +381,9 @@ export function useStats({
   const selectCloudScope = useCallback(() => {
     if (!cloudStatusKnown) {
       // 读登录状态可能要系统钥匙串授权，所以平时不主动读；用户点了「云端汇总」就是明确要用，顺带读一次。
+      // 应用自己读钥匙串的时机只有两处：这里，和进入「设置 › 云端账户」分区时的那一次
+      // （CloudAccountSection 的自动读取）。两处都是静默读取，失败在原位说明；其余读取都由用户亲手发起。
+      // 用户手册「隐私说明」一章列着同一张表，改动时机时两边一起改。
       const intent = ++cloudScopeIntent.current;
       setCloudScopeNotice('checking');
       void refreshCloudStatus(true).then((status) => {

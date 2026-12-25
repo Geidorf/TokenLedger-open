@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { BusyState } from '../../types';
 import { CloudAccountSection, secureStorageAuthorizationHint } from './CloudAccountSection';
@@ -250,7 +250,7 @@ describe('CloudAccountSection', () => {
     mounted.unmount();
   });
 
-  it('未检查云端状态时不展示会触发安全存储的后续动作', () => {
+  it('已配置但还没读到状态时自动读一次，读到之前不展示后续动作', () => {
     const onCheckStatus = vi.fn();
     render(
       <CloudAccountSection
@@ -284,11 +284,16 @@ describe('CloudAccountSection', () => {
       />,
     );
 
+    // 已配置的人进到这一页就自动读一次（评审 I7），不用先点按钮。
+    // 自动读取是静默的：失败只在分区内原位显示，不弹全局提示。
+    expect(onCheckStatus).toHaveBeenCalledExactlyOnceWith({ silent: true });
     expect(screen.getByRole('button', { name: '检查云端账户状态' })).toBeEnabled();
     expect(screen.getByText('若系统弹出安全存储授权，请按系统提示完成授权；输入的是本机系统密码，不是云端账户密码。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '验证 Stats v2' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '检查云端账户状态' }));
-    expect(onCheckStatus).toHaveBeenCalledOnce();
+    expect(onCheckStatus).toHaveBeenCalledTimes(2);
+    // 用户亲手点的检查不带 silent。
+    expect(onCheckStatus).toHaveBeenLastCalledWith();
   });
 
   it('安全存储读取失败时提供明确重试入口', () => {
@@ -390,12 +395,109 @@ describe('CloudAccountSection', () => {
     const original = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scrollIntoView;
     try {
-      render(<CloudAccountSection {...sectionProps()} />);
+      const base = sectionProps();
+      render(
+        <CloudAccountSection
+          {...base}
+          cloudConfig={{ supabase_url: 'https://project.supabase.co', supabase_key: 'publishable-key' }}
+          setup={{ ...base.setup, configured: true }}
+        />,
+      );
       fireEvent.click(screen.getByRole('button', { name: '登录云端账户' }));
       expect(scrollIntoView).toHaveBeenCalledWith({ behavior, block: 'center' });
     } finally {
       Element.prototype.scrollIntoView = original;
       vi.unstubAllGlobals();
     }
+  });
+  describe('未配置时的引导与自动读取状态（评审 I7）', () => {
+    const configured = { supabase_url: 'https://project.supabase.co', supabase_key: 'publishable-key' };
+
+    it('没配置云端：给三步引导和「填写连接配置」，不读钥匙串，也不出现「检查账户状态」', () => {
+      const onCheckStatus = vi.fn();
+      render(<CloudAccountSection {...sectionProps()} statusKnown={false} onCheckStatus={onCheckStatus} />);
+
+      const steps = within(screen.getByRole('list', { name: '连接云端的三个步骤' })).getAllByRole('listitem');
+      expect(steps.map((step) => step.querySelector('strong')?.textContent)).toEqual([
+        '1. 准备云端', '2. 保存连接配置', '3. 登录并完成首次同步',
+      ]);
+      expect(screen.getByText(/云端同步是可选的/)).toBeInTheDocument();
+      expect(onCheckStatus).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: '检查云端账户状态' })).not.toBeInTheDocument();
+      expect(screen.queryByText('云端状态尚未检查')).not.toBeInTheDocument();
+
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = vi.fn();
+      try {
+        fireEvent.click(screen.getByRole('button', { name: '填写连接配置' }));
+        expect(screen.getByRole('textbox', { name: 'Supabase URL' })).toHaveFocus();
+      } finally {
+        Element.prototype.scrollIntoView = original;
+      }
+    });
+
+    it('引导里指向不需要云端的办法：打开「备份与同步」', () => {
+      render(<CloudAccountSection {...sectionProps()} />);
+      fireEvent.click(screen.getByRole('button', { name: '打开备份与同步' }));
+      expect(window.location.hash).toBe('#settings-backup');
+      window.history.replaceState(null, '', '#');
+    });
+
+    it('从空白填到一半不撤走引导、不读钥匙串；保存成功后换成连接进度', () => {
+      const onCheckStatus = vi.fn();
+      const base = { ...sectionProps(), statusKnown: false, onCheckStatus };
+      const view = render(<CloudAccountSection {...base} />);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Supabase URL' }), { target: { value: 'https://project.supabase.co' } });
+      // 父组件把草稿写回来：URL 与密钥都有了，但 configured 只认已保存的配置，仍是 false。
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} />);
+      expect(screen.getByRole('list', { name: '连接云端的三个步骤' })).toBeInTheDocument();
+      expect(onCheckStatus).not.toHaveBeenCalled();
+
+      // 点保存：忙碌 → 配置存上（configured 变 true），保存流程自己在读状态 → 读到。
+      const saved = { ...base.setup, configured: true };
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} busy={{ ...busyState(), config: true }} />);
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} setup={saved} busy={{ ...busyState(), config: true }} statusChecking />);
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} setup={saved} statusKnown />);
+      expect(screen.queryByRole('list', { name: '连接云端的三个步骤' })).not.toBeInTheDocument();
+      expect(screen.getByRole('list', { name: '云端连接四步进度' })).toBeInTheDocument();
+      // 这一趟的读取由保存流程发起，分区没有再读一次。
+      expect(onCheckStatus).not.toHaveBeenCalled();
+    });
+
+    it('保存配置失败时引导留在原处', () => {
+      const base = sectionProps();
+      const view = render(<CloudAccountSection {...base} />);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Supabase URL' }), { target: { value: 'https://project.supabase.co' } });
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} busy={{ ...busyState(), config: true }} />);
+      view.rerender(<CloudAccountSection {...base} cloudConfig={configured} configError="连接失败" />);
+      expect(screen.getByRole('list', { name: '连接云端的三个步骤' })).toBeInTheDocument();
+    });
+
+    it('读取失败后不自己重试；状态已知时不再读，只留「重新检查」', () => {
+      const onCheckStatus = vi.fn();
+      const base = { ...sectionProps(), cloudConfig: configured, onCheckStatus };
+      const setup = { ...base.setup, configured: true };
+      const failed = render(<CloudAccountSection {...base} setup={setup} statusKnown={false} statusError="钥匙串读不到" />);
+      expect(onCheckStatus).not.toHaveBeenCalled();
+      failed.unmount();
+
+      render(<CloudAccountSection {...base} setup={setup} statusKnown />);
+      expect(onCheckStatus).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: '重新检查' }));
+      expect(onCheckStatus).toHaveBeenCalledOnce();
+    });
+
+    it('自动读取进行中时如实显示，不让人再点一次', () => {
+      const base = { ...sectionProps(), cloudConfig: configured, onCheckStatus: vi.fn() };
+      render(<CloudAccountSection {...base} setup={{ ...base.setup, configured: true }} statusKnown={false} statusChecking />);
+      expect(screen.getByText('正在读取云端状态')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '正在检查云端账户状态' })).toBeDisabled();
+      expect(base.onCheckStatus).not.toHaveBeenCalled();
+    });
+
+    it('连接配置的保存按钮旁说明为什么要手动保存', () => {
+      render(<CloudAccountSection {...sectionProps()} />);
+      expect(screen.getByText('含密钥，保存时会校验并读取登录状态，所以需要点保存。')).toBeInTheDocument();
+    });
   });
 });

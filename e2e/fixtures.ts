@@ -28,10 +28,19 @@ export interface IpcFixture {
   calls(cmd?: string): Promise<IpcCall[]>;
   /** 模拟后端推送事件，例如 `stats-updated`。 */
   emit(event: string, payload?: unknown): Promise<void>;
+  /** 打开页面前调用：之后这条命令先不回包，停在「进行中」，直到 `release`。 */
+  hold(cmd: string): Promise<void>;
+  /** 放行被 `hold` 按住的命令（只作用于当前页面，重新加载后又会按住）。 */
+  release(cmd: string): Promise<void>;
 }
 
 // 已知、与用例无关的控制台噪声。新增条目必须写明来源。
 const IGNORED_CONSOLE_ERRORS: RegExp[] = [];
+
+/** WebKit 在文档被丢弃时给未落定的动态 import 的报错。 */
+const ABORTED_IMPORT = /Importing a module script failed/;
+/** 正处在 `reloadSettled` 里的页面。 */
+const reloading = new WeakSet<Page>();
 
 export const test = base.extend<{ ipc: IpcFixture; guard: void }>({
   ipc: async ({ page }, use) => {
@@ -50,6 +59,12 @@ export const test = base.extend<{ ipc: IpcFixture; guard: void }>({
         const remove = (name: string) => { delete window.__TOKENLEDGER_E2E__?.overrides?.[name]; };
         await page.addInitScript(remove, cmd);
         if (page.url() !== 'about:blank') await page.evaluate(remove, cmd);
+      },
+      async hold(cmd) {
+        await page.addInitScript((name) => { ((window.__TOKENLEDGER_E2E__ ??= {}).holds ??= {})[name] = true; }, cmd);
+      },
+      async release(cmd) {
+        await page.evaluate((name) => { delete window.__TOKENLEDGER_E2E__?.holds?.[name]; }, cmd);
       },
       async calls(cmd) {
         const all = await page.evaluate(() => window.__TOKENLEDGER_E2E__?.calls ?? []);
@@ -76,7 +91,12 @@ export const test = base.extend<{ ipc: IpcFixture; guard: void }>({
       blocked.push(url);
       return route.abort('blockedbyclient');
     });
-    page.on('pageerror', error => errors.push(`pageerror: ${error.message}`));
+    page.on('pageerror', (error) => {
+      // 重新加载会丢弃旧文档；WebKit 把旧文档里还没落定的动态 import 报成这条异常，不是页面的问题。
+      // 只在 reloadSettled 进行期间放过，其余时候照常算页面异常。
+      if (reloading.has(page) && ABORTED_IMPORT.test(error.message)) return;
+      errors.push(`pageerror: ${error.message}`);
+    });
     page.on('console', message => {
       if (message.type() !== 'error') return;
       const text = message.text();
@@ -93,8 +113,25 @@ export const test = base.extend<{ ipc: IpcFixture; guard: void }>({
 
 export { expect };
 
-/** 打开某个 hash 页面并等主区域渲染完成；`query` 如 `?lang=en`。 */
-export async function openPage(page: Page, hash: string, query = '') {
+const MODEL_PAGE_HASHES = ['agents', 'providers', 'gateway', 'gatewaylog', 'routing'];
+
+/**
+ * 让之后的每次整页加载都以「模型接入」打开（或关闭）的状态起步。dev mock 的设置只存在内存里，
+ * 一次整页加载就回到默认的关闭，所以要在页面脚本运行前写进接缝。
+ */
+export async function presetModelAccess(page: Page, enabled: boolean) {
+  await page.addInitScript((value) => { (window.__TOKENLEDGER_E2E__ ??= {}).modelAccess = value; }, enabled);
+}
+
+/**
+ * 打开某个 hash 页面并等主区域渲染完成；`query` 如 `?lang=en`。
+ *
+ * Agent、供应商、网关、路由四页只在「模型接入」打开时存在（关闭时落到设置的模型接入分区），
+ * 所以直接打开它们时先把总开关预置为打开；要看关闭时的落点传 `{ modelAccess: false }`。
+ */
+export async function openPage(page: Page, hash: string, query = '', options: { modelAccess?: boolean } = {}) {
+  if (options.modelAccess !== undefined) await presetModelAccess(page, options.modelAccess);
+  else if (MODEL_PAGE_HASHES.includes(hash)) await presetModelAccess(page, true);
   await page.goto(`/${query}#${hash}`);
   await expect(page.locator('main').first()).toBeVisible();
 }
@@ -106,12 +143,10 @@ export async function openWidget(page: Page) {
 }
 
 /**
- * 打开「模型接入」总开关（内置网关默认关闭）。
+ * 在设置里亲手打开「模型接入」总开关（内置网关默认关闭），并等顶栏的一级分段出现。
  *
- * 入口常驻、页面可达，但页面内容依赖网关真的在运行；要断言「已启用」的行为就得先打开它。
- *
- * 必须用站点内的 hash 导航而不是 `page.goto`：dev mock 的设置只存在内存里，
- * 一次整页加载就会回到默认值。
+ * 之后要用站点内的 hash 导航而不是 `page.goto`：dev mock 的设置只存在内存里，
+ * 一次整页加载就会回到默认值（需要跨加载保持时用 `presetModelAccess`）。
  */
 export async function enableModelAccess(page: Page) {
   await openPage(page, 'settings-model-access');
@@ -123,12 +158,20 @@ export async function enableModelAccess(page: Page) {
 }
 
 /**
- * 等懒加载的分区模块都取完再重新加载。WebKit 在动态 import 进行中被 reload 打断时会抛
- * 「Importing a module script failed」，被守卫当成页面异常。
+ * 重新加载并等主区域渲染完成。
+ *
+ * 先等网络空闲，让懒加载的分区模块尽量取完。即便如此，WebKit 仍会把重新加载那一刻旧文档里
+ * 没落定的动态 import 报成「Importing a module script failed」（图表运行时每次换数据都会
+ * 再 import 一次），所以守卫在这段时间里放过这一条，新文档加载完成后恢复。
  */
 export async function reloadSettled(page: Page) {
   await page.waitForLoadState('networkidle');
-  await page.reload();
+  reloading.add(page);
+  try {
+    await page.reload();
+  } finally {
+    reloading.delete(page);
+  }
   await expect(page.locator('main').first()).toBeVisible();
 }
 

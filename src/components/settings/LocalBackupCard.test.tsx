@@ -57,6 +57,32 @@ describe('LocalBackupCard', () => {
     expect(pass).toHaveValue('');
   });
 
+  it('三处路径都有「浏览…」：选中的路径填进各自的文本框，文本框仍可手输', async () => {
+    const picked = ['/mnt/usb/backups', '/mnt/usb/backups/TokenLedger-9.tlbackup', '/mnt/cloud/auto'];
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'pick_local_path') return picked.shift();
+      return status;
+    });
+    render(<LocalBackupCard />);
+    await waitFor(() => expect(screen.getAllByLabelText('备份文件夹')[0]).toHaveValue('/backups'));
+
+    fireEvent.click(screen.getByRole('button', { name: '为「备份文件夹」选择文件夹' }));
+    await waitFor(() => expect(screen.getAllByLabelText('备份文件夹')[0]).toHaveValue('/mnt/usb/backups'));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('pick_local_path', { kind: 'folder' });
+
+    fireEvent.click(screen.getByRole('button', { name: '为「备份文件」选择文件' }));
+    await waitFor(() => expect(screen.getByLabelText('备份文件')).toHaveValue('/mnt/usb/backups/TokenLedger-9.tlbackup'));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('pick_local_path', { kind: 'file' });
+
+    fireEvent.click(screen.getByRole('button', { name: '为「自动备份的文件夹」选择文件夹' }));
+    await waitFor(() => expect(screen.getAllByLabelText('备份文件夹')[1]).toHaveValue('/mnt/cloud/auto'));
+    // 自动备份的文件夹与导出的文件夹各管各的。
+    expect(screen.getAllByLabelText('备份文件夹')[0]).toHaveValue('/mnt/usb/backups');
+
+    fireEvent.change(screen.getAllByLabelText('备份文件夹')[0], { target: { value: '/typed/by/hand' } });
+    expect(screen.getAllByLabelText('备份文件夹')[0]).toHaveValue('/typed/by/hand');
+  });
+
   it('预览后默认只勾有变化的部分，恢复时交回预览摘要', async () => {
     vi.mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === 'local_backup_preview') return preview;

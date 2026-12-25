@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { builtInIpc, expect, openPage, openWidget, test } from './fixtures';
+import { builtInIpc, expect, openPage, openWidget, presetModelAccess, test } from './fixtures';
 
 /**
  * 操作和等待期间画面稳不稳：别的东西不跳、不闪、不清空，按下的控件不从手下移开。
@@ -53,6 +53,31 @@ test.describe('画面稳定', () => {
     expect(seen).toHaveLength(1);
     await expect(toggle).toBeEnabled();
     await expect(toggle).toBeFocused();
+  });
+
+  test('设置：保存到哪一步写在名字后面，名字、说明和控件都不挪位', async ({ page, ipc }) => {
+    await openPage(page, 'settings-scan');
+    await slow(page, ['save_settings'], 300);
+    await ipc.override('save_settings', { error: '磁盘已满' });
+    const row = page.locator('.settings-row').filter({ hasText: '启动时最小化到托盘' });
+    const toggle = row.getByRole('switch');
+    await toggle.scrollIntoViewIfNeeded();
+    const seen = await watch(page, () => Array.from(document.querySelectorAll('.settings-row'), (item) => {
+      const place = (selector: string) => {
+        const box = item.querySelector(selector)?.getBoundingClientRect();
+        return box && [Math.round(box.left), Math.round(box.top)];
+      };
+      return [Math.round(item.getBoundingClientRect().height), place('.settings-row-label'), place('.settings-row-hint'), place('.settings-row-control > *')];
+    }), async () => {
+      await toggle.click();
+      await expect(row.getByRole('status')).toHaveText('保存中…');
+      await expect(row.getByRole('alert')).toContainText('没有保存');
+      await ipc.restore('save_settings');
+      await row.getByRole('button', { name: '重试保存：启动时最小化到托盘' }).click();
+      await expect(row.getByRole('status')).toHaveText('已保存');
+      await expect(row.getByRole('status')).toHaveCount(0);
+    });
+    expect(seen).toHaveLength(1);
   });
 
   test('概览：换时间范围时旧数字留到新的到来，下面的卡片不跟着跳', async ({ page }) => {
@@ -209,6 +234,8 @@ test.describe('画面稳定', () => {
   });
 
   test('上下排着的卡：每张卡的内容从同一条左边线开始', async ({ page }) => {
+    // 几页接着看，中间只换 hash，不会再整页加载：网关页要从第一次加载起就在。
+    await presetModelAccess(page, true);
     for (const [hash, cards] of [
       ['dashboard', '.dashboard-layout-card .metrics-grid, .dashboard-layout-card .quota-highlights, .dashboard-layout-card .panel'],
       ['logs', '.usage-panel .panel, .details-summary'],

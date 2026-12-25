@@ -19,7 +19,7 @@ The tooltip follows today's local usage and the tightest quota. With [budgets](0
 
 ## Menu bar number and tray badge
 
-In **Settings › Scan & startup › Menu bar and tray (菜单栏与托盘)**, enable **Show a number in the menu bar / tray (在菜单栏 / 托盘上显示数字)**, then choose the metric:
+In **Settings › General › Menu bar and tray (菜单栏与托盘)**, enable **Show a number in the menu bar / tray (在菜单栏 / 托盘上显示数字)**, then choose the metric:
 
 - **Today's estimated cost** shows a compact cost summary.
 - **Tightest quota** shows the lowest available percentage among readable quota windows.
@@ -55,7 +55,7 @@ Starting the gateway requires at least one usable provider. If a prerequisite su
 
 ## Startup
 
-In **Settings › Scan & startup**:
+In **Settings › General**:
 
 - **Start at login**: off by default. On Windows, macOS and Linux, this registers a login item for the current user. The switch shows the state read from the operating system. Use Retry if reading fails; if the system blocks startup or requires background approval, follow the message and check the system settings before retrying.
 - **Start minimized to tray**: the main window stays hidden at startup and TokenLedger waits in the tray.

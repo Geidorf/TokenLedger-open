@@ -1,10 +1,12 @@
-import { expect, expectLabelFits, expectNoHorizontalOverflow, openPage, test } from './fixtures';
+import { expect, expectLabelFits, expectNoHorizontalOverflow, openPage, presetModelAccess, test } from './fixtures';
 
 for (const width of [340, 420, 1280]) {
   for (const language of ['zh', 'en'] as const) {
     const en = language === 'en';
     test(`窄窗口关键文字按钮不截断：${language}/${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 880 });
+      // 一级分段只在「模型接入」打开时出现；这里看的是分段最挤的状态。
+      await presetModelAccess(page, true);
       await openPage(page, 'dashboard', `?lang=${language}`);
       const primary = page.getByRole('navigation', { name: en ? 'Main pages' : '主要页面导航' });
       const usage = page.getByRole('navigation', { name: en ? 'Usage pages' : '用量子页' });
@@ -73,4 +75,71 @@ test('日期范围在 341–600px 选中自定义后换行', async ({ page }) =>
     await page.setViewportSize({ width, height: 880 });
     await expectLabelFits(selected);
   }
+});
+
+// 评审 V3：窗口下限 640×520 时固定区只留一行，可视内容过半；明细表右侧还有列时说出来。
+test.describe('640×520 窗口', () => {
+  test.use({ viewport: { width: 640, height: 520 } });
+
+  for (const language of ['zh', 'en'] as const) {
+    const en = language === 'en';
+    test(`页头只占一行，数据范围与主题收进一枚按钮：${language}`, async ({ page }) => {
+      await openPage(page, 'dashboard', `?lang=${language}`);
+      const header = page.locator('header.app-header');
+      const content = page.locator('#main-content');
+      const usage = page.getByRole('navigation', { name: en ? 'Usage pages' : '用量子页' });
+      // 一行：页头不高于一个 44px 控件加上下留白；内容区从窗口上半部开始。
+      expect((await header.boundingBox())!.height).toBeLessThanOrEqual(60);
+      expect((await content.boundingBox())!.y).toBeLessThan(520 / 2);
+      for (const button of await usage.getByRole('button').all()) await expectLabelFits(button);
+
+      const scope = page.getByRole('group', { name: en ? 'Data scope' : '数据范围', exact: true });
+      await expect(scope).toBeHidden();
+      const toggle = page.getByRole('button', { name: en ? /^Data scope and theme/ : /^数据范围与主题/ });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(scope).toBeVisible();
+      const cloud = scope.getByRole('button', { name: en ? 'Cloud total' : '云端汇总' });
+      await expectLabelFits(cloud);
+      await expect(page.getByRole('button', { name: en ? /^Theme/ : /^主题/ })).toBeVisible();
+      // 浮层不撑高页头，也不引出横向滚动。
+      expect((await header.boundingBox())!.height).toBeLessThanOrEqual(60);
+      await expectNoHorizontalOverflow(page);
+
+      await cloud.click();
+      await expect(cloud).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      await expect(scope).toBeHidden();
+      await expect(toggle).toBeFocused();
+      // 点浮层外面也收起。
+      await toggle.click();
+      await expect(scope).toBeVisible();
+      await content.click({ position: { x: 20, y: 300 } });
+      await expect(scope).toBeHidden();
+    });
+  }
+
+  test('明细表右侧还有列时给出渐隐与「横向查看更多字段」，滚到头后撤掉', async ({ page }) => {
+    await openPage(page, 'records', '?lang=zh');
+    const shell = page.locator('.log-table-shell');
+    await expect(shell).toHaveAttribute('data-more-columns', '');
+    const cue = page.getByRole('button', { name: '向右查看更多字段' });
+    await expect(cue).toBeVisible();
+    await expectLabelFits(cue);
+    const fade = () => page.locator('.log-table td:last-child').first().evaluate((cell) => getComputedStyle(cell, '::before').opacity);
+    await expect.poll(fade).toBe('1');
+    await cue.click();
+    await expect(shell).not.toHaveAttribute('data-more-columns');
+    await expect(cue).toBeHidden();
+    await expect.poll(fade).toBe('0');
+    await expectNoHorizontalOverflow(page);
+  });
+});
+
+test('宽窗口里数据范围与主题仍排在页头右侧，没有收纳按钮', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await openPage(page, 'dashboard', '?lang=zh');
+  await expect(page.getByRole('group', { name: '数据范围', exact: true })).toBeVisible();
+  await expect(page.locator('.header-view-toggle')).toBeHidden();
 });

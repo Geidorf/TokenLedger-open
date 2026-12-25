@@ -64,13 +64,11 @@ const CASES: DialogCase[] = [
   },
   {
     name: '显示偏好',
-    close: '关闭调整显示',
+    close: '关闭额度来源显示',
     other: () => screen.getByRole('button', { name: '完成' }),
     element: (open, onClose) => (
-      <DashboardDisplayPreferencesDialog open={open}
-        modules={[{ id: 'metrics', label: '统计条', visible: true, width: 'full', widths: ['full', 'half'] }]} sources={[]}
-        onClose={onClose} onReset={noop} onModuleVisible={noop} onModuleMove={noop} onModuleWidth={noop}
-        onSourceVisible={noop} onSourceMove={noop} />
+      <DashboardDisplayPreferencesDialog open={open} sources={[]}
+        onClose={onClose} onReset={noop} onSourceVisible={noop} onSourceMove={noop} />
     ),
   },
 ];

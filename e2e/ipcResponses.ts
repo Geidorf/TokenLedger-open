@@ -1,6 +1,7 @@
 import type {
-  AppSettings, BehaviorAnalysisResponse, CloudStatus, QuotaProviderEnvelope, StatsData, UsageDetailsResponse,
+  AppSettings, BehaviorAnalysisResponse, CloudConfig, CloudStatus, QuotaProviderEnvelope, StatsData, UsageDetailsResponse,
 } from '../src/types';
+import type { SettingsSaveResult } from '../src/hooks/useSettingsEdits';
 import type { AutostartStatus } from '../src/components/settings/ScanStartupSection';
 import type { LocalBackupApplyResult } from '../src/components/settings/LocalBackupCard';
 import type { PeerSharedListing } from '../src/components/settings/PeerSharedUsageCard';
@@ -11,6 +12,8 @@ import type {
 } from '../src/features/gateway/types';
 import type { UsageCsvFile } from '../src/hooks/usageCsvExport';
 import type { BudgetSettings, BudgetStatusReport } from '../src/utils/contracts/budget';
+import type { ScanInventoryTool } from '../src/types/scanInventory';
+import type { UpdateCheckStatus } from '../src/types/updateCheck';
 
 /**
  * 用例会覆盖或读取内置回包的命令，对应前端解析它时用的类型。
@@ -30,17 +33,24 @@ export interface IpcResponses {
   get_budget_settings: BudgetSettings;
   get_budget_status: BudgetStatusReport;
   get_cached_stats: StatsData;
+  get_cloud_config: CloudConfig;
   get_cloud_status: CloudStatus;
   get_local_behavior_analysis: BehaviorAnalysisResponse;
   get_local_quota_providers: QuotaProviderEnvelope[];
+  get_scan_inventory: ScanInventoryTool[];
   get_settings: AppSettings;
+  get_update_check_status: UpdateCheckStatus;
   get_usage_details: UsageDetailsResponse;
   local_backup_apply: LocalBackupApplyResult;
   peer_live_snapshot: PeerLiveSnapshot;
   peer_sync_shared_list: PeerSharedListing;
+  pick_local_path: string | null;
+  refresh_scan: { message: string };
   routing_publish_status: RoutingPublishStatus;
+  save_settings: SettingsSaveResult;
   set_autostart_enabled: AppSettings;
   set_budget_settings: BudgetSettings;
+  set_update_check_enabled: UpdateCheckStatus;
   usage_dimensions_publish_status: UsageDimensionsStatus;
 }
 

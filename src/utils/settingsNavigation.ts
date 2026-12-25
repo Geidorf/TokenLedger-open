@@ -20,7 +20,7 @@ export interface SettingsNavigationStatus {
 }
 
 export type SettingsDestinationIcon =
-  "Cloud" | "CircleGauge" | "Sliders" | "ImageIcon" | "DollarSign" | "Database" | "AppWindow" | "Route" | "Wallet";
+  "Cloud" | "CircleGauge" | "Sliders" | "ImageIcon" | "DollarSign" | "Database" | "AppWindow" | "Route" | "Wallet" | "Archive";
 export interface SettingsDestination {
   id: string;
   /** 分组名与说明的消息键：侧栏渲染与搜索都取当前语言的译文，不再各存一份中文。 */
@@ -38,6 +38,11 @@ export interface SettingsDestination {
   itemKeys: MessageKey[];
   /** 少数没有独立消息键的检索词（如「扫描间隔」这类说法），仍然写字面量。 */
   extraTerms?: string[];
+  /**
+   * 用户按「想做的事」去搜时会用、但界面上没有印着的说法（恢复、换电脑、价格……），
+   * 一条消息里用空格隔开，中英各写各的（模拟用户评审）。
+   */
+  searchTermsKey?: MessageKey;
   icon: SettingsDestinationIcon;
 }
 
@@ -46,12 +51,14 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   {
     id: "settings-scan",
     itemKeys: [
+      "language.card.title", "language.option.system", "dayRollover.card.title",
       "shell.scan.aria", "scanStartup.autostart.label", "scanStartup.startMinimized.label", "scanStartup.trayNumber.label",
     ],
     extraTerms: ["扫描间隔", "今天的预估费用"],
     labelKey: 'settingsNav.scan.label',
     descriptionKey: 'settingsNav.scan.description',
-    keywords: ["常用", "日志", "托盘", "菜单栏", "开机"],
+    keywords: ["常用", "日志", "托盘", "菜单栏", "开机", "language", "english", "chinese"],
+    searchTermsKey: 'settingsNav.scan.searchTerms',
     icon: "Sliders",
   },
   {
@@ -131,18 +138,32 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     labelKey: 'settingsNav.pricing.label',
     descriptionKey: 'settingsNav.pricing.description',
     keywords: ["数据", "费用", "美元", "models.dev"],
+    searchTermsKey: 'settingsNav.pricing.searchTerms',
     icon: "DollarSign",
+  },
+  {
+    // 评审 I11：备份、恢复与几种不经云端的同步原来挤在「数据与帮助」里，单独成区。
+    id: "settings-backup",
+    itemKeys: [
+      "backup.title", "backup.export.action", "backup.restore.preview", "backup.auto.enabled",
+      "peer.title", "externalLedger.title",
+    ],
+    labelKey: 'settingsNav.backup.label',
+    descriptionKey: 'settingsNav.backup.description',
+    keywords: ["webdav", "tlbackup", "backup", "restore"],
+    searchTermsKey: 'settingsNav.backup.searchTerms',
+    icon: "Archive",
   },
   {
     id: "settings-data",
     itemKeys: [
-      "dayRollover.card.title",
       "dataHelp.cleanup.dateAria", "dataHelp.db.reclaimable", "dataHelp.db.size", "dataHelp.db.total",
       "dataHelp.db.span", "project.toggle", "project.hide",
+      "dataHelp.aboutCard.title", "updateCheck.versionLabel", "updateCheck.toggleLabel",
     ],
     labelKey: 'settingsNav.data.label',
     descriptionKey: 'settingsNav.data.description',
-    keywords: ["数据", "csv", "回收", "战报", "项目", "工作目录", "隐私"],
+    keywords: ["数据", "csv", "回收", "战报", "项目", "工作目录", "隐私", "update", "version", "release"],
     icon: "Database",
   },
 ];
@@ -162,6 +183,43 @@ export function legacySettingsRedirect(anchor: string | null | undefined): "sett
     : null;
 }
 
+/**
+ * 分区内的卡片锚点：分区之间搬过家的那几张卡（评审 I11）各有一个不随分区变的地址，
+ * 以后再调整分区，只改这张表，链接、原生事件与手册里的地址都不用动。
+ * 值是卡片现在所在的分区；卡片元素的 id 就是键本身。
+ */
+const SETTINGS_ITEM_SECTIONS: Readonly<Record<string, string>> = {
+  "settings-language": "settings-scan",
+  "settings-day-start": "settings-scan",
+  "settings-local-backup": "settings-backup",
+  "settings-webdav-sync": "settings-backup",
+  "settings-peer-usage": "settings-backup",
+  "settings-external-ledger": "settings-backup",
+  "settings-update": "settings-data",
+};
+
+export interface SettingsAnchorTarget {
+  /** 要打开的分区。 */
+  section: string;
+  /** 分区里要滚到的卡片（元素 id）；整区锚点没有。 */
+  item?: string;
+}
+
+/**
+ * 任何一个设置锚点最终落在哪：现有分区、分区内卡片、或旧版本用过的地址。
+ * 设置页、`useHashNavigation` 与原生 `open-settings` 事件都经这一处解析，认不出的返回 null。
+ */
+export function resolveSettingsAnchor(anchor: string | null | undefined): SettingsAnchorTarget | null {
+  const key = (anchor ?? "").replace(/^#/, "").trim().toLowerCase();
+  if (!key) return null;
+  if (SETTINGS_DESTINATIONS.some((destination) => destination.id === key)) return { section: key };
+  if (Object.prototype.hasOwnProperty.call(SETTINGS_ITEM_SECTIONS, key)) {
+    return { section: SETTINGS_ITEM_SECTIONS[key], item: key };
+  }
+  const legacy = legacySettingsRedirect(key);
+  return legacy ? { section: legacy } : null;
+}
+
 export function findSettingsDestinations(query: string): SettingsDestination[] {
   const normalized = query.trim().toLocaleLowerCase();
   if (!normalized) return SETTINGS_DESTINATIONS;
@@ -172,6 +230,7 @@ export function findSettingsDestinations(query: string): SettingsDestination[] {
       ...destination.keywords,
       ...destination.itemKeys.map((key) => t(key)),
       ...(destination.extraTerms ?? []),
+      destination.searchTermsKey ? t(destination.searchTermsKey) : '',
     ]
       .join(" ")
       .toLocaleLowerCase()

@@ -16,6 +16,7 @@ import { CopyButton, RevealCopyButton, Sheet } from './ui';
 import { LegacyRestoreCard } from './LegacyRestoreCard';
 import { t, useLang } from '../../i18n';
 import type { GatewayNotify } from './types';
+import { Select } from '../../components/Select';
 
 interface PageProps {
   onNotify: GatewayNotify;
@@ -228,9 +229,9 @@ function ManualSheet({ agent, baseUrl, options, onClose }: { agent: ManualAgent;
       case 'model': return options.length === 0
         ? <span className="mw-caption">{t('agents.noModels')}</span>
         : <>
-          <select className="mw-native-select is-compact" aria-label={t('agents.modelAria', { name: agent.name })} value={model} onChange={(event) => setModel(event.target.value)}>
+          <Select className="mw-native-select is-compact" aria-label={t('agents.modelAria', { name: agent.name })} value={model} onChange={(event) => setModel(event.target.value)}>
             {options.map((option) => <option key={option.value} value={option.value}>{option.value}</option>)}
-          </select>
+          </Select>
           <CopyButton text={model} label={t('agents.copy', { label: field.label })} />
         </>;
     }

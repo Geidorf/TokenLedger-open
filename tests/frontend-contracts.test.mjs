@@ -13,7 +13,6 @@ import { isCloudComparisonBaselineUnverified } from '../src/utils/comparisonBase
 import {
   cloudSyncDisabledReason,
   cloudSyncRecoveryCopy,
-  dashboardRefreshCopy,
   shouldShowDeviceDistribution,
   statsErrorRecoveryCopy,
 } from '../src/components/DashboardTab.tsx';
@@ -245,25 +244,6 @@ test('云端同步禁用原因按登录、能力验证和进行中状态收敛',
   assert.equal(
     cloudSyncDisabledReason({ authenticated: true, capabilityVerified: true, busy: false }),
     null,
-  );
-});
-
-test('看板刷新入口根据本地或云端动作暴露准确的进行中文案', () => {
-  assert.deepEqual(
-    dashboardRefreshCopy({ scope: 'local', statsLoading: false, scanBusy: true, syncBusy: false }),
-    { busy: true, label: '扫描中…', ariaLabel: '正在扫描本地日志并刷新看板' },
-  );
-  assert.deepEqual(
-    dashboardRefreshCopy({ scope: 'cloud', statsLoading: false, scanBusy: false, syncBusy: true }),
-    { busy: true, label: '同步中…', ariaLabel: '正在同步并刷新云端看板' },
-  );
-  assert.deepEqual(
-    dashboardRefreshCopy({ scope: 'cloud', statsLoading: true, scanBusy: false, syncBusy: false }),
-    { busy: true, label: '加载中…', ariaLabel: '正在加载云端看板' },
-  );
-  assert.deepEqual(
-    dashboardRefreshCopy({ scope: 'local', statsLoading: false, scanBusy: false, syncBusy: false }),
-    { busy: false, label: '刷新扫描', ariaLabel: '刷新并扫描本地日志' },
   );
 });
 
@@ -3435,10 +3415,11 @@ test('settings switches share the saved-state busy signal across system and quot
     'settings/QuotaSection.tsx',
     'Switch.tsx',
   ].map((file) => readSource(path.join(process.cwd(), 'src', 'components', file))).join('\n');
-  assert.match(source, /className=\"settings-toggle-control\"/);
   assert.match(source, /busy=\{busy\.settings\}/);
-  assert.match(source, /settings-toggle-feedback/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'index.css')), /\.settings-toggle-feedback \{[\s\S]*white-space: nowrap/);
+  assert.match(source, /saving=\{busy\}/);
+  // 保存到哪一步写在名字后面，不占说明的宽度，自己也不折行。
+  assert.match(source, /className="settings-row-label">\s*\{label\}\s*\{feedback !== undefined && <span className="settings-save-line">/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'styles', 'settings-pages.css')), /\.settings-save-status \{[^}]*white-space: nowrap/);
 });
 
 test('settings form fields expose explicit accessible names', () => {
@@ -3570,7 +3551,9 @@ test('disabled settings actions remove the primary affordance and explain the ne
   assert.match(cloud, /className="settings-action-note" id=\{firstSyncHintId\}/);
   assert.match(css, /\.primary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);[\s\S]*color: var\(--color-text-tertiary\);/);
   assert.match(css, /\.secondary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);/);
+  // 「下一步：」前缀走文案表（英文界面也要有），不再写死在 CSS 的 content 里。
   assert.match(cloud, /<b>\{t\('cloud\.hint\.next'\)\}<\/b>/);
+  assert.doesNotMatch(css, /content: "下一步：";/);
 });
 
 test('phone cloud setup keeps the next verification action in the first viewport', () => {
@@ -3704,9 +3687,10 @@ test('top bar segments and icon actions preserve a 44px target (GLB-03)', () => 
   assert.match(shell, /--seg-inset-y: 8px;/);
   assert.match(shell, /\.topbar-icon-btn::after,\n\.topbar-text-btn::after \{[^}]*inset: 8px 7px;/);
   assert.match(sidebar, /role="group" aria-label=\{t\('shell\.tools'\)\}/);
-  assert.match(sidebar, /aria-label=\{t\('shell\.shareCard'\)\}[\s\S]*title=\{t\('shell\.shareCard'\)\}/);
+  // 战报卡片只留页面工具条一个入口（评审 I6），顶栏不再放。
+  assert.doesNotMatch(sidebar, /shareCard/i);
   assert.match(sidebar, /aria-label=\{wallpaperBusy \? t\('shell\.wallpaper\.desktopBusy'\) : t\('shell\.wallpaper\.desktopAction'\)\}/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.tools': '快捷工具与战报'[\s\S]*'shell\.shareCard': '生成数据战报卡片'/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.tools': '快捷工具'/);
   assert.match(sidebar, /aria-label=\{wallpaperBusy \? t\('shell\.wallpaper\.lockscreenBusy'\) : t\('shell\.wallpaper\.lockscreenAction'\)\}/);
   assert.match(sidebar, /className="topbar-status-label" aria-hidden="true"/);
   assert.match(sidebar, /title=\{cloudStatusLabel\}/);
@@ -4035,7 +4019,7 @@ test('cold-start scans do not trigger idle cloud sync without local changes', ()
   assert.doesNotMatch(nativeSource, /Err\(error\)[\s\S]*get_quota_snapshot_sync_status_impl\(ctx\)/);
 });
 
-test('cloud status and remote quota reads require an explicit user check', () => {
+test('cloud status is read only inside the cloud account section, remote quota reads need a known sign-in', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
   const lifecycle = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloudLifecycle.ts'));
   const cloud = readSource(path.join(process.cwd(), 'src', 'hooks', 'useCloud.ts'));
@@ -4073,12 +4057,48 @@ test('cloud status and remote quota reads require an explicit user check', () =>
   assert.match(sidebar, /onCheckCloudStatus\?: \(\) => void/);
   assert.match(sidebar, /if \(!cloudStatusKnown && onCheckCloudStatus\)/);
   assert.match(cloudSection, /t\('cloud\.status\.note'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'cloud\.status\.note': '查看登录状态会读取本机钥匙串，仅在你主动点击后执行。'/);
+  // 评审 I7：云端已配置时，用户走进「云端账户」这一区就读一次状态，不必再多点一下。
+  // 自动读取只发生在这个分区里、每次挂载至多一次，失败不自己重试；
+  // 应用启动、侧栏与其他页面仍然不读钥匙串（上面几条断言照旧守着）。
+  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'cloud\.status\.note': '进入这一页时会读一次登录状态，需要访问本机钥匙串。'/);
+  assert.match(cloudSection, /if \(autoChecked\.current\) return;\s*if \(!configured \|\| statusKnown \|\| statusChecking \|\| statusError \|\| !onCheckStatus\) return;\s*autoChecked\.current = true;\s*onCheckStatus\(\{ silent: true \}\);/);
+  // 自动读取是静默的（失败只在分区内原位显示）；「已配置」按本机已保存的配置算，不按输入框里的草稿。
+  assert.match(app, /onCheckStatus: \(options\) => void cloud\.refreshCloudStatus\(options\?\.silent === true\)/);
+  assert.match(app, /const cloudConfigured = Boolean\(cloud\.activeCloudConfig\.supabase_url && cloud\.activeCloudConfig\.supabase_key\);/);
+  assert.match(cloudSection, /t\('cloud\.status\.recheck'\)/);
   assert.match(cloud, /t\('cloudMsg\.keychain'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /当前授权周期内不会重复读取本机钥匙串；请确认登录钥匙串已解锁后，主动重试/);
   assert.match(cloudSection, /id=\{statusErrorId\}[\s\S]*statusErrorId/);
   assert.match(cloudSection, /aria-describedby=\{statusErrorId\}/);
   assert.match(cloudSection, /statusError \? \{ text: t\('cloud\.status\.retry'\), icon: null \} : null\}>\{t\('cloud\.status\.check'\)\}/);
+});
+
+test('单选下拉只经 <Select> 渲染，select.css 只按 .tl-select 选（评审 V4）', () => {
+  const root = process.cwd();
+  // 分层规定 i18n 不依赖界面层：LanguageSelect 手写同一个类名，是唯一的例外。
+  const allowed = new Set(['src/components/Select.tsx', 'src/i18n/LanguageSelect.tsx']);
+  const offenders = fs.readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' })
+    .map((name) => `src/${name.replaceAll(path.sep, '/')}`)
+    .filter((name) => /\.tsx$/u.test(name) && !/\.test\.tsx$/u.test(name) && !allowed.has(name))
+    .filter((name) => /<select[\s>]/u.test(readSource(path.join(root, name))));
+  assert.deepEqual(offenders, [], '新的下拉请用 src/components/Select.tsx');
+  assert.match(readSource(path.join(root, 'src/i18n/LanguageSelect.tsx')), /className=\{`tl-select \$\{className\}`\}/);
+
+  // 迁完之后不再需要按旧类名并入的名单，也不再需要为压过各页规则而抬高权重的那一段。
+  const css = readSource(path.join(root, 'src/styles/select.css')).replace(/\/\*[\s\S]*?\*\//gu, '');
+  assert.doesNotMatch(css, /control-select|mw-native-select|mw-select|dashboard-preference-width|behavior-analysis-view/);
+  assert.doesNotMatch(css, /:is\(\.app-shell, body\)/);
+  // 各页规则不得用简写抹掉箭头与给箭头让出的内边距。
+  const pageRules = [
+    ['src/components/usage/usage-page.css', /\.usage-toolbar \.control-select \{[^}]*\}/u],
+    ['src/features/gateway/gateway.css', /\.mw-native-select\.is-compact \{[^}]*\}/u],
+    ['src/styles/surfaces.css', /\.app-shell \.mw-native-select,[^{]*\{[^}]*\}/u],
+  ];
+  for (const [file, pattern] of pageRules) {
+    const rule = readSource(path.join(root, file)).replace(/\/\*[\s\S]*?\*\//gu, '').match(pattern)?.[0] ?? '';
+    assert.ok(rule, `${file} 里没找到下拉规则`);
+    assert.doesNotMatch(rule, /(?:^|[;{\s])(?:padding|background):/u, `${file} 的下拉规则不能写 padding / background 简写`);
+  }
 });
 
 test('native startup keeps the shell hidden until the resolved window mode is applied', () => {
@@ -4244,13 +4264,14 @@ test('全局样式表的加载顺序只在 src/styles/app.css 里声明一处', 
     './shell.css',
     './surfaces.css',
     './settings-pages.css',
+    './select.css',
     './onboarding.css',
   ]);
 
   // 入口只能引一处：main.tsx 再逐个 import 全局样式，顺序就又变成隐式的了。
   assert.match(main, /^import '\.\/styles\/app\.css';$/m);
   assert.doesNotMatch(main, /import '\.\/index\.css';/);
-  for (const name of ['shell.css', 'surfaces.css', 'settings-pages.css', 'onboarding.css']) {
+  for (const name of ['shell.css', 'surfaces.css', 'settings-pages.css', 'select.css', 'onboarding.css']) {
     assert.ok(!main.includes(`./styles/${name}`), `main.tsx 不应直接引入 ${name}，顺序在 app.css 声明`);
   }
 
@@ -6877,7 +6898,9 @@ test('弹窗与模态遮罩使用 Portal 挂载至根节点并保持最高层级
 // T10.115 replaces the long-page scrollspy with one visible settings destination.
 // Rendering, focus, history and retained form state are exercised in SettingsTab.test.tsx.
 test('settings destinations stay reachable through user language and unique stable hashes', () => {
-  assert.equal(new Set(SETTINGS_DESTINATIONS.map((item) => item.id)).size, 9);
+  // 评审 I11：「备份与同步」从「数据与帮助」里拆出来独立成区，共十个分区。
+  assert.equal(new Set(SETTINGS_DESTINATIONS.map((item) => item.id)).size, 10);
+  assert.equal(findSettingsDestinations('WebDAV')[0].id, 'settings-backup');
   assert.equal(findSettingsDestinations('')[0].id, 'settings-scan');
   assert.equal(findSettingsDestinations('壁纸')[0].id, 'settings-wallpaper');
   assert.equal(findSettingsDestinations('不存在的设置关键词').length, 0);

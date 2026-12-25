@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Cloud, Smartphone, Sun, Moon, Circle, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Cloud, SlidersHorizontal, Smartphone, Sun, Moon, Circle, X } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -7,6 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { useExitTransition } from '../hooks/useExitTransition';
 import { isUsageTab, type CloudStatus, type DataScope, type Tab, type ThemeMode } from '../types';
@@ -16,6 +17,8 @@ import { reportError } from '../utils/reportError';
 import { getLang, localized, t, useLang } from '../i18n';
 import { localeForLang } from '../utils/format';
 import { prefersReducedMotion } from '../utils/motion';
+import { useUpdateNoticeVisible } from '../hooks/useUpdateCheck';
+import { UpdateNotice } from './UpdateNotice';
 
 const THEME_LABELS: Record<ThemeMode, string> = localized({
   auto: 'header.theme.auto',
@@ -62,6 +65,11 @@ interface AppHeaderProps {
   dataStatus: HeaderDataStatus;
   /** 用量子页的二级分段；不传时退回只读标题。 */
   onTabChange?: (tab: Tab) => void;
+  /**
+   * 设置页的「回到用量」。顶栏没有一级分段时（模型接入关闭，评审 I1）由 App 传入：
+   * 那时设置页是唯一离开用量的地方，回程要写在页头上，不能只靠记住齿轮旁边曾有个分段。
+   */
+  onBackToUsage?: () => void;
 }
 
 // This is the single window-drag contract for the desktop shell. Tauri's
@@ -168,6 +176,7 @@ export function AppHeader({
   onThemeChange,
   dataStatus,
   onTabChange,
+  onBackToUsage,
 }: AppHeaderProps) {
   // Labels read the current language directly; subscribing re-renders the header when it changes.
   useLang();
@@ -179,6 +188,17 @@ export function AppHeader({
   const headerControlsRef = useRef<HTMLDivElement>(null);
   const headerControlsCueRef = useRef<HTMLButtonElement>(null);
   const [hasMoreHeaderControls, setHasMoreHeaderControls] = useState(false);
+  // 窄窗口（页头放不下一行时，见 shell.css）把「数据范围 + 主题」收进一枚按钮后面的浮层，
+  // 固定区因此只占一行（评审 V3）。宽窗口里这枚按钮不显示，控件照常排在页头右侧；
+  // 浮层就是同一组控件换了位置，不另画一份。
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  // 新版本提示排在这组控件最前面；窄窗口里它跟着收进浮层，按钮上画一个小圆点说明里面有东西，
+  // 页头仍只占一行。
+  const updateNoticeVisible = useUpdateNoticeVisible();
+  const viewMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const headerControlsShellRef = useRef<HTMLDivElement>(null);
+  // 提示在展开的浮层里来去时，下面的控件与浮层的高度跟着滑过去。
+  useMovedItems(headerControlsShellRef, String(updateNoticeVisible), { follow: true });
   // One sliding selection pill per segmented group (T10.150); aria-pressed stays the source of truth.
   const scopeIndicatorRef = useSegmentedIndicator<HTMLDivElement>();
   const usageIndicatorRef = useSegmentedIndicator<HTMLElement>('[aria-current="page"]');
@@ -263,6 +283,40 @@ export function AppHeader({
       document.removeEventListener('keydown', closeFromEscape);
     };
   }, [themeMenuOpen]);
+
+  useEffect(() => {
+    if (!viewMenuOpen) return undefined;
+    const closeFromOutside = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (
+        headerControlsShellRef.current?.contains(target)
+        || viewMenuButtonRef.current?.contains(target)
+        // 主题菜单与云端说明挂在 body 末尾，它们属于这块浮层里的控件。
+        || target.closest('[data-header-popover]')
+      ) return;
+      setViewMenuOpen(false);
+    };
+    const closeFromEscape = (event: KeyboardEvent) => {
+      // 里面的主题菜单或云端说明开着时，Esc 先归它们。
+      if (event.key !== 'Escape' || document.querySelector('[data-header-popover]:not([data-leaving])')) return;
+      setViewMenuOpen(false);
+      viewMenuButtonRef.current?.focus();
+    };
+    document.addEventListener('mousedown', closeFromOutside);
+    document.addEventListener('keydown', closeFromEscape);
+    const frame = window.requestAnimationFrame(() => {
+      headerControlsRef.current?.querySelector<HTMLElement>('[aria-pressed="true"], button')?.focus();
+    });
+    return () => {
+      document.removeEventListener('mousedown', closeFromOutside);
+      document.removeEventListener('keydown', closeFromEscape);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [viewMenuOpen]);
+
+  // 换页就收起：浮层里的选择属于刚才那一页的上下文。
+  useEffect(() => { setViewMenuOpen(false); }, [activeTab]);
 
   useEffect(() => {
     if (!themeMenuOpen) return undefined;
@@ -407,14 +461,26 @@ export function AppHeader({
       : 'is-ready';
   const healthHasTimestamp = hasRefreshTimestamp && (healthLabel === refreshLabel || healthLabel === staleLabel);
 
+  const viewMenuScope = t(dataScope === 'cloud' ? 'header.scope.cloud' : 'header.scope.localButton');
+  const viewMenuLabel = updateNoticeVisible
+    ? t('header.viewMenuWithUpdate', { scope: viewMenuScope })
+    : t('header.viewMenu', { scope: viewMenuScope });
+
   return (
     <header
       className="app-header window-drag-surface"
       data-surface={usageSurface ? 'usage' : activeTab}
+      data-update-notice={updateNoticeVisible ? '' : undefined}
       onMouseDown={handleWindowDragMouseDown}
       onDoubleClick={handleWindowDragDoubleClick}
     >
       <div className="toolbar-brand min-w-0">
+        {isSettingsSurface && onBackToUsage && (
+          <button type="button" className="toolbar-back" data-window-drag-block onClick={onBackToUsage}>
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            {t('header.backToUsage')}
+          </button>
+        )}
         {usageSurface && onTabChange ? (
           <nav ref={usageIndicatorRef} className="usage-subnav tl-seg" data-window-drag-block aria-label={t('header.subnav')}>
             {USAGE_SUB_OPTIONS.map((option) => {
@@ -464,7 +530,25 @@ export function AppHeader({
         </div>}
       </div>
 
-      <div className="header-controls-shell" data-window-drag-block>
+      {!isSettingsSurface && (
+        <button
+          ref={viewMenuButtonRef}
+          type="button"
+          className="icon-command header-view-toggle"
+          data-window-drag-block
+          aria-label={viewMenuLabel}
+          title={viewMenuLabel}
+          data-update-available={updateNoticeVisible ? '' : undefined}
+          aria-haspopup="true"
+          aria-expanded={viewMenuOpen}
+          aria-controls="header-controls"
+          onClick={() => setViewMenuOpen((open) => !open)}
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+      <div ref={headerControlsShellRef} className="header-controls-shell" data-open={viewMenuOpen ? '' : undefined} data-window-drag-block>
+        <UpdateNotice />
         <div
           ref={headerControlsRef}
           id="header-controls"

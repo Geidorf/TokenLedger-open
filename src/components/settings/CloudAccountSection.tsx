@@ -9,6 +9,7 @@ import {
   SettingsGroup,
   SettingsRow,
   SettingsSection,
+  SettingsSubmitNote,
 } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 import { ActionLabel, IconSwap } from '../ActionLabel';
@@ -30,7 +31,11 @@ export interface CloudAccountSectionProps {
   statusKnown?: boolean;
   statusChecking?: boolean;
   statusError?: string;
-  onCheckStatus?: () => void;
+  /**
+   * 读一次云端登录状态（要访问本机钥匙串）。`silent` 是进入分区时的自动读取：失败只在本分区
+   * 原位显示，不弹全局提示；用户亲手点的检查与重试不带它。
+   */
+  onCheckStatus?: (options?: { silent?: boolean }) => void;
   configError: string;
   authError: string;
   setup: {
@@ -83,6 +88,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [activeAuthAction, setActiveAuthAction] = useState<AuthAction | null>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
+  const urlInputRef = useRef<HTMLInputElement>(null);
   const locked = props.cloudStatus.authenticated;
   const firstSyncHint = firstSyncActionHint(props.setup, props.busy.sync);
   const firstSyncHintId = firstSyncHint ? 'cloud-first-sync-hint' : undefined;
@@ -106,17 +112,36 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
     setActiveAuthAction(action);
     callback();
   };
+  const focusConfigField = () => {
+    scrollToElement(urlInputRef.current, 'center');
+    urlInputRef.current?.focus({ preventScroll: true });
+  };
   const focusLoginField = () => {
     scrollToElement(emailInputRef.current, 'center');
     emailInputRef.current?.focus({ preventScroll: true });
   };
   // 解构出具体回调：规则无法把 `props.onClearPassword` 收窄成稳定引用，只会
   // 要求整个 props 进依赖数组，那会让任意一个 prop 变化都触发一次清空密码。
-  const { onClearPassword } = props;
+  const { onClearPassword, onCheckStatus } = props;
+  // 已经配置过云端的人进到这一页，就是想看连接状态：自动读一次，不再要求先点「检查账户状态」（评审 I7）。
+  // 读取钥匙串的时机之一（另一处是未登录时点顶栏「云端汇总」，见 App.tsx 的 switchToCloudScope）：
+  // 只在这个分区里、每次进入至多一次、失败后不自己重试（留给「重试检查」）。
+  // `configured` 是本机已保存的连接配置（App 按保存值算，不按输入框里的草稿），所以从空白开始填的人
+  // 在保存成功之前都还算「没配置」：这里不读，保存配置的流程会自己读状态。
+  const autoChecked = useRef(false);
+  const configured = props.setup.configured;
+  useEffect(() => {
+    if (autoChecked.current) return;
+    if (!configured || statusKnown || statusChecking || statusError || !onCheckStatus) return;
+    autoChecked.current = true;
+    onCheckStatus({ silent: true });
+  }, [configured, onCheckStatus, statusChecking, statusError, statusKnown]);
   useEffect(() => () => onClearPassword(), [onClearPassword]);
   useEffect(() => {
     if (!props.busy.auth) setActiveAuthAction(null);
   }, [props.busy.auth]);
+  // 引导只给还没配置、也没登录的人看，填到一半也不撤走；配置保存成功后换成连接进度。
+  const showGuide = !props.setup.authenticated && !configured;
   const steps = [
     { label: t('cloud.step.config'), done: props.setup.configured, note: t('cloud.step.configNote') },
     { label: t('cloud.step.signIn'), done: props.setup.authenticated, note: t('cloud.step.signInNote') },
@@ -125,9 +150,30 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
   ];
 
   return (
-    <SettingsSection id="cloud" saveMode="explicit" title={t('cloud.title')}>
-      <SettingsCard title={t('cloud.progress')}>
-        <Disclosure open={!statusKnown}>
+    <SettingsSection id="cloud" title={t('cloud.title')}>
+      <SettingsCard title={t(showGuide ? 'cloud.guide.card' : 'cloud.progress')}>
+        <Disclosure open={showGuide}>
+          <SettingsGroup>
+            <div className="cloud-guide">
+              <p className="cloud-guide-lead">{t('cloud.guide.lead')}</p>
+              <ol className="cloud-guide-steps" aria-label={t('cloud.guide.aria')}>
+                <li><strong>{t('cloud.guide.step1')}</strong><span>{t('cloud.guide.step1Note')}</span></li>
+                <li><strong>{t('cloud.guide.step2')}</strong><span>{t('cloud.guide.step2Note')}</span></li>
+                <li><strong>{t('cloud.guide.step3')}</strong><span>{t('cloud.guide.step3Note')}</span></li>
+              </ol>
+            </div>
+            <SettingsActionRow>
+              <SettingsSubmitNote>{t('cloud.guide.alternative')}</SettingsSubmitNote>
+              <button className="secondary-inline" type="button" onClick={() => { window.location.hash = 'settings-backup'; }}>
+                {t('cloud.guide.openBackup')}
+              </button>
+              <button className="primary-inline" type="button" onClick={focusConfigField}>
+                {t('cloud.guide.start')}
+              </button>
+            </SettingsActionRow>
+          </SettingsGroup>
+        </Disclosure>
+        <Disclosure open={!showGuide && !statusKnown}>
           <div
             className="cloud-status-gate"
             role={statusError ? 'alert' : 'status'}
@@ -137,7 +183,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
             <div className="cloud-status-gate-copy">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
               <div>
-                <strong>{statusError ? t('cloud.status.unread') : t('cloud.status.unchecked')}</strong>
+                <strong>{statusError ? t('cloud.status.unread') : statusChecking ? t('cloud.status.reading') : t('cloud.status.unchecked')}</strong>
                 <p id={statusErrorId}>{statusError || t('cloud.status.note')}</p>
                 <p className="cloud-status-gate-hint">
                   {secureStorageAuthorizationHint()}
@@ -158,7 +204,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
             </button>
           </div>
         </Disclosure>
-        <Disclosure open={statusKnown} className="cloud-setup">
+        <Disclosure open={!showGuide && statusKnown} className="cloud-setup">
           <ol className="cloud-setup-steps" aria-label={t('cloud.steps.aria')}>
             {steps.map((step, index) => (
               <li className={step.done ? 'is-complete' : ''} key={step.label}>
@@ -173,6 +219,19 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
           </ol>
           <SettingsActionRow busy={capabilityBusy || props.busy.sync}>
             {firstSyncHint && <span className="settings-action-note" id={firstSyncHintId}>{!props.busy.sync && <b>{t('cloud.hint.next')}</b>}{firstSyncHint}</span>}
+            {props.onCheckStatus && (
+              <button
+                key="recheck"
+                className="ghost-inline"
+                type="button"
+                onClick={() => props.onCheckStatus?.()}
+                disabled={statusChecking}
+                aria-busy={statusChecking || undefined}
+                title={t('cloud.status.recheckTitle')}
+              >
+                <ActionLabel icon={RefreshCw} now={statusChecking && { text: t('cloud.status.checking') }}>{t('cloud.status.recheck')}</ActionLabel>
+              </button>
+            )}
             {!props.setup.authenticated ? (
               <button className="primary-inline" type="button" onClick={focusLoginField}>
                 {t('cloud.signInCloud')}
@@ -216,6 +275,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
           <SettingsGroup>
             <SettingsRow label="Supabase URL" hint={t('cloud.url.hint')} icon={Cloud}>
               <input
+                ref={urlInputRef}
                 className="settings-input"
                 type="url"
                 placeholder="https://your-project.supabase.co"
@@ -255,6 +315,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
               </SettingsRow>
             </Disclosure>
             <SettingsActionRow busy={props.busy.config || props.busy.sync} error={props.configError} errorId="cloud-config-error">
+              {!locked && <SettingsSubmitNote>{t('cloud.config.submitNote')}</SettingsSubmitNote>}
               {!locked ? (
                 <button
                   key="save"

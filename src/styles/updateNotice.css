@@ -1,0 +1,171 @@
+/* 顶栏右侧的新版本提示：一枚小胶囊，不抢焦点、不挡内容，可以关掉。 */
+.update-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 2px 0 4px;
+  border: 1px solid var(--color-primary-soft-border);
+  border-radius: 999px;
+  background: var(--color-primary-soft-bg);
+  font-size: 12px;
+  white-space: nowrap;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
+}
+
+.update-notice-link,
+.update-notice-close {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  border-radius: 999px;
+}
+
+.update-notice-link {
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px;
+  font: inherit;
+  text-decoration: none;
+}
+
+.update-notice-link:hover {
+  text-decoration: underline;
+}
+
+.update-notice-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  flex: none;
+}
+
+.update-notice-close {
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--color-text-tertiary);
+}
+
+.update-notice-close:hover {
+  color: var(--color-text-primary);
+}
+
+.update-notice-link:focus-visible,
+.update-notice-close:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+/* 提示排在页头右侧那组控件之前，同一行。 */
+.app-shell .app-header .header-controls-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-shell .app-header .header-controls-shell > .update-notice {
+  flex: none;
+}
+
+/* 关掉以后在原处淡出，但不再占位置：页头当场就按没有提示来排，不会先折一下行。 */
+.app-shell .app-header .header-controls-shell > .update-notice[data-leaving] {
+  position: absolute;
+  right: calc(100% + 8px);
+}
+
+.app-shell .app-header .header-controls-shell > .header-controls {
+  flex: 1 1 auto;
+}
+
+.update-notice-version {
+  display: none;
+}
+
+/* 1081–1240px 的用量页头还是一行，但已经没有余量：提示只留圆点与版本号，不把新鲜度挤到第二行。 */
+@media (min-width: 1081px) and (max-width: 1240px) {
+  .app-shell .app-header[data-surface='usage'] .update-notice-label {
+    display: none;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .update-notice-version {
+    display: inline;
+  }
+}
+
+/* 1081–1420px：有提示时页头上下文不折行（原规则在这一档允许它折到第二行）。 */
+@media (min-width: 1081px) and (max-width: 1420px) {
+  /* 仍放不下时让新鲜度截断（完整内容在 title 里），与 601–1080px 的做法一致（shell.css）。 */
+  .app-shell .app-header[data-surface='usage'][data-update-notice] .toolbar-brand {
+    flex-wrap: nowrap;
+  }
+
+  .app-shell .app-header[data-surface='usage'][data-update-notice] .usage-subnav {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  .app-shell .app-header[data-surface='usage'][data-update-notice] .toolbar-health {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .app-shell .app-header[data-surface='usage'][data-update-notice] .toolbar-health-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 页头放不下一行时（≤1080px 的用量页），这组控件收进菜单（见 shell.css）：提示跟着进去，
+   成为菜单里的第一行；菜单按钮右上角画一个小圆点，页头仍只占一行。 */
+.app-shell .app-header .header-view-toggle[data-update-available]::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--shell-bg, var(--color-bg-page));
+  border-radius: 50%;
+  background: var(--color-primary);
+  box-sizing: content-box;
+}
+
+@media (max-width: 1080px) {
+  .app-shell .app-header[data-surface='usage'] .header-controls-shell {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls-shell > .update-notice {
+    justify-content: space-between;
+    height: 44px;
+    border: 0;
+    border-radius: var(--radius-button);
+    padding: 0 4px 0 6px;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls-shell > .update-notice .update-notice-link {
+    height: 44px;
+    flex: 1 1 auto;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls-shell > .update-notice .update-notice-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .app-shell .app-header[data-surface='usage'] .header-controls-shell > .update-notice[data-leaving] {
+    inset: 6px 6px auto;
+  }
+}

@@ -10,12 +10,14 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsToggleRow,
+  useSettingAutoSave,
 } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 import { deviceOptionLabel, useLocalDeviceId } from '../../hooks/useLocalDeviceId';
 import { ActionLabel } from '../ActionLabel';
 import { Disclosure, DisclosureNote } from '../Disclosure';
 import { IntervalSelect } from './IntervalSelect';
+import { Select } from '../Select';
 
 /** 壁纸刷新间隔的档位（分钟）。桌面默认 1 分钟、锁屏默认 5 分钟；后端下限仍是 15 秒与 30 秒。 */
 const WALLPAPER_INTERVAL_MINUTES = [1, 5, 15, 30, 60] as const;
@@ -65,6 +67,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
     }
   };
 
+  const save = useSettingAutoSave<GeneralSettingKey>(props.onSettingChange);
   const restoreConsentBusy = activeAction === 'restore-consent';
   const disableConsentBusy = activeAction === 'disable-consent';
   const cleanupPending = pendingAction === 'cleanup' && !busy.settings;
@@ -75,7 +78,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
   const actionLocked = busy.wallpaper || busy.settings || activeAction !== null || pendingAction !== null;
 
   return (
-    <SettingsSection id="wallpaper" saveMode="wallpaper" title={t('wall.title')}>
+    <SettingsSection id="wallpaper" title={t('wall.title')}>
       <Disclosure open={consentRequired}>
         <div className="wallpaper-consent" role="alert" aria-busy={activeAction !== null || undefined}>
           <ShieldAlert className="h-5 w-5" aria-hidden="true" />
@@ -148,13 +151,13 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               </label>
             </fieldset>
           )}
-          <Disclosure open={!dynamic} className="settings-fold"><SettingsRow label={t('wall.interval')} hint={t('wall.interval.hint')} icon={Timer}>
+          <Disclosure open={!dynamic} className="settings-fold"><SettingsRow label={t('wall.interval')} hint={t('wall.interval.hint')} icon={Timer} saveFeedback={save.feedbackFor('desktop_interval_secs')}>
             <IntervalSelect
               seconds={appSettings.desktop_interval_secs}
               presetMinutes={WALLPAPER_INTERVAL_MINUTES}
               aria-label={t('wall.interval.aria')}
               disabled={actionLocked || !desktopEnabled}
-              onChange={(seconds) => props.onSettingChange('desktop_interval_secs', seconds)}
+              onChange={(seconds) => save.change('desktop_interval_secs', seconds)}
             />
           </SettingsRow></Disclosure>
           <DisclosureNote className="wallpaper-note">{dynamic && t('wall.dynamic.note')}</DisclosureNote>
@@ -181,13 +184,13 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               busy={busy.settings}
               onChange={(checked) => props.onSettingChange('wallpaper_lockscreen_enabled', checked)}
             />
-            <SettingsRow label={t('wall.lock.interval')} icon={Timer}>
+            <SettingsRow label={t('wall.lock.interval')} icon={Timer} saveFeedback={save.feedbackFor('lockscreen_interval_secs')}>
               <IntervalSelect
                 seconds={appSettings.lockscreen_interval_secs}
                 presetMinutes={WALLPAPER_INTERVAL_MINUTES}
                 aria-label={t('wall.lock.intervalAria')}
                 disabled={busy.settings || consentRequired}
-                onChange={(seconds) => props.onSettingChange('lockscreen_interval_secs', seconds)}
+                onChange={(seconds) => save.change('lockscreen_interval_secs', seconds)}
               />
             </SettingsRow>
           </SettingsGroup>
@@ -196,25 +199,25 @@ export function WallpaperSection(props: WallpaperSectionProps) {
 
       <SettingsCard title={t('wall.source.card')}>
         <SettingsGroup>
-          <SettingsRow label={t('wall.source')} hint={t('wall.source.hint')} icon={Cloud}>
-            <select className="settings-select" aria-label={t('wall.source')} value={appSettings.wallpaper_use_cloud ? 'cloud' : 'local'}
+          <SettingsRow label={t('wall.source')} hint={t('wall.source.hint')} icon={Cloud} saveFeedback={save.feedbackFor('wallpaper_use_cloud')}>
+            <Select className="settings-select" aria-label={t('wall.source')} value={appSettings.wallpaper_use_cloud ? 'cloud' : 'local'}
               disabled={actionLocked || consentRequired}
-              onChange={(event) => props.onSettingChange('wallpaper_use_cloud', event.target.value === 'cloud')}>
+              onChange={(event) => save.change('wallpaper_use_cloud', event.target.value === 'cloud')}>
               <option value="local">{t('wall.source.local')}</option>
               <option value="cloud" disabled={!props.cloudWallpaperReady}>{t(props.cloudWallpaperReady ? 'wall.source.cloud' : 'wall.source.cloudPending')}</option>
-            </select>
+            </Select>
           </SettingsRow>
           {!props.cloudWallpaperReady && <div className="wallpaper-note">
             <p>{t(cloudUnavailable ? 'wall.source.stillCloud' : 'wall.source.useLocal', { hint: props.cloudWallpaperHint })}</p>
             {props.onOpenCloudSection && <button className="secondary-inline" type="button" onClick={props.onOpenCloudSection}>{t('wall.source.openCloud')}</button>}
           </div>}
           <Disclosure open={appSettings.wallpaper_use_cloud} className="settings-fold">
-            <SettingsRow label={t('wall.devices')} icon={Monitor}>
-              <select
+            <SettingsRow label={t('wall.devices')} icon={Monitor} saveFeedback={save.feedbackFor('wallpaper_device_filter')}>
+              <Select
                 className="settings-select"
                 value={deviceFilter}
                 aria-label={t('wall.devices')}
-                onChange={(event) => props.onSettingChange('wallpaper_device_filter', event.target.value)}
+                onChange={(event) => save.change('wallpaper_device_filter', event.target.value)}
                 disabled={busy.settings || consentRequired}
               >
                 <option value="all_cloud">{t('wall.devices.all')}</option>
@@ -223,7 +226,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
                     {deviceOptionLabel(machine, localDeviceId)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </SettingsRow>
           </Disclosure>
         </SettingsGroup>

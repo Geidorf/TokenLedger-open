@@ -4,7 +4,7 @@ import { userFacingErrorText } from '../../utils/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { CloudDownload, Save } from 'lucide-react';
-import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
+import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup, SettingsSubmitNote } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 import { WIRE_SHORT_LABEL } from '../../features/gateway/helpers';
 import type { WireApi } from '../../features/gateway/types';
@@ -175,6 +175,7 @@ export function PeerSyncCard({ isActive = true }: { isActive?: boolean }) {
           </label>
         </div>
         <SettingsActionRow busy={busy !== null} error={source.error} note={source.note}>
+          <SettingsSubmitNote>{t('peerSync.submitNote')}</SettingsSubmitNote>
           <button className="secondary-inline" type="button" onClick={() => void save()} disabled={busy !== null}>
             <ActionLabel icon={Save} now={busy === 'save' && { text: t('peerSync.saving') }}>{t('peerSync.save')}</ActionLabel>
           </button>

@@ -13,24 +13,40 @@ async function reportTextWithoutQuotaNames(page: Page): Promise<string> {
 }
 
 test.describe('英文界面', () => {
-  test('新电脑的首次启动引导整份是英文，扫描后读数按英文格式', async ({ page }) => {
+  test('新电脑首次使用：读取进度与引导整份是英文，读数按英文格式', async ({ page, ipc }) => {
+    await ipc.hold('refresh_scan');
     await openPage(page, 'dashboard', '?fresh=1&lang=en');
-    const dialog = page.getByRole('dialog', { name: 'Welcome to TokenLedger' });
-    await expect(dialog).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    const reading = page.getByRole('status', { name: 'Reading local logs' });
+    await expect(reading.getByRole('heading', { name: 'Reading local logs…' })).toBeVisible();
+    // 面板里的语言入口两种语言都用各自的名字（「中文」/ English），不算漏翻；其余文字不能有中文。
+    const language = reading.getByRole('group', { name: 'Language' });
+    await expect(language.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+    const readingText = await reading.evaluate((root) => {
+      const copy = root.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.first-use-language').forEach((node) => node.remove());
+      return copy.textContent ?? '';
+    });
+    expect(readingText).not.toMatch(/[\u3001\u3002\uff0c\u4e00-\u9fff]/);
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+
+    const chip = page.getByRole('region', { name: 'Getting started' });
+    await chip.getByRole('button', { name: /0\/4 steps done/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Welcome to TokenLedger' });
     await expect(dialog.getByText('Turn on cloud sync')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Skip guide' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
-    await dialog.getByRole('button', { name: 'Scan local logs' }).click();
+    await ipc.release('refresh_scan');
     await expect(dialog.getByText(/^Found [\d,]+ records\./)).toBeVisible();
-
     await dialog.getByRole('button', { name: 'Minimize the setup guide' }).click();
-    await expect(page.getByRole('region', { name: 'Getting started' }).getByRole('button', { name: /1\/4 steps done/ })).toBeVisible();
+    await expect(chip.getByRole('button', { name: /1\/4 steps done/ })).toBeVisible();
   });
 
   test('引导里切回中文立即生效，刷新后仍是中文', async ({ page }) => {
     await openPage(page, 'dashboard', '?fresh=1&lang=en');
+    await page.getByRole('region', { name: 'Getting started' }).getByRole('button', { name: /steps done/ }).click();
     await page.getByRole('combobox', { name: 'Interface language' }).selectOption('zh');
     await expect(page.getByRole('dialog', { name: '欢迎使用 TokenLedger' })).toBeVisible();
     await page.goto('/?fresh=1#dashboard');
@@ -52,10 +68,13 @@ test.describe('英文界面', () => {
     await expect(page.locator('#settings-scan')).toContainText('Reads new local logs automatically at the chosen interval.');
   });
 
-  test('设置 › 数据与帮助里选 English，引导卡片跟着换', async ({ page }) => {
-    await page.goto('/#settings-data');
+  test('设置 › 通用里选 English，整页跟着换，引导卡片也是英文', async ({ page }) => {
+    await page.goto('/#settings-scan');
     await page.getByRole('combobox', { name: '界面语言' }).selectOption('en');
+    await expect(page.locator('#settings-scan .settings-section-title')).toHaveText('General');
+    await page.goto('/#settings-data');
     await expect(page.getByRole('button', { name: 'Open setup guide' })).toBeVisible();
+    await page.goto('/#settings-scan');
     await page.reload();
     await expect(page.getByRole('combobox', { name: 'Interface language' })).toHaveValue('en');
   });
@@ -139,6 +158,7 @@ test.describe('英文界面', () => {
     await openPage(page, 'gateway', '?lang=en');
     await expect(page.getByRole('heading', { name: /^Connect/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Model catalog' })).toBeVisible();
+    await expect(page.locator('.mw-status-bar')).toContainText('In flight 2 / 8');
     await expect(page.getByRole('button', { name: 'Copy local token' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Recent requests/ })).toBeVisible();
     await expect(page.getByText('Effective tokens = input + output; cache reads and writes are listed separately')).toBeVisible();
@@ -167,7 +187,12 @@ test.describe('英文界面', () => {
 
   test('行为分析：范围栏、指标、图表与排行是英文', async ({ page }) => {
     await openPage(page, 'behavior', '?lang=en');
-    await expect(page.getByRole('group', { name: 'Behavior analysis time range' })).toContainText('Last 7 days');
+    // 会话页与概览、明细用同一个时间范围控件（评审 I6）；「近 7 天」在自定义面板的快选里。
+    const range = page.getByRole('group', { name: 'Time range' });
+    await expect(range).toContainText('Today');
+    await range.getByRole('button', { name: 'Custom' }).click();
+    await expect(page.getByRole('button', { name: 'Last 7 days' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(page.getByText('Effective tokens', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Active days', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Daily activity/ })).toBeVisible();
@@ -254,7 +279,9 @@ test.describe('英文界面', () => {
     await openPage(page, 'settings-cloud', '?lang=en');
     await expect(page.getByRole('heading', { name: 'Cloud account' })).toBeVisible();
     await expect(page.getByText('Connection progress')).toBeVisible();
-    await expect(page.locator('#settings-cloud').getByText('After editing, select the corresponding Save button.')).toBeVisible();
+    // 保存方式不再写在标题下，而是在保存按钮旁说明（云端 mock 已登录，配置锁定时不显示）。
+    await expect(page.locator('.settings-save-note')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
     await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
     await openPage(page, 'settings-wallpaper', '?lang=en');
@@ -266,7 +293,8 @@ test.describe('英文界面', () => {
   });
 
   test('设置：手机动态壁纸与其他电脑的共享用量卡片是英文', async ({ page }) => {
-    await openPage(page, 'settings-data', '?lang=en');
+    await openPage(page, 'settings-backup', '?lang=en');
+    await expect(page.getByRole('heading', { name: 'Backup & sync' })).toBeVisible();
     await expect(page.getByText('Shared usage from other computers')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show computers sharing usage' })).toBeVisible();
     // 说明文案在英文下也要保留。旧的「只勾选没装 TokenLedger 的电脑，否则算两遍」警示
@@ -278,8 +306,9 @@ test.describe('英文界面', () => {
     await openPage(page, 'settings-budget', '?lang=en');
     await expect(page.getByRole('switch', { name: 'Alert when nearing or over budget' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add budget' })).toBeVisible();
-    await openPage(page, 'settings-data', '?lang=en');
+    await openPage(page, 'settings-backup', '?lang=en');
     await expect(page.getByText('External gateway WebDAV sync')).toBeVisible();
+    await openPage(page, 'settings-data', '?lang=en');
     await expect(page.getByRole('switch', { name: 'Count local usage by project' })).toBeVisible();
   });
 });

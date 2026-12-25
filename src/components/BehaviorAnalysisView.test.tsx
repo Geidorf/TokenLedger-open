@@ -199,7 +199,7 @@ describe('BehaviorAnalysisView chart option stability (T10.150 motion-bug regres
       />,
     );
 
-    const group = screen.getByRole('group', { name: '行为分析时间范围' });
+    const group = screen.getByRole('group', { name: '统计时间范围' });
     expect(group).toHaveClass('segmented');
     expect(group).toHaveClass('tl-seg');
     const todayButton = screen.getByRole('button', { name: '今日' });
@@ -377,12 +377,14 @@ describe('BehaviorAnalysisView honesty notes (T10.164)', () => {
     renderView({ range: 'month', data: richData({ meta: { range: 'month', start: '2026-09-01', end: '2026-09-24' } }) });
     expect(screen.getByText(/^本月 · 2026-09-01 至 2026-09-24/)).toBeInTheDocument();
     expect(screen.queryByText(/近 30 天 ·/)).not.toBeInTheDocument();
-    for (const name of ['今日', '近 3 天', '近 7 天', '近 30 天']) {
-      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
-    }
+    // 与概览、明细同一组选项（评审 I6）：「本月」就是分段里选中的那一项。
+    const group = screen.getByRole('group', { name: '统计时间范围' });
+    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual(['今日', '本周', '本月', '今年', '总计', '自定义']);
+    expect(within(group).getByRole('button', { name: '本月' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).getByRole('button', { name: '今日' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('stops calling the same dates 近 7 天 on the next local day (review F10)', () => {
+  it('stops calling the same dates 最近 7 天 on the next local day (review F10)', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       vi.setSystemTime(new Date(2026, 8, 24, 23, 50));
@@ -392,11 +394,11 @@ describe('BehaviorAnalysisView honesty notes (T10.164)', () => {
         data: richData({ meta: { range: 'custom', start: '2026-09-18', end: '2026-09-24' } }),
       };
       const view = renderView(props);
-      expect(screen.getByRole('button', { name: '近 7 天' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText(/^最近 7 天 · 2026-09-18 至 2026-09-24/)).toBeInTheDocument();
       vi.setSystemTime(new Date(2026, 8, 25, 0, 10));
       // Any later render of the new day (a refresh, a hover state) re-judges the pick.
       view.rerender(<BehaviorAnalysisView loading={false} error={null} scope="local" onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} {...props} />);
-      expect(screen.getByRole('button', { name: '近 7 天' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.queryByText(/^最近 7 天 ·/)).not.toBeInTheDocument();
       expect(screen.getByText(/^自定义区间 · 2026-09-18 至 2026-09-24/)).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
@@ -412,8 +414,8 @@ describe('BehaviorAnalysisView honesty notes (T10.164)', () => {
       customRange: { start: localDay(start), end: localDay(end) },
       data: richData({ meta: { range: 'custom', start: localDay(start), end: localDay(end) } }),
     });
-    expect(screen.getByRole('button', { name: '近 7 天' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(new RegExp(`^近 7 天 · ${localDay(start)} 至 ${localDay(end)}`))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^自定义范围：/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(new RegExp(`^最近 7 天 · ${localDay(start)} 至 ${localDay(end)}`))).toBeInTheDocument();
   });
 });
 
@@ -1106,27 +1108,23 @@ describe('BehaviorAnalysisView axis labels (T10.164 review N3)', () => {
 });
 
 
-describe('BehaviorAnalysisView custom range (T10.300e)', () => {
-  it('reveals dates only on custom selection and validates form submission', () => {
+describe('BehaviorAnalysisView 范围控件与概览、明细同一套（评审 I6）', () => {
+  it('自定义日期走共用弹层：校验不过不提交，选「最近 3 天」直接应用', () => {
     const onRangeChange = vi.fn();
     render(<BehaviorAnalysisView data={buildData()} loading={false} error={null} scope="local" range="today" customRange={null} onRangeChange={onRangeChange} onRetry={noop} onViewLocal={noop} />);
-    expect(screen.queryByLabelText('自定义起始日期')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '自定义日期范围' })).not.toBeInTheDocument();
     expect(screen.getByText('已应用 2026-09-24 至 2026-09-24')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name:'自定义' }));
-    const start = screen.getByLabelText('自定义起始日期');
-    const end = screen.getByLabelText('自定义结束日期');
-    fireEvent.change(start, { target:{ value:'2026-09-24' } });
-    fireEvent.change(end, { target:{ value:'2026-09-23' } });
-    expect(end).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('button', { name:'分析区间' })).toBeDisabled();
-    fireEvent.submit(screen.getByRole('form', { name:'自定义行为分析区间' }));
+    fireEvent.click(screen.getByRole('button', { name: '自定义日期范围' }));
+    const dialog = screen.getByRole('dialog', { name: '自定义日期范围' });
+    fireEvent.change(within(dialog).getByLabelText('开始日期'), { target: { value: '2026-09-24' } });
+    fireEvent.change(within(dialog).getByLabelText('结束日期'), { target: { value: '2026-09-23' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '应用' }));
     expect(onRangeChange).not.toHaveBeenCalled();
-    fireEvent.change(end, { target:{ value:'2026-09-25' } });
-    expect(end).not.toHaveAttribute('aria-invalid');
-    fireEvent.submit(screen.getByRole('form', { name:'自定义行为分析区间' }));
-    expect(onRangeChange).toHaveBeenCalledWith('custom', { start:'2026-09-24', end:'2026-09-25' });
-    fireEvent.click(screen.getByRole('button', { name:'今日' }));
-    expect(screen.queryByLabelText('自定义起始日期')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('alert')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: '最近 3 天' }));
+    expect(onRangeChange).toHaveBeenCalledWith('custom', expect.objectContaining({ start: expect.any(String), end: expect.any(String) }));
+    fireEvent.click(screen.getByRole('button', { name: '本周' }));
+    expect(onRangeChange).toHaveBeenLastCalledWith('week');
   });
 });
 

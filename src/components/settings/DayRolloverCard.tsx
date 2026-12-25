@@ -1,6 +1,7 @@
 import { Sun } from 'lucide-react';
-import { SettingsCard, SettingsGroup, SettingsRow } from './SettingsPrimitives';
+import { SettingsCard, SettingsGroup, SettingsRow, useSettingAutoSave } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
+import { Select } from '../Select';
 
 /** 日切小时的可选值：后端 `settings.rs` 把 `day_rollover_hour` 夹在 0–6。 */
 export const DAY_ROLLOVER_HOURS = [0, 1, 2, 3, 4, 5, 6] as const;
@@ -9,7 +10,8 @@ export interface DayRolloverCardProps {
   /** 当前设置值；`undefined` 表示设置还没读到，控件先禁用。 */
   value: number | undefined;
   disabled?: boolean;
-  onChange: (next: number) => void;
+  /** 立即保存；返回（或 resolve 成）false 表示没存上，行内会给「重试」。 */
+  onChange: (next: number) => unknown;
 }
 
 /**
@@ -23,23 +25,29 @@ export interface DayRolloverCardProps {
 export function DayRolloverCard({ value, disabled = false, onChange }: DayRolloverCardProps) {
   useLang();
   const current = value ?? 0;
+  const save = useSettingAutoSave<'day_rollover_hour'>((_key: string, next: number) => onChange(next));
   return (
-    <SettingsCard title={t('dayRollover.card.title')} description={t('dayRollover.card.hint')}>
+    <SettingsCard id="settings-day-start" title={t('dayRollover.card.title')} description={t('dayRollover.card.hint')}>
       <SettingsGroup>
-        <SettingsRow label={t('dayRollover.card.title')} hint={t('dayRollover.note')} icon={Sun}>
-          <select
+        <SettingsRow
+          label={t('dayRollover.card.title')}
+          hint={t('dayRollover.note')}
+          icon={Sun}
+          saveFeedback={save.feedbackFor('day_rollover_hour')}
+        >
+          <Select
             className="settings-select"
             aria-label={t('dayRollover.select.aria')}
             value={current}
             disabled={disabled || value === undefined}
-            onChange={(event) => onChange(Number(event.target.value))}
+            onChange={(event) => save.change('day_rollover_hour', Number(event.target.value))}
           >
             {DAY_ROLLOVER_HOURS.map((hour) => (
               <option key={hour} value={hour}>
                 {hour === 0 ? t('dayRollover.option.zero') : t('dayRollover.option.hour', { hour })}
               </option>
             ))}
-          </select>
+          </Select>
         </SettingsRow>
       </SettingsGroup>
     </SettingsCard>

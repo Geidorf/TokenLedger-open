@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ScanStartupSection, parseExtraDirs } from "./ScanStartupSection";
@@ -374,5 +374,130 @@ describe("ScanStartupSection", () => {
     expect(screen.getByText(/可用比例最低的那条窗口/)).toBeInTheDocument();
     fireEvent.change(metric, { target: { value: "cost" } });
     expect(onSettingChange).toHaveBeenCalledWith("tray_text_metric", "cost");
+  });
+  describe("通用分区收进语言与起始时刻（评审 I11）", () => {
+    it("第一张卡是界面语言，最后是每天的起始时刻；标题不再有保存方式的小字", () => {
+      const onChange = vi.fn(() => true);
+      render(<ScanStartupSection {...props} dayRollover={{ value: 4, onChange }} />);
+      const section = document.getElementById("settings-scan")!;
+      expect(section.firstElementChild).toHaveTextContent("通用");
+      const titles = [...section.querySelectorAll(".settings-card-title")].map((title) => title.textContent);
+      expect(titles).toEqual(["界面语言", "扫描", "启动", "菜单栏与托盘", "每天的起始时刻"]);
+      expect(screen.queryByText("这里的常用开关和间隔会自动保存。")).toBeNull();
+      // 稳定的卡片锚点。
+      expect(document.getElementById("settings-language")).toContainElement(screen.getByRole("combobox", { name: "界面语言" }));
+      expect(document.getElementById("settings-day-start")).toContainElement(screen.getByRole("combobox", { name: "每天的起始时刻" }));
+    });
+
+    it("起始时刻选中即保存，存上后在原位说已保存", async () => {
+      const onChange = vi.fn(async () => true);
+      render(<ScanStartupSection {...props} dayRollover={{ value: 0, onChange }} />);
+      fireEvent.change(screen.getByRole("combobox", { name: "每天的起始时刻" }), { target: { value: "4" } });
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(4);
+      const card = document.getElementById("settings-day-start")!;
+      await waitFor(() => expect(card.querySelector(".settings-save-status")).toHaveTextContent("已保存"));
+    });
+
+    it("不传起始时刻就不渲染那张卡", () => {
+      render(<ScanStartupSection {...props} />);
+      expect(screen.queryByRole("combobox", { name: "每天的起始时刻" })).toBeNull();
+    });
+  });
+
+  describe("自动保存的回应、防抖与不丢输入（评审 I11）", () => {
+    const dirs = () => screen.getByRole("textbox", { name: "额外的 Codex 日志目录" });
+
+    it("扫描间隔没存上：原位提示，重试用同一个值", async () => {
+      const onSettingChange = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      render(<ScanStartupSection {...props} onSettingChange={onSettingChange} />);
+      fireEvent.change(screen.getByRole("combobox", { name: "扫描间隔" }), { target: { value: "300" } });
+      expect(await screen.findByRole("alert")).toHaveTextContent("没有保存");
+      fireEvent.click(screen.getByRole("button", { name: "重试保存：扫描本地日志" }));
+      expect(onSettingChange).toHaveBeenLastCalledWith("scan_interval_secs", 300);
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      expect(screen.getByText("已保存")).toBeInTheDocument();
+    });
+
+    it("目录停手一秒后自动保存，连续输入只存最后一次", () => {
+      vi.useFakeTimers();
+      try {
+        const onSettingChange = vi.fn();
+        render(<ScanStartupSection {...props} appSettings={{ ...props.appSettings, codex_extra_dirs: [] }} onSettingChange={onSettingChange} />);
+        fireEvent.focus(dirs());
+        fireEvent.change(dirs(), { target: { value: "~/co" } });
+        act(() => { vi.advanceTimersByTime(600); });
+        fireEvent.change(dirs(), { target: { value: "~/codex" } });
+        act(() => { vi.advanceTimersByTime(900); });
+        expect(onSettingChange).not.toHaveBeenCalled();
+        act(() => { vi.advanceTimersByTime(200); });
+        expect(onSettingChange).toHaveBeenCalledExactlyOnceWith("codex_extra_dirs", ["~/codex"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("还没到时间就离开设置页或窗口被隐藏：立刻提交，输入不丢", () => {
+      const onSettingChange = vi.fn();
+      const view = render(<ScanStartupSection {...props} appSettings={{ ...props.appSettings, codex_extra_dirs: [] }} onSettingChange={onSettingChange} />);
+      fireEvent.focus(dirs());
+      fireEvent.change(dirs(), { target: { value: "~/a" } });
+      fireEvent(window, new Event("pagehide"));
+      expect(onSettingChange).toHaveBeenCalledExactlyOnceWith("codex_extra_dirs", ["~/a"]);
+
+      fireEvent.change(dirs(), { target: { value: "~/a\n~/b" } });
+      view.unmount();
+      expect(onSettingChange).toHaveBeenLastCalledWith("codex_extra_dirs", ["~/a", "~/b"]);
+    });
+
+    it("保存期间不禁用文本框，也不拿存回来的结果覆盖正在输入的草稿", () => {
+      const onSettingChange = vi.fn();
+      const view = render(<ScanStartupSection {...props} appSettings={{ ...props.appSettings, codex_extra_dirs: [] }} onSettingChange={onSettingChange} />);
+      fireEvent.focus(dirs());
+      fireEvent.change(dirs(), { target: { value: "~/a\n" } });
+      view.rerender(<ScanStartupSection {...props}
+        appSettings={{ ...props.appSettings, codex_extra_dirs: ["~/a"] }}
+        busy={{ ...props.busy, settings: true }}
+        onSettingChange={onSettingChange}
+      />);
+      expect(dirs()).toBeEnabled();
+      expect(dirs()).toHaveValue("~/a\n");
+      fireEvent.change(dirs(), { target: { value: "~/a\n~/b" } });
+      expect(dirs()).toHaveValue("~/a\n~/b");
+    });
+
+    it("「浏览…」选中的文件夹追加成新的一行并立刻保存，结果在原位显示；文本框仍可手输", async () => {
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === "get_autostart_status") return autostartStatus({ supported: false, enabled: null });
+        if (command === "pick_local_path") return "/data/codex-home";
+        throw new Error("unknown command");
+      });
+      const onSettingChange = vi.fn().mockResolvedValue(true);
+      const view = render(<ScanStartupSection {...props} appSettings={{ ...props.appSettings, codex_extra_dirs: ["~/a"] }} onSettingChange={onSettingChange} />);
+      fireEvent.click(screen.getByRole("button", { name: "为「额外的 Codex 日志目录」选择文件夹" }));
+      await waitFor(() => expect(onSettingChange).toHaveBeenCalledExactlyOnceWith("codex_extra_dirs", ["~/a", "/data/codex-home"]));
+      expect(invokeMock).toHaveBeenCalledWith("pick_local_path", { kind: "folder" });
+      expect(dirs()).toHaveValue("~/a\n/data/codex-home");
+      expect(await screen.findByText("已保存")).toBeInTheDocument();
+      expect(dirs()).toBeEnabled();
+
+      // 存上之后再选同一个文件夹：去重后没有变化，不重复保存。
+      view.rerender(<ScanStartupSection {...props} appSettings={{ ...props.appSettings, codex_extra_dirs: ["~/a", "/data/codex-home"] }} onSettingChange={onSettingChange} />);
+      fireEvent.click(screen.getByRole("button", { name: "为「额外的 Codex 日志目录」选择文件夹" }));
+      await waitFor(() => expect(invokeMock.mock.calls.filter(([command]) => command === "pick_local_path")).toHaveLength(2));
+      await waitFor(() => expect(screen.getByRole("button", { name: "为「额外的 Codex 日志目录」选择文件夹" })).toBeEnabled());
+      expect(onSettingChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("目录没存上：草稿留着，原位重试", async () => {
+      const onSettingChange = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      render(<ScanStartupSection {...props} appSettings={{ ...props.appSettings, codex_extra_dirs: [] }} onSettingChange={onSettingChange} />);
+      fireEvent.focus(dirs());
+      fireEvent.change(dirs(), { target: { value: "~/codex" } });
+      fireEvent.blur(dirs());
+      expect(await screen.findByRole("alert")).toHaveTextContent("没有保存");
+      expect(dirs()).toHaveValue("~/codex");
+      fireEvent.click(screen.getByRole("button", { name: "重试保存：额外的 Codex 日志目录" }));
+      expect(onSettingChange).toHaveBeenLastCalledWith("codex_extra_dirs", ["~/codex"]);
+    });
   });
 });

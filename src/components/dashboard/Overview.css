@@ -242,19 +242,21 @@
     .dashboard-stack .quota-highlights { padding-bottom: 9px; }
     .dashboard-stack .quota-highlight { row-gap: 4px; }
     .dashboard-stack .comparison-trend-panel[data-comparison] {
-      grid-template-columns: auto minmax(0, 1fr) minmax(300px, 25%);
+      /* 第三列只在视角切换比读数列宽时才撑开（英文三枚按钮约 360px）：切换不再压到图例上，
+         图例放不下时在自己的列里换行。 */
+      grid-template-columns: auto minmax(0, 1fr) auto minmax(300px, 25%);
       grid-template-rows: auto auto auto minmax(220px, 1fr);
       grid-template-areas:
-        "title legend tracks"
-        "controls controls controls"
-        "alert alert alert"
-        "plot plot readings";
+        "title legend tracks tracks"
+        "controls controls controls controls"
+        "alert alert alert alert"
+        "plot plot plot readings";
       padding-block: 9px;
     }
     .dashboard-stack .comparison-trend-panel[data-comparison] .comparison-panel-head { display: contents; }
     .dashboard-stack .comparison-panel-head > :first-child { grid-area: title; align-self: center; }
     .dashboard-stack .trend-track-control { grid-area: tracks; justify-self: end; }
-    .dashboard-stack .comparison-period-summary { align-self: center; }
+    .dashboard-stack .comparison-trend-panel[data-comparison] .comparison-period-summary { align-self: center; gap: 2px 20px; }
     .dashboard-stack .comparison-kpis,
     .dashboard-stack .comparison-trend-panel[data-comparison] .chart-fill { margin-top: 3px; }
   }

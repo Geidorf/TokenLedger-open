@@ -2,6 +2,7 @@ import { localDateKey } from './utils/localDate';
 import { emit } from '@tauri-apps/api/event';
 import { mockUsageAnomalyCommand } from './devMockUsageAnomaly';
 import { mockAlertWebhookCommand, resetMockAlertWebhooks } from './devMockAlertWebhook';
+import { mockDesktopHelperCommand } from './devMockDesktopHelpers';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import packageJson from '../package.json';
 import bundledPrices from '../src-tauri/prices.json';
@@ -44,7 +45,7 @@ import type { EntityKind } from './types';
 import { handleGatewayMock, resetGatewayMockToFresh } from './features/gateway/devMock';
 import { mockWallpaperPreview } from './devMockWallpaperPreview';
 import { SESSION_DETAIL_FIXTURE_ID, sessionDetailFixtureRows } from './devMockSessionDetail';
-import { attachE2eHarness, resolveE2eOverride } from './devMockE2e';
+import { attachE2eHarness, resolveE2eOverride, e2eHold, e2eInitialModelAccess } from './devMockE2e';
 import type { BudgetRule, BudgetSettings } from './utils/contracts/budget';
 import type { LocalBackupHold } from './components/settings/LocalBackupCard';
 
@@ -2108,10 +2109,12 @@ export function installDevMockTauri() {
     mockSettings = { ...mockSettings, model_access_enabled: fresh === 'gateway', routing_publish_enabled: false };
     resetGatewayMockToFresh();
   }
+  const initialModelAccess = e2eInitialModelAccess();
+  if (initialModelAccess !== undefined) mockSettings = { ...mockSettings, model_access_enabled: initialModelAccess };
   resetMockProjectDimension();
   resetMockAlertWebhooks();
   attachE2eHarness();
-  mockIPC((cmd, args) => {
+  const respond = (cmd: string, args: unknown): unknown => {
     const e2e = resolveE2eOverride(cmd, args);
     if (e2e.hit) return e2e.value;
     const payload = args && typeof args === 'object' && !Array.isArray(args)
@@ -2121,6 +2124,8 @@ export function installDevMockTauri() {
     if (anomaly.handled) return anomaly.value;
     const webhook = mockAlertWebhookCommand(cmd, payload);
     if (webhook.handled) return webhook.value;
+    const helper = mockDesktopHelperCommand(cmd, payload, mockFreshInstall);
+    if (helper.handled) return helper.value;
     switch (cmd) {
       case 'get_device_id':
         return 'Studio-PC';
@@ -2718,5 +2723,10 @@ export function installDevMockTauri() {
         return { message: 'mock: 未实现的命令 ' + cmd };
       }
     }
+  };
+  mockIPC((cmd, args) => {
+    // 用例按住的命令等放行后再回包；其余照常同步回。
+    const hold = e2eHold(cmd);
+    return hold ? hold.then(() => respond(cmd, args)) : respond(cmd, args);
   }, { shouldMockEvents: true });
 }

@@ -96,21 +96,24 @@ pub(crate) fn claude_log_candidates_for(
     paths
 }
 
-pub(crate) fn discover_claude_log_roots() -> Vec<PathBuf> {
+/// 本机环境下会去找 Claude 日志的全部位置，不看是否存在。
+pub(crate) fn claude_log_candidates() -> Vec<PathBuf> {
     let home = get_home_dir();
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
     let local_appdata = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     let xdg_config_home = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-    let candidates = claude_log_candidates_for(
+    claude_log_candidates_for(
         current_claude_host_platform(),
         &home,
         appdata.as_deref(),
         local_appdata.as_deref(),
         xdg_config_home.as_deref(),
-    );
+    )
+}
 
+pub(crate) fn discover_claude_log_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    for candidate in candidates {
+    for candidate in claude_log_candidates() {
         match fs::metadata(&candidate) {
             Ok(metadata) if metadata.is_dir() => {}
             Ok(_) => continue,

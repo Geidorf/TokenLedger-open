@@ -29,6 +29,7 @@ import {
 import { ProviderIcon, Sheet } from './ui';
 import { t, useLang } from '../../i18n';
 import type { GatewayNotify } from './types';
+import { Select } from '../../components/Select';
 
 interface PageProps {
   onNotify: GatewayNotify;
@@ -203,12 +204,12 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
       <label className="mw-field"><span>{t('providers.form.baseUrl')}</span><input value={form.baseUrl} onChange={(event) => set({ baseUrl: event.target.value })} placeholder="https://relay.example.com/v1" required /><small>{t(form.wire === 'anthropic' ? 'providers.form.baseUrlAnthropic' : 'providers.form.baseUrlOpenai')}</small></label>
       <label className="mw-field">
         <span>{t('providers.form.wire')}</span>
-        <select className="mw-native-select" value={form.wire} onChange={(event) => set({ wire: event.target.value as WireApi })}>
+        <Select className="mw-native-select" value={form.wire} onChange={(event) => set({ wire: event.target.value as WireApi })}>
           {WIRE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        </Select>
         <small>{t('providers.form.wireHint')}</small>
       </label>
-      <label className="mw-field"><span>{t('providers.form.auth')}</span><select className="mw-native-select" value={form.authMode ?? 'key'} onChange={(event) => set({ authMode: event.target.value as AuthMode })}><option value="key">API key</option><option value="none">{t('providers.form.authNone')}</option></select><small>{t('providers.form.authHint')}</small></label>
+      <label className="mw-field"><span>{t('providers.form.auth')}</span><Select className="mw-native-select" value={form.authMode ?? 'key'} onChange={(event) => set({ authMode: event.target.value as AuthMode })}><option value="key">API key</option><option value="none">{t('providers.form.authNone')}</option></Select><small>{t('providers.form.authHint')}</small></label>
       <label className="mw-field"><span>{t('providers.form.models')}</span><textarea rows={3} value={form.models} onChange={(event) => set({ models: event.target.value })} placeholder={t('providers.form.modelsPlaceholder')} /><small>{t('providers.form.modelsHint')}</small></label>
       <Disclosure open={form.authMode !== 'none'}>
         <label className="mw-field">

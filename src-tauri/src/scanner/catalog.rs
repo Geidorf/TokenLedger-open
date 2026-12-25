@@ -7,29 +7,39 @@
 //! 占位名是否真是它写出的；兜底价与分档在 `pricing/tests/price_override_tests.rs` 逐个写死。
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
-use super::antigravity::ANTIGRAVITY_CHECKPOINT_SOURCE_KIND;
+use super::antigravity::{antigravity_brain_roots, ANTIGRAVITY_CHECKPOINT_SOURCE_KIND};
 use super::checkpoints::SourceCursorMap;
-use super::cline::{scan_cline_family, CLINE_FAMILY_CHECKPOINT_SOURCE_KIND};
-use super::copilot::{scan_copilot, COPILOT_CLI_CHECKPOINT_SOURCE_KIND};
-use super::dsh::{scan_dsh, DSH_CHECKPOINT_SOURCE_KIND};
-use super::gemini::{scan_gemini, GEMINI_CLI_CHECKPOINT_SOURCE_KIND};
-use super::goose::scan_goose;
-use super::grok::{scan_grok, GROK_CHECKPOINT_SOURCE_KIND};
-use super::helpers::opencode_like_db_path;
-use super::kimi::{
-    scan_kimi, scan_kimi_desktop, KIMI_CHECKPOINT_SOURCE_KIND, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND,
+use super::claude::claude_log_candidates;
+use super::cline::{
+    cline_family_task_roots, scan_cline_family, CLINE_FAMILY_CHECKPOINT_SOURCE_KIND,
 };
-use super::minimax::scan_minimax_marvis_incremental;
+use super::codex::{codex_scan_roots, CodexEnvDirs};
+use super::copilot::{copilot_session_state_dir, scan_copilot, COPILOT_CLI_CHECKPOINT_SOURCE_KIND};
+use super::dsh::{dsh_sessions_root, scan_dsh, DSH_CHECKPOINT_SOURCE_KIND};
+use super::gemini::{
+    gemini_chats_root, gemini_home_dir, scan_gemini, GEMINI_CLI_CHECKPOINT_SOURCE_KIND,
+};
+use super::goose::{goose_db_candidates, scan_goose};
+use super::grok::{grok_home, scan_grok, GROK_CHECKPOINT_SOURCE_KIND};
+use super::helpers::{get_home_dir, opencode_like_db_path};
+use super::kimi::{
+    kimi_desktop_wire_candidates, kimi_wire_candidates, scan_kimi, scan_kimi_desktop,
+    KIMI_CHECKPOINT_SOURCE_KIND, KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND,
+};
+use super::minimax::{minimax_database_candidates, scan_minimax_marvis_incremental};
 use super::other_tools::{
-    scan_deepseekgui, scan_hermes, scan_opencode_like, scan_qclaw, scan_tencent_marvis, scan_trae,
-    scan_workbuddy, scan_zcode, DEEPSEEKGUI_CHECKPOINT_SOURCE_KIND, TRAE_CHECKPOINT_SOURCE_KIND,
+    deepseekgui_threads_dir, hermes_state_db_path, qclaw_locations, scan_deepseekgui, scan_hermes,
+    scan_opencode_like, scan_qclaw, scan_tencent_marvis, scan_trae, scan_workbuddy, scan_zcode,
+    tencent_marvis_user_dir, trae_locations, workbuddy_locations, zcode_db_path,
+    DEEPSEEKGUI_CHECKPOINT_SOURCE_KIND, TRAE_CHECKPOINT_SOURCE_KIND,
     WORKBUDDY_PROJECT_CHECKPOINT_SOURCE_KIND,
 };
-use super::pi::{scan_pi, PI_CHECKPOINT_SOURCE_KIND};
-use super::qwen::{scan_qwen, QWEN_CODE_CHECKPOINT_SOURCE_KIND};
-use super::reasonix::scan_reasonix;
-use super::types::LogRecord;
+use super::pi::{pi_session_roots, scan_pi, PI_CHECKPOINT_SOURCE_KIND};
+use super::qwen::{qwen_projects_roots, scan_qwen, QWEN_CODE_CHECKPOINT_SOURCE_KIND};
+use super::reasonix::{reasonix_data_bases, scan_reasonix};
+use super::types::{LogRecord, ScanOptions};
 use crate::db::{ScanCheckpoint, ScanSourceCursor};
 
 pub(crate) struct ScanTool {
@@ -42,6 +52,9 @@ pub(crate) struct ScanTool {
     /// 来源没给型号时扫描器写的占位名，不进待定价型号列表。
     pub(crate) placeholder_models: &'static [&'static str],
     pub(crate) flow: ScanFlow,
+    /// 这个扫描器会去读的目录或数据库文件，按本机环境展开，不看是否存在。
+    /// 扫描入口自己也从同一组函数取位置；界面上「去哪里找」只读这里。
+    pub(crate) locations: fn(&ScanOptions) -> Vec<PathBuf>,
 }
 
 /// 账本里的一个工具身份。
@@ -140,13 +153,20 @@ impl ScanFlow {
     }
 }
 
+fn opencode_db() -> PathBuf {
+    opencode_like_db_path("opencode")
+}
+
+fn kilo_db() -> PathBuf {
+    opencode_like_db_path("kilo")
+}
+
 fn scan_opencode(
     logs: &mut Vec<LogRecord>,
     cursors: &SourceCursorMap,
     pending_cursors: &mut Vec<ScanSourceCursor>,
 ) -> usize {
-    let db_path = opencode_like_db_path("opencode");
-    scan_opencode_like(logs, "opencode", &db_path, cursors, pending_cursors)
+    scan_opencode_like(logs, "opencode", &opencode_db(), cursors, pending_cursors)
 }
 
 fn scan_kilo(
@@ -154,8 +174,7 @@ fn scan_kilo(
     cursors: &SourceCursorMap,
     pending_cursors: &mut Vec<ScanSourceCursor>,
 ) -> usize {
-    let db_path = opencode_like_db_path("kilo");
-    scan_opencode_like(logs, "kilo", &db_path, cursors, pending_cursors)
+    scan_opencode_like(logs, "kilo", &kilo_db(), cursors, pending_cursors)
 }
 
 fn scan_minimax(
@@ -168,11 +187,27 @@ fn scan_minimax(
     // exists — a stable rule that cannot flip between scan passes.
     scan_minimax_marvis_incremental(
         logs,
-        opencode_like_db_path("opencode").exists(),
-        opencode_like_db_path("kilo").exists(),
+        opencode_db().exists(),
+        kilo_db().exists(),
         cursors,
         pending_cursors,
     )
+}
+
+fn codex_locations(options: &ScanOptions) -> Vec<PathBuf> {
+    codex_scan_roots(
+        &get_home_dir(),
+        &CodexEnvDirs::from_env(),
+        &options.codex_extra_dirs,
+    )
+    .roots
+}
+
+fn cline_locations(_: &ScanOptions) -> Vec<PathBuf> {
+    cline_family_task_roots(&get_home_dir())
+        .into_iter()
+        .map(|(_, root)| root)
+        .collect()
 }
 
 // 由不止一个扫描器写入的身份与前缀。
@@ -189,6 +224,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("claude_", SourceFamily::Claude)],
         placeholder_models: &["claude-unknown"],
         flow: ScanFlow::Claude,
+        locations: |_| claude_log_candidates(),
     },
     ScanTool {
         id: "codex",
@@ -196,6 +232,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("codex_", SourceFamily::Codex)],
         placeholder_models: &["codex-agent"],
         flow: ScanFlow::Codex,
+        locations: codex_locations,
     },
     ScanTool {
         id: "opencode",
@@ -203,6 +240,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("opencode_", SourceFamily::OpenCode)],
         placeholder_models: &["opencode-model"],
         flow: ScanFlow::Cursored(scan_opencode),
+        locations: |_| vec![opencode_db()],
     },
     ScanTool {
         id: "kilo",
@@ -210,6 +248,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("kilo_", SourceFamily::Kilo)],
         placeholder_models: &["kilo-model"],
         flow: ScanFlow::Cursored(scan_kilo),
+        locations: |_| vec![kilo_db()],
     },
     ScanTool {
         id: "antigravity",
@@ -217,6 +256,11 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("antigravity_", SourceFamily::Antigravity)],
         placeholder_models: &["antigravity-unknown", "gemini-3.5-flash-agent"],
         flow: ScanFlow::Antigravity,
+        locations: |_| {
+            antigravity_brain_roots(&get_home_dir())
+                .map(|(root, _)| root)
+                .into()
+        },
     },
     ScanTool {
         id: "minimax",
@@ -225,6 +269,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("mavis_", SourceFamily::MiniMax)],
         placeholder_models: &["minimax-unknown", "minimax-model"],
         flow: ScanFlow::Cursored(scan_minimax),
+        locations: |_| minimax_database_candidates(&get_home_dir()).into(),
     },
     ScanTool {
         id: "tencent-marvis",
@@ -232,6 +277,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("marvis_tencent_", SourceFamily::MarvisTencent)],
         placeholder_models: &["marvis-unknown"],
         flow: ScanFlow::Cursored(scan_tencent_marvis),
+        locations: |_| vec![tencent_marvis_user_dir()],
     },
     ScanTool {
         id: "workbuddy",
@@ -243,6 +289,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         ],
         placeholder_models: &["workbuddy-model", "workbuddy-workbuddy-agent"],
         flow: ScanFlow::Checkpointed(WORKBUDDY_PROJECT_CHECKPOINT_SOURCE_KIND, scan_workbuddy),
+        locations: |_| workbuddy_locations(),
     },
     ScanTool {
         id: "qclaw",
@@ -250,6 +297,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("qclaw_jsonl_", SourceFamily::Qclaw), HERMES_ROWS],
         placeholder_models: &["qclaw-model", "hermes-model"],
         flow: ScanFlow::Full(scan_qclaw),
+        locations: |_| qclaw_locations(&get_home_dir()).into(),
     },
     ScanTool {
         id: "hermes",
@@ -257,6 +305,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[HERMES_ROWS],
         placeholder_models: &["hermes-agent"],
         flow: ScanFlow::Full(scan_hermes),
+        locations: |_| vec![hermes_state_db_path(&get_home_dir())],
     },
     ScanTool {
         id: "reasonix",
@@ -264,6 +313,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("reasonix_", SourceFamily::Reasonix)],
         placeholder_models: &["reasonix-agent"],
         flow: ScanFlow::Full(scan_reasonix),
+        locations: |_| reasonix_data_bases(),
     },
     ScanTool {
         id: "trae",
@@ -273,6 +323,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("trae_", SourceFamily::Trae)],
         placeholder_models: &["trae-unknown"],
         flow: ScanFlow::Checkpointed(TRAE_CHECKPOINT_SOURCE_KIND, scan_trae),
+        locations: |_| trae_locations(),
     },
     ScanTool {
         id: "deepseekgui",
@@ -281,6 +332,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("deepseekgui_", SourceFamily::DeepSeekGui)],
         placeholder_models: &["deepseek-unknown"],
         flow: ScanFlow::Checkpointed(DEEPSEEKGUI_CHECKPOINT_SOURCE_KIND, scan_deepseekgui),
+        locations: |_| vec![deepseekgui_threads_dir()],
     },
     ScanTool {
         id: "dsh",
@@ -288,6 +340,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("dsh_", SourceFamily::Dsh)],
         placeholder_models: &["dsh-unknown"],
         flow: ScanFlow::Checkpointed(DSH_CHECKPOINT_SOURCE_KIND, scan_dsh),
+        locations: |_| vec![dsh_sessions_root(&get_home_dir())],
     },
     ScanTool {
         id: "grok",
@@ -295,6 +348,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("grok_", SourceFamily::Grok)],
         placeholder_models: &["grok-unknown"],
         flow: ScanFlow::Checkpointed(GROK_CHECKPOINT_SOURCE_KIND, scan_grok),
+        locations: |_| vec![grok_home(&get_home_dir())],
     },
     ScanTool {
         id: "gemini",
@@ -302,6 +356,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("gemini_cli_", SourceFamily::Gemini)],
         placeholder_models: &["gemini-unknown"],
         flow: ScanFlow::Checkpointed(GEMINI_CLI_CHECKPOINT_SOURCE_KIND, scan_gemini),
+        locations: |_| vec![gemini_chats_root(&gemini_home_dir())],
     },
     ScanTool {
         id: "zcode",
@@ -309,6 +364,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("zcode_", SourceFamily::Zcode)],
         placeholder_models: &[],
         flow: ScanFlow::Full(scan_zcode),
+        locations: |_| vec![zcode_db_path(&get_home_dir())],
     },
     ScanTool {
         id: "kimi",
@@ -316,6 +372,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("kimi_", SourceFamily::Kimi)],
         placeholder_models: &["kimi-unknown"],
         flow: ScanFlow::Checkpointed(KIMI_CHECKPOINT_SOURCE_KIND, scan_kimi),
+        locations: |_| kimi_wire_candidates(&get_home_dir()),
     },
     ScanTool {
         id: "kimidesktop",
@@ -323,6 +380,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("kimidesktop_", SourceFamily::KimiDesktop)],
         placeholder_models: &["kimi-unknown"],
         flow: ScanFlow::Checkpointed(KIMI_DESKTOP_CHECKPOINT_SOURCE_KIND, scan_kimi_desktop),
+        locations: |_| kimi_desktop_wire_candidates(),
     },
     ScanTool {
         id: "pi",
@@ -333,6 +391,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("pi_", SourceFamily::Pi)],
         placeholder_models: &["pi-unknown"],
         flow: ScanFlow::Checkpointed(PI_CHECKPOINT_SOURCE_KIND, scan_pi),
+        locations: |_| pi_session_roots(&get_home_dir()),
     },
     ScanTool {
         id: "qwen",
@@ -340,6 +399,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("qwen_", SourceFamily::Qwen)],
         placeholder_models: &["qwen-unknown"],
         flow: ScanFlow::Checkpointed(QWEN_CODE_CHECKPOINT_SOURCE_KIND, scan_qwen),
+        locations: |_| qwen_projects_roots(),
     },
     ScanTool {
         id: "copilot",
@@ -347,6 +407,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("copilot_", SourceFamily::Copilot)],
         placeholder_models: &["copilot-unknown"],
         flow: ScanFlow::Checkpointed(COPILOT_CLI_CHECKPOINT_SOURCE_KIND, scan_copilot),
+        locations: |_| vec![copilot_session_state_dir()],
     },
     ScanTool {
         id: "cline",
@@ -362,6 +423,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         ],
         placeholder_models: &["cline-unknown", "roo-unknown", "kilocode-unknown"],
         flow: ScanFlow::Checkpointed(CLINE_FAMILY_CHECKPOINT_SOURCE_KIND, scan_cline_family),
+        locations: cline_locations,
     },
     ScanTool {
         id: "goose",
@@ -369,6 +431,7 @@ pub(crate) static SCAN_TOOLS: &[ScanTool] = &[
         sources: &[source("goose_", SourceFamily::Unknown)],
         placeholder_models: &["goose-unknown"],
         flow: ScanFlow::Cursored(scan_goose),
+        locations: |_| goose_db_candidates(&get_home_dir()),
     },
 ];
 

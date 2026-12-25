@@ -182,7 +182,8 @@ test.describe('概览：预算进度', () => {
 
     await page.getByRole('button', { name: '去设置与云端检查云端状态' }).click();
     await expect(page.getByRole('button', { name: '退出云端账户' })).toBeEnabled();
-    await page.getByRole('navigation', { name: '主要页面导航' }).getByRole('button', { name: '用量', exact: true }).click();
+    // 模型接入关着时顶栏没有一级分段，设置页头上有「用量」回程。
+    await page.locator('.toolbar-back').click();
     await expect(card).toContainText('150%');
     const cloud = page.getByRole('group', { name: '数据范围', exact: true }).getByRole('button', { name: '云端汇总' });
     await cloud.click();

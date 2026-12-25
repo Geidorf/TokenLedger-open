@@ -30,6 +30,10 @@ export interface GatewayStatus {
   error?: string | null;
   providerCount: number;
   enabledCount: number;
+  /** 正在处理（响应体未读完也算）的请求数；没在监听时为 0。旧版后端没有这个字段。 */
+  activeRequests?: number;
+  /** 同时处理的请求上限；超出的请求直接收到 503。旧版后端没有这个字段。 */
+  maxActiveRequests?: number;
 }
 
 export interface ProviderRecord {

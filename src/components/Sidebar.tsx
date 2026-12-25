@@ -1,10 +1,11 @@
-import { Cloud, Image as ImageIcon, LoaderCircle, Monitor, RefreshCw, Settings, Share2 } from 'lucide-react';
-import { useState } from 'react';
+import { Cloud, Image as ImageIcon, LoaderCircle, Monitor, RefreshCw, Settings } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
 import { TokenLedgerIcon } from './brand/TokenLedgerIcon';
 import type { Tab, CloudStatus } from '../types';
 import { isUsageTab } from '../types';
 import { showsWindowsLockscreenControls } from '../utils/frontendContracts';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
+import { useExitTransition } from '../hooks/useExitTransition';
 import { handleWindowDragDoubleClick, handleWindowDragMouseDown } from './AppHeader';
 import { t, useLang } from '../i18n';
 
@@ -23,10 +24,13 @@ interface SidebarProps {
   onSync: () => void;
   onCheckCloudStatus?: () => void;
   onWallpaper: (target: 'desktop' | 'lockscreen') => void;
-  onOpenShareCard?: () => void;
   wallpaperBusy: boolean;
   appVersion: string;
-  /** 模型接入总开关（U-112）；关闭时不显示 Agent、供应商、网关、路由四个入口。 */
+  /**
+   * 模型接入总开关（U-112）。只有明确打开时才出现一级分段（用量、Agent、供应商、网关、路由）；
+   * 关闭或设置还没读到时只剩「用量」一页，一页不成导航，整条分段不画（评审 I1）。
+   */
+  modelAccessEnabled?: boolean;
 }
 
 export interface CloudSidebarStatusCopy {
@@ -76,8 +80,8 @@ interface NavItem {
 }
 
 /**
- * 顶栏一级分段顺序：Agent、供应商、网关、路由、用量；设置收进右侧齿轮。
- * 用量的四个子页（概览、请求、会话、额度）由页头的二级分段切换（见 AppHeader）。
+ * 顶栏一级分段顺序：用量在最前，其后是模型接入的 Agent、供应商、网关、路由；设置收进右侧齿轮。
+ * 用量的子页（概览、请求、会话、额度、报告）由页头的二级分段切换（见 AppHeader）。
  */
 const USAGE_NAV_ITEM: NavItem = { id: 'dashboard', get label() { return t('shell.nav.usage'); }, matches: isUsageTab };
 
@@ -100,8 +104,8 @@ function hasNativeVibrancy() {
 }
 
 /**
- * 窗口顶栏：左侧品牌，中间一级页面分段，右侧扫描、同步、
- * 战报、壁纸与设置等图标动作。整条栏是窗口拖动区，控件除外。
+ * 窗口顶栏：左侧品牌，中间一级页面分段（模型接入打开时才有），右侧扫描、同步、
+ * 壁纸与设置等全局图标动作。整条栏是窗口拖动区，控件除外。
  */
 export function Sidebar({
   activeTab,
@@ -116,14 +120,22 @@ export function Sidebar({
   onSync,
   onCheckCloudStatus,
   onWallpaper,
-  onOpenShareCard,
   wallpaperBusy,
   appVersion,
+  modelAccessEnabled,
 }: SidebarProps) {
   const showLockscreenControls = showsWindowsLockscreenControls();
   // The active page's thumb slides between segments (T10.150); items keep aria-current.
   const navIndicatorRef = useSegmentedIndicator<HTMLElement>('[aria-current="page"]');
   const [nativeVibrancy] = useState(hasNativeVibrancy);
+  const showNav = modelAccessEnabled === true;
+  // 分段随总开关出现与消失：出现用 CSS 入场，消失留一份副本淡出（useExitTransition）。
+  const navRef = useRef<HTMLElement | null>(null);
+  useExitTransition(navRef, showNav);
+  const attachNav = useCallback((element: HTMLElement | null) => {
+    navRef.current = element;
+    navIndicatorRef(element);
+  }, [navIndicatorRef]);
   // Labels read the current language directly; subscribing re-renders the bar when it changes.
   useLang();
 
@@ -168,14 +180,15 @@ export function Sidebar({
     : t('shell.sync.recoverVerify');
   const syncRecoveryLabel = t(!cloudStatusKnown ? 'shell.sync.recoverCheckShort' : !cloudAuthenticated ? 'shell.sync.recoverSignInShort' : 'shell.sync.recoverVerifyShort');
   const settingsActive = activeTab === 'settings';
-  // 一级入口常驻：总开关关闭时这些页面仍然可达，页内自己说明「模型接入已关闭」以及怎么打开。
-  // 曾按总开关把四个页面从导航里整段摘掉，结果是用户无从发现这些功能，且深链会落回概览。
-  const navItems = [...MODEL_NAV_ITEMS, USAGE_NAV_ITEM];
+  // 此刻没用的就不出现（评审 I1）：总开关关着时这四页没有内容可看，入口留在设置的「模型接入」分区；
+  // 深链与旧 hash 由 App 改落到那个分区并说明，不会白屏。
+  const navItems = [USAGE_NAV_ITEM, ...MODEL_NAV_ITEMS];
 
   return (
     <header
       className="app-topbar window-drag-surface"
       data-vibrancy={nativeVibrancy ? 'native' : undefined}
+      data-nav={showNav ? 'pages' : 'none'}
       onMouseDown={handleWindowDragMouseDown}
       onDoubleClick={handleWindowDragDoubleClick}
     >
@@ -184,22 +197,29 @@ export function Sidebar({
         <span className="topbar-title">TokenLedger</span>
       </div>
 
-      <nav ref={navIndicatorRef} className="topbar-nav tl-seg" data-window-drag-block aria-label={t('shell.nav.aria')}>
-        {navItems.map((item) => {
-          const current = item.matches(activeTab);
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`topbar-nav-item${current ? ' is-active' : ''}`}
-              aria-current={current ? 'page' : undefined}
-              onClick={() => onTabChange(current ? activeTab : item.id)}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
+      {showNav && (
+        <nav
+          ref={attachNav}
+          className="topbar-nav tl-seg"
+          data-window-drag-block
+          aria-label={t('shell.nav.aria')}
+        >
+          {navItems.map((item) => {
+            const current = item.matches(activeTab);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`topbar-nav-item${current ? ' is-active' : ''}`}
+                aria-current={current ? 'page' : undefined}
+                onClick={() => onTabChange(current ? activeTab : item.id)}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       <div className="topbar-actions" data-window-drag-block>
         <div
@@ -265,17 +285,6 @@ export function Sidebar({
         </button>
         <span className="topbar-divider" aria-hidden="true" />
         <div className="topbar-tools" role="group" aria-label={t('shell.tools')} aria-busy={wallpaperBusy || undefined}>
-          {onOpenShareCard && (
-            <button
-              type="button"
-              className="topbar-icon-btn"
-              aria-label={t('shell.shareCard')}
-              title={t('shell.shareCard')}
-              onClick={onOpenShareCard}
-            >
-              <Share2 className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
           {/* T10.123 删除了「桌面挂件」按钮：它与单击托盘图标完全等价；两块挂件的开关在设置 →「桌面挂件」分区。 */}
           <button
             type="button"

@@ -4,7 +4,7 @@ import {
   deriveOnboardingSteps,
   ONBOARDING_STORAGE_KEY,
   readOnboardingVisibility,
-  shouldAutoOpen,
+  isFirstRun,
   writeOnboardingVisibility,
   type OnboardingFacts,
 } from './onboardingState';
@@ -79,10 +79,10 @@ describe('visibility storage', () => {
   beforeEach(() => window.localStorage.clear());
 
   it('只在从没见过且本机账本为空时自动打开', () => {
-    expect(shouldAutoOpen(null, 0)).toBe(true);
-    expect(shouldAutoOpen(null, 5)).toBe(false);
-    expect(shouldAutoOpen(null, null)).toBe(false);
-    expect(shouldAutoOpen('dismissed', 0)).toBe(false);
+    expect(isFirstRun(null, 0)).toBe(true);
+    expect(isFirstRun(null, 5)).toBe(false);
+    expect(isFirstRun(null, null)).toBe(false);
+    expect(isFirstRun('dismissed', 0)).toBe(false);
   });
 
   it('读写往返，未知值视为没有记录', () => {

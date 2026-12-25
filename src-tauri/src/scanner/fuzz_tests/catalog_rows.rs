@@ -340,8 +340,24 @@ fn rescan_keeps_rows_with_an_invented_model() {
     }
 }
 
+/// 清单登记的扫描位置就是扫描器真的会读的地方：假目录里每个工具都放了数据，
+/// 所以每个工具至少有一个登记的位置存在。登记错了地方，这里就找不到。
+fn registered_locations_hold_the_seeded_data() {
+    let options = ScanOptions::default();
+    let missing: Vec<&str> = SCAN_TOOLS
+        .iter()
+        .filter(|tool| !(tool.locations)(&options).iter().any(|path| path.exists()))
+        .map(|tool| tool.id)
+        .collect();
+    assert!(missing.is_empty(), "登记的扫描位置里没有数据：{missing:?}");
+}
+
 fn check_home(models: bool) {
     write_home(models);
+    if models {
+        // 不写型号的那一遍有两个工具不放数据。
+        registered_locations_hold_the_seeded_data();
+    }
     if !models {
         rescan_keeps_rows_with_an_invented_model();
     }

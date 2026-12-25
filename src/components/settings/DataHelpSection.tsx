@@ -13,14 +13,10 @@ import {
   SettingsSection,
 } from './SettingsPrimitives';
 import { ProjectDimensionCard } from './ProjectDimensionCard';
-import { ExternalLedgerImportCard } from './ExternalLedgerImportCard';
-import { LocalBackupCard } from './LocalBackupCard';
 import { DatabaseHealthCard } from './DatabaseHealthCard';
-import { PeerSharedUsageCard } from './PeerSharedUsageCard';
-import { PeerSyncCard } from './PeerSyncCard';
-import { DayRolloverCard, type DayRolloverCardProps } from './DayRolloverCard';
-import { LanguageCard } from './LanguageCard';
+import type { DayRolloverCardProps } from './DayRolloverCard';
 import { UsageDimensionsCard } from './UsageDimensionsCard';
+import { UpdateCheckRow } from './UpdateCheckRow';
 import { t, useT } from '../../i18n';
 import { ActionLabel } from '../ActionLabel';
 import { Disclosure, DisclosureNote } from '../Disclosure';
@@ -46,7 +42,7 @@ export interface DataHelpSectionProps {
   onReclaimSpace?: () => void | Promise<void>;
   onResetSync: () => void | Promise<void>;
   onOpenCloudSection: () => void;
-  /** 每天的起始时刻；不传则不渲染那张卡。 */
+  /** 每天的起始时刻。卡片在「通用」分区（评审 I11），由设置页从这里转交过去。 */
   dayRollover?: DayRolloverCardProps;
   appSettings?: AppSettings;
   onSettingChange?: SettingChange;
@@ -199,10 +195,6 @@ export function DataHelpSection(props: DataHelpSectionProps) {
         )}</Disclosure>
       </SettingsCard>
 
-      {props.dayRollover && <DayRolloverCard {...props.dayRollover} />}
-
-      <LanguageCard />
-
       <SettingsCard title={t('onboarding.settings.title')}>
         <SettingsGroup>
           <p className="settings-project-note">{t('onboarding.settings.note')}</p>
@@ -217,15 +209,7 @@ export function DataHelpSection(props: DataHelpSectionProps) {
 
       <ProjectDimensionCard />
 
-      <LocalBackupCard isActive={props.isActive} />
-
       <DatabaseHealthCard />
-
-      <ExternalLedgerImportCard />
-
-      <PeerSyncCard isActive={props.isActive} />
-
-      <PeerSharedUsageCard />
 
       {props.appSettings && props.onSettingChange && (
         <UsageDimensionsCard appSettings={props.appSettings} busy={busy} onSettingChange={props.onSettingChange} />
@@ -341,8 +325,10 @@ export function DataHelpSection(props: DataHelpSectionProps) {
         </SettingsGroup>
       </SettingsCard>
 
-      <SettingsCard title={t('dataHelp.aboutCard.title')}>
+      {/* 版本与新版本检查放在「关于」里；卡片锚点 #settings-update 由 resolveSettingsAnchor 指到这个分区。 */}
+      <SettingsCard id="settings-update" title={t('dataHelp.aboutCard.title')}>
         <SettingsGroup>
+          <UpdateCheckRow />
           <DisclosurePanel title={t('dataHelp.about.panel')}>
             <p className="settings-text">
               {t('dataHelp.about.before')}<code>Effective Tokens = Input + Output</code>{t('dataHelp.about.after')}

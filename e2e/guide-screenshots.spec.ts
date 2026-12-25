@@ -6,7 +6,7 @@ import { expect, openPage, test } from './fixtures';
 //   TOKENLEDGER_GUIDE_SHOTS=1 npx playwright test --project=chromium-zh e2e/guide-screenshots.spec.ts
 //
 // 画面全部来自开发 mock 的示例数据（src/devMockTauri.ts），不含任何真实用户的数据。
-// 设置 › 数据与帮助里有一行外部导入入口的名称不宜进手册配图，所以那一节不截。
+// 设置 › 备份与同步里有一行外部导入入口的名称不宜进手册配图，所以那一节不截。
 const OUT = 'docs/guide/images';
 
 interface Shot {
@@ -20,10 +20,13 @@ interface Shot {
 }
 
 const SHOTS: Shot[] = [
+  // 首次使用不再自动弹出引导（看板原位显示读取进度），配图要的是引导清单：从右下角点开。
   { name: 'first-run', hash: 'dashboard', query: '?fresh=1', prepare: async (page) => {
+    await page.getByRole('region', { name: '新手引导' }).getByRole('button', { name: /开始使用/ }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
   } },
   { name: 'first-run-en', hash: 'dashboard', query: '?fresh=1&lang=en', prepare: async (page) => {
+    await page.getByRole('region', { name: 'Getting started' }).getByRole('button', { name: /steps done/ }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
   } },
   { name: 'usage-overview', hash: 'dashboard' },

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Check, LayoutGrid, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, CircleGauge, LayoutGrid, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useMovedItems } from '../../hooks/useMovedItems';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { MAX_DASHBOARD_LAYOUTS, MAX_DASHBOARD_LAYOUT_NAME, type DashboardLayout } from '../../utils/dashboardLayout';
@@ -54,10 +54,12 @@ interface LayoutToolbarProps {
   onDelete: () => void;
   onReset: () => void;
   onDone: () => void;
+  /** 打开「额度来源显示」：概览里显示哪些额度来源、按什么顺序。不传就没有这一项。 */
+  onOpenQuotaSources?: () => void;
 }
 
-/** 编辑模式的工具条：改名、另存为新布局、删除、恢复默认、完成。 */
-export function DashboardLayoutToolbar({ layout, layoutCount, onRename, onAdd, onDelete, onReset, onDone }: LayoutToolbarProps) {
+/** 编辑模式的工具条：改名、另存为新布局、删除、额度来源、恢复默认、完成。 */
+export function DashboardLayoutToolbar({ layout, layoutCount, onRename, onAdd, onDelete, onReset, onDone, onOpenQuotaSources }: LayoutToolbarProps) {
   const t = useT();
   const nameId = useId();
   const [name, setName] = useState(layout.name);
@@ -106,6 +108,11 @@ export function DashboardLayoutToolbar({ layout, layoutCount, onRename, onAdd, o
             onClick={() => setConfirmDelete(true)}>
             <Trash2 aria-hidden="true" />{t('layoutBar.delete')}
           </button>}
+        {onOpenQuotaSources && (
+          <button type="button" className="ghost-inline" aria-haspopup="dialog" onClick={onOpenQuotaSources}>
+            <CircleGauge aria-hidden="true" />{t('layoutBar.quotaSources')}
+          </button>
+        )}
         <button type="button" className="ghost-inline" onClick={onReset}><RotateCcw aria-hidden="true" />{t('layoutBar.reset')}</button>
         <button ref={doneRef} type="button" className="secondary-inline" onClick={onDone}><Check aria-hidden="true" />{t('layoutBar.done')}</button>
       </div>

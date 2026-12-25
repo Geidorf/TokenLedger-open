@@ -595,6 +595,255 @@
   color: var(--color-danger-text);
 }
 
+/* ----- Rows: two layouts only (review V7) ----------------------------------
+   Default rows read "label left, control right" at every width that can hold
+   both; wide rows put the control on its own full-width line with no indent.
+   Switch rows (`settings-row-compact`) never stack. */
+.app-shell .settings-navigation-main .settings-row-main {
+  flex: 1 1 0;
+}
+
+.app-shell .settings-navigation-main .settings-row-wide-control .settings-row-main {
+  flex: 1 1 100%;
+}
+
+.app-shell .settings-navigation-main .settings-row-wide-control .settings-row-control {
+  padding-left: 0;
+  padding-bottom: 4px;
+}
+
+.app-shell .settings-navigation-main :is(.settings-row-wide-control > .settings-row-control, .settings-field) > :is(.settings-input, .settings-select) {
+  width: 100%;
+  max-width: none;
+}
+
+/* 整行宽的输入框后面还跟着按钮时（如「添加并刷新额度」），输入框让出按钮的位置，
+   按钮不被挤出卡片；实在放不下时按钮换到下一行。 */
+.app-shell .settings-navigation-main .settings-row-wide-control > .settings-row-control:has(> .settings-inline-actions) {
+  flex-wrap: wrap;
+}
+
+.app-shell .settings-navigation-main .settings-row-wide-control > .settings-row-control:has(> .settings-inline-actions) > :is(.settings-input, .settings-select) {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+}
+
+.app-shell .settings-navigation-main .settings-row-wide-control > .settings-row-control > .settings-inline-actions {
+  flex: 0 0 auto;
+}
+
+.app-shell .settings-navigation-main .settings-row-compact > .settings-row-control {
+  flex: 0 0 auto;
+}
+
+/* Beside the section list the pane is at its narrowest: the field gives way first, so the
+   hint does not turn into a tall strip. */
+@media (min-width: 861px) {
+  .app-shell .settings-navigation-main .settings-row:not(.settings-row-wide-control):not(.settings-row-compact) > .settings-row-control {
+    flex-basis: clamp(240px, 26vw, 320px);
+  }
+}
+
+@media (max-width: 860px) {
+  .app-shell .settings-navigation-main .settings-row:not(.settings-row-wide-control) {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .app-shell .settings-navigation-main .settings-row:not(.settings-row-wide-control) > .settings-row-control {
+    width: auto;
+    max-width: 52%;
+    margin-left: auto;
+    flex: 0 1 280px;
+    justify-content: flex-end;
+  }
+
+  .app-shell .settings-navigation-main .settings-row-compact:not(.settings-row-wide-control) > .settings-row-control {
+    max-width: none;
+    flex: 0 0 auto;
+  }
+
+  .app-shell .settings-navigation-main .settings-row:not(.settings-row-wide-control) > .settings-row-control > .settings-value {
+    text-align: right;
+  }
+}
+
+/* Too narrow for a field beside its label: stack, field at full width. */
+@media (max-width: 520px) {
+  .app-shell .settings-navigation-main .settings-row:not(.settings-row-wide-control):not(.settings-row-compact) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .app-shell .settings-navigation-main .settings-row:not(.settings-row-wide-control):not(.settings-row-compact) > .settings-row-control {
+    width: 100%;
+    max-width: none;
+    margin-left: 0;
+    flex-basis: auto;
+    justify-content: flex-start;
+  }
+
+  .app-shell .settings-navigation-main .settings-row:not(.settings-row-wide-control):not(.settings-row-compact) > .settings-row-control > .settings-value {
+    text-align: left;
+  }
+}
+
+/* ----- Save feedback (review I11) -------------------------------------------
+   Auto-saved rows answer right after the setting's name, where the line is empty:
+   the hint keeps its wrapping and the control stays put. Groups that need a button
+   say why next to that button. */
+.app-shell .settings-navigation-main .settings-row-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+/* The sentence that leaves and the one that takes over share one cell, sized by the latter. */
+.app-shell .settings-navigation-main .settings-save-line {
+  position: relative;
+  display: grid;
+}
+
+.app-shell .settings-navigation-main .settings-save-line > [data-leaving]:not(:only-child) {
+  position: absolute;
+}
+
+.app-shell .settings-navigation-main .settings-save-line:empty {
+  display: none;
+}
+
+.app-shell .settings-navigation-main .settings-save-status {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: baseline;
+  gap: 4px;
+  font-size: var(--type-support);
+  font-weight: var(--weight-regular);
+  line-height: inherit;
+  white-space: nowrap;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
+}
+
+.app-shell .settings-navigation-main .settings-save-status > svg {
+  align-self: center;
+}
+
+/* Only a save that takes a while says so. */
+.app-shell .settings-navigation-main .settings-save-status.is-saving {
+  color: var(--color-text-tertiary);
+  animation-delay: var(--motion-hover);
+}
+
+.app-shell .settings-navigation-main .settings-save-status.is-saved {
+  color: var(--color-success-text);
+}
+
+.app-shell .settings-navigation-main .settings-save-status.is-failed {
+  color: var(--color-danger-text);
+}
+
+/* A link in the line; its 44px target reaches past it on every side. */
+.app-shell .settings-navigation-main .settings-save-retry {
+  position: relative;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-weight: var(--weight-label);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.app-shell .settings-navigation-main .settings-save-retry::after {
+  content: "";
+  position: absolute;
+  inset: -15px -7px;
+}
+
+.app-shell .settings-navigation-main .settings-submit-note {
+  flex: 1 1 220px;
+  min-width: 0;
+  align-self: center;
+  margin-block: 6px;
+  margin-right: auto;
+  color: var(--color-text-tertiary);
+  font-size: var(--type-support);
+  line-height: 1.45;
+}
+
+/* ----- Backup & sync (review I11) ------------------------------------------
+   Cards moved out of "数据与帮助" keep that section's left-aligned action rows. */
+#settings-backup .settings-action-row {
+  justify-content: flex-start;
+}
+
+#settings-backup .settings-group > .settings-action-row:first-child {
+  border-top: 0;
+}
+
+#settings-backup .settings-submit-note {
+  order: 1;
+}
+
+#settings-backup .settings-group > p.settings-project-copy {
+  margin: 0;
+  padding: 10px 14px;
+}
+
+/* Card anchors (#settings-local-backup …) take focus after a deep link. */
+.app-shell .settings-navigation-main :is(.settings-section > div[id], .settings-card[id]) {
+  scroll-margin-top: 16px;
+}
+
+.app-shell .settings-navigation-main :is(.settings-section > div[id], .settings-card[id]):focus {
+  outline: none;
+}
+
+/* ----- Cloud: first-time guide (review I7) ---------------------------------- */
+.app-shell .settings-navigation-main .cloud-guide {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.app-shell .settings-navigation-main .cloud-guide-lead {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--type-control);
+  line-height: 1.55;
+}
+
+.app-shell .settings-navigation-main .cloud-guide-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-shell .settings-navigation-main .cloud-guide-steps li {
+  display: grid;
+  gap: 2px;
+}
+
+.app-shell .settings-navigation-main .cloud-guide-steps strong {
+  color: var(--color-text-primary);
+  font-size: var(--type-control);
+  font-weight: var(--weight-label);
+  line-height: 1.4;
+}
+
+.app-shell .settings-navigation-main .cloud-guide-steps span {
+  color: var(--color-text-tertiary);
+  font-size: var(--type-support);
+  line-height: 1.5;
+}
+
 @media (forced-colors: active) {
   .app-shell .settings-directory-search::before,
   .app-shell .settings-navigation-main :is(.primary-inline, .secondary-inline, .ghost-inline, .danger-inline)::before {
@@ -606,4 +855,42 @@
     outline: 1px solid ButtonText;
     outline-offset: -6px;
   }
+}
+
+/* 路径字段：文本框（照旧可手输）+ 右侧「浏览…」。表单栅格最窄一列是 220px，按钮仍在同一行；再窄才折到下一行。 */
+.app-shell .settings-navigation-main .settings-path-field {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-shell .settings-navigation-main .settings-path-field > .settings-input {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  flex: 1 1 120px;
+}
+
+.app-shell .settings-navigation-main .settings-path-field > button {
+  flex: none;
+}
+
+.app-shell .settings-navigation-main .settings-dir-list-field {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app-shell .settings-navigation-main .settings-dir-list-field > .settings-input {
+  width: 100%;
+  max-width: none;
+}
+
+.app-shell .settings-navigation-main .settings-dir-list-actions {
+  display: flex;
+  justify-content: flex-end;
 }

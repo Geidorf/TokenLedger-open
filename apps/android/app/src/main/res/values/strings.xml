@@ -954,7 +954,7 @@
         <item quantity="other">已收到 %1$d 台设备的用量。</item>
     </plurals>
     <string name="onboarding_desktop_done">已收到桌面端同步的用量。</string>
-    <string name="onboarding_desktop_todo">在电脑上打开 TokenLedger，到「设置 › 云端同步」登录同一个账户并完成首次同步，用量就会出现在这里。</string>
+    <string name="onboarding_desktop_todo">在电脑上打开 TokenLedger，到「设置 › 云端账户」登录同一个账户并完成首次同步，用量就会出现在这里。</string>
     <string name="onboarding_desktop_recheck">重新检查</string>
     <string name="onboarding_wallpaper_title">设置锁屏动态壁纸</string>
     <string name="onboarding_wallpaper_unavailable">这个版本还没有带锁屏动态壁纸。</string>
@@ -991,8 +991,8 @@
     <string name="dashboard_no_details_hint_range">换一个时间范围再看。</string>
     <string name="dashboard_load_more">加载更多</string>
     <string name="dashboard_empty_title">还没有收到桌面端的数据</string>
-    <string name="dashboard_empty_quota_body">额度来自桌面端读取的订阅窗口。在电脑上用同一个账户开启「设置 › 云端同步」后，这里会显示各窗口的剩余额度。</string>
-    <string name="dashboard_empty_usage_body">手机显示的是桌面端同步到云端的用量。在电脑上打开 TokenLedger，到「设置 › 云端同步」登录同一个账户并完成首次同步，这里几分钟内就会出现数据。</string>
+    <string name="dashboard_empty_quota_body">额度来自桌面端读取的订阅窗口。在电脑上到「设置 › 云端账户」用同一个账户登录并完成同步后，这里会显示各窗口的剩余额度。</string>
+    <string name="dashboard_empty_usage_body">手机显示的是桌面端同步到云端的用量。在电脑上打开 TokenLedger，到「设置 › 云端账户」登录同一个账户并完成首次同步，这里几分钟内就会出现数据。</string>
     <string name="granularity_hour">云端小时聚合</string>
     <string name="granularity_log">日志聚合</string>
     <string name="granularity_request">逐次请求</string>

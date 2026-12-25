@@ -16,6 +16,7 @@ import { CopyButton, ProviderIcon, RevealCopyButton } from './ui';
 import { InfoTip } from '../../components/InfoTip';
 import { t, useLang } from '../../i18n';
 import { ContentSamplingPanel, useContentSamplingStatus } from './ContentSamplingPanel';
+import { Select } from '../../components/Select';
 
 interface GatewayData {
   status: GatewayStatus;
@@ -33,11 +34,29 @@ function attemptWhy(record: LedgerRecord, decision: RouteDecision | undefined): 
   return item ? traceHeadline(item.reasons) : null;
 }
 
+/**
+ * 「当前并发 / 上限」：只在监听中、后端给了两个数时显示（旧版后端没有这两个字段）。占满时新请求会
+ * 直接收到 503，所以换成警示色并把后果写出来。数字是读取状态那一刻的，点「刷新」重读。
+ */
+function GatewayConcurrency({ status }: { status: GatewayStatus }) {
+  const { activeRequests: active, maxActiveRequests: max } = status;
+  if (typeof active !== 'number' || typeof max !== 'number' || !Number.isFinite(active) || !Number.isFinite(max) || max <= 0) return null;
+  const full = active >= max;
+  return (
+    <>
+      <span className="mw-faint">·</span>
+      <span className={`mw-concurrency${full ? ' is-full' : ''}`} data-full={full || undefined}>
+        {t(full ? 'gateway.status.concurrencyFull' : 'gateway.status.concurrency', { active, max })}
+      </span>
+    </>
+  );
+}
+
 function GatewayStatusBar({ status }: { status: GatewayStatus | null }) {
   useLang();
   if (!status) return <span className="mw-caption tl-late">{t('gateway.status.loading')}</span>;
   if (status.running) {
-    return <><span className="mw-led" /><strong>{t('gateway.status.running')}</strong><span className="mw-faint">·</span><span className="mw-mono-text">{status.baseUrl ?? DEFAULT_BASE_URL}</span></>;
+    return <><span className="mw-led" /><strong>{t('gateway.status.running')}</strong><span className="mw-faint">·</span><span className="mw-mono-text">{status.baseUrl ?? DEFAULT_BASE_URL}</span><GatewayConcurrency status={status} /></>;
   }
   if (status.error) return <><span className="mw-led is-danger" /><strong>{t('gateway.status.stopped')}</strong><span className="mw-caption">{status.error}</span></>;
   if (status.paused) return <><span className="mw-led is-off" /><strong>{t('gateway.status.paused')}</strong><span className="mw-caption">{t('gateway.status.pausedHint')}</span></>;
@@ -124,9 +143,9 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
             <div className="mw-copy-field">
               <span className="mw-copy-label">{t('gateway.connect.model')}</span>
               {options.length > 0 ? (
-                <select className="mw-native-select is-compact" value={sampleModel} onChange={(event) => setModel(event.target.value)} aria-label={t('gateway.connect.sampleModel')}>
+                <Select className="mw-native-select is-compact" value={sampleModel} onChange={(event) => setModel(event.target.value)} aria-label={t('gateway.connect.sampleModel')}>
                   {options.map((option) => <option key={option.value} value={option.value}>{option.value}</option>)}
-                </select>
+                </Select>
               ) : <span className="mw-copy-value is-mono">{sampleModel}</span>}
               <CopyButton text={sampleModel} label={t('gateway.connect.copyModel')} />
             </div>

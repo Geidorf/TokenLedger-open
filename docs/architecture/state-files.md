@@ -85,6 +85,7 @@
 | `quota_lkg_antigravity.json` | `src-tauri\src\quota\mod.rs` | Antigravity 额度的最后一次好观测 |  |
 | `quota_lkg_claude.json` | `src-tauri\src\quota\mod.rs` | Claude 额度的最后一次好观测 |  |
 | `quota_lkg_codex.json` | `src-tauri\src\quota\mod.rs` | Codex 额度的最后一次好观测 |  |
+| `update-check-state.json` | `src-tauri\src\update_check.rs` | 新版本提示：开关、上次检查时间与上次查到的最新发布（公开信息） |  |
 | `usage_anomaly_alert_state.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的已发送记录 |  |
 | `usage_anomaly_settings.json` | `src-tauri\src\usage_anomaly.rs` | 用量异常告警的阈值与开关 |  |
 | `usage-dimensions-publish-v1.json` | `src-tauri\src\usage_dimensions_publish\mod.rs` | 用量维度发布的本地状态 |  |
@@ -154,6 +155,7 @@
 - `usage-dimensions-publish-v1.json`
 - `usage-v1.jsonl`
 - `usage.jsonl`
+- `update-check-state.json`
 - `usage_anomaly_alert_state.json`
 - `usage_anomaly_settings.json`
 <!-- state-files:end -->

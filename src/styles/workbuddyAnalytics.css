@@ -16,16 +16,13 @@
 .behavior-refresh-button[aria-disabled="true"] { cursor:progress; }
 .behavior-range-note { display:flex; align-items:flex-start; gap:.5rem; margin:0; padding:.55rem .75rem; border-radius:var(--radius-button); background:var(--color-bg-subtle); color:var(--color-text-secondary); font-size:var(--font-size-base); line-height:1.5; }
 .behavior-range-note svg { flex:none; margin-top:.15rem; color:var(--behavior-accent); }
-/* T10.150：范围快选改用共享 .segmented 轨道 + 滑动选中指示（tl-seg），
-   自身只负责跟自定义区间输入并排布局，不再自带边框/底色的外层小卡片。 */
-.behavior-range-bar { display:flex; flex-direction:column; gap:.6rem; }
-.behavior-range-segmented { align-self:flex-start; }
-.behavior-range-segmented.tl-seg button.active { background:transparent; box-shadow:none; }
-.behavior-custom-range { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; color:var(--color-text-muted); font-size:var(--font-size-base); }
-.behavior-range-bar input, .behavior-project-tools input, .behavior-analysis-view select { min-width:8.5rem; min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-input); padding:0 .6rem; color:var(--color-text-primary); background:var(--color-bg-input); }
-.behavior-custom-range .behavior-apply-range, .behavior-selection-bar button { min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-button); padding:.4rem .75rem; background:var(--color-bg-elevated); color:var(--color-text-primary); cursor:pointer; }
-.behavior-custom-range .behavior-apply-range:disabled, .behavior-selection-bar button:disabled { opacity:.5; cursor:not-allowed; }
-.behavior-range-error { margin:0; color:var(--color-danger); font-size:var(--font-size-base); }
+/* 范围控件与概览、明细共用，自己带样式；这里只给它一行。 */
+.behavior-range-bar { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+.behavior-project-tools input { min-width:8.5rem; min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-input); padding:0 .6rem; color:var(--color-text-primary); background:var(--color-bg-input); }
+/* 下拉的形状、描边与底色来自 `<Select>`（select.css）；这里只管宽度。 */
+.behavior-analysis-view select { min-width:8.5rem; }
+.behavior-selection-bar button { min-height:44px; border:1px solid var(--color-border); border-radius:var(--radius-button); padding:.4rem .75rem; background:var(--color-bg-elevated); color:var(--color-text-primary); cursor:pointer; }
+.behavior-selection-bar button:disabled { opacity:.5; cursor:not-allowed; }
 .behavior-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-4); }
 /* KPI tile consistent with the dashboard KPI spec: icon in a tinted 32px/8
    radius tile, 13/500 label, 20/600 value (5.4 规格，T10.150). */
@@ -130,7 +127,6 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 @media (max-width: 760px) {
   .behavior-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .behavior-chart-grid, .behavior-detail-grid { grid-template-columns:1fr; }
-  .behavior-range-bar input { flex:1; min-width:7rem; }
   .behavior-chart { height:15rem; }
   .behavior-heatmap-grid { grid-template-columns:64px repeat(24, 26px); min-width:760px; }
   .behavior-heatmap-cell { height:30px; }
@@ -148,7 +144,6 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 }
 
 .behavior-applied-range { color:var(--color-text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
-.behavior-range-bar input[aria-invalid="true"] { border-color:var(--color-danger); }
 .behavior-heading-info { flex-wrap:wrap; }
 /* 标题行折行后刷新靠左排，忙时的文字放到按钮后面，不把按钮推走。
    日期自己占一行，选了小时才有用的「清除」就总有位置，按热力图不会把热力图推走。 */

@@ -125,7 +125,8 @@ describe('EntityDashboardModal model ID copy action', () => {
     fireEvent.click(screen.getByRole('button', { name: '复制模型 ID' }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('gpt-5-codex'));
-    expect(screen.getByRole('button', { name: '已复制模型 ID' })).toBeInTheDocument();
+    // 写入剪贴板的 Promise 落定后按钮才换成「已复制」，要等这一拍，不能紧跟着同步去找。
+    expect(await screen.findByRole('button', { name: '已复制模型 ID' })).toBeInTheDocument();
     expect(screen.queryByText('剪贴板不可用')).not.toBeInTheDocument();
   });
 

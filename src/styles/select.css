@@ -1,0 +1,61 @@
+/* 单选下拉的唯一外观（评审 V4）。
+ *
+ * `.tl-select` 由 `src/components/Select.tsx` 打上，全应用的单选下拉都经它渲染（`i18n/LanguageSelect`
+ * 因分层不能依赖界面层，手写同一个类名）。所以这里只按 `.tl-select` 选：没有按旧类名并入的名单，
+ * 也没有为压过各页规则而抬高的权重。
+ *
+ * 分工：这里管形状——44px 点击高度、圆角、箭头与给箭头让出的内边距、聚焦环；各页面的规则只管
+ * 自己版面的底色、描边、字号与宽度，写 `background-color` / `padding-block`，不写会把箭头抹掉的
+ * `background`、`padding` 简写。设置页里是「44px 点击区、32px 可见框」，由 settings-pages.css 的
+ * 字段规则给出。
+ *
+ * 不放进 @layer，并由 app.css 在 settings-pages.css 之后引入：index.css 里分层的旧规则因此让位。
+ */
+select.tl-select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 44px;
+  border-radius: var(--radius-input);
+  padding-inline: 10px 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237b7b85' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 16px 16px;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* 没有自带底色与描边的使用点用输入框的那一套。零权重：页面自己的类名规则总能改写底色、描边与字号。 */
+:where(select.tl-select:not(.settings-select)) {
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg-input);
+  font-size: var(--type-control);
+  outline: none;
+}
+
+select.tl-select:disabled {
+  cursor: not-allowed;
+}
+
+select.tl-select:not(.settings-select):focus-visible {
+  border-color: var(--color-primary-focus);
+  box-shadow: 0 0 0 3px var(--color-primary-soft-bg);
+  outline: none;
+}
+
+/* 设置页字段的内边距写在更高权重的规则里，这里用同样的权重把箭头的位置让出来。 */
+.app-shell .settings-navigation-main select:is(.tl-select, .settings-select, .settings-input) {
+  padding-inline: 10px 30px;
+  background-position: right 9px center;
+}
+
+@media (forced-colors: active) {
+  select.tl-select,
+  .app-shell .settings-navigation-main select:is(.tl-select, .settings-select, .settings-input) {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background-image: none;
+    padding-inline: 10px;
+  }
+}

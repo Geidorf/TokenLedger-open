@@ -14,9 +14,10 @@ import {
 } from '../../hooks/useAlertWebhooks';
 import { localized, useLang, useT, type Lang } from '../../i18n';
 import { localeForLang } from '../../utils/format';
-import { DeletableRowActions, SettingsActionRow, SettingsCard, SettingsEmptyRow, SettingsGroup, SettingsRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
+import { DeletableRowActions, SettingsActionRow, SettingsCard, SettingsEmptyRow, SettingsGroup, SettingsRow, SettingsSubmitNote, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
 import { Disclosure, DisclosureList, DisclosureNote } from '../Disclosure';
 import '../../styles/alertWebhook.css';
+import { Select } from '../Select';
 
 const PLATFORM_LABELS = localized<WebhookPlatform>({
   feishu: 'webhook.platform.feishu',
@@ -272,7 +273,7 @@ export function AlertWebhookCard() {
         <SettingsGroup>
           <SettingsRow label={t('webhook.form.target')} hint={t('webhook.form.targetHint')} wideControl>
             <div className="alert-webhook-fields">
-              <select
+              <Select
                 ref={fallbackFocusRef}
                 className="settings-select"
                 aria-label={t('webhook.form.platform')}
@@ -280,7 +281,7 @@ export function AlertWebhookCard() {
                 onChange={(event) => setDraft({ ...draft, platform: event.target.value as WebhookPlatform, url: '', secret: '', clearSecret: false })}
               >
                 {WEBHOOK_PLATFORMS.map((platform) => <option key={platform} value={platform}>{PLATFORM_LABELS[platform]}</option>)}
-              </select>
+              </Select>
               <input
                 className="settings-input"
                 aria-label={t('webhook.form.name')}
@@ -366,6 +367,7 @@ export function AlertWebhookCard() {
             </label>
           </SettingsRow>
           <SettingsActionRow busy={busy} error={formError || (savedFrom === 'form' && error)}>
+            <SettingsSubmitNote>{t('webhook.form.submitNote')}</SettingsSubmitNote>
             <button
               type="submit"
               className="primary-inline"

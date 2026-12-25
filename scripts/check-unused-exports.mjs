@@ -198,6 +198,7 @@ function mentionedHere(source, name) {
 export const TEST_ONLY_EXPORTS = [
   { file: 'src/components/anchoredPopover.ts', name: 'focusablesWithin', reason: '转手 utils/focusTrap 的同名函数；测试改成直接引那边后删掉这处转手' },
   { file: 'src/components/brand/brandIcons.ts', name: 'availableBrandIconIds', reason: '产品按名字取图标，只有「登记的图标与资产文件逐个对应」这条检查要列出全部' },
+  { file: 'src/hooks/useUpdateCheck.ts', name: 'resetUpdateCheckForTest', reason: '顶栏提示与设置行共用一份模块级状态；产品里它只增不清，用例之间要清空才互不影响' },
 ];
 
 /**

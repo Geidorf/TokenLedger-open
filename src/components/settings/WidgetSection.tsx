@@ -7,7 +7,7 @@ import {
   Rocket,
   Timer,
 } from "lucide-react";
-import type { AppSettings, BusyState, QuotaProviderEnvelope, SettingChange } from "../../types";
+import type { AppSettings, BusyState, QuotaProviderEnvelope, SettingChange, GeneralSettingKey } from "../../types";
 import { providerDisplayName } from "../../utils/quotaOverview";
 import {
   TRAY_HOVER_DELAY_CHOICES,
@@ -30,7 +30,9 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsToggleRow,
+  useSettingAutoSave,
 } from "./SettingsPrimitives";
+import { Select } from '../Select';
 
 /**
  * 桌面挂件设置（T10.123 建分区，T10.124 补内容配置）。
@@ -75,20 +77,20 @@ function TrayHoverDelayRow(props: WidgetSectionProps) {
   const { appSettings, busy } = props;
   const delay = parseTrayHoverDelay(appSettings.tray_hover_delay_ms);
   const choice = TRAY_HOVER_DELAY_CHOICES.find((item) => item.ms === delay);
+  const save = useSettingAutoSave<GeneralSettingKey>(props.onSettingChange);
   return (
     <SettingsRow
       label={t('widgetSection.popoverDelay.label')}
       hint={choice?.hint ?? t('widgetSection.popoverDelay.hint', { delay })}
       icon={Hourglass}
+      saveFeedback={save.feedbackFor("tray_hover_delay_ms")}
     >
-      <select
+      <Select
         className="settings-select"
         aria-label={t('widgetSection.popoverDelay.aria')}
         value={String(delay)}
         disabled={busy.settings || !appSettings.tray_hover_widget_enabled}
-        onChange={(event) =>
-          props.onSettingChange("tray_hover_delay_ms", Number(event.target.value))
-        }
+        onChange={(event) => save.change("tray_hover_delay_ms", Number(event.target.value))}
       >
         {TRAY_HOVER_DELAY_CHOICES.map((item) => (
           <option key={item.ms} value={item.ms}>
@@ -96,7 +98,7 @@ function TrayHoverDelayRow(props: WidgetSectionProps) {
           </option>
         ))}
         {!choice && <option value={delay}>{t('widgetSection.popoverDelay.custom', { delay })}</option>}
-      </select>
+      </Select>
     </SettingsRow>
   );
 }
@@ -106,6 +108,7 @@ function WidgetContentGroup(props: ContentGroupProps) {
   const keys = widgetSettingKeys(surface);
   const config = widgetConfigFromSettings(appSettings, surface);
   const layout = WIDGET_LAYOUTS.find((item) => item.id === config.layout);
+  const save = useSettingAutoSave<GeneralSettingKey>(props.onSettingChange);
   // 钉住的来源可能已被删除或掉线。此时下拉框里必须留一条对应的选项，
   // 否则控件会显示空白，看上去像「没选来源」，而挂件其实还钉着它。
   const pinnedMissing =
@@ -121,25 +124,24 @@ function WidgetContentGroup(props: ContentGroupProps) {
         label={t('widgetSection.layout.label')}
         hint={layout?.description}
         icon={LayoutGrid}
+        saveFeedback={save.feedbackFor(keys.layout)}
       >
-        <select
+        <Select
           className="settings-select"
           aria-label={t('widgetSection.layout.aria', { surface: surfaceName })}
           value={config.layout}
           disabled={busy.settings}
-          onChange={(event) =>
-            props.onSettingChange(keys.layout, event.target.value)
-          }
+          onChange={(event) => save.change(keys.layout, event.target.value)}
         >
           {WIDGET_LAYOUTS.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
             </option>
           ))}
-        </select>
+        </Select>
       </SettingsRow>
-      <SettingsRow label={t('widgetSection.theme.label')} icon={Palette}>
-        <select
+      <SettingsRow label={t('widgetSection.theme.label')} icon={Palette} saveFeedback={save.feedbackFor(keys.theme)}>
+        <Select
           className="settings-select"
           aria-label={t('widgetSection.theme.aria', { surface: surfaceName })}
           value={config.theme}
@@ -147,7 +149,7 @@ function WidgetContentGroup(props: ContentGroupProps) {
           onChange={(event) => {
             // 挂件窗口可能还没开过：先替它记下，第一次打开就是这个底色。
             rememberWidgetTheme(surface, parseWidgetThemeMode(event.target.value));
-            props.onSettingChange(keys.theme, event.target.value);
+            save.change(keys.theme, event.target.value);
           }}
         >
           {WIDGET_THEMES.map((item) => (
@@ -155,28 +157,27 @@ function WidgetContentGroup(props: ContentGroupProps) {
               {item.label}
             </option>
           ))}
-        </select>
+        </Select>
       </SettingsRow>
       <SettingsRow
         label={t('widgetSection.defaultRange.label')}
         hint={t('widgetSection.defaultRange.hint')}
         icon={Timer}
+        saveFeedback={save.feedbackFor(keys.range)}
       >
-        <select
+        <Select
           className="settings-select"
           aria-label={t('widgetSection.defaultRange.aria', { surface: surfaceName })}
           value={config.range}
           disabled={busy.settings}
-          onChange={(event) =>
-            props.onSettingChange(keys.range, event.target.value)
-          }
+          onChange={(event) => save.change(keys.range, event.target.value)}
         >
           {WIDGET_RANGES.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
             </option>
           ))}
-        </select>
+        </Select>
       </SettingsRow>
       <SettingsRow
         label={t('widgetSection.quotaSource.label')}
@@ -186,15 +187,14 @@ function WidgetContentGroup(props: ContentGroupProps) {
             : t('widgetSection.quotaSource.autoHint')
         }
         icon={Filter}
+        saveFeedback={save.feedbackFor(keys.provider)}
       >
-        <select
+        <Select
           className="settings-select"
           aria-label={t('widgetSection.quotaSource.aria', { surface: surfaceName })}
           value={config.providerId ?? ""}
           disabled={busy.settings}
-          onChange={(event) =>
-            props.onSettingChange(keys.provider, event.target.value || null)
-          }
+          onChange={(event) => save.change(keys.provider, event.target.value || null)}
         >
           <option value="">{t('widgetSection.quotaSource.all')}</option>
           {sources.map((item) => (
@@ -207,7 +207,7 @@ function WidgetContentGroup(props: ContentGroupProps) {
               {t('widgetSection.quotaSource.unreadable', { provider: config.providerId ?? '' })}
             </option>
           )}
-        </select>
+        </Select>
       </SettingsRow>
     </SettingsGroup>
   );
@@ -216,7 +216,7 @@ function WidgetContentGroup(props: ContentGroupProps) {
 export function WidgetSection(props: WidgetSectionProps) {
   const { appSettings, busy } = props;
   return (
-    <SettingsSection id="widget" saveMode="automatic" title={t('widgetSection.section.title')}>
+    <SettingsSection id="widget" title={t('widgetSection.section.title')}>
       <SettingsCard
         title={t('widgetSection.popover.cardTitle')}
         description={t('widgetSection.popover.cardDescription')}

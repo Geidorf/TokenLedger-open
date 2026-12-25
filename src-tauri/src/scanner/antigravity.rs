@@ -22,14 +22,15 @@ struct Candidate {
 pub(crate) fn scan_antigravity(
     checkpoints: &HashMap<String, crate::db::ScanCheckpoint>,
 ) -> AntigravityScanBatch {
-    let home = get_home_dir();
-    scan_antigravity_roots_checkpointed(
-        &[
-            (home.join(".gemini/antigravity/brain"), false),
-            (home.join(".gemini/antigravity-cli/brain"), true),
-        ],
-        checkpoints,
-    )
+    scan_antigravity_roots_checkpointed(&antigravity_brain_roots(&get_home_dir()), checkpoints)
+}
+
+/// 桌面端与 CLI 各自的 `brain` 目录；第二项为真表示 CLI。
+pub(crate) fn antigravity_brain_roots(home: &Path) -> [(PathBuf, bool); 2] {
+    [
+        (home.join(".gemini/antigravity/brain"), false),
+        (home.join(".gemini/antigravity-cli/brain"), true),
+    ]
 }
 
 fn legal_session_id(name: &str) -> bool {

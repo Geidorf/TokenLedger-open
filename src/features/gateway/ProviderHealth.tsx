@@ -8,6 +8,7 @@ import type { HealthBucket, HealthReport, HealthStats, HealthStatus, ProbeResult
 import './providerHealth.css';
 import { getLang, localized, t, useLang } from '../../i18n';
 import { localeForLang } from '../../utils/format';
+import { Select } from '../../components/Select';
 
 const HEALTH_LABEL = localized<HealthStatus>({ healthy: 'health.status.healthy', degraded: 'health.status.degraded', down: 'health.status.down', idle: 'health.status.idle' });
 const HEALTH_TONE: Record<HealthStatus, string> = { healthy: 'is-success', degraded: 'is-warning', down: 'is-danger', idle: '' };
@@ -79,9 +80,9 @@ export function ProbeBar({ settings, ready, onReport, onNotify }: { settings: Pr
       </span>
       <label className="mw-probe-interval">
         <span>{t('health.probe.interval')}</span>
-        <select className="mw-select" value={current.intervalMins} disabled={busy || !current.enabled} onChange={(event) => void save({ ...current, intervalMins: Number(event.target.value) })}>
+        <Select className="mw-select" value={current.intervalMins} disabled={busy || !current.enabled} onChange={(event) => void save({ ...current, intervalMins: Number(event.target.value) })}>
           {PROBE_INTERVALS.map((mins) => <option key={mins} value={mins}>{t('health.probe.mins', { n: mins })}</option>)}
-        </select>
+        </Select>
       </label>
       <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={() => void probeNow()}>{t('health.probe.now')}</button>
     </div>

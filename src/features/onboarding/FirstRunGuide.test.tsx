@@ -27,6 +27,7 @@ function renderGuide(overrides: Partial<FirstRunGuideProps> = {}, facts: Partial
     settingsBusy: false,
     gatewayRefreshKey: 0,
     onScan: vi.fn(),
+    onFirstRun: vi.fn(),
     onSync: vi.fn(),
     onModelAccessChanged: vi.fn(),
     onEnablePhoneRouting: vi.fn(),
@@ -37,6 +38,10 @@ function renderGuide(overrides: Partial<FirstRunGuideProps> = {}, facts: Partial
     ...overrides,
   };
   return { props, ...render(<FirstRunGuide {...props} />) };
+}
+
+function openFromChip() {
+  fireEvent.click(screen.getByRole('button', { name: /开始使用：已完成 \d\/4 步/ }));
 }
 
 describe('FirstRunGuide', () => {
@@ -50,8 +55,40 @@ describe('FirstRunGuide', () => {
     act(() => setLangPreference('zh'));
   });
 
-  it('本机账本为空的新电脑自动打开，第一步可直接扫描', () => {
+  it('本机账本为空的新电脑不弹对话框：只出右下角进度，并请 App 读一次本机日志（评审 P6）', () => {
+    const { props, rerender } = renderGuide();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '新手引导' })).toBeInTheDocument();
+    expect(props.onFirstRun).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBe('minimized');
+    // 回调换了引用、账本仍是空的：不再请求第二次。
+    rerender(<FirstRunGuide {...props} onFirstRun={props.onFirstRun.bind(null)} />);
+    expect(props.onFirstRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('数据库信息还没读到时不算首次使用，读到 0 行才开始', () => {
+    const { props, rerender } = renderGuide({}, { totalRecords: null });
+    expect(screen.queryByRole('region', { name: '新手引导' })).not.toBeInTheDocument();
+    expect(props.onFirstRun).not.toHaveBeenCalled();
+    rerender(<FirstRunGuide {...props} facts={{ ...props.facts, totalRecords: 0 }} />);
+    expect(props.onFirstRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('账本行数读到之前先从设置打开了引导：读到 0 行后照样读一次本机日志，对话框保持打开', () => {
+    const { props, rerender } = renderGuide({}, { totalRecords: null });
+    act(() => requestOpenOnboarding());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBe('open');
+    rerender(<FirstRunGuide {...props} facts={{ ...props.facts, totalRecords: 0 }} />);
+    // 不读这一次，概览会一直停在「正在读取本机日志」。
+    expect(props.onFirstRun).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBe('open');
+  });
+
+  it('从右下角点开清单，第一步可直接扫描', () => {
     const { props } = renderGuide();
+    openFromChip();
     expect(screen.getByRole('dialog', { name: '欢迎使用 TokenLedger' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '扫描本机日志' }));
     expect(props.onScan).toHaveBeenCalledTimes(1);
@@ -68,6 +105,7 @@ describe('FirstRunGuide', () => {
 
   it('去别的页面做某一步时收起成右下角进度，点开回到清单', () => {
     const { props } = renderGuide();
+    openFromChip();
     fireEvent.click(screen.getByRole('button', { name: '登录账户' }));
     expect(props.onOpenCloudSettings).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -78,6 +116,7 @@ describe('FirstRunGuide', () => {
 
   it('Esc 收起而不是关掉；跳过后不再自动出现', () => {
     renderGuide();
+    openFromChip();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByRole('region', { name: '新手引导' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '不再提示新手引导' }));
@@ -136,6 +175,7 @@ describe('FirstRunGuide', () => {
 
   it('不读取任何订阅凭据：只调用网关状态与模型接入两个命令', () => {
     renderGuide();
+    openFromChip();
     expect(screen.getByText(/不读取任何订阅账号的登录凭据/)).toBeInTheDocument();
   });
 
@@ -155,6 +195,7 @@ describe('FirstRunGuide', () => {
 
   it('键盘 Tab 在对话框里循环时能到达语言选择', () => {
     renderGuide();
+    openFromChip();
     const select = screen.getByRole('combobox', { name: '界面语言' });
     const skip = screen.getByRole('button', { name: '跳过引导' });
     skip.focus();

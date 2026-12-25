@@ -28,6 +28,7 @@ import { numberInputText, parseNumberInput } from '../../utils/parseNumberInput'
 import {
   DeletableRowActions,
   SettingsActionRow,
+  SettingsSubmitNote,
   SettingsCard,
   SettingsEmptyRow,
   SettingsGroup,
@@ -42,6 +43,7 @@ import { localized, t, useLang } from '../../i18n';
 import { ActionLabel } from '../ActionLabel';
 import { DisclosureList, DisclosureNote } from '../Disclosure';
 import { Meter } from '../Meter';
+import { Select } from '../Select';
 
 interface Draft {
   id: string | null;
@@ -292,7 +294,7 @@ export function BudgetSection() {
           <SettingsGroup>
             <SettingsRow label={t('budget.form.scopeLabel')} hint={t('budget.form.scopeHint')} icon={Plus} wideControl>
               <div className="budget-form-fields">
-                <select
+                <Select
                   ref={fallbackFocusRef}
                   className="settings-select"
                   aria-label={t('budget.form.periodAria')}
@@ -300,15 +302,15 @@ export function BudgetSection() {
                   onChange={(event) => setDraft({ ...draft, period: event.target.value as BudgetPeriod })}
                 >
                   {BUDGET_PERIODS.map((period) => <option key={period} value={period}>{BUDGET_PERIOD_LABELS[period]}</option>)}
-                </select>
-                <select
+                </Select>
+                <Select
                   className="settings-select"
                   aria-label={t('budget.form.scopeAria')}
                   value={draft.scopeKind}
                   onChange={(event) => setDraft({ ...draft, scopeKind: event.target.value as BudgetScopeKind, scopeId: '' })}
                 >
                   {BUDGET_SCOPE_KINDS.map((kind) => <option key={kind} value={kind}>{BUDGET_SCOPE_LABELS[kind]}</option>)}
-                </select>
+                </Select>
                 {draft.scopeKind !== 'all' && (
                   <>
                     <input
@@ -337,14 +339,14 @@ export function BudgetSection() {
             <SettingsRow label={t('budget.form.limitLabel')} hint={t('budget.form.limitHint')} wideControl>
               <div className="budget-limit">
                 <div className="budget-form-fields">
-                  <select
+                  <Select
                     className="settings-select"
                     aria-label={t('budget.form.metricAria')}
                     value={draft.metric}
                     onChange={(event) => setDraft({ ...draft, metric: event.target.value as BudgetMetric })}
                   >
                     {BUDGET_METRICS.map((metric) => <option key={metric} value={metric}>{BUDGET_METRIC_LABELS[metric]}</option>)}
-                  </select>
+                  </Select>
                   <input
                     className="settings-input"
                     aria-label={t('budget.form.limitAria')}
@@ -354,14 +356,14 @@ export function BudgetSection() {
                     aria-describedby={limitEchoId}
                     onChange={(event) => { setFormError(''); setDraft({ ...draft, limit: event.target.value }); }}
                   />
-                  <select
+                  <Select
                     className="settings-select"
                     aria-label={t('budget.form.warnAria')}
                     value={String(draft.warnPercent)}
                     onChange={(event) => setDraft({ ...draft, warnPercent: Number(event.target.value) })}
                   >
                     {BUDGET_WARN_PERCENTS.map((value) => <option key={value} value={value}>{t('budget.form.warnOption', { percent: value })}</option>)}
-                  </select>
+                  </Select>
                 </div>
                 {/* 播报区一直在页面上，读屏才会念出后来写进去的字。 */}
                 <div id={limitEchoId} role="status">
@@ -386,6 +388,7 @@ export function BudgetSection() {
                 />
               )}
             >
+              <SettingsSubmitNote>{t('budget.form.submitNote')}</SettingsSubmitNote>
               <button
                 type="submit"
                 className="primary-inline"

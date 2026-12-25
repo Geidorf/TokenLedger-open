@@ -23,6 +23,7 @@ import { ContentSampleSection } from './ContentSampleSection';
 import { ContentSamplingPanel, useContentSamplingStatus, type SamplingController } from './ContentSamplingPanel';
 import './requestLog.css';
 import type { GatewayNotify } from './types';
+import { Select } from '../../components/Select';
 
 const PAGE_SIZE = 50;
 /** 实时尾随的轮询间隔；窗口隐藏时跳过。 */
@@ -349,24 +350,24 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
       <div className="mw-card mw-panel">
         <div className="mw-log-toolbar" role="search" aria-label={t('requestLog.filter.aria')}>
           <Seg value={filters.range} options={RANGES} onChange={(range) => update({ range })} label={t('requestLog.filter.range')} size="sm" />
-          <select className="mw-native-select is-compact mw-log-facet" aria-label={t('requestLog.filter.agent')} value={filters.agent} onChange={(event) => update({ agent: event.target.value })}>
+          <Select className="mw-native-select is-compact mw-log-facet" aria-label={t('requestLog.filter.agent')} value={filters.agent} onChange={(event) => update({ agent: event.target.value })}>
             <option value="">{t('requestLog.filter.agentAll')}</option>
             {facets.agents.map((agent) => <option key={agent} value={agent}>{agent}</option>)}
-          </select>
-          <select className="mw-native-select is-compact mw-log-facet" aria-label={t('requestLog.filter.provider')} value={filters.provider} onChange={(event) => update({ provider: event.target.value })}>
+          </Select>
+          <Select className="mw-native-select is-compact mw-log-facet" aria-label={t('requestLog.filter.provider')} value={filters.provider} onChange={(event) => update({ provider: event.target.value })}>
             <option value="">{t('requestLog.filter.providerAll')}</option>
             {facets.providers.map((provider) => <option key={provider} value={provider}>{provider}</option>)}
-          </select>
-          <select className="mw-native-select is-compact mw-log-facet is-model" aria-label={t('requestLog.filter.model')} value={filters.model} onChange={(event) => update({ model: event.target.value })}>
+          </Select>
+          <Select className="mw-native-select is-compact mw-log-facet is-model" aria-label={t('requestLog.filter.model')} value={filters.model} onChange={(event) => update({ model: event.target.value })}>
             <option value="">{t('requestLog.filter.modelAll')}</option>
             {facets.models.map((model) => <option key={model} value={model}>{model}</option>)}
-          </select>
-          <select className="mw-native-select is-compact" aria-label={t('requestLog.filter.status')} value={filters.status} onChange={(event) => update({ status: event.target.value })}>
+          </Select>
+          <Select className="mw-native-select is-compact" aria-label={t('requestLog.filter.status')} value={filters.status} onChange={(event) => update({ status: event.target.value })}>
             {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-          <select className="mw-native-select is-compact" aria-label={t('requestLog.filter.latency')} value={filters.latency} onChange={(event) => update({ latency: event.target.value })}>
+          </Select>
+          <Select className="mw-native-select is-compact" aria-label={t('requestLog.filter.latency')} value={filters.latency} onChange={(event) => update({ latency: event.target.value })}>
             {LATENCY_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
+          </Select>
           <label className="mw-search is-inline mw-log-search">
             <Search className="h-4 w-4" aria-hidden="true" />
             <input value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder={t('requestLog.search.placeholder')} aria-label={t('requestLog.search.aria')} />

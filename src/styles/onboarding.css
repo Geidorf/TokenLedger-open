@@ -72,14 +72,19 @@
 }
 .onboarding-icon-button:active:not(:disabled) { transform: scale(var(--press-scale-icon)); }
 
-.onboarding-lang {
+/* 引导标题栏的语言下拉与旁边 32px 的图标按钮同高：统一下拉外观时它一度被抬到 44px，
+   这里按 `.tl-select` 的权重写回原来的尺寸，只多出给箭头让的右内边距。 */
+select.tl-select.onboarding-lang {
   flex: none;
+  min-height: 32px;
   height: 32px;
   max-width: 128px;
-  padding: 0 8px;
+  padding-block: 0;
+  padding-inline: 8px 26px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-button);
-  background: transparent;
+  background-color: transparent;
+  background-position: right 6px center;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
@@ -426,14 +431,15 @@
 
 /* ---- Overview empty panel ----------------------------------------------- */
 /* The overview keeps its own markup (tests and the cloud variant rely on it);
-   these rules give it the same face as .tl-empty. */
+   these rules give it the same face as .tl-empty. The panel that stands here while the
+   first scan is still reading (review P6) wears it too, so nothing resizes when it is done. */
 
-.empty-panel[aria-label='暂无数据看板'] {
+.zero-data-panel {
   gap: 12px;
   padding: 40px 24px 28px;
 }
 
-.empty-panel[aria-label='暂无数据看板'] .empty-icon {
+.zero-data-panel .empty-icon {
   width: 44px;
   height: 44px;
   border: 0;
@@ -442,17 +448,17 @@
   color: var(--color-primary);
 }
 
-.empty-panel[aria-label='暂无数据看板'] h2 {
+.zero-data-panel h2 {
   margin-bottom: 4px;
   font-size: 15px;
 }
 
-.empty-panel[aria-label='暂无数据看板'] p {
+.zero-data-panel p {
   max-width: 460px;
   line-height: 1.55;
 }
 
-.empty-panel[aria-label='暂无数据看板'] .zero-data-diagnostics {
+.zero-data-panel .zero-data-diagnostics {
   width: min(640px, 100%);
   margin-top: 12px;
   border: 1px solid var(--color-border);
@@ -460,12 +466,12 @@
   background: transparent;
 }
 
-.empty-panel[aria-label='暂无数据看板'] .zero-data-path-chip {
+.zero-data-panel .zero-data-path-chip {
   border: 1px solid var(--color-border);
   background: transparent;
 }
 
-.empty-panel[aria-label='暂无数据看板'] .zero-data-diagnostics-tips {
+.zero-data-panel .zero-data-diagnostics-tips {
   color: var(--color-text-tertiary);
   font-size: var(--font-size-sm);
 }
@@ -479,4 +485,38 @@
   color: var(--color-danger-text);
   font-size: var(--font-size-sm);
   line-height: 1.5;
+}
+
+/* 首次使用阶段的语言入口：读取面板与空状态底部的一行小字，不抢主操作。点击区 44px，画出来是文字。 */
+.first-use-language {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  grid-column: 1 / -1;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
+}
+
+.first-use-language button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 0 8px;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--motion-hover) var(--ease-out-quart);
+}
+
+.first-use-language button:hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}
+
+.first-use-language button[aria-pressed='true'] {
+  color: var(--color-text-primary);
+  font-weight: 600;
 }

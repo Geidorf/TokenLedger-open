@@ -200,7 +200,7 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 - Codex 根身份只取文件的首个 `session_meta`；fork/subagent 会在同一文件后续重放父或祖先的 `session_meta`，不得据此改写 root session。显式父 ID 兼容 `forked_from_id`、顶层 `parent_thread_id` 与 `source.subagent.thread_spawn.parent_thread_id`。多字段冲突、自指、父文件缺失、用量事件缺有效时间戳，或子文件在分叉时刻及之前出现父文件尚未覆盖到的用量时间戳时，暂缓该文件且不推进检查点。父文件可以在分叉前停止更新，匹配前缀为 0 的子会话也正常记账。
 - **Multica Desktop（多 runtime 编排器）**：Multica 为每个任务开一个隔离 agent HOME，Codex 被显式设置 `CODEX_HOME=<task>/codex-home`，因此它的 rollout **不会**出现在 `~/.codex/sessions`，只扫静态根会整体漏采。扫描器额外发现 `~/multica_workspaces_*/` 下深度 ≤4 的 `codex-home` 目录，并同时登记其 `sessions` 与 `archived_sessions`。目录名形态同时兼容现行的 `task-<hex>` 与旧版 8 位 hash；只有前缀为 `multica_workspaces_` 的家目录才会被采纳，其他产品自带的 `codex-home` 不参与。Multica daemon 会按自己的 TTL 回收已完成任务目录（`completed_task_ttl` 默认 14 天），因此**任务目录在发现与读取之间消失是预期行为，不计入 `failed_files`、不推迟重建**；但也意味着**超过 TTL 的历史用量无法追回**。
 - **Cindy 桌面端**：Cindy 用自己的 `CODEX_HOME` 运行 Codex，rollout 不在 `~/.codex/sessions`。`<userData>` 是系统应用数据目录下的 `Cindy`（国内版）、`CindyGlobal`（国际版）或旧名 `xdt-maker`；应用数据目录在 Windows 是 `%APPDATA%`，macOS 是 `~/Library/Application Support`，Linux 是 `$XDG_CONFIG_HOME`（缺省 `~/.config`）。扫描器登记每个 `<userData>` 下 `codex-home` 与 `codex-accounts/<owner>/<provider>` 的 `sessions`、`archived_sessions`，以及 Pi 的 `pi-agent-home/sessions`。Cindy 会把从别处导入的线程复制进自己的目录，同一线程可能同时出现在 `~/.codex` 与 Cindy 目录：Codex 按线程 UUID 归并，只保留最长的一份并按事件取增量（两份各自续写、互不为前缀时该线程暂缓入账，下次扫描重试），fork 出来的线程跳过与父线程重合的回放前缀，因此多份副本或多个包含同段历史的线程不会把累计值重复相加。Cindy 的 Claude Code 会话写在默认的 `~/.claude`，已被既有扫描根覆盖。
-- **额外 Codex 目录**：其他把 Codex 装在别处的应用，可在设置「扫描与启动」逐行填 Codex 主目录（含 `sessions`）或 `sessions` 目录本身，支持 `~` 与 `%APPDATA%` 这类占位；它们与上面的根一起按同样规则去重。
+- **额外 Codex 目录**：其他把 Codex 装在别处的应用，可在设置「通用」的「扫描」卡片里逐行填（或点「浏览…」选）Codex 主目录（含 `sessions`）或 `sessions` 目录本身，支持 `~` 与 `%APPDATA%` 这类占位；它们与上面的根一起按同样规则去重。
 - **Multica 的 Claude 无需额外处理**：Multica 启动 Claude 时不设置 `CLAUDE_CONFIG_DIR`，会话直接写入全局 `~/.claude/projects/<编码后的 cwd>/`，已被既有 Claude 扫描根覆盖，不再单列来源。
 - **Antigravity CLI 采集范围**：指定本地样本的 `MODEL/PLANNER_RESPONSE/DONE` 行具有顶层 `input_tokens`、`output_tokens`、`cache_read_tokens`。仅采集三项齐全、非负安全整数且 step/time 合法的该格式；输入与输出按原值记账，不减缓存读取，也不将 thinking 文本另估算后加到输出。此映射由指定样本和官方示例支持，不宣称覆盖所有发行版、事件类型、失败/取消或全部 `agy` 计费。新格式非法/部分用量不会降级字符估算；旧 App 无用量且无 status 的记录继续估算，来源以本机 `reported/estimated` 持久区分。
 - **缓存与模型边界**：写入字段缺失仍是 unknown，包括读取为 0 的行；内部数值 0 是兼容占位，`cache_write_known=false` 禁止将其当成已知零。本机 `cached_tokens` 和既有 wire 的 `cachedTokens/cached` 是已观测的兼容记录量，缺写入时不承诺完整缓存总量。统计隐藏不可证明的读写拆分和缓存净节省；小时上传使用既有 `cache_write_tokens=null` 表达未知，不新增跨端字段。模型来自会话内持久设置事件的“选定模型标签”，不能证明实际服务端路由；无设置使用 `antigravity-unknown`，不进入价格发现。
@@ -552,6 +552,7 @@ TokenLedger 的一切统计都**先在本机完成**：
 - 扫描只读取各 AI 工具自己的日志与数据库目录，不触碰浏览器数据、SSH 密钥、系统钥匙串或其他通用敏感位置。
 - 云端同步是**可选**的，默认关闭。开启后只上传按「设备 × 工具 × 模型 × 小时」聚合的行，不含会话 ID、提示词、请求与回复内容、文件路径或凭据。
 - 价格表每天联网检查一次更新：只从 `raw.githubusercontent.com` 下载本仓库 `prices` 发布分支的 `src-tauri/prices.json` 与 `prices.meta.json`（合入 `main` 的价格改动要经维护者手动发布才会到这个分支），不上传任何数据，请求只带应用版本号。可在「设置 → 模型价格 → 每天自动更新价格表」关闭；关闭后只用内置表与已下载的缓存。
+- 新版本提示每天最多联网一次：只读本仓库在 GitHub 上的公开发布列表（`api.github.com`），比较版本号后在界面上提示，不下载、不安装，不上传任何数据，请求只带应用版本号。可在「设置 → 数据与帮助 → 关于 TokenLedger」关掉「检查新版本」；关闭后不再发这类请求。
 - 额度来源需要授权时，只读取你显式开启的本地来源；不复制 OAuth Token，不读浏览器 Cookie，不调用任何消费级产品的未公开内部接口。完整边界见 [额度来源合规说明](docs/design/quota-source-compliance.md)。
 
 ## 许可证

@@ -21,8 +21,8 @@ function Page({ confirmFirst = false }: { confirmFirst?: boolean }) {
   };
   return (
     <>
-      <Switch aria-label="读取额度" checked={values.quota} saving={saving} savingNote="保存中…" onChange={change('quota')} />
-      <Switch aria-label="额度提醒" checked={values.alert} saving={saving} savingNote="保存中…" onChange={change('alert')} />
+      <Switch aria-label="读取额度" checked={values.quota} saving={saving} onChange={change('quota')} />
+      <Switch aria-label="额度提醒" checked={values.alert} saving={saving} onChange={change('alert')} />
     </>
   );
 }
@@ -31,7 +31,7 @@ const quota = () => screen.getByRole('switch', { name: '读取额度' });
 const alert = () => screen.getByRole('switch', { name: '额度提醒' });
 
 describe('Switch', () => {
-  it('一拨就停到新位置并锁住；同页其余开关一起锁住，但不说自己在保存', () => {
+  it('一拨就停到新位置并锁住；同页其余开关一起锁住，但不算自己在保存', () => {
     render(<Page />);
     fireEvent.click(quota());
 
@@ -41,12 +41,10 @@ describe('Switch', () => {
     expect(alert()).toBeDisabled();
     expect(alert()).toHaveAttribute('aria-checked', 'true');
     expect(alert()).not.toHaveAttribute('aria-busy');
-    expect(screen.getByRole('status')).toHaveTextContent('保存中…');
 
     act(() => finishSave(true));
     expect(quota()).toHaveAttribute('aria-checked', 'true');
     expect(quota()).toBeEnabled();
-    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('没存上就退回原位', () => {
@@ -63,7 +61,7 @@ describe('Switch', () => {
     expect(quota()).toHaveAttribute('aria-checked', 'false');
     act(() => startSave());
     expect(quota()).toHaveAttribute('aria-checked', 'false');
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(quota()).not.toHaveAttribute('aria-busy');
   });
 
   it('第一次读到的值直接就位，不像刚被人拨过；读到之后才放开过渡，之后锁住也不收回', () => {

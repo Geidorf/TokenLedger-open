@@ -22,6 +22,16 @@ export interface E2eHarness {
   overrides?: Record<string, E2eIpcOverride>;
   calls?: E2eIpcCall[];
   emit?: (event: string, payload?: unknown) => Promise<void>;
+  /**
+   * 装上 mock 时把「模型接入」总开关置为这个值（内置默认关闭）。顶栏的 Agent、供应商、网关、路由
+   * 只在打开时出现，直接打开这些页面的用例靠它把开关预先打开；之后在页面里切换照常生效。
+   */
+  modelAccess?: boolean;
+  /**
+   * 列在这里的命令先不回包，直到用例把它从表里删掉（`ipc.release`）。用来停在「进行中」的画面，
+   * 例如首次使用时账本还空着、扫描还没读完。放行之后才记进 `calls`。
+   */
+  holds?: Record<string, true>;
 }
 
 declare global {
@@ -40,6 +50,11 @@ export function attachE2eHarness() {
   if (current) current.emit = (event, payload) => emit(event, payload);
 }
 
+/** 装上 mock 时读一次：用例要求的「模型接入」初始值；没有要求时返回 undefined。 */
+export function e2eInitialModelAccess(): boolean | undefined {
+  return harness()?.modelAccess;
+}
+
 /** 记录一次调用；命中覆盖时返回 `{ hit: true, value }`，`error` 覆盖直接抛出。 */
 export function resolveE2eOverride(cmd: string, args: unknown): { hit: false } | { hit: true; value: unknown } {
   const current = harness();
@@ -50,4 +65,16 @@ export function resolveE2eOverride(cmd: string, args: unknown): { hit: false } |
   if ('error' in override) throw override.error;
   // 每次回包都给新副本，前端就地修改返回值不会污染后续调用。
   return { hit: true, value: structuredClone(override.value) };
+}
+
+/** 命令被用例按住时返回一个放行后才兑现的 Promise，否则返回 null。 */
+export function e2eHold(cmd: string): Promise<void> | null {
+  if (!harness()?.holds?.[cmd]) return null;
+  return new Promise((resolve) => {
+    const timer = window.setInterval(() => {
+      if (harness()?.holds?.[cmd]) return;
+      window.clearInterval(timer);
+      resolve();
+    }, 25);
+  });
 }

@@ -543,6 +543,24 @@ fn notifications_are_capped_per_hour_and_resume_later() {
     );
 }
 
+/// 界面、契约与通知对同一个指标只用「缓存复用率」这一个名字；规则的机器编号不变。
+#[test]
+fn the_cache_rule_is_called_cache_reuse_in_the_notification() {
+    let mut drop = finding(
+        AnomalyKind::CacheHitDrop,
+        Granularity::Day,
+        "2026-10-24",
+        at(24, 15, 0),
+    );
+    drop.value = 0.30;
+    drop.baseline = 0.80;
+    drop.ratio = None;
+    let (title, body) = notification_text(&drop, now().date());
+    assert_eq!(title, "用量异常：缓存复用率骤降");
+    assert_eq!(body, "今天缓存复用率比平时低 50 个百分点");
+    assert_eq!(AnomalyKind::CacheHitDrop.key(), "cacheHitDrop");
+}
+
 #[test]
 fn notification_text_never_carries_amounts_or_session_ids() {
     let mut session = finding(
