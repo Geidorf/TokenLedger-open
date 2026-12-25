@@ -51,6 +51,18 @@
     <string name="me_onboarding_steps_meta">登录、桌面同步、锁屏壁纸、小组件</string>
     <string name="me_appearance">外观</string>
     <string name="me_currency">货币</string>
+    <string name="me_cny_rate">人民币汇率</string>
+    <string name="me_cny_rate_value">1 美元 = %1$s 元</string>
+    <string name="me_cny_rate_meta_default">内置默认值，不联网更新；人民币金额是按它换算的估算</string>
+    <string name="me_cny_rate_meta_custom">手动设置，不联网更新；人民币金额是按它换算的估算</string>
+    <string name="me_cny_rate_dialog_body">价格表以美元计价，人民币金额由美元预估费用按这个固定汇率换算，是估算，不是账单。汇率不会联网更新，内置默认值是 %1$s。</string>
+    <string name="me_cny_rate_field_label">1 美元兑人民币（元）</string>
+    <string name="me_cny_rate_error_empty">请输入汇率</string>
+    <string name="me_cny_rate_error_number">请输入数字，例如 7.2</string>
+    <string name="me_cny_rate_error_decimals">最多保留 4 位小数</string>
+    <string name="me_cny_rate_error_range">汇率需在 1 到 20 之间</string>
+    <string name="me_cny_rate_reset">恢复默认</string>
+    <string name="me_save">保存</string>
     <string name="me_token_mode">Token 口径</string>
     <string name="me_hide_costs">隐藏费用</string>
     <string name="me_hide_costs_meta">截图或投屏时把费用换成 ••</string>

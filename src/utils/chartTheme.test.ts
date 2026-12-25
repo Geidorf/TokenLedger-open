@@ -175,11 +175,11 @@ describe('chartTheme', () => {
     }
   });
 
-  it('getChartAnimation disables animation only when reduceMotion is true, with the shared 700/450ms timings', () => {
+  it('getChartAnimation disables animation only when reduceMotion is true, with the shared 360/220ms timings', () => {
     expect(getChartAnimation(false)).toEqual({
       animation: true,
-      animationDuration: 700,
-      animationDurationUpdate: 450,
+      animationDuration: 360,
+      animationDurationUpdate: 220,
       animationEasing: 'cubicOut',
       animationEasingUpdate: 'cubicOut',
     });

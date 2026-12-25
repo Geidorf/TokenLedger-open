@@ -4,10 +4,19 @@
 // - 系统 reduced-motion 关闭全部非必要动画（CSS 层由全局 1ms 覆盖兜底，
 //   JS 层由 prefersReducedMotion() 直接短路）。
 
-export const MOTION_COUNT_UP_MS = 420;
-/** 图表画布的首次入场与数据更新时长；画布读不到 CSS 令牌，与上面的补间一样在这里定。 */
-export const MOTION_CHART_ENTER_MS = 700;
-export const MOTION_CHART_UPDATE_MS = 450;
+// 画布与 rAF 读不到 CSS 令牌，时长在这里定，节奏跟着 `tokens.css` 的阶梯走（评审 V2）：
+// 以前数字补间 420ms，是界面动效（90–220ms）的两倍，切范围时卡片已经换完、数字还在滚。
+/** 数值补间：与 `--motion-modal` 同拍。 */
+export const MOTION_COUNT_UP_MS = 220;
+/**
+ * 图表库自己的两个时长。第一次出现和换数据由 `EChart.tsx` 一次画完、旧图盖着淡出，都不走这里；
+ * 看得见的只有点图例时那一下（更新时长）。
+ */
+export const MOTION_CHART_ENTER_MS = 360;
+export const MOTION_CHART_UPDATE_MS = 220;
+
+/** 退出动效（`--motion-pop`，150ms）的副本没有收到 animationend 时，多久后兜底移除。 */
+export const MOTION_EXIT_FALLBACK_MS = 400;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;

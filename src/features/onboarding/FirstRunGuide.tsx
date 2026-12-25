@@ -1,5 +1,5 @@
 import { Check, Cloud, FolderSearch, Lock, Network, Smartphone, Sparkles, X, type LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLang, useT, type MessageKey } from '../../i18n';
 import { LanguageSelect } from '../../i18n/LanguageSelect';
@@ -20,6 +20,7 @@ import {
   type OnboardingStepId,
   type OnboardingVisibility,
 } from './onboardingState';
+import { useExitTransition } from '../../hooks/useExitTransition';
 
 const STEP_COPY: Record<OnboardingStepId, { title: MessageKey; icon: LucideIcon; optional: boolean }> = {
   scan: { title: 'onboarding.step.scan.title', icon: FolderSearch, optional: false },
@@ -237,9 +238,12 @@ function GuideDialog({ steps, done, allDone, actionBusy, error, onAction, onMini
     tabScope: 'button:not([disabled]), select:not([disabled])',
   });
 
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useExitTransition(overlayRef);
+
   const currentId = steps.find((step) => step.status === 'todo')?.id;
   const dialog = (
-    <div className="modal-overlay onboarding-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onMinimize(); }}>
+    <div ref={overlayRef} className="modal-overlay onboarding-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onMinimize(); }}>
       <section
         ref={dialogRef}
         className="modal-content onboarding-dialog"

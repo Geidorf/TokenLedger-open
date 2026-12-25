@@ -762,8 +762,20 @@ fn real_http_ingress_timeout_and_admission_are_bounded() {
         let permits: Vec<_> = (0..MAX_ACTIVE_REQUESTS)
             .map(|_| REQUEST_SLOTS.try_acquire().unwrap())
             .collect();
+        assert_eq!(
+            active_request_slots(),
+            (MAX_ACTIVE_REQUESTS, MAX_ACTIVE_REQUESTS)
+        );
         let response = reqwest::get(format!("http://{addr}/health")).await.unwrap();
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        // 满槽不排队（契约），但告诉客户端多久后再试。
+        assert_eq!(
+            response
+                .headers()
+                .get("retry-after")
+                .and_then(|value| value.to_str().ok()),
+            Some("1")
+        );
         drop(permits);
         let mut held = Vec::new();
         for _ in 0..MAX_CONNECTIONS {

@@ -1,5 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui.ambient
 
+import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
+import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,7 +56,10 @@ internal fun FullScreenWidgetV2(
     )
     CompositionLocalProvider(
         LocalDensity provides ambientDensity,
-        LocalCostMaskEnabled provides PrivacyStore.isCostMaskEnabled(LocalContext.current)
+        LocalCostMaskEnabled provides PrivacyStore.isCostMaskEnabled(LocalContext.current),
+        // 待机屏在主看板之外单独成树：币种与汇率也要在这里给，否则只会落到默认值上。
+        LocalDashboardCurrency provides PrivacyStore.getPreferredCurrency(LocalContext.current),
+        LocalCnyExchangeRate provides PrivacyStore.getCnyExchangeRate(LocalContext.current)
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(palette.background)) {
             val viewport = remember(maxWidth, maxHeight) {

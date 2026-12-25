@@ -160,7 +160,8 @@ export function getChartGrid(overrides?: Partial<{
 }
 
 /**
- * 统一动画默认值（5.5 图表规格）：首次渲染 700ms cubicOut，数据更新 450ms；
+ * 图表库自己的动画默认值（5.5 图表规格）。第一次出现和换数据由 `EChart.tsx` 一次画完，不播；
+ * 看得见的只有点图例时的更新（220ms cubicOut）。
  * reduceMotion 由调用方传入（每次从 `getChartThemeTokens().reduceMotion`
  * 实时读取，不在这里缓存），关闭时整体禁用动画而不是把时长压到 0——ECharts
  * 在 `animation:false` 下才会真正跳过首帧的位移/透明度补间。

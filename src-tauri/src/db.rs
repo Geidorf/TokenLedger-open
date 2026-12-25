@@ -5,6 +5,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod upgrade_snapshot;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanCheckpoint {
     pub source_kind: String,
@@ -75,6 +77,11 @@ const DATA_CONSISTENCY_SCHEMA_VERSION: i64 = 15;
 
 // v16 (T10.307): only Antigravity supplies explicit usage/cache provenance.
 const ANTIGRAVITY_PROVENANCE_SCHEMA_VERSION: i64 = 16;
+
+/// The version `run_schema_upgrades` ends at. A ledger below it is copied to
+/// `<name>.v<old>.bak` before anything is changed (see `upgrade_snapshot`);
+/// a new upgrade step must move this along with its own version constant.
+const LATEST_SCHEMA_VERSION: i64 = ANTIGRAVITY_PROVENANCE_SCHEMA_VERSION;
 const SCAN_CLOUD_IDENTITIES_V15_SQL: &str = "
     CREATE TABLE IF NOT EXISTS scan_cloud_sent_identities (
         user_id TEXT NOT NULL, source_key TEXT NOT NULL,
@@ -198,6 +205,11 @@ pub(crate) fn init_fresh_db(db_path: &Path) -> Result<()> {
 fn init_db_with_legacy_migration(db_path: &Path, migrate_legacy: bool) -> Result<()> {
     let conn = get_connection(db_path)?;
 
+    // The single upgrade entry point: every schema step below, including the
+    // historical row-deleting ones, runs only after the old ledger is copied.
+    // A failed copy stops here, before any table is touched.
+    upgrade_snapshot::snapshot_before_upgrade(&conn, db_path, LATEST_SCHEMA_VERSION)?;
+
     let journal_mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
     if !journal_mode.eq_ignore_ascii_case("wal") {
         let _: String = conn.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
@@ -289,6 +301,9 @@ fn init_db_with_legacy_migration(db_path: &Path, migrate_legacy: bool) -> Result
     init_discovered_models(&conn)?;
 
     run_schema_upgrades(&conn)?;
+    // The upgrade is done: its snapshot must not be taken for a later
+    // upgrade's "before" copy if a ledger of the same old version shows up.
+    upgrade_snapshot::finish_upgrade(&conn, db_path, LATEST_SCHEMA_VERSION);
 
     // Import legacy rows after the target schema reaches the current version:
     // older upgrades (for example v12) delete historical rows by tool, and

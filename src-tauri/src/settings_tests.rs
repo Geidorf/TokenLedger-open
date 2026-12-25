@@ -127,9 +127,9 @@ const GENERAL_SETTING_KEYS: &[&str] = &[
     "quota_codex_local_enabled",
     "quota_claude_enabled",
     "quota_claude_statusline_enabled",
-    "quota_claude_codexbar_enabled",
+    "quota_claude_fallback_cli_enabled",
     "quota_antigravity_local_enabled",
-    "quota_antigravity_codexbar_enabled",
+    "quota_antigravity_fallback_cli_enabled",
     "tray_click_action",
     "day_rollover_hour",
     "disabled_scan_tools",
@@ -323,7 +323,7 @@ fn settings_general_save_worker() {
             "quota_codex_local_enabled": false,
             "quota_claude_enabled": false,
             "quota_antigravity_local_enabled": false,
-            "quota_antigravity_codexbar_enabled": false,
+            "quota_antigravity_fallback_cli_enabled": false,
         })
     } else {
         json!({ "desktop_interval_secs": 123 })
@@ -378,9 +378,9 @@ fn general_saves_from_two_processes_keep_each_others_changes() {
         quota_codex_local_enabled: true,
         quota_claude_enabled: true,
         quota_claude_statusline_enabled: true,
-        quota_claude_codexbar_enabled: true,
+        quota_claude_fallback_cli_enabled: true,
         quota_antigravity_local_enabled: true,
-        quota_antigravity_codexbar_enabled: true,
+        quota_antigravity_fallback_cli_enabled: true,
         quota_snapshot_sync_enabled: true,
         ..AppSettings::default()
     };
@@ -420,9 +420,9 @@ fn general_saves_from_two_processes_keep_each_others_changes() {
     assert_eq!(merged.desktop_interval_secs, 123);
     assert!(!merged.quota_codex_local_enabled);
     assert!(!merged.quota_claude_statusline_enabled);
-    assert!(!merged.quota_claude_codexbar_enabled);
+    assert!(!merged.quota_claude_fallback_cli_enabled);
     assert!(!merged.quota_antigravity_local_enabled);
-    assert!(!merged.quota_antigravity_codexbar_enabled);
+    assert!(!merged.quota_antigravity_fallback_cli_enabled);
     assert!(merged.quota_snapshot_sync_enabled);
     let _ = fs::remove_dir_all(app.app_data_dir());
 }
@@ -582,9 +582,9 @@ fn legacy_settings_default_new_quota_opt_ins_to_disabled() {
     let parsed: AppSettings = serde_json::from_value(legacy).expect("parse legacy settings");
     assert!(!parsed.quota_codex_local_enabled);
     assert!(!parsed.quota_claude_statusline_enabled);
-    assert!(!parsed.quota_claude_codexbar_enabled);
+    assert!(!parsed.quota_claude_fallback_cli_enabled);
     assert!(!parsed.quota_antigravity_local_enabled);
-    assert!(!parsed.quota_antigravity_codexbar_enabled);
+    assert!(!parsed.quota_antigravity_fallback_cli_enabled);
     assert!(parsed.quota_custom_endpoints.is_empty());
     assert!(!parsed.quota_snapshot_sync_enabled);
 }
@@ -772,9 +772,9 @@ fn settings_are_atomically_replaced_as_private_data() {
         quota_codex_local_enabled: true,
         quota_claude_enabled: true,
         quota_claude_statusline_enabled: true,
-        quota_claude_codexbar_enabled: true,
+        quota_claude_fallback_cli_enabled: true,
         quota_antigravity_local_enabled: true,
-        quota_antigravity_codexbar_enabled: true,
+        quota_antigravity_fallback_cli_enabled: true,
         ..Default::default()
     };
 
@@ -782,9 +782,9 @@ fn settings_are_atomically_replaced_as_private_data() {
     let loaded = load_settings(&app);
     assert!(loaded.quota_codex_local_enabled);
     assert!(loaded.quota_claude_statusline_enabled);
-    assert!(loaded.quota_claude_codexbar_enabled);
+    assert!(loaded.quota_claude_fallback_cli_enabled);
     assert!(loaded.quota_antigravity_local_enabled);
-    assert!(loaded.quota_antigravity_codexbar_enabled);
+    assert!(loaded.quota_antigravity_fallback_cli_enabled);
 
     #[cfg(unix)]
     let path = app.app_data_dir().join(SETTINGS_FILE);
@@ -869,12 +869,12 @@ fn general_save_keeps_quota_sync_and_custom_endpoints() {
 /// quota_sync 判断「Claude 授权是否被撤销」的同一谓词；迁移前后必须一致，
 /// 否则升级会被当成撤权，提升同步授权代次并清掉 LKG。
 fn claude_authorized(settings: &AppSettings) -> bool {
-    settings.quota_claude_statusline_enabled || settings.quota_claude_codexbar_enabled
+    settings.quota_claude_statusline_enabled || settings.quota_claude_fallback_cli_enabled
 }
 
 #[test]
 fn legacy_claude_toggles_migrate_to_one_equivalent_switch() {
-    for (statusline, codexbar) in [(false, false), (true, false), (false, true), (true, true)] {
+    for (statusline, native) in [(false, false), (true, false), (false, true), (true, true)] {
         let app = test_app_context("claude-toggle-migration");
         fs::create_dir_all(app.app_data_dir()).expect("create settings directory");
         let legacy = serde_json::json!({
@@ -888,10 +888,8 @@ fn legacy_claude_toggles_migrate_to_one_equivalent_switch() {
             "start_minimized": false,
             "wallpaper_use_cloud": false,
             "quota_claude_statusline_enabled": statusline,
-            "quota_claude_codexbar_enabled": codexbar
+            "quota_claude_codexbar_enabled": native
         });
-        let legacy_settings: AppSettings =
-            serde_json::from_value(legacy.clone()).expect("parse legacy settings");
         fs::write(
             app.app_data_dir().join(SETTINGS_FILE),
             serde_json::to_vec_pretty(&legacy).expect("serialize legacy settings"),
@@ -899,17 +897,20 @@ fn legacy_claude_toggles_migrate_to_one_equivalent_switch() {
         .expect("write legacy settings");
 
         let migrated = load_settings(&app);
-        let label = format!("statusline={statusline} codexbar={codexbar}");
+        let label = format!("statusline={statusline} native={native}");
         assert_eq!(
             migrated.quota_claude_enabled,
-            statusline || codexbar,
+            statusline || native,
             "{label}"
         );
         // 用户显式开过实验来源才保留，迁移不会替任何人打开它。
-        assert_eq!(migrated.quota_claude_codexbar_enabled, codexbar, "{label}");
+        assert_eq!(
+            migrated.quota_claude_fallback_cli_enabled, native,
+            "{label}"
+        );
         assert_eq!(
             claude_authorized(&migrated),
-            claude_authorized(&legacy_settings),
+            statusline || native,
             "{label}"
         );
 
@@ -919,7 +920,7 @@ fn legacy_claude_toggles_migrate_to_one_equivalent_switch() {
         .expect("parse migrated settings");
         assert_eq!(
             persisted["quota_claude_enabled"],
-            statusline || codexbar,
+            statusline || native,
             "{label}"
         );
         // 写回后再读不会重复迁移，也不会改变结果。
@@ -933,20 +934,62 @@ fn legacy_claude_toggles_migrate_to_one_equivalent_switch() {
 }
 
 #[test]
+fn renamed_settings_survive_an_upgrade_and_a_downgrade() {
+    let app = test_app_context("renamed-fields");
+    let path = app.app_data_dir().join(SETTINGS_FILE);
+    let read =
+        || -> serde_json::Value { serde_json::from_slice(&fs::read(&path).unwrap()).unwrap() };
+    let chosen = AppSettings {
+        quota_claude_enabled: true,
+        quota_claude_fallback_cli_enabled: true,
+        quota_antigravity_fallback_cli_enabled: true,
+        ..AppSettings::default()
+    };
+    save_settings_file(&app, &chosen).unwrap();
+    for (current, former) in RENAMED_FIELDS {
+        assert_eq!(read()[current], true);
+        assert_eq!(read()[former], true, "旧版本仍能读到");
+    }
+
+    // 旧版本只认旧名：保存时丢掉现名，用户在那里关掉了一项。
+    let mut downgraded = read();
+    for (current, _) in RENAMED_FIELDS {
+        downgraded.as_object_mut().unwrap().remove(current);
+    }
+    downgraded[RENAMED_FIELDS[1].1] = json!(false);
+    fs::write(&path, downgraded.to_string()).unwrap();
+    let upgraded = load_settings(&app);
+    assert!(upgraded.quota_claude_fallback_cli_enabled);
+    assert!(!upgraded.quota_antigravity_fallback_cli_enabled);
+
+    // 新版本里改动后两个名字同步变，不留下互相矛盾的值。
+    save_general_settings(
+        &app,
+        changes(json!({ "quota_claude_fallback_cli_enabled": false })),
+    )
+    .unwrap();
+    for (current, former) in RENAMED_FIELDS {
+        assert_eq!(read()[current], false);
+        assert_eq!(read()[former], false);
+    }
+    let _ = fs::remove_dir_all(app.app_data_dir());
+}
+
+#[test]
 fn explicit_claude_switch_wins_over_legacy_fields() {
     let (parsed, migrated) = parse_settings_with_migration(
         r#"{"scan_interval_secs":900,"desktop_interval_secs":60,"lockscreen_interval_secs":300,
                 "wallpaper_desktop_enabled":false,"wallpaper_lockscreen_enabled":false,
                 "autostart_enabled":false,"start_minimized":false,"wallpaper_use_cloud":false,
                 "quota_claude_enabled":false,
-                "quota_claude_statusline_enabled":true,"quota_claude_codexbar_enabled":true}"#,
+                "quota_claude_statusline_enabled":true,"quota_claude_fallback_cli_enabled":true}"#,
     )
     .expect("parse settings");
     assert!(!migrated);
     let sanitized = parsed.sanitized();
     assert!(!sanitized.quota_claude_enabled);
     assert!(!sanitized.quota_claude_statusline_enabled);
-    assert!(!sanitized.quota_claude_codexbar_enabled);
+    assert!(!sanitized.quota_claude_fallback_cli_enabled);
 }
 
 #[test]
@@ -960,19 +1003,19 @@ fn experimental_claude_source_only_participates_under_the_main_switch() {
     save_settings_file(&app, &original).expect("save original settings");
     assert!(original.quota_claude_statusline_enabled);
 
-    let advanced = json!({ "quota_claude_codexbar_enabled": true });
+    let advanced = json!({ "quota_claude_fallback_cli_enabled": true });
     let saved = save_general_settings(&app, changes(advanced.clone())).expect("enable advanced");
-    assert!(saved.quota_claude_codexbar_enabled);
+    assert!(saved.quota_claude_fallback_cli_enabled);
 
     let off = changes(json!({ "quota_claude_enabled": false }));
     let saved = save_general_settings(&app, off).expect("disable main switch");
     assert!(!saved.quota_claude_statusline_enabled);
-    assert!(!saved.quota_claude_codexbar_enabled);
+    assert!(!saved.quota_claude_fallback_cli_enabled);
 
     // 主开关已关时，单独打开实验来源不生效。
     let merged = save_general_settings(&app, changes(advanced)).expect("advanced alone");
     assert!(!merged.quota_claude_enabled);
-    assert!(!merged.quota_claude_codexbar_enabled);
+    assert!(!merged.quota_claude_fallback_cli_enabled);
     let _ = fs::remove_dir_all(app.app_data_dir());
 }
 
@@ -1025,25 +1068,22 @@ fn stage_2b_fields_are_sanitized_to_bounds() {
 #[test]
 fn a_file_with_removed_fields_keeps_every_other_setting() {
     let app = test_app_context("removed-fields");
-    save_settings_file(
-        &app,
-        &AppSettings {
-            scan_interval_secs: 420,
-            codex_extra_dirs: vec!["~/work/codex-home".to_string()],
-            autostart_enabled: true,
-            tray_click_action: "window".to_string(),
-            day_rollover_hour: 4,
-            disabled_scan_tools: vec!["claude".to_string()],
-            scan_auto_enable_new_agents: false,
-            gateway_port: 4000,
-            gateway_quit_protection: "keep".to_string(),
-            quota_claude_enabled: true,
-            widget_popover_provider: Some("codex".to_string()),
-            ..AppSettings::default()
-        }
-        .sanitized(),
-    )
-    .unwrap();
+    let kept = AppSettings {
+        scan_interval_secs: 420,
+        codex_extra_dirs: vec!["~/work/codex-home".to_string()],
+        autostart_enabled: true,
+        tray_click_action: "window".to_string(),
+        day_rollover_hour: 4,
+        disabled_scan_tools: vec!["claude".to_string()],
+        scan_auto_enable_new_agents: false,
+        gateway_port: 4000,
+        gateway_quit_protection: "keep".to_string(),
+        quota_claude_enabled: true,
+        widget_popover_provider: Some("codex".to_string()),
+        ..AppSettings::default()
+    }
+    .sanitized();
+    save_settings_file(&app, &kept).unwrap();
     let path = app.app_data_dir().join(SETTINGS_FILE);
     let current: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let removed = json!({
@@ -1065,7 +1105,10 @@ fn a_file_with_removed_fields_keeps_every_other_setting() {
     fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
 
     let loaded = read_settings(&app).unwrap();
-    assert_eq!(serde_json::to_value(&loaded).unwrap(), current);
+    assert_eq!(
+        serde_json::to_value(&loaded).unwrap(),
+        serde_json::to_value(&kept).unwrap()
+    );
     // 下一次保存只留下还在用的字段。
     save_general_settings(&app, changes(json!({ "start_minimized": true }))).unwrap();
     let mut expected = current;
@@ -1083,29 +1126,11 @@ fn defaults_and_accepted_values_match_the_shared_fixture() {
     .unwrap();
     let backend_only = golden["backendOnly"].as_array().unwrap();
     let mut defaults = serde_json::to_value(AppSettings::default()).unwrap();
-    // 旧桥接程序的名字只取自已落盘的字段名，不在测试里再写一遍。
-    let bridge = defaults
-        .as_object()
-        .unwrap()
-        .keys()
-        .filter(|key| *key != "quota_antigravity_local_enabled")
-        .find_map(|key| {
-            key.strip_prefix("quota_antigravity_")?
-                .strip_suffix("_enabled")
-                .map(str::to_string)
-        })
-        .unwrap();
     let fields = defaults.as_object_mut().unwrap();
     for key in backend_only {
         assert!(fields.remove(key.as_str().unwrap()).is_some(), "{key}");
     }
-    let expected: serde_json::Map<String, serde_json::Value> = golden["defaults"]
-        .as_object()
-        .unwrap()
-        .iter()
-        .map(|(key, value)| (key.replace("{bridge}", &bridge), value.clone()))
-        .collect();
-    assert_eq!(defaults, serde_json::Value::Object(expected));
+    assert_eq!(defaults, golden["defaults"]);
 
     let sanitized = |key: &str, value: serde_json::Value| {
         let mut settings = serde_json::to_value(AppSettings::default()).unwrap();

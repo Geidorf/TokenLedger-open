@@ -34,9 +34,9 @@ fn clearing_removes_only_the_files_of_revoked_sources() {
         let settings = crate::settings::AppSettings {
             quota_codex_local_enabled: codex,
             quota_claude_statusline_enabled: statusline,
-            quota_claude_codexbar_enabled: native,
+            quota_claude_fallback_cli_enabled: native,
             quota_antigravity_local_enabled: antigravity,
-            quota_antigravity_codexbar_enabled: fallback,
+            quota_antigravity_fallback_cli_enabled: fallback,
             ..Default::default()
         };
         clear_disabled_provider_data(&root, &settings);

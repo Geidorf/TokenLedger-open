@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.calendar
 
+import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -111,7 +112,7 @@ internal fun V2InsightCalendarCard(
         }
     }
     val activeMetric = metric.takeIf { option -> metricOptions.any { it.value == option } } ?: HeatmapMetric.Tokens
-    val format = HeatmapValueFormat(activeMetric, currency)
+    val format = HeatmapValueFormat(activeMetric, currency, LocalCnyExchangeRate.current)
     // 日期选择只依赖可信覆盖，不随可选着色指标的缺失而关闭。
     val dateAxis = remember(stats, query, globalAxis, calendarState) {
         globalAxis ?: calendarState?.let { buildInsightCalendarAxis(it) } ?: buildInsightCalendarAxis(stats, query)

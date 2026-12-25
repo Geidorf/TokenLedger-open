@@ -89,12 +89,12 @@ export const LOCAL_QUOTA_PROVIDER: Readonly<Record<LocalQuotaProviderId, LocalQu
     derivedKeys: ['quota_claude_statusline_enabled'],
     manualRead: {
       command: 'authorize_claude_native_quota',
-      settingKey: 'quota_claude_codexbar_enabled',
+      settingKey: 'quota_claude_fallback_cli_enabled',
       labelKey: 'qs.claude.readNow',
       busyLabelKey: 'qs.claude.readBusy',
     },
     fallbackCli: {
-      settingKey: 'quota_claude_codexbar_enabled',
+      settingKey: 'quota_claude_fallback_cli_enabled',
       panelAriaKey: 'qs.claude.advancedAria',
       labelKey: 'qs.claude.experimental',
       hintKey: 'qs.claude.experimentalHint',
@@ -123,7 +123,7 @@ export const LOCAL_QUOTA_PROVIDER: Readonly<Record<LocalQuotaProviderId, LocalQu
       busyLabelKey: 'qs.antigravity.readBusy',
     },
     fallbackCli: {
-      settingKey: 'quota_antigravity_codexbar_enabled',
+      settingKey: 'quota_antigravity_fallback_cli_enabled',
       panelAriaKey: 'qs.antigravity.advancedAria',
       labelKey: 'qs.antigravity.fallbackCli',
       hintKey: 'qs.antigravity.fallbackCliHint',

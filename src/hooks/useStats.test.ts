@@ -31,7 +31,6 @@ function statsPropsFixture(overrides: Partial<UseStatsProps> = {}): UseStatsProp
     setDetails: vi.fn(),
     setEntitySelection: vi.fn(),
     showTotalTokens: false,
-    changeTab: vi.fn(),
     openSettings: vi.fn(),
     setBusy: vi.fn(),
     currentTimezone: () => 'Asia/Shanghai',
@@ -100,13 +99,14 @@ describe('useStats 失败与后台重试', () => {
     vi.mocked(invoke).mockClear();
   });
 
-  it('扫描失败写进看板的恢复状态，而不是只弹一次提示', async () => {
+  it('扫描失败写进看板的恢复状态；人在概览时页内已有错误与重试，不再弹同一句（评审 I9）', async () => {
     vi.mocked(invoke).mockImplementation(((command: string) => command === 'refresh_scan'
       ? Promise.reject(new Error('permission denied'))
       : Promise.resolve(statsFixture(1_000))) as typeof invoke);
     const showMessage = vi.fn();
+    let activeTab: UseStatsProps['activeTab'] = 'dashboard';
     const props = statsPropsFixture({ showMessage });
-    const { result } = renderHook(() => useStats(props));
+    const { result, rerender } = renderHook(() => useStats({ ...props, activeTab }));
     await waitFor(() => expect(statsReadCount()).toBe(2));
     await waitFor(() => expect(result.current.statsLoading).toBe(false));
 
@@ -114,18 +114,26 @@ describe('useStats 失败与后台重试', () => {
     expect(result.current.statsError).toBe('扫描失败: Error: permission denied');
     expect(result.current.statsErrorAction).toBe('scan');
     expect(result.current.stats?.summary.inputTokens).toBe(1_000);
+    expect(showMessage).not.toHaveBeenCalledWith('error', expect.anything());
+
+    // 在别的页面看不到概览的错误卡，仍然要提示。
+    activeTab = 'settings';
+    rerender();
+    await act(async () => { await result.current.triggerScan(); });
     expect(showMessage).toHaveBeenLastCalledWith('error', '扫描失败: Error: permission denied');
     vi.mocked(invoke).mockImplementation(() => Promise.reject(new Error('fixture stats unavailable')));
   });
 
-  it('后台重试失败只留在恢复状态里，用户主动重试失败才弹提示', async () => {
+  it('后台重试失败只留在恢复状态里；主动重试失败时，不在概览才弹提示（评审 I9）', async () => {
     const showMessage = vi.fn();
+    let activeTab: UseStatsProps['activeTab'] = 'dashboard';
     const props = statsPropsFixture({ showMessage });
-    const { result, unmount } = renderHook(() => useStats(props));
-    // 首读会提示一次；订阅建立后的补偿读取是后台的，不提示。
+    const { result, rerender, unmount } = renderHook(() => useStats({ ...props, activeTab }));
+    // 人在概览：首读失败由页内错误卡说明，不弹；订阅建立后的补偿读取是后台的，也不弹。
     await waitFor(() => expect(statsReadCount()).toBe(2));
     await waitFor(() => expect(result.current.statsLoading).toBe(false));
-    showMessage.mockClear();
+    expect(showMessage).not.toHaveBeenCalled();
+    expect(result.current.statsError).not.toBe('');
 
     for (const background of [
       () => { handlers.get('stats-updated')?.(); },
@@ -139,6 +147,13 @@ describe('useStats 失败与后台重试', () => {
     }
     expect(showMessage).not.toHaveBeenCalled();
 
+    // 在概览点「重试加载」又失败：错误卡还在，不再叠一条同样的提示。
+    await act(async () => { await result.current.loadStats(); });
+    expect(showMessage).not.toHaveBeenCalled();
+
+    // 离开概览后页内看不到这条错误，主动重试失败就要提示。
+    activeTab = 'logs';
+    rerender();
     await act(async () => { await result.current.loadStats(); });
     expect(showMessage).toHaveBeenCalledExactlyOnceWith('error', result.current.statsError);
     unmount();
@@ -204,7 +219,6 @@ describe('useStats quota-sync-updated', () => {
     const setDetailFilters = vi.fn();
     const setDetails = vi.fn();
     const setEntitySelection = vi.fn();
-    const changeTab = vi.fn();
     const openSettings = vi.fn();
     const setBusy = vi.fn();
     const currentTimezone = () => 'Asia/Shanghai';
@@ -227,7 +241,6 @@ describe('useStats quota-sync-updated', () => {
       setDetails,
       setEntitySelection,
       showTotalTokens: false,
-      changeTab,
       openSettings,
       setBusy,
       currentTimezone,
@@ -273,7 +286,6 @@ describe('useStats stats-updated（T10.159 P2-1）', () => {
       setDetails: vi.fn(),
       setEntitySelection: vi.fn(),
       showTotalTokens: false,
-      changeTab: vi.fn(),
       openSettings: vi.fn(),
       setBusy: vi.fn(),
       currentTimezone: () => 'Asia/Shanghai',
@@ -426,5 +438,89 @@ describe('useStats 查询切换（T10.200）', () => {
     expect(lastRead?.timezone).toBe('America/Los_Angeles');
     expect(result.current.statsError).toBe('加载本地数据失败: Error: database is locked');
     expect(result.current.stats).toBeNull();
+  });
+});
+
+describe('useStats 云端汇总入口（评审 I2：不跳页，原位说明）', () => {
+  beforeEach(() => {
+    vi.mocked(listen).mockReset();
+    vi.mocked(listen).mockImplementation(async () => () => {});
+    vi.mocked(invoke).mockImplementation((() => Promise.resolve(statsFixture(1_000))) as typeof invoke);
+  });
+
+  const signedOut = { configured: true, authenticated: false, email: '', userId: '' };
+  const signedIn = { configured: true, authenticated: true, email: 'a@example.test', userId: 'user-a' };
+
+  it('还没读过登录状态：顺带读一次，期间原位显示「正在读取」，读完未登录就说明原因，不离开当前页', async () => {
+    let finish: (status: typeof signedOut) => void = () => {};
+    const refreshCloudStatus = vi.fn(() => new Promise<typeof signedOut>((resolve) => { finish = resolve; }));
+    const openSettings = vi.fn();
+    const showMessage = vi.fn();
+    const props = statsPropsFixture({ refreshCloudStatus, openSettings, showMessage });
+    const { result } = renderHook(() => useStats(props));
+    await waitFor(() => expect(result.current.statsLoading).toBe(false));
+    showMessage.mockClear();
+
+    act(() => result.current.selectCloudScope());
+    // 静默读取：失败原因由顶栏说明承接，不另弹提示。
+    expect(refreshCloudStatus).toHaveBeenCalledExactlyOnceWith(true);
+    expect(result.current.cloudScopeNotice).toBe('checking');
+    expect(result.current.dataScope).toBe('local');
+
+    await act(async () => { finish(signedOut); });
+    expect(result.current.cloudScopeNotice).toBe('unavailable');
+    expect(result.current.dataScope).toBe('local');
+    expect(openSettings).not.toHaveBeenCalled();
+    expect(showMessage).not.toHaveBeenCalled();
+
+    act(() => result.current.dismissCloudScopeNotice());
+    expect(result.current.cloudScopeNotice).toBeNull();
+  });
+
+  it('读完已登录：说明收起，直接切到云端汇总', async () => {
+    let known = false;
+    let status = signedOut;
+    const refreshCloudStatus = vi.fn(async () => signedIn);
+    const props = statsPropsFixture({
+      refreshCloudStatus,
+      activeCloudConfig: { supabase_url: 'https://example.supabase.co', supabase_key: 'publishable-key' },
+    });
+    const { result, rerender } = renderHook(() => useStats({ ...props, cloudStatus: status, cloudStatusKnown: known }));
+    await waitFor(() => expect(result.current.statsLoading).toBe(false));
+
+    await act(async () => { result.current.selectCloudScope(); });
+    // 登录状态由外层 hook 持有：它进了这一帧之后才切。
+    expect(result.current.dataScope).toBe('local');
+    known = true;
+    status = signedIn;
+    rerender();
+    await waitFor(() => expect(result.current.dataScope).toBe('cloud'));
+    expect(result.current.cloudScopeNotice).toBeNull();
+  });
+
+  it('已知未登录：不发请求，原位说明；检查途中改点本地机器，回来的结果作废', async () => {
+    const refreshCloudStatus = vi.fn(async () => signedIn);
+    const openSettings = vi.fn();
+    const known = statsPropsFixture({ refreshCloudStatus, openSettings, cloudStatus: signedOut, cloudStatusKnown: true });
+    const first = renderHook(() => useStats(known));
+    await waitFor(() => expect(first.result.current.statsLoading).toBe(false));
+    act(() => first.result.current.selectCloudScope());
+    expect(first.result.current.cloudScopeNotice).toBe('unavailable');
+    expect(refreshCloudStatus).not.toHaveBeenCalled();
+    expect(openSettings).not.toHaveBeenCalled();
+    first.unmount();
+
+    let finish: (status: typeof signedIn) => void = () => {};
+    const slow = vi.fn(() => new Promise<typeof signedIn>((resolve) => { finish = resolve; }));
+    const pending = statsPropsFixture({ refreshCloudStatus: slow });
+    const second = renderHook(() => useStats(pending));
+    await waitFor(() => expect(second.result.current.statsLoading).toBe(false));
+    act(() => second.result.current.selectCloudScope());
+    expect(second.result.current.cloudScopeNotice).toBe('checking');
+    act(() => second.result.current.selectLocalScope());
+    expect(second.result.current.cloudScopeNotice).toBeNull();
+    await act(async () => { finish(signedIn); });
+    expect(second.result.current.cloudScopeNotice).toBeNull();
+    expect(second.result.current.dataScope).toBe('local');
   });
 });

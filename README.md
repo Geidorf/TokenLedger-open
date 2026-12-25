@@ -31,7 +31,7 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 - **本地 SQLite 存储**：扫描结果写入应用数据目录下的 `tokenboard.db`，本地查询响应快，也可离线使用。
 - **可解释数据看板**：React 19 + ECharts + Tailwind 4，展示有效 Token、预估费用、缓存、工具/模型分布、年度热力图和逐条记录明细；今日/本周/本月按同一进度自动对比上一周期。
 - **筛选与专属看板**：明细可按工具、模型、设备组合筛选并稳定分页；工具/模型排行可下钻到专属趋势、构成、设备、活跃度和相关明细。
-- **诚实额度中心**：Codex 使用官方 `app-server`，Claude 使用 status line 或内置 `/usage` PTY，Antigravity 使用内置 App/IDE/`agy` loopback；用户另行安装的 CodexBar 只作为 Claude/Antigravity 的可选本地兜底，因此 Windows 没有 CodexBar 也能使用主路径。所有来源逐项授权、异步复核，只保留白名单额度窗口；不抓 Cookie、不复用 OAuth Token、不调用私有消费者端点。跨设备同步按账户与 Provider 持久保留最新可用快照，以来源 `observedAt` 决胜，关闭某台设备或退出登录不删除云端历史；只有显式 Provider/全局删除会写入防迟到写的墓碑。很久以前的快照仍可读取，并按真实观测时间标记 stale。完整安全边界见 [额度 Provider 能力矩阵](docs/integrations/quota-provider-capabilities.md) 与 [额度同步契约](docs/contracts/quota-provider-v1.md)。
+- **诚实额度中心**：Codex 使用官方 `app-server`，Claude 使用 status line 或内置 `/usage` PTY，Antigravity 使用内置 App/IDE/`agy` loopback；用户另行安装的第三方额度命令行是可选的：Claude 用它补齐或核对内置读取的结果，Antigravity 只在内置读取失败后使用，因此 Windows 没有它也能使用主路径。所有来源逐项授权、异步复核，只保留白名单额度窗口；不抓 Cookie、不复用 OAuth Token、不调用私有消费者端点。跨设备同步按账户与 Provider 持久保留最新可用快照，以来源 `observedAt` 决胜，关闭某台设备或退出登录不删除云端历史；只有显式 Provider/全局删除会写入防迟到写的墓碑。很久以前的快照仍可读取，并按真实观测时间标记 stale。完整安全边界见 [额度 Provider 能力矩阵](docs/integrations/quota-provider-capabilities.md) 与 [额度同步契约](docs/contracts/quota-provider-v1.md)。
 - **Supabase 云同步**：可选把本地聚合数据同步到 Supabase，支持云端视图、设备筛选和多设备汇总。 实体设备输入/输出/combined缓存字段补齐迁移见 `supabase/migrations/20260909074317_entity_machine_token_components.sql`；缺字段旧云端仍显示不可得，详见 [统计契约](docs/contracts/dashboard-stats-v2.md#44-实体设备组成t10137a可选兼容扩展)。
 - **现代 Android 看板**：原生 Compose + Material 3 的 Ledger Snapshot，支持同期趋势、筛选、实体下钻、离线快照和深色/浅色/E-ink 骨架；手机使用底部导航，`>=600dp` 宽屏使用 NavigationRail，320/390/430dp、字体 200%、E-ink 与 840dp 平板六状态有主机截图回归。
 - **桌面/锁屏壁纸**：基于本地或云端统计生成动态壁纸；Windows 支持桌面和锁屏，macOS/Linux 当前仅提供桌面相关能力或占位实现。
@@ -82,6 +82,7 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 - schema v14 增加仅本机使用的 `token_logs.sync_revision` 和修订触发器。扫描修正、金额回填/重计价及同步重置会推进修订；上传成功只确认实际上传的修订，新改动仍待同步。迁移保留账本行与聚合键，不改变 Stats v2 或云端结构；编号 14 不得复用。回退前备份数据库，旧写入由触发器继续保护，但旧版本的上传确认不具备修订校验，应暂停旧版云同步。
 - schema v15 给累计型来源状态表 `scan_cumulative_state` 增加 `generation` 列，来源重置时推进代数；并新增仅本机使用的 `scan_cloud_sent_identities`、`scan_cloud_dirty_buckets`，记录已上传的扫描身份与待重推的小时桶。迁移不删除账本行，编号 15 不得复用。
 - schema v16 给 `token_logs` 增加 `usage_provenance`（`reported`/`estimated`）与 `cache_write_known` 两列，目前只有 Antigravity 写入：旧版 Antigravity 行标为 `estimated`、`cache_write_known = 0` 并重新排队同步，同时清空本地统计缓存。`cache_write_known = 0` 表示缓存写入未知，看板与云端不得把它当作 0；编号 16 不得复用。
+- 升级前快照：任何 `PRAGMA user_version` 变化之前，先用 `VACUUM INTO` 把旧账本复制到同目录的 `tokenboard.v<旧版本号>.bak`（仅当前用户可读写），保留最近 2 份（只在本应用写的快照之间数和清理，没有完成标记的同名文件原样保留）；全新安装不留。快照没写成（例如磁盘空间不足）时不升级、账本保持原样并报错。同一旧版本已有快照时，只有旁边的完成标记 `tokenboard.v<旧版本号>.bak.<摘要前 16 位>.ok` 证明它属于这次还没做完的升级、且文件摘要与版本都对得上，才沿用；证明不了的旧文件改名为 `tokenboard.v<旧版本号>.bak.kept-…` 保留（不自动清理），再重新取一份，取不到就不升级。沿用时如果账本里有首份快照没有的行（取完快照后又写进来的），先把当前账本另存为 `tokenboard.v<旧版本号>.bak.retry-…`（同样不自动清理），存不了就不升级。需要找回被升级删除的行时，退出应用后用 SQLite 工具打开该文件即可读取；按日期清理账本不会改动这些快照，介意时可手动删除。以后的升级不得删除无法从源日志重建的行，既有的删行语句登记在 `scripts/ledger-row-deletes.json`，由 `scripts/check-ledger-row-deletes.mjs` 对账。
 
 ### 当前扫描顺序
 
@@ -548,7 +549,7 @@ TokenLedger 的一切统计都**先在本机完成**：
 
 - 扫描只读取各 AI 工具自己的日志与数据库目录，不触碰浏览器数据、SSH 密钥、系统钥匙串或其他通用敏感位置。
 - 云端同步是**可选**的，默认关闭。开启后只上传按「设备 × 工具 × 模型 × 小时」聚合的行，不含会话 ID、提示词、请求与回复内容、文件路径或凭据。
-- 价格表每天联网检查一次更新：只从 `raw.githubusercontent.com` 下载本仓库 `main` 分支的 `src-tauri/prices.json` 与 `prices.meta.json`，不上传任何数据，请求只带应用版本号。可在「设置 → 模型价格 → 每天自动更新价格表」关闭；关闭后只用内置表与已下载的缓存。
+- 价格表每天联网检查一次更新：只从 `raw.githubusercontent.com` 下载本仓库 `prices` 发布分支的 `src-tauri/prices.json` 与 `prices.meta.json`（合入 `main` 的价格改动要经维护者手动发布才会到这个分支），不上传任何数据，请求只带应用版本号。可在「设置 → 模型价格 → 每天自动更新价格表」关闭；关闭后只用内置表与已下载的缓存。
 - 额度来源需要授权时，只读取你显式开启的本地来源；不复制 OAuth Token，不读浏览器 Cookie，不调用任何消费级产品的未公开内部接口。完整边界见 [额度来源合规说明](docs/design/quota-source-compliance.md)。
 
 ## 许可证

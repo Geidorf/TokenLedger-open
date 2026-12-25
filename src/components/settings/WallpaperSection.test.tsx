@@ -46,9 +46,9 @@ function appSettings(consentVersion = 1): AppSettings {
     wallpaper_dynamic_bg_enabled: false,
     quota_codex_local_enabled: false,
     quota_claude_statusline_enabled: false,
-    quota_claude_codexbar_enabled: false,
+    quota_claude_fallback_cli_enabled: false,
     quota_antigravity_local_enabled: false,
-    quota_antigravity_codexbar_enabled: false,
+    quota_antigravity_fallback_cli_enabled: false,
     quota_custom_endpoints: [],
     quota_snapshot_sync_enabled: false,
   };
@@ -167,7 +167,7 @@ describe('壁纸模式与恢复路径', () => {
     expect(screen.getByRole('radio', { name: /动态桌面/ })).toBeChecked();
     expect(screen.getByRole('switch', { name: '启用桌面壁纸' })).not.toBeChecked();
     expect(screen.getByRole('button', { name: '立即应用' })).toBeDisabled();
-    expect(screen.queryByRole('spinbutton', { name: '桌面壁纸刷新间隔（秒）' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: '桌面壁纸刷新间隔' })).toBeNull();
   });
   it('选择模式只修改模式偏好，不隐式开启总开关', () => {
     const onSettingChange = vi.fn();

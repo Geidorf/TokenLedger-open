@@ -292,13 +292,13 @@ describe('DashboardTab', () => {
     );
 
     expect(screen.getByText('暂无 Token 记录')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: '本地日志扫描诊断与支持目录' })).toBeInTheDocument();
-    expect(screen.getByText('Claude Code')).toBeInTheDocument();
-    expect(screen.getByText('~/.claude')).toBeInTheDocument();
-    expect(screen.getByText('Codex CLI')).toBeInTheDocument();
-    expect(screen.getByText('~/.codex')).toBeInTheDocument();
-    expect(screen.getByText('Antigravity')).toBeInTheDocument();
-    expect(screen.getByText('~/.antigravity')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '本地日志扫描诊断与支持的工具' })).toBeInTheDocument();
+    // 只列共享显示名表里的工具名，不写目录（评审 I8）。
+    const diagnostics = screen.getByRole('region', { name: '本地日志扫描诊断与支持的工具' });
+    expect(within(diagnostics).getByText('Claude')).toBeInTheDocument();
+    expect(within(diagnostics).getByText('Antigravity')).toBeInTheDocument();
+    expect(diagnostics.querySelector('code')).toBeNull();
+    expect(diagnostics).not.toHaveTextContent('~/');
     expect(screen.getByRole('button', { name: '调整显示' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '配置额度与来源' }));
@@ -344,7 +344,7 @@ describe('DashboardTab', () => {
     );
 
     expect(screen.getByText('云端暂无 Token 记录')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: '本地日志扫描诊断与支持目录' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '本地日志扫描诊断与支持的工具' })).not.toBeInTheDocument();
   });
 
   it('opens display controls in an empty dashboard and restores focus on Escape', async () => {
@@ -506,5 +506,24 @@ describe('看板同步与恢复入口的进行中语义', () => {
     expect(refresh).toBeDisabled();
     expect(refresh).toHaveAttribute('aria-busy', 'true');
     expect(refresh.querySelector('.animate-spin')).toBeTruthy();
+  });
+
+  it('云端视图在日切不为 0 时原位说明「云端按 0 点分天」，只在今日与本周出现（评审 P4-A）', () => {
+    const note = () => screen.queryByRole('note');
+    const first = renderPopulated({ scope: 'cloud', range: 'today', dayStartHour: 4 });
+    expect(note()).toHaveTextContent('云端汇总按 0 点分天');
+    expect(note()).toHaveTextContent('4 点');
+    first.unmount();
+
+    // 本月本来就按自然日；日切为 0 或看的是本机时两边没有差别。
+    for (const props of [
+      { scope: 'cloud' as const, range: 'month' as const, dayStartHour: 4 },
+      { scope: 'cloud' as const, range: 'today' as const, dayStartHour: 0 },
+      { scope: 'local' as const, range: 'week' as const, dayStartHour: 4 },
+    ]) {
+      const view = renderPopulated(props);
+      expect(note()).toBeNull();
+      view.unmount();
+    }
   });
 });

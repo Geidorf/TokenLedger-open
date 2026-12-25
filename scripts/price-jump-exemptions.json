@@ -1,0 +1,5 @@
+{
+  "description": "One-off approvals for a price change larger than the limit in scripts/check-price-table.mjs. Each entry names the model, the field, the exact values before and after, and where the vendor published the change. removedModels lists model keys deliberately deleted from the table, each with the entry its records fall back to.",
+  "exemptions": [],
+  "removedModels": []
+}

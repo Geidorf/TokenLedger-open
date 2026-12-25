@@ -394,12 +394,16 @@ fn persistence_guard() -> MutexGuard<'static, ()> {
     poisoned_lock::lock(QUOTA_PERSISTENCE_LOCK.get_or_init(|| Mutex::new(())))
 }
 
+/// 内置窗口完整时，已安装的备用命令行仍会参与仲裁，所以不能说成「失败才用」。
+const CLAUDE_QUOTA_ENABLED_MESSAGE: &str =
+    "Claude 额度读取已启用：优先使用内置读取；装有备用命令行时，也可能用它补齐或核对额度";
+
 #[tauri::command]
 pub async fn authorize_claude_native_quota(
     app_state: tauri::State<'_, Arc<crate::app_paths::AppContext>>,
 ) -> Result<String, String> {
     let app = app_state.inner().as_ref();
-    if !crate::settings::load_settings(app).quota_claude_codexbar_enabled {
+    if !crate::settings::load_settings(app).quota_claude_fallback_cli_enabled {
         return Err("请先开启 Claude 内置额度读取".to_string());
     }
     let now = Utc::now();
@@ -417,11 +421,11 @@ pub async fn authorize_claude_native_quota(
             .unwrap_or(ClaudeNativeFailure::ResponseInvalid);
         return Err(failure.user_message().to_string());
     }
-    if !crate::settings::load_settings(app).quota_claude_codexbar_enabled {
+    if !crate::settings::load_settings(app).quota_claude_fallback_cli_enabled {
         return Err("Claude 内置额度读取已被关闭".to_string());
     }
     let _ = CLAUDE.finalize(app.app_data_dir(), envelope, now);
-    Ok("Claude 额度读取已启用：内置 /usage 优先，CodexBar 仅在本地读取失败时兜底".to_string())
+    Ok(CLAUDE_QUOTA_ENABLED_MESSAGE.to_string())
 }
 
 #[tauri::command]
@@ -437,7 +441,7 @@ pub async fn authorize_antigravity_quota(
     let envelope = antigravity_envelope(
         app.app_data_dir(),
         now,
-        settings.quota_antigravity_codexbar_enabled,
+        settings.quota_antigravity_fallback_cli_enabled,
     )
     .await;
     if !matches!(envelope.status, QuotaStatus::Ok | QuotaStatus::Stale) {

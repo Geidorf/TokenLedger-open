@@ -228,3 +228,14 @@ describe('formatSharePercent', () => {
     expect(formatSharePercent(0.25)).not.toContain('−');
   });
 });
+
+describe('splitCostAtCents（评审 V6：金额列按小数点对齐）', () => {
+  it('在两位小数处拆开，位数规则不动；不是金额的写法整段保留', async () => {
+    const { splitCostAtCents } = await import('./format');
+    expect(splitCostAtCents('≈$5.95')).toEqual({ head: '≈$5.95', tail: '' });
+    expect(splitCostAtCents('≈$0.1330')).toEqual({ head: '≈$0.13', tail: '30' });
+    expect(splitCostAtCents('≈$1,422.78')).toEqual({ head: '≈$1,422.78', tail: '' });
+    expect(splitCostAtCents('<$0.0001')).toEqual({ head: '<$0.00', tail: '01' });
+    expect(splitCostAtCents('不可得')).toEqual({ head: '不可得', tail: '' });
+  });
+});

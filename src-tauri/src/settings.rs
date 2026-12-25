@@ -177,7 +177,7 @@ pub struct AppSettings {
     #[serde(default)]
     pub quota_codex_local_enabled: bool,
     /// 「读取 Claude 额度」总开关（U-107）。status line 来源恒随它开关；实验来源
-    /// `quota_claude_codexbar_enabled` 只有它为真时才参与。旧设置文件没有这个键时，
+    /// `quota_claude_fallback_cli_enabled` 只有它为真时才参与。旧设置文件没有这个键时，
     /// 按两个旧开关迁移（`migrate_legacy_claude_quota_toggle`）。
     #[serde(default)]
     pub quota_claude_enabled: bool,
@@ -188,18 +188,17 @@ pub struct AppSettings {
     pub quota_claude_statusline_enabled: bool,
     /// Allow TokenLedger's built-in Claude consumer quota reader to run the
     /// locally installed Claude agent in a bounded PTY and parse `/usage`.
-    /// The field retains its historical name so existing settings migrate;
-    /// an installed CodexBar CLI is used only as an optional fallback.
+    /// An installed third-party CLI may also fill or cross-check its windows.
     #[serde(default)]
-    pub quota_claude_codexbar_enabled: bool,
+    pub quota_claude_fallback_cli_enabled: bool,
     /// Allow the built-in Antigravity local provider. It probes only an
     /// explicitly enabled, same-device Antigravity app/agy loopback service.
     #[serde(default)]
     pub quota_antigravity_local_enabled: bool,
-    /// Allow an installed CodexBar CLI as a fallback when the built-in
+    /// Allow an installed third-party fallback CLI as a fallback when the built-in
     /// Antigravity local probe cannot produce a validated quota snapshot.
     #[serde(default)]
-    pub quota_antigravity_codexbar_enabled: bool,
+    pub quota_antigravity_fallback_cli_enabled: bool,
     /// User-configured company quota endpoints. API keys are deliberately not
     /// serialized here; they live in the operating-system credential store.
     #[serde(default)]
@@ -361,9 +360,9 @@ impl Default for AppSettings {
             quota_codex_local_enabled: false,
             quota_claude_enabled: false,
             quota_claude_statusline_enabled: false,
-            quota_claude_codexbar_enabled: false,
+            quota_claude_fallback_cli_enabled: false,
             quota_antigravity_local_enabled: false,
-            quota_antigravity_codexbar_enabled: false,
+            quota_antigravity_fallback_cli_enabled: false,
             quota_custom_endpoints: Vec::new(),
             quota_snapshot_sync_enabled: false,
             model_access_enabled: false,
@@ -427,7 +426,7 @@ impl AppSettings {
     /// 只能在总开关打开时为真。读取额度的各处仍按旧字段判断，因此只需在这里收敛。
     fn normalize_claude_quota_toggles(&mut self) {
         self.quota_claude_statusline_enabled = self.quota_claude_enabled;
-        self.quota_claude_codexbar_enabled &= self.quota_claude_enabled;
+        self.quota_claude_fallback_cli_enabled &= self.quota_claude_enabled;
     }
 
     /// Clamp intervals to sane lower bounds so the scheduler can never busy-loop.
@@ -612,13 +611,39 @@ fn load_settings_raw_with_migration_unlocked(
 /// 旧版本只有两个 Claude 开关，任一为真都表示用户授权过 Claude 额度读取。
 pub(crate) fn migrate_legacy_claude_quota_toggle(
     statusline_enabled: bool,
-    codexbar_enabled: bool,
+    native_enabled: bool,
 ) -> bool {
-    statusline_enabled || codexbar_enabled
+    statusline_enabled || native_enabled
+}
+
+/// 改过名的设置字段：`(现名, 旧名)`。文件里两个都写，换回旧版本时用户的选择还在；
+/// 读时以现名为准。旧版本保存会丢掉现名、只留旧名，所以现名缺失时旧名就是最新的选择。
+const RENAMED_FIELDS: [(&str, &str); 2] = [
+    (
+        "quota_claude_fallback_cli_enabled",
+        "quota_claude_codexbar_enabled",
+    ),
+    (
+        "quota_antigravity_fallback_cli_enabled",
+        "quota_antigravity_codexbar_enabled",
+    ),
+];
+
+/// `to` 缺失时照抄 `from`；已有的值不覆盖。
+fn copy_missing_field(value: &mut serde_json::Value, from: &str, to: &str) {
+    if let Some(object) = value.as_object_mut() {
+        if let (Some(found), false) = (object.get(from).cloned(), object.contains_key(to)) {
+            object.insert(to.to_string(), found);
+        }
+    }
 }
 
 fn parse_settings_with_migration(content: &str) -> Result<(AppSettings, bool), String> {
-    let value = serde_json::from_str::<serde_json::Value>(content).map_err(|e| e.to_string())?;
+    let mut value =
+        serde_json::from_str::<serde_json::Value>(content).map_err(|e| e.to_string())?;
+    for (current, former) in RENAMED_FIELDS {
+        copy_missing_field(&mut value, former, current);
+    }
     let legacy_claude = value
         .as_object()
         .is_some_and(|object| !object.contains_key("quota_claude_enabled"));
@@ -627,7 +652,7 @@ fn parse_settings_with_migration(content: &str) -> Result<(AppSettings, bool), S
     if legacy_claude {
         settings.quota_claude_enabled = migrate_legacy_claude_quota_toggle(
             settings.quota_claude_statusline_enabled,
-            settings.quota_claude_codexbar_enabled,
+            settings.quota_claude_fallback_cli_enabled,
         );
     }
     Ok((settings, legacy_claude))
@@ -644,7 +669,11 @@ pub fn save_settings_file(app: &AppContext, settings: &AppSettings) -> Result<()
 }
 
 fn save_settings_file_unlocked(app: &AppContext, settings: &AppSettings) -> Result<(), String> {
-    let content = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    let mut value = serde_json::to_value(settings).map_err(|e| e.to_string())?;
+    for (current, former) in RENAMED_FIELDS {
+        copy_missing_field(&mut value, current, former);
+    }
+    let content = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
     crate::private_app_data::write_private_app_data_file(
         app.app_data_dir(),
         SETTINGS_FILE,

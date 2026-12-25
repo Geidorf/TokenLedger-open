@@ -100,12 +100,10 @@ impl FallbackCliFailure {
 
     pub(super) fn user_message(self) -> &'static str {
         match self {
-            Self::Unavailable => {
-                "未找到可执行的 CodexBar CLI，且 Claude 内置 /usage 回退未能返回额度"
-            }
-            Self::Timeout => "CodexBar Claude 额度读取超时，请稍后重试",
+            Self::Unavailable => "未找到可执行的备用命令行，且 Claude 内置 /usage 回退未能返回额度",
+            Self::Timeout => "备用命令行读取 Claude 额度超时，请稍后重试",
             Self::ResponseInvalid => {
-                "CodexBar 未返回可验证的 Claude 消费者额度，请在 CodexBar 中确认 Claude 来源已授权"
+                "备用命令行未返回可验证的 Claude 消费者额度，请在该工具中确认 Claude 来源已授权"
             }
         }
     }
@@ -349,7 +347,7 @@ pub(super) fn claude_historical_all_models_week(window: &QuotaWindowSnapshot) ->
     );
     identity.contains("all-model")
         || identity.contains("all model")
-        // Older CodexBar payloads emitted the truncated "ll models only".
+        // Older fallback CLI payloads emitted the truncated "ll models only".
         || identity.contains("ll-model")
         || identity.contains("ll model")
 }
@@ -608,7 +606,10 @@ pub(crate) fn sanitize_fallback_cli_label(value: &str) -> Option<String> {
 
 pub(crate) fn resolve_fallback_cli_executables() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
-    if let Some(explicit) = env::var_os("TOKENLEDGER_CODEXBAR_BIN") {
+    // 后一个是旧名，已有用户在用；两个都设时以现名为准。
+    if let Some(explicit) = env::var_os("TOKENLEDGER_FALLBACK_CLI_BIN")
+        .or_else(|| env::var_os("TOKENLEDGER_CODEXBAR_BIN"))
+    {
         let explicit = PathBuf::from(explicit);
         if explicit.is_absolute() {
             candidates.push(explicit);
@@ -886,7 +887,7 @@ pub(super) fn claude_native_envelope(
 
     // A non-empty native result is not proof that both canonical roles were
     // captured correctly. Probe the independently normalized bridge whenever
-    // native is incomplete, and also when CodexBar is installed so same-role
+    // native is incomplete, and also when the fallback CLI is installed so same-role
     // conflicts can be arbitrated instead of silently trusting PTY order.
     let fallback_cli_installed = !resolve_fallback_cli_executables().is_empty();
     let fallback_cli_result = if !native_complete || fallback_cli_installed {

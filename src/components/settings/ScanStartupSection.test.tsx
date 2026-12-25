@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ScanStartupSection, parseExtraDirs, scanFrequencyHint } from "./ScanStartupSection";
+import { ScanStartupSection, parseExtraDirs } from "./ScanStartupSection";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -321,9 +321,14 @@ describe("ScanStartupSection", () => {
     expect(parseExtraDirs("a\r\n a \nb")).toEqual(["a", "b"]);
   });
 
-  it("把秒数翻译成用户可读的扫描频率", () => {
-    expect(scanFrequencyHint(900)).toContain("15 分钟");
-    expect(scanFrequencyHint(7200)).toContain("2 小时");
+  it("扫描间隔直接选分钟档位，选中即保存（评审 I7）", () => {
+    const onSettingChange = vi.fn();
+    render(<ScanStartupSection {...props} onSettingChange={onSettingChange} />);
+    const select = screen.getByRole("combobox", { name: "扫描间隔" }) as HTMLSelectElement;
+    expect(select.selectedOptions[0].textContent).toBe("每 15 分钟");
+    expect(screen.queryByRole("spinbutton", { name: /扫描间隔/ })).toBeNull();
+    fireEvent.change(select, { target: { value: "300" } });
+    expect(onSettingChange).toHaveBeenCalledWith("scan_interval_secs", 300);
   });
 
   it("把扫描、启动和菜单栏偏好分成卡片", () => {

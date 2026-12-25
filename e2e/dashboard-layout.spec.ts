@@ -38,7 +38,7 @@ test.describe('概览卡片布局', () => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await openPage(page, 'dashboard');
     const summary = page.locator('.usage-summary');
-    const lead = summary.getByRole('button', { name: /codex.*专属看板/ });
+    const lead = summary.getByRole('button', { name: /Codex.*专属看板/ });
     await expect(summary.locator('.usage-total')).toBeHidden();
     await expect(summary.locator('.usage-cost')).toBeHidden();
     await page.getByRole('button', { name: '概览含缓存' }).click();

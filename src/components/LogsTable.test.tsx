@@ -426,6 +426,41 @@ describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
   });
 });
 
+describe('LogsTable 金额列按小数点对齐（评审 V6）', () => {
+  it('两位小数之后的位数放进固定宽度的尾巴，位数规则不变；读屏拿到没被拆开的写法', () => {
+    renderLogsTable({
+      ...details,
+      items: [
+        { ...details.items[0], id: 1, cost: 5.954 },
+        { ...details.items[0], id: 2, sessionId: 'session-2', cost: 0.133 },
+        { ...details.items[0], id: 3, sessionId: 'session-3', cost: 0.00001 },
+      ],
+      totalCount: 3,
+    });
+    const cells = [...document.querySelectorAll('.cost-aligned')];
+    const parts = cells.map((cell) => [...cell.querySelectorAll('span[aria-hidden], span:not([class])')]
+      .filter((span) => !span.classList.contains('sr-only'))
+      .map((span) => span.textContent));
+    expect(parts).toEqual([['≈$5.95', ''], ['≈$0.13', '30'], ['<$0.00', '01']]);
+    // 每个单元格都留着尾巴这一格，小数点才对得齐。
+    expect(cells.every((cell) => cell.querySelector('.cost-aligned-tail'))).toBe(true);
+    expect(cells[1].querySelector('.sr-only')).toHaveTextContent('≈$0.1330');
+    expect(cells[0].querySelector('.sr-only')).toBeNull();
+  });
+});
+
+describe('LogsTable 工具显示名（评审 I5）', () => {
+  it('表格里的工具用三端共用的显示名，与拆分面板、工具卡一致', () => {
+    renderLogsTable({ ...details, items: [{ ...details.items[0], tool: 'opencode' }] });
+    const row = screen.getByRole('button', { name: '展开此记录详情' }).closest('tr') as HTMLElement;
+    const links = within(row).getAllByTitle('打开 OpenCode 专属看板');
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveTextContent(/OpenCode$/);
+    // 图标自带的无障碍标题不算；可见文字里不再出现小写的工具编号。
+    for (const link of links) expect(link.lastChild?.textContent).toBe('OpenCode');
+  });
+});
+
 describe('LogsTable tool colours (T10.178 review P1-1)', () => {
   function hexToRgbString(hex: string): string {
     const int = parseInt(hex.slice(1), 16);
@@ -455,9 +490,9 @@ describe('LogsTable tool colours (T10.178 review P1-1)', () => {
     renderLogsTable(collidingDetails);
     const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
     const [antigravityColor, geminiColor] = colorsForToolsInView(['antigravity', 'gemini'], theme);
-    expect(dotColor('打开 antigravity 专属看板')).toBe(hexToRgbString(antigravityColor));
-    expect(dotColor('打开 gemini 专属看板')).toBe(hexToRgbString(geminiColor));
-    expect(dotColor('打开 antigravity 专属看板')).not.toBe(dotColor('打开 gemini 专属看板'));
+    expect(dotColor('打开 Antigravity 专属看板')).toBe(hexToRgbString(antigravityColor));
+    expect(dotColor('打开 Gemini 专属看板')).toBe(hexToRgbString(geminiColor));
+    expect(dotColor('打开 Antigravity 专属看板')).not.toBe(dotColor('打开 Gemini 专属看板'));
   });
 
   it('two rows of the same tool share that tool\'s one (post-shift) colour', () => {
@@ -470,7 +505,7 @@ describe('LogsTable tool colours (T10.178 review P1-1)', () => {
       totalCount: 2,
     };
     renderLogsTable(sameToolDetails);
-    const buttons = screen.getAllByTitle('打开 gemini 专属看板');
+    const buttons = screen.getAllByTitle('打开 Gemini 专属看板');
     const colors = buttons.map((button) => within(button).getByText('', { selector: '.entity-dot' }).style.color);
     expect(new Set(colors).size).toBe(1);
   });
@@ -582,7 +617,7 @@ describe('LogsTable 搜索与无结果恢复', () => {
   });
 });
 
-describe('LogsTable 导出与缓存命中率', () => {
+describe('LogsTable 导出与缓存复用率', () => {
 
   it('shows the applied query on matching results and removes just one value', () => {
     const onFilterChange = vi.fn();
@@ -609,14 +644,14 @@ describe('LogsTable 导出与缓存命中率', () => {
     render(<LogsTable {...baseProps} details={details} />);
     const summary = document.querySelector('.details-summary') as HTMLElement;
     // 160 ÷ (1200 + 160)
-    expect(within(summary).getByText('缓存命中率').nextElementSibling?.textContent).toBe('11.8%');
+    expect(within(summary).getByText('缓存复用率').nextElementSibling?.textContent).toBe('11.8%');
   });
 
   it('says the hit rate is unavailable when the summary has no read/write split', () => {
     const { cacheReadTokens: _read, cacheWriteTokens: _write, ...legacySummary } = details.filteredSummary;
     render(<LogsTable {...baseProps} details={{ ...details, filteredSummary: legacySummary }} />);
     const summary = document.querySelector('.details-summary') as HTMLElement;
-    expect(within(summary).getByText('缓存命中率').nextElementSibling?.textContent).toBe('不可得');
+    expect(within(summary).getByText('缓存复用率').nextElementSibling?.textContent).toBe('不可得');
   });
 
   it('offers CSV export only when wired, and disables it while exporting', () => {

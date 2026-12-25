@@ -43,6 +43,9 @@ import { t } from '../i18n';
 import { reportError } from '../utils/reportError';
 import { useNativeEvents } from './useNativeEvents';
 
+/** 「云端汇总」暂时切不过去时，顶栏在原位显示的说明。 */
+export type CloudScopeNotice = 'checking' | 'unavailable';
+
 export interface UseStatsProps {
   showMessage: ShowMessage;
   activeCloudConfig: CloudConfig;
@@ -55,7 +58,7 @@ export interface UseStatsProps {
     validating: boolean;
     lastError: string;
   }>>;
-  refreshCloudStatus: () => Promise<CloudStatus>;
+  refreshCloudStatus: (silent?: boolean) => Promise<CloudStatus>;
   loadDbInfo: () => Promise<void>;
   loadQuotaSyncStatus: () => Promise<void>;
   loadSettings: () => Promise<void>;
@@ -65,7 +68,6 @@ export interface UseStatsProps {
   setDetails: (details: UsageDetailsResponse | null) => void;
   setEntitySelection: (selection: null) => void;
   showTotalTokens: boolean;
-  changeTab: (tab: Tab) => void;
   openSettings: (anchor: string) => void;
   setBusy: Dispatch<SetStateAction<BusyState>>;
   currentTimezone: () => string;
@@ -92,7 +94,6 @@ export function useStats({
   setDetails,
   setEntitySelection,
   showTotalTokens,
-  changeTab,
   openSettings,
   setBusy,
   currentTimezone,
@@ -137,6 +138,14 @@ export function useStats({
   );
   const [claimedStatsQueryKey, setClaimedStatsQueryKey] = useState<string | null>(null);
   const statsQueryPending = claimedStatsQueryKey !== statsQueryKey;
+
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  // 概览页自己会把这条错误画成错误卡并给出「重试」；人就在那一页时不再弹一条同样的提示（评审 I9）。
+  // 在别的页面时页内看不到它，仍然弹。
+  const notifyStatsError = useCallback((message: string) => {
+    if (activeTabRef.current !== 'dashboard') showMessage('error', message);
+  }, [showMessage]);
 
   const loadStats = useCallback(async ({ notifyOnError = true }: LoadStatsOptions = {}) => {
     setClaimedStatsQueryKey(statsQueryKey);
@@ -187,7 +196,7 @@ export function useStats({
         : t('statsMsg.loadLocalFailed', { error: causeMessage });
       setStatsError(errorMessage);
       setStatsErrorAction('load');
-      if (notifyOnError) showMessage('error', errorMessage);
+      if (notifyOnError) notifyStatsError(errorMessage);
       const trusted = statsKey ? lastTrustedStats.current.get(statsKey) || null : null;
       setStats(trusted);
       setDeviceList(trusted?.machines || []);
@@ -197,7 +206,7 @@ export function useStats({
     } finally {
       if (isCurrentRequest(statsRequestId, requestId)) setStatsLoading(false);
     }
-  }, [currentTimezone, customRange, dataScope, deviceFilter, range, setCloudSetup, showMessage, snapshotKeyFor, statsQueryKey]);
+  }, [currentTimezone, customRange, dataScope, deviceFilter, range, setCloudSetup, notifyStatsError, snapshotKeyFor, statsQueryKey]);
 
   // Query identity changes should fetch the new frame without rebuilding the
   // long-lived event and visibility subscriptions around it. The first read
@@ -231,11 +240,11 @@ export function useStats({
       const errorMessage = t('statsMsg.scanFailed', { error: message });
       setStatsError(errorMessage);
       setStatsErrorAction('scan');
-      showMessage('error', errorMessage);
+      notifyStatsError(errorMessage);
     } finally {
       setBusy((p) => ({ ...p, scan: false }));
     }
-  }, [setBusy, showMessage]);
+  }, [notifyStatsError, setBusy, showMessage]);
 
   const triggerSync = useCallback(async () => {
     setBusy((p) => ({ ...p, sync: true }));
@@ -331,17 +340,15 @@ export function useStats({
     setEntitySelection(null);
   }, [setDeviceList, setEntitySelection]);
 
-  const selectCloudScope = useCallback(() => {
-    if (!cloudStatusKnown) {
-      changeTab('settings');
-      showMessage('info', t('statsMsg.checkingCloud'));
-      return;
-    }
-    if (!cloudStatus.authenticated) {
-      changeTab('settings');
-      showMessage('info', t('statsMsg.signInSupabase'));
-      return;
-    }
+  // 「云端汇总」此刻用不了的原因，留在原页说（评审 I2）：以前这里直接跳到设置第一个分区，
+  // 也没有真的发起检查。`checking` 是系统正在替用户读登录状态，`unavailable` 是读完仍未登录
+  // 或没读到；去「云端账户」由用户自己点，不替他离开正在看的页面。
+  const [cloudScopeNotice, setCloudScopeNotice] = useState<CloudScopeNotice | null>(null);
+  // 检查回来之后要不要接着切到云端：期间用户改点「本地机器」或再点一次，旧的意图就作废。
+  const cloudScopeIntent = useRef(0);
+  const [cloudScopePending, setCloudScopePending] = useState(false);
+
+  const enterCloudScope = useCallback(() => {
     // 已在「云端汇总 · 全部设备」时再点一次不是切换：查询身份不变就不会发新请求，这时清掉 stats 会停在
     // 没有请求、也没有错误的空帧上，看板只能把它画成失败（T10.200）。
     if (dataScope === 'cloud' && deviceFilter === 'all_cloud') return;
@@ -350,16 +357,60 @@ export function useStats({
     setDeviceFilter('all_cloud');
     // 账号筛选只在本机有，切到云端时一并清掉。
     setDetailFilters((previous) => ({ ...previous, machines: [], providers: [] }));
-  }, [applyTrustedSnapshot, changeTab, cloudStatus.authenticated, cloudStatusKnown, customRange, dataScope, deviceFilter, range, setDetailFilters, showMessage, snapshotKeyFor]);
+  }, [applyTrustedSnapshot, customRange, dataScope, deviceFilter, range, setDetailFilters, snapshotKeyFor]);
+
+  const selectCloudScope = useCallback(() => {
+    if (!cloudStatusKnown) {
+      // 读登录状态可能要系统钥匙串授权，所以平时不主动读；用户点了「云端汇总」就是明确要用，顺带读一次。
+      const intent = ++cloudScopeIntent.current;
+      setCloudScopeNotice('checking');
+      void refreshCloudStatus(true).then((status) => {
+        if (cloudScopeIntent.current !== intent) return;
+        if (status.authenticated) {
+          setCloudScopeNotice(null);
+          setCloudScopePending(true);
+        } else {
+          setCloudScopeNotice('unavailable');
+        }
+      });
+      return;
+    }
+    cloudScopeIntent.current += 1;
+    if (!cloudStatus.authenticated) {
+      setCloudScopeNotice('unavailable');
+      return;
+    }
+    setCloudScopeNotice(null);
+    enterCloudScope();
+  }, [cloudStatus.authenticated, cloudStatusKnown, enterCloudScope, refreshCloudStatus]);
+
+  // 检查通过后，等登录状态真正进了这一帧再切：切换读的范围、设备与快照键都要是最新的。
+  useEffect(() => {
+    if (!cloudScopePending || !cloudStatusKnown) return;
+    setCloudScopePending(false);
+    if (cloudStatus.authenticated) enterCloudScope();
+  }, [cloudScopePending, cloudStatus.authenticated, cloudStatusKnown, enterCloudScope]);
+
+  // 登录成功后提示就过时了。
+  useEffect(() => {
+    if (cloudStatus.authenticated) setCloudScopeNotice(null);
+  }, [cloudStatus.authenticated]);
+
+  const dismissCloudScopeNotice = useCallback(() => {
+    cloudScopeIntent.current += 1;
+    setCloudScopePending(false);
+    setCloudScopeNotice(null);
+  }, []);
 
   const selectLocalScope = useCallback(() => {
+    dismissCloudScopeNotice();
     // 同上：已在本机时再点一次什么都不做，不能清出一个没有请求的空帧。
     if (dataScope === 'local' && deviceFilter === 'all_cloud') return;
     applyTrustedSnapshot(snapshotKeyFor('local', range, 'all_cloud', customRange));
     setDeviceFilter('all_cloud');
     setDataScope('local');
     setDetailFilters((previous) => ({ ...previous, machines: [] }));
-  }, [applyTrustedSnapshot, customRange, dataScope, deviceFilter, range, setDetailFilters, snapshotKeyFor]);
+  }, [applyTrustedSnapshot, customRange, dataScope, deviceFilter, dismissCloudScopeNotice, range, setDetailFilters, snapshotKeyFor]);
 
   const changeHeaderDevice = useCallback((value: string) => {
     if (value === deviceFilter) return;
@@ -457,8 +508,6 @@ export function useStats({
     };
   }, []);
 
-  const activeTabRef = useRef(activeTab);
-  activeTabRef.current = activeTab;
   const loadDetailsRef = useRef(loadDetails);
   loadDetailsRef.current = loadDetails;
   const loadSettingsRef = useRef(loadSettings);
@@ -531,6 +580,8 @@ export function useStats({
     triggerSync,
     triggerWallpaper,
     selectCloudScope,
+    cloudScopeNotice,
+    dismissCloudScopeNotice,
     selectLocalScope,
     changeHeaderDevice,
     changeRange,

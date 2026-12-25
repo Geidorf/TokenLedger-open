@@ -14,7 +14,8 @@
 // - Portal：五个调用方各自 `createPortal(dialog, document.body)`，壳不代劳；
 // - 文案与页脚按钮：都是各对话框自己的业务内容。
 
-import type { ReactNode, RefObject } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
+import { useExitTransition } from '../hooks/useExitTransition';
 
 export function ModalDialogShell({
   title,
@@ -51,8 +52,12 @@ export function ModalDialogShell({
   /** 不传就不渲染页脚（内容采样的页脚在自己的表单里）。 */
   footer?: ReactNode;
 }) {
+  // 关掉时原位留一份副本淡出；真节点照常立刻卸载，焦点归还不受影响（评审 V1）。
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useExitTransition(overlayRef);
   return (
     <div
+      ref={overlayRef}
       className="modal-overlay confirm-overlay"
       role="presentation"
       {...overlayAttrs}

@@ -356,6 +356,13 @@
     background: transparent;
   }
 
+  /* 内容区只是焦点的落脚点（跳过导航、弹窗关闭后还焦点），不是可操作的控件，
+     所以不画焦点框；否则关掉引导后整块内容四周会多出一圈线。 */
+  .app-content:focus,
+  .app-content:focus-visible {
+    outline: none;
+  }
+
   .content-stack {
     display: flex;
     min-width: 0;
@@ -430,6 +437,40 @@
     box-shadow: var(--shadow-float);
     transform-origin: top right;
     animation: tl-pop-in var(--motion-pop) var(--ease-out-quart) backwards;
+  }
+
+  /* 「云端汇总」暂时用不了时，在按钮下方原位说明原因并给出去处。 */
+  .cloud-scope-notice {
+    position: fixed;
+    z-index: var(--z-popover);
+    display: grid;
+    width: min(300px, calc(100vw - 16px));
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-popover);
+    box-shadow: var(--shadow-float);
+    transform-origin: top right;
+    animation: tl-pop-in var(--motion-pop) var(--ease-out-quart) backwards;
+  }
+
+  .cloud-scope-notice-text {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: var(--font-size-md);
+    line-height: 1.5;
+  }
+
+  .cloud-scope-notice[data-state='checking'] .cloud-scope-notice-text {
+    color: var(--color-text-secondary);
+  }
+
+  .cloud-scope-notice-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
 
   .theme-menu-heading {
@@ -1345,6 +1386,8 @@
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     gap: 8px;
     margin: var(--space-3) 0;
+    padding: 0;
+    list-style: none;
   }
 
   .zero-data-path-chip {
@@ -1362,13 +1405,6 @@
     font-size: 12px;
   }
 
-  .zero-data-path-chip code {
-    color: var(--color-text-tertiary);
-    font-size: 10px;
-    font-family: var(--font-mono, monospace);
-    margin-top: 2px;
-  }
-
   .zero-data-diagnostics-tips {
     margin: 8px 0 0;
     font-size: 12px;
@@ -1383,6 +1419,18 @@
     margin-top: 12px;
     padding-top: 10px;
     border-top: 1px solid var(--color-border-faint);
+  }
+
+  /* 云端按 0 点分天、本机日切不为 0 时的原位说明：只是口径提示，不是警告。 */
+  .cloud-day-note {
+    margin: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-subtle);
+    padding: 8px 12px;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
   }
 
   .data-coverage-banner {
@@ -5680,7 +5728,7 @@
 
   .details-summary {
     display: grid;
-    /* 五项（含缓存命中率）在常见宽度排成一行，窄一些时自动折行。 */
+    /* 五项（含缓存复用率）在常见宽度排成一行，窄一些时自动折行。 */
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 10px;
   }
@@ -5696,6 +5744,22 @@
   }
 
   .details-summary span { color: var(--color-text-secondary); font-size: 12px; font-weight: 500; }
+  /* 金额列：两位小数之后的位数占固定两格，行与行的小数点对成一列。 */
+  .cost-aligned {
+    display: inline-flex;
+    justify-content: flex-end;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .cost-aligned-tail {
+    flex: none;
+    width: 2ch;
+    text-align: left;
+  }
+
+  /* 「匹配行数」与「记录数」是两个数，关系直接写在这一行下面，不藏在提示里。 */
+  .details-summary-note { grid-column: 1 / -1; margin: 0; padding: 9px var(--space-5) 10px; box-shadow: 0 -1px 0 var(--color-border); color: var(--color-text-tertiary); font-size: var(--font-size-sm); line-height: 1.5; }
   .details-summary strong { color: var(--color-text-primary); font-size: 20px; font-weight: 600; letter-spacing: var(--tracking-numeric); font-variant-numeric: tabular-nums; }
 
   .logs-result-count,

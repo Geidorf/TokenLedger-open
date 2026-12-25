@@ -12,6 +12,7 @@ import {
   SettingsSection,
   SettingsToggleRow,
 } from "./SettingsPrimitives";
+import { IntervalSelect } from "./IntervalSelect";
 
 export interface ScanStartupSectionProps {
   appSettings: AppSettings;
@@ -21,14 +22,8 @@ export interface ScanStartupSectionProps {
   onFlushSettingChange: () => void;
 }
 
-export function scanFrequencyHint(seconds: number): string {
-  const minutes = seconds / 60;
-  const frequency =
-    minutes >= 60
-      ? t('scanStartup.frequency.hours', { hours: (minutes / 60).toFixed(minutes % 60 ? 1 : 0) })
-      : t('scanStartup.frequency.minutes', { minutes: Math.max(1, Math.round(minutes)) });
-  return t('scanStartup.frequency.hint', { frequency });
-}
+/** 扫描间隔的档位（分钟）。默认 15 分钟；后端下限仍是 60 秒。 */
+const SCAN_INTERVAL_MINUTES = [5, 15, 30, 60] as const;
 
 /** 每行一个目录；去掉首尾空白、空行与重复项。 */
 export function parseExtraDirs(text: string): string[] {
@@ -279,23 +274,15 @@ export function ScanStartupSection(props: ScanStartupSectionProps) {
         <SettingsGroup>
           <SettingsRow
             label={t("scanStartup.scan.label")}
-            hint={scanFrequencyHint(appSettings.scan_interval_secs)}
+            hint={t("scanStartup.scan.hint")}
             icon={Timer}
           >
-            <input
-              className="settings-number"
-              type="number"
-              min={60}
-              value={appSettings.scan_interval_secs}
+            <IntervalSelect
+              seconds={appSettings.scan_interval_secs}
+              presetMinutes={SCAN_INTERVAL_MINUTES}
               aria-label={t("scanStartup.scan.intervalAria")}
-              onChange={(event) =>
-                props.onSettingChangeDebounced(
-                  "scan_interval_secs",
-                  Number(event.target.value),
-                )
-              }
-              onBlur={() => props.onFlushSettingChange()}
               disabled={busy.settings}
+              onChange={(seconds) => props.onSettingChange("scan_interval_secs", seconds)}
             />
           </SettingsRow>
           <CodexExtraDirsRow {...props} />

@@ -129,15 +129,16 @@
 .usage-split-pick:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .usage-split-name { display: inline-flex; min-width: 0; align-items: center; gap: 7px; font-weight: var(--weight-medium); color: var(--color-text-primary); }
 .usage-split-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.usage-split-bar { position: relative; height: 6px; border-radius: var(--radius-full); background: var(--color-bg-subtle); overflow: hidden; }
-.usage-split-bar > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--color-primary); }
-.usage-split-value { display: grid; justify-items: end; gap: 1px; min-width: 92px; }
+.usage-split-bar { height: 6px; }
+/* 宽度按两种语言里最长的「占比 · 缓存复用率」定：各行的横条右端对齐。 */
+.usage-split-value { display: grid; justify-items: end; gap: 1px; min-width: 144px; }
 .usage-split-value b { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
 .usage-split-value small { color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 .usage-split-open { min-height: 44px; }
 @media (max-width: 600px) {
   .usage-split-pick { grid-template-columns: minmax(0, 1fr) auto; }
   .usage-split-bar { display: none; }
+  .usage-split-value { min-width: 92px; }
 }
 
 /* 概览的变化、主力 Agent 与缓存口径共享一行；未放置统计卡时仍保留总数和预估费用。

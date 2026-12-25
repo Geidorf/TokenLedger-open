@@ -35,6 +35,16 @@ test.describe('首次启动引导', () => {
     await expect(chip).toBeHidden();
   });
 
+  test('按 Esc 收起引导后，内容区接住焦点但不画焦点框', async ({ page }) => {
+    await openPage(page, 'dashboard', '?fresh=1');
+    await expect(page.getByRole('dialog', { name: '欢迎使用 TokenLedger' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    const content = page.locator('#main-content');
+    await expect(content).toBeFocused();
+    expect(await content.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('none');
+  });
+
   test('已有数据的电脑不弹引导，设置里可以重新打开', async ({ page }) => {
     await page.goto('/#settings-data');
     await expect(page.getByRole('dialog')).toBeHidden();
@@ -53,7 +63,7 @@ test.describe('无数据空状态', () => {
 
   test('请求、会话、额度页给出下一步', async ({ page }) => {
     await openPage(page, 'records', '?fresh=1');
-    await expect(page.getByText('本机还没有请求记录')).toBeVisible();
+    await expect(page.getByText('本机还没有明细记录')).toBeVisible();
     await openPage(page, 'behavior', '?fresh=1');
     await expect(page.getByText('本机还没有会话记录')).toBeVisible();
     await openPage(page, 'allowances', '?fresh=1');

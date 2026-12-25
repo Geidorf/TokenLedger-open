@@ -47,7 +47,7 @@ describe('UsagePage', () => {
     const conclusion = screen.getByTestId('usage-conclusion');
     expect(conclusion).toHaveTextContent('本月有效 Token');
     expect(conclusion).toHaveTextContent('+25.0%');
-    expect(conclusion).toHaveTextContent('codex 占 75%');
+    expect(conclusion).toHaveTextContent('Codex 占 75%');
     expect(conclusion).toHaveTextContent('缓存复用率 80.0%');
     expect(conclusion).toHaveTextContent('不计入有效 Token');
     expect(screen.getByText('旧总览模块')).toBeInTheDocument();
@@ -112,7 +112,7 @@ describe('UsagePage', () => {
 
   it('请求与额度子页的可访问名称随子页变化', () => {
     renderPage('requests');
-    expect(screen.getByRole('region', { name: '请求' })).toHaveTextContent('请求列表');
+    expect(screen.getByRole('region', { name: '明细' })).toHaveTextContent('请求列表');
     expect(screen.queryByText('额度详情')).not.toBeInTheDocument();
   });
 
@@ -124,7 +124,7 @@ describe('UsagePage', () => {
 
   it('面包屑子页名称与侧栏同名，非用量页不给', () => {
     expect(usageSubLabelForTab('dashboard')).toBe('概览');
-    expect(usageSubLabelForTab('logs')).toBe('请求');
+    expect(usageSubLabelForTab('logs')).toBe('明细');
     expect(usageSubLabelForTab('behavior')).toBe('会话');
     expect(usageSubLabelForTab('allowances')).toBe('额度');
     expect(usageSubLabelForTab('settings')).toBeNull();
@@ -134,18 +134,18 @@ describe('UsagePage', () => {
   it('只在本机或明确支持专属看板的云端提供有效 Token 占比第一的 Agent 入口', () => {
     const open = vi.fn();
     const local = renderPage('overview', undefined, { scope: 'local', onOpenLeadTool: open });
-    fireEvent.click(screen.getByRole('button', { name: /codex 占 75%.*专属看板/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Codex 占 75%.*专属看板/ }));
     expect(open).toHaveBeenCalledWith('tool', 'codex');
     local.unmount();
     const cloud = renderPage('overview', undefined, { scope: 'cloud', onOpenLeadTool: open });
     expect(screen.queryByRole('button', { name: /专属看板/ })).not.toBeInTheDocument();
-    expect(screen.getByTestId('usage-conclusion')).toHaveTextContent('codex 占 75%');
+    expect(screen.getByTestId('usage-conclusion')).toHaveTextContent('Codex 占 75%');
     cloud.unmount();
     renderPage('overview', undefined, {
       scope: 'cloud', onOpenLeadTool: open,
       stats: { ...stats, meta: { contractVersion: 2, capabilities: { entityDashboard: true } } } as StatsData,
     });
-    fireEvent.click(screen.getByRole('button', { name: /codex 占 75%.*专属看板/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Codex 占 75%.*专属看板/ }));
     expect(open).toHaveBeenCalledTimes(2);
   });
 

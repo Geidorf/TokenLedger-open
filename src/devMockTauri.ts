@@ -1555,7 +1555,7 @@ function normalizeMockClaudeToggles(settings: AppSettings): AppSettings {
   return {
     ...settings,
     quota_claude_statusline_enabled: settings.quota_claude_enabled,
-    quota_claude_codexbar_enabled: settings.quota_claude_enabled && settings.quota_claude_codexbar_enabled,
+    quota_claude_fallback_cli_enabled: settings.quota_claude_enabled && settings.quota_claude_fallback_cli_enabled,
   };
 }
 
@@ -1762,7 +1762,7 @@ function mockLocalQuotaResponse(): QuotaProviderEnvelope[] {
       ...base,
       displayName,
       // Claude 的实验读取打开后，信封按 experimental 报。
-      capability: id === 'anthropic-claude-consumer' && mockSettings.quota_claude_codexbar_enabled ? 'experimental' : capability,
+      capability: id === 'anthropic-claude-consumer' && mockSettings.quota_claude_fallback_cli_enabled ? 'experimental' : capability,
       status: 'ok',
       windows: windows.map(({ resetAfterMs, used, ...window }) => ({
         providerId: id,
@@ -2457,8 +2457,8 @@ export function installDevMockTauri() {
       case 'retry_local_quota_providers':
         return mockFreshInstall ? [] : quotaResponse();
       case 'authorize_claude_native_quota':
-        if (!mockSettings.quota_claude_codexbar_enabled) throw new Error('请先开启 Claude 内置额度读取');
-        return 'Claude 内置 /usage 读取已启用，无需安装 CodexBar';
+        if (!mockSettings.quota_claude_fallback_cli_enabled) throw new Error('请先开启 Claude 内置额度读取');
+        return 'Claude 内置 /usage 读取已启用，无需安装其他工具';
       case 'authorize_antigravity_quota':
         if (!mockSettings.quota_antigravity_local_enabled) throw new Error('请先开启 Antigravity 本地额度读取');
         return 'Antigravity 本地额度读取成功，共识别 4 个额度窗口';

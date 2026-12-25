@@ -474,7 +474,12 @@
                 meters, rings, reordered cards                    expo
      enter      page entrance and first reveal                    expo
      modal      dialogs, sheets, toasts                           expo
-     shimmer / live / spin   endless loops, highlight fade-outs   loop, linear */
+     shimmer / live / spin   endless loops, highlight fade-outs   loop, linear
+
+     Exits reuse `pop` for every surface (motion.css, tl-exit-*): leaving is
+     quicker than arriving. Canvas charts and number tweens cannot read these
+     variables; their milliseconds live in src/utils/motion.ts and follow this
+     ladder (update and count-up 220ms = modal, first draw 360ms). */
   --motion-press: 90ms;
   --motion-hover: 120ms;
   --motion-pop: 150ms;

@@ -151,7 +151,7 @@ function QuotaDeleteHarness({ onDeleteOperation, onClearOperation }: QuotaDelete
 }
 
 /** Claude 的「立即读取」按钮只在实验来源也打开时出现。 */
-const CLAUDE_READ_SETTINGS = { ...DEFAULT_SETTINGS, quota_claude_enabled: true, quota_claude_codexbar_enabled: true };
+const CLAUDE_READ_SETTINGS = { ...DEFAULT_SETTINGS, quota_claude_enabled: true, quota_claude_fallback_cli_enabled: true };
 
 describe('quotaOverviewSummary', () => {
   it('counts one capability per local provider and separates company enablement', () => {

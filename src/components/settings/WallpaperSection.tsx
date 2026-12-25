@@ -15,6 +15,10 @@ import { t, useLang } from '../../i18n';
 import { deviceOptionLabel, useLocalDeviceId } from '../../hooks/useLocalDeviceId';
 import { ActionLabel } from '../ActionLabel';
 import { Disclosure, DisclosureNote } from '../Disclosure';
+import { IntervalSelect } from './IntervalSelect';
+
+/** 壁纸刷新间隔的档位（分钟）。桌面默认 1 分钟、锁屏默认 5 分钟；后端下限仍是 15 秒与 30 秒。 */
+const WALLPAPER_INTERVAL_MINUTES = [1, 5, 15, 30, 60] as const;
 
 export interface WallpaperSectionProps {
   appSettings: AppSettings;
@@ -145,10 +149,13 @@ export function WallpaperSection(props: WallpaperSectionProps) {
             </fieldset>
           )}
           <Disclosure open={!dynamic} className="settings-fold"><SettingsRow label={t('wall.interval')} hint={t('wall.interval.hint')} icon={Timer}>
-            <input className="settings-number" type="number" min={15} max={86400}
-              value={appSettings.desktop_interval_secs} aria-label={t('wall.interval.aria')}
-              onChange={(event) => props.onSettingChangeDebounced('desktop_interval_secs', Number(event.target.value))}
-              onBlur={() => props.onFlushSettingChange()} disabled={actionLocked || !desktopEnabled} />
+            <IntervalSelect
+              seconds={appSettings.desktop_interval_secs}
+              presetMinutes={WALLPAPER_INTERVAL_MINUTES}
+              aria-label={t('wall.interval.aria')}
+              disabled={actionLocked || !desktopEnabled}
+              onChange={(seconds) => props.onSettingChange('desktop_interval_secs', seconds)}
+            />
           </SettingsRow></Disclosure>
           <DisclosureNote className="wallpaper-note">{dynamic && t('wall.dynamic.note')}</DisclosureNote>
           <WallpaperPreview dynamic={dynamic}
@@ -174,16 +181,13 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               busy={busy.settings}
               onChange={(checked) => props.onSettingChange('wallpaper_lockscreen_enabled', checked)}
             />
-            <SettingsRow label={t('wall.lock.interval')} hint={t('wall.lock.intervalHint')} icon={Timer}>
-              <input
-                className="settings-number"
-                type="number"
-                min={30}
-                value={appSettings.lockscreen_interval_secs}
+            <SettingsRow label={t('wall.lock.interval')} icon={Timer}>
+              <IntervalSelect
+                seconds={appSettings.lockscreen_interval_secs}
+                presetMinutes={WALLPAPER_INTERVAL_MINUTES}
                 aria-label={t('wall.lock.intervalAria')}
-                onChange={(event) => props.onSettingChangeDebounced('lockscreen_interval_secs', Number(event.target.value))}
-                onBlur={() => props.onFlushSettingChange()}
                 disabled={busy.settings || consentRequired}
+                onChange={(seconds) => props.onSettingChange('lockscreen_interval_secs', seconds)}
               />
             </SettingsRow>
           </SettingsGroup>

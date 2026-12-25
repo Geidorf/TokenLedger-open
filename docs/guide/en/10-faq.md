@@ -39,7 +39,7 @@ That's the system keychain asking for permission. Enter your computer's password
 The cloud doesn't have the latest migrations. Run `supabase db push` from the repository folder, wait a minute or two for Supabase to refresh, and try again. See [Cloud sync](06-cloud-mobile.md#set-up-the-cloud-once).
 
 **The phone shows different numbers from the computer.**
-The phone shows the cloud total: only data that has been synced, after the cloud totals refresh. Compare with **Cloud total** on the computer; **This computer** only counts that one machine. The phone also shows cost in CNY by default while the desktop uses USD.
+The phone shows the cloud total: only data that has been synced, after the cloud totals refresh. Compare with **Cloud total** on the computer; **This computer** only counts that one machine. The desktop only shows USD. The phone also defaults to USD; if you switched it to CNY under **Me › Currency** (or upgraded from an older version that kept CNY), amounts are converted at the fixed rate shown in the **CNY exchange rate** row, so they will not match the USD figure on the desktop.
 
 **The phone wallpaper says "cloud not deployed" or "desktop offline".**
 For the first, run `supabase db push`. For the second, check that TokenLedger is running on the computer, that "Sync live routing to the phone" is on, and that the network works. After 90 seconds without a snapshot the wallpaper shows offline.

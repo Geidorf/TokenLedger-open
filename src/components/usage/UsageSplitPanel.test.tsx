@@ -34,9 +34,9 @@ const rowNames = () => [...screen.getByRole('list').querySelectorAll('.usage-spl
 describe('UsageSplitPanel', () => {
   it('点一行只看这一项，切到模型时列表随之收窄，只剩 Token 指标', () => {
     render(<Harness />);
-    expect(rowNames()).toEqual(['codex', 'claude']);
-    fireEvent.click(screen.getByRole('button', { name: /claude/, pressed: false }));
-    expect(screen.getByRole('status')).toHaveTextContent('只看Agent claude');
+    expect(rowNames()).toEqual(['Codex', 'Claude']);
+    fireEvent.click(screen.getByRole('button', { name: /Claude/, pressed: false }));
+    expect(screen.getByRole('status')).toHaveTextContent('只看Agent Claude');
     fireEvent.click(within(screen.getByRole('group', { name: '拆分维度' })).getByRole('button', { name: '模型' }));
     expect(rowNames()).toEqual(['sonnet']);
     expect(within(screen.getByRole('group', { name: '拆分指标' })).getByRole('button', { name: '费用' })).toBeDisabled();
@@ -71,7 +71,7 @@ describe('UsageSplitPanel', () => {
   it('看板按钮打开原有专属看板', () => {
     const onOpenEntity = vi.fn();
     render(<Harness onOpenEntity={onOpenEntity} />);
-    fireEvent.click(screen.getByRole('button', { name: '打开 codex 专属看板' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开 Codex 专属看板' }));
     expect(onOpenEntity).toHaveBeenCalledWith('tool', 'codex');
   });
 });

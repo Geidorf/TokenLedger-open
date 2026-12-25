@@ -223,9 +223,9 @@ pub(super) fn antigravity_failure_user_message(reason_code: &str) -> &'static st
         }
         "antigravity_native_port_unavailable" => "未发现 Antigravity 本地额度服务端口",
         "antigravity_native_timeout" => "Antigravity 本地额度读取超时",
-        "antigravity_codexbar_unavailable" => "内置读取失败，且未找到可用的 CodexBar CLI 兜底",
-        "antigravity_codexbar_timeout" => "CodexBar 的 Antigravity 额度读取超时",
-        "antigravity_codexbar_response_invalid" => "CodexBar 未返回可验证的 Antigravity 本地额度",
+        "antigravity_codexbar_unavailable" => "内置读取失败，且未找到可用的备用命令行",
+        "antigravity_codexbar_timeout" => "备用命令行读取 Antigravity 额度超时",
+        "antigravity_codexbar_response_invalid" => "备用命令行未返回可验证的 Antigravity 本地额度",
         _ => "Antigravity 本地服务未返回可验证的额度窗口",
     }
 }
@@ -1648,7 +1648,7 @@ mod tests {
     }
 
     #[test]
-    fn codexbar_parser_prefers_extra_windows_over_duplicate_primary() {
+    fn fallback_cli_parser_prefers_extra_windows_over_duplicate_primary() {
         let now = DateTime::parse_from_rfc3339("2026-07-17T15:00:43Z")
             .expect("time")
             .with_timezone(&Utc);
@@ -1674,7 +1674,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_local_codexbar_source() {
+    fn rejects_non_local_fallback_cli_source() {
         let now = Utc::now();
         let payload = json!({
             "provider": "antigravity",
@@ -1728,7 +1728,7 @@ mod tests {
 
     #[test]
     #[ignore = "requires a signed-in, running Antigravity local service"]
-    fn live_native_probe_reads_local_windows_without_codexbar() {
+    fn live_native_probe_reads_local_windows_without_fallback_cli() {
         let envelope = tauri::async_runtime::block_on(fetch_native_envelope(Utc::now()))
             .expect("native Antigravity probe");
         assert_eq!(envelope.provider_id, ANTIGRAVITY_PROVIDER_ID);

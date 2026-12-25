@@ -29,7 +29,7 @@ describe('内置本机额度来源表', () => {
       ...DEFAULT_SETTINGS,
       quota_claude_enabled: true,
       quota_claude_statusline_enabled: true,
-      quota_claude_codexbar_enabled: true,
+      quota_claude_fallback_cli_enabled: true,
     })).toBe(1);
   });
 });

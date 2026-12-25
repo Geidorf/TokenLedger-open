@@ -65,11 +65,14 @@ class WidgetLayoutTest {
     }
 
     @Test fun completeCostAndPeriodRemainAccessibleWhenVisuallyReduced() {
-        val usage = WidgetUsage(WidgetRange.Month, 987_600_000, 128640.34, 1, System.currentTimeMillis() - 150_000L, null)
+        val usage = WidgetUsage(
+            WidgetRange.Month, 987_600_000, 128640.34, 1, System.currentTimeMillis() - 150_000L, null,
+            currency = com.jeidorf.tokenledger.mobile.CurrencyUnit.CNY
+        )
         val state = WidgetState.Ready(null, usage)
         for (mode in listOf(WidgetMode.SingleUsage, WidgetMode.BarUsage)) {
             val normal = widgetLayoutDescription(state, WidgetConfig(mode), false, widgetFixtures())
-            assertTrue(normal.contains("¥128,640.34"))
+            assertTrue(normal.contains("≈¥128,640.34"))
             assertTrue(normal.contains("本月"))
             assertTrue(normal.contains("2 分钟前"))
             val masked = widgetLayoutDescription(state, WidgetConfig(mode), true, widgetFixtures())

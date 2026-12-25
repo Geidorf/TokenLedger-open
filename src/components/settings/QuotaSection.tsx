@@ -372,7 +372,7 @@ export function QuotaSection(props: QuotaSectionProps) {
     </>
   );
   const claudeProbeRow = (
-    <Disclosure open={appSettings.quota_claude_codexbar_enabled}>{() => (
+    <Disclosure open={appSettings.quota_claude_fallback_cli_enabled}>{() => (
       <SettingsRow label={t('qs.claude.probe')} hint={t('qs.claude.probeHint')} wideControl>
         {claudeSetup && claudeSetup.cliCandidates.length === 0 ? (
           <span className="settings-value quota-setup-stage quota-setup-stage-blocked">

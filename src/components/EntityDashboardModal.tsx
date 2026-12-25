@@ -21,6 +21,7 @@ import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparab
 import { ActionLabel, IconSwap } from './ActionLabel';
 import { Disclosure, DisclosureNote } from './Disclosure';
 import { Meter } from './Meter';
+import { useExitTransition } from '../hooks/useExitTransition';
 
 /**
  * 只取 `useEntityDashboard` 的 `EntitySelection` 里本组件真正读到的三个字段。
@@ -181,6 +182,8 @@ export function EntityDashboardModal({
   // 再试一次期间，上一次没成的说明与全名还留着，有了结果再换。
   const copyFailed = modelCopyState === 'failed' || modelCopyState === 'retrying';
   const copyResetRef = useRef<number | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useExitTransition(overlayRef);
   const titleId = `entity-dashboard-${selection.kind}-title`;
   const contextLabel = selection.kind === 'tool' ? t('entity.context.tool') : t('entity.context.model');
 
@@ -274,7 +277,7 @@ export function EntityDashboardModal({
   const showUnitCostCell = !data?.comparison;
 
   return (
-    <div className="modal-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div ref={overlayRef} className="modal-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div
         ref={dialogRef}
         className="modal-content entity-dashboard-modal tl-scrollbar"

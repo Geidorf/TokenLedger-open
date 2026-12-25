@@ -667,9 +667,9 @@ export interface AppSettings {
   /** 「读取 Claude 额度」总开关（U-107）；下面两个旧字段由后端按它派生。 */
   quota_claude_enabled: boolean;
   quota_claude_statusline_enabled: boolean;
-  quota_claude_codexbar_enabled: boolean;
+  quota_claude_fallback_cli_enabled: boolean;
   quota_antigravity_local_enabled: boolean;
-  quota_antigravity_codexbar_enabled: boolean;
+  quota_antigravity_fallback_cli_enabled: boolean;
   quota_custom_endpoints: CustomQuotaEndpointConfig[];
   quota_snapshot_sync_enabled: boolean;
   /**
@@ -1063,9 +1063,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   quota_codex_local_enabled: false,
   quota_claude_enabled: false,
   quota_claude_statusline_enabled: false,
-  quota_claude_codexbar_enabled: false,
+  quota_claude_fallback_cli_enabled: false,
   quota_antigravity_local_enabled: false,
-  quota_antigravity_codexbar_enabled: false,
+  quota_antigravity_fallback_cli_enabled: false,
   quota_custom_endpoints: [],
   quota_snapshot_sync_enabled: false,
   tray_click_action: 'panel',

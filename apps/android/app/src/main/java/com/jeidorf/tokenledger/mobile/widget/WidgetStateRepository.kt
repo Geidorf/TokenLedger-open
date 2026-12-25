@@ -22,7 +22,7 @@ import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.primaryWindowIsRoleSubstitute
 import com.jeidorf.tokenledger.mobile.selectPrimaryDisplayWindow
 import com.jeidorf.tokenledger.mobile.selectSecondaryDisplayWindow
-import com.jeidorf.tokenledger.mobile.BuildConfig
+import com.jeidorf.tokenledger.mobile.PrivacyStore
 import java.time.Instant
 import java.util.TimeZone
 import kotlinx.coroutines.CancellationException
@@ -212,15 +212,18 @@ internal class WidgetStateRepository(context: Context) {
         val delta = cached.stats.comparison?.delta?.tokens?.let {
             WidgetDelta(direction = it.direction, percent = it.percent)
         }
+        // 币种与汇率都取用户当前生效的设置，与应用内同一份（P5-b）；不再固定人民币与构建常量。
+        val currency = PrivacyStore.getPreferredCurrency(appContext)
         return WidgetUsage(
             range = WidgetRange.entries.firstOrNull { it.rangeKey == range } ?: WidgetRange.Today,
             effectiveTokens = summary.effectiveTokens,
             // 与主看板同一换算：费用或汇率非有限时是 null（不可得），不再乘出 NaN 或 ¥0.00（T10.154 A19）。
-            costCny = CurrencyUnit.CNY.convertFromUsd(summary.totalCost, BuildConfig.TOKENLEDGER_CNY_EXCHANGE_RATE),
+            cost = currency.convertFromUsd(summary.totalCost, PrivacyStore.getCnyExchangeRate(appContext)),
             requests = summary.totalRequests,
             freshnessAtMillis = cached.savedAtEpochMillis,
             tokenDelta = delta,
-            savedAtEpochMillis = cached.savedAtEpochMillis
+            savedAtEpochMillis = cached.savedAtEpochMillis,
+            currency = currency
         )
     }
 }

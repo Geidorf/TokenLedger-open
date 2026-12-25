@@ -152,7 +152,7 @@ lo     = min(x̄, x̄₇)，hi = max(x̄, x̄₇)
 依次判断，前一条不满足即返回：
 
 1. 窗口状态必须带值（`ok`/`stale`），数值通过 `validateQuotaWindowValues`，且为 `percent`；绝对余额、Credits、unlimited 返回 `unsupported/not-percent`。
-2. 来源能力必须给出：`computeQuotaPace(window, now, { providerCapability })` 的第三个参数必填，取窗口所属 envelope 的 `capability`。只有 `stable` 与 `plan-dependent` 计算速度；`experimental`（Codex JSONL 兜底、Claude CodexBar 桥接与内置 CLI PTY、Antigravity）与未知能力返回 `unsupported/provider-experimental`。依据：Antigravity 的 `windowMinutes` 由桶名推断，Claude PTY 的 reset 由相对文本换算，窗口起点都可能不准。
+2. 来源能力必须给出：`computeQuotaPace(window, now, { providerCapability })` 的第三个参数必填，取窗口所属 envelope 的 `capability`。只有 `stable` 与 `plan-dependent` 计算速度；`experimental`（Codex JSONL 兜底、Claude 第三方桥接与内置 CLI PTY、Antigravity）与未知能力返回 `unsupported/provider-experimental`。依据：Antigravity 的 `windowMinutes` 由桶名推断，Claude PTY 的 reset 由相对文本换算，窗口起点都可能不准。
 3. 时间字段通过 `validateQuotaWindowTimeline`；必须有 `windowMinutes`（否则 `window-length-unknown`）与 `resetsAt`（否则 `reset-unknown`）。公司 OpenAPI 窗口没有 reset，自然不预测。
 4. reset 精度默认不信任：来源声明 `resetPrecisionSeconds` 时用声明值；否则看 `resetsAt` 与 `observedAt`、`fetchedAt` 之差是否恰为 86,400、3,600 或 60 秒的整数倍，取最粗的一种作为精度（都不是时为 0）。精度超过窗口时长 5% 返回 `reset-imprecise`：每周窗口只写“Resets in 4 days”会被拦下，5 小时窗口只写“3h”也会被拦下；“2h 30m”精度为 60 秒，照常计算。精确来源恰好落在整小时上的概率约 1/3,600，误判的代价只是这一次不显示速度。结果带 `resetPrecisionSeconds`。
 5. 新鲜度与额度面板同源（`readQuotaWindow`）：来源标 `stale`、`now ≥ observedAt + staleAfterSeconds`、或 `resetsAt ≤ now` 都返回 `stale`，不从历史快照外推。
