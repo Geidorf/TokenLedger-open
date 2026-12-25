@@ -5976,7 +5976,11 @@ test('安卓排名次的行按身份认：换了名次从原处滑过去，条�
   ]) {
     assert.match(androidUiDeclaration(name), /V2RankedRows\(palette, [\s\S]*?identity = \{/u, `${name} 的行没有按身份认`);
   }
-  assert.match(androidUiDeclaration('V2RankedRows'), /key\(identity\(item\)\)/u);
+  assert.match(androidUiDeclaration('V2Ranked'), /key\(identity\(item\)\)/u);
+  // 路由舞台上最近用过的总排在最前，来一条请求就换位：块从原来那格滑过去，颜色按名字定、不按名次发。
+  const stage = androidUiDeclaration('V2RoutingStage');
+  assert.equal((stage.match(/V2RankedSpots\([\s\S]*?identity = \{ it\.id \}/gu) ?? []).length, 2, '舞台的 Agent 与成员应按身份认');
+  assert.match(androidUiDeclaration('routingAgentColor'), /scene\.agentSlots\[agent\]/u);
   // 请求明细在长列表里：同一件事交给列表自己做，写法只有一处；关掉动画时整个不挂，不然每一行都会空一帧。
   assert.equal(count(/\.animateItem\(/gu), 1, '长列表的行应使用 V2ListRow');
   assert.match(androidUiDeclaration('LazyItemScope.V2ListRow'), /if \(!ledgerMotionEnabled\(palette\.isEInk\)\) Modifier else Modifier\.animateItem\(/u);

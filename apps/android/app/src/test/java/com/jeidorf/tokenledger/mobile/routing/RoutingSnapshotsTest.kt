@@ -177,6 +177,32 @@ class RoutingSnapshotsTest {
         assertEquals("+2", scene.targets.last().label)
     }
 
+    /** 期望值按桌面 `RoutingStage.tsx` 的 `agentColor` 算出来：同一个 Agent 在手机和桌面是同一种颜色。 */
+    @Test
+    fun `an agent keeps its own colour, whoever was used last`() {
+        assertEquals(mapOf("claude-code" to 0, "codex" to 2, "gemini" to 1), RoutingSnapshots.agentChartSlots(listOf("codex", "gemini", "claude-code")))
+        assertEquals(
+            RoutingSnapshots.agentChartSlots(listOf("codex", "claude-code")),
+            RoutingSnapshots.agentChartSlots(listOf("claude-code", "codex"))
+        )
+    }
+
+    @Test
+    fun `agents that want the same colour still look different`() {
+        val slots = RoutingSnapshots.agentChartSlots(listOf("opencode", "codex", "qwen", "cline"))
+        assertEquals("四个人抢同一个色，各拿一个", 4, slots.values.toSet().size)
+        assertEquals("名字排在前面的先挑", 2, slots.getValue("cline"))
+    }
+
+    @Test
+    fun `the folded node has no colour of its own`() {
+        val flows = (1..6).map { index ->
+            RoutingFlow("f$index", RoutingSourceId.TokenLedger, "agent$index", "group/g", RoutingFlowPhase.Done, atServerMs = 1_000L * index)
+        }.sortedByDescending { it.atServerMs }
+        val scene = RoutingSnapshots.sceneFromFlows(flows)
+        assertEquals(setOf("agent6", "agent5", "agent4", "agent3"), scene.agentSlots.keys)
+    }
+
     @Test
     fun `plays a flow once, only while live and only when recent`() {
         val result = RoutingSnapshots.parse(

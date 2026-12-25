@@ -54,6 +54,7 @@ import androidx.glance.unit.ColorProvider
 import com.jeidorf.tokenledger.mobile.MainActivity
 import com.jeidorf.tokenledger.mobile.SessionStore
 import com.jeidorf.tokenledger.mobile.routing.RoutingNodeState
+import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -299,7 +300,7 @@ internal object RoutingLiveFrameRenderer {
         val height = canvas.height.toFloat()
         val agents = view.agents.orEmpty()
         val targets = view.targets
-        val agentColors = intArrayOf(0, 1, 6, 2).map { tokens.chart[it].toArgb() }
+        val agentSlots = RoutingSnapshots.agentChartSlots(agents.filter { it.more == null }.map { it.label })
 
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -393,7 +394,7 @@ internal object RoutingLiveFrameRenderer {
         }
         agents.forEachIndexed { index, agent ->
             node(agent.label, agent.state, agent.more != null, 0f, agentYs[index],
-                if (agent.more == null) agentColors[index % agentColors.size] else null)
+                if (agent.more == null) agentSlots[agent.label]?.let { tokens.chart[it].toArgb() } else null)
         }
         targets.forEachIndexed { index, target ->
             node(target.label, target.state, target.more != null, targetLeft, targetYs[index], null)

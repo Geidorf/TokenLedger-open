@@ -15,9 +15,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
@@ -43,37 +47,90 @@ internal fun <T> V2RankedRows(
     spacing: Dp = 0.dp,
     row: @Composable (index: Int, item: T) -> Unit
 ) {
+    V2Ranked(palette, rows, identity, modifier.fillMaxWidth(), Modifier.fillMaxWidth(), row) { measurables, constraints ->
+        val gap = spacing.roundToPx()
+        val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val placeables = measurables.map { it.measure(loose) }
+        val height = placeables.sumOf { it.height } + gap * (placeables.size - 1).coerceAtLeast(0)
+        var top = 0
+        V2RankedPlan(
+            width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeables.maxOfOrNull { it.width } ?: 0,
+            height = height.coerceAtLeast(constraints.minHeight),
+            placeables = placeables,
+            spots = placeables.map { placeable -> IntOffset(0, top).also { top += placeable.height + gap } }
+        )
+    }
+}
+
+/**
+ * 按格子摆的几块（路由舞台的 Agent 与成员）：第几名放在 [spots] 的第几格，换了名次、或者多了少了人重新分格，
+ * 都从原来那格滑过去，其余规矩同 [V2RankedRows]。块的大小由 [item] 自己定，这里只占满给它的地方。
+ */
+@Composable
+internal fun <T> V2RankedSpots(
+    palette: MobileV2Palette,
+    items: List<T>,
+    identity: (T) -> Any,
+    spots: List<IntOffset>,
+    modifier: Modifier = Modifier,
+    item: @Composable (index: Int, item: T) -> Unit
+) {
+    V2Ranked(palette, items, identity, modifier, Modifier, item, slideWithSpot = true) { measurables, constraints ->
+        V2RankedPlan(
+            width = constraints.maxWidth,
+            height = constraints.maxHeight,
+            placeables = measurables.map { it.measure(Constraints()) },
+            spots = spots
+        )
+    }
+}
+
+/** 排好的一版：整块多大、每一块量出来的样子、各自摆在哪。 */
+private class V2RankedPlan(
+    val width: Int,
+    val height: Int,
+    val placeables: List<Placeable>,
+    val spots: List<IntOffset>
+)
+
+@Composable
+private fun <T> V2Ranked(
+    palette: MobileV2Palette,
+    items: List<T>,
+    identity: (T) -> Any,
+    modifier: Modifier,
+    eachModifier: Modifier,
+    content: @Composable (index: Int, item: T) -> Unit,
+    slideWithSpot: Boolean = false,
+    plan: MeasureScope.(List<Measurable>, Constraints) -> V2RankedPlan
+) {
     val motion = ledgerMotionEnabled(palette.isEInk)
     val scope = rememberCoroutineScope()
     Layout(
         content = {
-            rows.forEachIndexed { index, item ->
+            items.forEachIndexed { index, item ->
                 key(identity(item)) {
-                    val slide = remember { V2RowSlide() }
-                    Box(Modifier.fillMaxWidth().layoutId(slide)) { row(index, item) }
+                    val slide = remember { V2RankSlide(slideWithSpot) }
+                    Box(eachModifier.layoutId(slide)) { content(index, item) }
                 }
             }
         },
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
     ) { measurables, constraints ->
-        val gap = spacing.roundToPx()
-        val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-        val slides = measurables.map { it.layoutId as V2RowSlide }
-        val placeables = measurables.map { it.measure(loose) }
-        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeables.maxOfOrNull { it.width } ?: 0
-        val height = placeables.sumOf { it.height } + gap * (placeables.size - 1).coerceAtLeast(0)
-        layout(width, height.coerceAtLeast(constraints.minHeight)) {
-            // 上一次就在这一列里的人一个都没有，说明整列都换了。
+        val slides = measurables.map { it.layoutId as V2RankSlide }
+        val planned = plan(measurables, constraints)
+        layout(planned.width, planned.height) {
+            // 上一次就在这里的人一个都没有，说明整批都换了。
             val moves = motion && slides.any { it.placed }
-            var top = 0
-            placeables.forEachIndexed { index, placeable ->
+            planned.placeables.forEachIndexed { index, placeable ->
                 val slide = slides[index]
-                slide.settleAt(index, top, if (moves) scope else null)
-                placeable.placeWithLayer(0, top) {
-                    translationY = slide.offset
+                val spot = planned.spots[index]
+                slide.settleAt(index, spot.x, spot.y, if (moves) scope else null)
+                placeable.placeWithLayer(spot) {
+                    translationX = slide.offsetX
+                    translationY = slide.offsetY
                     alpha = slide.shown
                 }
-                top += placeable.height + gap
             }
         }
     }
@@ -94,37 +151,46 @@ internal fun LazyItemScope.V2ListRow(palette: MobileV2Palette, held: State<Float
     Box(moves) { V2HeldContent(held, content) }
 }
 
-/** 一行上一次排第几、上沿在哪，以及这一次还差多少没滑到。 */
-internal class V2RowSlide {
+/**
+ * 一块上一次排第几、摆在哪，以及这一次还差多少没滑到。
+ * 名次变了就滑；[withSpot] 为真时位置变了也滑。一列行里不能这样：上面某一行长高、整列挪位，都不算谁动了谁。
+ */
+internal class V2RankSlide(private val withSpot: Boolean = false) {
     private var place = -1
-    private var top = 0
+    private var x = 0
+    private var y = 0
     private var job: Job? = null
 
     /** 开始滑的那一刻离新位置多远；0 就是没有在滑。 */
-    private var from by mutableFloatStateOf(0f)
+    private var fromX by mutableFloatStateOf(0f)
+    private var fromY by mutableFloatStateOf(0f)
     /** 开始淡入的那一刻还差几成；0 就是已经在了。 */
     private var hidden by mutableFloatStateOf(0f)
     /** 这一程还剩几成。 */
     private var left by mutableFloatStateOf(0f)
 
     val placed: Boolean get() = place >= 0
-    val offset: Float get() = from * left
+    val offsetX: Float get() = fromX * left
+    val offsetY: Float get() = fromY * left
     val shown: Float get() = 1f - hidden * left
 
     /**
-     * 摆到第 [newPlace] 名、上沿 [newTop]。只有名次变了才滑：上面某一行长高、整列挪位都不算谁动了谁。
-     * [scope] 为空时直接就位。在摆放时调用，写下的起点当帧就被图层读到，不会先闪到新位置。
+     * 摆到第 [newPlace] 名、左上角 ([newX], [newY])。[scope] 为空时直接就位。
+     * 在摆放时调用，写下的起点当帧就被图层读到，不会先闪到新位置。
      */
-    fun settleAt(newPlace: Int, newTop: Int, scope: CoroutineScope?) = Snapshot.withoutReadObservation {
-        val changed = newPlace != place
+    fun settleAt(newPlace: Int, newX: Int, newY: Int, scope: CoroutineScope?) = Snapshot.withoutReadObservation {
+        val changed = newPlace != place || (withSpot && (newX != x || newY != y))
         if (changed) {
             job?.cancel()
             if (scope == null) {
                 left = 0f
             } else {
                 // 半路又换了名次：从眼前的位置、眼前的深浅接着走。
-                from = if (placed) top + offset - newTop else 0f
+                val nowX = if (placed) x + offsetX else newX.toFloat()
+                val nowY = if (placed) y + offsetY else newY.toFloat()
                 hidden = if (placed) 1f - shown else 1f
+                fromX = nowX - newX
+                fromY = nowY - newY
                 left = 1f
                 job = scope.launch {
                     animate(1f, 0f, animationSpec = ledgerTween(LedgerMotion.UPDATE_MILLIS)) { value, _ -> left = value }
@@ -132,6 +198,7 @@ internal class V2RowSlide {
             }
         }
         place = newPlace
-        top = newTop
+        x = newX
+        y = newY
     }
 }

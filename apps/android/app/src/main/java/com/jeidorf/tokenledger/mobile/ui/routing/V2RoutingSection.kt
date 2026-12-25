@@ -40,7 +40,9 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Overdue
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalOpenFirstRunGuide
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalContext
@@ -78,9 +80,15 @@ private fun V2RoutingPage(palette: MobileV2Palette, feed: RoutingFeed, spread: B
             // 桌面还没开路由同步时给接入步骤的入口；外壳没提供引导（单独预览）时不画。
             val openGuide = LocalOpenFirstRunGuide.current
                 ?.takeIf { scene?.empty == RoutingEmptyReason.NoSnapshot }
+            // 第一次读取先等一阵才说「正在读取」，位子先留好；很快就到的不会先闪一句再换成舞台。
+            val saysSo = rememberV2Overdue(feed.loading, atStart = false) || !feed.loading
             V2Card(palette) {
-                Text(blocker.first, color = palette.text, style = LedgerType.titleM)
-                Text(blocker.second, color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(top = 4.dp))
+                V2Reserved(palette, visible = saysSo) {
+                    Column {
+                        Text(blocker.first, color = palette.text, style = LedgerType.titleM)
+                        Text(blocker.second, color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
                 if (openGuide != null) {
                     V2SecondaryButton(
                         palette,
