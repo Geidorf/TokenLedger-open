@@ -10,6 +10,11 @@
 //! all is repaired the same way at startup without being asked, since the app
 //! cannot run without it; that too waits until this process is the only
 //! instance, so a second launch never moves the files a running one has open.
+//!
+//! The swap can be interrupted anywhere. Once the rebuilt copy is complete the
+//! marker file says so and names the damaged copy; the next start then finishes
+//! the swap instead of reading the ledger again, which by then may be an empty
+//! one the start itself created.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,6 +28,7 @@ use super::table_columns;
 use crate::app_paths::AppContext;
 use crate::db;
 use crate::gateway::accounting;
+use crate::private_app_data::write_private_app_data_file;
 
 const PENDING_FILE: &str = "db-repair-pending-v1.json";
 const NOTICE_FILE: &str = "db-repair-v1.json";
@@ -67,7 +73,7 @@ pub struct HealthReport {
     pub last_repair: Option<RepairNotice>,
 }
 
-/// What the last rebuild did, for the settings page.
+/// What the last rebuild did, for the overview notice and the settings page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepairNotice {
@@ -75,8 +81,19 @@ pub struct RepairNotice {
     /// Whether it ran because the database could not be opened at start.
     pub automatic: bool,
     pub rows_recovered: i64,
-    pub rows_unreadable: i64,
+    /// At most this many rows were lost; `None` when the file was too damaged
+    /// to tell how many it held.
+    pub rows_unreadable: Option<i64>,
     pub damaged_copy: String,
+    /// The user closed the overview notice for this rebuild.
+    #[serde(default)]
+    pub dismissed: bool,
+}
+
+impl RepairNotice {
+    pub(super) fn may_have_lost_rows(&self) -> bool {
+        self.rows_unreadable != Some(0)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -167,7 +184,32 @@ pub fn check(app: &AppContext, gateway_dir: &Path) -> HealthReport {
 
 pub fn last_repair(app: &AppContext) -> Option<RepairNotice> {
     let bytes = fs::read(app.app_data_dir().join(NOTICE_FILE)).ok()?;
-    serde_json::from_slice(&bytes).ok()
+    let mut notice: RepairNotice = serde_json::from_slice(&bytes).ok()?;
+    // Older versions wrote 0 when the file did not open at all.
+    if notice.automatic && notice.rows_recovered == 0 && notice.rows_unreadable == Some(0) {
+        notice.rows_unreadable = None;
+    }
+    Some(notice)
+}
+
+fn store_notice(app: &AppContext, notice: &RepairNotice) -> Result<(), String> {
+    let bytes = serde_json::to_vec_pretty(notice).map_err(|error| error.to_string())?;
+    write_private_app_data_file(app.app_data_dir(), NOTICE_FILE, &bytes)
+}
+
+/// Keeps the overview notice for the rebuild at `at` closed. A later rebuild
+/// writes its own notice, which shows again.
+pub fn dismiss_repair(app: &AppContext, at: &str) -> Result<(), String> {
+    match last_repair(app) {
+        Some(notice) if notice.at == at && !notice.dismissed => store_notice(
+            app,
+            &RepairNotice {
+                dismissed: true,
+                ..notice
+            },
+        ),
+        _ => Ok(()),
+    }
 }
 
 fn reindex(path: &Path) -> Result<(), String> {
@@ -193,7 +235,9 @@ pub fn repair(app: &AppContext, gateway_dir: &Path) -> Result<RepairOutcome, Str
     }
     let after = check(app, gateway_dir);
     if after.ledger.ok {
-        let _ = fs::remove_file(app.app_data_dir().join(PENDING_FILE));
+        if load_pending(app).is_some_and(|pending| pending.swap.is_none()) {
+            let _ = fs::remove_file(app.app_data_dir().join(PENDING_FILE));
+        }
         return Ok(RepairOutcome {
             fixed: after.ok,
             restart_required: false,
@@ -209,10 +253,11 @@ pub fn repair(app: &AppContext, gateway_dir: &Path) -> Result<RepairOutcome, Str
     })
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SalvageReport {
     pub rows_recovered: i64,
-    pub rows_unreadable: i64,
+    /// `None` when the end of the damaged ledger table could not be found.
+    pub rows_unreadable: Option<i64>,
 }
 
 /// Where reading a damaged table can stop.
@@ -268,47 +313,52 @@ fn read_rows(
     rows
 }
 
-/// Copies every readable row of `table` from `damaged` into `fresh`.
+/// What copying one table out of a damaged database came to.
+struct TableSalvage {
+    recovered: i64,
+    unreadable: Option<i64>,
+}
+
+/// Copies every readable row of `table` from `damaged` into `fresh`. Fails
+/// only when `fresh` cannot take a row (a full disk): that is not damage, and
+/// the rows are still in the original.
 fn salvage_table(
     damaged: &Connection,
     fresh: &Connection,
     table: &str,
-    report: &mut SalvageReport,
-) {
+) -> rusqlite::Result<TableSalvage> {
+    const UNKNOWN: TableSalvage = TableSalvage {
+        recovered: 0,
+        unreadable: None,
+    };
     let Ok(source_columns) = table_columns(damaged, table) else {
-        return;
+        return Ok(UNKNOWN);
     };
-    let Ok(target_columns) = table_columns(fresh, table) else {
-        return;
-    };
+    let target_columns = table_columns(fresh, table)?;
     let columns: Vec<String> = source_columns
         .into_iter()
         .filter(|column| target_columns.contains(column))
         .collect();
     if columns.is_empty() {
-        return;
+        return Ok(UNKNOWN);
     }
     let list = super::quoted(&columns);
     let bound = max_rowid(damaged, table);
-    if bound == Bound::Empty {
-        return;
-    }
     let range_sql = format!("SELECT {list} FROM \"{table}\" WHERE rowid BETWEEN ?1 AND ?2");
     let one_sql = format!("SELECT {list} FROM \"{table}\" WHERE rowid = ?1");
-    let insert_sql = format!(
+    let mut insert = fresh.prepare(&format!(
         "INSERT OR IGNORE INTO \"{table}\" ({list}) VALUES ({})",
         vec!["?"; columns.len()].join(",")
-    );
-    let Ok(mut insert) = fresh.prepare(&insert_sql) else {
-        return;
-    };
-    let counted = table == "token_logs";
+    ))?;
+    let mut recovered = 0;
+    let mut unreadable = 0;
     let mut start = 0;
     let mut last_found: i64 = 0;
     loop {
         let more = match bound {
+            Bound::Empty => false,
             Bound::Last(last) => start <= last,
-            _ => start <= last_found.saturating_add(PROBE_GAP),
+            Bound::Unknown => start <= last_found.saturating_add(PROBE_GAP),
         };
         if !more {
             break;
@@ -319,11 +369,14 @@ fn salvage_table(
             Err(_) => {
                 // A damaged page in this range: read the rows one by one.
                 let mut rows = Vec::new();
+                let end = match bound {
+                    Bound::Last(last) => end.min(last),
+                    _ => end,
+                };
                 for rowid in start..=end {
                     match read_rows(damaged, &one_sql, columns.len(), &[rowid]) {
                         Ok(mut found) => rows.append(&mut found),
-                        Err(_) if counted => report.rows_unreadable += 1,
-                        Err(_) => {}
+                        Err(_) => unreadable += 1,
                     }
                 }
                 rows
@@ -333,12 +386,30 @@ fn salvage_table(
             last_found = end;
         }
         for row in rows {
-            if insert.execute(params_from_iter(row)).unwrap_or(0) > 0 && counted {
-                report.rows_recovered += 1;
+            match insert.execute(params_from_iter(row)) {
+                Ok(added) => recovered += added as i64,
+                // The values themselves are damaged.
+                Err(error)
+                    if matches!(
+                        error.sqlite_error_code(),
+                        Some(
+                            rusqlite::ErrorCode::ConstraintViolation
+                                | rusqlite::ErrorCode::TypeMismatch
+                        )
+                    ) =>
+                {
+                    unreadable += 1;
+                }
+                Err(error) => return Err(error),
             }
         }
         start = end.saturating_add(1);
     }
+    Ok(TableSalvage {
+        recovered,
+        // Past an unknown end every rowid reads as damaged, rows or not.
+        unreadable: (bound != Bound::Unknown).then_some(unreadable),
+    })
 }
 
 /// Builds a new ledger database from the rows of `damaged` that still read.
@@ -358,14 +429,24 @@ pub fn salvage(damaged: &Path, target: &Path) -> Result<SalvageReport, String> {
             .execute(&format!("DELETE FROM {table}"), [])
             .map_err(|error| error.to_string())?;
     }
-    let mut report = SalvageReport::default();
     // A file that does not open at all leaves an empty, healthy ledger.
+    let mut report = SalvageReport {
+        rows_recovered: 0,
+        rows_unreadable: None,
+    };
     if let Ok(source) = Connection::open_with_flags(damaged, OpenFlags::SQLITE_OPEN_READ_ONLY) {
         fresh
             .execute_batch("BEGIN")
             .map_err(|error| error.to_string())?;
         for table in SALVAGED_TABLES {
-            salvage_table(&source, &fresh, table, &mut report);
+            let copied = salvage_table(&source, &fresh, table)
+                .map_err(|error| format!("写入修复后的数据库失败：{error}"))?;
+            if table == "token_logs" {
+                report = SalvageReport {
+                    rows_recovered: copied.recovered,
+                    rows_unreadable: copied.unreadable,
+                };
+            }
         }
         fresh
             .execute_batch("COMMIT")
@@ -377,35 +458,87 @@ pub fn salvage(damaged: &Path, target: &Path) -> Result<SalvageReport, String> {
     Ok(report)
 }
 
-/// Swaps a salvaged copy in for the damaged ledger and records a notice.
+fn rebuilt_path(db_path: &Path) -> PathBuf {
+    db_path.with_extension("db.rebuilt")
+}
+
+/// Salvages the ledger into a copy beside it, then swaps that copy in.
 fn rebuild(app: &AppContext, db_path: &Path, automatic: bool) -> Result<RepairNotice, String> {
-    let stamp = Local::now().format("%Y%m%d-%H%M%S");
-    let rebuilt = db_path.with_extension("db.rebuilt");
-    let report = salvage(db_path, &rebuilt)?;
-    let _snapshot_writer = crate::query_snapshot::writer();
-    crate::query_snapshot::invalidate(app.app_data_dir())?;
-    let damaged_copy = db_path.with_extension(format!("db.damaged-{stamp}"));
-    if db_path.exists() {
-        fs::rename(db_path, &damaged_copy)
-            .map_err(|error| format!("移开损坏的数据库失败：{error}"))?;
-    }
-    for (from, suffix) in [(wal_path(db_path), "-wal"), (shm_path(db_path), "-shm")] {
-        if from.exists() {
-            let _ = fs::rename(&from, format!("{}{suffix}", damaged_copy.display()));
-        }
-    }
-    let _ = fs::remove_file(wal_path(&rebuilt));
-    let _ = fs::remove_file(shm_path(&rebuilt));
-    fs::rename(&rebuilt, db_path).map_err(|error| format!("换入修复后的数据库失败：{error}"))?;
-    let notice = RepairNotice {
-        at: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        automatic,
+    let report = salvage(db_path, &rebuilt_path(db_path))?;
+    let now = Local::now();
+    let swap = Swap {
+        at: now
+            .to_utc()
+            .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        damaged_copy: db_path
+            .with_extension(format!("db.damaged-{}", now.format("%Y%m%d-%H%M%S")))
+            .to_string_lossy()
+            .to_string(),
         rows_recovered: report.rows_recovered,
         rows_unreadable: report.rows_unreadable,
-        damaged_copy: damaged_copy.to_string_lossy().to_string(),
     };
-    if let Ok(bytes) = serde_json::to_vec_pretty(&notice) {
-        let _ = fs::write(app.app_data_dir().join(NOTICE_FILE), bytes);
+    store_pending(
+        app,
+        &Pending {
+            requested_at: swap.at.clone(),
+            automatic,
+            swap: Some(swap.clone()),
+        },
+    )?;
+    finish_swap(app, db_path, automatic, swap)
+}
+
+/// Moves the damaged ledger aside, puts the complete rebuilt copy in its place
+/// and records a notice. Every step can be repeated.
+fn finish_swap(
+    app: &AppContext,
+    db_path: &Path,
+    automatic: bool,
+    swap: Swap,
+) -> Result<RepairNotice, String> {
+    let rebuilt = rebuilt_path(db_path);
+    // Gone means it is already in place and only the notice is missing.
+    if rebuilt.exists() {
+        let _snapshot_writer = crate::query_snapshot::writer();
+        crate::query_snapshot::invalidate(app.app_data_dir())?;
+        let damaged_copy = PathBuf::from(&swap.damaged_copy);
+        // The main file goes last, so its copy being there means all moved and
+        // whatever is at `db_path` now is an empty ledger made since.
+        if !damaged_copy.exists() {
+            for (from, to) in [
+                (shm_path(db_path), shm_path(&damaged_copy)),
+                (wal_path(db_path), wal_path(&damaged_copy)),
+            ] {
+                if from.exists() && !to.exists() {
+                    let _ = fs::rename(&from, to);
+                }
+            }
+            if db_path.exists() {
+                fs::rename(db_path, &damaged_copy)
+                    .map_err(|error| format!("移开损坏的数据库失败：{error}"))?;
+            }
+        }
+        for sidecar in [
+            wal_path(db_path),
+            shm_path(db_path),
+            wal_path(&rebuilt),
+            shm_path(&rebuilt),
+        ] {
+            let _ = fs::remove_file(sidecar);
+        }
+        fs::rename(&rebuilt, db_path)
+            .map_err(|error| format!("换入修复后的数据库失败：{error}"))?;
+    }
+    let notice = RepairNotice {
+        at: swap.at,
+        automatic,
+        rows_recovered: swap.rows_recovered,
+        rows_unreadable: swap.rows_unreadable,
+        damaged_copy: swap.damaged_copy,
+        dismissed: false,
+    };
+    if let Err(error) = store_notice(app, &notice) {
+        log::warn!("the ledger rebuild notice was not saved: {error}");
     }
     Ok(notice)
 }
@@ -415,40 +548,73 @@ fn rebuild(app: &AppContext, db_path: &Path, automatic: bool) -> Result<RepairNo
 struct Pending {
     requested_at: String,
     automatic: bool,
+    /// The rebuilt copy is complete; only the swap is left.
+    swap: Option<Swap>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Swap {
+    at: String,
+    damaged_copy: String,
+    rows_recovered: i64,
+    rows_unreadable: Option<i64>,
+}
+
+/// The scheduled rebuild; an unreadable marker still asks for one.
+fn load_pending(app: &AppContext) -> Option<Pending> {
+    let bytes = fs::read(app.app_data_dir().join(PENDING_FILE)).ok()?;
+    Some(serde_json::from_slice(&bytes).unwrap_or_default())
+}
+
+fn store_pending(app: &AppContext, pending: &Pending) -> Result<(), String> {
+    let bytes = serde_json::to_vec(pending).map_err(|error| error.to_string())?;
+    write_private_app_data_file(app.app_data_dir(), PENDING_FILE, &bytes)
+        .map_err(|error| format!("安排修复失败：{error}"))
 }
 
 /// Asks the next primary instance to rebuild the ledger before opening it.
 pub fn schedule_rebuild(app: &AppContext, automatic: bool) -> Result<(), String> {
-    let pending = Pending {
-        requested_at: Utc::now().to_rfc3339(),
-        automatic,
-    };
-    fs::write(
-        app.app_data_dir().join(PENDING_FILE),
-        serde_json::to_vec(&pending).map_err(|error| error.to_string())?,
+    // An interrupted swap already holds the rebuilt copy: finish that one.
+    if load_pending(app).is_some_and(|pending| pending.swap.is_some()) {
+        return Ok(());
+    }
+    store_pending(
+        app,
+        &Pending {
+            requested_at: Utc::now().to_rfc3339(),
+            automatic,
+            swap: None,
+        },
     )
-    .map_err(|error| format!("安排修复失败：{error}"))
 }
 
-/// Runs a scheduled rebuild. Only the primary instance calls this, before the
-/// scheduler or any window opens the ledger.
+/// Runs a scheduled rebuild, or finishes one that was interrupted. Only the
+/// primary instance calls this, before the scheduler or any window opens the
+/// ledger.
 pub fn run_pending(app: &AppContext, db_path: &Path) {
-    let marker = app.app_data_dir().join(PENDING_FILE);
-    let Ok(bytes) = fs::read(&marker) else {
+    let Some(pending) = load_pending(app) else {
         return;
     };
-    let automatic = serde_json::from_slice::<Pending>(&bytes)
-        .map(|pending| pending.automatic)
-        .unwrap_or(false);
-    match rebuild(app, db_path, automatic) {
+    let result = match pending.swap {
+        Some(swap) => finish_swap(app, db_path, pending.automatic, swap),
+        None => rebuild(app, db_path, pending.automatic),
+    };
+    match result {
         Ok(notice) => log::warn!(
-            "ledger database rebuilt: {} rows recovered, {} unreadable",
+            "ledger database rebuilt: {} rows recovered, unreadable: {:?}",
             notice.rows_recovered,
             notice.rows_unreadable
         ),
-        Err(error) => log::error!("ledger database rebuild failed: {error}"),
+        Err(error) => {
+            log::error!("ledger database rebuild failed: {error}");
+            // With the rebuilt copy ready, the next start tries the swap again.
+            if load_pending(app).is_some_and(|pending| pending.swap.is_some()) {
+                return;
+            }
+        }
     }
-    let _ = fs::remove_file(marker);
+    let _ = fs::remove_file(app.app_data_dir().join(PENDING_FILE));
 }
 
 /// Whether `error` says the file is damaged rather than busy or missing.

@@ -6,7 +6,17 @@ import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck 
 import { getLang, useT, type MessageKey } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
+import { consumeBackupRestoreFocus } from '../../utils/ledgerRepair';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
+
+/** 账本少了记录，旧的自动备份先不清理（契约 local-backup-v1 §5）。 */
+export interface LocalBackupHold {
+  reason: 'rebuilt' | 'fewerRows';
+  since: string;
+  before: string;
+  /** 数得出来时缺的行数。 */
+  missing: number | null;
+}
 
 export interface LocalBackupAutoView {
   enabled: boolean;
@@ -18,6 +28,7 @@ export interface LocalBackupAutoView {
   lastError: string | null;
   hasPassphrase: boolean;
   nextDue: string | null;
+  hold: LocalBackupHold | null;
 }
 
 export interface LocalBackupStatus {
@@ -118,7 +129,7 @@ export interface LocalBackupApplyResult {
 type SectionKey = 'ledger' | 'gatewayRequests' | 'providers' | 'routingGroups' | 'budgets' | 'settings' | 'prices' | 'quotaAlerts';
 type Sections = Record<SectionKey, boolean>;
 type Conflict = 'keepLocal' | 'useBackup';
-type Busy = 'export' | 'list' | 'preview' | 'apply' | 'saveAuto' | 'runAuto' | 'quit';
+type Busy = 'export' | 'list' | 'preview' | 'apply' | 'saveAuto' | 'runAuto' | 'resumePruning' | 'quit';
 
 const SECTION_ORDER: SectionKey[] = ['ledger', 'gatewayRequests', 'providers', 'routingGroups', 'budgets', 'settings', 'prices', 'quotaAlerts'];
 const SECTION_LABEL: Record<SectionKey, MessageKey> = {
@@ -199,6 +210,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   const [autoPass, setAutoPass] = useState('');
   const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>({ isActive });
   const restoreGeneration = useRef(0);
+  const restoreFileRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
     if (isActive) return () => { invalidateRequest(restoreGeneration); };
@@ -233,6 +245,15 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     void refresh();
   }, [refresh]);
 
+
+  // 从概览的重建提示过来：等分区自己的聚焦做完，再滚到「恢复」。
+  useEffect(() => {
+    if (!isActive || !status || !consumeBackupRestoreFocus()) return;
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      restoreFileRef.current?.closest('.settings-group')?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+      restoreFileRef.current?.focus({ preventScroll: true });
+    }));
+  }, [isActive, status]);
 
   const exportReady = exportPass.length >= MIN_PASSPHRASE && exportPass === exportConfirm && dir.trim() !== '';
   const doExport = () => run('export', async () => {
@@ -308,6 +329,12 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     setStatus((current) => (current ? { ...current, auto: view } : current));
     setNote(view.lastError ? '' : t('backup.auto.ranNow', { path: view.lastFile ?? '' }));
     if (view.lastError) setError(view.lastError);
+  });
+
+  const resumePruning = () => run('resumePruning', async () => {
+    const view = await invoke<LocalBackupAutoView>('local_backup_resume_pruning');
+    setStatus((current) => (current ? { ...current, auto: view } : current));
+    setNote(t('backup.hold.resumed'));
   });
 
   const quit = () => run('quit', async () => {
@@ -420,6 +447,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
           <label className="settings-field">
             <span>{t('backup.field.file')}</span>
             <input
+              ref={restoreFileRef}
               className="settings-input"
               type="text"
               value={path}
@@ -603,6 +631,14 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             {auto.nextDue && ` ${t('backup.auto.next', { at: shortTime(auto.nextDue) })}`}
           </p>
         )}
+        {auto?.hold && (
+          <p className="settings-project-note" role="status">
+            {auto.hold.missing === null
+              ? t('backup.hold.rebuilt')
+              : t('backup.hold.missing', { rows: formatNum(auto.hold.missing) })}
+            {t('backup.hold.rule')}
+          </p>
+        )}
         <SettingsActionRow busy={busy !== null}>
           <button className="secondary-inline" type="button" onClick={() => void saveAuto()} disabled={autoDir.trim() === '' || busy !== null}>
             <Save className="h-4 w-4" />
@@ -612,6 +648,11 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             {busy === 'runAuto' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />}
             {t('backup.auto.runNow')}
           </button>
+          {auto?.hold && (
+            <button className="secondary-inline" type="button" onClick={() => void resumePruning()} disabled={busy !== null}>
+              {t('backup.hold.resume')}
+            </button>
+          )}
         </SettingsActionRow>
 
         {error && <p className="settings-project-note" role="alert">{error}</p>}

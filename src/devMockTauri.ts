@@ -46,12 +46,13 @@ import { mockWallpaperPreview } from './devMockWallpaperPreview';
 import { SESSION_DETAIL_FIXTURE_ID, sessionDetailFixtureRows } from './devMockSessionDetail';
 import { attachE2eHarness, resolveE2eOverride } from './devMockE2e';
 import type { BudgetRule, BudgetSettings } from './utils/contracts/budget';
+import type { LocalBackupHold } from './components/settings/LocalBackupCard';
 
 const MOCK_BACKUP_DIR = '~/Documents/TokenLedger Backups';
 let mockBackupAuto = {
   enabled: false, dir: MOCK_BACKUP_DIR, intervalHours: 24, keep: 7,
   lastRunAt: null as string | null, lastFile: null as string | null, lastError: null as string | null,
-  hasPassphrase: false, nextDue: null as string | null,
+  hasPassphrase: false, nextDue: null as string | null, hold: null as LocalBackupHold | null,
 };
 
 // Fixed local wall-clock time keeps visual review, range boundaries and screenshots deterministic.
@@ -2621,7 +2622,13 @@ export function installDevMockTauri() {
         return { imported: peerIds, keysSaved: peerIds.length, skipped: [] };
       }
       case 'local_backup_status':
-        return { defaultDir: MOCK_BACKUP_DIR, auto: mockBackupAuto, repair: null };
+        return { defaultDir: MOCK_BACKUP_DIR, auto: mockBackupAuto };
+      case 'local_backup_repair_notice':
+      case 'local_backup_dismiss_repair':
+        return null;
+      case 'local_backup_resume_pruning':
+        mockBackupAuto = { ...mockBackupAuto, hold: null };
+        return mockBackupAuto;
       case 'local_backup_export': {
         const name = `TokenLedger-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}.tlbackup`;
         return { path: `${MOCK_BACKUP_DIR}/${name}`, bytes: 2_310_144, ledgerRows: 48_210, gatewayRequests: 1_904, providers: 3, routingGroups: 2 };

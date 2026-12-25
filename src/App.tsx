@@ -4,6 +4,7 @@ import { t, useLang } from './i18n';
 import { reportError } from './utils/reportError';
 
 import { AppHeader } from './components/AppHeader';
+import { LedgerRebuiltNotice } from './components/LedgerRebuiltNotice';
 import { DashboardTab, dashboardQueryIdentity } from './components/DashboardTab';
 import { BehaviorAnalysisView } from './components/BehaviorAnalysisView';
 import { UsagePage } from './components/usage/UsagePage';
@@ -600,6 +601,7 @@ function MainApp() {
         />}
         <ToastRegion message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message?.id)} onPauseChange={setToastPaused} />
         <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
+          {activeTab === 'dashboard' && <LedgerRebuiltNotice onOpenBackup={() => openSettings('settings-data')} />}
           {isUsageTab(activeTab) && (
             <UsagePage
               sub={usageSubForTab(activeTab) ?? 'overview'}

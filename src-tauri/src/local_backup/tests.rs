@@ -6,6 +6,7 @@ use super::*;
 use crate::gateway::{MemorySecrets, SecretStore, WireApi};
 use crate::peer_sync::backup as seal;
 
+mod loss;
 mod settings_merge;
 
 /// The lowest count a sealed file may name; keeps debug-build tests quick.
@@ -508,7 +509,10 @@ fn exports_are_listed_newest_first_and_auto_backups_pruned() {
         )
         .unwrap();
     }
-    assert_eq!(auto::prune(&dir, &auto::computer_prefix(&old.app), 2), 2);
+    assert_eq!(
+        auto::prune(&dir, &auto::computer_prefix(&old.app), 2, None),
+        2
+    );
     let names: Vec<String> = list_files(&dir)
         .unwrap()
         .into_iter()
@@ -1121,7 +1125,7 @@ fn pruning_keeps_the_newest_backup_written_in_the_same_second() {
     ] {
         fs::write(dir.join(format!("{prefix}{stamp}.tlbackup")), b"x").unwrap();
     }
-    assert_eq!(auto::prune(&dir, prefix, 1), 3);
+    assert_eq!(auto::prune(&dir, prefix, 1, None), 3);
     assert!(dir
         .join(format!("{prefix}20261024-010000-10.tlbackup"))
         .exists());
@@ -1141,7 +1145,7 @@ fn pruning_leaves_other_computers_backups_in_a_shared_folder() {
     ] {
         fs::write(dir.join(name), b"x").unwrap();
     }
-    assert_eq!(auto::prune(&dir, mine, 1), 1);
+    assert_eq!(auto::prune(&dir, mine, 1, None), 1);
     assert!(dir.join(format!("{mine}20261024-020000.tlbackup")).exists());
     assert!(dir
         .join(format!("{theirs}20261023-010000.tlbackup"))

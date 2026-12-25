@@ -1,13 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { requestBackupRestoreFocus } from '../../utils/ledgerRepair';
 import { LocalBackupCard, defaultSections, type LocalBackupPreview, type LocalBackupStatus } from './LocalBackupCard';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
 const status: LocalBackupStatus = {
   defaultDir: '/backups',
-  auto: { enabled: false, dir: '/backups', intervalHours: 24, keep: 7, lastRunAt: null, lastFile: null, lastError: null, hasPassphrase: false, nextDue: null },
+  auto: { enabled: false, dir: '/backups', intervalHours: 24, keep: 7, lastRunAt: null, lastFile: null, lastError: null, hasPassphrase: false, nextDue: null, hold: null },
 };
 
 const preview: LocalBackupPreview = {
@@ -157,6 +158,23 @@ describe('LocalBackupCard', () => {
     expect(screen.getByText(/其中 2 行是你清理过的旧记录/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: '用备份里的覆盖' }));
     expect(screen.queryByRole('checkbox', { name: /用备份里的补上/ })).not.toBeInTheDocument();
+  });
+
+  it('旧备份暂停清理时说明原因，可以手动恢复', async () => {
+    const hold = { reason: 'fewerRows' as const, since: '2026-10-20T00:00:00Z', before: '20261020-080000', missing: 1200 };
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => cmd === 'local_backup_resume_pruning'
+      ? status.auto : { ...status, auto: { ...status.auto, hold } });
+    render(<LocalBackupCard />);
+    expect(await screen.findByText(/账本比之前的备份少了 1,200 行/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '不用留了，照常清理' }));
+    await waitFor(() => expect(screen.queryByText(/账本比之前的备份少了/)).not.toBeInTheDocument());
+  });
+
+  it('从概览的重建提示过来时聚焦到恢复', async () => {
+    vi.mocked(invoke).mockResolvedValue(status);
+    requestBackupRestoreFocus();
+    render(<LocalBackupCard />);
+    await waitFor(() => expect(screen.getByLabelText('备份文件')).toHaveFocus());
   });
 
   it('defaultSections 不勾与本机相同或备份里没有的部分', () => {

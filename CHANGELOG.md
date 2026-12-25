@@ -72,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- After a damaged ledger is rebuilt, the overview now says so: how many rows were recovered, how many were lost (or that the number is unknown), where the original file is, and a button to restore from a backup. Scheduled backups from before the loss are no longer pushed out by newer ones, and an interrupted rebuild finishes at the next start.
 - Restoring a backup with "Keep this computer's" no longer overwrites settings, quota alerts or budget reminders changed on this computer. Settings never changed here can be filled in from the backup, and the result lists how many changed and how many were kept.
 - Records removed with "Delete old data" no longer come back when an old session continues, scan progress is lost or the ledger is rebuilt. The confirmation now shows how many records will be deleted and warns separately when that is all of them.
 - A failed dashboard load or scan no longer shows a toast on top of the error card that already explains it and offers a retry.

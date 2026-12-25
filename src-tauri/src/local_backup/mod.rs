@@ -19,6 +19,7 @@
 
 pub mod auto;
 pub mod health;
+mod rotation;
 mod setup;
 
 use crate::poisoned_lock;
@@ -1104,6 +1105,9 @@ pub fn apply(
             &bundle.scan_cumulative,
             &bundle.machine,
         )?;
+        if same_machine(&db_path, bundle)? {
+            auto::ledger_restored(app);
+        }
     }
     if sections.gateway_requests && same_machine(&db_path, bundle)? {
         // The backup is a snapshot: this computer may have uploaded more for
@@ -1207,7 +1211,6 @@ fn emit_stats_updated(app_handle: &tauri::AppHandle) {
 pub struct Status {
     pub default_dir: String,
     pub auto: auto::AutoView,
-    pub repair: Option<health::RepairNotice>,
 }
 
 #[tauri::command]
@@ -1219,7 +1222,6 @@ pub fn local_backup_status(
     Ok(Status {
         default_dir: default_dir(&app).to_string_lossy().to_string(),
         auto: auto::view(&app, &secrets())?,
-        repair: health::last_repair(&app),
     })
 }
 
@@ -1421,6 +1423,36 @@ pub async fn local_backup_db_repair(
     let app = app.inner().clone();
     let gateway_dir = gateway.dir().to_path_buf();
     blocking(move || health::repair(&app, &gateway_dir)).await
+}
+
+/// The last ledger rebuild, until the user closes its notice.
+#[tauri::command]
+pub fn local_backup_repair_notice(
+    window: tauri::WebviewWindow,
+    app: tauri::State<'_, Arc<AppContext>>,
+) -> Result<Option<health::RepairNotice>, String> {
+    ensure_main(&window)?;
+    Ok(health::last_repair(&app).filter(|notice| !notice.dismissed))
+}
+
+#[tauri::command]
+pub fn local_backup_dismiss_repair(
+    window: tauri::WebviewWindow,
+    app: tauri::State<'_, Arc<AppContext>>,
+    at: String,
+) -> Result<(), String> {
+    ensure_main(&window)?;
+    health::dismiss_repair(&app, &at)
+}
+
+/// Older scheduled backups held after a loss may be pruned again.
+#[tauri::command]
+pub fn local_backup_resume_pruning(
+    window: tauri::WebviewWindow,
+    app: tauri::State<'_, Arc<AppContext>>,
+) -> Result<auto::AutoView, String> {
+    ensure_main(&window)?;
+    auto::resume_pruning(&app, &secrets())
 }
 
 /// Quits the app so a rebuild scheduled for the next start runs, or

@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { LogOut, RefreshCw, Stethoscope, Wrench } from 'lucide-react';
 import { useT } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
+import { ledgerLossText, type DatabaseRepairNotice } from '../../utils/ledgerRepair';
 import { SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
 
 export interface DatabaseFileHealth {
@@ -12,14 +13,6 @@ export interface DatabaseFileHealth {
   problems: string[];
   bytes: number;
   walBytes: number;
-}
-
-export interface DatabaseRepairNotice {
-  at: string;
-  automatic: boolean;
-  rowsRecovered: number;
-  rowsUnreadable: number;
-  damagedCopy: string;
 }
 
 export interface DatabaseHealthReport {
@@ -102,7 +95,7 @@ export function DatabaseHealthCard() {
             {t(last.automatic ? 'dbHealth.lastAutomatic' : 'dbHealth.lastManual', {
               at: formatLocalDateTime(last.at),
               rows: formatNum(last.rowsRecovered),
-              lost: formatNum(last.rowsUnreadable),
+              loss: ledgerLossText(last.rowsUnreadable),
               path: last.damagedCopy,
             })}
           </p>
