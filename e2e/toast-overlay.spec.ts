@@ -53,7 +53,7 @@ test('在对话框里确认后保存的结果，不盖住打开对话框的那�
   await openPage(page, 'settings-pricing');
   const section = page.locator('#settings-pricing');
   await section.getByRole('button', { name: /个模型/ }).click();
-  await section.getByRole('spinbutton').first().fill('9.9');
+  await section.locator('.price-field-input').first().fill('9.9');
   const save = section.getByRole('button', { name: '保存价格表' });
   await save.click();
   // 对话框里的按钮随对话框一起消失，保存期间「保存价格表」又是禁用的，焦点也不在它上面。
