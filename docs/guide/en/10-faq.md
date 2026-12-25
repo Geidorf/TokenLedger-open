@@ -22,7 +22,9 @@ Check that the tool has run sessions on this computer, then click **Refresh scan
 TokenLedger's effective tokens are input + output only; cache reads and writes are listed separately. Switch to "Including cache" to see the total with cache.
 
 **The estimated cost doesn't match my bill.**
-Estimated cost comes from the local price table and carries a `≈`. Use it for trends and comparisons, not as a bill. New models first go to the "needs pricing" list in **Settings › Model prices** with a temporary fallback rate; you can search public prices and import one, or type the prices yourself.
+Estimated cost comes from the local price table and carries a `≈`. Use it for trends and comparisons, not as a bill. New models first go to the "needs pricing" list in **Settings › Model prices** with a temporary fallback rate; you can search public prices and import one, or type the prices yourself. The first price you enter applies to all history.
+
+When you change a price later, saving asks when it starts: **From today** keeps earlier amounts as they are, **All history** recalculates them too. A changed model shows the date its new price started; select it to undo the change or pick another date, then select **Save price table**.
 
 **Is the same request ever counted twice?**
 No. A request through the model gateway appears in both the gateway ledger and the agent's log, and TokenLedger merges them locally into one. For usage shared by other computers through an external gateway's WebDAV folder, only tick computers that don't run TokenLedger, or it will be counted twice.
@@ -58,7 +60,7 @@ When you turn off **Settings › Model access**, choose "Restore original config
 ## Other
 
 **How do I switch to English?**
-**Settings › General › Interface language › English**, or use the language menu in the top-right corner of the first-run guide. The English UI is still being completed.
+**Settings › General › Interface language › English**, or use the language menu in the top-right corner of the first-run guide. The tray, notifications, exported reports and command line follow it too. The desktop wallpaper stays in Chinese.
 
 **Where do I report a problem?**
 Open an issue on GitHub [Issues](https://github.com/Geidorf/TokenLedger-open/issues) with your OS version, TokenLedger version and steps to reproduce. Please don't paste API keys, account names or raw logs. Report security issues privately as described in [SECURITY.md](../../../SECURITY.md).

@@ -25,6 +25,7 @@
 
 | 文件 | 归属模块 | 内容 | 备注 |
 |---|---|---|---|
+| `ui_language.json` | `src-tauri\src\language_file.rs` | 应用当前的界面语言（`zh` / `en`），主窗口写，托盘、系统通知与命令行读；缺失或读不懂按中文 |  |
 | `alert_webhook_settings.json` | `src-tauri\src\alert_webhook\mod.rs` | 告警 Webhook 端点与开关 |  |
 | `alert_webhook_state.json` | `src-tauri\src\alert_webhook\mod.rs` | 告警 Webhook 的发送状态（限流与去重） |  |
 | `budget_alert_state.json` | `src-tauri\src\budget.rs` | 预算告警的已触发记录与发送时间戳 |  |
@@ -149,6 +150,7 @@
 - `sampling-state-v1.json`
 - `settings.json.bak`
 - `tokenledger_gateway_requests.csv`
+- `ui_language.json`
 - `usage-computer.json`
 - `usage-dimensions-publish-v1.json`
 - `usage-v1.jsonl`

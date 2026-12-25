@@ -30,10 +30,19 @@ pub(super) fn store_file(db_path: &Path, name: &str) -> PathBuf {
 /// "label" 只出现在错误文案里（"导入文件" / "共享用量"），各调用方保持自己的说法。
 pub(super) fn write_atomic(path: &Path, body: &[u8], label: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("创建导入目录失败：{error}"))?;
+        fs::create_dir_all(parent).map_err(|error| {
+            msg!(
+                "创建导入目录失败：{error}",
+                "Could not create the import folder: {error}"
+            )
+        })?;
     }
-    crate::private_app_data::write_atomic_private(path, body)
-        .map_err(|error| format!("写入{label}失败：{error}"))
+    crate::private_app_data::write_atomic_private(path, body).map_err(|error| {
+        msg!(
+            "写入{label}失败：{error}",
+            "Could not write {label}: {error}"
+        )
+    })
 }
 
 #[cfg(test)]

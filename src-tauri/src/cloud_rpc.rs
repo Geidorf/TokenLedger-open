@@ -39,8 +39,12 @@ pub(crate) async fn read_bounded(
 ) -> Result<Vec<u8>, RpcError> {
     read_body(response, max_bytes).await.map_err(|error| {
         RpcError::Failed(match error {
-            BodyError::Transport(error) => format!("读取云端回应失败：{}", error.without_url()),
-            BodyError::TooLarge => "云端回应过大".to_string(),
+            BodyError::Transport(error) => msg!(
+                "读取云端回应失败：{}",
+                "Could not read the cloud response: {}",
+                error.without_url()
+            ),
+            BodyError::TooLarge => msg!("云端回应过大", "The cloud response is too large"),
         })
     })
 }
@@ -106,7 +110,13 @@ pub(crate) async fn call_rpc(
     )
     .send()
     .await
-    .map_err(|error| RpcError::Failed(format!("连接云端失败：{}", error.without_url())))?;
+    .map_err(|error| {
+        RpcError::Failed(msg!(
+            "连接云端失败：{}",
+            "Could not connect to the cloud: {}",
+            error.without_url()
+        ))
+    })?;
     let status = response.status().as_u16();
     let bytes = read_bounded(response, SNAPSHOT_RESPONSE_BYTES).await?;
     lease.ensure_current(app).map_err(RpcError::Failed)?;

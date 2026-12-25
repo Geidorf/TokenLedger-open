@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
 import androidx.annotation.StringRes
+import java.time.Instant
 
 // 额度领域：严重度分档、供应商与窗口的排序/选择、可绘制窗口集合。
 //
@@ -152,32 +153,6 @@ internal fun List<QuotaProviderEnvelope>.orderedQuotaProvidersWithWindowsForFull
 internal fun List<QuotaProviderEnvelope>.orderedQuotaProvidersPendingDisplay(): List<QuotaProviderEnvelope> =
     orderedQuotaProvidersForFullDisplay().filter { it.windows.isEmpty() }
 
-/** 契约常量：短窗口 5 小时、长窗口 7 天。生产者以 `windowMinutes` 标注，消费者不得改写。 */
-internal const val SHORT_QUOTA_WINDOW_MINUTES = 300
-internal const val LONG_QUOTA_WINDOW_MINUTES = 10080
-
-/**
- * 窗口在展示层的语义角色。契约尚未提供 `windowRole` 字段（见 docs/archive/audits/recent-changes-20260725.md §B2），
- * 因此这里以机器可读的 `windowMinutes` 为第一判据，windowId 文本仅在 windowMinutes 缺失时兜底，
- * 避免上游改文案就静默换掉主窗口。
- */
-internal enum class QuotaWindowRole { ShortWindow, LongWindow, Unclassified }
-
-internal fun QuotaWindowSnapshot.displayRole(): QuotaWindowRole {
-    when (windowMinutes) {
-        SHORT_QUOTA_WINDOW_MINUTES -> return QuotaWindowRole.ShortWindow
-        LONG_QUOTA_WINDOW_MINUTES -> return QuotaWindowRole.LongWindow
-    }
-    val kind = windowId.lowercase(java.util.Locale.ROOT)
-    return when {
-        kind.contains("five-hour") || kind.contains("5-hour") ||
-            kind.contains("session") || kind.contains("primary") -> QuotaWindowRole.ShortWindow
-        kind.contains("seven-day") || kind.contains("weekly") ||
-            kind.contains("week") || kind.contains("secondary") -> QuotaWindowRole.LongWindow
-        else -> QuotaWindowRole.Unclassified
-    }
-}
-
 /**
  * 契约 `quota-provider-v1.md`：“Provider/window 顺序不承载语义”。任何挑选都必须先落到一个
  * 与 transport 顺序无关的确定性序：先按窗口时长升序，再按 windowId 字典序打破并列。
@@ -191,77 +166,33 @@ internal fun QuotaProviderEnvelope.drawableProgressWindows(): List<QuotaWindowSn
     .filter { it.displayValue() is QuotaDisplayValue.Progress }
     .sortedWith(quotaWindowDisplayOrder)
 
-/** Codex 的瓶颈通常是周限额；其余来源第一视线看 5 小时窗口。 */
-private fun QuotaProviderEnvelope.preferredWindowRole(): QuotaWindowRole = when (providerId) {
-    "openai-codex-local", "codex-app-server" -> QuotaWindowRole.LongWindow
-    else -> QuotaWindowRole.ShortWindow
-}
-
-/** 已用比例，非进度窗口按 0 处理（它们本就进不了 [drawableProgressWindows]）。 */
-private fun QuotaWindowSnapshot.usedFraction(): Float =
-    (displayValue() as? QuotaDisplayValue.Progress)?.fraction ?: 0f
+/** 按显示口径取的可用百分比；不是进度型窗口时为 null。 */
+private fun QuotaWindowSnapshot.displayedAvailablePercent(): Int? =
+    (displayValue() as? QuotaDisplayValue.Progress)?.let(::quotaAvailablePercent)
 
 /**
- * 同一角色内部的"瓶颈优先"序：已用比例大的排前面，并列时用 `windowId` 字典序确定性打破。
- *
- * 修复的缺陷（真机截图 2026-07-25）：一个 Provider 常有**多个同档窗口**——Antigravity 按模型
- * 分组，同时存在 `antigravity-claude-and-gpt-models-claude-session` 与
- * `antigravity-gemini-models-gemini-session`，两个都是 300 分钟。旧实现在角色内只按
- * `(windowMinutes, windowId)` 取第一个，等于**按字母序**挑：`claude-and-gpt` 恒定排在
- * `gemini` 前面。用户在 Gemini 上用掉 17%、Claude/GPT 那组一点没动，小组件于是稳定显示
- * "Antigravity 100%"。Codex 多 bucket 时同理（长窗口走 `asReversed()`，取到字母序最后一个）。
- *
- * 唯一没出错的是 Claude——因为它只有一个窗口，字母序无从作恶。这正是这类缺陷的特征：
- * 只在数据有并列项时显形，fixture 里恰好 `claude-session` 的 used 是 0，把 bug 也一起固化了。
- *
- * 一行一个 Provider 的"剩余额度"卡只放得下一个数字，那个数字必须是**会先拦住你的那个**，
- * 而不是碰巧排在前面的那个。
+ * 额度窗口的「最紧优先」序，全应用只有这一份，与桌面 `compareQuotaReadings` 同一规则：
+ * 可用百分比（显示的整数）低的在前；同比例时重置更早的在前，没有重置时间的排在有重置时间的后面；
+ * 还相同就按稳定键 `providerId:scope:windowId`，与 transport 数组下标无关。
+ * 过期读数照它自己的数字排，不因为过期而提前或靠后。
  */
-private val quotaBindingWindowOrder: Comparator<QuotaWindowSnapshot> =
-    compareByDescending<QuotaWindowSnapshot> { it.usedFraction() }
-        .thenBy { it.windowId }
+private val quotaTightestFirst: Comparator<QuotaWindowSnapshot> =
+    compareBy<QuotaWindowSnapshot, Int?>(nullsLast()) { it.displayedAvailablePercent() }
+        .thenBy(nullsLast<Instant>()) { it.resetInstant }
+        .thenBy { it.stableKey }
 
-/**
- * 为仪表盘卡片、全屏摆件及桌面小组件规则化选出主要展示窗口：先按 providerId 定角色偏好，
- * 再在该角色内取最吃紧的窗口。挑选只依赖 `windowMinutes`、`windowId`、`used` 与 providerId，
- * 不依赖数组下标，因此同一份数据无论传输顺序如何结果都一致。
- */
-internal fun QuotaProviderEnvelope.selectPrimaryDisplayWindow(): QuotaWindowSnapshot? {
-    val ordered = drawableProgressWindows()
-    if (ordered.isEmpty()) return null
-    val preferred = preferredWindowRole()
-    // 该角色一个都没有时退回全部窗口——但仍按瓶颈优先，而不是按字母序碰运气。
-    val candidates = ordered.filter { it.displayRole() == preferred }.ifEmpty { ordered }
-    return candidates.sortedWith(quotaBindingWindowOrder).first()
-}
-
-/**
- * 次要窗口取与主要窗口互补的角色（主看周限额就配 5 小时，反之亦然），同样在角色内取最吃紧的
- * 那个。排除用契约稳定键 `providerId + scope + windowId` 而不是数据类结构相等。
- */
-internal fun QuotaProviderEnvelope.selectSecondaryDisplayWindow(
-    primary: QuotaWindowSnapshot?
-): QuotaWindowSnapshot? {
-    val primaryKey = primary?.stableKey
-    val ordered = drawableProgressWindows().filterNot { it.stableKey == primaryKey }
-    if (ordered.isEmpty()) return null
-    val complement = if (primary?.displayRole() == QuotaWindowRole.LongWindow) {
-        QuotaWindowRole.ShortWindow
-    } else {
-        QuotaWindowRole.LongWindow
+/** 来源出错、需授权或不支持时，界面不给它的窗口写数。时效只影响标注，与此无关，所以时刻任取。 */
+private fun QuotaProviderEnvelope.hidesQuotaValues(): Boolean =
+    when (effectiveStatus(Instant.EPOCH)) {
+        QuotaProviderStatus.Error, QuotaProviderStatus.AuthRequired, QuotaProviderStatus.Unsupported -> true
+        QuotaProviderStatus.Ok, QuotaProviderStatus.Stale -> false
     }
-    val candidates = ordered.filter { it.displayRole() == complement }.ifEmpty { ordered }
-    return candidates.sortedWith(quotaBindingWindowOrder).first()
-}
 
 /**
- * 展示层实际选中的窗口是否**不是**该 Provider 偏好的角色。为 true 时界面必须把窗口标签
- * 显示出来：此时那个百分比讲的不是用户以为的那件事（例如 Codex 只剩 5 小时窗口可画，
- * 卡片上却写着一个与"周额度"无关的 100%）。静默替换是上一版缺陷的根源，不能再犯。
+ * 一个来源只放得下一个窗口时放哪个：会先拦住你的那个，也就是最紧的（[quotaTightestFirst]）。
  */
-internal fun QuotaProviderEnvelope.primaryWindowIsRoleSubstitute(
-    primary: QuotaWindowSnapshot?
-): Boolean = primary != null && primary.displayRole() != preferredWindowRole()
+internal fun QuotaProviderEnvelope.selectPrimaryDisplayWindow(): QuotaWindowSnapshot? =
+    drawableProgressWindows().minWithOrNull(quotaTightestFirst)
 
 /**
  * 已展示 `shown` 个窗口后还剩多少个可绘制窗口。Antigravity 常有 4 个窗口，摆件与小组件只放得下
@@ -270,76 +201,46 @@ internal fun QuotaProviderEnvelope.primaryWindowIsRoleSubstitute(
 internal fun QuotaProviderEnvelope.hiddenDrawableWindowCount(shown: Int): Int =
     (drawableProgressWindows().size - shown).coerceAtLeast(0)
 
-/** Providers without a drawable percentage window do not consume one of the limited widget slots. */
+/**
+ * 放不下全部窗口的界面（额度条小组件、磁贴、摆件、预览）共用的展示序：全部可绘制窗口按
+ * [quotaTightestFirst] 排，取前 N 个就是最紧的 N 个。来源不给数的窗口（出错、需授权、不支持）
+ * 说不出有多紧，排在所有读数后面。
+ */
+internal fun List<QuotaProviderEnvelope>.rankedQuotaWindowsForDisplay():
+    List<Pair<QuotaProviderEnvelope, QuotaWindowSnapshot>> =
+    orderedQuotaProvidersForDisplay()
+        .flatMap { provider -> provider.drawableProgressWindows().map { provider to it } }
+        .distinctBy { (_, window) -> window.stableKey }
+        .sortedWith(
+            compareBy<Pair<QuotaProviderEnvelope, QuotaWindowSnapshot>> { (provider, _) -> provider.hidesQuotaValues() }
+                .thenBy(quotaTightestFirst) { (_, window) -> window }
+        )
+
+/**
+ * 一个来源只占一格的界面（首屏额度卡、额度墙等）：每个来源取最紧的窗口，来源之间也是最紧的在前。
+ * 没有可画百分比的来源不占格。
+ */
 internal fun quotaProgressWindowsForDisplay(
     providers: List<QuotaProviderEnvelope>,
     limit: Int
 ): List<Pair<QuotaProviderEnvelope, QuotaWindowSnapshot>> = providers
-    .orderedQuotaProvidersForDisplay()
-    .asSequence()
-    .mapNotNull { provider ->
-        provider.selectPrimaryDisplayWindow()
-            ?.let { provider to it }
-    }
+    .rankedQuotaWindowsForDisplay()
+    .distinctBy { (provider, _) -> provider.stableKey }
     .take(limit.coerceAtLeast(0))
-    .toList()
 
-/**
- * 摆件、预览与小组件共用的额度窗口展示序：先每个 Provider 的**主窗口**（Codex 取周限额，
- * Claude/Antigravity 取 5 小时窗口），再各自的次要窗口，最后才是剩余窗口。
- *
- * 修复的缺陷：此前这些界面各自写 `flatMap { drawableProgressWindows() }`，而
- * [drawableProgressWindows] 是按窗口时长**升序**排的。于是 `take(2)` 必然先命中 Codex 的
- * 5 小时窗口——与 [selectPrimaryDisplayWindow] 的规则正好相反。同一份数据，概览卡显示
- * Codex 周额度、摆件与预览却显示 Codex 5 小时额度，用户看到的是两套互相矛盾的数字。
- *
- * 挑选只依赖 `providerId`、`windowMinutes`、`windowId`，与 transport 数组下标无关
- * （契约 quota-provider-v1 §"Provider/window 顺序不承载语义"）。去重用稳定键
- * `providerId + scope + windowId`，不用数据类结构相等。
- */
-internal fun List<QuotaProviderEnvelope>.rankedQuotaWindowsForDisplay():
-    List<Pair<QuotaProviderEnvelope, QuotaWindowSnapshot>> {
-    val ordered = orderedQuotaProvidersForDisplay()
-    if (ordered.isEmpty()) return emptyList()
-    val picked = LinkedHashMap<String, Pair<QuotaProviderEnvelope, QuotaWindowSnapshot>>()
-    fun add(provider: QuotaProviderEnvelope, window: QuotaWindowSnapshot?) {
-        if (window == null) return
-        val key = window.stableKey
-        if (!picked.containsKey(key)) picked[key] = provider to window
-    }
-    // 第一轮横扫所有 Provider 的主窗口：一眼看过去，每个来源各占一格，谁都不缺席。
-    val primaries = ordered.map { provider -> provider to provider.selectPrimaryDisplayWindow() }
-    primaries.forEach { (provider, window) -> add(provider, window) }
-    // 第二轮补次要窗口，仍然是每个 Provider 一个，避免 Antigravity 的 4 个窗口把版面吃光。
-    primaries.forEach { (provider, primary) ->
-        add(provider, provider.selectSecondaryDisplayWindow(primary))
-    }
-    // 兜底：剩下的按确定性序补齐，保证"全部窗口"这种场景一个都不漏。
-    ordered.forEach { provider ->
-        provider.drawableProgressWindows().forEach { window -> add(provider, window) }
-    }
-    return picked.values.toList()
-}
+/** 小组件里并排的来源：最紧的在前；没有可画窗口的来源说不出有多紧，按固定顺序跟在后面。 */
+internal fun List<QuotaProviderEnvelope>.tightestQuotaProvidersFirst(): List<QuotaProviderEnvelope> =
+    (rankedQuotaWindowsForDisplay().map { (provider, _) -> provider } + orderedQuotaProvidersForDisplay())
+        .distinctBy(QuotaProviderEnvelope::stableKey)
 
-/**
- * 全量额度版面按 Provider 连续排列；Provider 内仍保留“主窗口、次窗口、其余窗口”的
- * 确定性顺序。与 [rankedQuotaWindowsForDisplay] 的区别是后者优先让每个 Provider
- * 各露一格，适合截断表面；日报不截断，因此更重要的是让同一软件的窗口待在一起。
- */
+/** 不截断的全量版面：同一来源的窗口待在一起，来源按固定顺序，来源内最紧的在前。 */
 internal fun List<QuotaProviderEnvelope>.groupedQuotaWindowsForDisplay():
     List<Pair<QuotaProviderEnvelope, QuotaWindowSnapshot>> =
     orderedQuotaProvidersForDisplay().flatMap { provider ->
-        val picked = LinkedHashMap<String, QuotaWindowSnapshot>()
-        fun add(window: QuotaWindowSnapshot?) {
-            if (window != null && !picked.containsKey(window.stableKey)) {
-                picked[window.stableKey] = window
-            }
-        }
-        val primary = provider.selectPrimaryDisplayWindow()
-        add(primary)
-        add(provider.selectSecondaryDisplayWindow(primary))
-        provider.drawableProgressWindows().forEach(::add)
-        picked.values.map { provider to it }
+        provider.drawableProgressWindows()
+            .distinctBy(QuotaWindowSnapshot::stableKey)
+            .sortedWith(quotaTightestFirst)
+            .map { provider to it }
     }
 
 /** 纵轴从 0 起，并给真实峰值留出顶部呼吸区，避免峰值顶到边界造成“断崖”错觉。 */

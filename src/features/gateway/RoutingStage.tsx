@@ -177,9 +177,10 @@ function NodeBox({ node, x, y, width, height, maxLabel, side, color }: {
         {fitLabel(node.label, maxLabel)}
       </text>
       {side === 'target' && node.state === 'failed' && node.status ? (
-        <g className="rs-tag" transform={`translate(${width - 30} ${-8})`}>
-          <rect width={30} height={15} rx={4} />
-          <text x={15} y={7.5} textAnchor="middle" dominantBaseline="central">{node.status}</text>
+        // 骑在框的上沿：再低就压住名字，再高就碰到上面那一格。
+        <g className="rs-tag" transform={`translate(${width - 30} ${-9})`}>
+          <rect width={30} height={13} rx={4} />
+          <text x={15} y={6.5} textAnchor="middle" dominantBaseline="central">{node.status}</text>
         </g>
       ) : null}
     </g>

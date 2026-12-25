@@ -7,7 +7,7 @@ export function formatQuotaLoadError(error: unknown): string {
   if (message.includes('额度 provider 契约无效') || message.includes('source_schema_unsupported')) {
     return t('quotaErr.schema');
   }
-  if (message.includes('auth') || message.includes('unauthor') || message.includes('授权') || message.includes('登录')) {
+  if (message.includes('auth') || message.includes('unauthor') || message.includes('授权') || message.includes('登录') || message.includes('sign in') || message.includes('signed in')) {
     return t('quotaErr.auth');
   }
   if (message.includes('timeout') || message.includes('timed out') || message.includes('超时')) {

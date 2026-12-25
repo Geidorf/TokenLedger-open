@@ -30,7 +30,7 @@ fn config_dir() -> Result<PathBuf, String> {
     if cfg!(windows) {
         return dirs::config_dir()
             .map(|dir| dir.join("Zed"))
-            .ok_or_else(|| "找不到 %APPDATA%。".to_string());
+            .ok_or_else(|| msg!("找不到 %APPDATA%。", "Could not find %APPDATA%."));
     }
     if cfg!(target_os = "macos") {
         return Ok(home()?.join(".config").join("zed"));
@@ -70,10 +70,14 @@ fn spec(config_dir: &Path) -> AgentSpec {
         },
         warnings: Box::new(|_: &Docs| {
             vec![
-                format!(
-                    "Zed 不从 settings.json 读密钥：在 Zed 的 Agent 设置 → LLM Providers → {PROVIDER_ID} 粘贴本地网关 token（由 Zed 存入系统钥匙串），或在启动 Zed 的环境里设置 {API_KEY_ENV}。"
+                msg!(
+                    "Zed 不从 settings.json 读密钥：在 Zed 的 Agent 设置 → LLM Providers → {PROVIDER_ID} 粘贴本地网关 token（由 Zed 存入系统钥匙串），或在启动 Zed 的环境里设置 {API_KEY_ENV}。",
+                    "Zed does not read keys from settings.json. In Zed, open Agent settings → LLM Providers → {PROVIDER_ID} and paste the local gateway token (Zed keeps it in the system keychain), or set {API_KEY_ENV} in the environment Zed starts from."
                 ),
-                "项目目录里的 .zed/settings.json 优先级更高，会覆盖这里的设置。".to_string(),
+                msg!(
+                    "项目目录里的 .zed/settings.json 优先级更高，会覆盖这里的设置。",
+                    "A .zed/settings.json in the project folder has higher priority and overrides these settings."
+                ),
             ]
         }),
     }

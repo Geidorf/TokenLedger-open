@@ -722,10 +722,16 @@ pub(crate) fn update_autostart_enabled(
                     Ok(())
                 });
                 if restore.is_err() {
-                    return Err("保存登录启动偏好失败，恢复原偏好也失败，请重读设置后核对。".into());
+                    return Err(msg!(
+                        "保存登录启动偏好失败，恢复原偏好也失败，请重读设置后核对。",
+                        "Saving the launch-at-login preference failed, and so did restoring the previous one. Read the settings again to check."
+                    ));
                 }
             }
-            Err("保存登录启动偏好失败。".into())
+            Err(msg!(
+                "保存登录启动偏好失败。",
+                "Could not save the launch-at-login preference."
+            ))
         }
     }
 }
@@ -964,16 +970,29 @@ fn apply_general_changes(
     let mut merged = serde_json::to_value(current).map_err(|error| error.to_string())?;
     for (key, value) in changes {
         if DEDICATED_SETTING_KEYS.contains(&key.as_str()) {
-            return Err(format!("设置项 {key} 不能经通用保存修改"));
+            return Err(msg!(
+                "设置项 {key} 不能经通用保存修改",
+                "The setting {key} cannot be changed through a general save"
+            ));
         }
         match merged.get_mut(&key) {
             Some(field) => *field = value,
-            None => return Err(format!("没有名为 {key} 的设置项")),
+            None => {
+                return Err(msg!(
+                    "没有名为 {key} 的设置项",
+                    "There is no setting named {key}"
+                ))
+            }
         }
     }
     serde_json::from_value::<AppSettings>(merged)
         .map(AppSettings::sanitized)
-        .map_err(|error| format!("设置项的取值无效：{error}"))
+        .map_err(|error| {
+            msg!(
+                "设置项的取值无效：{error}",
+                "The value of the setting is invalid: {error}"
+            )
+        })
 }
 
 /// The settings a local backup would leave on this computer (contract

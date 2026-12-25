@@ -97,9 +97,9 @@
   --color-pill-border: #333339;
   --color-code-bg: #2d2d33;
   --color-toggle-off: #46464e;
+  --color-toggle-off-hover: #54545d;
   --color-icon-soft-bg: #2b2c47;
   --color-row-divider: #2c2c32;
-  --color-table-head-bg: #1f1f23;
 
   --color-scroll-track: transparent;
   --color-scroll-thumb: rgba(255, 255, 255, 0.16);
@@ -173,7 +173,6 @@
   --color-border-inner-highlight: transparent;
   --color-border-glass: #333339;
   --color-surface-gradient-1: linear-gradient(transparent, transparent);
-  --color-surface-gradient-card: linear-gradient(#232327, #232327);
   --color-surface-glow-blue: linear-gradient(transparent, transparent);
   --color-surface-glow-emerald: linear-gradient(transparent, transparent);
   --color-surface-glow-violet: linear-gradient(transparent, transparent);
@@ -182,7 +181,6 @@
   /* ----- Shadows --------------------------------------------------------- */
   --shadow-toast: 0 16px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --shadow-primary: none;
-  --shadow-glow-primary: none;
   --shadow-glow-success: none;
   --shadow-modal: 0 16px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
 
@@ -284,9 +282,9 @@
   --color-pill-border: #e3e3e8;
   --color-code-bg: #f1f1f4;
   --color-toggle-off: #c9c9d0;
+  --color-toggle-off-hover: #b9b9c1;
   --color-icon-soft-bg: #eeedfd;
   --color-row-divider: #ececf0;
-  --color-table-head-bg: #f9f9fb;
 
   /* Brand material and ambient light (T10.150). */
   --color-brand-1: #4f46e5;
@@ -353,7 +351,6 @@
   --color-border-inner-highlight: transparent;
   --color-border-glass: #e3e3e8;
   --color-surface-gradient-1: linear-gradient(transparent, transparent);
-  --color-surface-gradient-card: linear-gradient(#ffffff, #ffffff);
   --color-surface-glow-blue: linear-gradient(transparent, transparent);
   --color-surface-glow-emerald: linear-gradient(transparent, transparent);
   --color-surface-glow-violet: linear-gradient(transparent, transparent);
@@ -362,7 +359,6 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 2px 8px rgba(20, 22, 30, 0.08);
   --shadow-lg: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06);
-  --shadow-panel: none;
   --shadow-toast: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06), 0 0 0 0.5px rgba(20, 22, 30, 0.1);
   --shadow-primary: none;
   --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.04);
@@ -370,7 +366,6 @@
   --shadow-card-hover: none;
   --shadow-float: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06), 0 0 0 0.5px rgba(20, 22, 30, 0.1);
   --shadow-modal: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06), 0 0 0 0.5px rgba(20, 22, 30, 0.1);
-  --shadow-glow-primary: none;
   --shadow-glow-success: none;
 
   color-scheme: light;
@@ -496,7 +491,8 @@
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-loop: ease-in-out;
-  /* How far a pressed surface gives way: the larger it is, the less. */
+  /* How far a pressed surface gives way: the larger it is, the less. Which control
+     takes which step is listed in motion.css. */
   --press-scale-icon: 0.94;
   --press-scale: 0.97;
   --press-scale-card: 0.98;
@@ -553,7 +549,6 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
-  --shadow-panel: none;
 
   --text-xs: var(--font-size-xs);
   --text-sm: var(--font-size-sm);
@@ -711,9 +706,9 @@
     --color-pill-border: ButtonText;
     --color-code-bg: Canvas;
     --color-toggle-off: GrayText;
+    --color-toggle-off-hover: GrayText;
     --color-icon-soft-bg: Canvas;
     --color-row-divider: ButtonText;
-    --color-table-head-bg: Canvas;
     --color-scroll-track: Canvas;
     --color-scroll-thumb: ButtonText;
     --color-scroll-thumb-hover: Highlight;
@@ -741,14 +736,12 @@
     --shadow-sm: none;
     --shadow-md: none;
     --shadow-lg: none;
-    --shadow-panel: none;
     --shadow-toast: none;
     --shadow-primary: none;
     --shadow-xs: none;
     --shadow-card: none;
     --shadow-card-hover: none;
     --shadow-float: none;
-    --shadow-glow-primary: none;
     --shadow-glow-success: none;
   }
 }

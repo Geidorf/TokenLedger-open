@@ -3,19 +3,22 @@ package com.jeidorf.tokenledger.mobile.tile
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
 import com.jeidorf.tokenledger.mobile.widget.WidgetQuotaBarRow
+import com.jeidorf.tokenledger.mobile.widget.WidgetRange
 import com.jeidorf.tokenledger.mobile.widget.WidgetState
 import com.jeidorf.tokenledger.mobile.widget.WidgetUsage
-import com.jeidorf.tokenledger.mobile.widget.formatWidgetWindowLabel
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.widget.formatWidgetCostOrNull
 import com.jeidorf.tokenledger.mobile.widget.formatQuotaBarReset
+import com.jeidorf.tokenledger.mobile.widget.isWidgetUsageCurrent
+import com.jeidorf.tokenledger.mobile.widget.widgetNow
+import java.time.ZonedDateTime
 
 /**
  * 快捷设置磁贴（[LedgerQuickTileService]）显示什么。纯逻辑，便于 JVM 单测。
  *
  * 口径与额度条小组件相同（REQ-WIDGET-02）：写「可用 N%」，N = 100 − round(已用)；挑「最紧」的那个
- * 窗口 = 当前可用百分比最小的正常窗口，平手按额度条的截断优先级（主窗口在前）。没有正常窗口时退到
+ * 窗口 = 额度条里排在最前的正常窗口（可用百分比最小，平手看重置早晚）。没有正常窗口时退到
  * 历史窗口并写「历史」，再没有就写今日预估费用；都没有就如实写「暂无数据」，不补 0。
  * 有额度时副行只写来源，今日费用留在读屏描述里，不挤进那一行。
  * 数据只读应用与后台刷新写下的本地缓存（来自云端），磁贴自己不联网、不碰任何密钥。
@@ -35,8 +38,8 @@ internal fun quickTileContent(
     state: WidgetState,
     costMasked: Boolean,
     supportsSubtitle: Boolean = true,
-    /** 本地今天零点；给出时，零点前写入缓存的「今日」费用不再当作今天的数（跨天后手机离线或令牌过期）。 */
-    todayStartEpochMs: Long? = null,
+    /** 零点前写入缓存的「今日」费用不再当作今天的数（跨天后手机离线）。 */
+    now: ZonedDateTime = widgetNow(),
     look: TextLookup
 ): QuickTileContent {
     val ready = when (state) {
@@ -50,7 +53,7 @@ internal fun quickTileContent(
         is WidgetState.Ready -> state
     }
     val usage = ready.usage?.takeIf {
-        it.range == com.jeidorf.tokenledger.mobile.widget.WidgetRange.Today && isCurrentDay(it, todayStartEpochMs)
+        it.range == WidgetRange.Today && isWidgetUsageCurrent(it, now)
     }
     val cost = usage?.let {
         look.text(R.string.tile_today_cost, formatWidgetCostOrNull(it.cost, it.currency, costMasked) ?: look.text(R.string.common_unavailable))
@@ -64,7 +67,7 @@ internal fun quickTileContent(
         } else {
             look.text(R.string.tile_available_percent, percent)
         }
-        val source = quickTileSourceName(tightest, look)
+        val source = quickTileSourceName(tightest)
         // 副行只写来源：磁贴由系统画、只有一行、宽度各家不同，再接上今日费用会被省略号吃掉金额
         //（「今日 ≈$…」比不写更糟）。有额度时费用只进读屏；没有额度时费用自己占主行。
         val sub = listOfNotNull(source, if (stale) look.text(R.string.tile_pending_refresh) else null)
@@ -110,24 +113,14 @@ internal fun quickTileContent(
 internal fun quickTileContentDescription(content: QuickTileContent, sdkInt: Int): String =
     if (sdkInt >= 30) listOfNotNull(content.label, content.subtitle).joinToString("，") else content.stateDescription
 
-/** 最紧的窗口：先正常窗口里可用最少的，没有再看历史窗口；平手按额度条的截断优先级。 */
-internal fun tightestQuotaRow(rows: List<WidgetQuotaBarRow>): WidgetQuotaBarRow? {
-    val order = compareBy<WidgetQuotaBarRow>({ it.availablePercent }, { it.rank })
-    return rows.filter { it.status == QuotaProviderStatus.Ok && it.availablePercent != null }.minWithOrNull(order)
-        ?: rows.filter { it.status == QuotaProviderStatus.Stale && it.availablePercent != null }.minWithOrNull(order)
-}
+/** 最紧的窗口：行已经最紧的在前（[WidgetQuotaBarRow] 的列表顺序），先取正常窗口，没有再取历史窗口。 */
+internal fun tightestQuotaRow(rows: List<WidgetQuotaBarRow>): WidgetQuotaBarRow? =
+    rows.firstOrNull { it.status == QuotaProviderStatus.Ok && it.availablePercent != null }
+        ?: rows.firstOrNull { it.status == QuotaProviderStatus.Stale && it.availablePercent != null }
 
-/** 「Claude 5 小时」「Codex 替代·每周」。 */
-internal fun quickTileSourceName(row: WidgetQuotaBarRow, look: TextLookup): String = listOfNotNull(
-    row.compactProviderName,
-    row.windowLabel?.let { formatWidgetWindowLabel(it, row.roleSubstitute, look) }
-).joinToString(" ")
-
-private fun isCurrentDay(usage: WidgetUsage, todayStartEpochMs: Long?): Boolean {
-    if (todayStartEpochMs == null) return true
-    val savedAt = usage.savedAtEpochMillis ?: return false
-    return savedAt >= todayStartEpochMs
-}
+/** 「Claude 5 小时」。 */
+internal fun quickTileSourceName(row: WidgetQuotaBarRow): String =
+    listOfNotNull(row.compactProviderName, row.windowLabel).joinToString(" ")
 
 private fun costSpoken(usage: WidgetUsage, costMasked: Boolean, look: TextLookup): String =
     if (costMasked) {

@@ -20,7 +20,13 @@ const EXPORT_FILE: &str = "tokenledger_gateway_requests.csv";
 const EXPORT_MAX_ROWS: usize = 200_000;
 
 fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
-    crate::app_windows::require_main(window.label(), "网关请求日志只允许主窗口调用。")
+    crate::app_windows::require_main(
+        window.label(),
+        pick!(
+            "网关请求日志只允许主窗口调用。",
+            "Only the main window can read the gateway request log."
+        ),
+    )
 }
 
 /// 给每次尝试和整条请求填上预估费用（美元）。未知模型走工具兜底价或 `default`，
@@ -148,7 +154,10 @@ pub(crate) fn export_request_log(
 ) -> Result<Value, String> {
     let mut entries = request_log::filter_all(gateway.request_log_entries()?, query);
     if entries.len() > EXPORT_MAX_ROWS {
-        return Err("导出条数过多，请缩小时间范围或加筛选后再导出".to_string());
+        return Err(msg!(
+            "导出条数过多，请缩小时间范围或加筛选后再导出",
+            "Too many rows to export. Narrow the time range or add a filter and export again"
+        ));
     }
     price_entries(&mut entries, &load_prices(app));
     let path = app.app_data_dir().join(EXPORT_FILE);
@@ -157,7 +166,7 @@ pub(crate) fn export_request_log(
     crate::private_app_data::write_atomic_private(&path, body.as_bytes())
         .map_err(|error| error.to_string())?;
     Ok(json!({
-        "message": format!("已导出 {} 条请求", entries.len()),
+        "message": msg!("已导出 {} 条请求", "Exported {} requests", entries.len()),
         "path": path.to_string_lossy().to_string(),
     }))
 }

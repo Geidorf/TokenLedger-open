@@ -10,6 +10,7 @@ import {
 import { reportError } from '../utils/reportError';
 import { t } from '../i18n';
 import { useNativeEvents } from './useNativeEvents';
+import { causeText } from '../utils/errorText';
 
 /**
  * 本机项目索引的开关与进度。不走 `save_settings`：开启、关闭与清除在数据库事务里完成
@@ -36,7 +37,7 @@ export function useProjectDimension(active = true) {
     try {
       apply(await invoke('get_project_dimension_status'));
     } catch (cause) {
-      const { message } = reportError(cause, 'project-dimension', String(cause));
+      const { message } = reportError(cause, 'project-dimension', causeText(cause));
       setError(projectCommandError(message));
     } finally {
       setLoaded(true);
@@ -76,7 +77,7 @@ export function useProjectDimension(active = true) {
     try {
       return apply(await command) ?? null;
     } catch (cause) {
-      const { message } = reportError(cause, 'project-dimension', String(cause));
+      const { message } = reportError(cause, 'project-dimension', causeText(cause));
       setError(projectCommandError(message));
       return null;
     } finally {

@@ -1,17 +1,11 @@
 {
-  "src/components/ModelsDevImportDialog.tsx": 1,
   "src/components/brand/brandIcons.ts": 1,
   "src/features/gateway/presets.ts": 1,
-  "src/hooks/usePriceEditor.ts": 1,
-  "src/utils/contracts/cloud.ts": 15,
-  "src/utils/contracts/quota.ts": 23,
-  "src/utils/contracts/statsQuery.ts": 33,
-  "src/utils/periodReportExport.ts": 73,
+  "src/utils/contracts/quota.ts": 5,
+  "src/utils/contracts/statsQuery.ts": 27,
   "src/utils/quotaDisplay.ts": 6,
   "src/utils/quotaError.ts": 4,
   "src/utils/rangeDisplay.ts": 5,
-  "src/utils/reportExport.ts": 108,
-  "src/utils/reportTheme.ts": 5,
   "src/utils/settingsNavigation.ts": 45,
   "src/utils/shareCardRenderer.ts": 6
 }

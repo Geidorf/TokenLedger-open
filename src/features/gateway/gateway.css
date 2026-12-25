@@ -69,22 +69,27 @@
     linear-gradient(to left, color-mix(in srgb, var(--color-text-primary) 14%, transparent), transparent) right center / 14px 100% no-repeat scroll,
     var(--color-bg-panel);
 }
-.mw-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+/* 线画在下一行的上沿、边框不合并：展开行滑动时，线跟着它下面那一行走。 */
+.mw-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 .mw-table th { padding: 8px 10px; border-bottom: 1px solid var(--color-border); color: var(--color-text-tertiary); font-weight: var(--weight-semibold); text-align: left; white-space: nowrap; }
-.mw-table td { padding: 8px 10px; border-bottom: 1px solid var(--color-border-subtle, var(--color-border)); color: var(--color-text-secondary); white-space: nowrap; }
+/* 行高统一：行里有没有标签、点击区多高，都不影响它。 */
+.mw-table td { height: 40px; padding: 4px 10px; color: var(--color-text-secondary); white-space: nowrap; }
+.mw-table tbody tr + tr:not(.tl-drawer) > td { border-top: 1px solid var(--color-border-subtle); }
 .mw-table td.is-num, .mw-table th.is-num { text-align: right; }
-.mw-table tr:last-child td { border-bottom: none; }
+.mw-table .tl-drawer-sheet { padding: 0 10px 10px; }
 .mw-table .is-danger { color: var(--color-danger-text); }
 
-.mw-editor { display: grid; gap: 14px; padding: 0 20px 20px; overflow-y: auto; }
+.mw-editor { display: flex; flex-direction: column; gap: 14px; padding: 0 20px 20px; overflow-y: auto; }
 .mw-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mw-editor-row > .mw-flex { flex: 1; }
-.mw-editor .mw-members li { grid-template-columns: auto 1fr auto auto auto auto; }
-.mw-rule-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 8px; }
+/* The delete button keeps the top right corner, so a full first line does not push it onto a line of its own. */
+.mw-rule-edit { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 8px 50px 8px 10px; color: var(--color-text-secondary); font-size: var(--font-size-xs); }
+.mw-rule-edit > .mw-icon-btn { position: absolute; top: 2px; right: 4px; }
 .mw-rule-edit input { width: 110px; border: 1px solid var(--color-border); border-radius: var(--radius-input); padding: 5px 8px; background: var(--color-bg-input); color: var(--color-text-primary); font-size: var(--font-size-xs); }
 .mw-decision-attempts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
-.mw-agent-status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* 读到之前也占一行的高：各行先后读到时，下面的行不跟着一行行往下挪。 */
+.mw-agent-status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 22px; }
 .mw-agent-actions { display: flex; gap: 6px; align-items: center; }
 .mw-led.is-off { background: var(--color-text-tertiary); box-shadow: none; }
 .mw-led.is-danger { background: var(--color-danger-text); box-shadow: none; }
@@ -114,6 +119,8 @@
   background: transparent;
   cursor: pointer;
 }
+.mw-table .mw-chip-hit { margin-block: -7px; }
+.mw-chip-hit .mw-chip { transition: border-color var(--motion-hover) var(--ease-out-quart); }
 .mw-chip-hit:hover .mw-chip { border-color: var(--color-primary); }
 .mw-chip-hit:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 
@@ -124,9 +131,9 @@
     max-width: 100%;
   }
 
-  .mw-agent .mw-field-col { width: 100%; }
-
-  /* 选择器独占一行，不再压在名称上。 */
+  /* 选择器换到名称下面一行铺满；有备份时与「恢复」并排，不把行撑高。 */
+  .mw-agent .mw-field-col { flex: 1 1 160px; }
+  .mw-agent .mw-value-btn { width: 100%; }
   .mw-agent { flex-wrap: wrap; }
   .mw-agent > .mw-row-title { flex-basis: calc(100% - 52px); }
 
@@ -149,8 +156,8 @@
     width: 100%;
   }
 
-  .mw-code-head { flex-wrap: wrap; }
   .mw-code-head .mw-flex { display: none; }
+  .mw-code-head > .tl-fold { text-align: start; }
   .mw-code-head .mw-btn,
   .mw-copy-field .mw-btn {
     max-width: 100%;
@@ -168,9 +175,12 @@
 }
 
 @media (max-width: 520px) {
+  /* 一行放不下，固定分成两行：读到状态前后一样高，「刷新」始终在右端。 */
+  .mw-gateway-stack .mw-status-bar { row-gap: 5px; }
+  .mw-gateway-stack .mw-status-bar > .mw-flex { flex-basis: 100%; }
+  .mw-gateway-stack .mw-status-bar > .mw-btn { margin-inline-start: auto; }
+
   /* The longest example/code value must not size the grid track. */
-  .mw-page-stack.mw-gateway-stack,
-  .mw-gateway-stack .mw-panel,
   .mw-gateway-stack .mw-connect {
     min-width: 0;
     grid-template-columns: minmax(0, 1fr);

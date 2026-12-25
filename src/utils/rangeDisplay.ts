@@ -7,7 +7,7 @@ import { getLang, localized, t, type Lang, type MessageKey } from '../i18n';
  * 自然月、year 为本年度、all 为全部历史——均非滚动窗口，因此不得再标注
  * “最近 7 天 / 最近 30 天”这类会误导用户的文案。
  * custom 是用户指定的本地日期闭区间（T10.108）；有具体日期时用 formatCustomRangeLabel。
- * 报告导出目前只有中文，调用方传 `target: 'zh'` 固定语言。
+ * 语言固定的文件（报告导出、海报）由调用方传 `target`。
  */
 const RANGE_DISPLAY_KEYS: Record<RangeKey, MessageKey> = {
   today: 'rangeName.today',

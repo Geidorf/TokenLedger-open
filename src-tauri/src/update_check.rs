@@ -336,8 +336,12 @@ struct ReleaseEntry {
 
 /// 列表里版本号最大的那条发布。草稿与读不懂的标签跳过。
 fn newest_release(body: &[u8]) -> Result<Option<KnownRelease>, String> {
-    let entries: Vec<ReleaseEntry> =
-        serde_json::from_slice(body).map_err(|error| format!("发布列表无法解析：{error}"))?;
+    let entries: Vec<ReleaseEntry> = serde_json::from_slice(body).map_err(|error| {
+        msg!(
+            "发布列表无法解析：{error}",
+            "The release list cannot be parsed: {error}"
+        )
+    })?;
     let mut newest: Option<(Version, KnownRelease)> = None;
     for entry in entries {
         if entry.draft {
@@ -372,7 +376,12 @@ fn release_client() -> Result<reqwest::Client, String> {
         .https_only(true)
         .user_agent(concat!("TokenLedger/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|error| format!("创建网络客户端失败：{error}"))
+        .map_err(|error| {
+            msg!(
+                "创建网络客户端失败：{error}",
+                "Could not create a network client: {error}"
+            )
+        })
 }
 
 /// 这次检查做了什么；测试据此分辨「没发请求」与「发了但没新东西」。
@@ -424,7 +433,7 @@ async fn check_from(
             &client,
             url,
             MAX_RESPONSE_BYTES,
-            "发布列表",
+            pick!("发布列表", "The release list"),
         )
         .await
         .and_then(|body| match body {
@@ -525,7 +534,12 @@ fn open_in_browser(url: &str) -> Result<(), String> {
                 let _ = child.wait();
             });
         })
-        .map_err(|error| format!("没能打开浏览器：{error}"))
+        .map_err(|error| {
+            msg!(
+                "没能打开浏览器：{error}",
+                "Could not open the browser: {error}"
+            )
+        })
 }
 
 // ---------------------------------------------------------------------------
@@ -567,7 +581,12 @@ pub async fn check_app_update_now(
 pub fn open_update_release_page(state: tauri::State<'_, Arc<AppContext>>) -> Result<(), String> {
     let url = status(state.inner().app_data_dir())
         .release_url
-        .ok_or_else(|| "没有可打开的新版本发布页".to_string())?;
+        .ok_or_else(|| {
+            msg!(
+                "没有可打开的新版本发布页",
+                "There is no new release page to open"
+            )
+        })?;
     open_in_browser(&url)
 }
 

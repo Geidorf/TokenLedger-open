@@ -11,6 +11,7 @@
   background: var(--color-primary-soft-bg);
   font-size: 12px;
   white-space: nowrap;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 .update-notice-link,
@@ -63,6 +64,7 @@
 
 /* 提示排在页头右侧那组控件之前，同一行。 */
 .app-shell .app-header .header-controls-shell {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -70,6 +72,12 @@
 
 .app-shell .app-header .header-controls-shell > .update-notice {
   flex: none;
+}
+
+/* 关掉以后在原处淡出，但不再占位置：页头当场就按没有提示来排，不会先折一下行。 */
+.app-shell .app-header .header-controls-shell > .update-notice[data-leaving] {
+  position: absolute;
+  right: calc(100% + 8px);
 }
 
 .app-shell .app-header .header-controls-shell > .header-controls {
@@ -156,11 +164,8 @@
     width: 44px;
     height: 44px;
   }
-}
 
-.update-check-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+  .app-shell .app-header[data-surface='usage'] .header-controls-shell > .update-notice[data-leaving] {
+    inset: 6px 6px auto;
+  }
 }

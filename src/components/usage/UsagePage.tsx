@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { CustomDateRange, DataScope, RangeKey, StatsData } from '../../types';
 import { usageSubLabel, type UsageSub } from '../../utils/usageNavigation';
 import { formatCacheReuse, formatEstimatedUsd, formatSignedPercent, formatTokens } from '../../utils/format';
@@ -7,6 +7,7 @@ import { toolDisplayName } from '../../utils/toolDisplayName';
 import { usageConclusion } from './usageSummary';
 import { t, useLang, useT } from '../../i18n';
 import { ArrowUpRight, CalendarDays, Repeat2 } from 'lucide-react';
+import { useHeldFrame } from '../../hooks/useHeldFrame';
 import { hasCloudCapability } from '../../utils/frontendContracts';
 import { overviewComparison } from '../dashboard/overviewComparison';
 import './usage-page.css';
@@ -22,9 +23,9 @@ function ShareRing({ ratio }: { ratio: number }) {
   );
 }
 
-type ConclusionProps = Pick<UsagePageProps, 'range' | 'customRange' | 'scope' | 'onOpenLeadTool'> & { stats: StatsData };
+type ConclusionProps = Pick<UsagePageProps, 'range' | 'customRange' | 'scope' | 'onOpenLeadTool'> & { stats: StatsData; held: boolean };
 
-function Conclusion({ stats, range, customRange, scope, onOpenLeadTool }: ConclusionProps) {
+function Conclusion({ stats, range, customRange, scope, onOpenLeadTool, held }: ConclusionProps) {
   const translate = useT();
   const en = useLang() === 'en';
   const { effectiveTokens, deltaPercent, deltaDirection, leadTool, cacheReuse } = usageConclusion(stats);
@@ -43,7 +44,7 @@ function Conclusion({ stats, range, customRange, scope, onOpenLeadTool }: Conclu
   const leadHint = translate('usage.summary.openLead');
   const leadContent = leadTool && <><ShareRing ratio={leadTool.share} /><span>{lead}</span></>;
   return (
-    <div className="usage-summary">
+    <div className="usage-summary tl-held" data-held={held || undefined}>
       <div className="usage-conclusion" data-testid="usage-conclusion">
         <div className="usage-period">
           <CalendarDays size={15} aria-hidden="true" />
@@ -75,8 +76,12 @@ function Conclusion({ stats, range, customRange, scope, onOpenLeadTool }: Conclu
 export interface UsagePageProps {
   sub: UsageSub;
   scope?: DataScope;
+  /** 范围以外的查询身份，与看板同一串；换设备或账户时不留旧摘要。 */
+  queryIdentity?: string;
   onOpenLeadTool?: (kind: 'tool', name: string) => void;
   stats: StatsData | null;
+  /** 读取失败：看板换成错误说明，摘要也不留旧数字。 */
+  statsFailed?: boolean;
   range: RangeKey;
   customRange: CustomDateRange | null;
   /** 子页专属控件（T10.276）：渲染在面板第一行，与行为分析自带的范围栏同一位置。 */
@@ -93,16 +98,19 @@ export interface UsagePageProps {
  * 子页只由侧栏二级入口切换（U-101），页内没有子标签；内容区以子页名称作可访问名称，
  * 顶栏面包屑的子页部分对读屏隐藏，两处不重复朗读。
  */
-export function UsagePage({ sub, stats, scope, onOpenLeadTool, range, customRange, toolbar, overview, requests, sessions, allowances, reports }: UsagePageProps) {
+export function UsagePage({ sub, stats, scope, queryIdentity, onOpenLeadTool, statsFailed = false, range, customRange, toolbar, overview, requests, sessions, allowances, reports }: UsagePageProps) {
   const label = usageSubLabel(sub);
+  // 摘要与下面的看板同时留住旧的一段、同时换成新的：少了它，每换一次时间段整页都要先上移再落回。
+  const current = useMemo(() => stats && { stats, range, customRange }, [stats, range, customRange]);
+  const { frame, held } = useHeldFrame(current, { identity: `${scope}\u001e${queryIdentity ?? ''}`, failed: statsFailed, range, customRange });
   return (
     <div className="usage-page">
       <h1 id="usage-panel-title" className="usage-page-title">{label}</h1>
       <section id="usage-panel" className="usage-panel" aria-labelledby="usage-panel-title" data-sub={sub}>
         {toolbar}
-        {sub === 'overview' && stats && (
-          <Conclusion stats={stats} range={range} customRange={customRange} scope={scope} onOpenLeadTool={onOpenLeadTool} />
-        )}
+        {sub === 'overview' && (frame
+          ? <Conclusion {...frame} held={held} scope={scope} onOpenLeadTool={onOpenLeadTool} />
+          : !statsFailed && <div className="usage-summary" aria-hidden="true" />)}
         {sub === 'overview' && overview}
         {sub === 'requests' && requests}
         {sub === 'sessions' && sessions}

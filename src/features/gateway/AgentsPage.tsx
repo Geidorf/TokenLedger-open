@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { Check, ChevronDown, ClipboardList, FileDiff, LoaderCircle, Plus, Search, Undo2, Waypoints } from 'lucide-react';
+import { Check, ChevronDown, ClipboardList, FileDiff, Plus, Search, Undo2, Waypoints } from 'lucide-react';
+import { ActionLabel, IconSwap } from '../../components/ActionLabel';
+import { Disclosure, DisclosureNote } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon, GroupIcon } from '../../components/kit';
+import { useAwaited } from '../../hooks/useAwaited';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { MANUAL_AGENTS, PENDING_AGENTS, SUPPORTED_AGENTS, type AgentAdapter, type ManualAgent, type ManualField, type PendingAgent } from './agents';
@@ -71,7 +74,7 @@ function ModelPicker({ agentName, options, current, containerRef, onPick, onClos
           <section key={section}>
             <h4>{filtered.find((option) => option.section === section)?.isGroup && <GroupIcon size={16} />}{section}</h4>
             {filtered.filter((option) => option.section === section).map((option) => (
-              <button key={option.value} type="button" className={`mw-pick ${current === option.value ? 'is-current' : ''}`} onClick={() => onPick(option.value)}>
+              <button key={option.value} type="button" className={`mw-pick tl-row ${current === option.value ? 'is-current' : ''}`} onClick={() => onPick(option.value)}>
                 <span><strong>{option.label}</strong><small>{option.value}</small></span>
                 {current === option.value && <Check className="h-4 w-4" />}
               </button>
@@ -106,7 +109,7 @@ function DiffSheet({ agent, model, preview, busy, onApply, onClose }: {
         ) : <p className="mw-note">{t('agents.diff.unchanged')}</p>}
         <div className="mw-form-actions">
           <button type="button" className="mw-btn is-ghost" onClick={onClose}>{t('agents.cancel')}</button>
-          <button type="button" className="mw-btn is-primary" disabled={busy || !preview.changed} onClick={onApply}>{busy ? t('agents.writing') : t('agents.write')}</button>
+          <button type="button" className="mw-btn is-primary" disabled={busy || !preview.changed} onClick={onApply}><ActionLabel now={busy && { text: t('agents.writing') }}>{t('agents.write')}</ActionLabel></button>
         </div>
       </div>
     </Sheet>
@@ -172,6 +175,7 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
     });
   };
 
+  const arrived = useAwaited(!inspection && !inspectError) ? 'tl-arrive' : '';
   const onGateway = Boolean(inspection?.pointsToGateway);
   const current = onGateway ? inspection?.model ?? null : null;
   const currentOption = options.find((option) => option.value === current);
@@ -181,8 +185,8 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
       <BrandIcon id={agent.icon} fallback={agent.monogram} size={30} />
       <span className="mw-row-title">
         <strong>{agent.name}</strong>
-        <small className="mw-mono-text">{inspection?.configPath ?? t('agents.reading')}</small>
-        <span className="mw-agent-status">
+        <small className="mw-mono-text">{inspection?.configPath ?? <span className="tl-late">{t('agents.reading')}</span>}</small>
+        <span className={`mw-agent-status ${arrived}`}>
           {inspectError && <span className="mw-chip is-danger" title={inspectError}>{t('agents.readFailed')}</span>}
           {inspection && (onGateway
             ? <span className="mw-chip is-success">{t('agents.connected')}</span>
@@ -191,20 +195,21 @@ function AgentRow({ agent, options, onNotify, onConfirm, startPicker = false }: 
           {inspection?.warnings.map((warning) => <span key={warning} className="mw-chip is-warning" title={warning}>{t('agents.warning')}</span>)}
         </span>
       </span>
+      {/* 放在选择器前面：有没有备份，各行的选择器都在同一条竖线上。 */}
+      {inspection?.backup && (
+        <div className="mw-agent-actions">
+          <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={() => void restore()} title={t('agents.backupAt', { time: inspection.backup.createdAt })}>
+            <ActionLabel icon={Undo2} iconClassName="h-3.5 w-3.5" now={busyAction === 'restore' && { text: t('agents.restoring') }}>{t('agents.restore.label')}</ActionLabel>
+          </button>
+        </div>
+      )}
       <div ref={pickerContainerRef} className="mw-field-col">
         <button ref={pickerTriggerRef} type="button" className={`mw-value-btn ${pickerOpen ? 'is-open' : ''}`} aria-expanded={pickerOpen} aria-label={t('agents.modelAria', { name: agent.name })} disabled={busy || !inspection} onClick={() => setPickerOpen((open) => !open)}>
-          {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : currentOption?.isGroup ? <GroupIcon size={18} /> : null}
+          {currentOption?.isGroup ? <GroupIcon size={18} /> : null}
           <span><strong>{current ? currentOption?.label ?? current : t('agents.pickModel')}</strong><small>{current ?? t('agents.viaGateway')}</small></span>
-          <ChevronDown className="h-3.5 w-3.5" />
+          <IconSwap icon={ChevronDown} active={busyAction === 'preview'} className="h-3.5 w-3.5" />
         </button>
         {pickerOpen && <ModelPicker agentName={agent.name} options={options} current={current} containerRef={pickerContainerRef} onPick={(value) => void pick(value)} onClose={closePicker} />}
-      </div>
-      <div className="mw-agent-actions">
-        {inspection?.backup && (
-          <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={() => void restore()} title={t('agents.backupAt', { time: inspection.backup.createdAt })}>
-            <Undo2 className="h-3.5 w-3.5" />{t('agents.restore.label')}
-          </button>
-        )}
       </div>
       {pending && <DiffSheet agent={agent} model={pending.model} preview={pending.preview} busy={busy} onApply={() => void apply()} onClose={() => setPending(null)} />}
     </div>
@@ -303,14 +308,14 @@ export function AgentsPage({ onNotify, onConfirm, supported = SUPPORTED_AGENTS, 
     <>
       <LegacyRestoreCard onConfirm={onConfirm} onResolved={(chooseGateway) => setLegacyResolution((previous) => ({ revision: previous.revision + 1, chooseGateway }))} />
       <div className="mw-toolbar">
-        <span className="mw-caption">{t('agents.toolbar', { count: options?.length ?? 0 })}</span>
+        <span className="mw-caption">{options ? t('agents.toolbar', { count: options.length }) : '\u00a0'}</span>
       </div>
-      {loadError && <p className="mw-note is-danger" role="alert">{t('agents.loadFailed', { error: loadError })}</p>}
-      {options?.length === 0 && (
+      <DisclosureNote className="mw-note is-danger" role="alert">{loadError && t('agents.loadFailed', { error: loadError })}</DisclosureNote>
+      <Disclosure open={options?.length === 0}>
         <EmptyState variant="banner" icon={Waypoints} title={t('empty.agents.title')} description={t('empty.agents.description')}>
           {onOpenProviders && <button type="button" className="mw-btn is-primary" onClick={onOpenProviders}><Plus className="h-4 w-4" />{t('empty.agents.action')}</button>}
         </EmptyState>
-      )}
+      </Disclosure>
       <div className="mw-card mw-rows">
         {supported.map((agent) => <AgentRow key={`${agent.id}:${legacyResolution.revision}`} agent={agent} options={options ?? []} onNotify={onNotify} onConfirm={onConfirm} startPicker={agent.id === 'codex' && legacyResolution.chooseGateway} />)}
         {manual.map((agent) => <ManualRow key={agent.id} agent={agent} baseUrl={baseUrl} options={options ?? []} />)}

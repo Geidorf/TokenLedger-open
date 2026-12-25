@@ -81,7 +81,7 @@
 }
 
 .rs-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 12px; }
-.rs-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mw-panel-head.rs-card-head { justify-content: flex-start; gap: 8px; }
 .rs-card-head h2 { margin: 0; }
 .rs-livedot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-faint); }
 .rs-livedot.is-on { background: var(--color-success); animation: tl-pulse var(--motion-live) var(--ease-loop) infinite; }

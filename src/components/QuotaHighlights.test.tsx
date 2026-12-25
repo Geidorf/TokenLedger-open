@@ -25,7 +25,7 @@ afterEach(() => vi.useRealTimers());
 describe('首屏额度摘要', () => {
   it('耗尽和所剩无几时不把可用比例条抬到 4%', () => {
     show([provider([windowFixture('a', 100), windowFixture('b', 99)])]);
-    const meters = document.querySelectorAll('.quota-highlight-meter > span');
+    const meters = document.querySelectorAll('.quota-highlight-meter > i');
     expect(meters[0]).toHaveStyle({ transform: 'translateX(-100%)' });
     expect(meters[1]).toHaveStyle({ transform: 'translateX(-99%)' });
   });
@@ -50,6 +50,15 @@ describe('首屏额度摘要', () => {
     expect(screen.getByText('历史可用')).toBeInTheDocument();
     expect(screen.getByText('更新失败 · 请刷新后确认')).toBeInTheDocument();
     expect(screen.queryByText(/分钟后重置/)).not.toBeInTheDocument();
+  });
+  it('用完时写「已用完」和几点恢复，不写 0% 可用；读数过期仍算用完并注明', () => {
+    show([provider([windowFixture('primary', 100)])]);
+    const card = document.querySelector<HTMLElement>('.quota-highlight')!;
+    expect(card).toHaveAttribute('data-level', 'critical');
+    expect(card).toHaveTextContent(/已用完.*\d\d:\d\d 恢复$/);
+    expect(card).not.toHaveTextContent('0%');
+    act(() => vi.advanceTimersByTime(900_000));
+    expect(document.querySelector('.quota-highlight')).toHaveTextContent(/已用完.*恢复 · .*历史数据/);
   });
   it('停留页面超过有效期会把读数降为历史数据', () => {
     show([provider()]);

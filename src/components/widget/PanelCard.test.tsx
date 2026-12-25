@@ -96,4 +96,18 @@ describe('PanelCard', () => {
     expect(container.querySelector('.wl-panel-gateway')).not.toBeNull();
     expect(screen.getByRole('switch', { name: '网关' })).toBeInTheDocument();
   });
+
+  it('开关读到之前不写是开是关、按不动；读到后还是原来那个按钮', () => {
+    const waiting: PanelControls = { ...makeControls(false), status: null };
+    const { rerender } = render(<PanelCard model={MODEL} now={1_000} scene={EMPTY_SCENE} loaded={false} controls={waiting} />);
+    expect(screen.queryByRole('switch')).toBeNull();
+    const sync = screen.getByRole('button', { name: '后台同步' });
+    expect(sync).toBeDisabled();
+    expect(sync).toHaveTextContent(/^同步$/);
+    rerender(<PanelCard model={MODEL} now={1_000} scene={EMPTY_SCENE} loaded controls={makeControls(false)} />);
+    expect(screen.getByRole('switch', { name: '后台同步' })).toBe(sync);
+    expect(sync).toBeEnabled();
+    expect(sync).toHaveAttribute('aria-checked', 'true');
+    expect(sync).toHaveTextContent('同步开');
+  });
 });

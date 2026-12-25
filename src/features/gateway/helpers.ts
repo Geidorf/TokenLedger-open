@@ -161,7 +161,7 @@ export const DECISION_REASON_LABEL: Record<string, string> = localized(DECISION_
 
 /**
  * The decision's detail line, or null when it only repeats the reason chip.
- * The gateway writes details in Chinese, so an echo is caught in either language.
+ * Details are stored in the language they were written in, so an echo is caught in either.
  */
 export function decisionDetail(decision: { reason: string; detail: string }): string | null {
   const key = DECISION_REASON_KEYS[decision.reason as keyof typeof DECISION_REASON_KEYS];

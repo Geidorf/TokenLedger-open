@@ -48,6 +48,24 @@ describe('本机会话逐轮抽屉', () => {
     trigger.remove();
   });
 
+  it('关掉时真抽屉立刻离开，原位留一份不能操作的副本滑出去', async () => {
+    Object.defineProperty(Element.prototype, 'getAnimations', { configurable: true, value: () => [] });
+    try {
+      const view = render(<SessionAnalysisDrawer record={record} onClose={vi.fn()} />);
+      expect(await screen.findByText('200')).toBeInTheDocument();
+      view.unmount();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await act(async () => { await Promise.resolve(); });
+      const leaving = document.querySelector('dialog[data-leaving]')!;
+      expect(leaving.parentElement).toBe(document.body);
+      expect(leaving).toHaveAttribute('inert');
+      act(() => { leaving.dispatchEvent(new Event('animationend')); });
+      expect(document.querySelector('dialog')).toBeNull();
+    } finally {
+      delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+    }
+  });
+
   it('记录身份不匹配时拒绝结果，不回显原始错误内容', async () => {
     vi.mocked(invoke).mockResolvedValue({ ...response, recordId: 999 });
     render(<SessionAnalysisDrawer record={record} onClose={vi.fn()} />);
@@ -57,6 +75,29 @@ describe('本机会话逐轮抽屉', () => {
     fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '重新读取' })).not.toBeDisabled());
     expect(document.body.textContent).not.toContain('SECRET-RAW-PATH-PROMPT');
+  });
+
+  it('重新读取时留着这条记录已读到的轮次，读到新结果再换，失败才说明', async () => {
+    render(<SessionAnalysisDrawer record={record} onClose={vi.fn()} />);
+    expect(await screen.findByText('200')).toBeInTheDocument();
+
+    let settle!: { resolve: (value: SessionAnalysis) => void; reject: (reason: unknown) => void };
+    vi.mocked(invoke).mockImplementation(command => command === 'cancel_local_session_analysis' ? Promise.resolve(true) : new Promise((resolve, reject) => { settle = { resolve: resolve as typeof settle.resolve, reject }; }));
+    const again = screen.getByRole('button', { name: '重新读取' });
+    fireEvent.click(again);
+    expect(again).toBeDisabled();
+    expect(screen.getByText('200')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
+
+    await act(async () => settle.resolve({ ...response, turns: [{ ...response.turns[0], inputTokens: 10, outputTokens: 5 }] }));
+    expect(screen.getByText('15')).toBeInTheDocument();
+    expect(screen.queryByText('200')).not.toBeInTheDocument();
+    expect(again).toBeEnabled();
+
+    fireEvent.click(again);
+    await act(async () => settle.reject(new Error('boom')));
+    expect(screen.getByText('暂时无法逐轮分析')).toBeInTheDocument();
+    expect(screen.queryByText('15')).not.toBeInTheDocument();
   });
 
   it('切换记录后取消旧请求，只让最新会话结果写回', async () => {

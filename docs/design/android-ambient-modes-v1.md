@@ -152,9 +152,9 @@ REQ-ANDROID-04 已规定摆件样式不得隐式切换主题，本方案保持�
    - 来源名 + 窗口标签（如 `Codex · 周`）。
    - 巨号**可用**百分比（不是已用，与 ADR-014 口径一致），半环 220° 开口向下。
    - 重置倒计时。除此之外什么都不放。
-   - 窗口挑选走 `rankedQuotaWindowsForDisplay()`：各 Provider 的主窗口先占位（Codex 取周限额、
-     Claude/Antigravity 取 5 小时窗口），再补次要窗口。**不得**直接 `flatMap(drawableProgressWindows())`
-     ——那是按时长升序排的，`take(N)` 会先命中 Codex 的 5 小时窗口，与概览卡自相矛盾。
+   - 窗口挑选走 `quotaProgressWindowsForDisplay()`：每个 Provider 取最紧的窗口，Provider 之间也是最紧的在前
+     （与桌面额度概览同一规则）。**不得**直接 `flatMap(drawableProgressWindows())`——那是按时长升序排的，
+     与概览卡自相矛盾。
    - Credits 余额、`unlimited`、`上限未知` 不占仪表盘格位，**不画伪进度**（REQ-QUOTA-03 明文）；
      这些 Provider 在网格下方以名字 + 原因列出。
 3. 底部：各来源 `observedAt` 的最旧值 + 新鲜度状态。stale / error / unsupported 必须显式可见，不得因"摆件要简洁"而隐藏（REQ-ANDROID-03）。
@@ -283,7 +283,7 @@ internal fun resolveRenderProfile(mode: AmbientMode, appearance: LedgerAppearanc
 | V6 | 旧偏好 `polished` / `eink` 升级后分别落到 Console / Ledger | 单测覆盖 `fromStored` 兼容分支 |
 | V7 | **D5** 显示全部 Progress 窗口；D3/D4 对被省略窗口有 `N/M` 或 `+N` 指示与 TalkBack 播报 | 用 4 窗口 Antigravity fixture 断言（v1.1：不截断的承诺由 D4 移交 D5） |
 | V11 | 设置页预览卡在五档之间**内容真的不同**，且卡内墨水屏开关能预览五档 × 两种介质 | `ambientPreviewElements` 两两不等 + 子集/去重/声明序单测；墨水屏形态由 V3 覆盖 |
-| V12 | 摆件、预览、胶囊与小组件挑出的额度窗口**完全一致**：Codex 取周额度，Claude/Antigravity 取 5 小时窗口 | `rankedQuotaWindowsForDisplay()` 单测：前三格与各 Provider 的 `selectPrimaryDisplayWindow()` 逐一相等，且打乱 transport 顺序后逐位不变 |
+| V12 | 摆件、预览、胶囊与小组件挑出的额度窗口**完全一致**：都取该 Provider 最紧的窗口 | `quotaProgressWindowsForDisplay()` 单测：每格与该 Provider 的 `selectPrimaryDisplayWindow()` 逐一相等，且打乱 transport 顺序后逐位不变 |
 | V8 | 全部五档屏幕常亮、退出恢复、无持续动画、后台不轮询 | 沿用 T6.2k/T6.2c 既有验收手法 |
 | V9 | 200% 字体、TalkBack 顺序、48dp 触控目标 | 真机矩阵（PROJECT §6 Android 行） |
 | V10 | 墨水屏真机上 D5 的 15 分钟对齐刷新与消影实际生效 | MiDuoKanReaderPro 或等价设备实机录像证据 |

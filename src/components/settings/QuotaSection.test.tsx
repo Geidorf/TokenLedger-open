@@ -485,8 +485,44 @@ describe('quotaOverviewSummary', () => {
       />,
     );
 
-    expect(await screen.findByText(/key 状态待检查/)).toBeInTheDocument();
+    // 说明段落里也提到这句话，这里要看的是那条旧配置自己的状态。
+    expect(await screen.findByText(/key 状态待检查/, { selector: '.settings-value' })).toBeInTheDocument();
     expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'list_custom_quota_endpoints')).toHaveLength(1);
+  });
+
+  it('公司来源还没读到时不把它的云端快照说成「本机配置已删除」', async () => {
+    let answer!: (endpoints: unknown[]) => void;
+    vi.mocked(invoke).mockImplementation((command) => (command === 'list_custom_quota_endpoints'
+      ? new Promise((resolve) => { answer = resolve; })
+      : Promise.resolve([])) as never);
+    const orphan = sourceProvider('company-openapi-company-9', { displayName: '已删的来源' });
+    const view = render(
+      <QuotaSection
+        appSettings={DEFAULT_SETTINGS}
+        cloudStatus={cloudStatus}
+        quotaProviders={[orphan]}
+        quotaSyncStatus={quotaSyncStatus}
+        busy={busyState()}
+        onSettingChange={vi.fn()}
+        onLocalQuotaReadingChange={vi.fn()}
+        onReadLocalQuota={vi.fn()}
+        onQuotaSyncToggle={vi.fn()}
+        onQuotaSyncNow={vi.fn()}
+        onDeleteQuotaProvider={vi.fn()}
+        onClearQuotaSnapshots={vi.fn()}
+        onConfirm={vi.fn(async () => true)}
+        onCustomQuotaChanged={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(screen.queryByText('本机配置已删除，仅保留云端历史快照。')).toBeNull();
+    // 占着位置，还没说出口。
+    expect(screen.getByText('没有公司额度来源').closest('[aria-hidden="true"]')).not.toBeNull();
+
+    await act(async () => { answer([]); });
+    expect(screen.getByText('没有公司额度来源').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByText('本机配置已删除，仅保留云端历史快照。')).toBeInTheDocument();
+    view.unmount();
   });
 
   it('公司额度来源变更期间显示具体动作反馈并锁定重复入口', async () => {
@@ -1215,7 +1251,7 @@ describe('额度来源状态卡（T10.283）', () => {
     expect(screen.getByText('读取失败（保留旧值）')).toBeInTheDocument();
     expect(screen.getByText(/^截至 /)).toBeInTheDocument();
     expect(screen.getByText('需在原应用登录')).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Claude 详细原因：/)).toHaveAttribute('title', expect.stringContaining('claude_native_timeout'));
+    expect(screen.getByRole('button', { name: 'Claude 的详细原因' })).toHaveAccessibleDescription(expect.stringContaining('claude_native_timeout'));
     expect(screen.getByRole('progressbar', { name: 'Codex 5 小时额度 剩余额度' })).toHaveAttribute('aria-valuenow', '62');
     for (const name of ['Codex', 'Claude', 'Antigravity']) {
       expect(screen.getByRole('button', { name: `${name}：权限与数据边界` })).toHaveAttribute('aria-expanded', 'false');

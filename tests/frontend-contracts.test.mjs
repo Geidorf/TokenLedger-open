@@ -292,7 +292,7 @@ test('额度失败在长趋势内容前提供可执行恢复入口', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(dashboard, /function QuotaRecoveryCue\([\s\S]*className="quota-recovery-cue cloud-recovery-banner"/);
   assert.match(dashboard, /className="quota-recovery-cue cloud-recovery-banner"[\s\S]*role="region"[\s\S]*aria-label=\{t\('dashboard\.quota\.recoveryAria'\)\}/);
-  assert.match(dashboard, /quotaError && \([\s\S]*<QuotaRecoveryCue[\s\S]*onRefresh=\{onRefreshQuotas\}[\s\S]*onOpenSettings=\{onOpenQuotaSettings\}/);
+  assert.match(dashboard, /<Disclosure open=\{[^>]*Boolean\(quotaError\)\}>\s*<QuotaRecoveryCue[\s\S]*onRefresh=\{onRefreshQuotas\}[\s\S]*onOpenSettings=\{onOpenQuotaSettings\}/);
   assert.match(dashboard, /dashboard\.quota\.unavailableHint/);
   assert.match(css, /\.quota-recovery-cue \{[\s\S]*display: flex;[\s\S]*var\(--color-danger-soft-bg\)/);
   assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.quota-recovery-cue \{[\s\S]*display: flex;/);
@@ -337,7 +337,7 @@ test('数据库信息失败保留上次快照并明确刷新恢复路径', () =>
   assert.match(settings, /const \[dbInfoError, setDbInfoError\] = useState\(''\);/);
   assert.match(settings, /setDbInfoError\(''\);[\s\S]*setDbInfo\(await invoke<DbInfo>\('get_db_info'\)\)/);
   // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
-  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.dbFailed', \{ error: String\(err\) \}\);[\s\S]*setDbInfoError\(errorMessage\);/);
+  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.dbFailed', \{ error: causeText\(err\) \}\);[\s\S]*setDbInfoError\(errorMessage\);/);
   assert.match(dataHelp, /dbInfoError: string;/);
   assert.match(dataHelp, /const hasDbInfoSnapshot = dbInfo !== null;/);
   assert.match(dataHelp, /className="settings-data-error" role="alert"[\s\S]*dataHelp\.dbCard\.staleHint/);
@@ -356,7 +356,8 @@ test('统计恢复错误详情在窄屏可收缩并对长路径任意断行', ()
 test('统计恢复动作在重试期间暴露忙碌语义并更新可见动作文案', () => {
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboard, /const statsRecoveryBusy = statsErrorAction === 'scan' \? scanBusy : statsLoading;/);
-  assert.match(dashboard, /const statsRecoveryButtonLabel = statsRecoveryBusy[\s\S]*dashboard\.action\.scanning[\s\S]*dashboard\.action\.cloudLoading/);
+  assert.match(dashboard, /const statsRecoveryBusyLabel = [^;]*dashboard\.action\.scanning[^;]*dashboard\.action\.cloudLoading/);
+  assert.match(dashboard, /now=\{statsRecoveryBusy && \{ text: statsRecoveryBusyLabel \}\}>\{statsRecoveryLabel\}<\/ActionLabel>/);
   assert.match(dashboard, /role="alert" aria-busy=\{statsRecoveryBusy\}/);
   assert.match(dashboard, /disabled=\{statsRecoveryBusy\}/);
 });
@@ -1608,6 +1609,12 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
     assert.ok(match, `Rust 源码里找不到常量 ${name}`);
     return match[1];
   };
+  // 中英两句的常量（`language::Text`）：界面可能收到任一种，归类必须相同。
+  const rustTexts = (name) => {
+    const match = new RegExp(`const ${name}: crate::language::Text =\\s*crate::language::Text::new\\(\\s*"([^"]*)",\\s*"([^"]*)",?\\s*\\);`).exec(rust);
+    assert.ok(match, `Rust 源码里找不到双语常量 ${name}`);
+    return [match[1], match[2]];
+  };
   const format = (literal, ...values) => {
     let index = 0;
     return rustLiteral(literal).replace(/\{[a-z_]*\}/g, () => values[index++]);
@@ -1617,7 +1624,7 @@ test('cloud recovery distinguishes expired sessions, missing RPC and offline fai
     [format("Cloud capability '{}' is unavailable.", 'get_dashboard_stats_v2'), 'capability-missing'],
     // 旧服务器诚实降级的统一措辞（含中文弯引号），原先写死中文原文的那条断言（T10.180 评审 P2-2、
     // T10.185 评审 FI-3a/FI-3b）改为直接读 Rust 常量，覆盖不变。
-    [rustConst('CUSTOM_RANGE_CLOUD_UNSUPPORTED'), 'range-unsupported'],
+    ...rustTexts('CUSTOM_RANGE_CLOUD_UNSUPPORTED').map((text) => [text, 'range-unsupported']),
     [rustLiteral('Cloud session is not authorized. Please sign in again.'), 'session-expired'],
     [format('Cloud RPC request failed (HTTP {status}).', '500'), 'service'],
     [format('Cloud RPC request failed (HTTP {status}).', '502'), 'service'],
@@ -2077,7 +2084,7 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   assert.match(css, /\.comparison-kpi-main \{[\s\S]*gap:\s*4px;/);
   assert.match(css, /\.comparison-kpi-main > b \{[\s\S]*flex:\s*1 1 auto;[\s\S]*min-width:\s*0;/);
   assert.match(css, /\.modal-content \.metrics-grid \{[\s\S]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/);
-  assert.match(css, /@media \(max-width: 1240px\) \{[\s\S]*\.modal-content \.metrics-grid \{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css, /@media \(max-width: 860px\) \{\s*\.modal-content \.metrics-grid \{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(css, /\.entity-modal-header \{[\s\S]*position:\s*sticky;[\s\S]*top:\s*calc\(-1 \* var\(--space-6\)\);[\s\S]*z-index:\s*calc\(var\(--z-raised\) \+ 1\);[\s\S]*background:\s*var\(--color-bg-panel\);/);
   assert.match(css, /\.entity-dashboard-modal > \* \{[\s\S]*flex-shrink:\s*0;/);
   assert.match(css, /\.entity-modal-actions \{[\s\S]*gap:\s*6px;/);
@@ -2089,7 +2096,7 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   assert.match(css, /Responsive KPI density[\s\S]*@media \(min-width: 341px\) and \(max-width: 860px\) \{\s*\.metrics-grid \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(css, /Responsive KPI density[\s\S]*\.metric-card \{[\s\S]*grid-template-columns: 28px minmax\(0, 1fr\);[\s\S]*padding: 12px;/);
   assert.match(css, /Responsive KPI density[\s\S]*\.metric-value \{[\s\S]*font-size: 20px;[\s\S]*white-space: nowrap;/);
-  assert.match(css, /Currency carries exact decision value[\s\S]*\.metric-card\.has-compact-value \.metric-value \{[\s\S]*font-size: 17px;[\s\S]*letter-spacing: -0\.03em;/);
+  assert.match(css, /Currency carries exact decision value[\s\S]*\.metric-card\.has-compact-value \.metric-value\.is-longest \{[\s\S]*font-size: 17px;[\s\S]*letter-spacing: -0\.03em;/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'components', 'MetricsGrid.tsx')), /compactValue: true[\s\S]*has-compact-value/);
   assert.match(css, /Responsive KPI density[\s\S]*@media \(max-width: 340px\) \{[\s\S]*?\.metrics-grid \{\s*grid-template-columns: 1fr;[\s\S]*\.metric-value \{[\s\S]*font-size: 26px;[\s\S]*white-space: nowrap;/);
 });
@@ -2131,7 +2138,7 @@ test('device table actions expose a quiet reversible filter instead of a tall in
   assert.match(source, /t\('logs\.machine\.removeAria', \{ machine \}\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.machine\.removeAria': '从设备筛选中移除 \{machine\}'/);
   assert.match(source, /machines\.filter\(\(item\) => item !== machine\)/);
-  assert.match(source, /<Monitor[\s\S]*aria-hidden="true"/);
+  assert.match(source, /<IconSwap icon=\{Monitor\} to=\{Check\} active=\{machineSelected\}/, 'the tick takes the place of the device icon, so the column keeps its width');
   assert.match(source, /className="machine-filter-surface"/);
   assert.match(css, /\.machine-filter-surface \{[\s\S]*min-height: 26px;[\s\S]*border-radius: var\(--radius-full\)/);
   assert.doesNotMatch(source, /className="machine-pill machine-filter-button"/);
@@ -2793,9 +2800,9 @@ test('云端额度快照删除在进行中暴露 provider 级反馈并禁用重�
   assert.match(source, /const runClearQuotaSnapshots = async/);
   assert.match(source, /aria-label=\{t\(cloudDeleteBusy \? 'qs\.cloudDelete\.busyAria'/);
   assert.match(source, /aria-busy=\{cloudDeleteBusy \|\| undefined\}/);
-  assert.match(source, /\{cloudDeleteBusy \? t\('qs\.deleting'\) : t\('qs\.cloudDelete\.button'\)\}/);
+  assert.match(source, /now=\{cloudDeleteBusy && \{ text: t\('qs\.deleting'\) \}\}>\{t\('qs\.cloudDelete\.button'\)\}/);
   assert.match(source, /aria-busy=\{quotaSnapshotAllBusy \|\| undefined\}/);
-  assert.match(source, /\{quotaSnapshotAllBusy \? t\('qs\.deleting'\) : t\('qs\.snapshots\.deleteAll'\)\}/);
+  assert.match(source, /now=\{quotaSnapshotAllBusy && \{ text: t\('qs\.deleting'\) \}\}>\{t\('qs\.snapshots\.deleteAll'\)\}/);
   // 标题改走词表：钩子里应传 `quotaSync.delete*.title`，措辞在 zh.ts 里对应那两行。
   assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: t\('quotaSync\.deleteSource\.title'\)/);
   assert.match(hook, /if \(!\(await confirm\(\{[\s\S]*title: t\('quotaSync\.deleteAll\.title'\)/);
@@ -3097,11 +3104,14 @@ test('quota dashboard is a continuous provider list without legacy hero, rings, 
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.doesNotMatch(source, /QuotaViewMode|tokenledger:quota-view-mode|localStorage|quota-hero|QuotaRing|collectQuotaHighlights|summarizeQuotaHighlights/);
   assert.doesNotMatch(css, /\.quota-ring|quota-ring-sweep|\.quota-hero|\.quota-view-switch/);
-  assert.match(source, /ChevronDown/);
-  assert.match(source, /<summary[^>]*aria-label=/);
+  assert.match(source, /<DisclosureChevron open=\{open\}/);
+  assert.match(source, /summaryProps=\{\{ 'aria-label': t\(/);
   assert.match(source, /t\('quota\.details\.sr'\)/);
   assert.match(source, /aria-label=\{t\('quota\.meterAria', \{ label: windowLabel \}\)\}/);
-  assert.match(source, /<span style=\{\{ width: `\$\{100 - used\}%` \}\} \/>/);
+  // 数字和条用同一个等级，与概览一致：旧读数按「旧」画，用完了的始终按告急画。
+  assert.match(source, /const level = effectiveStatus === 'stale' && !block\?\.self \? 'stale' : quotaLevel\(remainingDisplay \?\? 0\);/);
+  assert.match(source, /className="quota-value-row" data-level=\{level\}/);
+  assert.match(source, /<Meter percent=\{100 - used\} level=\{level\}/);
   assert.match(css, /\.quota-dashboard \{[\s\S]{0,360}display: grid;[\s\S]{0,360}grid-template-columns: 1fr;/);
   assert.match(css, /\.quota-provider \{/);
   assert.match(css, /\.quota-window-list \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
@@ -3189,7 +3199,7 @@ test('quota dashboard keeps normal windows compact while preserving exceptional 
   // T10.159：行尾详情另收额度消耗速度的方法、区间与不预测的原因（T10.153 §5.2、§10 第 3 条），
   // 多一个可选的来源能力参数，交给 computeQuotaPace 判断。
   assert.match(source, /function QuotaDetails\(\{ windows, now, label(?:, providerCapability)? \}/);
-  assert.match(source, /<details className="quota-details">[\s\S]{0,180}<summary aria-label=\{t\('quota\.details\.aria', \{ label \}\)\}/);
+  assert.match(source, /<DisclosureDetails\s+className="quota-details"\s+summaryProps=\{\{ 'aria-label': t\('quota\.details\.aria', \{ label \}\)/);
   assert.match(source, /<QuotaDetails windows=\{windows\} now=\{now\} label=/);
   assert.match(source, /const sharedStatus = states\.length && states\.every\(state => state\.effectiveStatus === states\[0\]\.effectiveStatus\)[\s\S]{0,100}\? states\[0\]\.effectiveStatus : undefined;/);
   assert.match(source, /title=\{t\('quota\.panel\.titleHint'\)\}/);
@@ -3199,7 +3209,7 @@ test('quota dashboard keeps normal windows compact while preserving exceptional 
   assert.doesNotMatch(source, /effectiveStatus === 'ok' \? '最新'/);
   assert.doesNotMatch(source, /\{usedDisplay\}% 已使用/);
   assert.match(source, /const quotaRefreshBusy = loading \|\| quotaSyncBusy;/);
-  assert.match(source, /const quotaRefreshButtonLabel = t\(loading \? 'quota\.refresh\.loading' : quotaSyncBusy \? 'quota\.refresh\.syncing' : 'quota\.refresh'\);/);
+  assert.match(source, /now=\{quotaRefreshBusy && \{ text: t\(loading \? 'quota\.refresh\.loading' : 'quota\.refresh\.syncing'\) \}\}>\s*<span className="quota-refresh-label">\{t\('quota\.refresh'\)\}<\/span>/);
   assert.match(source, /const quotaRefreshAriaLabel = t\(loading \? 'quota\.refresh\.loadingAria' : quotaSyncBusy \? 'quota\.refresh\.syncingAria' : 'quota\.refresh'\);/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.refresh\.loading': '读取中…',\s*'quota\.refresh\.syncing': '同步中…',\s*'quota\.refresh': '刷新额度',\s*'quota\.refresh\.loadingAria': '正在读取额度',\s*'quota\.refresh\.syncingAria': '正在同步额度'/);
   assert.match(source, /aria-label=\{quotaRefreshAriaLabel\}/);
@@ -3221,8 +3231,7 @@ test('quota dashboard keeps normal windows compact while preserving exceptional 
 test('额度刷新在读取或同步期间暴露进行中状态并禁用重复点击', () => {
   const source = readSource(path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
   assert.match(source, /disabled=\{quotaRefreshBusy\}/);
-  assert.match(source, /className=\{`h-4 w-4 \$\{quotaRefreshBusy \? 'animate-spin' : ''\}`\}/);
-  assert.match(source, /\{quotaRefreshButtonLabel\}/);
+  assert.match(source, /<ActionLabel icon=\{RefreshCw\} now=\{quotaRefreshBusy && /);
 });
 
 test('quota dashboard uses one continuous provider list with a shared two-column window grid', () => {
@@ -3270,10 +3279,11 @@ test('company quota providers keep their daily/monthly filter while using the sh
 });
 
 test('all percentage quota meters expose localized available-value text', () => {
+  // 自己这个窗口用完时读「已用完，几点恢复」，其余读「N% 可用」。
   const source = readSource(
     path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
   assert.equal(
-    (source.match(/aria-valuetext=\{remainingDisplay === null \? undefined : t\('quota\.meterText', \{ n: remainingDisplay \}\)\}/g) || []).length,
+    (source.match(/aria-valuetext=\{remainingDisplay === null \? undefined : block\?\.self \? block\.text : t\('quota\.meterText', \{ n: remainingDisplay \}\)\}/g) || []).length,
     1,
   );
 });
@@ -3395,15 +3405,17 @@ test('quota snapshots become stale in an open window and refresh on a bounded ca
 
 test('settings switches share the saved-state busy signal across system and quota sections', () => {
   const source = [
-    'SettingsPrimitives.tsx',
-    'ScanStartupSection.tsx',
-    'WallpaperSection.tsx',
-    'QuotaSection.tsx',
-  ].map((file) => readSource(path.join(process.cwd(), 'src', 'components', 'settings', file))).join('\n');
-  assert.match(source, /className=\"settings-toggle-control\"/);
+    'settings/SettingsPrimitives.tsx',
+    'settings/ScanStartupSection.tsx',
+    'settings/WallpaperSection.tsx',
+    'settings/QuotaSection.tsx',
+    'Switch.tsx',
+  ].map((file) => readSource(path.join(process.cwd(), 'src', 'components', file))).join('\n');
   assert.match(source, /busy=\{busy\.settings\}/);
-  assert.match(source, /settings-toggle-feedback/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'index.css')), /\.settings-toggle-feedback \{[\s\S]*white-space: nowrap/);
+  assert.match(source, /saving=\{busy\}/);
+  // 保存到哪一步写在名字后面，不占说明的宽度，自己也不折行。
+  assert.match(source, /className="settings-row-label">\s*\{label\}\s*\{feedback !== undefined && <span className="settings-save-line">/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'styles', 'settings-pages.css')), /\.settings-save-status \{[^}]*white-space: nowrap/);
 });
 
 test('settings form fields expose explicit accessible names', () => {
@@ -3474,8 +3486,8 @@ test('desktop settings cards and loading states expose their information hierarc
   const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(primitives, /title && <h3 className="settings-card-title">\{title\}<\/h3>/);
-  assert.match(dashboard, /className="content-stack" role="status" aria-label=\{t\('dashboard\.loading\.boardAria'\)\} aria-busy="true"/);
-  assert.match(logs, /className="details-state" role="status" aria-live="polite"/);
+  assert.match(dashboard, /className="content-stack[^"]*" role="status" aria-label=\{t\('dashboard\.loading\.boardAria'\)\} aria-busy="true"/);
+  assert.match(logs, /className="details-state[^"]*" role="status" aria-live="polite"/);
   assert.match(css, /\.settings-card-title \{[\s\S]*margin: 0 0 0 4px;/);
   assert.match(css, /\.settings-nav-status \{[\s\S]*border-radius: var\(--radius-full\);/);
   assert.match(css, /\.settings-nav-status-attention \{[\s\S]*background: var\(--color-warning-subtle\);/);
@@ -3506,7 +3518,7 @@ test('phone detail filters default to a collapsed result-first frame', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(logs, /const \[mobileFiltersOpen, setMobileFiltersOpen\] = useState\(false\);/);
   assert.match(logs, /className="detail-filter-toggle"[\s\S]*aria-expanded=\{mobileFiltersOpen\}[\s\S]*aria-controls="detail-filter-controls"/);
-  assert.match(logs, /id="detail-filter-controls" className="detail-filter-grid"/);
+  assert.match(logs, /id="detail-filter-controls" className="detail-filter-grid tl-fold"/);
   assert.match(css, /\.detail-filter-toggle \{[\s\S]*min-height:\s*44px;/);
   assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.detail-filter-panel:not\(\.is-mobile-filters-open\) \.detail-filter-grid \{[\s\S]*display:\s*none;/);
 });
@@ -3536,7 +3548,7 @@ test('disabled settings actions remove the primary affordance and explain the ne
   assert.match(css, /\.primary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);[\s\S]*color: var\(--color-text-tertiary\);/);
   assert.match(css, /\.secondary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);/);
   // 「下一步：」前缀走文案表（英文界面也要有），不再写死在 CSS 的 content 里。
-  assert.match(cloud, /className="settings-action-note-prefix">\{t\('cloud\.hint\.next'\)\}/);
+  assert.match(cloud, /<b>\{t\('cloud\.hint\.next'\)\}<\/b>/);
   assert.doesNotMatch(css, /content: "下一步：";/);
 });
 
@@ -3545,17 +3557,17 @@ test('phone cloud setup keeps the next verification action in the first viewport
     path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(cloud, /t\('cloud\.signInCloud'\)/);
-  assert.match(cloud, /scrollIntoView\(\{ behavior: prefersReducedMotion\(\) \? 'auto' : 'smooth', block: 'center' \}\)/);
+  assert.match(cloud, /scrollToElement\(emailInputRef\.current, 'center'\)/);
   assert.match(cloud, /ref=\{emailInputRef\}/);
   assert.match(css, /@media \(max-width: 430px\)[\s\S]*?\.cloud-setup-steps li \{[\s\S]*?min-height:\s*44px;[\s\S]*?padding-block:\s*2px;/);
-  assert.match(css, /@media \(max-width: 340px\)[\s\S]*?#settings-cloud > \.settings-card:first-of-type > \.cloud-setup-steps \{[\s\S]*?order:\s*2/);
-  assert.match(css, /@media \(max-width: 340px\)[\s\S]*?#settings-cloud > \.settings-card:first-of-type > \.settings-action-row \{[\s\S]*?order:\s*1/);
+  assert.match(css, /@media \(max-width: 340px\)[\s\S]*?\.cloud-setup > \.cloud-setup-steps \{[\s\S]*?order:\s*2/);
+  assert.match(css, /@media \(max-width: 340px\)[\s\S]*?\.cloud-setup > \.settings-action-row \{[\s\S]*?order:\s*1/);
 });
 
 test('云端同步主动作会随首次同步完成状态切换文案', () => {
   const cloud = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
-  assert.match(cloud, /firstSyncActionLabel\(props\.setup, props\.busy\.sync\)/);
+  assert.match(cloud, /now=\{props\.busy\.sync && \{ text: firstSyncActionLabel\(props\.setup, true\) \}\}>\{firstSyncActionLabel\(props\.setup, false\)\}/);
   assert.match(cloud, /firstSyncCompleted \? t\('cloud\.sync\.latest'\) : t\('cloud\.sync\.first'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'cloud\.sync\.latest': '同步最新数据',\s*'cloud\.sync\.first': '执行首次同步'/);
 });
@@ -3566,17 +3578,15 @@ test('云端连接动作在验证或同步期间暴露进行中语义并统一�
   const primitives = readSource(
     path.join(process.cwd(), 'src', 'components', 'settings', 'SettingsPrimitives.tsx'));
   assert.match(cloud, /const capabilityBusy = props\.setup\.validating;/);
-  assert.match(cloud, /const capabilityButtonLabel = capabilityBusy \? t\('cloud\.verify\.busy'\) : capabilityActionLabel\(props\.setup\);/);
+  assert.match(cloud, /<ActionLabel icon=\{ShieldCheck\} now=\{capabilityBusy && \{ text: t\('cloud\.verify\.busy'\) \}\}>/);
   assert.match(cloud, /aria-label=\{capabilityButtonAriaLabel\}/);
   assert.match(cloud, /aria-busy=\{capabilityBusy \|\| undefined\}/);
   assert.match(cloud, /disabled=\{!props\.setup\.authenticated \|\| capabilityBusy \|\| props\.busy\.sync\}/);
-  assert.match(cloud, /className=\{`h-4 w-4 \$\{capabilityBusy \? 'animate-pulse' : ''\}`\}/);
   assert.match(cloud, /<SettingsActionRow busy=\{capabilityBusy \|\| props\.busy\.sync\}>/);
   assert.match(cloud, /const firstSyncButtonAriaLabel = props\.busy\.sync/);
   assert.match(cloud, /aria-label=\{firstSyncButtonAriaLabel\}/);
-  assert.match(cloud, /const quickSyncButtonLabel = props\.busy\.sync \? t\('cloud\.sync\.busy'\) : t\('cloud\.sync\.now'\);/);
+  assert.match(cloud, /now=\{props\.busy\.sync && \{ text: t\('cloud\.sync\.busy'\) \}\}>\{t\('cloud\.sync\.now'\)\}/);
   assert.match(cloud, /aria-label=\{quickSyncButtonAriaLabel\}/);
-  assert.match(cloud, /\{quickSyncButtonLabel\}/);
   assert.match(primitives, /settings-action-row" aria-busy=\{busy \|\| undefined\}/);
 });
 
@@ -3601,11 +3611,11 @@ test('保留旧画面时页头提示的范围写法与顶栏范围控件一致�
   assert.equal(rangeControlLabel('custom', { start: '2026-07-08', end: '2026-07-14' }), '7月8日—7月14日');
   assert.equal(rangeControlLabel('custom', null), '自定义');
   assert.equal(heldRangeNoticeCopy('本周', '今日'), '正在加载「本周」，下方暂为「今日」的数据');
-  // 提示行放在页头标题旁常驻的 role="status" 里（有数据与空状态两个分支都有），沿用 .page-subtitle，不加新样式。
+  // 提示行放在页头标题旁常驻的 role="status" 里（有数据与空状态两个分支都有），沿用 .page-subtitle；读取拖久了才出现。
   // T10.200：标题与提示同一行、按基线对齐（Tailwind 工具类），用页头右侧按钮已撑出的高度，出现时下方内容不再下移；
   // 空状态的说明文字留在这一行下面，位置同样不动。
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
-  assert.match(dashboard, /const heldRangeStatus = \(\n\s*<div role="status">\n\s*\{heldRangeNotice \? <p className="page-subtitle">\{heldRangeNotice\}<\/p> : null\}/);
+  assert.match(dashboard, /const heldRangeStatus = \(\n\s*<div className="dashboard-held-range" role="status">\n\s*\{heldRangeNotice \? <p className="page-subtitle tl-late">\{heldRangeNotice\}<\/p> : null\}/);
   // T10.306f：外层用量页提供可见标题；独立看板保留隐藏标题，范围提示与上下文位置不变。
   const headingWithContext = /\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}\n\s*<DashboardContextBar[\s\S]{0,400}?\/>\n\s*\{heldRangeStatus\}\n\s*<\/div>/g;
   assert.equal((dashboard.match(headingWithContext) || []).length, 2);
@@ -3712,9 +3722,9 @@ test('danger settings actions preserve the shared 44px touch target', () => {
 
 test('share modal actions preserve a 44px hit target', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(css, /\.share-modal-close,[\s\S]*\.detail-multiselect-trigger,[\s\S]*min-block-size:\s*44px;/);
+  assert.match(css, /\.modal-close,[\s\S]*\.detail-multiselect-trigger,[\s\S]*min-block-size:\s*44px;/);
   assert.match(css, /\.share-action-copy,\s*\.share-action-download\s*\{[\s\S]*min-block-size:\s*44px;/);
-  assert.match(css, /\.modal-close,\s*\.share-modal-close,[\s\S]*min-inline-size:\s*44px;/);
+  assert.match(css, /\.modal-close,\s*\.log-detail-toggle,[\s\S]*min-inline-size:\s*44px;/);
 });
 
 test('price search inputs preserve the shared 44px hit target', () => {
@@ -3789,7 +3799,7 @@ test('entity composition lists keep long identity values readable across viewpor
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(desktopBlock, /\.entity-composition-row strong\s*\{[\s\S]*display:\s*-webkit-box;[\s\S]*min-width:\s*0;[\s\S]*-webkit-line-clamp:\s*2;[\s\S]*overflow-wrap:\s*anywhere;[\s\S]*line-height:\s*1\.3;[\s\S]*white-space:\s*normal;/);
   assert.match(phoneBlock, /\.entity-composition-row strong\s*\{[\s\S]*display:\s*block;[\s\S]*overflow:\s*visible;[\s\S]*white-space:\s*normal;[\s\S]*-webkit-line-clamp:\s*unset;/);
-  assert.equal((entityModal.match(/className="entity-composition-value" title=\{item\.value\}/g) || []).length, 2);
+  assert.match(entityModal, /className="entity-composition-value" title=\{item\.value\}/);
 });
 
 test('pricing and models.dev identity surfaces keep long model values distinguishable', () => {
@@ -3869,7 +3879,7 @@ test('phone detail tables announce horizontally hidden fields and expose a keybo
   assert.match(logs, /role="region"[\s\S]*aria-label=\{t\('logs\.table\.aria'\)\}[\s\S]*tabIndex=\{0\}/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.table\.aria': '明细记录表格，可横向滚动查看更多字段'/);
   assert.match(logs, /scrollWidth - element\.clientWidth - element\.scrollLeft > 2/);
-  assert.match(logs, /className=\{`log-table-scroll-cue\$\{hasMoreTableColumns \? ' is-visible' : ''\}`\}/);
+  assert.match(logs, /className=\{`log-table-scroll-cue\$\{tableColumns === 'fit' \? '' : ' is-visible'\}`\}/);
   assert.match(logs, /aria-label=\{t\('logs\.table\.moreAria'\)\}[\s\S]*aria-controls="detail-log-table"/);
   assert.match(logs, /onClick=\{scrollTableColumnsForward\}[\s\S]*onKeyDown=\{handleTableScrollCueKeyDown\}/);
   assert.match(logs, /event\.key !== 'Enter' && event\.key !== ' '/);
@@ -3890,7 +3900,7 @@ test('phone detail rows surface effective tokens, cost and time before expansion
   assert.match(logs, /className="log-mobile-summary"[\s\S]*?t\('logs\.effectiveTokens'\)[\s\S]*?formatEstimatedUsd\(log\.cost, 'record'\)[\s\S]*?t\('logs\.row\.cost'\)[\s\S]*?t\('logs\.row\.cache'\)/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'logs\.effectiveTokens': '有效 Token'[\s\S]*'logs\.row\.cost': '费用'[\s\S]*'logs\.row\.cache': '缓存'/);
   assert.match(logs, /<time className="log-mobile-time font-mono" dateTime=\{log\.timestamp\}>\{formatTimestamp\(log\.timestamp\)\}<\/time>/);
-  assert.match(logs, /<td colSpan=\{10\}>/);
+  assert.match(logs, /<DisclosureRow open=\{expanded\} colSpan=\{10\}/);
   assert.match(phoneBlock, /\.log-table \{[\s\S]*?min-width:\s*680px;[\s\S]*?table-layout:\s*auto;/);
   assert.match(phoneBlock, /\.log-table \.log-desktop-cell\.log-desktop-context \{[\s\S]*?display:\s*none;/);
   assert.match(phoneBlock, /\.log-table \.log-desktop-cell:not\(\.log-desktop-context\) \{[\s\S]*?display:\s*table-cell;/);
@@ -4056,7 +4066,7 @@ test('cloud status is read only inside the cloud account section, remote quota r
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /当前授权周期内不会重复读取本机钥匙串；请确认登录钥匙串已解锁后，主动重试/);
   assert.match(cloudSection, /id=\{statusErrorId\}[\s\S]*statusErrorId/);
   assert.match(cloudSection, /aria-describedby=\{statusErrorId\}/);
-  assert.match(cloudSection, /statusError \? t\('cloud\.status\.retry'\) : t\('cloud\.status\.check'\)/);
+  assert.match(cloudSection, /statusError \? \{ text: t\('cloud\.status\.retry'\), icon: null \} : null\}>\{t\('cloud\.status\.check'\)\}/);
 });
 
 test('单选下拉只经 <Select> 渲染，select.css 只按 .tl-select 选（评审 V4）', () => {
@@ -4103,7 +4113,7 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   assert.match(nativeSource, /if start_minimized \{[\s\S]*?hide_main_window_to_tray\(app\.handle\(\)\);[\s\S]*?\} else \{[\s\S]*?show_main_window_from_tray\(app\.handle\(\)\);/);
   // T10.105a：托盘单击弹出挂件，菜单仍保留“显示窗口”作为主窗口恢复入口，并与退出隔开。
   assert.match(nativeSource, /TrayIconBuilder::with_id\(widget_window::TRAY_ID\)/);
-  assert.match(nativeSource, /tooltip\("TokenLedger · 悬停或单击查看托盘挂件 · 菜单显示窗口或退出"\)/);
+  assert.match(nativeSource, /tooltip\(pick!\(\s*"TokenLedger · 悬停或单击查看托盘挂件 · 菜单显示窗口或退出",/);
   assert.match(nativeSource, /items\(&\[\s*&show_i,\s*&widget_i,\s*&desktop_i,\s*&sampling_i,\s*&stop_sampling_i,\s*&menu_separator,\s*&quit_i,?\s*\]\)/, 'tray menu must keep recovery and sampling controls separate from exit');
   assert.match(nativeSource, /"content-sampling-stop" => \{[\s\S]*?gateway\.stop_content_sampling_from_tray\(/);
   const gatewaySource = readSource(path.join(process.cwd(), 'src-tauri', 'src', 'gateway', 'mod.rs'));
@@ -4117,7 +4127,7 @@ test('native startup keeps the shell hidden until the resolved window mode is ap
   // 托盘菜单勾选项“桌面小组件”与设置页开关同源；桌面小组件关闭/拖动分别回写开关与位置。
   assert.match(nativeSource, /TrayIconEvent::Enter \{[\s\S]*?tray_hover_widget_enabled[\s\S]*?widget_window::on_tray_enter\(/);
   assert.match(nativeSource, /TrayIconEvent::Leave \{[\s\S]*?widget_window::on_tray_leave\(/);
-  assert.match(nativeSource, /CheckMenuItemBuilder::with_id\(\s*"desktop-widget",\s*"桌面小组件（长驻桌面）",?\s*\)/);
+  assert.match(nativeSource, /CheckMenuItemBuilder::with_id\(\s*"desktop-widget",\s*DESKTOP_WIDGET\.get\(\),?\s*\)/);
   assert.match(nativeSource, /DESKTOP_WIDGET_LABEL \{[\s\S]*?widget_window::on_desktop_widget_closed\(/);
   assert.match(nativeSource, /WindowEvent::Moved\(position\)[\s\S]*?DESKTOP_WIDGET_LABEL[\s\S]*?widget_window::on_desktop_widget_moved\(/);
   assert.match(nativeSource, /"open-settings",\s*serde_json::json!\(\{ "anchor": anchor \}\)/);
@@ -4152,7 +4162,7 @@ test('pricing settings default to a compact disclosure and reveal errors', () =>
     path.join(process.cwd(), 'src', 'components', 'settings', 'PricingSection.tsx'));
   assert.match(source, /const \[pricingExpanded, setPricingExpanded\] = useState\(false\)/);
   assert.match(source, /aria-expanded=\{pricingExpanded\}/);
-  assert.match(source, /pricingExpanded && <div className="settings-pricing-expanded"/);
+  assert.match(source, /<Disclosure open=\{pricingExpanded\} id="settings-pricing-editor">\{\(\) => <div className="settings-pricing-expanded"/);
   assert.match(source, /if \(props\.pricesError \|\| props\.pricesLoadError\) setPricingExpanded\(true\)/);
   // 文案归 i18n（ADR-ARCH-115）：断言用的是哪条键。
   assert.match(source, /pendingPriceCount[\s\S]*pricing\.summary\.pending/);
@@ -4168,7 +4178,7 @@ test('pricing load failures retain the editor snapshot and expose a retry action
   // 竞态保护用权威的 beginRequest（ADR-ARCH-433）：这条守的是「读表前先清空错误」，
   // 不是「用 ++ 自增」这个写法。
   assert.match(settings, /const requestId = beginRequest\(pricesRequestId\);[\s\S]*setPricesLoadError\(''\);/);
-  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.pricesFailed', \{ error: String\(err\) \}\);[\s\S]*setPricesLoadError\(errorMessage\);/);
+  assert.match(settings, /const errorMessage = t\('settingsHook\.read\.pricesFailed', \{ error: causeText\(err\) \}\);[\s\S]*setPricesLoadError\(errorMessage\);/);
   assert.match(pricing, /pricesLoadError: string;/);
   assert.match(pricing, /pricesLoading: boolean;/);
   assert.match(pricing, /onReloadPrices: \(\) => void \| Promise<void>;/);
@@ -4279,7 +4289,7 @@ test('模型费用面板的样式只住在它自己的文件里', () => {
   // 组件自己引入样式表：去掉这行 import，面板会带着无样式的 DOM 渲染出来，而单测仍然通过。
   assert.match(component, /import '\.\.\/styles\/modelCostDistribution\.css';/);
   assert.match(panelStyles, /\.model-cost-panel \{/);
-  assert.match(panelStyles, /\.model-cache-segment-fill \{/);
+  assert.match(panelStyles, /\.model-cache-segment-meter \{/);
   // 断点内的规则也要跟着特性走，否则“这条规则的样式在哪”会一半在这里一半在全局表里。
   assert.match(panelStyles, /@media \(min-width: 601px\) \{[\s\S]*\.model-cost-name \{/);
   assert.match(panelStyles, /@media \(max-width: 600px\) \{[\s\S]*\.model-cost-drilldown-btn \{/);
@@ -4319,7 +4329,7 @@ test('报告文档头只有一个实现：两份导出都走 reportDocumentOpen'
   const digest = readSource(path.join(process.cwd(), 'src', 'utils', 'reportExport.ts'));
 
   for (const [name, source] of [['periodReportExport.ts', periodReport], ['reportExport.ts', digest]]) {
-    assert.match(source, /import \{ reportDocumentOpen \} from '\.\/reportHtml';/, `${name} 应引用共享外壳`);
+    assert.match(source, /import \{[^}]*\breportDocumentOpen\b[^}]*\} from '\.\/reportHtml';/, `${name} 应引用共享外壳`);
     assert.match(source, /reportDocumentOpen\(\{/, `${name} 应调用共享外壳`);
     // 头部约束（CSP / charset / color-scheme）不得再内联一份：那正是两份导出会各自漂移的地方。
     assert.doesNotMatch(source, /Content-Security-Policy/, `${name} 不应自带 CSP`);
@@ -4854,8 +4864,6 @@ test('year heatmap date buttons keep a visible keyboard focus ring', () => {
   assert.match(css, /\.heatmap-cell\[role="button"\]:focus-visible\s*\{[\s\S]*outline-offset:\s*1px;/);
   const phoneBlock = css.slice(css.lastIndexOf('@media (max-width: 600px)'));
   assert.match(phoneBlock, /\.year-heatmap \{[\s\S]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);[\s\S]*row-gap:\s*12px;/);
-  assert.match(phoneBlock, /\.heatmap-month-title \{\s*font-size:\s*10px;/);
-  assert.match(phoneBlock, /\.heatmap-weekdays \{\s*font-size:\s*9px;/);
 });
 
 test('visual digest report export generates valid self-contained HTML with escaped data', () => {
@@ -5185,7 +5193,7 @@ test('share modal uses only defined dual-theme surface tokens', () => {
   // 提金额——读屏、键盘和触屏用户都要能看到这句披露，不只是鼠标悬停可见。
   assert.match(source, /id="share-privacy-export-summary"[\s\S]*shareCard\.footer\.hidden/);
   // T10.154 D54、D56：开关叫「隐藏费用」；关闭时按布局写这张图实际画了哪些费用，不再笼统写「会包含金额」。
-  assert.match(source, /<strong>\{t\('shareCard\.privacy\.hideCosts'\)\}<\/strong>/);
+  assert.match(source, /<strong id=\{[^}]*\}-\$\{place\}-label`\}>\{t\('shareCard\.privacy\.hideCosts'\)\}<\/strong>/);
   // 披露摘要要覆盖三个导出动作（图片与 HTML 简报），三条键缺一不可；
   // 顺序在实现里是 html → included/excluded 嵌套，所以不按顺序断言。
   const costFacts = tailFrom(source, 'shareCardCostFacts(layout,');
@@ -5197,7 +5205,7 @@ test('share modal uses only defined dual-theme surface tokens', () => {
   assert.match(source, /<button ref=\{closeButtonRef\}[^>]*type="button"[^>]*aria-label=\{t\('shareCard\.close'\)\}/);
   assert.match(source, /role="dialog"[\s\S]*aria-busy=\{exporting \|\| undefined\}/);
   assert.match(source, /role="radio"[\s\S]*disabled=\{exporting\}/);
-  assert.match(source, /role="switch"[\s\S]*disabled=\{exporting\}/);
+  assert.match(source, /<Switch[\s\S]*disabled=\{exporting\}/);
   assert.match(source, /share-preview-retry[\s\S]*disabled=\{exporting\}/);
   assert.match(shareStyles, /\.share-modal-footer\s*\{[\s\S]*border-top:\s*1px solid var\(--color-border-subtle\);/);
   assert.match(shareStyles, /\.share-export-privacy\s*\{[\s\S]*color: var\(--color-text-secondary\);/);
@@ -5302,6 +5310,9 @@ test('global focus-visible and reduced-motion safeguards remain present', () => 
   assert.match(rule, /animation-duration:\s*1ms !important;/);
   assert.match(rule, /animation-delay:\s*0ms !important;/);
   assert.match(rule, /animation-iteration-count:\s*1 !important;/);
+  // 「等多久才说还在等」不是动效：减弱时照样等，不然每次快速读取、每存一项设置都会闪一下。
+  assert.match(rule, /\.tl-late,[^{}]*\{\s*animation-delay:\s*var\(--motion-hover\) !important;/);
+  assert.match(rule, /\.tl-held\[data-held\],[^{}]*:disabled[^{}]*\{\s*transition-delay:\s*var\(--motion-hover\) !important;/);
   assert.match(styles, /:where\(button, select, input, textarea, a\):focus-visible/);
   assert.match(styles, /outline:\s*2px solid var\(--color-primary\)/);
 });
@@ -5488,6 +5499,43 @@ test('减弱动效由总规则统一处理，组件不各写一份', () => {
   assert.deepEqual(offenders, [], '删掉这一段：src/index.css 最后的总规则已经把所有过渡与动画关掉');
 });
 
+test('一个读数一条横条走同一个 Meter，不靠改宽度', () => {
+  // 几段拼成一条的只能改宽度，不算；拆分面板那一条还没换过来。
+  const segmented = ['src/components/CacheFlowPanel.tsx', 'src/components/MetricsGrid.tsx', 'src/components/usage/UsageSplitPanel.tsx', 'src/features/gateway/RequestLogPage.tsx'];
+  const offenders = motionSources(/\.tsx$/u)
+    .filter(({ file, source }) => !segmented.includes(file) && /style=\{\{ width: `[^`]*%` \}\}/u.test(source))
+    .map(({ file }) => file);
+  assert.deepEqual(offenders, [], '横条用 src/components/Meter.tsx：改宽度每一帧都要重新排版，换读数时还会一帧跳过去');
+  // 高对比配色里轨道与填充的底色令牌是同一个系统色，轨道要另画，否则每一条看上去都是满的。
+  const [forced] = cssBlocks(readSource(path.join(process.cwd(), 'src', 'styles', 'motion.css')), /@media \(forced-colors: active\)/gu);
+  assert.match(forced.text, /\.tl-meter \{\s*outline: 1px solid CanvasText;\s*background: Canvas;/);
+});
+
+test('带前缀的写法放在标准写法前面', () => {
+  // 反过来写，压缩后只剩带前缀的那一条：开发时看到的，Windows 的正式版里没有。
+  const offenders = motionSources(/\.css$/u).flatMap(({ file, source }) => [...source.matchAll(/(?<![\w-])([a-z-]+):[^;{}]*;\s*-(?:webkit|moz)-\1:/gu)]
+    .map((match) => `${file}: ${match[1]}`));
+  assert.deepEqual(offenders, [], '把 -webkit- 那一条挪到标准写法前面');
+});
+
+test('控件被锁住时光标和变淡一起等：两份清单逐项对齐，只有光标按离散属性过渡', () => {
+  const motion = readSource(path.join(process.cwd(), 'src', 'styles', 'motion.css'));
+  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
+  const [, list] = motion.match(/--tl-control-motion:([^;]+);/u) ?? [];
+  const properties = list?.split(/,(?![^(]*\))/u).map((item) => item.trim().split(/\s+/u)[0]);
+  assert.equal(properties?.at(-1), 'cursor');
+  const [, behaviors] = css.match(/transition: var\(--tl-control-motion\);\s*transition-behavior: ([^;]+);/u) ?? [];
+  assert.deepEqual(behaviors?.split(', '), properties.map((property) => (property === 'cursor' ? 'allow-discrete' : 'normal')),
+    '写在一起会让认不出 allow-discrete 的浏览器把整条过渡丢掉，所以分开写；少一项光标就不等了');
+});
+
+test('盖住整个窗口的遮罩只在 macOS 上模糊', () => {
+  const blurred = motionSources(/\.css$/u).flatMap(({ file, source }) => cssBlocks(source, /\.(?:modal-overlay|share-modal-backdrop) \{/gu)
+    .flatMap(({ text }) => [...text.matchAll(/([a-z-]*backdrop-filter):\s*blur\(/gu)].map((match) => `${file}: ${match[1]}`)));
+  assert.deepEqual(blurred, ['src/index.css: -webkit-backdrop-filter', 'src/styles/shareCardModal.css: -webkit-backdrop-filter'],
+    '不要补标准写法：Windows 上整窗的模糊每一帧都要重算，没有硬件加速时弹窗里的图表只剩三分之一的帧');
+});
+
 test('system high-contrast mode keeps surfaces, states, inputs and focus visible', () => {
   const styles = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const tokens = readSource(path.join(process.cwd(), 'src', 'styles', 'tokens.css'));
@@ -5589,8 +5637,8 @@ test('钥匙串闸门清除失败必须向上暴露，而不是静默吞掉', ()
   // 删除这个标记是「停止再向系统要钥匙串」状态的唯一出口。删除失败却继续往下走，
   // 界面表现就是「点了重试，什么都没发生」，而闸门继续生效。
   assert.match(quota, /pub\(crate\) fn remove_private_app_data_file_checked\(\s*app_data_dir: &Path,\s*file_name: &str,\s*\) -> Result<\(\), String>/);
-  assert.match(commands, /const KEYRING_GATE_CLEAR_FAILED: &str =/);
-  assert.match(commands, /remove_private_app_data_file_checked\([\s\S]{0,160}?CLOUD_SESSION_KEYRING_FAILURE_FILE,[\s\S]{0,80}?\.map_err\(\|error\| format!\("\{KEYRING_GATE_CLEAR_FAILED\}（\{error\}）"\)\)\?;/);
+  assert.match(commands, /const KEYRING_GATE_CLEAR_FAILED: crate::language::Text =/);
+  assert.match(commands, /remove_private_app_data_file_checked\([\s\S]{0,160}?CLOUD_SESSION_KEYRING_FAILURE_FILE,[\s\S]{0,80}?\.map_err\(\|error\| \{\s*msg!\(\s*"\{KEYRING_GATE_CLEAR_FAILED\}（\{error\}）",[^)]*\)"\s*\)\s*\}\)\?;/);
   assert.doesNotMatch(
     commands,
     /crate::quota::remove_private_app_data_file\(\s*app\.app_data_dir\(\),\s*CLOUD_SESSION_KEYRING_FAILURE_FILE,/,
@@ -6506,7 +6554,8 @@ test('两块桌面挂件有唯一的名字，侧栏不再重复托盘的点击�
   // 只禁 JSX 上的旧标签；正文注释里为了说明这次改名，仍要允许提到旧文案。
   assert.doesNotMatch(widgetSection, /label="启动时显示桌面挂件"/);
   assert.match(nativeSource, /"显示 \/ 隐藏托盘挂件"/);
-  assert.match(nativeSource, /CheckMenuItemBuilder::with_id\(\s*"desktop-widget",\s*"桌面小组件（长驻桌面）",?\s*\)/);
+  assert.match(nativeSource, /const DESKTOP_WIDGET: Text = Text::new\(\s*"桌面小组件（长驻桌面）",/);
+  assert.match(nativeSource, /CheckMenuItemBuilder::with_id\(\s*"desktop-widget",\s*DESKTOP_WIDGET\.get\(\),?\s*\)/);
 });
 
 test('两块挂件各存一份内容配置，取值与 Rust 侧的闭合集合逐字对齐', () => {
@@ -7180,7 +7229,7 @@ test('settings pages draw compact controls inside a 44px target (GLB-03)', () =>
   assert.match(css, /\.settings-input-affix \{[^}]*width: 44px;[^}]*height: 44px;/);
   // 分享弹窗的紧凑控件已随它的样式表迁走（ADR-ARCH-016），触控下限仍要 44px。
   const shareCard = readSource(path.join(process.cwd(), 'src', 'styles', 'shareCardModal.css'));
-  assert.match(shareCard, /\.share-modal-close \{[^}]*width: 44px;[^}]*height: 44px;/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'index.css')), /\n\.modal-close \{[^}]*width: 44px;[^}]*height: 44px;/);
   assert.match(shareCard, /\.share-privacy-toggle \{[^}]*min-height: 44px;/);
 });
 

@@ -145,7 +145,7 @@ pub fn model_entry(id: &str) -> Value {
         "baseModelId": id,
         "version": "tokenledger",
         "displayName": id,
-        "description": "TokenLedger 网关模型",
+        "description": pick!("TokenLedger 网关模型", "TokenLedger gateway model"),
         "supportedGenerationMethods": ["generateContent", "streamGenerateContent", "countTokens"],
     })
 }
@@ -310,7 +310,10 @@ fn media_part(mime: &str, url: String, label: &str, forward: bool) -> Value {
     if forward && mime.starts_with("image/") {
         json!({"type": "image_url", "image_url": {"url": url}})
     } else {
-        json!({"type": "text", "text": format!("[网关未转发的{label}：{mime}]")})
+        json!({"type": "text", "text": msg!(
+            "[网关未转发的{label}：{mime}]",
+            "[{label} not forwarded by the gateway: {mime}]"
+        )})
     }
 }
 
@@ -328,7 +331,7 @@ fn user_messages(parts: &[Value], ids: &mut CallIds, messages: &mut Vec<Value>) 
             content.push(media_part(
                 mime,
                 format!("data:{mime};base64,{base64}"),
-                "附件",
+                pick!("附件", "attachment"),
                 true,
             ));
         } else if let Some(file) = part.get("fileData") {
@@ -346,7 +349,12 @@ fn user_messages(parts: &[Value], ids: &mut CallIds, messages: &mut Vec<Value>) 
                 .as_ref()
                 .is_some_and(|url| matches!(url.scheme(), "http" | "https"));
             let uri = parsed.as_ref().map(reqwest::Url::as_str).unwrap_or(uri);
-            content.push(media_part(mime, uri.to_string(), "文件", web));
+            content.push(media_part(
+                mime,
+                uri.to_string(),
+                pick!("文件", "file"),
+                web,
+            ));
         } else if let Some(response) = part.get("functionResponse") {
             let name = response
                 .get("name")
@@ -405,19 +413,24 @@ fn model_message(parts: &[Value], ids: &mut CallIds, messages: &mut Vec<Value>) 
 }
 
 fn object_keys<'a>(value: &'a Value, allowed: &[&str]) -> Result<&'a Map<String, Value>, String> {
-    let object = value
-        .as_object()
-        .ok_or("Gemini 请求结构无效，未连接上游。")?;
+    let object = value.as_object().ok_or(pick!(
+        "Gemini 请求结构无效，未连接上游。",
+        "The Gemini request is malformed; no upstream connection was made."
+    ))?;
     if object.keys().any(|key| !allowed.contains(&key.as_str())) {
-        return Err("Gemini 请求包含无法转换为 Chat 的字段，未连接上游。".into());
+        return Err(msg!(
+            "Gemini 请求包含无法转换为 Chat 的字段，未连接上游。",
+            "The Gemini request has fields that cannot be converted to Chat; no upstream connection was made."
+        ));
     }
     Ok(object)
 }
 
 fn validate_gemini_schema(schema: &Value) -> Result<(), String> {
-    let object = schema
-        .as_object()
-        .ok_or("Gemini 参数 schema 必须是对象。")?;
+    let object = schema.as_object().ok_or(pick!(
+        "Gemini 参数 schema 必须是对象。",
+        "The Gemini parameter schema must be an object."
+    ))?;
     if object.contains_key("propertyOrdering")
         || object.get("type").is_some_and(|kind| {
             !matches!(
@@ -442,12 +455,18 @@ fn validate_gemini_schema(schema: &Value) -> Result<(), String> {
         })
         || (object.get("nullable") == Some(&Value::Bool(true)) && !object.contains_key("type"))
     {
-        return Err("Gemini 参数 schema 无法保真转换。".into());
+        return Err(msg!(
+            "Gemini 参数 schema 无法保真转换。",
+            "The Gemini parameter schema cannot be converted without loss."
+        ));
     }
     if let Some(properties) = object.get("properties") {
         for value in properties
             .as_object()
-            .ok_or("Gemini schema properties 无效。")?
+            .ok_or(pick!(
+                "Gemini schema properties 无效。",
+                "The Gemini schema properties are invalid."
+            ))?
             .values()
         {
             validate_gemini_schema(value)?;
@@ -460,10 +479,10 @@ fn validate_gemini_schema(schema: &Value) -> Result<(), String> {
     }
     for key in ["anyOf", "oneOf", "allOf", "prefixItems"] {
         if let Some(children) = object.get(key) {
-            for child in children
-                .as_array()
-                .ok_or("Gemini schema 组合必须是数组。")?
-            {
+            for child in children.as_array().ok_or(pick!(
+                "Gemini schema 组合必须是数组。",
+                "A Gemini schema combination must be an array."
+            ))? {
                 validate_gemini_schema(child)?;
             }
         }
@@ -490,14 +509,17 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
     if let Some(system) = request.get("systemInstruction") {
         if !system.is_string() {
             object_keys(system, &["role", "parts"])?;
-            let parts = system
-                .get("parts")
-                .and_then(Value::as_array)
-                .ok_or("systemInstruction 缺少文本 parts。")?;
+            let parts = system.get("parts").and_then(Value::as_array).ok_or(pick!(
+                "systemInstruction 缺少文本 parts。",
+                "systemInstruction has no text parts."
+            ))?;
             for part in parts {
                 object_keys(part, &["text"])?;
                 if !part.get("text").is_some_and(Value::is_string) {
-                    return Err("systemInstruction 仅支持文本。".into());
+                    return Err(msg!(
+                        "systemInstruction 仅支持文本。",
+                        "systemInstruction only supports text."
+                    ));
                 }
             }
         }
@@ -505,19 +527,24 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
     let contents = request
         .get("contents")
         .and_then(Value::as_array)
-        .ok_or("请求缺少 contents。")?;
+        .ok_or(pick!("请求缺少 contents。", "The request has no contents."))?;
     for content in contents {
         object_keys(content, &["role", "parts"])?;
         let model = match content.get("role") {
             None => false,
             Some(Value::String(role)) if role == "user" => false,
             Some(Value::String(role)) if role == "model" => true,
-            _ => return Err("Gemini 消息 role 无法转换。".into()),
+            _ => {
+                return Err(msg!(
+                    "Gemini 消息 role 无法转换。",
+                    "The Gemini message role cannot be converted."
+                ))
+            }
         };
-        let parts = content
-            .get("parts")
-            .and_then(Value::as_array)
-            .ok_or("Gemini 消息缺少 parts。")?;
+        let parts = content.get("parts").and_then(Value::as_array).ok_or(pick!(
+            "Gemini 消息缺少 parts。",
+            "A Gemini message has no parts."
+        ))?;
         for part in parts {
             let map = object_keys(
                 part,
@@ -528,11 +555,17 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
                 },
             )?;
             if map.len() != 1 {
-                return Err("Gemini 每个 part 必须只有一种受支持内容。".into());
+                return Err(msg!(
+                    "Gemini 每个 part 必须只有一种受支持内容。",
+                    "Each Gemini part must hold exactly one supported kind of content."
+                ));
             }
             if let Some(text) = part.get("text") {
                 if !text.is_string() {
-                    return Err("Gemini text 必须是字符串。".into());
+                    return Err(msg!(
+                        "Gemini text 必须是字符串。",
+                        "Gemini text must be a string."
+                    ));
                 }
             } else if let Some(data) = part.get("inlineData").or_else(|| part.get("fileData")) {
                 let inline = part.get("inlineData").is_some();
@@ -548,21 +581,30 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
                     data.get("mimeType").and_then(Value::as_str),
                     Some("image/png" | "image/jpeg" | "image/gif" | "image/webp")
                 ) {
-                    return Err("Gemini 转换仅支持图片；PDF、音频或其他附件未连接上游。".into());
+                    return Err(msg!(
+                        "Gemini 转换仅支持图片；PDF、音频或其他附件未连接上游。",
+                        "Gemini conversion only supports images; for PDF, audio or other attachments no upstream connection was made."
+                    ));
                 }
                 if inline {
                     if !nonempty_string(data.get("data")) {
-                        return Err("Gemini 图片缺少 data。".into());
+                        return Err(msg!(
+                            "Gemini 图片缺少 data。",
+                            "A Gemini image has no data."
+                        ));
                     }
                 } else {
-                    let uri = data
-                        .get("fileUri")
-                        .and_then(Value::as_str)
-                        .ok_or("Gemini 图片缺少 fileUri。")?;
+                    let uri = data.get("fileUri").and_then(Value::as_str).ok_or(pick!(
+                        "Gemini 图片缺少 fileUri。",
+                        "A Gemini image has no fileUri."
+                    ))?;
                     if !reqwest::Url::parse(uri).is_ok_and(|url| {
                         matches!(url.scheme(), "http" | "https") && url.host_str().is_some()
                     }) {
-                        return Err("Gemini 图片仅支持 HTTP 地址。".into());
+                        return Err(msg!(
+                            "Gemini 图片仅支持 HTTP 地址。",
+                            "Gemini images only support HTTP addresses."
+                        ));
                     }
                 }
             } else if let Some(call) = part.get("functionCall") {
@@ -571,7 +613,10 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
                     || call.get("args").is_some_and(|args| !args.is_object())
                     || call.get("id").is_some_and(|id| !nonempty_string(Some(id)))
                 {
-                    return Err("Gemini functionCall 结构无效。".into());
+                    return Err(msg!(
+                        "Gemini functionCall 结构无效。",
+                        "The Gemini functionCall is malformed."
+                    ));
                 }
             } else if let Some(response) = part.get("functionResponse") {
                 object_keys(response, &["name", "response", "id"])?;
@@ -581,19 +626,28 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
                         .get("id")
                         .is_some_and(|id| !nonempty_string(Some(id)))
                 {
-                    return Err("Gemini functionResponse 结构无效。".into());
+                    return Err(msg!(
+                        "Gemini functionResponse 结构无效。",
+                        "The Gemini functionResponse is malformed."
+                    ));
                 }
             }
         }
     }
     if let Some(tools) = request.get("tools") {
-        let tools = tools.as_array().ok_or("Gemini tools 必须是数组。")?;
+        let tools = tools.as_array().ok_or(pick!(
+            "Gemini tools 必须是数组。",
+            "Gemini tools must be an array."
+        ))?;
         for tool in tools {
             object_keys(tool, &["functionDeclarations"])?;
             let declarations = tool
                 .get("functionDeclarations")
                 .and_then(Value::as_array)
-                .ok_or("Gemini 仅支持 functionDeclarations 工具。")?;
+                .ok_or(pick!(
+                    "Gemini 仅支持 functionDeclarations 工具。",
+                    "Gemini only supports functionDeclarations tools."
+                ))?;
             for declaration in declarations {
                 object_keys(
                     declaration,
@@ -604,19 +658,28 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
                         .get("description")
                         .is_some_and(|v| !v.is_string())
                 {
-                    return Err("Gemini 函数声明结构无效。".into());
+                    return Err(msg!(
+                        "Gemini 函数声明结构无效。",
+                        "The Gemini function declaration is malformed."
+                    ));
                 }
                 if declaration.get("parameters").is_some()
                     && declaration.get("parametersJsonSchema").is_some()
                 {
-                    return Err("Gemini 函数声明只能指定一种参数 schema。".into());
+                    return Err(msg!(
+                        "Gemini 函数声明只能指定一种参数 schema。",
+                        "A Gemini function declaration can only have one parameter schema."
+                    ));
                 }
                 for key in ["parameters", "parametersJsonSchema"] {
                     if let Some(schema) = declaration.get(key) {
                         if key == "parameters" {
                             validate_gemini_schema(schema)?;
                         } else if !schema.is_object() {
-                            return Err("Gemini 函数参数 JSON schema 必须是对象。".into());
+                            return Err(msg!(
+                                "Gemini 函数参数 JSON schema 必须是对象。",
+                                "The JSON schema for Gemini function parameters must be an object."
+                            ));
                         }
                     }
                 }
@@ -635,30 +698,46 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
                 })
             })
         {
-            return Err("Gemini toolConfig 缺少可转换的函数工具。".into());
+            return Err(msg!(
+                "Gemini toolConfig 缺少可转换的函数工具。",
+                "The Gemini toolConfig has no function tool that can be converted."
+            ));
         }
         object_keys(tool_config, &["functionCallingConfig"])?;
-        let config = tool_config
-            .get("functionCallingConfig")
-            .ok_or("Gemini toolConfig 缺少 functionCallingConfig。")?;
+        let config = tool_config.get("functionCallingConfig").ok_or(pick!(
+            "Gemini toolConfig 缺少 functionCallingConfig。",
+            "The Gemini toolConfig has no functionCallingConfig."
+        ))?;
         object_keys(config, &["mode", "allowedFunctionNames"])?;
         let mode = match config.get("mode") {
             None => "AUTO",
             Some(Value::String(mode)) => mode.as_str(),
-            _ => return Err("Gemini 函数调用模式结构无效。".into()),
+            _ => {
+                return Err(msg!(
+                    "Gemini 函数调用模式结构无效。",
+                    "The Gemini function calling mode is malformed."
+                ))
+            }
         };
         if !matches!(mode, "AUTO" | "ANY" | "NONE") {
-            return Err("Gemini 函数调用模式无法转换。".into());
+            return Err(msg!(
+                "Gemini 函数调用模式无法转换。",
+                "The Gemini function calling mode cannot be converted."
+            ));
         }
         if let Some(names) = config.get("allowedFunctionNames") {
-            let names = names
-                .as_array()
-                .ok_or("allowedFunctionNames 必须是数组。")?;
+            let names = names.as_array().ok_or(pick!(
+                "allowedFunctionNames 必须是数组。",
+                "allowedFunctionNames must be an array."
+            ))?;
             if names.iter().any(|name| !nonempty_string(Some(name)))
                 || names.len() > 1
                 || (!names.is_empty() && mode != "ANY")
             {
-                return Err("Gemini 函数允许列表无法保真转换。".into());
+                return Err(msg!(
+                    "Gemini 函数允许列表无法保真转换。",
+                    "The Gemini list of allowed functions cannot be converted without loss."
+                ));
             }
         }
     }
@@ -680,7 +759,10 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
             .get("responseMimeType")
             .is_some_and(|mime| !matches!(mime.as_str(), Some("application/json" | "text/plain")))
         {
-            return Err("Gemini responseMimeType 无法转换。".into());
+            return Err(msg!(
+                "Gemini responseMimeType 无法转换。",
+                "The Gemini responseMimeType cannot be converted."
+            ));
         }
     }
     Ok(())
@@ -690,7 +772,7 @@ pub fn validate_request(request: &Value) -> Result<(), String> {
 pub fn gemini_to_chat(request: &Value, model: &str, stream: bool) -> Result<Value, String> {
     validate_request(request)?;
     let Some(Value::Array(contents)) = request.get("contents") else {
-        return Err("请求缺少 contents。".to_string());
+        return Err(msg!("请求缺少 contents。", "The request has no contents."));
     };
     let mut messages = Vec::new();
     let system = texts(request.get("systemInstruction"));

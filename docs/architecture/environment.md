@@ -30,6 +30,7 @@ TokenLedger 的原则是**按各工具自己的约定找数据**，不发明新�
 |---|---|
 | `APPDATA` / `LOCALAPPDATA` / `ProgramFiles` / `SystemRoot` / `ComSpec` / `USERPROFILE` | Windows 系统目录（后者是 POSIX 一致的用户主目录变量，Windows 上也常被设置） |
 | `HOME` / `PATH` / `APPIMAGE` | 通用：主目录、可执行搜索路径、AppImage 运行信息 |
+| `LC_ALL` / `LC_MESSAGES` / `LANG` | 系统语言。只有命令行读，且只在没写 `--lang`、应用也没记下界面语言时用 |
 | `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` / `XDG_STATE_HOME` | XDG 目录规范 |
 | `COPILOT_HOME` | GitHub Copilot CLI 会话 |
 | `CRUSH_GLOBAL_CONFIG` | Crush 配置 |

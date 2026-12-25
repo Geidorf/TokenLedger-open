@@ -1,4 +1,6 @@
 import { X } from 'lucide-react';
+import { useRef } from 'react';
+import { useExitTransition } from '../hooks/useExitTransition';
 import { useUpdateCheck } from '../hooks/useUpdateCheck';
 import { t } from '../i18n';
 import { hasUpdate, shouldShowUpdateNotice } from '../utils/updateCheck';
@@ -10,10 +12,13 @@ import '../styles/updateNotice.css';
  */
 export function UpdateNotice() {
   const { status, dismissedVersion, dismiss, openReleasePage } = useUpdateCheck();
-  if (!hasUpdate(status) || !shouldShowUpdateNotice(status, dismissedVersion)) return null;
+  const notice = useRef<HTMLDivElement>(null);
+  const shown = hasUpdate(status) && shouldShowUpdateNotice(status, dismissedVersion);
+  useExitTransition(notice, shown);
+  if (!shown) return null;
   const label = t(status.latestIsPrerelease ? 'updateNotice.prerelease' : 'updateNotice.stable', { version: status.latestVersion });
   return (
-    <div className="update-notice" role="status" data-window-drag-block>
+    <div ref={notice} className="update-notice" role="status" data-window-drag-block>
       <a
         className="update-notice-link"
         href={status.releaseUrl}

@@ -116,22 +116,29 @@ pub(super) fn supported_fields(
 ) -> Result<(), String> {
     let object = value
         .as_object()
-        .ok_or_else(|| format!("{context} 必须是对象。"))?;
+        .ok_or_else(|| msg!("{context} 必须是对象。", "{context} must be an object."))?;
     if let Some(key) = object.keys().find(|key| !fields.contains(&key.as_str())) {
-        return Err(format!(
-            "Chat 转换不支持 {context} 字段「{key}」，请选择原生协议供应商。"
+        return Err(msg!(
+            "Chat 转换不支持 {context} 字段「{key}」，请选择原生协议供应商。",
+            "Chat conversion does not support the {context} field “{key}”. Choose a provider with the native protocol."
         ));
     }
     // Historical item identity/lifecycle metadata does not change its content
     // or tool linkage. Admit only known, typed metadata, never arbitrary keys.
     if value.get("id").is_some_and(|v| !v.is_string()) {
-        return Err(format!("{context} id 必须是字符串。"));
+        return Err(msg!(
+            "{context} id 必须是字符串。",
+            "{context} id must be a string."
+        ));
     }
     if value
         .get("status")
         .is_some_and(|v| !matches!(v.as_str(), Some("completed" | "in_progress" | "incomplete")))
     {
-        return Err(format!("{context} status 不是已知状态。"));
+        return Err(msg!(
+            "{context} status 不是已知状态。",
+            "{context} status is not a known status."
+        ));
     }
     Ok(())
 }
@@ -141,8 +148,9 @@ fn empty_annotations(value: &Value, name: &str, context: &str) -> Result<(), Str
         .get(name)
         .is_some_and(|v| !v.as_array().is_some_and(Vec::is_empty))
     {
-        return Err(format!(
-            "Chat 转换不能保留 {context} 的 {name}，请选择原生协议供应商。"
+        return Err(msg!(
+            "Chat 转换不能保留 {context} 的 {name}，请选择原生协议供应商。",
+            "Chat conversion cannot keep {name} of {context}. Choose a provider with the native protocol."
         ));
     }
     Ok(())
@@ -152,7 +160,10 @@ fn empty_annotations(value: &Value, name: &str, context: &str) -> Result<(), Str
 /// Unknown content and server tools cannot be represented by Chat; callers
 /// may select another routing member with a native protocol instead.
 fn validate_responses(request: &Value) -> Result<(), String> {
-    let object = request.as_object().ok_or("Responses 请求必须是对象。")?;
+    let object = request.as_object().ok_or(pick!(
+        "Responses 请求必须是对象。",
+        "A Responses request must be an object."
+    ))?;
     for key in object.keys() {
         if ![
             "model",
@@ -172,34 +183,48 @@ fn validate_responses(request: &Value) -> Result<(), String> {
         ]
         .contains(&key.as_str())
         {
-            return Err(format!(
-                "Chat 转换不支持 Responses 字段「{key}」，请选择原生 Responses 供应商。"
+            return Err(msg!(
+                "Chat 转换不支持 Responses 字段「{key}」，请选择原生 Responses 供应商。",
+                "Chat conversion does not support the Responses field “{key}”. Choose a native Responses provider."
             ));
         }
     }
     if request.get("store").is_some_and(|v| v != &json!(false)) {
-        return Err("Chat 转换不支持 Responses 服务端存储。".into());
+        return Err(msg!(
+            "Chat 转换不支持 Responses 服务端存储。",
+            "Chat conversion does not support Responses server-side storage."
+        ));
     }
     if let Some(value) = request.get("instructions") {
         if !value.is_string() {
-            return Err("instructions 必须是字符串。".into());
+            return Err(msg!(
+                "instructions 必须是字符串。",
+                "instructions must be a string."
+            ));
         }
     }
     if let Some(reasoning) = request.get("reasoning") {
-        let reasoning = reasoning.as_object().ok_or("reasoning 必须是对象。")?;
+        let reasoning = reasoning.as_object().ok_or(pick!(
+            "reasoning 必须是对象。",
+            "reasoning must be an object."
+        ))?;
         if reasoning.keys().any(|key| key != "effort")
             || reasoning.get("effort").is_some_and(|v| !v.is_string())
         {
-            return Err("Chat 转换仅支持 reasoning.effort。".into());
+            return Err(msg!(
+                "Chat 转换仅支持 reasoning.effort。",
+                "Chat conversion only supports reasoning.effort."
+            ));
         }
     }
     fn content(content: &Value, images: bool) -> Result<(), String> {
         if content.is_string() {
             return Ok(());
         }
-        let parts = content
-            .as_array()
-            .ok_or("消息内容必须是字符串或内容块数组。")?;
+        let parts = content.as_array().ok_or(pick!(
+            "消息内容必须是字符串或内容块数组。",
+            "Message content must be a string or an array of content blocks."
+        ))?;
         for part in parts {
             match part.get("type").and_then(Value::as_str) {
                 Some("input_text" | "output_text" | "text")
@@ -208,9 +233,13 @@ fn validate_responses(request: &Value) -> Result<(), String> {
                     supported_fields(
                         part,
                         &["type", "text", "annotations", "id", "status"],
-                        "Responses 文本块",
+                        pick!("Responses 文本块", "Responses text block"),
                     )?;
-                    empty_annotations(part, "annotations", "Responses 文本块")?;
+                    empty_annotations(
+                        part,
+                        "annotations",
+                        pick!("Responses 文本块", "Responses text block"),
+                    )?;
                 }
                 Some("input_image")
                     if images && part.get("image_url").is_some_and(Value::is_string) =>
@@ -218,18 +247,22 @@ fn validate_responses(request: &Value) -> Result<(), String> {
                     supported_fields(
                         part,
                         &["type", "image_url", "detail", "id", "status"],
-                        "Responses 图片块",
+                        pick!("Responses 图片块", "Responses image block"),
                     )?;
                     if part
                         .get("detail")
                         .is_some_and(|v| !matches!(v.as_str(), Some("auto" | "low" | "high")))
                     {
-                        return Err("图片 detail 不受支持。".into());
+                        return Err(msg!(
+                            "图片 detail 不受支持。",
+                            "The image detail is not supported."
+                        ));
                     }
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(msg!(
                         "Chat 转换不支持或无法解析内容块：{}。",
+                        "Chat conversion does not support or cannot parse the content block: {}.",
                         part.get("type").unwrap_or(&Value::Null)
                     ))
                 }
@@ -248,17 +281,21 @@ fn validate_responses(request: &Value) -> Result<(), String> {
                     supported_fields(
                         item,
                         &["type", "role", "content", "id", "status"],
-                        "Responses 消息项",
+                        pick!("Responses 消息项", "Responses message"),
                     )?;
                     let role = item
                         .get("role")
                         .and_then(Value::as_str)
-                        .ok_or("消息缺少 role。")?;
+                        .ok_or(pick!("消息缺少 role。", "A message has no role."))?;
                     if !["user", "assistant", "developer", "system"].contains(&role) {
-                        return Err("消息 role 不受支持。".into());
+                        return Err(msg!(
+                            "消息 role 不受支持。",
+                            "The message role is not supported."
+                        ));
                     }
                     content(
-                        item.get("content").ok_or("消息缺少 content。")?,
+                        item.get("content")
+                            .ok_or(pick!("消息缺少 content。", "A message has no content."))?,
                         role == "user",
                     )?;
                 }
@@ -268,10 +305,14 @@ fn validate_responses(request: &Value) -> Result<(), String> {
                     } else {
                         &["type", "call_id", "name", "input", "id", "status"][..]
                     };
-                    supported_fields(item, fields, "Responses 工具调用")?;
+                    supported_fields(
+                        item,
+                        fields,
+                        pick!("Responses 工具调用", "Responses tool call"),
+                    )?;
                     for key in ["call_id", "name"] {
                         if !item.get(key).is_some_and(Value::is_string) {
-                            return Err(format!("工具调用缺少 {key}。"));
+                            return Err(msg!("工具调用缺少 {key}。", "A tool call has no {key}."));
                         }
                     }
                     let key = if item["type"] == "function_call" {
@@ -280,19 +321,31 @@ fn validate_responses(request: &Value) -> Result<(), String> {
                         "input"
                     };
                     if !item.get(key).is_some_and(Value::is_string) {
-                        return Err(format!("工具调用 {key} 必须是字符串。"));
+                        return Err(msg!(
+                            "工具调用 {key} 必须是字符串。",
+                            "The tool call’s {key} must be a string."
+                        ));
                     }
                 }
                 "function_call_output" | "custom_tool_call_output" => {
                     supported_fields(
                         item,
                         &["type", "call_id", "output", "id", "status"],
-                        "Responses 工具结果",
+                        pick!("Responses 工具结果", "Responses tool result"),
                     )?;
                     if !item.get("call_id").is_some_and(Value::is_string) {
-                        return Err("工具结果缺少 call_id。".into());
+                        return Err(msg!(
+                            "工具结果缺少 call_id。",
+                            "A tool result has no call_id."
+                        ));
                     }
-                    content(item.get("output").ok_or("工具结果缺少 output。")?, false)?;
+                    content(
+                        item.get("output").ok_or(pick!(
+                            "工具结果缺少 output。",
+                            "A tool result has no output."
+                        ))?,
+                        false,
+                    )?;
                 }
                 // Empty summaries contain no information. Nonempty or encrypted
                 // reasoning must go to a native Responses member.
@@ -305,53 +358,84 @@ fn validate_responses(request: &Value) -> Result<(), String> {
                     supported_fields(
                         item,
                         &["type", "summary", "id", "status"],
-                        "Responses reasoning 项",
+                        pick!("Responses reasoning 项", "Responses reasoning item"),
                     )?;
                 }
-                kind => return Err(format!("Chat 转换不支持 Responses 输入类型「{kind}」。")),
+                kind => {
+                    return Err(msg!(
+                        "Chat 转换不支持 Responses 输入类型「{kind}」。",
+                        "Chat conversion does not support the Responses input type “{kind}”."
+                    ))
+                }
             }
         }
     }
     let mut names = HashSet::new();
     if let Some(tools) = request.get("tools") {
-        for tool in tools.as_array().ok_or("tools 必须是数组。")? {
+        for tool in tools
+            .as_array()
+            .ok_or(pick!("tools 必须是数组。", "tools must be an array."))?
+        {
             let kind = tool
                 .get("type")
                 .and_then(Value::as_str)
-                .ok_or("工具缺少 type。")?;
+                .ok_or(pick!("工具缺少 type。", "A tool has no type."))?;
             if !["function", "custom"].contains(&kind) {
-                return Err(format!("Chat 转换不支持服务端工具「{kind}」。"));
+                return Err(msg!(
+                    "Chat 转换不支持服务端工具「{kind}」。",
+                    "Chat conversion does not support the server tool “{kind}”."
+                ));
             }
             let fields = if kind == "function" {
                 &["type", "name", "parameters", "description", "strict"][..]
             } else {
                 &["type", "name", "description", "format"][..]
             };
-            supported_fields(tool, fields, "Responses 工具定义")?;
+            supported_fields(
+                tool,
+                fields,
+                pick!("Responses 工具定义", "Responses tool definition"),
+            )?;
             if tool.get("description").is_some_and(|v| !v.is_string()) {
-                return Err("工具 description 必须是字符串。".into());
+                return Err(msg!(
+                    "工具 description 必须是字符串。",
+                    "A tool’s description must be a string."
+                ));
             }
             if tool.get("strict").is_some_and(|v| !v.is_boolean()) {
-                return Err("工具 strict 必须是布尔值。".into());
+                return Err(msg!(
+                    "工具 strict 必须是布尔值。",
+                    "A tool’s strict must be a boolean."
+                ));
             }
             if let Some(format) = tool.get("format") {
-                supported_fields(format, &["type"], "Responses 自定义工具格式")?;
+                supported_fields(
+                    format,
+                    &["type"],
+                    pick!("Responses 自定义工具格式", "Responses custom tool format"),
+                )?;
             }
             let name = tool
                 .get("name")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                .ok_or("工具缺少 name。")?;
+                .ok_or(pick!("工具缺少 name。", "A tool has no name."))?;
             names.insert(name);
             if tool.get("parameters").is_some_and(|v| !v.is_object()) {
-                return Err("工具 parameters 必须是对象。".into());
+                return Err(msg!(
+                    "工具 parameters 必须是对象。",
+                    "A tool’s parameters must be an object."
+                ));
             }
             if kind == "custom"
                 && tool
                     .get("format")
                     .is_some_and(|v| v.get("type").and_then(Value::as_str) != Some("text"))
             {
-                return Err("Chat 转换不支持自定义工具 grammar 格式。".into());
+                return Err(msg!(
+                    "Chat 转换不支持自定义工具 grammar 格式。",
+                    "Chat conversion does not support grammar formats for custom tools."
+                ));
             }
         }
     }
@@ -369,10 +453,18 @@ fn validate_responses(request: &Value) -> Result<(), String> {
                     .get("name")
                     .and_then(Value::as_str)
                     .is_some_and(|name| names.contains(name)) => {}
-            _ => return Err("Chat 转换不支持 tool_choice 或其工具不存在。".into()),
+            _ => {
+                return Err(msg!(
+                "Chat 转换不支持 tool_choice 或其工具不存在。",
+                "Chat conversion does not support this tool_choice, or its tool does not exist."
+            ))
+            }
         }
         if names.is_empty() && choice != "none" {
-            return Err("tool_choice 要求至少一个工具。".into());
+            return Err(msg!(
+                "tool_choice 要求至少一个工具。",
+                "tool_choice needs at least one tool."
+            ));
         }
     }
     Ok(())
@@ -389,7 +481,10 @@ pub fn responses_to_chat(
         .is_some_and(|value| !value.is_null())
     {
         return Err(
-            "经 Chat 接口转换时不支持 previous_response_id，请让客户端发送完整上下文。".to_string(),
+            msg!(
+                "经 Chat 接口转换时不支持 previous_response_id，请让客户端发送完整上下文。",
+                "previous_response_id is not supported when converting to the Chat API. Have the client send the full context."
+            ),
         );
     }
     let mut messages = Vec::new();
@@ -449,7 +544,7 @@ pub fn responses_to_chat(
                 }
             }
         }
-        _ => return Err("请求缺少 input。".to_string()),
+        _ => return Err(msg!("请求缺少 input。", "The request has no input.")),
     }
 
     let mut body = Map::new();

@@ -15,6 +15,8 @@ import {
   WIDGET_RANGES,
   WIDGET_THEMES,
   parseTrayHoverDelay,
+  parseWidgetThemeMode,
+  rememberWidgetTheme,
   widgetConfigFromSettings,
   widgetSettingKeys,
   type WidgetSurface,
@@ -144,7 +146,11 @@ function WidgetContentGroup(props: ContentGroupProps) {
           aria-label={t('widgetSection.theme.aria', { surface: surfaceName })}
           value={config.theme}
           disabled={busy.settings}
-          onChange={(event) => save.change(keys.theme, event.target.value)}
+          onChange={(event) => {
+            // 挂件窗口可能还没开过：先替它记下，第一次打开就是这个底色。
+            rememberWidgetTheme(surface, parseWidgetThemeMode(event.target.value));
+            save.change(keys.theme, event.target.value);
+          }}
         >
           {WIDGET_THEMES.map((item) => (
             <option key={item.id} value={item.id}>

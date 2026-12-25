@@ -16,7 +16,7 @@ export interface RingGeometry {
   stroke: number;
   radius: number;
   circumference: number;
-  /** 弧长；可用 0% 时为 0（不画弧，圆头线帽会把 0 长画成一个点）。 */
+  /** 弧长；可用 0% 时为 0。 */
   arc: number;
 }
 
@@ -59,9 +59,11 @@ export function LedgerRing({ size, available, level, stale = false, unavailable 
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} focusable="false">
         <circle className="wl-ring-track" cx={center} cy={center} r={geometry.radius} strokeWidth={geometry.stroke} />
-        {available !== null && geometry.arc > 0 && (
+        {available !== null && (
           <circle
             className="wl-ring-arc"
+            // 用到 0% 时弧还在，长度是 0：读数回升时从头长出来。圆头线帽会把 0 长画成一个点，此时改平头。
+            data-empty={geometry.arc === 0 || undefined}
             cx={center}
             cy={center}
             r={geometry.radius}

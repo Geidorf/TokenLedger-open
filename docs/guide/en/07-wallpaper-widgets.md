@@ -42,7 +42,7 @@ Long-press an empty spot on your home screen › Widgets › TokenLedger to add 
 | Quota rings | 2×2 | Available share for two quota sources as rings |
 | One-line usage | 4×1 | Effective tokens, estimated cost and data time |
 | Combined | 4×2 | Quota rings plus tokens and cost |
-| Quota bars | 4×3 | One row per quota window with the available percentage and time to reset; can add the latest gateway route |
+| Quota bars | 4×3 | One row per quota window, tightest first, with the available percentage and time to reset; can add the latest gateway route |
 | Live routing | 4×3, minimum 4×2 | A static routing snapshot and the latest 3 calls, with the data time in the header |
 
 <p>
@@ -50,7 +50,9 @@ Long-press an empty spot on your home screen › Widgets › TokenLedger to add 
   <img src="../images/android/widget-combo.png" alt="Combined widget" width="300">
 </p>
 
-Widget percentages are always the **available** quota. Stale data is marked as waiting for refresh, with the observation date. Turning on **Hide cost** in the app hides amounts in widgets too.
+Widget percentages are always the **available** quota. The ones with the least left come first, and anything that doesn't fit is counted as "+N". Stale data is marked as waiting for refresh, with the observation date. Turning on **Hide cost** in the app hides amounts in widgets too.
+
+Widgets update in the background about every 30 minutes without opening the app; battery saving can slow this down. If no new data has arrived after midnight, "Today" is replaced by the date of the data (for example "12-24"), so yesterday's numbers are never shown as today's. If a widget stops updating, open the app and check whether you need to sign in again.
 
 When adding a **Live routing** card, choose System, Light or Dark for that instance, then save to refresh it. Cancel or Back leaves the theme unchanged. If your launcher offers a configure or edit action, long-press an existing card to change its theme. Each instance keeps its own choice; older instances without a saved choice continue to follow the system.
 

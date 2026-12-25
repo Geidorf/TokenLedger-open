@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ActionLabel } from '../../components/ActionLabel';
+import { DisclosureNote } from '../../components/Disclosure';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { legacyInspect, legacyRestore } from './api';
 import { useBusyAction } from '../../hooks/useBusyAction';
@@ -60,7 +62,7 @@ export function LegacyRestoreCard({ onConfirm, onResolved, allowGatewayChoice = 
       {pending ? (
         <>
           <p className="mw-caption">{t('legacy.found', { unconfirmed: view.state === 'pending' || view.state === 'indeterminate' ? t('legacy.unconfirmed') : '', next: allowGatewayChoice ? t('legacy.nextGateway') : t('legacy.nextDirect') })}</p>
-          {view.reason && <p className="mw-note is-warning">{view.reason}</p>}
+          <DisclosureNote className="mw-note is-warning">{view.reason}</DisclosureNote>
           <div className="mw-form-actions">
             <button type="button" className="mw-btn is-primary" disabled={busy || !view.canRestore} onClick={() => void resolve(false, false)}>{t('legacy.restoreRecommended')}</button>
             {allowGatewayChoice && <button type="button" className="mw-btn" disabled={busy || !view.canRestore} onClick={() => void resolve(false, true)}>{t('legacy.restoreThenChoose')}</button>}
@@ -68,9 +70,9 @@ export function LegacyRestoreCard({ onConfirm, onResolved, allowGatewayChoice = 
           </div>
         </>
       ) : view && <p className="mw-caption">{t('legacy.kept', { n: view.profileCount, state: view.state === 'kept' ? t('legacy.state.kept') : view.state === 'restored' ? t('legacy.state.restored') : t('legacy.state.none') })}</p>}
-      {result && <p className="mw-note" role="status">{result}</p>}
-      {error && <p className="mw-note is-danger" role="alert">{error}</p>}
-      {(pending || error) && <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={() => void inspect()}>{busy ? t('legacy.checking') : t('legacy.recheck')}</button>}
+      <DisclosureNote className="mw-note" role="status">{result}</DisclosureNote>
+      <DisclosureNote className="mw-note is-danger" role="alert">{error}</DisclosureNote>
+      {(pending || error) && <button type="button" className="mw-btn is-ghost" disabled={busy} onClick={() => void inspect()}><ActionLabel now={busy && { text: t('legacy.checking') }}>{t('legacy.recheck')}</ActionLabel></button>}
     </section>
   );
 }

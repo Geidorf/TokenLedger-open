@@ -227,6 +227,29 @@ fn each_platform_gets_its_own_message_shape() {
 }
 
 #[test]
+fn english_messages_have_no_chinese_on_any_platform() {
+    use crate::language::{has_chinese, with_lang, Lang};
+    with_lang(Lang::En, || {
+        let msg = MessageText {
+            cost: Some("$40.00 used of $50.00".to_string()),
+            ..test_message()
+        };
+        for (platform, url) in [
+            (WebhookPlatform::Feishu, FEISHU),
+            (WebhookPlatform::Dingtalk, DINGTALK),
+            (WebhookPlatform::Wecom, WECOM),
+            (WebhookPlatform::Slack, SLACK),
+            (WebhookPlatform::Discord, DISCORD),
+            (WebhookPlatform::Generic, "https://example.com/hook"),
+        ] {
+            let request = build_request(platform, url, None, &msg, 1_700_000_000_123).unwrap();
+            assert!(request.body.contains("Webhook connected"));
+            assert!(!has_chinese(&request.body), "{}", request.body);
+        }
+    });
+}
+
+#[test]
 fn long_text_is_cut_for_every_platform() {
     let long = MessageText {
         body: "长".repeat(5_000),

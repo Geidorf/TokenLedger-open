@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import '../styles/dashboardDisplayPreferences.css';
 import { t } from '../i18n';
 import { FOCUSABLE_SELECTOR, focusablesWithin } from '../utils/focusTrap';
 import { watchOutsidePress } from '../utils/outsidePress';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
+import { useMovedItems } from '../hooks/useMovedItems';
+import { ActionLabel } from './ActionLabel';
 import { useExitTransition } from '../hooks/useExitTransition';
+import { MoveButtons } from './MoveButtons';
 
 export interface DisplayPreferenceItem {
   id: string;
@@ -31,9 +34,11 @@ function PreferenceRows({ items, onVisible, onMove }: {
   items: DisplayPreferenceItem[];
   onVisible: (id: string, visible: boolean) => void; onMove: (id: string, direction: -1 | 1) => void;
 }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  useMovedItems(listRef, items.map(item => item.id).join());
   const visibleCount = items.filter(item => item.visible).length;
   const keep = t('displayPref.keepOne.source');
-  return <div className="dashboard-preference-list" aria-label={t('displayPref.listAria')}>
+  return <div ref={listRef} className="dashboard-preference-list" aria-label={t('displayPref.listAria')}>
     {items.map((item, index) => <div className="dashboard-preference-row" key={item.id}>
       <button type="button" className="dashboard-preference-toggle" role="switch" aria-checked={item.visible}
         disabled={item.visible && visibleCount === 1}
@@ -46,8 +51,9 @@ function PreferenceRows({ items, onVisible, onMove }: {
       </button>
       <span className="dashboard-preference-label">{item.label}</span>
       <div className="dashboard-preference-move">
-        <button type="button" aria-label={t('displayPref.moveUp', { label: item.label })} disabled={index === 0} onClick={() => onMove(item.id, -1)}><ArrowUp /></button>
-        <button type="button" aria-label={t('displayPref.moveDown', { label: item.label })} disabled={index === items.length - 1} onClick={() => onMove(item.id, 1)}><ArrowDown /></button>
+        <MoveButtons index={index} count={items.length} onMove={(by) => onMove(item.id, by)}
+          up={t('displayPref.moveUp', { label: item.label })}
+          down={t('displayPref.moveDown', { label: item.label })} />
       </div>
     </div>)}
   </div>;
@@ -195,7 +201,7 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
   const dialog = <div ref={overlayRef} className="modal-overlay dashboard-preferences-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialogRef} className="modal-content dashboard-preferences-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboard-preferences-title" tabIndex={-1}>
       <header className="modal-header dashboard-preferences-header"><div><SlidersHorizontal aria-hidden="true" /><h2 id="dashboard-preferences-title">{t('displayPref.title')}</h2><p>{t('displayPref.description')}</p></div>
-        <button ref={closeRef} type="button" className="modal-close" aria-label={t('displayPref.close')} onClick={onClose}><X /></button></header>
+        <button ref={closeRef} type="button" className="modal-close" aria-label={t('displayPref.close')} onClick={onClose}><X aria-hidden="true" /></button></header>
       <section className="dashboard-preferences-panel" aria-labelledby="dashboard-preferences-title">
         {props.sources.length
           ? <PreferenceRows items={props.sources} onVisible={props.onSourceVisible} onMove={props.onSourceMove} />
@@ -225,7 +231,7 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
               aria-busy={resetting || undefined}
               onClick={() => void handleConfirmReset()}
             >
-              {resetting ? t('displayPref.resetting') : t('displayPref.resetConfirm')}
+              <ActionLabel now={resetting && { text: t('displayPref.resetting') }}>{t('displayPref.resetConfirm')}</ActionLabel>
             </button>
           </span>
         ) : (
@@ -235,7 +241,7 @@ function PreferencesDialog(props: Omit<DashboardDisplayPreferencesDialogProps, '
             className="ghost-inline"
             onClick={requestResetConfirm}
           >
-            <RotateCcw />{t('displayPref.reset')}
+            <RotateCcw size={15} aria-hidden="true" />{t('displayPref.reset')}
           </button>
         )}
         <button ref={doneRef} type="button" className="secondary-inline" onClick={onClose}>{t('displayPref.done')}</button>

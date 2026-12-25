@@ -113,7 +113,12 @@ pub fn export_to(
     let _guard = busy_lock();
     let bundle = collect(app, gateway)?;
     let sealed = seal_bundle(&bundle, passphrase, iterations)?;
-    fs::create_dir_all(dir).map_err(|error| format!("创建备份文件夹失败：{error}"))?;
+    fs::create_dir_all(dir).map_err(|error| {
+        msg!(
+            "创建备份文件夹失败：{error}",
+            "Could not create the backup folder: {error}"
+        )
+    })?;
     let mut path = dir.join(file_name(prefix, Local::now()));
     let mut n = 2;
     while path.exists() {
@@ -149,7 +154,12 @@ pub fn list_files(dir: &Path) -> Result<Vec<BackupFile>, String> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("读取备份文件夹失败：{error}")),
+        Err(error) => {
+            return Err(msg!(
+                "读取备份文件夹失败：{error}",
+                "Could not read the backup folder: {error}"
+            ))
+        }
     };
     let mut files: Vec<(std::time::SystemTime, BackupFile)> = entries
         .flatten()
@@ -255,7 +265,12 @@ fn unique_key_index(columns: &[String]) -> Result<usize, String> {
     columns
         .iter()
         .position(|column| column == "unique_key")
-        .ok_or_else(|| "备份里的账本缺少去重键。".to_string())
+        .ok_or_else(|| {
+            msg!(
+                "备份里的账本缺少去重键。",
+                "The ledger in the backup has no deduplication key."
+            )
+        })
 }
 
 /// 恢复行最终归属的设备。本机旧别名统一归到当前随机设备 ID；外机显式 ID
@@ -281,7 +296,7 @@ impl Provenance {
         let current = local
             .first()
             .cloned()
-            .ok_or_else(|| "无法识别当前设备。".to_string())?;
+            .ok_or_else(|| msg!("无法识别当前设备。", "This device is not recognized."))?;
         let bundle_owner = if bundle_machine.is_empty() {
             String::new()
         } else if local.iter().any(|id| id == bundle_machine) {
@@ -468,8 +483,12 @@ fn settings_sides(
     incoming: &Value,
 ) -> Result<(AppSettings, AppSettings), String> {
     let current = settings::load_settings_result(app)?;
-    let incoming = serde_json::from_value(incoming.clone())
-        .map_err(|_| "备份里的设置无法识别。".to_string())?;
+    let incoming = serde_json::from_value(incoming.clone()).map_err(|_| {
+        msg!(
+            "备份里的设置无法识别。",
+            "The settings in the backup are not recognized."
+        )
+    })?;
     let restored = settings::restored_settings(&current, incoming);
     Ok((current, restored))
 }
@@ -515,10 +534,18 @@ fn merged_overrides(
 /// The ids rows of this computer carry: its device id, then the host names
 /// it migrated from (backups made before the device id name the host).
 fn own_machine_ids(conn: &Connection) -> Result<Vec<String>, String> {
-    let device = crate::device_identity::for_connection(conn)
-        .map_err(|error| format!("无法识别当前设备：{error}"))?;
-    let mut ids = crate::device_identity::legacy_machine_ids(conn, &device)
-        .map_err(|error| format!("读取设备迁移记录失败：{error}"))?;
+    let device = crate::device_identity::for_connection(conn).map_err(|error| {
+        msg!(
+            "无法识别当前设备：{error}",
+            "This device is not recognized: {error}"
+        )
+    })?;
+    let mut ids = crate::device_identity::legacy_machine_ids(conn, &device).map_err(|error| {
+        msg!(
+            "读取设备迁移记录失败：{error}",
+            "Could not read the device move record: {error}"
+        )
+    })?;
     ids.insert(0, device);
     Ok(ids)
 }
@@ -735,11 +762,20 @@ pub fn snapshot(app: &AppContext, gateway_dir: &Path) -> Result<PathBuf, String>
     ));
     private_dir(&root)
         .and_then(|_| private_dir(&dir.join("gateway")))
-        .map_err(|error| format!("创建恢复前快照失败：{error}"))?;
+        .map_err(|error| {
+            msg!(
+                "创建恢复前快照失败：{error}",
+                "Could not create a snapshot before restoring: {error}"
+            )
+        })?;
     let db_path = app.db_path();
     if db_path.exists() {
-        vacuum_into(&db_path, &dir.join("tokenboard.db"))
-            .map_err(|error| format!("保存恢复前的账本快照失败：{error}"))?;
+        vacuum_into(&db_path, &dir.join("tokenboard.db")).map_err(|error| {
+            msg!(
+                "保存恢复前的账本快照失败：{error}",
+                "Could not save the ledger snapshot before restoring: {error}"
+            )
+        })?;
     }
     let accounting_file = gateway_dir.join(accounting::FILE);
     if accounting_file.exists() {
@@ -747,7 +783,12 @@ pub fn snapshot(app: &AppContext, gateway_dir: &Path) -> Result<PathBuf, String>
             &accounting_file,
             &dir.join("gateway").join(accounting::FILE),
         )
-        .map_err(|error| format!("保存恢复前的网关记账快照失败：{error}"))?;
+        .map_err(|error| {
+            msg!(
+                "保存恢复前的网关记账快照失败：{error}",
+                "Could not save the gateway ledger snapshot before restoring: {error}"
+            )
+        })?;
     }
     for name in SNAPSHOT_FILES {
         let source = match name.strip_prefix("gateway/") {
@@ -755,8 +796,12 @@ pub fn snapshot(app: &AppContext, gateway_dir: &Path) -> Result<PathBuf, String>
             None => app.app_data_dir().join(name),
         };
         if source.is_file() {
-            fs::copy(&source, dir.join(name))
-                .map_err(|error| format!("保存恢复前快照失败：{error}"))?;
+            fs::copy(&source, dir.join(name)).map_err(|error| {
+                msg!(
+                    "保存恢复前快照失败：{error}",
+                    "Could not save a snapshot before restoring: {error}"
+                )
+            })?;
         }
     }
     prune_snapshots(&root);
@@ -792,12 +837,21 @@ fn restore_ledger(
     let mut conn = db::get_connection(db_path).map_err(|error| error.to_string())?;
     let tx = conn
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(|error| format!("写入账本失败：{error}"))?;
+        .map_err(|error| {
+            msg!(
+                "写入账本失败：{error}",
+                "Could not write the ledger: {error}"
+            )
+        })?;
     let shared = shared_cumulative_sources(&tx, cumulative)?;
     let added = import_ledger(&tx, ledger, &shared, bundle_machine)?;
     import_cumulative(&tx, cumulative, &shared)?;
-    tx.commit()
-        .map_err(|error| format!("写入账本失败：{error}"))?;
+    tx.commit().map_err(|error| {
+        msg!(
+            "写入账本失败：{error}",
+            "Could not write the ledger: {error}"
+        )
+    })?;
     Ok(added)
 }
 
@@ -859,7 +913,12 @@ fn import_ledger(
                 // older backup) is skipped; the rest still comes in.
                 Err(rusqlite::Error::SqliteFailure(error, _))
                     if error.code == rusqlite::ErrorCode::ConstraintViolation => {}
-                Err(error) => return Err(format!("写入账本失败：{error}")),
+                Err(error) => {
+                    return Err(msg!(
+                        "写入账本失败：{error}",
+                        "Could not write the ledger: {error}"
+                    ))
+                }
             }
         }
     }
@@ -957,7 +1016,12 @@ fn import_cumulative(
                 Ok(_) => {}
                 Err(rusqlite::Error::SqliteFailure(error, _))
                     if error.code == rusqlite::ErrorCode::ConstraintViolation => {}
-                Err(error) => return Err(format!("写入扫描状态失败：{error}")),
+                Err(error) => {
+                    return Err(msg!(
+                        "写入扫描状态失败：{error}",
+                        "Could not write the scan state: {error}"
+                    ))
+                }
             }
         }
     }
@@ -1037,7 +1101,7 @@ fn restore_groups(
                 Ok(_) => result.groups_added += 1,
                 Err(error) => {
                     failed.push(*group);
-                    errors.push(format!("{}：{error}", group.id));
+                    errors.push(msg!("{}：{error}", "{}: {error}", group.id));
                 }
             }
         }
@@ -1143,8 +1207,12 @@ pub fn apply(
     }
     if sections.settings {
         if let Some(incoming) = &bundle.settings {
-            let incoming: AppSettings = serde_json::from_value(incoming.clone())
-                .map_err(|_| "备份里的设置无法识别。".to_string())?;
+            let incoming: AppSettings = serde_json::from_value(incoming.clone()).map_err(|_| {
+                msg!(
+                    "备份里的设置无法识别。",
+                    "The settings in the backup are not recognized."
+                )
+            })?;
             let changes = settings::restore_backup_settings(app, incoming, |current, restored| {
                 setup::merge(current, restored, &default_settings(), policy)
             })?;
@@ -1188,14 +1256,26 @@ fn secrets() -> crate::gateway::KeyringSecrets {
 }
 
 fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
-    crate::app_windows::require_main(window.label(), "备份与恢复只允许主窗口调用。")
+    crate::app_windows::require_main(
+        window.label(),
+        pick!(
+            "备份与恢复只允许主窗口调用。",
+            "Only the main window can back up and restore."
+        ),
+    )
 }
 
 async fn blocking<T: Send + 'static>(
     task: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     // 带原文：给用户看（ADR-ARCH-441）。
-    crate::blocking_task::run_blocking(task, |error| format!("备份任务异常结束：{error}")).await
+    crate::blocking_task::run_blocking(task, |error| {
+        msg!(
+            "备份任务异常结束：{error}",
+            "The backup task ended unexpectedly: {error}"
+        )
+    })
+    .await
 }
 
 fn emit_stats_updated(app_handle: &tauri::AppHandle) {
@@ -1275,7 +1355,10 @@ pub struct OpenInput {
 fn open_path(input: &OpenInput) -> Result<(Bundle, String), String> {
     let path = PathBuf::from(input.path.trim());
     if !path.is_absolute() {
-        return Err("请填写备份文件的完整路径。".to_string());
+        return Err(msg!(
+            "请填写备份文件的完整路径。",
+            "Enter the full path of the backup file."
+        ));
     }
     let sealed = read_sealed(&path)?;
     let digest = digest(&sealed);
@@ -1335,7 +1418,10 @@ pub async fn local_backup_apply(
             passphrase: input.passphrase,
         })?;
         if !digest.eq_ignore_ascii_case(input.digest.trim()) {
-            return Err("备份文件在预览之后变了，请重新预览再恢复。".to_string());
+            return Err(msg!(
+                "备份文件在预览之后变了，请重新预览再恢复。",
+                "The backup file changed after the preview. Preview it again before restoring."
+            ));
         }
         let result = apply(
             &app,

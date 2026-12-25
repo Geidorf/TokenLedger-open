@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { LocalizedText } from '../i18n/localizedText';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -9,6 +9,7 @@ import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects'
 import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { reportError } from '../utils/reportError';
 import { useSessionSort } from './useSessionSort';
+import { causeText } from '../utils/errorText';
 
 /**
  * Debounce for background refreshes. One scan or sync can emit several
@@ -50,8 +51,14 @@ export function behaviorRangeBounds(range: RangeKey, customRange: CustomDateRang
   return {};
 }
 
-function sameBehaviorSnapshot(previous: BehaviorAnalysisResponse | null, next: BehaviorAnalysisResponse): boolean {
-  return previous !== null && JSON.stringify(previous) === JSON.stringify(next);
+/** The dates to send and the identity of the query they belong to. */
+function behaviorQuery(range: RangeKey, customRange: CustomDateRange | null, timezone: string, dayStartHour: number, projectFilter: readonly string[]) {
+  const bounds = behaviorRangeBounds(range, customRange);
+  return { bounds, key: JSON.stringify([range, bounds.start ?? null, bounds.end ?? null, bounds.byDayStart ?? false, timezone, dayStartHour, projectFilter]) };
+}
+
+function sameBehaviorSnapshot(previous: BehaviorAnalysisResponse, next: BehaviorAnalysisResponse): boolean {
+  return JSON.stringify(previous) === JSON.stringify(next);
 }
 
 /**
@@ -75,12 +82,22 @@ export function useBehaviorAnalysis({
   dayStartHour = 0,
   active = true,
 }: { scope: DataScope; range: RangeKey; customRange: CustomDateRange | null; timezone: string; dayStartHour?: number; active?: boolean }) {
-  const [data, setData] = useState<BehaviorAnalysisResponse | null>(null);
+  const [result, setResult] = useState<{ queryKey: string; response: BehaviorAnalysisResponse } | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<LocalizedText | null>(null);
+  const [failure, setFailure] = useState<{ queryKey: string; text: LocalizedText } | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [projectFilter, setProjectFilterState] = useState<string[]>([]);
+  const query = useMemo(
+    () => behaviorQuery(range, customRange, timezone, dayStartHour, projectFilter),
+    [range, customRange, timezone, dayStartHour, projectFilter],
+  );
+  // The render that brings a new query still has the old result in state: checked here, not
+  // only cleared in the effect below, so the page never takes it for the new range and can
+  // keep it on screen as what it is (useHeldFrame).
+  const data = result?.queryKey === query.key ? result.response : null;
+  const error = failure?.queryKey === query.key ? failure.text : null;
+  // 会话排序不进查询身份：换排序只换排行，其余数字不变，旧结果留到新结果到达。
   const { sort: sessionSort } = useSessionSort();
   const requestId = useRef(0);
   // Query identity of the result currently held in `data`.
@@ -114,9 +131,9 @@ export function useBehaviorAnalysis({
       inFlight.current = false;
       setLoading(false);
       setRefreshing(false);
-      setData(null);
+      setResult(null);
       setUpdatedAt(null);
-      setError(message);
+      setFailure(message && { queryKey: query.key, text: message });
     };
     if (!active) {
       reset(null);
@@ -126,23 +143,21 @@ export function useBehaviorAnalysis({
       reset({ key: 'behavior.localOnly' });
       return;
     }
-    const bounds = behaviorRangeBounds(range, customRange);
+    const { key: queryKey, bounds } = query;
     if (range === 'custom' && (!bounds.start || !bounds.end)) {
       reset({ key: 'behavior.needDateRange' });
       return;
     }
-    // 会话排序不进查询身份：换排序只换排行，其余数字不变，旧结果留到新结果到达。
-    const queryKey = JSON.stringify([range, bounds.start ?? null, bounds.end ?? null, bounds.byDayStart ?? false, timezone, dayStartHour, projectFilter]);
     if (dataQueryKey.current === queryKey) {
       setRefreshing(true);
     } else {
       dataQueryKey.current = null;
       loadedDay.current = null;
-      setData(null);
+      setResult(null);
       setUpdatedAt(null);
       setRefreshing(false);
       setLoading(true);
-      setError(null);
+      setFailure(null);
     }
     inFlight.current = true;
     await listenerReady.current;
@@ -174,12 +189,12 @@ export function useBehaviorAnalysis({
       if (!isCurrentRequest(requestId, id)) return;
       dataQueryKey.current = queryKey;
       loadedDay.current = { timezone, turnover, day };
-      setData((previous) => (sameBehaviorSnapshot(previous, response) ? previous : response));
+      setResult((previous) => (previous?.queryKey === queryKey && sameBehaviorSnapshot(previous.response, response) ? previous : { queryKey, response }));
       setUpdatedAt(new Date().toISOString());
-      setError(null);
+      setFailure(null);
     } catch (cause) {
-      const { message } = reportError(cause, 'behavior-analysis', String(cause));
-      if (isCurrentRequest(requestId, id)) setError({ key: 'behavior.loadFailed', vars: { message } });
+      const { message } = reportError(cause, 'behavior-analysis', causeText(cause));
+      if (isCurrentRequest(requestId, id)) setFailure({ queryKey, text: { key: 'behavior.loadFailed', vars: { message } } });
     } finally {
       if (isCurrentRequest(requestId, id)) {
         inFlight.current = false;
@@ -188,7 +203,7 @@ export function useBehaviorAnalysis({
         backgroundRefresh.current?.settled();
       }
     }
-  }, [active, customRange, dayStartHour, projectFilter, range, scope, sessionSort, timezone]);
+  }, [active, dayStartHour, projectFilter, query, range, scope, sessionSort, timezone]);
 
   const reloadRef = useRef(reload);
   useEffect(() => { reloadRef.current = reload; }, [reload]);

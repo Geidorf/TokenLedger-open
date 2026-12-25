@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, CircleGauge, LayoutGrid, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { MAX_DASHBOARD_LAYOUTS, MAX_DASHBOARD_LAYOUT_NAME, type DashboardLayout } from '../../utils/dashboardLayout';
 import { useT } from '../../i18n';
@@ -64,6 +65,8 @@ export function DashboardLayoutToolbar({ layout, layoutCount, onRename, onAdd, o
   const [name, setName] = useState(layout.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const doneRef = useRef<HTMLButtonElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  useMovedItems(actionsRef, String(confirmDelete));
   useEffect(() => { setName(layout.name); setConfirmDelete(false); }, [layout.id, layout.name]);
   const commitName = () => {
     if (name.trim() && name.trim() !== layout.name) onRename(name);
@@ -89,7 +92,7 @@ export function DashboardLayoutToolbar({ layout, layoutCount, onRename, onAdd, o
         />
       </div>
       <p className="dashboard-layout-toolbar-hint">{t('layoutBar.hint')}</p>
-      <div className="dashboard-layout-toolbar-actions">
+      <div ref={actionsRef} className="dashboard-layout-toolbar-actions">
         <button type="button" className="ghost-inline" disabled={full}
           title={full ? t('layoutBar.maxTitle', { count: MAX_DASHBOARD_LAYOUTS }) : undefined}
           onClick={() => onAdd(t('layoutBar.copyName', { name: layout.name }))}>

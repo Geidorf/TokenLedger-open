@@ -26,7 +26,7 @@ const RULE: BudgetRule = {
   warnPercent: 80,
 };
 
-let stored: { notify: boolean; syncToPhone: boolean; rules: BudgetRule[] };
+let stored: { notify: boolean | null; syncToPhone: boolean; rules: BudgetRule[] };
 let phoneSync: unknown;
 let statuses: unknown[];
 
@@ -77,7 +77,8 @@ describe('budget parsing', () => {
     expect(parsed.rules).toEqual([
       { id: 'a', enabled: true, period: 'day', metric: 'tokens', scopeKind: 'all', scopeId: '', limit: 1000, warnPercent: 80 },
     ]);
-    expect(parseBudgetSettings(null)).toEqual({ notify: false, syncToPhone: false, rules: [] });
+    expect(parseBudgetSettings(null)).toEqual({ notify: null, syncToPhone: false, rules: [] });
+    expect(parseBudgetSettings({ notify: false }).notify).toBe(false);
     expect(parseBudgetSettings({ syncToPhone: true }).syncToPhone).toBe(true);
   });
 
@@ -150,6 +151,96 @@ describe('BudgetSection', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加预算' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('请填写Agent');
     expect(vi.mocked(invoke).mock.calls.some(([name]) => name === 'set_budget_settings')).toBe(false);
+  });
+
+  it('writes why a save failed next to the control that was pressed', async () => {
+    render(<BudgetSection />);
+    await screen.findByRole('meter');
+    const answer = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'set_budget_settings') throw new Error('disk full');
+      return answer(command, args);
+    });
+    const submit = screen.getByRole('button', { name: '添加预算' });
+    fireEvent.change(screen.getByLabelText('预算上限'), { target: { value: '5' } });
+    fireEvent.click(submit);
+    expect(submit.closest('form')).toContainElement(await screen.findByRole('alert'));
+
+    fireEvent.click(await screen.findByRole('button', { name: '停用' }));
+    const reason = await screen.findByRole('alert');
+    expect(submit.closest('form')).not.toContainElement(reason);
+    expect(reason.closest('.settings-group')).toContainElement(screen.getByRole('button', { name: '停用' }));
+  });
+
+  const typeLimit = (value: string) => fireEvent.change(screen.getByLabelText('预算上限'), { target: { value } });
+  const submitAdd = () => fireEvent.click(screen.getByRole('button', { name: '添加预算' }));
+
+  it.each([
+    ['1.500', 1500, '按 $1,500.00 保存。想要 $1.50 请写 1.5'],
+    ['1.500,00', 1500, '按 $1,500.00 保存'],
+    ['1,500.50', 1500.5, '按 $1,500.50 保存'],
+    ['１５００', 1500, '按 $1,500.00 保存'],
+    ['12,50', 12.5, '按 $12.50 保存'],
+  ])('保存前写明 %s 读成多少', async (raw, limit, echo) => {
+    stored = { ...stored, rules: [] };
+    render(<BudgetSection />);
+    await screen.findByText('还没有预算');
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加预算' })).toBeEnabled());
+    typeLimit(raw);
+    expect(screen.getByText(echo)).toBeInTheDocument();
+    submitAdd();
+    await waitFor(() => expect(stored.rules[0]?.limit).toBe(limit));
+  });
+
+  it('一眼能看懂的写法不回显；Token 三位一组只当千位；读不懂的说清怎么写', async () => {
+    render(<BudgetSection />);
+    await screen.findByRole('meter');
+    typeLimit('12.50');
+    expect(screen.queryByText(/^按 /)).toBeNull();
+    fireEvent.change(screen.getByLabelText('预算口径'), { target: { value: 'tokens' } });
+    typeLimit('100.000');
+    expect(screen.getByText('按 100,000 Token 保存')).toBeInTheDocument();
+    typeLimit('1.5.0');
+    submitAdd();
+    expect(await screen.findByRole('alert')).toHaveTextContent('看不懂这个数');
+    expect(stored.rules).toHaveLength(1);
+  });
+
+  it('改别的字段再保存，三位小数的上限不会变成千倍', async () => {
+    stored = { ...stored, rules: [{ ...RULE, limit: 1.234 }] };
+    render(<BudgetSection />);
+    await screen.findByRole('meter');
+    fireEvent.click(screen.getByRole('button', { name: '编辑 本月 · Agent · Codex · 预估费用' }));
+    fireEvent.change(screen.getByLabelText('接近提醒比例'), { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存预算' }));
+    await waitFor(() => expect(stored.rules[0].warnPercent).toBe(90));
+    expect(stored.rules[0].limit).toBe(1.234);
+  });
+
+  it('第一条预算顺带打开提醒，当场说明并能一键关掉', async () => {
+    stored = { notify: null, syncToPhone: false, rules: [] };
+    render(<BudgetSection />);
+    await screen.findByText('还没有预算');
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加预算' })).toBeEnabled());
+    typeLimit('50');
+    submitAdd();
+    expect(await screen.findByText(/提醒也打开了.*通知设置里允许 TokenLedger/)).toBeInTheDocument();
+    expect(stored.notify).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '关闭提醒' }));
+    await waitFor(() => expect(stored.notify).toBe(false));
+    expect(screen.getByText(/提醒关着/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '打开提醒' })).toBeInTheDocument();
+  });
+
+  it('用户关过的提醒不会被新预算打开，只提醒一句', async () => {
+    stored = { notify: false, syncToPhone: false, rules: [] };
+    render(<BudgetSection />);
+    await screen.findByText('还没有预算');
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加预算' })).toBeEnabled());
+    typeLimit('50');
+    submitAdd();
+    expect(await screen.findByRole('button', { name: '打开提醒' })).toBeInTheDocument();
+    expect(stored).toMatchObject({ notify: false, rules: [{ limit: 50 }] });
   });
 
   it('edits, disables and deletes a budget', async () => {

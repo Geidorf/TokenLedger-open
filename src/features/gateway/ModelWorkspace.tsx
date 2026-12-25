@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { handleWindowDragDoubleClick, handleWindowDragMouseDown } from '../../components/AppHeader';
+import { useAwaited } from '../../hooks/useAwaited';
 import type { ModelTab } from '../../types';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { AgentsPage } from './AgentsPage';
@@ -24,12 +25,14 @@ const PAGE_COPY: Record<ModelTab, { title: MessageKey; subtitle: MessageKey }> =
 
 export function ModelWorkspaceHeader({ page, onOpenGateway, refreshKey }: { page: ModelTab; onOpenGateway: () => void; refreshKey: number }) {
   const t = useT();
-  const [status, setStatus] = useState<GatewayStatus | null>(null);
+  /** `undefined` 是还没读到，先不说网关停着；`null` 是读取失败。 */
+  const [status, setStatus] = useState<GatewayStatus | null>();
   useEffect(() => {
     let cancelled = false;
     gatewayStatus().then((next) => { if (!cancelled) setStatus(next); }).catch(() => { if (!cancelled) setStatus(null); });
     return () => { cancelled = true; };
   }, [page, refreshKey]);
+  const arrived = useAwaited(status === undefined);
   const copy = PAGE_COPY[page];
   const address = (status?.baseUrl ?? DEFAULT_BASE_URL).replace(/^https?:\/\//, '').replace(/\/v1$/, '');
   return (
@@ -45,8 +48,8 @@ export function ModelWorkspaceHeader({ page, onOpenGateway, refreshKey }: { page
         <p className="toolbar-subtitle truncate">{t(copy.subtitle)}</p>
       </div>
       <div className="header-controls" data-window-drag-block>
-        {page !== 'gateway' && (
-          <button type="button" className="mw-gateway-pill" data-window-drag-block onClick={onOpenGateway}>
+        {page !== 'gateway' && status !== undefined && (
+          <button type="button" className={arrived ? 'mw-gateway-pill tl-arrive' : 'mw-gateway-pill'} data-window-drag-block onClick={onOpenGateway}>
             <span className={`mw-led ${status?.running ? '' : status?.error ? 'is-danger' : 'is-off'}`} />
             {status?.running ? t('workspace.gatewayRunning', { address }) : status?.paused ? t('workspace.gatewayPaused') : t('scene.gatewayStopped')}
           </button>

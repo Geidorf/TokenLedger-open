@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
+import { CalendarClock, DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import type { BusyState, ModelsDevCandidate } from '../../types';
+import { Disclosure, DisclosureChevron } from '../Disclosure';
 import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
+import { PriceScheduleDialog } from './PriceScheduleDialog';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
 import { SettingsActionRow, SettingsGroup, SettingsRow, SettingsSection, SettingsSubmitNote } from './SettingsPrimitives';
 import { localized, t } from '../../i18n';
+import { estimatedFields, latestPriceChange, metaAfterEdit } from '../../utils/priceSchedule';
+import { ActionLabel } from '../ActionLabel';
 
 export interface PricingSectionProps {
   pricesText: string;
@@ -81,13 +85,34 @@ function longContextThreshold(config: PriceModelConfig) {
   return thresholds.length > 0 ? Math.round(Math.min(...thresholds) / 1000) : null;
 }
 
-/** 最近一次调价的生效时间（旧价段里最晚的 until）；没有调价记录时为空。 */
-function lastPriceChange(config: PriceModelConfig) {
-  if (!Array.isArray(config.history)) return null;
-  const dates = config.history
-    .map((segment) => (segment && typeof segment === 'object' ? (segment as Record<string, unknown>).until : null))
-    .filter((value): value is string => typeof value === 'string');
-  return dates.length > 0 ? dates.sort()[dates.length - 1].slice(0, 10) : null;
+/** 用户改过、但还有几格没核过的型号。 */
+function unconfirmedCount(config: PriceModelConfig) {
+  const meta = config._meta as Record<string, unknown> | undefined;
+  return meta?.status === 'user_edited' ? estimatedFields(config).length : 0;
+}
+
+/** 最近一次改价的标记。用户自己改的、或还没到生效日的可以点开看各段价格、撤回或改日期。 */
+function PriceChangeBadge({ config, disabled, onOpen }: {
+  config: PriceModelConfig;
+  disabled: boolean;
+  onOpen: () => void;
+}) {
+  const change = latestPriceChange(config);
+  if (!change) return null;
+  const { date, byUser, upcoming } = change;
+  if (!byUser && !upcoming) {
+    return (
+      <span className="price-status-badge price-status-badge-source" title={t('pricing.change.title')}>
+        {t('pricing.change.badge', { date })}
+      </span>
+    );
+  }
+  return (
+    <button className="price-import-button" type="button" title={t('pricing.schedule.open')} onClick={onOpen} disabled={disabled}>
+      <CalendarClock className="h-3.5 w-3.5" />
+      {t(upcoming ? 'pricing.change.upcoming' : 'pricing.change.since', { date })}
+    </button>
+  );
 }
 
 function modelsDevProvider(config: PriceModelConfig) {
@@ -113,6 +138,7 @@ export function PricingSection(props: PricingSectionProps) {
     observedModel: string;
     tools: string[];
   } | null>(null);
+  const [scheduleModel, setScheduleModel] = useState<string | null>(null);
   const parsedPrices = useMemo(() => parsePricesText(props.pricesText), [props.pricesText]);
   const priceRows = useMemo(
     () => (parsedPrices ? Object.entries(parsedPrices).sort(([a], [b]) => a.localeCompare(b)) : []),
@@ -133,6 +159,7 @@ export function PricingSection(props: PricingSectionProps) {
   }, [priceRows, priceSearch]);
   const pricesBusy = props.busy.prices;
   const hasPriceSnapshot = props.pricesText.trim().length > 0;
+  const firstRead = props.pricesLoading && !hasPriceSnapshot && !props.pricesLoadError;
   const resetPricesLabel = pricesBusy ? t('pricing.action.resetAria') : t('pricing.action.reset');
   const savePricesLabel = pricesBusy ? t('pricing.action.saveAria') : t('pricing.action.save');
 
@@ -151,16 +178,8 @@ export function PricingSection(props: PricingSectionProps) {
       if (!Number.isFinite(value) || value < 0) return;
       modelConfig[field] = value;
     }
-    const meta = modelConfig._meta;
-    if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
-      const metaRecord = meta as Record<string, unknown>;
-      if (metaRecord.status === 'auto_discovered') {
-        modelConfig._meta = {
-          ...metaRecord,
-          status: 'user_edited',
-          price_source: 'user_override',
-        };
-      }
+    if (modelConfig._meta !== undefined) {
+      modelConfig._meta = metaAfterEdit(modelConfig._meta, field, rawValue.trim() !== '');
     }
     props.onPricesChange(JSON.stringify({ ...next, [model]: modelConfig }, null, 2));
   };
@@ -180,30 +199,26 @@ export function PricingSection(props: PricingSectionProps) {
             aria-controls={pricingExpanded ? 'settings-pricing-editor' : undefined}
             onClick={() => setPricingExpanded((expanded) => !expanded)}
           >
-            <span>
-              <strong>{parsedPrices ? t('pricing.summary.models', { count: priceRows.length }) : t('pricing.summary.invalid')}</strong>
-              <small>
-                {pendingPriceCount > 0
-                  ? t('pricing.summary.pending', { count: pendingPriceCount })
-                  : t('pricing.summary.noPending')}
-              </small>
-            </span>
-            <ChevronDown className={pricingExpanded ? 'is-expanded' : ''} />
+            {firstRead ? <span><small className="tl-late" role="status">{t('pricing.load.reading')}</small></span> : (
+              <span>
+                <strong>{parsedPrices ? t('pricing.summary.models', { count: priceRows.length }) : t('pricing.summary.invalid')}</strong>
+                <small>
+                  {pendingPriceCount > 0
+                    ? t('pricing.summary.pending', { count: pendingPriceCount })
+                    : t('pricing.summary.noPending')}
+                </small>
+              </span>
+            )}
+            <DisclosureChevron open={pricingExpanded} />
           </button>
         </SettingsRow>
         <PriceTableStatusRow refreshKey={props.pricesDirty ? 'dirty' : props.pricesText} />
-        {(props.pricesLoadError || props.pricesLoading) && (
-          <div
-            className="settings-pricing-load-error"
-            role={props.pricesLoadError ? 'alert' : 'status'}
-            aria-live={props.pricesLoadError ? 'assertive' : 'polite'}
-          >
+        <Disclosure open={Boolean(props.pricesLoadError)}>
+          <div className="settings-pricing-load-error" role="alert">
             <div className="settings-pricing-load-error-copy">
-              <strong>{props.pricesLoading ? t('pricing.load.reading') : t('pricing.load.failed')}</strong>
-              {!props.pricesLoading && <span>{props.pricesLoadError}</span>}
-              {!props.pricesLoading && hasPriceSnapshot && (
-                <small>{t('pricing.load.failedHint')}</small>
-              )}
+              <strong>{t('pricing.load.failed')}</strong>
+              <span>{props.pricesLoadError}</span>
+              {hasPriceSnapshot && <small>{t('pricing.load.failedHint')}</small>}
             </div>
             <button
               className="secondary-inline"
@@ -214,12 +229,11 @@ export function PricingSection(props: PricingSectionProps) {
               aria-label={props.pricesLoading ? t('pricing.reload.ariaReading') : t('pricing.reload.aria')}
               title={props.pricesLoading ? t('pricing.reload.ariaReading') : t('pricing.reload.aria')}
             >
-              <RefreshCw className={`h-4 w-4 ${props.pricesLoading ? 'animate-spin' : ''}`} />
-              {props.pricesLoading ? t('pricing.reload.reading') : t('pricing.reload.label')}
+              <ActionLabel icon={RefreshCw} now={props.pricesLoading && { text: t('pricing.reload.reading') }}>{t('pricing.reload.label')}</ActionLabel>
             </button>
           </div>
-        )}
-        {pricingExpanded && <div className="settings-pricing-expanded" id="settings-pricing-editor">
+        </Disclosure>
+        <Disclosure open={pricingExpanded} id="settings-pricing-editor">{() => <div className="settings-pricing-expanded">
           <div className="settings-pricing-toolbar">
             <span className="settings-pricing-unit">{t('pricing.unit')}</span>
             <div ref={modeIndicatorRef} className="segmented settings-mode-toggle tl-seg" role="tablist" aria-label={t('pricing.mode.aria')}>
@@ -269,8 +283,7 @@ export function PricingSection(props: PricingSectionProps) {
                 aria-label={resetPricesLabel}
                 title={resetPricesLabel}
               >
-                <RefreshCw className={`h-4 w-4 ${pricesBusy ? 'animate-spin' : ''}`} />
-                {pricesBusy ? t('pricing.action.resetting') : t('pricing.action.reset')}
+                <ActionLabel icon={RefreshCw} now={pricesBusy && { text: t('pricing.action.resetting') }}>{t('pricing.action.reset')}</ActionLabel>
               </button>
             </div>
           </div>
@@ -311,12 +324,14 @@ export function PricingSection(props: PricingSectionProps) {
                                 {t('pricing.longContext.badge', { threshold: longContextThreshold(config) ?? '' })}
                               </span>
                             )}
-                            {lastPriceChange(config) && (
-                              <span
-                                className="price-status-badge price-status-badge-source"
-                                title={t('pricing.change.title')}
-                              >
-                                {t('pricing.change.badge', { date: lastPriceChange(config) ?? '' })}
+                            <PriceChangeBadge
+                              config={config}
+                              disabled={props.busy.prices}
+                              onOpen={() => setScheduleModel(model)}
+                            />
+                            {unconfirmedCount(config) > 0 && (
+                              <span className="price-status-badge">
+                                {t('pricing.partial.badge', { count: unconfirmedCount(config) })}
                               </span>
                             )}
                             {modelsDevProvider(config) && (
@@ -387,12 +402,7 @@ export function PricingSection(props: PricingSectionProps) {
               aria-describedby={props.pricesError ? 'price-editor-error' : undefined}
             />
           )}
-          {props.pricesError && (
-            <p className="form-error" id="price-editor-error">
-              {props.pricesError}
-            </p>
-          )}
-          <SettingsActionRow busy={pricesBusy}>
+          <SettingsActionRow busy={pricesBusy} error={props.pricesError} errorId="price-editor-error">
             <SettingsSubmitNote>{t('pricing.action.submitNote')}</SettingsSubmitNote>
             <button
               className="primary-inline"
@@ -403,13 +413,20 @@ export function PricingSection(props: PricingSectionProps) {
               aria-label={savePricesLabel}
               title={savePricesLabel}
             >
-              {pricesBusy && <RefreshCw className="h-4 w-4 animate-spin" />}
-              {pricesBusy ? t('pricing.action.saving') : t('pricing.action.save')}
+              <ActionLabel now={pricesBusy && { text: t('pricing.action.saving') }}>{t('pricing.action.save')}</ActionLabel>
             </button>
           </SettingsActionRow>
           </div>
-        </div>}
+        </div>}</Disclosure>
       </SettingsGroup>
+      {scheduleModel !== null && parsedPrices?.[scheduleModel] && (
+        <PriceScheduleDialog
+          model={scheduleModel}
+          config={parsedPrices[scheduleModel]}
+          onChange={(config) => props.onPricesChange(JSON.stringify({ ...parsedPrices, [scheduleModel]: config }, null, 2))}
+          onClose={() => setScheduleModel(null)}
+        />
+      )}
       {modelsDevTarget && (
         <ModelsDevImportDialog
           modelKey={modelsDevTarget.modelKey}

@@ -545,33 +545,24 @@ class LedgerUiLogicTest {
     }
 
     @Test
-    fun primaryWindowSelectionPrefersWeeklyForCodexAndFiveHourForClaudeAndAntigravity() {
+    fun primaryWindowIsTheTightestOneOfItsProvider() {
         val providers = quotaFixtureProviders()
         val codex = providers.first { it.providerId == "openai-codex-local" }
-        val claude = providers.first { it.providerId == "anthropic-claude-consumer" }
-        val antigravity = providers.first { it.providerId == "google-antigravity-consumer" }
 
-        val codexPrimary = codex.selectPrimaryDisplayWindow()
-        val claudePrimary = claude.selectPrimaryDisplayWindow()
-        val antigravityPrimary = antigravity.selectPrimaryDisplayWindow()
-
-        assertEquals("codex:secondary", codexPrimary?.windowId)
-        assertEquals(10080, codexPrimary?.windowMinutes)
-
-        assertEquals("claude:five-hour", claudePrimary?.windowId)
-        assertEquals(300, claudePrimary?.windowMinutes)
-
-        assertTrue(antigravityPrimary?.windowId?.endsWith("session") == true)
-        assertEquals(300, antigravityPrimary?.windowMinutes)
+        // 夹具里周限额更紧；把 5 小时窗口用到更满，代表窗口就换成它，不再按来源偏好固定看周限额。
+        assertEquals("codex:secondary", codex.selectPrimaryDisplayWindow()?.windowId)
+        val burst = codex.copy(windows = codex.windows.map {
+            if (it.windowId == "codex:primary") it.copy(used = 96.0, remaining = 4.0) else it
+        })
+        assertEquals("codex:primary", burst.selectPrimaryDisplayWindow()?.windowId)
     }
 
     @Test
     fun windowSelectionIsIndependentOfTransportArrayOrder() {
         // 契约 quota-provider-v1.md：“Provider/window 顺序不承载语义”。
-        // 同一份数据在任意窗口排列下，主要/次要窗口都必须解析出同一个稳定键。
+        // 同一份数据在任意窗口排列下，代表窗口都必须解析出同一个稳定键。
         quotaFixtureProviders().forEach { provider ->
             val baselinePrimary = provider.selectPrimaryDisplayWindow()
-            val baselineSecondary = provider.selectSecondaryDisplayWindow(baselinePrimary)
 
             listOf(
                 provider.windows.reversed(),
@@ -586,11 +577,6 @@ class LedgerUiLogicTest {
                     baselinePrimary?.stableKey,
                     primary?.stableKey
                 )
-                assertEquals(
-                    "secondary drifted for ${provider.providerId} under a reordered window array",
-                    baselineSecondary?.stableKey,
-                    permuted.selectSecondaryDisplayWindow(primary)?.stableKey
-                )
             }
         }
     }
@@ -601,15 +587,15 @@ class LedgerUiLogicTest {
      * 取第一个，等于按字母序挑——`antigravity-claude-and-gpt-...` 恒定压过
      * `antigravity-gemini-...`。fixture 里 claude 那组的 used 恰好是 0，于是把这个 bug 也固化了。
      *
-     * 现在角色内按已用比例降序挑，卡片上那个数字才是"会先拦住你的那个"。
+     * 现在按可用比例升序挑，卡片上那个数字才是"会先拦住你的那个"。
      */
     @Test
-    fun withSeveralWindowsInTheSameRoleTheMostConsumedOneWinsNotTheAlphabeticallyFirst() {
+    fun withSeveralWindowsOfTheSameLengthTheMostConsumedOneWinsNotTheAlphabeticallyFirst() {
         val antigravity = quotaFixtureProviders()
             .first { it.providerId == "google-antigravity-consumer" }
 
         val sessions = antigravity.drawableProgressWindows()
-            .filter { it.displayRole() == QuotaWindowRole.ShortWindow }
+            .filter { it.windowMinutes == 300 }
         assertEquals("fixture 应保留两个并列的 5 小时窗口", 2, sessions.size)
         assertTrue(
             "字母序第一的 5 小时窗口必须是 used 更小的那个，否则这个回归测不到东西",
@@ -619,10 +605,6 @@ class LedgerUiLogicTest {
         val primary = requireNotNull(antigravity.selectPrimaryDisplayWindow())
         assertEquals("antigravity-gemini-models-gemini-session", primary.windowId)
         assertEquals(9.0, requireNotNull(primary.used), 0.001)
-
-        // 次要窗口同理：两个并列的周窗口里取更吃紧的 Gemini，而不是 used=0 的 Claude/GPT。
-        val secondary = requireNotNull(antigravity.selectSecondaryDisplayWindow(primary))
-        assertEquals("antigravity-gemini-models-gemini-weekly", secondary.windowId)
 
         // 挑选仍与传输顺序无关。
         listOf(
@@ -653,42 +635,13 @@ class LedgerUiLogicTest {
         )
     }
 
-    /**
-     * 拿不到偏好角色时可以退而求其次，但**必须说出来**。Codex 只剩 5 小时窗口时，卡片上那个
-     * 百分比与"周额度"无关；旧实现静默替换，用户看到的是一个没有出处的 100%。
-     */
     @Test
-    fun fallingBackToAnotherRoleIsReportedInsteadOfSilentlySubstituted() {
-        val codex = quotaFixtureProviders().first { it.providerId == "openai-codex-local" }
-
-        val healthy = codex.selectPrimaryDisplayWindow()
-        assertEquals("codex:secondary", healthy?.windowId)
-        assertFalse(codex.primaryWindowIsRoleSubstitute(healthy))
-
-        // 周窗口缺席（上游没返回或被生产者判为越界丢弃）。
-        val weeklyMissing = codex.copy(windows = codex.windows.filterNot { it.windowId == "codex:secondary" })
-        val substitute = requireNotNull(weeklyMissing.selectPrimaryDisplayWindow())
-        assertEquals("codex:primary", substitute.windowId)
-        assertTrue(
-            "退到 5 小时窗口必须被标记出来，界面才有机会显示窗口标签",
-            weeklyMissing.primaryWindowIsRoleSubstitute(substitute)
-        )
-    }
-
-    @Test
-    fun antigravityFourWindowsResolveToComplementaryRolesAndReportTheHiddenRemainder() {
+    fun antigravityFourWindowsReportTheHiddenRemainder() {
         val antigravity = quotaFixtureProviders()
             .first { it.providerId == "google-antigravity-consumer" }
 
         // 两组 × 两个 bucket = 4 个可绘制窗口，全部是百分比进度。
         assertEquals(4, antigravity.drawableProgressWindows().size)
-
-        val primary = requireNotNull(antigravity.selectPrimaryDisplayWindow())
-        val secondary = requireNotNull(antigravity.selectSecondaryDisplayWindow(primary))
-
-        assertEquals(QuotaWindowRole.ShortWindow, primary.displayRole())
-        assertEquals(QuotaWindowRole.LongWindow, secondary.displayRole())
-        assertTrue(primary.stableKey != secondary.stableKey)
 
         // 摆件放两个窗口时必须能说出还藏了几个，不能静默截断。
         assertEquals(2, antigravity.hiddenDrawableWindowCount(shown = 2))
@@ -698,95 +651,33 @@ class LedgerUiLogicTest {
     }
 
     @Test
-    fun codexPairsTheWeeklyPrimaryWithTheFiveHourSecondary() {
+    fun creditsNeverTakePartInWindowSelection() {
         val codex = quotaFixtureProviders().first { it.providerId == "openai-codex-local" }
 
-        val primary = requireNotNull(codex.selectPrimaryDisplayWindow())
-        val secondary = requireNotNull(codex.selectSecondaryDisplayWindow(primary))
-
-        assertEquals("codex:secondary", primary.windowId)
-        assertEquals("codex:primary", secondary.windowId)
-        assertEquals(QuotaWindowRole.LongWindow, primary.displayRole())
-        assertEquals(QuotaWindowRole.ShortWindow, secondary.displayRole())
-
-        // credits 与 unlimited 不是百分比进度，不参与主/次窗口挑选，也不被伪造成进度条。
+        // credits 与 unlimited 不是百分比进度，不参与窗口挑选，也不被伪造成进度条。
         assertTrue(codex.windows.size > codex.drawableProgressWindows().size)
         assertTrue(codex.drawableProgressWindows().none { it.unit == QuotaUnit.Credits })
     }
 
-    @Test
-    fun singleWindowProviderHasNoSecondaryAndUsesStableKeyNotStructuralEquality() {
-        val claude = quotaFixtureProviders()
-            .first { it.providerId == "anthropic-claude-consumer" }
-        val primary = requireNotNull(claude.selectPrimaryDisplayWindow())
-
-        assertEquals("claude:five-hour", primary.windowId)
-        assertEquals(null, claude.selectSecondaryDisplayWindow(primary))
-
-        // 两个字段完全相同但 windowId 不同的窗口不得被结构相等误判为同一个。
-        val twin = primary.copy(windowId = "${primary.windowId}-mirror")
-        val withTwin = claude.copy(windows = listOf(twin, primary))
-        val twinPrimary = requireNotNull(withTwin.selectPrimaryDisplayWindow())
-        val twinSecondary = requireNotNull(withTwin.selectSecondaryDisplayWindow(twinPrimary))
-        assertTrue(twinPrimary.stableKey != twinSecondary.stableKey)
-    }
-
-    @Test
-    fun windowRoleTrustsWindowMinutesBeforeWindowIdText() {
-        val base = quotaFixtureProviders()
-            .first { it.providerId == "anthropic-claude-consumer" }
-            .windows
-            .first()
-
-        // windowMinutes 是契约字段，优先级高于 windowId 里的英文词。
-        assertEquals(
-            QuotaWindowRole.LongWindow,
-            base.copy(windowId = "five-hour", windowMinutes = 10080).displayRole()
-        )
-        assertEquals(
-            QuotaWindowRole.ShortWindow,
-            base.copy(windowId = "weekly", windowMinutes = 300).displayRole()
-        )
-        // windowMinutes 缺失时才回落到文本启发式。
-        assertEquals(
-            QuotaWindowRole.LongWindow,
-            base.copy(windowId = "codex:secondary", windowMinutes = null).displayRole()
-        )
-        assertEquals(
-            QuotaWindowRole.ShortWindow,
-            base.copy(windowId = "antigravity-gemini-models-gemini-session", windowMinutes = null)
-                .displayRole()
-        )
-        assertEquals(
-            QuotaWindowRole.Unclassified,
-            base.copy(windowId = "future-window", windowMinutes = null).displayRole()
-        )
-    }
-
     /**
-     * 真机回归：小卡片/摆件此前显示的是 Codex 的 5 小时窗口，而概览卡显示的是周额度。
-     *
-     * 根因不是挑选规则错，而是这些界面**根本没走**挑选规则：它们直接
-     * `flatMap { drawableProgressWindows() }`，而那是按窗口时长升序排的，于是 `take(2)`
-     * 必然先命中 Codex 的 5 小时窗口。这条断言把"前 N 个必须是各家主窗口"钉死。
+     * 截断的界面取前 N 个就得是最紧的 N 个；一个来源只占一格的界面取的也是同一个窗口，
+     * 两套界面不能各说各话。
      */
     @Test
-    fun rankedWindowsPutEachProvidersPrimaryFirstSoCodexShowsItsWeeklyQuota() {
-        val ranked = quotaFixtureProviders().rankedQuotaWindowsForDisplay()
-        val headline = ranked.take(3)
+    fun rankedWindowsPutTheTightestFirstAndAgreeWithTheOnePerProviderCards() {
+        val providers = quotaFixtureProviders()
+        val ranked = providers.rankedQuotaWindowsForDisplay()
 
         assertEquals(
-            listOf("openai-codex-local", "anthropic-claude-consumer", "google-antigravity-consumer"),
-            headline.map { (provider, _) -> provider.providerId }
+            listOf("claude:five-hour", "codex:secondary", "manual:2026-07"),
+            ranked.take(3).map { (_, window) -> window.windowId }
         )
-        assertEquals("codex:secondary", headline[0].second.windowId)
-        assertEquals(QuotaWindowRole.LongWindow, headline[0].second.displayRole())
-        assertEquals("claude:five-hour", headline[1].second.windowId)
-        assertEquals(QuotaWindowRole.ShortWindow, headline[1].second.displayRole())
-        assertEquals(QuotaWindowRole.ShortWindow, headline[2].second.displayRole())
-
-        // 头三格与各 Provider 自己的 selectPrimaryDisplayWindow 必须一字不差，否则两套界面又会分叉。
-        headline.forEach { (provider, window) ->
+        val onePerProvider = quotaProgressWindowsForDisplay(providers, Int.MAX_VALUE)
+        assertEquals(
+            listOf("anthropic-claude-consumer", "openai-codex-local", "manual-monthly-budget", "google-antigravity-consumer"),
+            onePerProvider.map { (provider, _) -> provider.providerId }
+        )
+        onePerProvider.forEach { (provider, window) ->
             assertEquals(provider.selectPrimaryDisplayWindow()?.stableKey, window.stableKey)
         }
     }

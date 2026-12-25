@@ -255,10 +255,17 @@ fn clip(value: &str, max: usize) -> String {
 
 /// Reads the peer's answer; anything that isn't its concurrency object is an error.
 pub fn parse(body: &[u8], port: u16) -> Result<LiveSnapshot, String> {
-    let raw: RawConcurrency =
-        serde_json::from_slice(body).map_err(|_| "外部网关返回的内容无法识别。".to_string())?;
+    let raw: RawConcurrency = serde_json::from_slice(body).map_err(|_| {
+        msg!(
+            "外部网关返回的内容无法识别。",
+            "The external gateway’s reply is not recognized."
+        )
+    })?;
     if raw.object != "concurrency" {
-        return Err("这个端口上的服务不是外部网关。".to_string());
+        return Err(msg!(
+            "这个端口上的服务不是外部网关。",
+            "The service on this port is not the external gateway."
+        ));
     }
     let mut active: Vec<LiveRequest> = raw
         .active
@@ -312,11 +319,18 @@ pub async fn snapshot(port: u16) -> Result<LiveSnapshot, String> {
         Err(error) if error.is_connect() || error.is_timeout() => {
             return Ok(LiveSnapshot::unreachable(port))
         }
-        Err(error) => return Err(format!("读取外部网关实时状态失败：{}", error.without_url())),
+        Err(error) => {
+            return Err(msg!(
+                "读取外部网关实时状态失败：{}",
+                "Could not read the external gateway’s live status: {}",
+                error.without_url()
+            ))
+        }
     };
     if !response.status().is_success() {
-        return Err(format!(
+        return Err(msg!(
             "外部网关拒绝了实时状态读取（HTTP {}）。",
+            "The external gateway refused to share its live status (HTTP {}).",
             response.status().as_u16()
         ));
     }
@@ -325,9 +339,16 @@ pub async fn snapshot(port: u16) -> Result<LiveSnapshot, String> {
         .await
         .map_err(|error| match error {
             BodyError::Transport(error) => {
-                format!("读取外部网关实时状态失败：{}", error.without_url())
+                msg!(
+                    "读取外部网关实时状态失败：{}",
+                    "Could not read the external gateway’s live status: {}",
+                    error.without_url()
+                )
             }
-            BodyError::TooLarge => "外部网关的实时状态过大，已停止读取。".to_string(),
+            BodyError::TooLarge => msg!(
+                "外部网关的实时状态过大，已停止读取。",
+                "The external gateway’s live status is too large, so reading stopped."
+            ),
         })?;
     parse(&body, port)
 }
@@ -338,10 +359,16 @@ pub async fn peer_live_snapshot(
     window: tauri::WebviewWindow,
     port: Option<u16>,
 ) -> Result<LiveSnapshot, String> {
-    crate::app_windows::require_main(window.label(), "外部网关实时状态只允许主窗口读取。")?;
+    crate::app_windows::require_main(
+        window.label(),
+        pick!(
+            "外部网关实时状态只允许主窗口读取。",
+            "Only the main window can read the external gateway’s live status."
+        ),
+    )?;
     let port = port.unwrap_or(DEFAULT_PORT);
     if port == 0 {
-        return Err("端口无效。".to_string());
+        return Err(msg!("端口无效。", "The port is invalid."));
     }
     read_snapshot(port).await
 }

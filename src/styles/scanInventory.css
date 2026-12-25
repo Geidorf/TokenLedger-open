@@ -53,19 +53,14 @@
 
 .scan-inventory-all > summary {
   cursor: pointer;
-  min-height: 28px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.scan-inventory-all > summary::before {
-  content: '▸';
+.scan-inventory-all > summary > .tl-chevron {
   color: var(--color-text-tertiary);
-}
-
-.scan-inventory-all[open] > summary::before {
-  content: '▾';
 }
 
 .scan-inventory-all > summary::-webkit-details-marker {

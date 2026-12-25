@@ -27,15 +27,13 @@ use crate::pricing::legacy::{
     has_legacy_override_traits, is_legacy_bundled_price, is_legacy_whole_table_pin,
     legacy_fallback_price_candidates, price_number_in, price_numbers_equal, price_values_equal,
 };
-use crate::pricing::migration::{
-    effective_price_rate, price_after_migration, price_migration_notice,
-};
+use crate::pricing::migration::{price_after_migration, price_migration_notice};
 use crate::pricing::overrides::{
     apply_price_overrides, discovered_fallback_rates, imported_price_fields, merge_price_overrides,
     migrate_legacy_price_overrides, price_override_fallback_key, price_overrides_digest,
     PRICE_OVERRIDES_FILE,
 };
-use crate::pricing::rates::{default_prices, price_override_status};
+use crate::pricing::rates::{default_prices, effective_price_rate, price_override_status};
 use crate::pricing::schedule::PRICE_RATE_FIELDS;
 
 const DRY_RUN_FILE_ENV: &str = "TOKENLEDGER_PRICE_DRY_RUN_FILE";

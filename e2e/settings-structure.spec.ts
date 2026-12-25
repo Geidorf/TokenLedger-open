@@ -1,6 +1,6 @@
 import { expect, expectNoHorizontalOverflow, openPage, presetModelAccess, test } from './fixtures';
 
-// 评审第二批的设置页部分：分区调整后锚点不失效（I11）、自动保存在控件旁回应（I11）、
+// 评审第二批的设置页部分：分区调整后锚点不失效（I11）、自动保存在设置的名字后面回应（I11）、
 // 设置行在窄窗下仍是左说明右控件（V7）、下拉只有一种外观（V4）、云端账户的引导与自动读状态（I7）。
 
 const SECTION_ANCHORS = [
@@ -106,7 +106,7 @@ test.describe('设置分区与锚点（评审 I11）', () => {
   });
 });
 
-test.describe('自动保存在控件旁回应（评审 I11）', () => {
+test.describe('自动保存在设置的名字后面回应（评审 I11）', () => {
   test('选中即保存：原位「已保存」，不再弹全局提示，过一会儿自己消失', async ({ page, ipc }) => {
     await openPage(page, 'settings-scan');
     const row = page.locator('.settings-row').filter({ hasText: '扫描本地日志' });

@@ -135,6 +135,12 @@ describe('GatewayPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '复制本地 token' }));
     expect(await screen.findByText('复制失败：网关设置只允许主窗口调用。')).toBeInTheDocument();
     expect(writeText).not.toHaveBeenCalled();
+
+    // 原因一直留到下一次有结果，成功了才收走。
+    vi.mocked(api.revealLocalToken).mockResolvedValue('tl-0123');
+    fireEvent.click(screen.getByRole('button', { name: '复制本地 token' }));
+    expect(screen.getByText('复制失败：网关设置只允许主窗口调用。')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/复制失败/)).not.toBeInTheDocument());
   });
 
   it('模型目录含路由组，最近请求有效 Token 只算输入加输出', async () => {
@@ -144,6 +150,25 @@ describe('GatewayPage', () => {
     const cells = table.querySelectorAll('tbody td');
     expect(cells[5].textContent).toBe('1.5K');
     expect(screen.getAllByText('group/coding').length).toBeGreaterThan(0);
+  });
+
+  it('第一次读到之前不说「还没有可用模型」「还没有经过网关的请求」，读到确实没有才说', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(api.gatewayStatus).mockImplementation(async () => { await gate; return { paused: false, running: false, port: 3462, baseUrl: null, tokenHint: null, error: null, providerCount: 0, enabledCount: 0 }; });
+    vi.mocked(api.listProviders).mockImplementation(async () => { await gate; return []; });
+    vi.mocked(api.listRoutingGroups).mockImplementation(async () => { await gate; return []; });
+    vi.mocked(api.recentRequests).mockImplementation(async () => { await gate; return []; });
+    render(<GatewayPage onOpenRouting={vi.fn()} />);
+    expect(screen.getByText('读取网关状态…')).toHaveClass('tl-late');
+    expect(screen.queryByText('还没有可用模型')).toBeNull();
+    expect(screen.queryByText('还没有经过网关的请求')).toBeNull();
+    expect(screen.queryByText(/启用至少一个供应商后自动启动/)).toBeNull();
+
+    release();
+    expect(await screen.findByText('还没有可用模型')).toBeInTheDocument();
+    expect(screen.getByText('还没有经过网关的请求')).toBeInTheDocument();
+    expect(screen.queryByText('读取网关状态…')).toBeNull();
   });
 
   it('暂停时写「已暂停」，不说成没启动', async () => {

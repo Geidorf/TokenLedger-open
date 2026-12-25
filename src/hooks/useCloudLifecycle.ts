@@ -7,6 +7,7 @@ import type { useEntityDashboard } from './useEntityDashboard';
 import type { useQuota } from './useQuota';
 import type { useStats } from './useStats';
 import type { useUsageDetails } from './useUsageDetails';
+import { causeText } from '../utils/errorText';
 
 export interface UseCloudLifecycleProps {
   activeTab: Tab;
@@ -15,7 +16,7 @@ export interface UseCloudLifecycleProps {
     | 'invalidateCloudRequests' | 'refreshCloudStatus' | 'forgetCloudSetup' | 'clearAuthPassword' | 'setCloudAuthError'>;
   quota: Pick<ReturnType<typeof useQuota>, 'loadQuotas' | 'loadQuotaSyncStatus' | 'invalidateQuotaRequests' | 'resetQuotaBinding'>;
   stats: Pick<ReturnType<typeof useStats>, 'dataScope' | 'statsLoading' | 'loadStats' | 'invalidateStatsReads' | 'returnToLocalScope'>;
-  details: Pick<ReturnType<typeof useUsageDetails>, 'detailsLoading' | 'detailsLoadingMore' | 'loadDetails' | 'invalidateDetails' | 'setDetailFilters'>;
+  details: Pick<ReturnType<typeof useUsageDetails>, 'details' | 'detailsLoading' | 'detailsLoadingMore' | 'loadDetails' | 'invalidateDetails' | 'setDetailFilters'>;
   entity: Pick<ReturnType<typeof useEntityDashboard>, 'entityLoading' | 'setEntityRetryNonce' | 'invalidateEntity'>;
   /** 清掉统计、明细与实体看板里属于旧云端身份的数据；`useCloud` 用的是同一个。 */
   resetCloudViews: () => void;
@@ -85,7 +86,7 @@ export function useCloudLifecycle({
         setActiveCloudConfig(normalizedConfig);
       })
       .catch((err) => {
-        if (!cancelled) showMessage('error', t('app.error.cloudConfigRead', { error: String(err) }));
+        if (!cancelled) showMessage('error', t('app.error.cloudConfigRead', { error: causeText(err) }));
       })
       .finally(() => {
         if (!cancelled) setInitialCloudConfigSettled(true);
@@ -145,7 +146,9 @@ export function useCloudLifecycle({
   const resumeInterruptedReads = useCallback(() => {
     const current = reads.current;
     if (current.stats.statsLoading) void current.stats.loadStats({ notifyOnError: false });
-    if (current.details.detailsLoading || current.details.detailsLoadingMore) void current.details.loadDetails();
+    const { details: list, detailsLoading, detailsLoadingMore, loadDetails } = current.details;
+    if (detailsLoadingMore) void loadDetails(list?.nextCursor ?? null, true);
+    else if (detailsLoading) void loadDetails();
     if (current.entity.entityLoading) current.entity.setEntityRetryNonce((nonce) => nonce + 1);
   }, []);
 
@@ -183,7 +186,7 @@ export function useCloudLifecycle({
       await reload(false);
     } catch (err) {
       resumeInterruptedReads();
-      showMessage('error', t('app.error.signOut', { error: String(err) }));
+      showMessage('error', t('app.error.signOut', { error: causeText(err) }));
     } finally {
       clearAuthPassword();
       setCloudAuthError('');

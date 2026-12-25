@@ -21,7 +21,13 @@ pub async fn pick_local_path(
     window: tauri::WebviewWindow,
     kind: PickKind,
 ) -> Result<Option<String>, String> {
-    crate::app_windows::require_main(window.label(), "只有主窗口可以打开文件选择框")?;
+    crate::app_windows::require_main(
+        window.label(),
+        pick!(
+            "只有主窗口可以打开文件选择框",
+            "Only the main window can open the file picker"
+        ),
+    )?;
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let answer = move |picked| {
         let _ = sender.send(picked);
@@ -32,9 +38,12 @@ pub async fn pick_local_path(
         PickKind::Folder => dialog.pick_folder(answer),
         PickKind::File => dialog.pick_file(answer),
     }
-    let picked = receiver
-        .await
-        .map_err(|_| "文件选择框没有返回结果".to_string())?;
+    let picked = receiver.await.map_err(|_| {
+        msg!(
+            "文件选择框没有返回结果",
+            "The file picker returned no result"
+        )
+    })?;
     Ok(picked
         .and_then(|path| path.into_path().ok())
         .map(|path| path.display().to_string()))

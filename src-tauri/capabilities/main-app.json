@@ -27,6 +27,7 @@
     "allow-restore-claude-statusline-setup",
     "allow-get-settings",
     "allow-save-settings",
+    "allow-set-ui-language",
     "allow-get-autostart-status",
     "allow-set-autostart-enabled",
     "allow-get-quota-providers",

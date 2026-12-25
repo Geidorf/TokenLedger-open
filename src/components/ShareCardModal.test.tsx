@@ -5,6 +5,7 @@ import { SHARE_DATA_UNAVAILABLE } from '../utils/shareSummary';
 import { ShareCardModal } from './ShareCardModal';
 import { copyShareCardToClipboard, downloadShareCardImage, ensureShareCardAssetsReady, renderShareCardToCanvas } from '../utils/shareCardRenderer';
 import { downloadVisualDigest } from '../utils/reportExport';
+import { stubWebAnimations } from '../../tests/webAnimations';
 
 vi.mock('../utils/shareCardRenderer', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/shareCardRenderer')>();
@@ -33,6 +34,8 @@ const STATS: StatsData = {
   tools: {}, models: {}, trends: [], heatmap: {}, history: [],
 };
 
+const resultLine = () => document.querySelector<HTMLElement>('.share-export-status[role="status"]')!;
+
 describe('ShareCardModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -43,7 +46,8 @@ describe('ShareCardModal', () => {
 
   it('提供五布局可访问单选和默认开启的「隐藏费用」（T10.154 D54）', async () => {
     render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
-    await waitFor(() => expect(ensureShareCardAssetsReady).toHaveBeenCalledWith('scorecard'));
+    expect(ensureShareCardAssetsReady).toHaveBeenCalledWith('scorecard');
+    await waitFor(() => expect(renderShareCardToCanvas).toHaveBeenCalled());
     expect(vi.mocked(ensureShareCardAssetsReady).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(renderShareCardToCanvas).mock.invocationCallOrder[0]);
     const layouts = screen.getAllByRole('radio');
     expect(layouts).toHaveLength(5);
@@ -136,7 +140,8 @@ describe('ShareCardModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '复制图片' }));
 
-    expect(screen.getByText('正在复制图片…', { selector: '.share-export-status' })).toHaveTextContent('正在复制图片…');
+    // 看得见的进度写在按钮上，页脚不多出一行；另有一处只念给读屏听。
+    expect(screen.getAllByRole('status').filter((status) => status.textContent === '正在复制图片…')).toHaveLength(1);
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('button', { name: '正在复制图片…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '保存高清图片' })).toBeDisabled();
@@ -155,6 +160,37 @@ describe('ShareCardModal', () => {
     });
   });
 
+  it('换布局时旧海报留在原位，新的画好盖上去淡入，盖满才撤掉旧的', async () => {
+    const animations = stubWebAnimations();
+    animations.install();
+    try {
+      const view = render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" />);
+      const posters = () => [...view.container.querySelectorAll('canvas')];
+      await waitFor(() => expect(posters()).toHaveLength(1));
+      act(() => animations.finish());
+      const [first] = posters();
+
+      let ready!: () => void;
+      vi.mocked(ensureShareCardAssetsReady).mockImplementationOnce(() => new Promise((resolve) => { ready = resolve; }));
+      fireEvent.click(screen.getByRole('radio', { name: /流光档案/ }));
+      // 选中的那一项马上就位；海报还没画好，旧的不撤，也不说「正在生成」。
+      expect(screen.getByRole('radio', { name: /流光档案/ })).toHaveAttribute('aria-checked', 'true');
+      expect(posters()).toEqual([first]);
+      expect(first.parentElement).toHaveAttribute('data-held', 'true');
+      expect(screen.queryByText('正在生成海报预览…')).toBeNull();
+
+      await act(async () => { ready(); });
+      await waitFor(() => expect(posters()).toHaveLength(2));
+      expect(screen.getAllByRole('img')).toEqual([posters()[1]]);
+      expect(first.parentElement).not.toHaveAttribute('data-held');
+      act(() => animations.finish());
+      expect(posters()).toHaveLength(1);
+      expect(posters()[0]).not.toBe(first);
+    } finally {
+      animations.restore();
+    }
+  });
+
   it('预览资源失败时在画布区域提供就地重试', async () => {
     const notify = vi.fn();
     vi.mocked(ensureShareCardAssetsReady)
@@ -163,9 +199,12 @@ describe('ShareCardModal', () => {
     render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('海报预览暂不可用'));
-    expect(notify).toHaveBeenCalledWith('error', '海报资源加载失败，请重试');
+    expect(notify).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: '重试生成预览' }));
+    // 重试期间失败说明还在，按钮自己说在忙；画出来了才一起撤下。
+    expect(screen.getByRole('alert')).toHaveTextContent('海报预览暂不可用');
+    expect(screen.getByRole('button', { name: '正在生成海报预览…' })).toBeDisabled();
 
     await waitFor(() => expect(renderShareCardToCanvas).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
@@ -199,8 +238,8 @@ describe('ShareCardModal', () => {
     render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
     await waitFor(() => expect(renderShareCardToCanvas).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: buttonName }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('success', message));
-    expect(notify).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(resultLine()).toHaveTextContent(message));
+    expect(notify).not.toHaveBeenCalled();
     expect(message).not.toMatch(/已保存|已生成并下载|下载成功/);
   });
 
@@ -212,7 +251,8 @@ describe('ShareCardModal', () => {
     fireEvent.click(getPrivacySwitch());
     const save = screen.getByRole('button', { name: /保存高清图片/ });
     fireEvent.click(save);
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', '图片生成失败，已保留当前选择，请重试'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('图片生成失败，已保留当前选择，请重试');
+    expect(notify).not.toHaveBeenCalled();
     expect(save).toBeEnabled();
     expect(screen.getByRole('radio', { name: /月度通行证/ })).toHaveAttribute('aria-checked', 'true');
     expect(getPrivacySwitch()).toHaveAttribute('aria-checked', 'false');
@@ -225,10 +265,37 @@ describe('ShareCardModal', () => {
     fireEvent.click(screen.getByRole('radio', { name: /流光档案/ }));
     const copy = screen.getByRole('button', { name: '复制图片' });
     fireEvent.click(copy);
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('warning', '复制到剪贴板失败，请重试或保存图片'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('复制到剪贴板失败，请重试或保存图片');
+    expect(notify).not.toHaveBeenCalled();
     expect(copy).toBeEnabled();
     expect(screen.getByRole('radio', { name: /流光档案/ })).toHaveAttribute('aria-checked', 'true');
     expect(getPrivacySwitch()).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('复制成功写在弹窗内；换版式后旧结果撤下', async () => {
+    const notify = vi.fn();
+    vi.mocked(copyShareCardToClipboard).mockResolvedValueOnce(true);
+    render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
+    // 播报区先于结果存在，读屏才念得出来。
+    const line = resultLine();
+    expect(line).toHaveTextContent('');
+    fireEvent.click(screen.getByRole('button', { name: '复制图片' }));
+    await waitFor(() => expect(line).toHaveTextContent('战报图片已复制到剪贴板'));
+    expect(screen.getByRole('dialog')).toContainElement(line);
+    expect(notify).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('radio', { name: /像素存档/ }));
+    expect(line).toHaveTextContent('');
+  });
+
+  it('保存途中关掉弹窗，结果改用提示', async () => {
+    let finish!: () => void;
+    vi.mocked(downloadShareCardImage).mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const notify = vi.fn();
+    const view = render(<ShareCardModal onClose={vi.fn()} stats={STATS} range="week" scope="local" onNotify={notify} />);
+    fireEvent.click(screen.getByRole('button', { name: '保存高清图片' }));
+    view.unmount();
+    await act(async () => { finish(); });
+    expect(notify).toHaveBeenCalledWith('success', '已发起高清周期总结 PNG 图片下载，请在下载文件夹确认');
   });
 
   it('日报切换流光档案时把 today 与第三套布局交给同一高清渲染器', async () => {

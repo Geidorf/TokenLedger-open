@@ -1,13 +1,14 @@
+import type { MessageKey } from '../i18n';
 import type { ShareLayoutKey } from './shareSummary';
 
 /** Inline, asset-free companions to the five existing poster directions. */
 export const DIGEST_THEMES = {
-  scorecard: { name: '编辑宣言', issue: 'THE COLLABORATION ISSUE', paper: '#f6f3ed', ink: '#1a1918', accent: '#d92020', cover: '#ff3029', coverInk: '#171717' },
-  journal: { name: 'AI 搭子', issue: 'NOTES WITH MY AI', paper: '#f8f7ee', ink: '#182b3b', accent: '#064cff', cover: '#e8ee65', coverInk: '#153020' },
-  achievement: { name: '流光档案', issue: 'AN ARCHIVE IN MOTION', paper: '#eff3f7', ink: '#16354d', accent: '#205b83', cover: '#082c45', coverInk: '#e1f1fc' },
-  receipt: { name: '月度通行证', issue: 'YOUR COLLABORATION PASS', paper: '#f8edf3', ink: '#3b1830', accent: '#b32668', cover: '#ff80b8', coverInk: '#331328' },
-  signal: { name: '像素存档', issue: 'SAVE / COLLABORATION LOG', paper: '#eaf0e5', ink: '#16382b', accent: '#286445', cover: '#bfd0ac', coverInk: '#0b3427' },
-} as const satisfies Record<ShareLayoutKey, { name: string; issue: string; paper: string; ink: string; accent: string; cover: string; coverInk: string }>;
+  scorecard: { name: 'share.theme.scorecard.name', issue: 'THE COLLABORATION ISSUE', paper: '#f6f3ed', ink: '#1a1918', accent: '#d92020', cover: '#ff3029', coverInk: '#171717' },
+  journal: { name: 'share.theme.journal.name', issue: 'NOTES WITH MY AI', paper: '#f8f7ee', ink: '#182b3b', accent: '#064cff', cover: '#e8ee65', coverInk: '#153020' },
+  achievement: { name: 'share.theme.achievement.name', issue: 'AN ARCHIVE IN MOTION', paper: '#eff3f7', ink: '#16354d', accent: '#205b83', cover: '#082c45', coverInk: '#e1f1fc' },
+  receipt: { name: 'share.theme.receipt.name', issue: 'YOUR COLLABORATION PASS', paper: '#f8edf3', ink: '#3b1830', accent: '#b32668', cover: '#ff80b8', coverInk: '#331328' },
+  signal: { name: 'share.theme.signal.name', issue: 'SAVE / COLLABORATION LOG', paper: '#eaf0e5', ink: '#16382b', accent: '#286445', cover: '#bfd0ac', coverInk: '#0b3427' },
+} as const satisfies Record<ShareLayoutKey, { name: MessageKey; issue: string; paper: string; ink: string; accent: string; cover: string; coverInk: string }>;
 
 export const DIGEST_STYLES = `
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -48,7 +49,7 @@ tr:last-child td { border-bottom: none; }
 .name-cell { width: 25%; min-width: 200px; max-width: 320px; font-weight: 650; overflow-wrap: anywhere; word-break: break-word; }
 .name-cell > span:first-child { display: block; }
 .rank-bar { display: block; height: 3px; width: 100%; margin-top: 9px; background: var(--accent-soft); overflow: hidden; }
-.rank-bar i { display: block; height: 100%; background: var(--accent); }
+.rank-bar rect { fill: var(--accent); }
 .cost-cell { color: var(--text); font-weight: 650; }
 .report-footer { display: grid; gap: 8px; border-top: 2px solid var(--text); padding: 22px 0 12px; margin-top: 36px; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
 .report-footer strong { color: var(--text); font-size: 15px; }

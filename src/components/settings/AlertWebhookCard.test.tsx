@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { AlertWebhookCard, endpointSummary, silentSources } from './AlertWebhookCard';
@@ -122,6 +122,23 @@ describe('AlertWebhookCard', () => {
     });
     expect(document.body.textContent).not.toContain('secret-token');
     expect(document.body.textContent).toContain('open.feishu.cn');
+  });
+
+  it('writes why adding failed under the form, not under the list above it', async () => {
+    render(<AlertWebhookCard />);
+    await screen.findByText('还没有 Webhook');
+    const answer = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'save_alert_webhook' || command === 'set_alert_webhooks_enabled') throw new Error('keychain locked');
+      return answer(command, args);
+    });
+    const form = screen.getByRole('form', { name: '添加 Webhook' });
+    fireEvent.change(screen.getByLabelText('Webhook 地址'), { target: { value: 'https://example.com/hook' } });
+    fireEvent.click(within(form).getByRole('button', { name: '添加 Webhook' }));
+    expect(form).toContainElement(await screen.findByRole('alert'));
+
+    fireEvent.click(screen.getByRole('switch', { name: '推送提醒到 Webhook' }));
+    await waitFor(() => expect(form).not.toContainElement(screen.getByRole('alert')));
   });
 
   it('disables a reminder kind this build does not have', async () => {

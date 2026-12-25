@@ -1,9 +1,13 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Boxes, RefreshCw, Search } from 'lucide-react';
+import { useAwaited } from '../../hooks/useAwaited';
+import { SpinIcon } from '../../components/ActionLabel';
+import { DisclosureChevron, DisclosureNote, DisclosureRow } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { GroupIcon, Seg } from '../../components/kit';
 import { formatTokens } from '../../utils/format';
 import { gatewayStatus, listProviders, listRoutingGroups, recentRequests, recentRouteDecisions, revealLocalToken } from './api';
+import { useBusyAction } from '../../hooks/useBusyAction';
 import { userFacingErrorText } from '../../utils/errorText';
 import { codeSample, DEFAULT_BASE_URL, effectiveTokens, modelOptions, shortTime, traceHeadline, type ModelOption, type SampleApi, type SampleLang } from './helpers';
 import type { GatewayStatus, LedgerRecord, ProviderView, RouteDecision, RoutingGroup } from './types';
@@ -50,7 +54,7 @@ function GatewayConcurrency({ status }: { status: GatewayStatus }) {
 
 function GatewayStatusBar({ status }: { status: GatewayStatus | null }) {
   useLang();
-  if (!status) return <span className="mw-caption">{t('gateway.status.loading')}</span>;
+  if (!status) return <span className="mw-caption tl-late">{t('gateway.status.loading')}</span>;
   if (status.running) {
     return <><span className="mw-led" /><strong>{t('gateway.status.running')}</strong><span className="mw-faint">·</span><span className="mw-mono-text">{status.baseUrl ?? DEFAULT_BASE_URL}</span><GatewayConcurrency status={status} /></>;
   }
@@ -92,6 +96,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  const { busy: refreshing, run } = useBusyAction<'refresh'>();
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `uiLang` re-derives the translated section labels
   const options = useMemo(() => (data ? modelOptions(data.providers, data.groups) : []), [data, uiLang]);
@@ -100,6 +105,9 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
   const q = query.trim().toLowerCase();
   const catalog = options.filter((option) => `${option.value} ${option.section}`.toLowerCase().includes(q));
   const status = data?.status ?? null;
+  // 读到之前不报默认地址、不说没有模型：接入一栏先占住位置，下面两栏读到了再出现。
+  const firstRead = !data && !loadError;
+  const arrived = useAwaited(firstRead) ? ' tl-arrive' : '';
 
   return (
     <div className="mw-page-stack mw-gateway-stack">
@@ -107,9 +115,9 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
         <GatewayStatusBar status={status} />
         <span className="mw-flex" />
         {status && <span className="mw-caption">{t('gateway.summary', { enabled: status.enabledCount, total: status.providerCount, models: options.length })}</span>}
-        <button type="button" className="mw-btn is-ghost" onClick={() => void load()}><RefreshCw className="h-3.5 w-3.5" />{t('gateway.refresh')}</button>
+        <button type="button" className="mw-btn is-ghost" aria-busy={refreshing !== null || undefined} onClick={() => void run('refresh', load)}><SpinIcon icon={RefreshCw} busy={refreshing !== null} className="h-3.5 w-3.5" />{t('gateway.refresh')}</button>
       </div>
-      {loadError && <p className="mw-note is-danger" role="alert">{t('gateway.loadError', { error: loadError })}</p>}
+      <DisclosureNote className="mw-note is-danger" role="alert">{loadError && t('gateway.loadError', { error: loadError })}</DisclosureNote>
 
       <div className="mw-card mw-panel">
         <div className="mw-panel-head">
@@ -119,7 +127,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
             <span>{t('gateway.connect.infoLocal')}</span>
           </InfoTip></h2>
         </div>
-        <div className="mw-connect">
+        <div className="mw-connect tl-fade" data-open={firstRead ? undefined : ''}>
           <Seg value={api} options={[{ id: 'responses', label: 'OpenAI Responses' }, { id: 'chat', label: 'OpenAI Chat' }]} onChange={setApi} label={t('gateway.connect.protocol')} size="sm" />
           <div className="mw-connect-fields">
             <div className="mw-copy-field">
@@ -156,7 +164,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
 
       <ContentSamplingPanel controller={contentSampling} />
 
-      <div className="mw-card mw-panel">
+      {!firstRead && <div className={`mw-card mw-panel${arrived}`}>
         <div className="mw-panel-head">
           <h2>{t('gateway.catalog.title')}</h2>
           <div className="mw-panel-tools">
@@ -185,9 +193,9 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
             ))}
           </ul>
         )}
-      </div>
+      </div>}
 
-      <div className="mw-card mw-panel">
+      {!firstRead && <div className={`mw-card mw-panel${arrived}`}>
         <div className="mw-panel-head">
           <h2>{t('gateway.requests.title')}<InfoTip label={t('gateway.requests.info')}>{t('gateway.requests.infoBody')}</InfoTip></h2>
           <span>{t('gateway.requests.effective')}</span>
@@ -198,7 +206,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
             {onOpenAgents && <button type="button" className="secondary-inline" onClick={onOpenAgents}>{t('empty.gatewayRequests.action')}</button>}
           </EmptyState>
         ) : (
-          <div className="mw-table-wrap">
+          <div className="tl-drawer-frame"><div className="mw-table-wrap">
             <table className="mw-table" aria-label={t('gateway.requests.title')}>
               <thead>
                 <tr>
@@ -221,7 +229,7 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
                           {record.member ?? `${record.provider}/${record.upstreamModel}`}
                           {decision && (
                             <button type="button" className="mw-chip-hit mw-trace-open" aria-expanded={open} aria-label={t(open ? 'gateway.requests.whyHide' : 'gateway.requests.whyShow')} onClick={() => setOpenTrace(open ? null : record.requestId)}>
-                              <span className={`mw-chip ${record.ok ? 'is-info' : 'is-warning'}`}>{why ?? t('gateway.requests.why')}</span>
+                              <span className={`mw-chip ${record.ok ? 'is-info' : 'is-warning'}`}>{why ?? t('gateway.requests.why')}<DisclosureChevron open={open} size={12} /></span>
                             </button>
                           )}
                         </td>
@@ -233,19 +241,15 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
                         <td className="is-num">{formatTokens(record.cacheWrite)}</td>
                         <td className="is-num">{(record.latencyMs / 1000).toFixed(1)} s</td>
                       </tr>
-                      {open && decision && (
-                        <tr className="mw-trace-row">
-                          <td colSpan={11}><DecisionTrace decision={decision} /></td>
-                        </tr>
-                      )}
+                      {decision && <DisclosureRow open={open} colSpan={11} className="mw-trace-row"><DecisionTrace decision={decision} /></DisclosureRow>}
                     </Fragment>
                   );
                 })}
               </tbody>
             </table>
-          </div>
+          </div></div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

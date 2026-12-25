@@ -344,7 +344,7 @@ for (const viewport of WALKTHROUGH_VIEWPORTS) {
     await expect(page.locator('#details-page-title')).toBeVisible();
   });
 
-  test(`周报月报英文完整呈现，导出仍是中文 ${viewport.width}`, async ({ page }, testInfo) => {
+  test(`周报月报英文完整呈现，导出也是英文 ${viewport.width}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     await openPage(page, 'reports', '?lang=en');
     const report = page.locator('.period-report');
@@ -362,8 +362,8 @@ for (const viewport of WALKTHROUGH_VIEWPORTS) {
       for await (const chunk of stream) chunks.push(chunk as Buffer);
       return Buffer.concat(chunks).toString('utf8');
     });
-    expect(exported).toContain('<html lang="zh-CN">');
-    expect(exported).toContain('用量周报 · 7月6日—7月12日');
+    expect(exported).toContain('<html lang="en">');
+    expect(exported).toContain('Weekly usage report · Jul 6—Jul 12');
 
     await page.getByRole('button', { name: 'Monthly' }).click();
     await expect(page.getByRole('heading', { name: 'Monthly usage report · June 2026' })).toBeVisible();

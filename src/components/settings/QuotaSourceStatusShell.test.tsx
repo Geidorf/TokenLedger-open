@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { QuotaSourceStatusShell } from './QuotaSourceStatusShell';
 
@@ -28,14 +28,14 @@ describe('额度来源状态卡外壳', () => {
     expect(within(head as HTMLElement).getByText(/^截至 /)).toBeInTheDocument();
   });
 
-  it('详情提示是 note 角色，title 与无障碍文案都带来源名', () => {
+  it('详细原因放在 ⓘ 里，和别处一样悬停、聚焦或点按都能看到', () => {
     render(
       <QuotaSourceStatusShell state="read-failed" tone="blocked" label="读取失败" sentence="句子" detail="balance_unavailable" name="DeepSeek" />,
     );
-    const note = screen.getByRole('note');
-    expect(note).toHaveAttribute('title', 'balance_unavailable');
-    expect(note.getAttribute('aria-label')).toContain('DeepSeek');
-    expect(note.getAttribute('aria-label')).toContain('balance_unavailable');
+    const info = screen.getByRole('button', { name: 'DeepSeek 的详细原因' });
+    expect(info).toHaveAccessibleDescription('balance_unavailable');
+    fireEvent.click(info);
+    expect(screen.getByRole('tooltip')).toBeVisible();
   });
 
   it('动作渲染在说明段的句子之后，内容渲染在说明段之后', () => {
@@ -56,6 +56,6 @@ describe('额度来源状态卡外壳', () => {
     expect(message.firstElementChild?.tagName).toBe('P');
     expect(within(message).getByRole('button', { name: '读取' })).toBeInTheDocument();
     const root = container.querySelector('.quota-source-status') as HTMLElement;
-    expect(root.lastElementChild?.tagName).toBe('UL');
+    expect(root.lastElementChild).toContainElement(within(root).getByRole('list', { name: '窗口' }));
   });
 });

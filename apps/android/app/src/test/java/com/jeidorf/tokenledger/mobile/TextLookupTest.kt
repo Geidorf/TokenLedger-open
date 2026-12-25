@@ -70,7 +70,10 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.widget_stale_value to "历史 %1\$s",
         R.string.ambient_quota_history to "历史数据",
         R.string.ambient_quota_label to "额度",
-        R.string.widget_usage_description to "%1\$s有效 Token %2\$s，预估费用 %3\$s，更新于%4\$s",
+        R.string.widget_range_effective_tokens to "%1\$s有效 Token",
+        R.string.widget_dated_effective_tokens to "%1\$s 有效 Token",
+        R.string.widget_usage_until to "截至 %1\$s",
+        R.string.widget_usage_description to "%1\$s %2\$s，预估费用 %3\$s，更新于%4\$s",
         R.string.widget_quota_unsynced_short to "额度未同步",
         R.string.widget_quota_unsynced_a11y to "额度尚未同步",
         R.string.widget_usage_unsynced_short to "用量未同步",
@@ -161,7 +164,6 @@ internal fun widgetFixtures(): TextLookup = MapTextLookup(
         R.string.quota_severity_critical to "额度告急",
         R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
         R.string.widget_remaining_amount to "剩 %1\$s",
-        R.string.widget_label_substituted to "替代·%1\$s",
     )
 )
 
@@ -384,7 +386,6 @@ internal fun tileFixtures(): TextLookup = MapTextLookup(
         R.string.quota_severity_critical to "额度告急",
         R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
         R.string.widget_remaining_amount to "剩 %1\$s",
-        R.string.widget_label_substituted to "替代·%1\$s",
     )
 )
 
@@ -500,7 +501,6 @@ internal fun quotaBarFixtures(): TextLookup = MapTextLookup(
         R.string.quota_severity_critical to "额度告急",
         R.string.quota_available_a11y to "可用 %1\$d%%（%2\$s）",
         R.string.widget_remaining_amount to "剩 %1\$s",
-        R.string.widget_label_substituted to "替代·%1\$s",
     )
 )
 

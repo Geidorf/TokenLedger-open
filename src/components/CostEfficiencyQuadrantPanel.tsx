@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useMemo, useState } from 'react';
-import { ChevronDown, Compass } from 'lucide-react';
+import { Compass } from 'lucide-react';
+import { Disclosure, DisclosureChevron } from './Disclosure';
 import { EChart } from './EChart';
 import type { ModelStat } from '../types';
 import { effectiveTokenTotal, toolColorMap } from '../types';
@@ -192,13 +193,13 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
           // 单位费用统一为每百万有效 Token（T10.154 D35，原为每千）；计算与显示保护共用 utils/unitCost。
           const unitCost = tokens > 0 ? formatUnitCost(computeUnitCostUsd(cost, tokens)) : '—';
           return `
-            <div style="font-size: 12px; line-height: 1.6;">
-              <div style="font-weight: 700; margin-bottom: 4px; font-size: 13px;">${escapeHtml(item.name)}</div>
-              <div>${t('quadrant.tip.cost')}: <b style="color: ${theme.success};">${formatEstimatedUsd(cost)}</b></div>
+            <div class="chart-tip">
+              <div class="chart-tip-head"><strong>${escapeHtml(item.name)}</strong></div>
+              <div>${t('quadrant.tip.cost')}: <b class="is-cost">${formatEstimatedUsd(cost)}</b></div>
               <div>${t('quadrant.tip.tokens')}: <b>${formatTokens(tokens)}</b></div>
-              <div style="color: ${theme.textSecondary};">${t('quadrant.tip.records', { n: formatNum(requests) })}${requests > 0 ? t('quadrant.tip.perRecord', { tokens: formatTokens(averagePerRequest) }) : ''}</div>
-              <div style="color: ${theme.textTertiary}; font-size: 11px; margin-top: 2px;">${unitCostLabel()}: ${escapeHtml(unitCost)}</div>
-              ${canDrill ? `<div style="margin-top: 4px; border-top: 1px solid ${theme.borderStrong}; padding-top: 4px; font-size: 10px; color: ${theme.primary};">${t('quadrant.tip.drill')}</div>` : ''}
+              <div>${t('quadrant.tip.records', { n: formatNum(requests) })}${requests > 0 ? t('quadrant.tip.perRecord', { tokens: formatTokens(averagePerRequest) }) : ''}</div>
+              <div class="chart-tip-note">${unitCostLabel()}: ${escapeHtml(unitCost)}</div>
+              ${canDrill ? `<div class="chart-tip-foot is-action">${t('quadrant.tip.drill')}</div>` : ''}
             </div>
           `;
         },
@@ -287,7 +288,7 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
   return (
     <section className="panel cost-efficiency-quadrant-panel" aria-label={t('quadrant.title')}>
       <button
-        className="panel-header quadrant-disclosure"
+        className="panel-header quadrant-disclosure tl-row"
         type="button"
         onClick={() => setIsExpanded((current) => !current)}
         aria-expanded={isExpanded}
@@ -298,23 +299,19 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
           <span>{t('quadrant.title')}</span>
         </span>
         <span className="quadrant-disclosure-copy">
-          {/* U-102：收起时只留箭头，展开后才给读图提示。 */}
-          {isExpanded ? (
-            <span className="text-xs text-muted">
-              {isCompact
-                ? `${t('quadrant.hint.compact')}${canDrill ? t('quadrant.hint.compactDrill') : ''}`
-                : `${t('quadrant.hint.chart')}${canDrill ? t('quadrant.hint.chartDrill') : ''}`}
-            </span>
-          ) : <span className="sr-only">{t('quadrant.expandSr')}</span>}
-          <ChevronDown
-            className="h-4 w-4 text-tertiary"
-            style={{ transform: isExpanded ? 'rotate(180deg)' : 'none' }}
-          />
+          {/* U-102：收起时只留箭头，展开后才给读图提示；提示一直占着位置，只淡入淡出。 */}
+          <span className="quadrant-hint tl-fade text-xs text-muted" data-open={isExpanded || undefined} aria-hidden={!isExpanded || undefined}>
+            {isCompact
+              ? `${t('quadrant.hint.compact')}${canDrill ? t('quadrant.hint.compactDrill') : ''}`
+              : `${t('quadrant.hint.chart')}${canDrill ? t('quadrant.hint.chartDrill') : ''}`}
+          </span>
+          {!isExpanded && <span className="sr-only">{t('quadrant.expandSr')}</span>}
+          <DisclosureChevron open={isExpanded} />
         </span>
       </button>
 
-      {isExpanded && (
-        <div className="quadrant-content-area" id={contentId}>
+      <Disclosure open={isExpanded} id={contentId}>
+        {() => <div className="quadrant-content-area">
           {option && !isCompact && (
             <div className="quadrant-chart quadrant-desktop-only">
               <EChart
@@ -336,7 +333,7 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
               );
               return onModelClick ? (
                 <button
-                  className="quadrant-model-summary-row is-action"
+                  className="quadrant-model-summary-row is-action tl-row"
                   key={item.model.name}
                   type="button"
                   onClick={() => onModelClick(item.model)}
@@ -356,8 +353,8 @@ function CostEfficiencyQuadrantComponent({ models, onModelClick, toolColors }: C
             {distribution.items.length > 5 && <span>{t('quadrant.legend.top5')}</span>}
             <span>{quadrantCoverageNote(models.length, distribution.items.length, excluded)}</span>
           </div>
-        </div>
-      )}
+        </div>}
+      </Disclosure>
     </section>
   );
 }

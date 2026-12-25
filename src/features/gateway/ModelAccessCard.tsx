@@ -21,9 +21,10 @@ export interface ModelAccessCardProps {
 
 export function ModelAccessCard({ enabled, onChanged, onNotify, onNotifyResult, agents = SUPPORTED_AGENTS, quitProtection }: ModelAccessCardProps) {
   useLang();
+  const notify = onNotifyResult ?? ((_type: 'success' | 'error', message: string) => onNotify(message));
   const { busy: opening, run } = useBusyAction<'write'>({ onError: onNotify });
   const apply = async (next: boolean) => { onChanged(await setModelAccess(next)); };
-  const guard = useAgentGuard({ action: 'close', agents, perform: () => apply(false), onNotify });
+  const guard = useAgentGuard({ action: 'close', agents, perform: () => apply(false), onNotify: notify });
   const busy = opening !== null || guard.busy;
 
   return (
@@ -41,9 +42,10 @@ export function ModelAccessCard({ enabled, onChanged, onNotify, onNotifyResult, 
       </SettingsGroup>
       <GatewayRuntimeCard
         enabled={enabled === true}
+        known={enabled !== undefined}
         agents={agents}
         quitProtection={quitProtection}
-        onNotify={onNotifyResult ?? ((_type, message) => onNotify(message))}
+        onNotify={notify}
       />
       {guard.dialog}
     </SettingsCard>

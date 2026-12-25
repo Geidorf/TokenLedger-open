@@ -26,8 +26,10 @@ fn config_dir() -> Result<PathBuf, String> {
     let dir = env_dir("KIMI_SHARE_DIR", || Ok(home()?.join(".kimi")))?;
     if !dir.join("config.toml").exists() && dir.join("config.json").exists() {
         return Err(
-            "Kimi CLI 还在用旧的 config.json，请先运行一次 kimi 让它迁移成 config.toml，再来接入。"
-                .to_string(),
+            msg!(
+                "Kimi CLI 还在用旧的 config.json，请先运行一次 kimi 让它迁移成 config.toml，再来接入。",
+                "Kimi CLI still uses the old config.json. Run kimi once so it moves to config.toml, then connect it."
+            ),
         );
     }
     Ok(dir)
@@ -51,7 +53,10 @@ fn spec(share_dir: &Path) -> AgentSpec {
                 && lookup_str(doc, &["models", selected, "provider"]) == Some(PROVIDER_ID)
         },
         warnings: Box::new(|_: &Docs| {
-            vec!["用 --config-file 或 --config 启动 Kimi CLI 时不会读取这份配置。".to_string()]
+            vec![msg!(
+                "用 --config-file 或 --config 启动 Kimi CLI 时不会读取这份配置。",
+                "Kimi CLI does not read this config when started with --config-file or --config."
+            )]
         }),
     }
 }

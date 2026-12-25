@@ -61,7 +61,12 @@ export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps)
   const frameRef = useRef<HTMLDivElement>(null);
   const seen = useSeen(frameRef);
   const frameWidth = useWidth(frameRef);
-  const [image, setImage] = useState<WallpaperPreviewImage | null>(null);
+  // 最近两张：新的一张盖着上一张淡入，换图时不露出空框。
+  const [images, setImages] = useState<WallpaperPreviewImage[]>([]);
+  const image = images[images.length - 1];
+  // 选过动态之后一直留着：两种方式来回切，都是交叉淡入淡出。
+  const [live, setLive] = useState(dynamic);
+  if (dynamic && !live) setLive(true);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [statsVersion, setStatsVersion] = useState(0);
@@ -77,16 +82,19 @@ export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps)
     setLoading(true);
     const timer = window.setTimeout(() => {
       invoke<WallpaperPreviewImage>('preview_wallpaper')
-        .then((next) => { if (!cancelled) { setImage(next); setFailed(false); } })
+        .then((next) => {
+          if (cancelled) return;
+          setImages((shown) => (shown[shown.length - 1]?.dataUrl === next.dataUrl ? shown : [...shown.slice(-1), next]));
+          setFailed(false);
+        })
         .catch(() => { if (!cancelled) setFailed(true); })
         .finally(() => { if (!cancelled) setLoading(false); });
     }, WALLPAPER_PREVIEW_DEBOUNCE_MS);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [dynamic, seen, refreshKey, statsVersion]);
 
-  const screen = dynamic
-    ? primaryScreenSize()
-    : image ? { width: image.screenWidth, height: image.screenHeight } : FALLBACK_SCREEN;
+  // 图还没生成时先按这块屏幕的比例占位，生成后高度不变。
+  const screen = !dynamic && image ? { width: image.screenWidth, height: image.screenHeight } : primaryScreenSize();
   const mode = t(dynamic ? 'wall.style.dynamic' : 'wall.style.static');
   const state = dynamic
     ? t('wall.preview.dynamicNote')
@@ -107,20 +115,26 @@ export function WallpaperPreview({ dynamic, refreshKey }: WallpaperPreviewProps)
         style={{ aspectRatio: `${screen.width} / ${screen.height}` }}
         aria-busy={loading || undefined}
       >
-        {dynamic ? (
-          seen && (
-            <div
-              className="wallpaper-preview-stage"
-              role="region"
-              aria-label={t('wall.preview.aria')}
-              style={{ width: screen.width, height: screen.height, transform: `scale(${scale})` }}
-            >
-              <LiveWallpaperView preview />
-            </div>
-          )
-        ) : image ? (
-          <img src={image.dataUrl} alt={t('wall.preview.staticAria')} width={image.width} height={image.height} />
-        ) : null}
+        {images.map((shot) => (
+          <img
+            key={shot.dataUrl}
+            src={shot.dataUrl}
+            alt={shot === image && !dynamic ? t('wall.preview.staticAria') : ''}
+            width={shot.width}
+            height={shot.height}
+          />
+        ))}
+        {seen && live && (
+          <div
+            className="wallpaper-preview-stage tl-fade"
+            data-open={dynamic || undefined}
+            role="region"
+            aria-label={t('wall.preview.aria')}
+            style={{ width: screen.width, height: screen.height, transform: `scale(${scale})` }}
+          >
+            <LiveWallpaperView preview />
+          </div>
+        )}
       </div>
       <figcaption aria-live="polite">{status}</figcaption>
     </figure>

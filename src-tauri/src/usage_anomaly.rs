@@ -559,13 +559,13 @@ fn notification_text(finding: &AnomalyFinding, today: NaiveDate) -> (String, Str
     let when = match finding.granularity {
         Granularity::Hour => {
             let day = if finding.last_at.date() == today {
-                "今天"
+                pick!("今天", "today")
             } else {
-                "昨天"
+                pick!("昨天", "yesterday")
             };
             format!("{day} {}", finding.bucket.get(11..16).unwrap_or(""))
         }
-        _ => "今天".to_string(),
+        _ => msg!("今天", "today"),
     };
     let subject = |fallback: &str| -> String {
         let raw = match finding.kind {
@@ -582,45 +582,74 @@ fn notification_text(finding: &AnomalyFinding, today: NaiveDate) -> (String, Str
     let ratio = ratio.unwrap_or_default();
     match finding.kind {
         AnomalyKind::TokenSpike => (
-            "用量异常：Token 突增".to_string(),
-            format!("{when} 的有效 Token 是平时的 {ratio} 倍"),
+            msg!("用量异常：Token 突增", "Unusual usage: tokens jumped"),
+            msg!(
+                "{when} 的有效 Token 是平时的 {ratio} 倍",
+                "Effective tokens {when} are {ratio}× the usual"
+            ),
         ),
         AnomalyKind::CostSpike => (
-            "用量异常：费用突增".to_string(),
-            format!("{when} 的预估费用是平时的 {ratio} 倍"),
+            msg!("用量异常：费用突增", "Unusual usage: cost jumped"),
+            msg!(
+                "{when} 的预估费用是平时的 {ratio} 倍",
+                "The estimated cost {when} is {ratio}× the usual"
+            ),
         ),
         AnomalyKind::CacheHitDrop => (
-            "用量异常：缓存复用率骤降".to_string(),
-            format!(
+            msg!(
+                "用量异常：缓存复用率骤降",
+                "Unusual usage: cache reuse dropped"
+            ),
+            msg!(
                 "今天缓存复用率比平时低 {:.0} 个百分点",
+                "Today’s cache reuse is {:.0} points below the usual",
                 ((finding.baseline - finding.value) * 100.0).floor()
             ),
         ),
         AnomalyKind::ToolSurge => (
-            format!("用量异常：{} 放量", subject("Agent")),
-            format!("今天的有效 Token 是它平时的 {ratio} 倍"),
+            msg!(
+                "用量异常：{} 放量",
+                "Unusual usage: {} surged",
+                subject("Agent")
+            ),
+            msg!(
+                "今天的有效 Token 是它平时的 {ratio} 倍",
+                "Its effective tokens today are {ratio}× its usual"
+            ),
         ),
         AnomalyKind::ModelSurge => (
-            format!("用量异常：{} 放量", subject("某个模型")),
-            format!("今天的有效 Token 是它平时的 {ratio} 倍"),
+            msg!(
+                "用量异常：{} 放量",
+                "Unusual usage: {} surged",
+                subject(pick!("某个模型", "a model"))
+            ),
+            msg!(
+                "今天的有效 Token 是它平时的 {ratio} 倍",
+                "Its effective tokens today are {ratio}× its usual"
+            ),
         ),
         AnomalyKind::ExpensiveSession => {
             let metric = match finding.unit {
-                AnomalyUnit::Usd => "预估费用",
-                _ => "有效 Token",
+                AnomalyUnit::Usd => pick!("预估费用", "estimated cost"),
+                _ => pick!("有效 Token", "effective tokens"),
             };
             (
-                "用量异常：会话异常昂贵".to_string(),
-                format!(
+                msg!("用量异常：会话异常昂贵", "Unusual usage: expensive session"),
+                msg!(
                     "{} 有一个会话的{metric}是常见会话的 {ratio} 倍",
+                    "A {} session has {ratio}× the {metric} of a typical session",
                     subject("Agent")
                 ),
             )
         }
         AnomalyKind::GatewayErrors => (
-            "用量异常：网关错误率突增".to_string(),
-            format!(
+            msg!(
+                "用量异常：网关错误率突增",
+                "Unusual usage: gateway errors jumped"
+            ),
+            msg!(
                 "{when} 有 {:.0}% 的网关请求失败",
+                "{:.0}% of gateway requests failed {when}",
                 (finding.value * 100.0).floor()
             ),
         ),
@@ -634,10 +663,14 @@ fn cost_text(finding: &AnomalyFinding) -> Option<String> {
     }
     let (value, baseline) = (finding.value, finding.baseline);
     match finding.kind {
-        AnomalyKind::ExpensiveSession => Some(format!(
-            "这个会话预估费用 ${value:.2}，常见会话约 ${baseline:.2}"
+        AnomalyKind::ExpensiveSession => Some(msg!(
+            "这个会话预估费用 ${value:.2}，常见会话约 ${baseline:.2}",
+            "This session’s estimated cost is ${value:.2}; a typical session is about ${baseline:.2}"
         )),
-        _ => Some(format!("预估费用 ${value:.2}，平时约 ${baseline:.2}")),
+        _ => Some(msg!(
+            "预估费用 ${value:.2}，平时约 ${baseline:.2}",
+            "Estimated cost ${value:.2}; usually about ${baseline:.2}"
+        )),
     }
 }
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from './hooks/useTheme';
 import { t, useLang } from './i18n';
 import { reportError } from './utils/reportError';
@@ -12,6 +12,7 @@ import { usageSubForTab } from './utils/usageNavigation';
 import { UsageAllowancesView } from './components/usage/UsageAllowancesView';
 import { UsageToolbar } from './components/usage/UsageToolbar';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
+import { lazy } from './components/lazy';
 import { Sidebar } from './components/Sidebar';
 import { ToastRegion, toastAutoDismissMs } from './components/Toast';
 import { dismissActiveToast, enqueueToast, type QueuedToast } from './utils/toastQueue';
@@ -59,6 +60,7 @@ import { errorMessage } from './utils/errorText';
 import { behaviorDayRange, dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
 import { useNativeEvents } from './hooks/useNativeEvents';
+import { useBackendLanguage } from './hooks/useBackendLanguage';
 import { focusWhenMounted } from './utils/focusWhenMounted';
 
 const EntityDashboardModal = lazy(() => import('./components/EntityDashboardModal'));
@@ -92,6 +94,7 @@ function MainApp() {
   // 订阅界面语言：本组件里既有一次性提示（回调里取当前语言即可），
   // 也有渲染期文案（aria-label 与壁纸提示），后者需要语言变化时重渲染。
   useLang();
+  useBackendLanguage();
   const theme = useTheme();
 
   useNativeEvents(async () => {
@@ -641,8 +644,10 @@ function MainApp() {
             <UsagePage
               sub={usageSubForTab(activeTab) ?? 'overview'}
               scope={statsHook.dataScope}
+              queryIdentity={dashboardQueryIdentity(statsHook.dataScope, statsHook.deviceFilter, cloud.cloudIdentity)}
               onOpenLeadTool={entityDashboard.openEntity}
               stats={statsHook.stats}
+              statsFailed={Boolean(statsHook.statsError)}
               range={statsHook.range}
               customRange={statsHook.customRange}
               toolbar={(activeTab === 'dashboard' || activeTab === 'logs') && (
@@ -1002,7 +1007,7 @@ function MainApp() {
           />
         )}
       </Suspense>
-      <Suspense fallback={null}><GatewayQuitGuard onNotify={(text) => showMessage('error', text)} /></Suspense>
+      <Suspense fallback={null}><GatewayQuitGuard onNotify={showMessage} /></Suspense>
       <FirstRunGuide
         facts={{
           totalRecords: localRecordCount,

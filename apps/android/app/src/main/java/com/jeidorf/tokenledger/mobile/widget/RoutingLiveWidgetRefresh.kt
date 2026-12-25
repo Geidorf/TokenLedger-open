@@ -11,8 +11,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
+import com.jeidorf.tokenledger.mobile.DashboardRepository
 import com.jeidorf.tokenledger.mobile.SessionStore
-import com.jeidorf.tokenledger.mobile.routing.RoutingRepository
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 
@@ -94,8 +94,8 @@ internal object RoutingLiveScheduler {
 }
 
 /**
- * 链上的一次读取。会话规则与 [WidgetRefreshWorker] 相同：访问令牌余量不足时不在后台读
- * （刷新令牌一次性轮换，不和前台抢），这时链停下，等应用前台续期后的周期刷新再接上。
+ * 链上的一次读取。会话规则与 [WidgetRefreshWorker] 相同：令牌临期时走进程共享的续期路径；
+ * 续期被拒时写下「需重新登录」并停链，不撤销会话。
  */
 internal class RoutingLiveRefreshWorker(
     context: Context,
@@ -112,16 +112,11 @@ internal class RoutingLiveRefreshWorker(
             RoutingLiveWidgets.redraw(context)
             return Result.success()
         }
-        val nowSeconds = System.currentTimeMillis() / 1000L
-        if (session.expiresAtEpochSeconds <= nowSeconds + WidgetRefreshWriter.ACCESS_TOKEN_MARGIN_SECONDS) {
-            RoutingLiveWidgets.redraw(context)
-            return Result.success()
-        }
         try {
             WidgetRefreshWriter.refreshRouting(
                 lease = lease,
                 persistence = store,
-                source = RoutingRepository(),
+                source = WidgetRefreshWriter.renewingRoutingSource(DashboardRepository(context)),
                 save = { summary -> WidgetRoutingStore.save(context, summary) },
                 saveLive = { snapshot -> RoutingLiveStore.save(context, snapshot) }
             )

@@ -51,8 +51,11 @@
   height: 14px;
 }
 
-.segmented button:hover:not(.active):not([aria-pressed='true']):not([aria-selected='true'])::before {
-  background: transparent;
+/* An option that is not the chosen one comes up to full ink under the pointer, or
+   while the menu it opened is showing. */
+.segmented button:hover,
+.segmented button[aria-expanded='true'] {
+  color: var(--color-text-primary);
 }
 
 /* Page toolbars: controls straight on the page. */
@@ -269,6 +272,11 @@
   padding: 13px 16px 12px;
 }
 
+/* 请求页上下两张卡都从 20px 起，中间这条跟着对齐。 */
+.details-summary > div {
+  padding-inline: var(--space-5);
+}
+
 .behavior-stat-icon {
   display: none;
 }
@@ -364,7 +372,6 @@
   inset: 6px 0;
   border-radius: var(--radius-button);
   pointer-events: none;
-  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .mw-btn.is-ghost::before {
@@ -505,6 +512,10 @@
    桌面窄窗口里表格比面板宽，右侧几列原来被直接切掉，看不出可以横向滚动。两处提示：
    右缘渐隐（贴在吸附的「展开」列左侧，滚到头就淡出），以及表头的「横向查看更多字段」
    按钮——它原来只在 600px 以下的手机版式里显示。 */
+.app-shell .log-table-shell {
+  position: relative;
+}
+
 .app-shell .log-table-shell::after {
   content: "";
   position: absolute;
@@ -570,7 +581,7 @@
     white-space: nowrap;
     cursor: pointer;
     animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
-    transition: color var(--motion-hover) var(--ease-out-quart);
+    transition: var(--tl-control-motion), visibility var(--motion-hover);
   }
 
   .app-shell .log-table-scroll-cue.is-visible:hover {

@@ -228,11 +228,11 @@ function normalizeCustomBounds(value: Record<string, unknown>, timezone: string)
   const validation = validateCustomRange({ start, end, todayIso: todayInRequestTimezone(timezone) });
   if (!validation.ok) {
     const message: Record<CustomRangeErrorCode, string> = {
-      missing: '自定义范围需要开始与结束日期',
-      format: '自定义范围日期必须是有效的 YYYY-MM-DD',
-      order: '自定义范围的结束日期不能早于开始日期',
-      future: '自定义范围不能晚于今天',
-      'too-long': `自定义范围最多 ${MAX_CUSTOM_RANGE_DAYS} 天`,
+      missing: t('statsMsg.customRange.missing'),
+      format: t('statsMsg.customRange.format'),
+      order: t('statsMsg.customRange.order'),
+      future: t('statsMsg.customRange.future'),
+      'too-long': t('statsMsg.customRange.tooLong', { days: MAX_CUSTOM_RANGE_DAYS }),
     };
     queryFailure('invalid-custom-range', message[validation.code]);
   }

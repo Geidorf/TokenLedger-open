@@ -1,8 +1,5 @@
-/* Content sampling: a deliberately quiet local-only safety surface. */
-.content-sampling {
-  overflow: hidden;
-  border-color: color-mix(in srgb, var(--color-border) 72%, var(--color-primary) 28%);
-}
+/* Content sampling: a deliberately quiet local-only safety surface.
+   关着时和旁边的卡片同一种边框、同一条左边线；开着才换成警示色。 */
 .content-sampling.is-active {
   border-color: color-mix(in srgb, var(--color-warning-text, #946200) 48%, var(--color-border));
   background:
@@ -13,7 +10,6 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px 20px 12px;
 }
 .content-sampling-title {
   display: flex;
@@ -27,6 +23,7 @@
   margin: 0;
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
+  font-weight: var(--weight-title);
   line-height: 1.4;
 }
 .content-sampling-title p {
@@ -51,12 +48,15 @@
   color: var(--color-warning-text, #946200);
   background: var(--color-warning-subtle, #fff7db);
 }
+/* 有没有按钮都一样高：读到状态、打开采样时下面的表不跟着跳。 */
 .content-sampling-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
-  padding: 10px 20px 14px;
+  box-sizing: content-box;
+  min-height: 44px;
+  padding-top: 8px;
   border-top: 1px solid var(--color-border-subtle, var(--color-border));
   color: var(--color-text-tertiary);
   font-size: var(--font-size-xs);
@@ -92,7 +92,7 @@
 .content-sampling.is-compact .content-sampling-title p { display: none; }
 .content-sampling.is-compact .content-sampling-foot { padding: 7px 12px 9px; }
 .content-sampling.is-compact .content-sampling-foot > span:nth-of-type(n+3) { display: none; }
-.content-sampling-form { display: grid; gap: 14px; margin-top: 4px; text-align: left; }
+.content-sampling-form { display: flex; flex-direction: column; gap: 14px; text-align: left; }
 .content-sampling-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .content-sampling-field { display: grid; gap: 5px; color: var(--color-text-secondary); font-size: var(--font-size-xs); }
 .content-sampling-field input {
@@ -114,6 +114,7 @@
   gap: 6px;
   margin: 0;
   padding: 12px 14px 12px 30px;
+  list-style: disc;
   border: 1px solid color-mix(in srgb, var(--color-warning-text, #946200) 20%, var(--color-border));
   border-radius: var(--radius-md);
   background: var(--color-warning-subtle, #fff7db);
@@ -125,14 +126,18 @@
 /* 页脚在单列表单里；沿用公共的第 2 列会凭空多出一列，把说明和勾选挤成左右两半。 */
 .content-sampling-dialog .confirm-dialog-actions { grid-column: auto; margin-top: 2px; }
 .mw-log-sample { grid-column: 1 / -1; padding-top: 2px; }
-.mw-log-sample-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
-.mw-log-sample-head h3 { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
+/* 按「显示原文」那个按钮的高度占位：读到内容、按钮出现时标题不往下挪。 */
+.mw-log-sample-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-height: 32px; }
+.mw-log-sample .mw-log-sample-head h3 { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
 .mw-log-sample-head .mw-btn { margin-left: auto; }
+/* 读取前的说明与读到的内容占同一格：一个收、一个开，后面的行连续移动。 */
+.mw-log-sample-body { display: grid; }
+.mw-log-sample-body > * { grid-area: 1 / 1; align-self: start; min-width: 0; }
 .mw-log-sample-empty {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  column-gap: 12px;
   margin-top: 7px;
   padding: 10px 12px;
   border: 1px dashed var(--color-border);
@@ -140,6 +145,9 @@
   background: var(--color-bg-panel);
 }
 .mw-log-sample-empty p { flex: 1 1 320px; margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-xs); }
+/* 没读到的原因另起一行，不把按钮往左推。 */
+.mw-log-sample-empty > .tl-fold { flex: 0 0 100%; }
+.mw-log-sample-empty .is-danger { margin-top: 8px; }
 .mw-log-sample-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 5px; }
 .mw-log-sample-content h4 { margin: 5px 0; color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 .mw-log-sample-content pre {
@@ -159,6 +167,5 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 720px) {
-  .content-sampling-head, .content-sampling-foot { padding-left: 14px; padding-right: 14px; }
   .content-sampling-grid, .mw-log-sample-content { grid-template-columns: minmax(0, 1fr); }
 }

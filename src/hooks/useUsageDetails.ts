@@ -105,6 +105,8 @@ export function useUsageDetails({
   const [detailsUpdate, setDetailsUpdate] = useState<UsageDetailsResponse | null>(null);
   const detailRequestId = useRef(0);
   const refreshRequestId = useRef(0);
+  /** 屏幕上这一份是在哪个数据源、按哪组条件读来的。 */
+  const shownFor = useRef<{ source: string; fetchPage: unknown }>({ source: '', fetchPage: null });
   const shownDetails = useRef(details);
   shownDetails.current = details;
 
@@ -148,7 +150,35 @@ export function useUsageDetails({
     return response;
   }, [buildQuery]);
 
-  const loadDetails = useCallback(async (cursor: string | null = null, append = false) => {
+  /** 条件没变，再读一次第一页，放进 `detailsUpdate`：正在显示的行、位置与在途的「加载更多」都不动。 */
+  const readUpdate = useCallback(async () => {
+    const requestId = beginRequest(refreshRequestId);
+    try {
+      const response = await fetchDetailsPage(null);
+      const shown = shownDetails.current;
+      if (!shown || !isCurrentRequest(refreshRequestId, requestId)) return;
+      setDetailsUpdate(hasSameHead(shown, response) ? null : response);
+    } catch (error) {
+      // 正在看的内容仍然有效；下一次更新会再读。
+      reportError(error, 'details-background-refresh');
+    }
+  }, [fetchDetailsPage]);
+
+  /**
+   * 换条件时先留着上一份（`detailsLoading` 为真而 `details` 还在），读到再整份换掉；换了数据源或设备就不留。
+   * 条件没变再读一次（扫描、同步、切回这一页）只在后台读，换不换由列表决定。
+   */
+  const loadDetails = useCallback(async (cursor: string | null = null, more = false) => {
+    const source = `${dataScope}:${deviceFilter}`;
+    // 屏幕上留着的还是上一组条件的行时，它们的下一页接不到新条件上：改读新条件的第一页。
+    const append = more && shownFor.current.fetchPage === fetchDetailsPage;
+    const cloudDetailsSupported = hasCloudCapability(stats, 'detailPagination');
+    if (!append && shownDetails.current && shownFor.current.fetchPage === fetchDetailsPage
+      && (dataScope !== 'cloud' || cloudDetailsSupported)) {
+      setDetailsLoading(false);
+      await readUpdate();
+      return;
+    }
     const requestId = beginRequest(detailRequestId);
     if (!append) {
       invalidateRequest(refreshRequestId);
@@ -157,13 +187,12 @@ export function useUsageDetails({
     // 云端 stats 还没到达时，还不知道是否具备明细分页能力，不能诊断为旧版契约：
     // 真的失败了就转述 statsError；没有失败就是仍在加载（T10.180）。
     if (dataScope === 'cloud' && !stats) {
-      setDetails(null);
+      if (statsError || shownFor.current.source !== source) setDetails(null);
       setDetailsLoadingMore(false);
       setDetailsLoading(!statsError);
       setDetailsError(statsError);
       return;
     }
-    const cloudDetailsSupported = hasCloudCapability(stats, 'detailPagination');
     if (dataScope === 'cloud' && !cloudDetailsSupported) {
       setDetails(null);
       setDetailsLoading(false);
@@ -175,11 +204,11 @@ export function useUsageDetails({
     if (append) setDetailsLoadingMore(true);
     else {
       setDetailsLoading(true);
-      setDetails(null);
+      if (shownFor.current.source !== source) setDetails(null);
     }
     try {
       let continued = append;
-      const response = await fetchDetailsPage(cursor).catch((err: unknown) => {
+      const response = await fetchDetailsPage(append ? cursor : null).catch((err: unknown) => {
         // 游标作废后再试多少次都一样：从第一页重读，读到再整份换掉。
         if (!append || !isDeadDetailCursor(err) || !isCurrentRequest(detailRequestId, requestId)) throw err;
         continued = false;
@@ -190,6 +219,7 @@ export function useUsageDetails({
         invalidateRequest(refreshRequestId);
         setDetailsUpdate(null);
       }
+      shownFor.current = { source, fetchPage: fetchDetailsPage };
       setDetails((previous) => mergeUsageDetails(previous, response, continued));
       setDetailsError('');
     } catch (err) {
@@ -202,28 +232,10 @@ export function useUsageDetails({
         setDetailsLoadingMore(false);
       }
     }
-  }, [dataScope, fetchDetailsPage, stats, statsError]);
+  }, [dataScope, deviceFilter, fetchDetailsPage, readUpdate, stats, statsError]);
 
-  /**
-   * 扫描、同步或手动刷新之后重读。已经有内容时只在后台读第一页，放进 `detailsUpdate`，
-   * 正在显示的行、位置与导出都不动；还没有内容（首次、出错）时照常读取。
-   */
-  const refreshDetails = useCallback(async () => {
-    if (!shownDetails.current || (dataScope === 'cloud' && !hasCloudCapability(stats, 'detailPagination'))) {
-      await loadDetails();
-      return;
-    }
-    const requestId = beginRequest(refreshRequestId);
-    try {
-      const response = await fetchDetailsPage(null);
-      const shown = shownDetails.current;
-      if (!shown || !isCurrentRequest(refreshRequestId, requestId)) return;
-      setDetailsUpdate(hasSameHead(shown, response) ? null : response);
-    } catch (error) {
-      // 正在看的内容仍然有效；下一次更新会再读。
-      reportError(error, 'details-background-refresh');
-    }
-  }, [dataScope, fetchDetailsPage, loadDetails, stats]);
+  /** 扫描、同步或手动刷新之后重读。 */
+  const refreshDetails = useCallback(() => loadDetails(), [loadDetails]);
 
   /** 换上后台读到的第一页；同时作废在途的「加载更多」，免得旧页接到新列表后面。 */
   const applyDetailsUpdate = useCallback(() => {

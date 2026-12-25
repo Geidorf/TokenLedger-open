@@ -25,12 +25,17 @@ pub(super) const DOWN_STREAK: u32 = 3;
 
 /// Error prefixes the gateway writes (`server.rs` builds its messages from
 /// these), which tell upstream replies from transport and local failures.
-pub(super) const UPSTREAM_REPLY: &str = "上游返回";
-pub(super) const CONNECT_FAILED: &str = "连接上游失败";
-pub(super) const HEADERS_TIMEOUT: &str = "等待上游响应头";
-pub(super) const GATEWAY_STOPPED: &str = "未连接上游";
+pub(super) const UPSTREAM_REPLY: crate::language::Text =
+    crate::language::Text::new("上游返回", "Upstream returned");
+pub(super) const CONNECT_FAILED: crate::language::Text =
+    crate::language::Text::new("连接上游失败", "Could not connect to upstream");
+pub(super) const HEADERS_TIMEOUT: crate::language::Text =
+    crate::language::Text::new("等待上游响应头", "Waiting for upstream headers");
+pub(super) const GATEWAY_STOPPED: crate::language::Text =
+    crate::language::Text::new("未连接上游", "no upstream connection was made");
 /// The Agent stopped reading or hung up mid-stream; not the provider's fault.
-pub(super) const CLIENT_GONE: &str = "客户端";
+pub(super) const CLIENT_GONE: crate::language::Text =
+    crate::language::Text::new("客户端", "The client");
 
 /// Codes for local skips: the gateway never reached the upstream, so they
 /// are listed but left out of the success rate and latency.
@@ -138,15 +143,15 @@ pub fn row_code(record: &LedgerRecord) -> Option<&'static str> {
         return Some("answered");
     }
     let error = record.error.as_deref().unwrap_or("");
-    if error.contains(GATEWAY_STOPPED) || error.starts_with(CLIENT_GONE) {
+    if GATEWAY_STOPPED.is_in(error) || CLIENT_GONE.opens(error) {
         // The gateway was stopping or the Agent hung up; says nothing about
         // the provider.
         return None;
     }
-    if error.starts_with(CONNECT_FAILED) || error.starts_with(HEADERS_TIMEOUT) {
+    if CONNECT_FAILED.opens(error) || HEADERS_TIMEOUT.opens(error) {
         return Some("connect_failed");
     }
-    let from_upstream = error.starts_with(UPSTREAM_REPLY);
+    let from_upstream = UPSTREAM_REPLY.opens(error);
     Some(match record.status {
         429 if mentions_quota(Some(error)) => "quota_exhausted",
         402 => "quota_exhausted",
@@ -631,11 +636,11 @@ mod tests {
         // a reworded constant cannot silently reclassify old ledger rows.
         assert_eq!(
             (
-                UPSTREAM_REPLY,
-                CONNECT_FAILED,
-                HEADERS_TIMEOUT,
-                GATEWAY_STOPPED,
-                CLIENT_GONE
+                UPSTREAM_REPLY.get(),
+                CONNECT_FAILED.get(),
+                HEADERS_TIMEOUT.get(),
+                GATEWAY_STOPPED.get(),
+                CLIENT_GONE.get()
             ),
             (
                 "上游返回",

@@ -1,0 +1,57 @@
+/* 图表悬浮提示的内容排版。
+   提示内容是 ECharts 塞进去的 HTML 字符串，正式版的 CSP 不认里面的 style="…"，排版只能写在这里；
+   外框（底色、描边、阴影）由 src/utils/chartTheme.ts 的 getChartTooltip 给。 */
+.chart-tooltip { max-width: 100%; }
+
+.chart-tip { min-width: 220px; }
+
+.chart-tip-head,
+.chart-tip-row,
+.chart-tip-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chart-tip-head {
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--color-border-strong);
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+}
+
+.chart-tip-head strong { color: var(--color-text-primary); font-size: 13px; }
+
+.chart-tip-row { margin: 3px 0; color: var(--color-text-secondary); }
+.chart-tip-row strong,
+.chart-tip-foot b { color: var(--color-text-primary); }
+
+.chart-tip-dot { flex: none; align-self: center; width: 8px; height: 8px; margin-right: -6px; }
+.chart-tip-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.chart-tip-value { display: flex; align-items: baseline; gap: 6px; color: var(--color-text-primary); }
+.chart-tip-delta { color: var(--color-text-secondary); font-weight: 600; }
+.chart-tip-faint { color: var(--color-text-tertiary); }
+
+.chart-tip-note {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+}
+
+.chart-tip-foot {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--color-border-faint);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.chart-tip-foot.is-action { color: var(--color-primary); }
+.chart-tip .is-tokens { color: var(--color-primary); }
+.chart-tip .is-cost { color: var(--color-success); }

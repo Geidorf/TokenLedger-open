@@ -37,10 +37,10 @@ import kotlinx.coroutines.CancellationException
  * 后台刷新写入器（T8.3）。复用既有仓库层拉取，并把结果写回加密 last-known-good 缓存，
  * 供小组件下次渲染读取。**不新建网络层**。
  *
- * 会话安全（关键设计决策）：Supabase 刷新令牌为一次性轮换令牌。为避免与应用主进程争用、
- * 令老令牌失效，Worker 仅在**访问令牌仍有充裕余量**（> 现在 + [ACCESS_TOKEN_MARGIN_SECONDS]）
- * 时才拉取；若服务端撤销导致内部刷新，仓库层会与前台共用单飞协调并先落盘。
- * 二次 401（[DashboardAuthExpiredException]）直接放弃、交由应用前台重登。
+ * 会话安全（关键设计决策）：Supabase 刷新令牌为一次性轮换令牌。全部读取都走
+ * [DashboardDataSource.withFreshSession]：令牌临期或被拒时在进程共享的单飞锁里续期、先落盘再使用，
+ * 与前台、预算提醒和动态壁纸是同一条路径，不会重复花同一个刷新令牌。
+ * 续期被拒（[DashboardAuthExpiredException]）时只停下这一轮：后台不撤销会话，交由应用前台重登。
  *
  * 缓存写入身份：
  *  - 额度缓存使用小组件专属 writerId（持久化于 prefs）+ 网络前捕获的单调 requestId。
@@ -53,17 +53,15 @@ internal object WidgetRefreshWriter {
     private const val KEY_WRITER_ID = "writerId"
     private const val KEY_REQUEST_ID = "requestId"
 
-    /** 访问令牌需高于此余量才在后台拉取，规避刷新令牌轮换争用。 */
-    const val ACCESS_TOKEN_MARGIN_SECONDS = 300L
-
     /** @return 是否发生**瞬时**失败（网络/5xx/限流），供 Worker 决定退避重试。 */
     suspend fun refresh(context: Context, lease: SessionSnapshot): Boolean {
         val appContext = context.applicationContext
+        val repository = DashboardRepository(appContext)
         val transient = refresh(
             lease = lease,
             persistence = SessionStore(appContext),
             quotaRepository = QuotaRepository(),
-            repository = DashboardRepository(appContext),
+            repository = repository,
             quotaCache = QuotaCache(appContext),
             cache = DashboardCache(appContext),
             ranges = widgetRefreshRanges(
@@ -78,7 +76,7 @@ internal object WidgetRefreshWriter {
             refreshRouting(
                 lease = lease,
                 persistence = SessionStore(appContext),
-                source = RoutingRepository(),
+                source = renewingRoutingSource(repository),
                 save = { summary -> WidgetRoutingStore.save(appContext, summary) },
                 saveLive = { snapshot -> RoutingLiveStore.save(appContext, snapshot) }
             )
@@ -93,6 +91,12 @@ internal object WidgetRefreshWriter {
         }
         return transient
     }
+
+    /** 路由快照的读取，令牌临期或被拒时与其余读取走同一条续期路径。 */
+    fun renewingRoutingSource(
+        repository: DashboardDataSource,
+        source: RoutingSnapshotSource = RoutingRepository()
+    ) = RoutingSnapshotSource { session -> repository.withFreshSession(session, source::fetch).second }
 
     /**
      * 读一次实时路由快照，摘要写进 [WidgetRoutingStore]，实时路由小组件的一帧写进 [RoutingLiveStore]
@@ -148,9 +152,12 @@ internal object WidgetRefreshWriter {
         val session = lease.session ?: return false
         val guard = SessionWriteGuard(persistence, lease)
         var transientFailure = false
+        var currentSession = session
         try {
             guard.commit { }
-            val snapshot = quotaRepository.fetchQuotaSnapshots(session)
+            val (freshSession, snapshot) =
+                repository.withFreshSession(session, quotaRepository::fetchQuotaSnapshots)
+            currentSession = freshSession
             quotaCache.saveForSession(
                 QuotaCacheKey(session.userId),
                 QuotaCachedSnapshot(snapshot, nowMillis()),
@@ -162,11 +169,12 @@ internal object WidgetRefreshWriter {
             throw cancelled
         } catch (_: SessionRevokedException) {
             return false
+        } catch (_: DashboardAuthExpiredException) {
+            return false
         } catch (error: Throwable) {
             if (isTransient(error)) transientFailure = true
         }
 
-        var currentSession = session
         for (range in ranges) {
             try {
                 guard.commit { }

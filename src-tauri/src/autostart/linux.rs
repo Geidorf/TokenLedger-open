@@ -87,7 +87,10 @@ fn enabled_at(path: &Path) -> Result<bool, String> {
 }
 
 fn invalid_entry() -> String {
-    "登录启动条目格式未知，请在系统启动设置中检查。".to_string()
+    msg!(
+        "登录启动条目格式未知，请在系统启动设置中检查。",
+        "The launch-at-login entry has an unknown format. Check it in your system’s startup settings."
+    )
 }
 
 fn entry_enabled(text: &str) -> Result<bool, String> {
@@ -133,7 +136,10 @@ fn entry_enabled(text: &str) -> Result<bool, String> {
         .iter()
         .any(|key| values.contains_key(key))
     {
-        return Err("登录启动条目含系统条件，请在系统启动设置中检查。".to_string());
+        return Err(msg!(
+            "登录启动条目含系统条件，请在系统启动设置中检查。",
+            "The launch-at-login entry has system conditions. Check it in your system’s startup settings."
+        ));
     }
     Ok(true)
 }
@@ -158,7 +164,12 @@ fn entry_path_from(
                 .map(|home| home.join(".config"))
         })
         .map(|directory| directory.join("autostart").join(DESKTOP_FILE_NAME))
-        .ok_or_else(|| "找不到当前用户的登录启动目录。".to_string())
+        .ok_or_else(|| {
+            msg!(
+                "找不到当前用户的登录启动目录。",
+                "Could not find the current user’s autostart folder."
+            )
+        })
 }
 
 fn launch_target() -> Result<PathBuf, String> {
@@ -174,7 +185,12 @@ fn launch_target_from(
             return Ok(appimage);
         }
     }
-    current_exe().map_err(|_| "无法确定应用位置。".to_string())
+    current_exe().map_err(|_| {
+        msg!(
+            "无法确定应用位置。",
+            "Could not determine where the app is installed."
+        )
+    })
 }
 
 fn desktop_entry(executable: &Path) -> Result<String, String> {
@@ -188,7 +204,10 @@ fn desktop_entry(executable: &Path) -> Result<String, String> {
 fn quote_exec(executable: &Path) -> Result<String, String> {
     let raw = executable.to_str().ok_or_else(invalid_entry)?;
     if raw.contains(['\0', '\n', '\r']) {
-        return Err("程序位置含不可用于登录启动的字符。".to_string());
+        return Err(msg!(
+            "程序位置含不可用于登录启动的字符。",
+            "The app’s path contains characters that cannot be used for launch at login."
+        ));
     }
     let mut quoted = String::from("\"");
     for character in raw.chars() {

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { rememberedWidgetTheme } from "../../utils/widgetConfig";
 import { WidgetSection } from "./WidgetSection";
 
 const PROVIDERS = [
@@ -84,13 +85,11 @@ describe("WidgetSection", () => {
     ]);
   });
 
-  it("保存中时开关禁用并暴露 busy 语义", () => {
+  it("别处正在保存时这里的开关和下拉一起锁住，但不说是自己在保存", () => {
     renderSection({}, vi.fn(), { busy: { settings: true } });
-    const toggle = screen.getByRole("switch", {
-      name: "在桌面上常驻小组件，保存中",
-    });
+    const toggle = screen.getByRole("switch", { name: "在桌面上常驻小组件" });
     expect(toggle).toBeDisabled();
-    expect(toggle).toHaveAttribute("aria-busy", "true");
+    expect(toggle).not.toHaveAttribute("aria-busy");
     expect(screen.getByRole("combobox", { name: "托盘挂件板式" })).toBeDisabled();
   });
 
@@ -117,6 +116,9 @@ describe("WidgetSection", () => {
       ["widget_popover_theme", "light"],
       ["widget_desktop_range", "month"],
     ]);
+    // 挂件窗口还没开过时，第一次打开也已经是刚选的主题。
+    expect(rememberedWidgetTheme("popover")).toBe("light");
+    expect(rememberedWidgetTheme("desktop")).toBe("system");
   });
 
   it("板式下拉的提示跟着当前选择走，四种板式都能选到", () => {

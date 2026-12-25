@@ -138,7 +138,10 @@ pub(super) fn snapshot_before_upgrade(
             return Ok(None);
         }
         let Some(target) = snapshot_path(db_path, version) else {
-            return Err(failure(version, "账本路径没有文件名"));
+            return Err(failure(
+                version,
+                pick!("账本路径没有文件名", "The ledger path has no file name"),
+            ));
         };
         let existing =
             inspect_existing(&target, version).map_err(|reason| failure(version, reason))?;
@@ -173,7 +176,10 @@ pub(super) fn snapshot_before_upgrade(
     }
     Err(failure(
         user_version(conn)?,
-        "账本正在被另一个进程升级，请稍后重新启动",
+        pick!(
+            "账本正在被另一个进程升级，请稍后重新启动",
+            "Another process is upgrading the ledger. Restart in a moment."
+        ),
     ))
 }
 
@@ -190,11 +196,19 @@ fn inspect_existing(target: &Path, version: i64) -> std::result::Result<Existing
     let metadata = match fs::symlink_metadata(target) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Existing::Missing),
-        Err(_) => return Err("无法检查快照文件"),
+        Err(_) => {
+            return Err(pick!(
+                "无法检查快照文件",
+                "could not check the snapshot file"
+            ))
+        }
     };
     if !metadata.is_file() {
         // 目录、符号链接等：不跟随、不挪动，交给用户处理。
-        return Err("快照文件名被一个不是普通文件的条目占着，请移走后重新启动");
+        return Err(pick!(
+            "快照文件名被一个不是普通文件的条目占着，请移走后重新启动",
+            "Something that is not a regular file is using the snapshot’s file name. Move it away and restart"
+        ));
     }
     Ok(match prove(target, version) {
         Ok(digest) => Existing::Proven(digest),
@@ -291,7 +305,13 @@ fn save_rows_missing_from(conn: &Connection, target: &Path, version: i64) -> Res
     let temp = temp_path(target);
     let outcome = (|| {
         if copy_into(conn, &temp, version)?.is_none() {
-            return Err(failure(version, "账本正在被另一个进程升级，请稍后重新启动"));
+            return Err(failure(
+                version,
+                pick!(
+                    "账本正在被另一个进程升级，请稍后重新启动",
+                    "Another process is upgrading the ledger. Restart in a moment."
+                ),
+            ));
         }
         publish_retry_copy(&temp, target).map_err(|error| io_failure(version, conn, &error))?;
         sync_parent(target);
@@ -441,7 +461,13 @@ fn copy_into(conn: &Connection, temp: &Path, version: i64) -> Result<Option<Stri
         }
     }
     if check_database(temp, version).is_err() {
-        return Err(failure(version, "刚写出的快照没有通过结构检查"));
+        return Err(failure(
+            version,
+            pick!(
+                "刚写出的快照没有通过结构检查",
+                "the snapshot just written did not pass the structure check"
+            ),
+        ));
     }
     sha256_file(temp)
         .map(Some)
@@ -764,18 +790,23 @@ fn required_bytes(conn: &Connection) -> Option<u64> {
 
 fn disk_full_reason(conn: &Connection) -> String {
     match required_bytes(conn) {
-        Some(bytes) => format!(
+        Some(bytes) => msg!(
             "磁盘空间不足，快照约需 {} MB 可用空间，请清理磁盘后重新启动",
+            "not enough disk space: the snapshot needs about {} MB. Free up space and restart",
             bytes.div_ceil(1024 * 1024).max(1)
         ),
-        None => "磁盘空间不足，请清理磁盘后重新启动".to_string(),
+        None => msg!(
+            "磁盘空间不足，请清理磁盘后重新启动",
+            "not enough disk space. Free up space and restart"
+        ),
     }
 }
 
 /// 报错只带版本号和快照文件名，不带完整路径或底层报错原文（里面可能有路径）。
 fn failure(version: i64, reason: &str) -> rusqlite::Error {
-    rusqlite::Error::ToSqlConversionFailure(Box::new(SnapshotError(format!(
-        "升级账本前保存快照失败，已停止升级，账本未改动：{reason}（快照文件 *.v{version}.bak，位于账本同目录）"
+    rusqlite::Error::ToSqlConversionFailure(Box::new(SnapshotError(msg!(
+        "升级账本前保存快照失败，已停止升级，账本未改动：{reason}（快照文件 *.v{version}.bak，位于账本同目录）",
+        "Saving a snapshot before upgrading the ledger failed, so the upgrade was stopped and the ledger was not changed: {reason} (the snapshot file is *.v{version}.bak in the ledger’s folder)"
     ))))
 }
 
@@ -784,8 +815,17 @@ fn sqlite_failure(version: i64, conn: &Connection, error: rusqlite::Error) -> ru
         // 账本本身损坏时原样上报，启动流程靠这个错误码安排修复。
         Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => error,
         Some(ErrorCode::DiskFull) => failure(version, &disk_full_reason(conn)),
-        Some(code) => failure(version, &format!("数据库报错（{code:?}）")),
-        None => failure(version, "无法读取刚写出的快照"),
+        Some(code) => failure(
+            version,
+            &msg!("数据库报错（{code:?}）", "database error ({code:?})"),
+        ),
+        None => failure(
+            version,
+            pick!(
+                "无法读取刚写出的快照",
+                "could not read the snapshot just written"
+            ),
+        ),
     }
 }
 
@@ -794,8 +834,17 @@ fn io_failure(version: i64, conn: &Connection, error: &std::io::Error) -> rusqli
         std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => {
             failure(version, &disk_full_reason(conn))
         }
-        std::io::ErrorKind::PermissionDenied => failure(version, "没有写入账本所在目录的权限"),
-        kind => failure(version, &format!("文件系统报错（{kind}）")),
+        std::io::ErrorKind::PermissionDenied => failure(
+            version,
+            pick!(
+                "没有写入账本所在目录的权限",
+                "no permission to write to the ledger’s folder"
+            ),
+        ),
+        kind => failure(
+            version,
+            &msg!("文件系统报错（{kind}）", "file system error ({kind})"),
+        ),
     }
 }
 

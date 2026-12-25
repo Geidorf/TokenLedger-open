@@ -1,10 +1,12 @@
 import { FolderPlus, FolderSearch } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useScanInventory } from '../hooks/useScanInventory';
 import { t } from '../i18n';
 import type { ScanInventoryTool } from '../types/scanInventory';
 import { splitScanInventory } from '../utils/scanInventory';
 import { registeredToolDisplayNames } from '../utils/toolDisplayName';
+import { DisclosureChevron, DisclosureDetails } from './Disclosure';
 import '../styles/scanInventory.css';
 
 /** 一个工具最多直接列出几处位置；编辑器插件一类的工具会登记十几处。 */
@@ -30,6 +32,17 @@ function ToolRow({ tool, onlyExisting }: { tool: ScanInventoryTool; onlyExisting
         {hidden > 0 && <span className="scan-inventory-more">{t('scanInventory.morePaths', { count: hidden })}</span>}
       </span>
     </li>
+  );
+}
+
+/** 本机找到的工具与位置。重读后多出一个时淡入，下面的说明与按钮跟着移开。 */
+function DetectedTools({ tools }: { tools: ScanInventoryTool[] }) {
+  const list = useRef<HTMLUListElement>(null);
+  useMovedItems(list, tools.map((tool) => tool.id).join(), { follow: true });
+  return (
+    <ul ref={list} className="scan-inventory-list" aria-label={t('scanInventory.detectedAria')}>
+      {tools.map((tool) => <ToolRow key={tool.id} tool={tool} onlyExisting />)}
+    </ul>
   );
 }
 
@@ -72,11 +85,14 @@ export function ScanInventoryPanel({ ariaLabel, scanBusy, onAddDirectory = openS
     wasBusy.current = scanBusy;
   }, [scanBusy]);
   const inventory = useScanInventory(reloadKey);
+  // 清单通常一转眼就到：等得久了才先摆工具名，不闪一下又换掉；到了再淡入接上。
+  const ready = inventory.status === 'ready';
+  const panel = `zero-data-diagnostics ${ready ? 'tl-arrive' : 'tl-late'}`;
 
   if (variant === 'reading') {
     const detected = inventory.status === 'ready' ? splitScanInventory(inventory.tools).detected : [];
     return (
-      <div className="zero-data-diagnostics" role="group" aria-label={ariaLabel}>
+      <div key={ready ? 'inventory' : 'names'} className={panel} role="group" aria-label={ariaLabel}>
         <div className="zero-data-diagnostics-head">
           <FolderSearch className="h-4 w-4 text-primary" />
           <span>
@@ -85,11 +101,7 @@ export function ScanInventoryPanel({ ariaLabel, scanBusy, onAddDirectory = openS
               : t('dashboard.reading.lookingFor')}
           </span>
         </div>
-        {detected.length > 0 ? (
-          <ul className="scan-inventory-list" aria-label={t('scanInventory.detectedAria')}>
-            {detected.map((tool) => <ToolRow key={tool.id} tool={tool} onlyExisting />)}
-          </ul>
-        ) : (
+        {detected.length > 0 ? <DetectedTools tools={detected} /> : (
           <ToolNameChips names={inventory.status === 'ready' && inventory.tools.length > 0
             ? inventory.tools.map((tool) => tool.name)
             : registeredToolDisplayNames()} />
@@ -110,7 +122,7 @@ export function ScanInventoryPanel({ ariaLabel, scanBusy, onAddDirectory = openS
 
   if (inventory.status !== 'ready') {
     return (
-      <div className="zero-data-diagnostics" role="region" aria-label={ariaLabel}>
+      <div key="names" className={panel} role="region" aria-label={ariaLabel}>
         <div className="zero-data-diagnostics-head">
           <FolderSearch className="h-4 w-4 text-primary" />
           <span>{t('dashboard.empty.defaultDirs')}</span>
@@ -124,7 +136,7 @@ export function ScanInventoryPanel({ ariaLabel, scanBusy, onAddDirectory = openS
 
   const { detected, missing } = splitScanInventory(inventory.tools);
   return (
-    <div className="zero-data-diagnostics" role="region" aria-label={ariaLabel}>
+    <div key="inventory" className={panel} role="region" aria-label={ariaLabel}>
       <div className="zero-data-diagnostics-head">
         <FolderSearch className="h-4 w-4 text-primary" />
         <span>
@@ -135,25 +147,26 @@ export function ScanInventoryPanel({ ariaLabel, scanBusy, onAddDirectory = openS
       </div>
       {detected.length > 0 ? (
         <>
-          <ul className="scan-inventory-list" aria-label={t('scanInventory.detectedAria')}>
-            {detected.map((tool) => <ToolRow key={tool.id} tool={tool} onlyExisting />)}
-          </ul>
+          <DetectedTools tools={detected} />
           <p className="zero-data-diagnostics-tips">{t('dashboard.empty.stillEmpty')}</p>
         </>
       ) : (
         <p className="zero-data-diagnostics-tips">{t('scanInventory.noneHint')}</p>
       )}
       {missing.length > 0 && (
-        <details className="scan-inventory-all">
-          <summary>
+        <DisclosureDetails
+          className="scan-inventory-all"
+          summary={(open) => <>
+            <DisclosureChevron open={open} leading size={14} />
             {detected.length > 0
               ? t('scanInventory.missingSummary', { count: missing.length })
               : t('scanInventory.allSummary', { count: missing.length })}
-          </summary>
+          </>}
+        >
           <ul className="scan-inventory-list" aria-label={t('scanInventory.missingAria')}>
             {missing.map((tool) => <ToolRow key={tool.id} tool={tool} onlyExisting={false} />)}
           </ul>
-        </details>
+        </DisclosureDetails>
       )}
       {actions}
     </div>

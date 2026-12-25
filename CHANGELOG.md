@@ -36,13 +36,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Changing a model's price now asks when it starts: "From today" (the default) keeps earlier amounts, "All history" recalculates them. Restoring defaults and removing a custom price follow the same choice; a first price for a model that had none still applies to all history. Settings shows the date a changed price started and lets you undo it or change the date. Later online price changes no longer alter the history of models you customised. Existing custom prices give the same amounts as before.
+- With the interface set to English, exported weekly/monthly reports and usage cards, the tray, system notifications, webhook alerts, action results, error messages and `tokenledger-cli` are now in English too. `tokenledger-cli` also takes `--lang zh|en`, and otherwise uses the app's language, then the system's. JSON field names and values are unchanged, but the readable sentences in `--json` output follow the language. MCP output and the desktop wallpaper stay in Chinese.
 - First launch no longer opens the setup guide as a dialog over the dashboard. On a computer with an empty ledger the app reads the local logs right away and the dashboard shows "Reading local logs…" in place, switching to the overview as soon as data arrives; the empty state with next steps appears only when that read finds nothing. The remaining setup steps (gateway, cloud sync, phone wallpaper) wait in the bottom-right "Get started n/4" chip, and the guide can still be opened from the chip or from Settings. While the ledger is still empty, the reading panel and the empty state carry a small 中文 / English switch.
 - The top bar now shows the Usage / Agents / Providers / Gateway / Routing switcher only while Model access is on; with it off the app is a single usage workspace and the switcher is not drawn. Opening an Agents, Providers, Gateway or Routing link while Model access is off lands on Settings › Model access with a short notice, and the settings header gains a "Usage" back button.
 - Between 601 and 1080 px wide, the usage page header stays on one row: Local / Cloud scope and the theme switch move into a "Data scope and theme" menu, which leaves more than half of a 640×520 window for content. The records table shows a right-edge fade and a "more columns" button while columns are hidden to the right.
 - One entry per action on the dashboard: cards are shown, hidden, resized and reordered only in "Edit layout" (the separate "Adjust display" dialog is reduced to quota-source visibility and order, opened from the edit bar); the page-level "Refresh scan" / "Sync" button is gone because the top-bar scan and sync buttons run the same actions; the share-card button lives only in the page toolbar.
 - Sessions now uses the same time-range control as Overview and Records (Today, Last 3 days, This week, This month, This year, All, Custom). Reports keep their own week / month period picker because a report always covers one whole calendar period.
 - Settings has a new "Backup & sync" section holding backup and migration, WebDAV sync between computers, shared usage and external ledger import, which used to sit in "Data & help". "Scan & startup" is now "General" and also holds the interface language and the start of day. Old links and search still land on the right place.
-- Settings that take effect immediately (toggles, drop-downs, the extra Codex folders box) now confirm with a small "Saved" next to the control instead of a toast. A failed save shows "Not saved" with a Retry button in the same place and keeps what you typed. Forms that still need a button (credentials, price table, budgets, backup) say so next to the button.
+- Settings that take effect immediately (toggles, drop-downs, the extra Codex folders box) now confirm with a small "Saved" after the setting's name instead of a toast. A failed save shows "Not saved" with a Retry button in the same place and keeps what you typed. Nothing in the row moves when either appears. Forms that still need a button (credentials, price table, budgets, backup) say so next to the button.
 - Settings rows share one layout: description on the left, control on the right, with long inputs on their own full-width line. Toggles no longer drop below their label in a narrow window.
 - Drop-downs across settings, the header device filter, sessions, reports and the gateway pages are one component with one look (same height, corner radius and arrow). The language drop-down in the setup guide's title bar keeps its compact 32 px height.
 - Settings › Cloud account shows a three-step guide while no cloud project is configured and points to "Backup & sync" for keeping data without a cloud. Once a connection is saved, the page reads the sign-in status once when opened (a connection that is only typed, not saved, does not count); a failed read is shown in the page without a toast, and the manual button is now "Check again".
@@ -86,9 +88,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Qwen Code, Copilot, Cline, Roo Code, Kilo Code and Goose have proper names and fixed chart colours. Qwen Code and Copilot sessions can be grouped by project.
 - Android shows the proper names of tools, and two quota messages now say what to do on the computer.
 - State files that contain usage or addresses are readable only by the current user.
+- On the desktop, anything that opens, closes, moves or is added and removed does so in one short continuous motion that can be reversed halfway, instead of jumping in one frame. Buttons keep their width while they are busy, and data bars slide to their new reading.
+- Changing the time range or a filter keeps the previous numbers in place until the new ones arrive (dimmed only if that takes a while) on the overview, requests, sessions, reports and the widget. Nothing reads "0", "none" or "off" before it has actually been read.
+- Switching between the light and dark theme happens at once instead of fading piece by piece.
+- Cards that sit above one another now start on the same left edge on the overview, requests, gateway and settings pages, headings on the sessions page look like those on the other pages, and labels that were smaller than 11px are now 11px.
+- The dashboard of a single tool or model shows its four key figures in one row at a 1200px window (they used to take two half-empty rows), and the facts below them in one row as well. The view switch of its trend chart stays beside the chart's title, and the label that says what kind of dashboard it is sits right after the name.
+- Copy buttons all show their result the same way: green once copied, red when it did not work. They used to differ from page to page, and some turned back to the normal colour under the mouse pointer.
+- Charts on the sessions page start right below their titles instead of after a blank strip, weekday letters in the year calendar are readable, and the calendar breaks into two half-years in a narrow window instead of shrinking its days.
+- Android: the quota bars widget, the home quota card, quota rings and the standby display now put the tightest quota first, using the same order as the desktop overview. They no longer favour a fixed window per source, and the "Substitute" label is gone.
 
 ### Fixed
 
+- The share dialog now says inside the dialog whether copying, saving or exporting worked, instead of in a message hidden behind it; screen readers announce it.
+- PDFs of weekly and monthly reports keep their layout again, and the daily chart shows its bars. The installed app's security policy was dropping the report's styles; the policy itself is unchanged.
+- Hovering a chart shows names and numbers in separate columns again, and the tip always stays inside the chart instead of being cut off at the top.
+- Budget limits typed as `1.500`, `1.500,00`, `1 500`, `1,500.50` or in full-width digits are no longer read as a thousandth of the amount or rejected. When a number could be read two ways, the amount that will be saved is shown under the box before you save.
+- Adding your first budget now turns budget alerts on, says so next to the button and offers one click to turn them off; alerts you turned off stay off. Budgets that are close to or over the limit are listed at the top of the overview even when the budget card is not in the layout.
+- A quota window with nothing left now says "Used up" and when it comes back, with the same wording on the overview, the quota page, the widgets and the tray panel. When a longer window such as the weekly quota is used up, the shorter one says so instead of predicting it will last. Resets within 24 hours show the clock time and the time left.
 - Today, this week, this month and this year now switch over when the period changes, including a custom start of day. Previously the dashboard could keep showing yesterday's figures as today's for up to ten minutes.
 - `tokenledger-cli`, the MCP server and the VS Code extension no longer report 0 for a period that began after the last saved data. Figures and budgets are `null` with a "data as of" note, `snapshot.coversPeriod` tells scripts why, and stale notes also appear with an empty breakdown. The VS Code extension marks stale data in the status bar and shows the data time.
 - The MCP prompt `pace_usage` no longer calls quota plentiful when it is unknown. It has a separate `unknown` level that names the last reading and its time. The command line and MCP also read the figures the Claude status line writes, whichever is newer, so quota no longer disappears while the desktop window is hidden.
@@ -126,8 +142,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android: signing in without a network shows a plain network message instead of a technical error.
 - Android: on e-ink devices, the widget settings page starts with the e-ink look like the app does.
 - A stale local row can no longer be overwritten by a late upload acknowledgement, which previously caused locally corrected usage to be lost.
-- Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window.
+- Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window. The quota page and settings now colour low readings like the overview does.
 - Settings deep links no longer land on the wrong tab.
+- Saving one setting no longer makes every switch on the page blink or the mouse pointer flash a "not allowed" sign, and keyboard focus stays on the switch that was pressed.
+- The live wallpaper no longer collapses for a moment when its settings are saved, and its clock turns over on the full minute.
+- Closing model access shows what happened to each tool, offers a retry only after something has failed, and no longer reports success as an error.
+- Data bars show their reading in the Windows high contrast mode, where some always looked full.
+- Charts no longer go blank for a moment when the time range changes, and a tooltip you are reading stays open while new usage arrives.
+- Filtering requests, sessions or the gateway log while scrolled down no longer throws the page to another place.
+- When a copy fails, the button you pressed stays where it is and the reason appears next to it. In the model dashboard the message used to lose its styling at normal window sizes and push the close button to the middle.
+- In Settings, what came of pressing a button (saved, or why it failed) now appears right below that button, with errors in red. It used to push the button down, or show up in another card or at the far end of the page, as with backups, budgets and notification endpoints.
+- Pressing Enter in the cloud sign-in form signs you in.
+- Opening the budget settings no longer pushes the rest of the page down once the budgets have been read.
+- A tray or desktop widget whose theme differs from the system or the main window no longer flashes the other colour when it opens.
+- The health check interval of a provider no longer jumps back to its old value while the new one is being saved, and a balance setting that could not be saved says so next to that provider.
+- The reason next to a quota source in Settings opens like every other explanation in the app, also from the keyboard. It used to be a tooltip that only appeared after hovering for a while.
+- When the first request arrives on the routing page, the route groups below it slide down instead of jumping.
+- The project card on the sessions page: the search field has a visible box, the project you are looking at is highlighted, a search without results says so, and filtering by "Unattributed" no longer claims that nothing in the range has a project.
+- Android: home-screen widgets keep updating in the background after the sign-in token expires, without opening the app. When the cached numbers are from an earlier day, week or month, widgets show the date of the data instead of "Today".
+- Android: the Hologram standby display no longer cuts the unit off the main token number (for example "1.28" instead of "1.28M") on narrower screens; the number shrinks to fit.
 
 ### Removed
 

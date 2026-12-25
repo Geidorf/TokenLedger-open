@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { Check, ChevronDown, ShieldCheck } from 'lucide-react';
+import { Children, isValidElement, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { Check, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { Disclosure, DisclosureChevron, DisclosureNote } from '../Disclosure';
+import { Switch } from '../Switch';
+import { useExitTransition } from '../../hooks/useExitTransition';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { t, useLang } from '../../i18n';
 import { watchOutsidePress } from '../../utils/outsidePress';
+import { isOnScreen, scrollToElement } from '../../utils/scrollToElement';
 import { expectInlineSaveFeedback } from '../../utils/settingsSaveFeedback';
 
 interface SettingsSectionProps {
@@ -49,73 +54,60 @@ export function SettingsCard({ id, title, description, children }: { id?: string
   );
 }
 
-/** 一行自动保存设置的回应：保存中不单独显示（控件自己有忙碌态），只说结果。 */
+/** 一行自动保存设置的回应。 */
 export type SaveFeedback =
+  | { state: 'saving' }
   | { state: 'saved' }
   | { state: 'failed'; retry: () => void }
   | null;
 
 const SAVED_VISIBLE_MS = 2400;
 
-/** 保存期间控件会被禁用，浏览器随之收走焦点；多久之内恢复可用就把焦点还回去。 */
-const REFOCUS_WINDOW_MS = 5000;
-
-/**
- * 把焦点交给这一行的控件，并在保存期间守住它：控件被禁用时焦点会掉到页面上，
- * 等它恢复可用、而用户又没把焦点移到别处时再还回去。
- */
-function focusThroughSave(control: HTMLElement) {
-  control.focus();
-  if (typeof MutationObserver === 'undefined') return;
-  const observer = new MutationObserver(() => {
-    if (!control.isConnected) return stop();
-    if ((control as HTMLInputElement).disabled) return;
-    const active = document.activeElement;
-    if (!active || active === document.body) control.focus();
-    if (document.activeElement === control || (active && active !== document.body)) stop();
-  });
-  const timer = window.setTimeout(() => observer.disconnect(), REFOCUS_WINDOW_MS);
-  function stop() {
-    observer.disconnect();
-    window.clearTimeout(timer);
-  }
-  observer.observe(control, { attributes: true, attributeFilter: ['disabled'] });
+/** 三句话各自淡入，离开的那句原地淡出。 */
+function SaveNote({ feedback, label }: { feedback: NonNullable<SaveFeedback>; label: string }) {
+  useLang();
+  const note = useRef<HTMLSpanElement>(null);
+  useExitTransition(note);
+  const { state } = feedback;
+  return (
+    <span ref={note} className={`settings-save-status is-${state}`} role={state === 'failed' ? 'alert' : 'status'}>
+      {state === 'saving' && t('settings.toggle.saving')}
+      {state === 'saved' && <><Check className="h-3.5 w-3.5" aria-hidden="true" />{t('settings.autosave.saved')}</>}
+      {state === 'failed' && (
+        <>
+          {t('settings.autosave.failed')}
+          <button
+            type="button"
+            className="settings-save-retry"
+            aria-label={t('settings.autosave.retryAria', { label })}
+            onClick={(event) => {
+              const row = event.currentTarget.closest('.settings-row');
+              feedback.retry();
+              // 「重试」一点下去这句话就撤了；把焦点交给这一行的控件，键盘用户不至于掉回页面开头。
+              row?.querySelector<HTMLElement>('.settings-row-control :is(select, input, textarea, button)')?.focus();
+            }}
+          >
+            {t('settings.autosave.retry')}
+          </button>
+        </>
+      )}
+    </span>
+  );
 }
 
 /**
- * 自动保存的结果，贴在控件左边：成功是一句会自己消失的「已保存」，失败留在原位并给「重试」。
- * 失败的具体原因仍由全局提示说明，这里负责的是「哪一项没存上」。
+ * 设置的名字，后面接着说自动保存到哪一步了：拖久了才说「保存中…」，存上说一声「已保存」再自己淡掉，
+ * 没存上就留着并给「重试」。三句在同一处接替；名字后面本来就空着，说明不用重新折行，控件也不挪位，
+ * 实在放不下才换到下一行，行高滑过去。失败的具体原因仍由全局提示说明，这里负责的是「哪一项没存上」。
  */
-function SettingsSaveStatus({ feedback, label }: { feedback: SaveFeedback; label: string }) {
-  useLang();
-  if (!feedback) return null;
-  if (feedback.state === 'saved') {
-    return (
-      <span className="settings-save-status is-saved" role="status" aria-live="polite">
-        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-        {t('settings.autosave.saved')}
-      </span>
-    );
-  }
+function RowLabel({ label, feedback }: { label: string; feedback: SaveFeedback | undefined }) {
+  const line = useRef<HTMLDivElement>(null);
+  useMovedItems(line, feedback?.state ?? '', { follow: true });
   return (
-    <span className="settings-save-status is-failed" role="alert">
-      {t('settings.autosave.failed')}
-      <button
-        type="button"
-        className="settings-save-retry"
-        aria-label={t('settings.autosave.retryAria', { label })}
-        onClick={(event) => {
-          // 「重试」一点下去这句话就撤了；把焦点交给这一行的控件，键盘用户不至于掉回页面开头。
-          const control = event.currentTarget
-            .closest('.settings-row')
-            ?.querySelector<HTMLElement>('.settings-row-control :is(select, input, textarea, button):not(.settings-save-retry)');
-          feedback.retry();
-          if (control) focusThroughSave(control);
-        }}
-      >
-        {t('settings.autosave.retry')}
-      </button>
-    </span>
+    <div ref={line} className="settings-row-label">
+      {label}
+      {feedback !== undefined && <span className="settings-save-line">{feedback && <SaveNote key={feedback.state} feedback={feedback} label={label} />}</span>}
+    </div>
   );
 }
 
@@ -216,7 +208,7 @@ function useToggleSaveFeedback(checked: boolean, busy: boolean, onChange: (check
   feedback: SaveFeedback;
   request: (next: boolean) => void;
 } {
-  const [state, setState] = useState<'saved' | 'failed' | null>(null);
+  const [state, setState] = useState<'saving' | 'saved' | 'failed' | null>(null);
   const pending = useRef<{ value: boolean; sawBusy: boolean } | null>(null);
   const failedValue = useRef(false);
   const graceTimer = useRef<number | null>(null);
@@ -236,6 +228,7 @@ function useToggleSaveFeedback(checked: boolean, busy: boolean, onChange: (check
     if (busy) {
       attempt.sawBusy = true;
       clearTimer(graceTimer);
+      setState('saving');
       return;
     }
     if (checked === attempt.value) {
@@ -263,11 +256,9 @@ function useToggleSaveFeedback(checked: boolean, busy: boolean, onChange: (check
     onChange(next);
   }, [onChange]);
 
-  const feedback: SaveFeedback = state === 'saved'
-    ? { state: 'saved' }
-    : state === 'failed'
-      ? { state: 'failed', retry: () => request(failedValue.current) }
-      : null;
+  const feedback: SaveFeedback = state === 'failed'
+    ? { state, retry: () => request(failedValue.current) }
+    : state && { state };
   return { feedback, request };
 }
 
@@ -276,15 +267,23 @@ interface SettingsRowProps {
   hint?: string;
   hintId?: string;
   icon?: LucideIcon;
-  children: React.ReactNode;
+  /** 省略时这一行只有一句话：不留控件的位置，说明用满整行。 */
+  children?: React.ReactNode;
   danger?: boolean;
   /** 多行输入、成组字段或一排按钮：控件另起一行、占满整行宽度。 */
   wideControl?: boolean;
   /** 控件很小（开关）：任何宽度下都留在说明右侧，不换行。 */
   compactControl?: boolean;
   busy?: boolean;
-  /** 自动保存的结果；显示在控件左侧。 */
+  /** 自动保存到哪一步了，写在名字后面；不会自己保存的行不传。 */
   saveFeedback?: SaveFeedback;
+}
+
+/** 说明换了说法、行数跟着变时，高度滑过去：下面的行不一下跳开。 */
+function RowHint({ id, text }: { id?: string; text: string }) {
+  const line = useRef<HTMLDivElement>(null);
+  useMovedItems(line, text, { follow: true });
+  return <div ref={line} className="settings-row-hint" id={id}>{text}</div>;
 }
 
 /**
@@ -292,7 +291,7 @@ interface SettingsRowProps {
  * 整行。窄窗口下默认行仍是左右排，只有在放不下输入框时才上下叠，开关行（`compactControl`）
  * 永远不叠。
  */
-export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger, wideControl, compactControl, busy: rowBusy, saveFeedback = null }: SettingsRowProps) {
+export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger, wideControl, compactControl, busy: rowBusy, saveFeedback }: SettingsRowProps) {
   return (
     <div
       className={`settings-row ${danger ? 'settings-row-danger' : ''} ${wideControl ? 'settings-row-wide-control' : ''} ${compactControl ? 'settings-row-compact' : ''}`}
@@ -305,17 +304,24 @@ export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger,
           </span>
         )}
         <div className="min-w-0">
-          <div className="settings-row-label">{label}</div>
-          {hint && <div className="settings-row-hint" id={hintId}>{hint}</div>}
+          <RowLabel label={label} feedback={saveFeedback} />
+          {hint && <RowHint id={hintId} text={hint} />}
         </div>
-        {/* 整行宽的控件左边没有位置，回应放到说明这一行的右端。 */}
-        {wideControl && <SettingsSaveStatus feedback={saveFeedback} label={label} />}
       </div>
-      <div className="settings-row-control">
-        {!wideControl && <SettingsSaveStatus feedback={saveFeedback} label={label} />}
-        {children}
-      </div>
+      {children && <div className="settings-row-control">{children}</div>}
     </div>
+  );
+}
+
+/**
+ * 一列东西空着时的那一行。读到之前先照它占好位置、不出声：读完真是空的，下面的卡片一动不动。
+ */
+export function SettingsEmptyRow({ loaded, empty, className = '', ...row }: SettingsRowProps & { loaded: boolean; empty: boolean; className?: string }) {
+  return (
+    <>
+      {!loaded && <div className={`${className} invisible`} aria-hidden="true"><SettingsRow {...row} /></div>}
+      <Disclosure className={className} open={loaded && empty} ready={loaded}><SettingsRow {...row} /></Disclosure>
+    </>
   );
 }
 
@@ -332,33 +338,53 @@ interface SettingsToggleRowProps {
 export function SettingsToggleRow({ label, hint, icon, checked, disabled, busy = false, onChange }: SettingsToggleRowProps) {
   useLang();
   const hintId = useId();
-  const actionLabel = busy ? t('settings.toggle.savingAria', { label }) : label;
   const { feedback, request } = useToggleSaveFeedback(checked, busy, onChange);
   return (
-    <SettingsRow label={label} hint={hint} hintId={hint ? hintId : undefined} icon={icon} busy={busy} compactControl>
-      <div className="settings-toggle-control">
-        {busy
-          ? <span className="settings-toggle-feedback" role="status" aria-live="polite">{t('settings.toggle.saving')}</span>
-          : <SettingsSaveStatus feedback={feedback} label={label} />}
-        <button
-          className={`sf-switch${busy ? ' is-busy' : ''}`}
-          type="button"
-          role="switch"
-          aria-label={actionLabel}
-          aria-describedby={hint ? hintId : undefined}
-          aria-checked={checked}
-          aria-busy={busy || undefined}
-          title={busy ? t('settings.toggle.savingTitle', { label }) : undefined}
-          disabled={disabled}
-          onClick={() => request(!checked)}
-        />
-      </div>
+    <SettingsRow label={label} hint={hint} hintId={hint ? hintId : undefined} icon={icon} compactControl saveFeedback={feedback}>
+      <Switch
+        aria-label={label}
+        aria-describedby={hint ? hintId : undefined}
+        checked={checked}
+        disabled={disabled}
+        saving={busy}
+        onChange={request}
+      />
     </SettingsRow>
   );
 }
 
-export function SettingsActionRow({ children, busy }: { children: React.ReactNode; busy?: boolean }) {
-  return <div className="settings-action-row" aria-busy={busy || undefined}>{children}</div>;
+interface SettingsActionRowProps {
+  children: React.ReactNode;
+  busy?: boolean;
+  /** 没办成的原因。 */
+  error?: string | false | null;
+  /** 输入框的 `aria-describedby` 要指向原因时写。 */
+  errorId?: string;
+  /** 办成了什么，可以带一个顺手的后续操作。 */
+  note?: React.ReactNode;
+}
+
+/**
+ * 一行操作按钮：多出或少掉一个时，其余的滑到新位置，不从手下一下跳开。
+ * 按下去的结果写在按钮下面：按钮留在原处，好再按一次；结果落在窗口外时跟着滚出来。
+ */
+export function SettingsActionRow({ children, busy, error, errorId, note }: SettingsActionRowProps) {
+  const row = useRef<HTMLDivElement>(null);
+  useMovedItems(row, Children.toArray(children).map((child) => (isValidElement(child) ? child.key : '')).join());
+  const pressed = useRef(false);
+  // 不是按出来的（打开页面时读到的状态）不滚；按完已经去看别处了，也不把人拉回来。
+  const reveal = (result: HTMLElement) => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    if (row.current && isOnScreen(row.current)) scrollToElement(result, 'nearest');
+  };
+  return (
+    <>
+      <div ref={row} className="settings-action-row" aria-busy={busy || undefined} onClickCapture={() => { pressed.current = true; }}>{children}</div>
+      <DisclosureNote className="settings-action-result" id={errorId} role="alert" onOpened={reveal}>{error}</DisclosureNote>
+      <DisclosureNote className="settings-action-result" role="status" onOpened={reveal}>{note}</DisclosureNote>
+    </>
+  );
 }
 
 interface InfoStatRowProps {
@@ -394,43 +420,46 @@ interface DisclosurePanelProps {
   title?: string;
   ariaLabel?: string;
   children: React.ReactNode;
+  /** 里面有正在用的东西就先展开着。只在没人动过时算数，算过一次就定下来：里面最后一个关掉时不从手下收走。 */
+  defaultOpen?: boolean;
   /**
-   * When this number changes the panel expands itself once. Used to auto-reveal
-   * the boundary text the first time the matching switch is turned on.
+   * 对应的开关开着几个。比上一次多，说明刚有人打开了一个，面板跟着展开一次，把边界说明亮出来；
+   * 关掉一个不展开。
    */
   openSignal?: number;
+  /** 上面两项读到了没有。第一次读到的只当起点、直接就位，不在人眼前自己滑开。 */
+  ready?: boolean;
   decorative?: boolean;
 }
 
-export function DisclosurePanel({ title = t('settings.disclosure.default'), ariaLabel, children, openSignal, decorative }: DisclosurePanelProps) {
-  const [open, setOpen] = useState(false);
+export function DisclosurePanel({ title = t('settings.disclosure.default'), ariaLabel, children, defaultOpen = false, openSignal, ready = true, decorative }: DisclosurePanelProps) {
+  const [chosen, setOpen] = useState(ready ? defaultOpen : null);
+  if (chosen === null && ready) setOpen(defaultOpen);
+  const open = chosen ?? false;
   const bodyId = useId();
-  const lastSignal = useRef(openSignal);
+  const lastSignal = useRef(ready ? openSignal : undefined);
   useEffect(() => {
-    if (openSignal !== undefined && openSignal !== lastSignal.current) {
-      lastSignal.current = openSignal;
-      setOpen(true);
-    }
-  }, [openSignal]);
+    if (!ready || openSignal === undefined) return;
+    if (lastSignal.current !== undefined && openSignal > lastSignal.current) setOpen(true);
+    lastSignal.current = openSignal;
+  }, [openSignal, ready]);
   return (
     <div className="settings-disclosure">
       <button
-        className="settings-disclosure-trigger"
+        className="settings-disclosure-trigger tl-row"
         type="button"
         aria-expanded={open}
         aria-controls={open ? bodyId : undefined}
         aria-label={ariaLabel ?? title}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(!open)}
       >
         {!decorative && <ShieldCheck className="settings-disclosure-lead h-3.5 w-3.5" />}
         <span className="settings-disclosure-title">{title}</span>
-        <ChevronDown className={`settings-disclosure-caret ${open ? 'is-expanded' : ''}`} />
+        <DisclosureChevron open={open} />
       </button>
-      {open && (
-        <div className="settings-disclosure-body" id={bodyId}>
-          {children}
-        </div>
-      )}
+      <Disclosure open={open} ready={ready} id={bodyId}>
+        <div className="settings-disclosure-body">{children}</div>
+      </Disclosure>
     </div>
   );
 }
@@ -442,21 +471,6 @@ export function DangerZone({ title = t('settings.danger.default'), children }: {
       {children}
     </div>
   );
-}
-
-/**
- * Emit a monotonically increasing signal the moment `enabled` transitions from
- * false to true, so a card can auto-expand its boundary disclosure exactly once
- * per enable without re-opening on every unrelated re-render.
- */
-export function useFirstEnableSignal(enabled: boolean): number {
-  const [signal, setSignal] = useState(0);
-  const previous = useRef(enabled);
-  useEffect(() => {
-    if (enabled && !previous.current) setSignal((value) => value + 1);
-    previous.current = enabled;
-  }, [enabled]);
-  return signal;
 }
 
 function tryFocus(element: HTMLElement | null | undefined, options?: FocusOptions): boolean {
@@ -641,4 +655,42 @@ export function useInlineDeleteConfirm(
     bindRowFocus,
     confirmGroupProps,
   };
+}
+
+interface DeletableRowActionsProps {
+  id: string;
+  deletion: ReturnType<typeof useInlineDeleteConfirm>;
+  disabled: boolean;
+  /** 删除图标的提示与读法，确认按钮的文字与读法。 */
+  labels: { delete: string; deleteAria: string; confirm: string; confirmAria: string };
+  onDelete: () => Promise<boolean>;
+  /** 这一行别的操作，排在删除前面。 */
+  children: React.ReactNode;
+}
+
+/** 列表里一行的操作：按下删除换成「确认删除、取消」，前面的按钮滑过去让位。 */
+export function DeletableRowActions({ id, deletion, disabled, labels, onDelete, children }: DeletableRowActionsProps) {
+  useLang();
+  const actions = useRef<HTMLDivElement>(null);
+  const confirming = deletion.confirmId === id;
+  useMovedItems(actions, String(confirming));
+  return (
+    <div ref={actions} className="settings-inline-actions">
+      {children}
+      {confirming ? (
+        <span className="settings-inline-confirm" {...deletion.confirmGroupProps(id)}>
+          <button type="button" className="danger-inline" disabled={disabled} aria-label={labels.confirmAria} onClick={() => void deletion.confirm(id, onDelete)}>
+            {labels.confirm}
+          </button>
+          <button ref={deletion.cancelRef} type="button" className="ghost-inline" disabled={disabled} onClick={() => deletion.cancel(id)}>
+            {t('ui.cancel')}
+          </button>
+        </span>
+      ) : (
+        <button ref={deletion.bindTrigger(id)} type="button" className="secondary-inline" disabled={disabled} aria-label={labels.deleteAria} title={labels.delete} onClick={() => deletion.request(id)}>
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
 }

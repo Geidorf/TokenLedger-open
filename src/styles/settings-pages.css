@@ -27,7 +27,8 @@
 
 /* ----- Directory ----------------------------------------------------------- */
 .app-shell .settings-directory {
-  top: 8px;
+  /* 与内容同高：非 0 时，短页面与长页面之间切换，目录会上下错 8px。 */
+  top: 0;
   flex-basis: 216px;
   padding: 0;
 }
@@ -155,6 +156,16 @@
   padding-block: 10px;
 }
 
+/* 列表下面接着的「新增」表单，和列表里的行一样隔一条线。 */
+.app-shell .settings-navigation-main .settings-group > * + form {
+  border-top: 1px solid var(--color-border-faint);
+}
+
+/* 里面有两行字，比别的控件高：上下留出和别的行一样的空。 */
+.app-shell .settings-navigation-main .settings-pricing-disclosure {
+  margin-block: 6px;
+}
+
 .app-shell .settings-navigation-main .settings-row-main {
   gap: 10px;
   padding-block: 6px;
@@ -173,6 +184,28 @@
   margin-top: 1px;
   font-size: var(--type-support);
   line-height: 1.4;
+}
+
+/* 供应商余额：一家一组。组与组之间隔线；组里的状态与中转地址缩进到名称下面，不再顶着卡片的边。 */
+.app-shell .settings-navigation-main .quota-balance-source + .quota-balance-source {
+  border-top: 1px solid var(--color-border-faint);
+}
+
+.app-shell .settings-navigation-main .quota-balance-source .quota-source-status {
+  margin: 0 14px 12px 40px;
+}
+
+.app-shell .settings-navigation-main .quota-balance-source .tl-fold .settings-row {
+  border-top: 0;
+  padding-left: 40px;
+}
+
+.app-shell .settings-navigation-main .quota-balance-source .tl-fold .settings-row-control {
+  padding-left: 0;
+}
+
+.app-shell .settings-navigation-main .quota-balance-source .settings-error {
+  padding: 0 14px 12px 40px;
 }
 
 .app-shell .settings-navigation-main .settings-action-row {
@@ -238,7 +271,6 @@
   z-index: -1;
   inset: 6px;
   border-radius: var(--radius-button);
-  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-navigation-main .settings-input-affix:hover {
@@ -277,7 +309,6 @@
   inset: 6px 0;
   border-radius: var(--radius-button);
   pointer-events: none;
-  transition: background-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .settings-navigation-main :is(.primary-inline, .secondary-inline, .ghost-inline, .danger-inline):hover:not(:disabled) {
@@ -363,7 +394,7 @@
 }
 
 .app-shell .settings-navigation-main .settings-sync-gate {
-  padding: 6px 6px 6px 14px;
+  padding: 6px 14px;
   border-radius: var(--radius-lg);
 }
 
@@ -518,6 +549,52 @@
   padding: 2px 14px 8px;
 }
 
+/* ----- Closing model access: the tools still on the gateway ----------------- */
+.model-access-summary {
+  display: grid;
+}
+
+.model-access-summary > span {
+  grid-area: 1 / 1;
+}
+
+.model-access-agents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.model-access-agents > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  border-top: 1px solid var(--color-border-faint);
+  padding: 7px 0;
+}
+
+.model-access-agents > li > strong {
+  flex: 1 1 auto;
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.model-access-agents > li > .tl-fold {
+  flex-basis: 100%;
+}
+
+.model-access-agents [data-tone="success"] {
+  color: var(--color-success-text);
+}
+
+.model-access-agents [data-tone="danger"],
+.model-access-error {
+  color: var(--color-danger-text);
+}
+
 /* ----- Rows: two layouts only (review V7) ----------------------------------
    Default rows read "label left, control right" at every width that can hold
    both; wide rows put the control on its own full-width line with no indent.
@@ -560,9 +637,12 @@
   flex: 0 0 auto;
 }
 
-/* A row that only states something (empty state) gives its whole width to the text. */
-.app-shell .settings-navigation-main .settings-row-control:empty {
-  display: none;
+/* Beside the section list the pane is at its narrowest: the field gives way first, so the
+   hint does not turn into a tall strip. */
+@media (min-width: 861px) {
+  .app-shell .settings-navigation-main .settings-row:not(.settings-row-wide-control):not(.settings-row-compact) > .settings-row-control {
+    flex-basis: clamp(240px, 26vw, 320px);
+  }
 }
 
 @media (max-width: 860px) {
@@ -610,20 +690,50 @@
 }
 
 /* ----- Save feedback (review I11) -------------------------------------------
-   Auto-saved rows answer beside the control; groups that need a button say why
-   next to that button. */
-.app-shell .settings-navigation-main .settings-save-status {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--type-support);
-  line-height: 1.4;
-  white-space: nowrap;
+   Auto-saved rows answer right after the setting's name, where the line is empty:
+   the hint keeps its wrapping and the control stays put. Groups that need a button
+   say why next to that button. */
+.app-shell .settings-navigation-main .settings-row-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
 }
 
-.app-shell .settings-navigation-main .settings-row-main > .settings-save-status {
-  margin-left: auto;
+/* The sentence that leaves and the one that takes over share one cell, sized by the latter. */
+.app-shell .settings-navigation-main .settings-save-line {
+  position: relative;
+  display: grid;
+}
+
+.app-shell .settings-navigation-main .settings-save-line > [data-leaving]:not(:only-child) {
+  position: absolute;
+}
+
+.app-shell .settings-navigation-main .settings-save-line:empty {
+  display: none;
+}
+
+.app-shell .settings-navigation-main .settings-save-status {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: baseline;
+  gap: 4px;
+  font-size: var(--type-support);
+  font-weight: var(--weight-regular);
+  line-height: inherit;
+  white-space: nowrap;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
+}
+
+.app-shell .settings-navigation-main .settings-save-status > svg {
+  align-self: center;
+}
+
+/* Only a save that takes a while says so. */
+.app-shell .settings-navigation-main .settings-save-status.is-saving {
+  color: var(--color-text-tertiary);
+  animation-delay: var(--motion-hover);
 }
 
 .app-shell .settings-navigation-main .settings-save-status.is-saved {
@@ -634,9 +744,9 @@
   color: var(--color-danger-text);
 }
 
+/* A link in the line; its 44px target reaches past it on every side. */
 .app-shell .settings-navigation-main .settings-save-retry {
-  min-width: 44px;
-  min-height: 44px;
+  position: relative;
   padding: 0 4px;
   border: 0;
   border-radius: var(--radius-button);
@@ -649,10 +759,17 @@
   cursor: pointer;
 }
 
+.app-shell .settings-navigation-main .settings-save-retry::after {
+  content: "";
+  position: absolute;
+  inset: -15px -7px;
+}
+
 .app-shell .settings-navigation-main .settings-submit-note {
   flex: 1 1 220px;
   min-width: 0;
   align-self: center;
+  margin-block: 6px;
   margin-right: auto;
   color: var(--color-text-tertiary);
   font-size: var(--type-support);

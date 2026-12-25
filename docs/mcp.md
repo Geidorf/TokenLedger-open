@@ -17,6 +17,8 @@
 
 所有工具都标了只读（`readOnlyHint: true`），返回 JSON：`structuredContent` 是对象，`content[0].text` 是同一份 JSON 文本，字段与 [命令行 JSON](cli.md) 相同（`schemaVersion: 1`）；数字是原始数值，只有给人看的 `text` 用界面的写法。参数不对时返回 `isError: true` 和原因，Agent 可以据此改正重试：不认识的参数名会列出可用的（例如把 `agents` 写成 `agent`），账本里从没出现过的 Agent 或模型名会列出已有的，都不会当成 0 或当成没筛选。
 
+工具说明、提示词与返回里的句子固定为中文，不跟随界面语言或系统语言：它们是给模型读的接口文字，同一个工具在不同机器上应当一样。
+
 **`null` 是未知，不是 0**：快照早于所查周期时（例如关着桌面过了零点），合计与预算都是 `null`，`snapshot.stale` 为 `true`，`snapshotMessage` 写明数据到什么时候；额度读数过期时 `quota` 为 `null`，`quotaExpired` 给出最后一次读到的值与时间。字段见 [命令行 JSON](cli.md#json-字段schemaversion-1)。
 
 | 工具 | 参数 | 返回 | 对应命令 |

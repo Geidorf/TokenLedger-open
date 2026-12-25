@@ -32,7 +32,7 @@ pub(super) fn sanitize_body(value: &Value, max_bytes: usize) -> CapturedContent 
     let mut sink = JsonSink::new(max_bytes);
     if write_sanitized(&mut sink, value, 0).is_err() || sink.overflow {
         return CapturedContent {
-            text: neutral_json(max_bytes, SANITIZE_OVERSIZE),
+            text: neutral_json(max_bytes, SANITIZE_OVERSIZE.get()),
             truncated: true,
             failed,
         };
@@ -97,7 +97,7 @@ impl ContentCapture {
     fn finish_nonstream(self) -> CapturedContent {
         if self.truncated {
             return CapturedContent {
-                text: neutral_json(self.max_bytes, NONSTREAM_INVALID),
+                text: neutral_json(self.max_bytes, NONSTREAM_INVALID.get()),
                 truncated: true,
                 failed: false,
             };
@@ -106,7 +106,7 @@ impl ContentCapture {
             Ok(value) => value,
             Err(_) => {
                 return CapturedContent {
-                    text: neutral_json(self.max_bytes, NONSTREAM_INVALID),
+                    text: neutral_json(self.max_bytes, NONSTREAM_INVALID.get()),
                     truncated: true,
                     failed: false,
                 };
@@ -164,7 +164,8 @@ impl ContentCapture {
             rendered = render_stream(protocol, "", "", &[], unavailable, self.max_bytes).0;
         }
         CapturedContent {
-            text: rendered.unwrap_or_else(|| empty_or_notice(self.max_bytes, STREAM_OVERSIZE)),
+            text: rendered
+                .unwrap_or_else(|| empty_or_notice(self.max_bytes, STREAM_OVERSIZE.get())),
             truncated: self.accumulator.truncated,
             failed: self.accumulator.failed,
         }

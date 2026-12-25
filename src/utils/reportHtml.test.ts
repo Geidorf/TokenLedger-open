@@ -12,6 +12,7 @@ describe('reportDocumentOpen', () => {
       title: 'TokenLedger 消耗分析简报 - 本周',
       rootVariables: '--paper: #f4f4f6; --text: #18181b; --accent: #4f46e5; --cover: #4f46e5; --cover-ink: #ffffff;',
       layout: 'journal',
+      lang: 'zh',
     });
     expect(html.startsWith('<!DOCTYPE html>\n<html lang="zh-CN">\n<head>')).toBe(true);
     expect(html).toContain('<meta charset="UTF-8">');
@@ -33,14 +34,16 @@ describe('reportDocumentOpen', () => {
       rootVariables: '--paper: #f4f4f6;',
       extraStyles: '.highlights { list-style: none; }',
       layout: 'report',
+      lang: 'zh',
     });
     expect(html).toContain('\n.highlights { list-style: none; }</style>');
     expect(html.endsWith('<body data-layout="report">')).toBe(true);
   });
 
-  it('版式名直接进 data-layout，标题按调用方给的原样输出', () => {
-    const html = reportDocumentOpen({ title: 'T', rootVariables: '--a: 1;', layout: 'panel' });
+  it('版式名直接进 data-layout，标题按调用方给的原样输出，语言写进 <html lang>', () => {
+    const html = reportDocumentOpen({ title: 'T', rootVariables: '--a: 1;', layout: 'panel', lang: 'en' });
     expect(html).toContain('<body data-layout="panel">');
     expect(html).toContain('<title>T</title>');
+    expect(html).toContain('<html lang="en">');
   });
 });

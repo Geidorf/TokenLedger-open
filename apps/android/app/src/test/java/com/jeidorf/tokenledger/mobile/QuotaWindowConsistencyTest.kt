@@ -145,7 +145,6 @@ class QuotaWindowConsistencyTest {
                 name = "Codex",
                 status = QuotaProviderStatus.Ok,
                 primary = widgetWindow,
-                secondary = null,
                 resetAtMillis = null,
                 freshnessAtMillis = System.currentTimeMillis(),
                 stale = false

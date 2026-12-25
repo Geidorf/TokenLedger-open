@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import type {
   QuotaAction,
   QuotaProviderEnvelope,
@@ -96,10 +97,10 @@ export interface QuotaSyncNowFeedback {
 
 export function quotaSyncCapacityMessage(status: QuotaSyncStatus): string | undefined {
   if (status.reasonCode === 'quota_sync_invalid_provider_count') {
-    return '本机待同步的活跃来源超过 8 个；跨设备额度同步最多支持 8 个活跃来源。请在额度设置中关闭部分本机来源后重试，已保留的云端来源不会被删除';
+    return t('quotaSyncResult.invalidCount');
   }
   if (status.reasonCode === 'quota_sync_capacity_exceeded') {
-    return '本次同步会使云端活跃来源超过 8 个上限，本次新增来源未同步；关闭本机来源不会删除云端历史或释放名额。请先查看下方云端快照管理的删除范围与代价';
+    return t('quotaSyncResult.capacity');
   }
   return undefined;
 }
@@ -108,54 +109,54 @@ export function quotaClearFeedback(status: QuotaSyncStatus): QuotaSyncNowFeedbac
   if (!status.enabled && status.state === 'disabled' && status.reasonCode === undefined) {
     return {
       type: 'success',
-      message: '已删除全部云端额度快照，本机额度同步已关闭；如需继续同步，请重新开启它',
+      message: t('quotaSyncResult.cleared'),
     };
   }
   if (status.reasonCode === 'quota_sync_clear_outcome_unknown_local_stop_incomplete') {
     return {
       type: 'error',
-      message: '云端删除结果尚未确认，本机关闭同步也未确认。请求可能已生效，不代表已撤销；请先关闭本机同步并查看最新状态，再决定是否重新确认删除全部快照',
+      message: t('quotaSyncResult.unknownBoth'),
     };
   }
   if (status.reasonCode === 'quota_sync_clear_outcome_unknown') {
     return {
       type: 'error',
-      message: '本机额度同步已关闭，但云端删除结果尚未确认；请求可能已在云端生效，不代表已撤销。请先查看最新状态，再决定是否重新确认删除全部快照；如需恢复同步，须手动重新启用',
+      message: t('quotaSyncResult.unknownCloud'),
     };
   }
   if (status.reasonCode === 'quota_sync_remote_clear_incomplete') {
     return {
       type: 'error',
-      message: '删除结果尚未确认，请求可能已在云端生效，不代表已撤销。请先查看最新同步状态；若仍需清空，请重新确认删除全部快照的范围与代价',
+      message: t('quotaSyncResult.remoteIncomplete'),
     };
   }
   if (status.reasonCode === 'quota_sync_clear_local_stop_incomplete') {
     return {
       type: 'error',
-      message: '云端已确认删除，但本机关闭同步未确认。请先关闭本机同步并查看最新状态，不要因这个错误重复删除云端快照',
+      message: t('quotaSyncResult.localIncomplete'),
     };
   }
   if (status.reasonCode === 'quota_sync_clear_busy') {
     return {
       type: 'error',
-      message: '另一项额度操作正在进行，本次清空尚未发送；请稍后重新确认删除全部快照的范围与代价',
+      message: t('quotaSyncResult.busy'),
     };
   }
   if (status.reasonCode === 'quota_sync_clear_rejected_device_stopped') {
     return {
       type: 'error',
-      message: '本次删除请求被拒绝，不能视为删除完成；本机额度同步已关闭，不会自动恢复。请查看最新状态并处理拒绝原因；如需恢复同步，须手动重新启用',
+      message: t('quotaSyncResult.rejected'),
     };
   }
   if (status.reasonCode === 'quota_sync_clear_dispatch_stop_incomplete') {
     return {
       type: 'error',
-      message: '清空前关闭本机同步未完成，本次云端删除尚未发送。请先确认本机同步已关闭，再重新确认删除全部快照的范围与代价',
+      message: t('quotaSyncResult.notSent'),
     };
   }
   return {
     type: 'error',
-    message: '未确认完成删除全部云端快照，不能视为已完成。请先查看最新同步状态，处理登录或连接问题后再决定是否重试',
+    message: t('quotaSyncResult.clearUnconfirmed'),
   };
 }
 
@@ -174,29 +175,29 @@ export function quotaClearErrorFeedback(error: unknown): QuotaSyncNowFeedback {
  */
 export function quotaSyncNowFeedback(status: QuotaSyncStatus): QuotaSyncNowFeedback {
   if (status.state === 'active' && status.reasonCode === undefined) {
-    return { type: 'success', message: '额度快照已同步' };
+    return { type: 'success', message: t('quotaSyncResult.synced') };
   }
   const capacityMessage = quotaSyncCapacityMessage(status);
   if (capacityMessage) return { type: 'error', message: capacityMessage };
   if (status.reasonCode === 'quota_sync_remote_clear_incomplete') {
     return {
       type: 'error',
-      message: '远端清理尚未确认，当前未执行新的额度同步',
+      message: t('quotaSyncResult.cleanupPending'),
     };
   }
   if (status.state === 'paused') {
-    return { type: 'info', message: '云端授权代次已变化，请重新显式启用额度同步' };
+    return { type: 'info', message: t('quotaSyncResult.paused') };
   }
   if (status.state === 'disabled') {
-    return { type: 'info', message: '跨设备额度同步已关闭，当前未执行上传' };
+    return { type: 'info', message: t('quotaSyncResult.off') };
   }
   if (status.state === 'auth-required') {
-    return { type: 'info', message: '请先登录云端账户，再重新显式启用额度同步' };
+    return { type: 'info', message: t('quotaSyncResult.signIn') };
   }
   if (status.state === 'syncing') {
-    return { type: 'info', message: '额度同步仍在处理，请稍后查看最新状态' };
+    return { type: 'info', message: t('quotaSyncResult.running') };
   }
-  return { type: 'error', message: '本次额度同步未完成，请根据当前状态重试' };
+  return { type: 'error', message: t('quotaSyncResult.incomplete') };
 }
 
 export function quotaStatusAllowsValues(status: QuotaWindowSnapshot['status']): boolean {

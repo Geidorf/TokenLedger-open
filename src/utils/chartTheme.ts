@@ -1,4 +1,6 @@
 import type { EffectiveTheme } from '../types';
+import { escapeHtml } from './frontendContracts';
+import { formatNum } from './format';
 import { MOTION_CHART_ENTER_MS, MOTION_CHART_UPDATE_MS, prefersReducedMotion } from './motion';
 
 /**
@@ -106,15 +108,47 @@ function buildTokens(reduceMotion: boolean): ChartThemeTokens {
   };
 }
 
+interface AxisTooltipItem {
+  axisValueLabel?: string;
+  name?: string;
+  seriesName?: string;
+  value?: unknown;
+  color?: string | { colorStops?: Array<{ color: string }> };
+}
+
+/** 没有自带 formatter 的按轴提示：标题一行，之后每个系列一行「色点 名字 … 数值」。 */
+function axisTooltipHtml(items: AxisTooltipItem[], valueFormatter: (value: number) => string): string {
+  if (items.length === 0) return '';
+  const rows = items.map(({ seriesName = '', value, color }) => {
+    const fill = typeof color === 'string' ? color : color?.colorStops?.[0]?.color ?? '';
+    // 没起名字的系列，ECharts 给的是「series\0 + 序号」这样的内部名。
+    const name = seriesName.includes('\0') ? '' : seriesName;
+    const text = typeof value === 'number' && Number.isFinite(value) ? valueFormatter(value) : '—';
+    return `<div class="chart-tip-row"><svg class="chart-tip-dot" viewBox="0 0 2 2" aria-hidden="true"><circle cx="1" cy="1" r="1" fill="${escapeHtml(fill)}"/></svg><span class="chart-tip-name">${escapeHtml(name)}</span><strong>${escapeHtml(text)}</strong></div>`;
+  }).join('');
+  return `<div class="chart-tip"><div class="chart-tip-head"><strong>${escapeHtml(items[0].axisValueLabel ?? items[0].name ?? '')}</strong></div>${rows}</div>`;
+}
+
+interface ChartTooltipOptions {
+  trigger?: 'axis' | 'item';
+  /** 自带排版时传；内容只能用 `chartTooltip.css` 里的类，不能写 `style="…"`（正式版的 CSP 会拦掉）。 */
+  formatter?: (params: any) => string;
+  /** 用默认排版、只改数值写法时传。 */
+  valueFormatter?: (value: number) => string;
+}
+
 /**
- * 统一 tooltip 浮层：不透明/高对比表面 + 强边框 + 浮层阴影（GLB-05 浮层规则）。
- * customExtra 用于逐图覆盖（如 axis trigger、formatter）。
+ * 统一 tooltip 浮层：不透明/高对比表面 + 强边框 + 浮层阴影（GLB-05 浮层规则），始终留在图表范围内。
+ * 不用 ECharts 自带的默认内容：它靠 `style="…"` 排版，在正式版里名字和数值会粘在一起。
  */
 export function getChartTooltip(
   tokens: ChartThemeTokens,
-  customExtra?: Record<string, unknown>,
+  { trigger = 'axis', formatter, valueFormatter = formatNum }: ChartTooltipOptions = {},
 ) {
   return {
+    trigger,
+    confine: true,
+    className: 'chart-tooltip',
     backgroundColor: tokens.bgOverlay,
     borderColor: tokens.borderStrong,
     borderWidth: 1,
@@ -131,7 +165,7 @@ export function getChartTooltip(
       'font-variant-numeric: tabular-nums;',
       'pointer-events: none;',
     ].join(' '),
-    ...customExtra,
+    formatter: formatter ?? ((items: AxisTooltipItem[]) => axisTooltipHtml(items, valueFormatter)),
   };
 }
 
@@ -160,7 +194,8 @@ export function getChartGrid(overrides?: Partial<{
 }
 
 /**
- * 统一动画默认值（5.5 图表规格）：首次渲染 360ms cubicOut，数据更新 220ms；
+ * 图表库自己的动画默认值（5.5 图表规格）。第一次出现和换数据由 `EChart.tsx` 一次画完，不播；
+ * 看得见的只有点图例时的更新（220ms cubicOut）。
  * reduceMotion 由调用方传入（每次从 `getChartThemeTokens().reduceMotion`
  * 实时读取，不在这里缓存），关闭时整体禁用动画而不是把时长压到 0——ECharts
  * 在 `animation:false` 下才会真正跳过首帧的位移/透明度补间。

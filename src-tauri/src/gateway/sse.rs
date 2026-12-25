@@ -20,10 +20,16 @@ impl SseLines {
         let mut lines = Vec::new();
         for part in chunk.split_inclusive(|byte| *byte == b'\n') {
             if part.len() > MAX_SSE_LINE_BYTES.saturating_sub(self.buffer.len()) {
-                return Err("上游 SSE 单行超过 1MiB。".into());
+                return Err(msg!(
+                    "上游 SSE 单行超过 1MiB。",
+                    "A line of the upstream SSE stream is larger than 1 MiB."
+                ));
             }
             if part.len() > MAX_SSE_EVENT_BYTES.saturating_sub(self.event_bytes) {
-                return Err("上游 SSE 单事件超过 2MiB。".into());
+                return Err(msg!(
+                    "上游 SSE 单事件超过 2MiB。",
+                    "An event of the upstream SSE stream is larger than 2 MiB."
+                ));
             }
             self.event_bytes += part.len();
             self.buffer.extend_from_slice(part);

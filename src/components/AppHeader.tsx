@@ -7,6 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { useExitTransition } from '../hooks/useExitTransition';
 import { isUsageTab, type CloudStatus, type DataScope, type Tab, type ThemeMode } from '../types';
@@ -196,6 +197,8 @@ export function AppHeader({
   const updateNoticeVisible = useUpdateNoticeVisible();
   const viewMenuButtonRef = useRef<HTMLButtonElement>(null);
   const headerControlsShellRef = useRef<HTMLDivElement>(null);
+  // 提示在展开的浮层里来去时，下面的控件与浮层的高度跟着滑过去。
+  useMovedItems(headerControlsShellRef, String(updateNoticeVisible), { follow: true });
   // One sliding selection pill per segmented group (T10.150); aria-pressed stays the source of truth.
   const scopeIndicatorRef = useSegmentedIndicator<HTMLDivElement>();
   const usageIndicatorRef = useSegmentedIndicator<HTMLElement>('[aria-current="page"]');

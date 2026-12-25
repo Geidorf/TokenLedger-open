@@ -16,6 +16,7 @@ export function ConfirmDialog({
   confirmLabel = t('ui.confirm'),
   cancelLabel = t('ui.cancel'),
   tone = 'primary',
+  alternative,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -37,6 +38,18 @@ export function ConfirmDialog({
           <button ref={cancelRef} className="ghost-inline" type="button" onClick={onCancel}>
             {cancelLabel}
           </button>
+          {alternative && (
+            <button
+              className="ghost-inline"
+              type="button"
+              onClick={() => {
+                alternative.onSelect();
+                onConfirm();
+              }}
+            >
+              {alternative.label}
+            </button>
+          )}
           <button className={tone === 'danger' ? 'danger-inline' : 'primary-inline'} type="button" onClick={onConfirm}>
             {confirmLabel}
           </button>

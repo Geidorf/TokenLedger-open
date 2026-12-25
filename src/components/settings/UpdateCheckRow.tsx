@@ -1,11 +1,14 @@
 import { BellRing, ExternalLink, RefreshCw } from 'lucide-react';
+import { useRef } from 'react';
+import { useExitTransition } from '../../hooks/useExitTransition';
 import { useUpdateCheck } from '../../hooks/useUpdateCheck';
 import { t } from '../../i18n';
 import type { UpdateCheckStatus } from '../../types/updateCheck';
 import { formatLocalDateTime } from '../../utils/format';
 import { hasUpdate } from '../../utils/updateCheck';
-import { SettingsRow, SettingsToggleRow } from './SettingsPrimitives';
-import '../../styles/updateNotice.css';
+import { ActionLabel } from '../ActionLabel';
+import { Disclosure } from '../Disclosure';
+import { SettingsActionRow, SettingsRow, SettingsToggleRow } from './SettingsPrimitives';
 
 /** 当前版本、查到的最新版本、上次什么时候查的，写成一句话。 */
 function describeUpdateCheck(status: UpdateCheckStatus): string {
@@ -22,21 +25,33 @@ function describeUpdateCheck(status: UpdateCheckStatus): string {
   return `${current} · ${t('updateCheck.upToDate')} · ${t('updateCheck.checkedAt', { when })}`;
 }
 
+/** 关掉检查时这枚按钮淡出，说明那一栏的宽度不变。 */
+function CheckNowButton({ shown, checking, onCheck }: { shown: boolean; checking: boolean; onCheck: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useExitTransition(button, shown);
+  if (!shown) return null;
+  return (
+    <button ref={button} className="secondary-inline tl-arrive" type="button" onClick={onCheck} disabled={checking} aria-busy={checking || undefined}>
+      <ActionLabel icon={RefreshCw} now={checking && { text: t('updateCheck.checking') }}>{t('updateCheck.checkNow')}</ActionLabel>
+    </button>
+  );
+}
+
 /**
  * 设置里的「版本与更新」：当前版本与查到的最新版本、「检查新版本」开关（关掉后不发请求）、
  * 立即检查、去发布页，以及收回「这个版本不再提醒」。读不到状态时整块不显示。
  */
 export function UpdateCheckRow() {
   const { status, dismissedVersion, checking, saving, setEnabled, checkNow, restore, openReleasePage } = useUpdateCheck();
-  if (!status) return null;
-  const available = hasUpdate(status);
-  const dismissed = available && dismissedVersion === status.latestVersion;
   return (
-    <>
-      {/* 有新版本时按钮有两三枚，挤在右侧会折成两行；这时按钮另起一行排开。 */}
-      <SettingsRow label={t('updateCheck.versionLabel')} hint={describeUpdateCheck(status)} icon={BellRing} wideControl={available}>
-        <div className="update-check-actions">
-          {available && (
+    <Disclosure open={status !== null} ready={status !== null} className="settings-fold">{() => status && (
+      <>
+        <SettingsRow label={t('updateCheck.versionLabel')} hint={describeUpdateCheck(status)} icon={BellRing}>
+          <CheckNowButton shown={status.enabled} checking={checking} onCheck={() => void checkNow()} />
+        </SettingsRow>
+        {/* 查到新版本才推开这一行，「立即检查」留在原处。 */}
+        <Disclosure open={hasUpdate(status)} className="settings-fold">{() => hasUpdate(status) && (
+          <SettingsActionRow>
             <a
               className="secondary-inline"
               href={status.releaseUrl}
@@ -50,28 +65,30 @@ export function UpdateCheckRow() {
               <ExternalLink className="h-4 w-4" />
               {t('updateCheck.openReleasePage')}
             </a>
-          )}
-          {dismissed && (
-            <button className="ghost-inline" type="button" onClick={restore}>
-              {t('updateCheck.restoreReminder', { version: status.latestVersion })}
-            </button>
-          )}
-          {status.enabled && (
-            <button className="secondary-inline" type="button" onClick={() => void checkNow()} disabled={checking} aria-busy={checking || undefined}>
-              <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
-              {checking ? t('updateCheck.checking') : t('updateCheck.checkNow')}
-            </button>
-          )}
-        </div>
-      </SettingsRow>
-      <SettingsToggleRow
-        label={t('updateCheck.toggleLabel')}
-        hint={t('updateCheck.toggleHint')}
-        icon={RefreshCw}
-        checked={status.enabled}
-        busy={saving}
-        onChange={(enabled) => void setEnabled(enabled)}
-      />
-    </>
+            {dismissedVersion === status.latestVersion && (
+              <button
+                className="ghost-inline"
+                type="button"
+                onClick={(event) => {
+                  // 点完这枚按钮就撤了，焦点交给旁边那一枚。
+                  event.currentTarget.parentElement?.querySelector('a')?.focus();
+                  restore();
+                }}
+              >
+                {t('updateCheck.restoreReminder', { version: status.latestVersion })}
+              </button>
+            )}
+          </SettingsActionRow>
+        )}</Disclosure>
+        <SettingsToggleRow
+          label={t('updateCheck.toggleLabel')}
+          hint={t('updateCheck.toggleHint')}
+          icon={RefreshCw}
+          checked={status.enabled}
+          busy={saving}
+          onChange={(enabled) => void setEnabled(enabled)}
+        />
+      </>
+    )}</Disclosure>
   );
 }

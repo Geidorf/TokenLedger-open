@@ -78,6 +78,16 @@ describe('DashboardContextBar', () => {
     expect(bar).not.toHaveTextContent('统计周期9月1日—9月7日');
   });
 
+  it('露在外面的状态词说的是正显示的数据：换时间段期间不收起又放回', () => {
+    const flag = () => view.container.querySelector('.dashboard-context-flag')?.textContent;
+    const view = render(<DashboardContextBar scope="local" range="week" meta={{ stale: true }} />);
+    expect(flag()).toBe('旧快照');
+    view.rerender(<DashboardContextBar scope="local" range="month" meta={{ stale: true }} heldRangeNotice="正在加载「本月」，下方暂为「本周」的数据" />);
+    expect(flag()).toBe('旧快照');
+    view.rerender(<DashboardContextBar scope="local" range="month" meta={{ stale: false }} heldRangeNotice="正在加载「本月」，下方暂为「本周」的数据" />);
+    expect(flag()).toBeUndefined();
+  });
+
   it('未回显 machines 时不冒充全部设备，失败时明确是最近可信快照', () => {
     expect(dashboardSourceLabel('cloud', { timezone: 'UTC' })).toBe('云端 · 设备范围未回显');
     expect(dashboardSourceLabel('cloud', { query: { ...cloudMeta.query!, machines: [] } })).toBe('云端 · 全部设备');

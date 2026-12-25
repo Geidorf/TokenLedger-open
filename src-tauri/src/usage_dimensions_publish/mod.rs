@@ -200,7 +200,13 @@ fn set_status_for(mask: Mask, update: impl Fn(&mut DimensionStatus)) {
 pub fn usage_dimensions_publish_status(
     window: tauri::WebviewWindow,
 ) -> Result<UsageDimensionsStatus, String> {
-    crate::app_windows::require_main(window.label(), "用量维度同步状态只允许主窗口读取。")?;
+    crate::app_windows::require_main(
+        window.label(),
+        pick!(
+            "用量维度同步状态只允许主窗口读取。",
+            "Only the main window can read the usage dimension sync status."
+        ),
+    )?;
     Ok(poisoned_lock::lock(status_cell()).clone())
 }
 
@@ -401,10 +407,20 @@ fn parse_secret(hex: &str) -> Option<[u8; 32]> {
 /// Reads the 32-byte session secret from the keychain, creating it on first use.
 pub fn load_or_create_session_secret(store: &dyn SecretStore) -> Result<[u8; 32], String> {
     if let Some(stored) = store.get(SESSION_SECRET_ACCOUNT)? {
-        return parse_secret(&stored).ok_or_else(|| "本机会话密钥格式无效".to_string());
+        return parse_secret(&stored).ok_or_else(|| {
+            msg!(
+                "本机会话密钥格式无效",
+                "This computer’s session key has an invalid format"
+            )
+        });
     }
     let mut secret = [0u8; 32];
-    getrandom::fill(&mut secret).map_err(|error| format!("生成会话密钥失败：{error}"))?;
+    getrandom::fill(&mut secret).map_err(|error| {
+        msg!(
+            "生成会话密钥失败：{error}",
+            "Could not create a session key: {error}"
+        )
+    })?;
     store.set(SESSION_SECRET_ACCOUNT, &crate::stable_hash::hex(&secret))?;
     Ok(secret)
 }
@@ -485,7 +501,9 @@ async fn call_rpc(
 ) -> Result<RpcReply<crate::cloud_session::CloudSessionUseLease>, RpcError> {
     let (config, lease) = crate::cloud_session::acquire_current_cloud_session(app)
         .await
-        .map_err(|_| RpcError::Failed("读取云端会话失败".to_string()))?;
+        .map_err(|_| {
+            RpcError::Failed(msg!("读取云端会话失败", "Could not read the cloud session"))
+        })?;
     let session = config
         .session
         .as_ref()
@@ -493,7 +511,12 @@ async fn call_rpc(
         .ok_or(RpcError::AccountChanged)?;
     let client = crate::cloud_session::cloud_client_builder(RPC_TIMEOUT)
         .build()
-        .map_err(|_| RpcError::Failed("创建云端连接失败".to_string()))?;
+        .map_err(|_| {
+            RpcError::Failed(msg!(
+                "创建云端连接失败",
+                "Could not create a cloud connection"
+            ))
+        })?;
     lease
         .ensure_current(app)
         .map_err(|_| RpcError::AccountChanged)?;
@@ -510,7 +533,7 @@ async fn call_rpc(
     )
     .send()
     .await
-    .map_err(|_| RpcError::Failed("连接云端失败".to_string()))?;
+    .map_err(|_| RpcError::Failed(msg!("连接云端失败", "Could not connect to the cloud")))?;
     let status = response.status().as_u16();
     let bytes = crate::cloud_rpc::read_bounded(response, MAX_RESPONSE_BYTES).await?;
     lease
@@ -607,13 +630,21 @@ fn stats_query(machine: &str, start: &str, end: &str) -> LocalStatsQuery {
 fn parse_marker_owners(text: &str) -> Result<BTreeSet<String>, String> {
     let text = text.trim();
     let owners: BTreeSet<String> = if text.starts_with('[') {
-        serde_json::from_str(text).map_err(|_| "读取用量维度清理标记失败".to_string())?
+        serde_json::from_str(text).map_err(|_| {
+            msg!(
+                "读取用量维度清理标记失败",
+                "Could not read the cleanup marker for usage dimensions"
+            )
+        })?
     } else {
         // Accept the single-account marker written by earlier builds.
         BTreeSet::from([text.to_string()])
     };
     if owners.is_empty() || owners.iter().any(|owner| owner.trim().is_empty()) {
-        return Err("读取用量维度清理标记失败".to_string());
+        return Err(msg!(
+            "读取用量维度清理标记失败",
+            "Could not read the cleanup marker for usage dimensions"
+        ));
     }
     Ok(owners)
 }
@@ -630,7 +661,10 @@ impl PublishIo for AppIo {
         fence
             .commit_if_current(&self.app, || {
                 let Ok(settings) = self.settings.lock() else {
-                    return Ok(Err(RpcError::Failed("读取用量维度设置失败".to_string())));
+                    return Ok(Err(RpcError::Failed(msg!(
+                        "读取用量维度设置失败",
+                        "Could not read the usage dimension settings"
+                    ))));
                 };
                 if wanted.is_some_and(|mask| !mask.still_covered_by(Mask::from_settings(&settings)))
                 {
@@ -658,7 +692,10 @@ impl PublishIo for AppIo {
         match std::fs::read_to_string(self.data_dir.join(dimension.marker_file())) {
             Ok(text) => parse_marker_owners(&text),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeSet::new()),
-            _ => Err("读取用量维度清理标记失败".to_string()),
+            _ => Err(msg!(
+                "读取用量维度清理标记失败",
+                "Could not read the cleanup marker for usage dimensions"
+            )),
         }
     }
 
@@ -668,37 +705,64 @@ impl PublishIo for AppIo {
             match std::fs::remove_file(path) {
                 Ok(()) => Ok(()),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                Err(_) => Err("保存用量维度清理标记失败".to_string()),
+                Err(_) => Err(msg!(
+                    "保存用量维度清理标记失败",
+                    "Could not save the cleanup marker for usage dimensions"
+                )),
             }
         } else {
-            let bytes =
-                serde_json::to_vec(owners).map_err(|_| "保存用量维度清理标记失败".to_string())?;
+            let bytes = serde_json::to_vec(owners).map_err(|_| {
+                msg!(
+                    "保存用量维度清理标记失败",
+                    "Could not save the cleanup marker for usage dimensions"
+                )
+            })?;
             crate::private_app_data::write_private_app_data_file(
                 &self.data_dir,
                 &dimension.marker_file(),
                 &bytes,
             )
         }
-        .map_err(|_| "保存用量维度清理标记失败".to_string())
+        .map_err(|_| {
+            msg!(
+                "保存用量维度清理标记失败",
+                "Could not save the cleanup marker for usage dimensions"
+            )
+        })
     }
 
     fn load_state(&self) -> Result<UploadState, String> {
         match std::fs::read(self.data_dir.join(STATE_FILE)) {
-            Ok(bytes) => {
-                serde_json::from_slice(&bytes).map_err(|_| "读取用量维度同步状态失败".to_string())
-            }
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| {
+                msg!(
+                    "读取用量维度同步状态失败",
+                    "Could not read the usage dimension sync state"
+                )
+            }),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 Ok(UploadState::default())
             }
-            Err(_) => Err("读取用量维度同步状态失败".to_string()),
+            Err(_) => Err(msg!(
+                "读取用量维度同步状态失败",
+                "Could not read the usage dimension sync state"
+            )),
         }
     }
 
     fn save_state(&self, state: &UploadState) -> Result<(), String> {
-        let bytes =
-            serde_json::to_vec(state).map_err(|_| "保存用量维度同步状态失败".to_string())?;
+        let bytes = serde_json::to_vec(state).map_err(|_| {
+            msg!(
+                "保存用量维度同步状态失败",
+                "Could not save the usage dimension sync state"
+            )
+        })?;
         crate::private_app_data::write_private_app_data_file(&self.data_dir, STATE_FILE, &bytes)
-            .map_err(|_| "保存用量维度同步状态失败".to_string())
+            .map_err(|_| {
+                msg!(
+                    "保存用量维度同步状态失败",
+                    "Could not save the usage dimension sync state"
+                )
+            })
     }
 
     fn session_secret(&self) -> Result<[u8; 32], String> {
@@ -749,7 +813,12 @@ impl PublishIo for AppIo {
             )
         })
         .await
-        .map_err(|_| "读取本机用量维度失败".to_string())??;
+        .map_err(|_| {
+            msg!(
+                "读取本机用量维度失败",
+                "Could not read this computer’s usage dimensions"
+            )
+        })??;
         let prints = days
             .iter()
             .map(|(date, data)| {
@@ -759,18 +828,22 @@ impl PublishIo for AppIo {
                 )
             })
             .collect();
-        *self
-            .days
-            .lock()
-            .map_err(|_| "读取本机用量维度失败".to_string())? = days;
+        *self.days.lock().map_err(|_| {
+            msg!(
+                "读取本机用量维度失败",
+                "Could not read this computer’s usage dimensions"
+            )
+        })? = days;
         Ok(prints)
     }
 
     async fn day(&self, date: &str, stats: bool, behavior: bool) -> Result<DayData, String> {
-        let days = self
-            .days
-            .lock()
-            .map_err(|_| "读取本机用量维度失败".to_string())?;
+        let days = self.days.lock().map_err(|_| {
+            msg!(
+                "读取本机用量维度失败",
+                "Could not read this computer’s usage dimensions"
+            )
+        })?;
         let data = days.get(date);
         Ok(DayData {
             stats: stats.then(|| {
@@ -1001,7 +1074,10 @@ impl Publisher {
                     wait = Some(self.back_off());
                     set_status(dimension, |status| {
                         status.state = "error";
-                        status.error = Some("保存用量维度清理状态失败".to_string());
+                        status.error = Some(msg!(
+                            "保存用量维度清理状态失败",
+                            "Could not save the usage dimension cleanup state"
+                        ));
                     });
                     continue;
                 }
@@ -1037,7 +1113,10 @@ impl Publisher {
                         wait = Some(self.back_off());
                         set_status(dimension, |status| {
                             status.state = "error";
-                            status.error = Some("保存用量维度清理状态失败".to_string());
+                            status.error = Some(msg!(
+                                "保存用量维度清理状态失败",
+                                "Could not save the usage dimension cleanup state"
+                            ));
                         });
                     }
                 }
@@ -1045,7 +1124,10 @@ impl Publisher {
                     wait = Some(self.back_off());
                     set_status(dimension, |status| {
                         status.state = "error";
-                        status.error = Some("云端清理回应格式不符".to_string());
+                        status.error = Some(msg!(
+                            "云端清理回应格式不符",
+                            "The cloud cleanup reply has an unexpected format"
+                        ));
                     });
                 }
                 Err(RpcError::NotDeployed) => {
@@ -1063,7 +1145,10 @@ impl Publisher {
                     wait = Some(self.back_off());
                     set_status(dimension, |status| {
                         status.state = "error";
-                        status.error = Some("云端清理尚未确认，将重试".to_string());
+                        status.error = Some(msg!(
+                            "云端清理尚未确认，将重试",
+                            "The cloud cleanup is not confirmed yet and will be retried"
+                        ));
                     });
                 }
             }
@@ -1091,7 +1176,10 @@ impl Publisher {
                 let delay = self.back_off();
                 set_status_for(mask, |status| {
                     status.state = "error";
-                    status.error = Some("读取云端登录信息失败".to_string());
+                    status.error = Some(msg!(
+                        "读取云端登录信息失败",
+                        "Could not read the cloud sign-in information"
+                    ));
                 });
                 return self.retry_in(delay).min(TICK);
             }
@@ -1109,7 +1197,10 @@ impl Publisher {
             if self.set_marker(io, dimension, &user, true).is_err() {
                 set_status_for(mask, |status| {
                     status.state = "error";
-                    status.error = Some("保存用量维度清理标记失败".to_string());
+                    status.error = Some(msg!(
+                        "保存用量维度清理标记失败",
+                        "Could not save the cleanup marker for usage dimensions"
+                    ));
                 });
                 let delay = self.back_off();
                 return self.retry_in(delay).min(TICK);
@@ -1176,10 +1267,12 @@ impl Publisher {
         };
         let oldest = oldest.format("%Y-%m-%d").to_string();
         let newest = newest.format("%Y-%m-%d").to_string();
-        let current = io
-            .fingerprints(&oldest, &newest)
-            .await
-            .map_err(|_| RpcError::Failed("读取本机统计失败".to_string()))?;
+        let current = io.fingerprints(&oldest, &newest).await.map_err(|_| {
+            RpcError::Failed(msg!(
+                "读取本机统计失败",
+                "Could not read this computer’s totals"
+            ))
+        })?;
         self.state.prune(&oldest);
 
         // date → dimensions due that day, newest first.
@@ -1190,10 +1283,9 @@ impl Publisher {
             }
         }
         let secret = if mask.has(Dimension::Sessions) {
-            Some(
-                io.session_secret()
-                    .map_err(|_| RpcError::Failed("读取会话密钥失败".to_string()))?,
-            )
+            Some(io.session_secret().map_err(|_| {
+                RpcError::Failed(msg!("读取会话密钥失败", "Could not read the session key"))
+            })?)
         } else {
             None
         };
@@ -1210,7 +1302,12 @@ impl Publisher {
                     wanted.has(Dimension::Sessions),
                 )
                 .await
-                .map_err(|_| RpcError::Failed("读取本机统计失败".to_string()))?;
+                .map_err(|_| {
+                    RpcError::Failed(msg!(
+                        "读取本机统计失败",
+                        "Could not read this computer’s totals"
+                    ))
+                })?;
             days.push(day_parts(date, *wanted, &data, secret.as_ref()));
         }
 
@@ -1238,7 +1335,10 @@ impl Publisher {
                 || reply.value["purged"].as_u64().is_none()
                 || reply.value["retentionDays"].as_u64() != Some(WINDOW_DAYS as u64)
             {
-                return Err(RpcError::Failed("云端回应格式不符".to_string()));
+                return Err(RpcError::Failed(msg!(
+                    "云端回应格式不符",
+                    "The cloud reply has an unexpected format"
+                )));
             }
             let mut next_state = self.state.clone();
             for (dimension, date) in &chunk.covers {
@@ -1308,7 +1408,10 @@ pub fn start(app: Arc<AppContext>, settings: Arc<Mutex<AppSettings>>) {
             Err(_) => {
                 set_status_for(Mask([true; 3]), |status| {
                     status.state = "error";
-                    status.error = Some("读取本机设备标识失败".to_string());
+                    status.error = Some(msg!(
+                        "读取本机设备标识失败",
+                        "Could not read this computer’s device ID"
+                    ));
                 });
                 return;
             }
@@ -1325,7 +1428,10 @@ pub fn start(app: Arc<AppContext>, settings: Arc<Mutex<AppSettings>>) {
             Ok(publisher) => publisher.run(io).await,
             Err(_) => set_status_for(Mask([true; 3]), |status| {
                 status.state = "error";
-                status.error = Some("读取用量维度同步状态失败".to_string());
+                status.error = Some(msg!(
+                    "读取用量维度同步状态失败",
+                    "Could not read the usage dimension sync state"
+                ));
             }),
         }
     });

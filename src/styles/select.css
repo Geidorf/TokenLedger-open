@@ -12,8 +12,8 @@
  * 不放进 @layer，并由 app.css 在 settings-pages.css 之后引入：index.css 里分层的旧规则因此让位。
  */
 select.tl-select {
-  appearance: none;
   -webkit-appearance: none;
+  appearance: none;
   min-height: 44px;
   border-radius: var(--radius-input);
   padding-inline: 10px 30px;
@@ -53,8 +53,8 @@ select.tl-select:not(.settings-select):focus-visible {
 @media (forced-colors: active) {
   select.tl-select,
   .app-shell .settings-navigation-main select:is(.tl-select, .settings-select, .settings-input) {
-    appearance: auto;
     -webkit-appearance: auto;
+    appearance: auto;
     background-image: none;
     padding-inline: 10px;
   }

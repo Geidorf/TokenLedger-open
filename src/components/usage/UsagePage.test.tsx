@@ -55,6 +55,36 @@ describe('UsagePage', () => {
     expect(screen.getByText('预估费用')).toBeInTheDocument();
   });
 
+  it('换时间段而新数据未到时，摘要留着旧的一段并写明是哪一段，到了再换', () => {
+    const props = { sub: 'overview' as const, customRange: null, overview: null, requests: null, sessions: null, allowances: null };
+    const summary = () => screen.getByTestId('usage-conclusion').parentElement;
+    const { rerender } = render(<UsagePage {...props} stats={stats} range="month" />);
+    expect(summary()).not.toHaveAttribute('data-held');
+
+    rerender(<UsagePage {...props} stats={null} range="week" />);
+    expect(summary()).toHaveTextContent('本月有效 Token');
+    expect(summary()).toHaveAttribute('data-held', 'true');
+
+    rerender(<UsagePage {...props} stats={stats} range="week" />);
+    expect(summary()).toHaveTextContent('本周有效 Token');
+    expect(summary()).not.toHaveAttribute('data-held');
+  });
+
+  it('第一次读取时先占住摘要的位置；换了账户或读取失败就不留旧数字', () => {
+    const props = { sub: 'overview' as const, range: 'month' as const, customRange: null, overview: null, requests: null, sessions: null, allowances: null };
+    const { container, rerender } = render(<UsagePage {...props} stats={null} queryIdentity="甲" />);
+    const summary = () => container.querySelector('.usage-summary');
+    expect(summary()).toBeEmptyDOMElement();
+    expect(summary()).toHaveAttribute('aria-hidden', 'true');
+
+    rerender(<UsagePage {...props} stats={stats} queryIdentity="甲" />);
+    expect(summary()).toHaveTextContent('本月有效 Token');
+    rerender(<UsagePage {...props} stats={null} queryIdentity="乙" />);
+    expect(summary()).toBeEmptyDOMElement();
+    rerender(<UsagePage {...props} stats={null} queryIdentity="乙" statsFailed />);
+    expect(summary()).toBeNull();
+  });
+
   it('下降的百分比用减号 U+2212，与其他页面一致', () => {
     renderPage('overview', undefined, {
       stats: { ...stats, comparison: { delta: { tokens: { absolute: -50, percent: -5, direction: 'down' } } } } as unknown as StatsData,

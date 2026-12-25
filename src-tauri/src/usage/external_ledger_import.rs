@@ -136,8 +136,12 @@ fn read_line_capped(reader: &mut impl BufRead, buffer: &mut Vec<u8>) -> std::io:
 /// Reads the source `usage.jsonl`; a line that doesn't parse is counted and
 /// skipped, as the source ledger itself does.
 fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts), String> {
-    let file =
-        fs::File::open(path).map_err(|error| format!("读取外部账本用量文件失败：{error}"))?;
+    let file = fs::File::open(path).map_err(|error| {
+        msg!(
+            "读取外部账本用量文件失败：{error}",
+            "Could not read the external ledger’s usage file: {error}"
+        )
+    })?;
     let mut reader = BufReader::new(file);
     let mut counts = ParseCounts::default();
     let mut calls = Vec::new();
@@ -145,8 +149,12 @@ fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts), String> 
     let mut buffer = Vec::new();
     loop {
         buffer.clear();
-        let read = read_line_capped(&mut reader, &mut buffer)
-            .map_err(|error| format!("读取外部账本用量文件失败：{error}"))?;
+        let read = read_line_capped(&mut reader, &mut buffer).map_err(|error| {
+            msg!(
+                "读取外部账本用量文件失败：{error}",
+                "Could not read the external ledger’s usage file: {error}"
+            )
+        })?;
         if read == 0 {
             break;
         }
@@ -157,8 +165,9 @@ fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts), String> 
         }
         counts.lines += 1;
         if counts.lines > MAX_LINES {
-            return Err(format!(
-                "用量文件超过 {MAX_LINES} 行，已停止导入；请先清理或归档旧记录。"
+            return Err(msg!(
+                "用量文件超过 {MAX_LINES} 行，已停止导入；请先清理或归档旧记录。",
+                "The usage file has more than {MAX_LINES} lines, so the import was stopped. Clean up or archive old records first."
             ));
         }
         if line.len() > MAX_LINE_BYTES {
@@ -293,7 +302,12 @@ pub(crate) fn clear(db_path: &Path) -> Result<(), String> {
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("删除已导入的外部账本用量失败：{error}")),
+            Err(error) => {
+                return Err(msg!(
+                    "删除已导入的外部账本用量失败：{error}",
+                    "Could not delete the usage imported from the external ledger: {error}"
+                ))
+            }
         }
     }
     Ok(())
@@ -348,10 +362,16 @@ pub async fn external_ledger_import_run(
     let result = tauri::async_runtime::spawn_blocking(move || {
         let db_path = app.db_path();
         db::init_db(&db_path).map_err(|error| error.to_string())?;
-        let dir = external_ledger_config_dir().ok_or_else(|| "找不到用户主目录。".to_string())?;
+        let dir = external_ledger_config_dir().ok_or_else(|| msg!(
+            "找不到用户主目录。",
+            "Could not find your home folder."
+        ))?;
         let source = dir.join(SOURCE_FILE);
         if !source.is_file() {
-            return Err("没有找到外部账本的用量文件，请先在这台电脑上使用外部账本。".to_string());
+            return Err(msg!(
+                "没有找到外部账本的用量文件，请先在这台电脑上使用外部账本。",
+                "No usage file from an external ledger was found. Use the external ledger on this computer first."
+            ));
         }
         let meta = import_from(&db_path, &source)?;
         cache::invalidate_all(&db_path);

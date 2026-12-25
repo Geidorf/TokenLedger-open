@@ -134,35 +134,34 @@ pub(super) fn price_override_status(entry: &Value) -> Option<&str> {
     entry.pointer("/_meta/status").and_then(Value::as_str)
 }
 
-pub(super) fn materialize_discovered_price(
-    fallback: &Value,
-    fallback_key: &str,
-    discovered: &DiscoveredModelPrice,
-) -> Value {
-    let input = fallback.get("input").and_then(Value::as_f64).unwrap_or(1.0);
-    let output = fallback
-        .get("output")
-        .and_then(Value::as_f64)
-        .unwrap_or(3.0);
-    let cache_input = fallback
-        .get("cache_input")
-        .and_then(Value::as_f64)
-        .unwrap_or(input * 0.1);
+/// 兜底条目的四项单价，缺省的缓存价按待核价的规则补齐。
+fn fallback_rates(fallback: &Value, fallback_key: &str) -> [(&'static str, f64); 4] {
+    let listed = |field: &str| fallback.get(field).and_then(Value::as_f64);
+    let input = listed("input").unwrap_or(1.0);
     let default_cache_write = if fallback_key.starts_with("claude") {
         input * 1.25
     } else {
         input
     };
-    let cache_write = fallback
-        .get("cache_write")
-        .and_then(Value::as_f64)
-        .unwrap_or(default_cache_write);
+    [
+        ("input", input),
+        ("output", listed("output").unwrap_or(3.0)),
+        ("cache_input", listed("cache_input").unwrap_or(input * 0.1)),
+        (
+            "cache_write",
+            listed("cache_write").unwrap_or(default_cache_write),
+        ),
+    ]
+}
 
-    json!({
-        "input": input,
-        "output": output,
-        "cache_input": cache_input,
-        "cache_write": cache_write,
+/// 待核价行跟着兜底条目走，兜底条目的旧价段也一起带上：改兜底型号的价时，
+/// 待核价型号的历史金额同样不动。
+pub(super) fn materialize_discovered_price(
+    fallback: &Value,
+    fallback_key: &str,
+    discovered: &DiscoveredModelPrice,
+) -> Value {
+    let mut entry = json!({
         "_meta": {
             "status": "auto_discovered",
             "price_source": "tool_fallback",
@@ -172,7 +171,26 @@ pub(super) fn materialize_discovered_price(
             "first_seen_at": discovered.first_seen_at,
             "last_seen_at": discovered.last_seen_at
         }
-    })
+    });
+    for (field, rate) in fallback_rates(fallback, fallback_key) {
+        entry[field] = json!(rate);
+    }
+    let history: Vec<Value> = schedule::history(fallback)
+        .iter()
+        .enumerate()
+        .map(|(index, segment)| {
+            let mut old = json!({ "until": segment["until"] });
+            let rates = schedule::entry_at(fallback, index + 1, 0);
+            for (field, rate) in fallback_rates(&rates, fallback_key) {
+                old[field] = json!(rate);
+            }
+            old
+        })
+        .collect();
+    if !history.is_empty() {
+        entry["history"] = json!(history);
+    }
+    entry
 }
 
 pub(crate) fn merge_discovered_prices(
@@ -349,6 +367,26 @@ pub(crate) fn estimate_cost_with_price(
         + (cache_write as f64 / 1_000_000.0) * write_price;
 
     input_cost + (output as f64 / 1_000_000.0) * p_output + cached_cost
+}
+
+/// The rate `estimate_cost_with_price` charges per million tokens of `field`
+/// with `entry`, its defaults included.
+pub(super) fn effective_price_rate(entry: &Value, field: &str) -> Option<f64> {
+    const MILLION: i64 = 1_000_000;
+    let [input, output, cache_read, cache_write] = match field {
+        "input" => [MILLION, 0, 0, 0],
+        "output" => [0, MILLION, 0, 0],
+        "cache_input" => [0, 0, MILLION, 0],
+        "cache_write" => [0, 0, 0, MILLION],
+        _ => return None,
+    };
+    Some(estimate_cost_with_price(
+        entry,
+        input,
+        output,
+        cache_read,
+        cache_write,
+    ))
 }
 
 /// API-equivalent money saved by cache hits: what the read volume would have

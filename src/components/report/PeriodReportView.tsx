@@ -1,8 +1,11 @@
 import { errorMessage } from '../../utils/errorText';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, BellRing, ChevronDown, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, BellRing, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
 import type { DataScope, QuotaProviderEnvelope } from '../../types';
 import { selectedZoneDay } from '../../hooks/useBehaviorAnalysis';
+import { useAwaited } from '../../hooks/useAwaited';
+import { useHeldFrame } from '../../hooks/useHeldFrame';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { usePeriodReport, usePeriodReportSettings } from '../../hooks/usePeriodReport';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { BUDGET_METRIC_LABELS } from '../../utils/contracts/budget';
@@ -23,11 +26,16 @@ import {
   type ReportKind,
   type ReportPeriod,
 } from '../../utils/periodReport';
+import { scrollToElement } from '../../utils/scrollToElement';
 import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage, printPeriodReport } from '../../utils/periodReportExport';
 import { budgetScopeName } from '../../utils/budgetDisplay';
 import { companyQuotaWindowLabel, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
+import { Disclosure, DisclosureChevron, DisclosureList } from '../Disclosure';
+import { ActionLabel, IconSwap, SpinIcon } from '../ActionLabel';
 import { InfoTip } from '../InfoTip';
+import { Meter } from '../Meter';
+import { Switch } from '../Switch';
 import { ReportDays } from './ReportDays';
 import '../../styles/periodReport.css';
 import { Select } from '../Select';
@@ -77,18 +85,20 @@ const BUDGET_LEVEL_KEYS = {
 } as const;
 
 function Breakdown({ title, rows, hideCosts, empty }: { title: string; rows: ReportBreakdownRow[] | null; hideCosts: boolean; empty: string }) {
+  const list = useRef<HTMLOListElement>(null);
+  useMovedItems(list, rows?.map((row) => row.id).join() ?? '');
   return (
     <section className="panel report-card report-breakdown" aria-label={title}>
       <header className="report-card-header"><h2>{title}</h2></header>
       {!rows || rows.length === 0 ? <p className="report-empty">{empty}</p> : (
-        <ol className="report-rank">
+        <ol ref={list} className="report-rank">
           {rows.map((row) => (
             <li key={row.id}>
               <div className="report-rank-line">
                 <span className="report-rank-name" title={row.name}>{row.name}</span>
                 <span className="report-rank-value">{row.tokens === null ? t('periodReport.unavailable') : formatTokens(row.tokens)}</span>
               </div>
-              <div className="report-rank-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (row.share ?? 0) * 100)}%` }} /></div>
+              <Meter percent={(row.share ?? 0) * 100} className="report-rank-bar" aria-hidden="true" />
               <div className="report-rank-meta">
                 <span>{percent(row.share, 0)} · {t('periodReport.recordCount', { count: formatNum(row.requests) })} · {cost(row.cost, hideCosts)}</span>
                 {row.delta.kind !== 'unavailable' && <DeltaBadge delta={row.delta} />}
@@ -103,7 +113,7 @@ function Breakdown({ title, rows, hideCosts, empty }: { title: string; rows: Rep
 
 function jumpTo(section: HTMLElement | null) {
   section?.focus({ preventScroll: true });
-  section?.scrollIntoView?.({ block: 'start' });
+  scrollToElement(section);
 }
 
 function pickPeriod(options: ReportPeriod[], offset: number): ReportPeriod {
@@ -148,27 +158,34 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
   const options = useMemo(() => reportPeriodOptions(kind, today, undefined, lang), [kind, today, lang]);
   const period = pickPeriod(options, offset);
   const { data, loading, error, reload } = usePeriodReport({ scope, period, timezone, active: true });
+  // 换一期时上一份报告带着自己的标题留在原位，新的一期算好再一次换掉；在那之前不能导出。
+  const customRange = useMemo(() => ({ start: period.start, end: period.end }), [period.start, period.end]);
+  const current = useMemo(() => data && { data, period, range: 'custom' as const, customRange }, [data, period, customRange]);
+  const { frame: shown, held } = useHeldFrame(current, { identity: `${scope}|${timezone}`, failed: Boolean(error), range: 'custom', customRange });
+  const arrived = useAwaited(!shown) ? ' tl-arrive' : '';
+  const [rereading, setRereading] = useState(false);
+  const reread = async () => {
+    setRereading(true);
+    await reload();
+    setRereading(false);
+  };
   const reminder = usePeriodReportSettings();
   const kindRef = useSegmentedIndicator<HTMLDivElement>();
 
-  const report = useMemo(() => buildViewReport(data, period, scope, quotaProviders, lang), [data, period, scope, quotaProviders, lang]);
+  const report = useMemo(() => shown && buildViewReport(shown.data, shown.period, scope, quotaProviders, lang), [shown, scope, quotaProviders, lang]);
 
   useEffect(() => {
     if (reminder.error) onNotify('error', reminder.error);
   }, [onNotify, reminder.error]);
 
+  const exportLocked = !report || held || exporting !== null;
   const runExport = async (target: 'image' | 'html' | 'pdf') => {
-    // 导出文件固定中文，与界面语言无关。
-    // 期次文字随语言变、日期区间不变，所以按同一期次的中文版本重建。
-    const exported = lang === 'zh'
-      ? report
-      : buildViewReport(data, pickPeriod(reportPeriodOptions(kind, today, undefined, 'zh'), offset), scope, quotaProviders, 'zh');
-    if (!exported) return;
+    if (exportLocked) return;
     setExporting(target);
     try {
-      if (target === 'image') await downloadPeriodReportImage(exported, { hideCosts, appVersion });
-      else if (target === 'html') downloadPeriodReportHtml(exported, { hideCosts, appVersion });
-      else await printPeriodReport(exported, { hideCosts, appVersion });
+      if (target === 'image') await downloadPeriodReportImage(report, { hideCosts, appVersion });
+      else if (target === 'html') downloadPeriodReportHtml(report, { hideCosts, appVersion });
+      else await printPeriodReport(report, { hideCosts, appVersion });
       onNotify('success', t(target === 'pdf' ? 'periodReport.export.pdfSuccess' : target === 'image' ? 'periodReport.export.imageSuccess' : 'periodReport.export.htmlSuccess'));
     } catch (cause) {
       onNotify('error', t('periodReport.export.failed', { error: errorMessage(cause) }));
@@ -178,8 +195,18 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
   };
 
   const { budgets, omitted, highlights } = report
-    ? visibleReportBudgets(report, hideCosts, lang)
+    ? visibleReportBudgets(report, hideCosts)
     : { budgets: [], omitted: false, highlights: [] };
+  // 隐藏费用只收起带费用的几块；换一期是整份换掉，不逐块开合。
+  const reportKey = report ? `${scope}:${timezone}:${report.period.start}:${report.period.kind}` : '';
+  const linksToSessions = scope === 'local' && !hideCosts && !!report?.sessions?.length;
+  const links = useRef<HTMLDivElement>(null);
+  useMovedItems(links, `${highlights.length > 0},${linksToSessions}`);
+  const retry = (
+    <button type="button" className="secondary-inline" onClick={() => void reread()} disabled={rereading} aria-busy={rereading || undefined}>
+      <ActionLabel now={rereading && { text: t('periodReport.loading', { period: period.label }) }}>{t('periodReport.retry')}</ActionLabel>
+    </button>
+  );
   const remindOn = kind === 'week' ? reminder.settings.weekly : reminder.settings.monthly;
   const hasOpenableSessions = report?.sessions?.some((session) => isRealSessionId(session.id) && session.toolId.trim().length > 0) ?? false;
 
@@ -200,7 +227,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               ))}
             </Select>
           </label>
-          <button type="button" className="icon-command" aria-label={t('periodReport.refreshAria')} title={t('periodReport.refreshAria')} onClick={() => void reload()} disabled={loading}><RefreshCw size={16} aria-hidden="true" /></button>
+          <button type="button" className="icon-command" aria-label={t('periodReport.refreshAria')} title={t('periodReport.refreshAria')} onClick={() => void reread()} disabled={loading || rereading}><SpinIcon icon={RefreshCw} busy={loading || rereading} late={!rereading} /></button>
         </div>
         <span className="usage-flex" />
         <div className="report-export-privacy">
@@ -208,53 +235,60 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
             <input type="checkbox" disabled={exporting !== null} aria-label={t('periodReport.hideCosts')} aria-describedby="report-cost-status" checked={hideCosts} onChange={(event) => setHideCosts(event.target.checked)} />
             {t('periodReport.hideCosts')}
           </label>
-          <span id="report-cost-status" role="status">{hideCosts ? t('reportCopy.costsHidden') : t('reportCopy.costsIncluded')}</span>
+          {/* 两种说法叠在同一格，宽度取长的那句：勾选时文字变了，手下的勾选框不动。 */}
+          <span className="report-cost-status">
+            <span id="report-cost-status" role="status">{hideCosts ? t('reportCopy.costsHidden') : t('reportCopy.costsIncluded')}</span>
+            <span aria-hidden="true">{hideCosts ? t('reportCopy.costsIncluded') : t('reportCopy.costsHidden')}</span>
+          </span>
           <InfoTip label={t('reportCopy.exportInfo')}>{t('reportCopy.exportHint')} {t('periodReport.footnote')}</InfoTip>
         </div>
         <div className="report-export-actions">
-          <button type="button" className="icon-command" aria-describedby="report-cost-status" onClick={() => void runExport('image')} disabled={!report || exporting !== null}><ImageIcon size={16} aria-hidden="true" />{t('periodReport.exportImage')}</button>
-          <button type="button" className="icon-command" aria-describedby="report-cost-status" onClick={() => void runExport('html')} disabled={!report || exporting !== null}><FileText size={16} aria-hidden="true" />HTML</button>
-          <button type="button" className="icon-command" aria-describedby="report-cost-status" onClick={() => void runExport('pdf')} disabled={!report || exporting !== null}><Printer size={16} aria-hidden="true" />PDF</button>
+          <button type="button" className="icon-command" aria-describedby="report-cost-status" onClick={() => void runExport('image')} disabled={exportLocked} aria-busy={exporting === 'image' || undefined}><IconSwap icon={ImageIcon} active={exporting === 'image'} />{t('periodReport.exportImage')}</button>
+          <button type="button" className="icon-command" aria-describedby="report-cost-status" onClick={() => void runExport('html')} disabled={exportLocked} aria-busy={exporting === 'html' || undefined}><IconSwap icon={FileText} active={exporting === 'html'} />HTML</button>
+          <button type="button" className="icon-command" aria-describedby="report-cost-status" onClick={() => void runExport('pdf')} disabled={exportLocked} aria-busy={exporting === 'pdf' || undefined}><IconSwap icon={Printer} active={exporting === 'pdf'} />PDF</button>
         </div>
       </div>
 
-      {error && report && (
+      <Disclosure open={Boolean(error && report)}>{error && report && (
         <div className="report-refresh-error" role="alert">
           <span>{t('periodReport.error.refreshFailed', { error })}</span>
-          <button type="button" className="secondary-inline" onClick={() => void reload()}>{t('periodReport.retry')}</button>
+          {retry}
         </div>
-      )}
+      )}</Disclosure>
       {error && !report && (
-        <div className="panel empty-panel report-error" role="alert">
+        <div className="panel empty-panel report-error tl-arrive" role="alert">
           <p>{t('periodReport.error.loadFailed', { error })}</p>
-          <button type="button" className="secondary-inline" onClick={() => void reload()}>{t('periodReport.retry')}</button>
+          {retry}
         </div>
       )}
-      {loading && !report && <div className="panel report-loading" role="status">{t('periodReport.loading', { period: period.label })}</div>}
+      {/* 上一份还在下面时只读给读屏听；看得见的说明只在整页还空着、又等得久时出现。 */}
+      {loading && <div className={report ? 'sr-only' : 'panel report-loading tl-late'} role="status">{t('periodReport.loading', { period: period.label })}</div>}
 
       {report && (
-        <>
+        <div className={`report-body tl-held${arrived}`} data-held={held || undefined}>
           <section className="panel report-hero" aria-labelledby="report-title">
             <div className="report-hero-main">
-              <span className="report-kicker" title={timezone}>{period.shortLabel}{period.complete ? '' : ` · ${t('periodReport.running')}`} · {t(scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local')} · {timezone === 'Asia/Shanghai' ? t('reportCopy.shanghai') : timezone}</span>
-              <h2 id="report-title">{reportTitle(period, lang)}</h2>
-              <p className="report-compare">{t('periodReport.compare', { period: period.previousLabel, start: period.previousStart.slice(5), end: period.previousEnd.slice(5) })}</p>
-              <div className="report-links" role="group" aria-label={t('reportCopy.sections')}>
+              <span className="report-kicker" title={timezone}>{report.period.shortLabel}{report.period.complete ? '' : ` · ${t('periodReport.running')}`} · {t(scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local')} · {timezone === 'Asia/Shanghai' ? t('reportCopy.shanghai') : timezone}</span>
+              <h2 id="report-title">{reportTitle(report.period, lang)}</h2>
+              <p className="report-compare">{t('periodReport.compare', { period: report.period.previousLabel, start: report.period.previousStart.slice(5), end: report.period.previousEnd.slice(5) })}</p>
+              <div ref={links} className="report-links" role="group" aria-label={t('reportCopy.sections')}>
                 {highlights.length > 0 && (
                   <button type="button" aria-expanded={expanded} aria-controls="report-highlights" onClick={() => setExpanded((open) => !open)}>
-                    {t('reportCopy.summary')}<ChevronDown size={14} aria-hidden="true" />
+                    {t('reportCopy.summary')}<DisclosureChevron open={expanded} size={14} />
                   </button>
                 )}
                 <button type="button" onClick={() => jumpTo(rankings.current)}>{t('reportCopy.breakdown')}<ArrowDown size={14} aria-hidden="true" /></button>
-                {scope === 'local' && !hideCosts && !!report.sessions?.length && (
+                {linksToSessions && (
                   <button type="button" onClick={() => jumpTo(sessions.current)}>{t('periodReport.topSessions')}<ArrowDown size={14} aria-hidden="true" /></button>
                 )}
                 <button type="button" onClick={() => jumpTo(quotas.current)}>{t('periodReport.quotas.title')}<ArrowDown size={14} aria-hidden="true" /></button>
               </div>
-              <ul className="report-highlights" id="report-highlights" hidden={!expanded}>
-                {highlights.map((line) => <li key={line}>{line}</li>)}
-              </ul>
             </div>
+            <Disclosure open={expanded} id="report-highlights" className="report-highlights-region">
+              <ul className="report-highlights">
+                <DisclosureList key={reportKey} as="li" items={highlights} idOf={(line) => `${highlights.indexOf(line)}`}>{(line) => line}</DisclosureList>
+              </ul>
+            </Disclosure>
             <div className="report-hero-number">
               <span className="report-label">{t('periodReport.tokens')}</span>
               <div className="report-hero-value">
@@ -287,13 +321,13 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               <strong>{budgets.length === 0 ? t(omitted ? 'periodReport.hidden' : 'periodReport.budgets.unset') : `${budgets.filter((budget) => budget.level === 'ok').length} / ${budgets.length}`}</strong>
               <span className="report-delta">
                 {omitted ? t('reportCopy.hiddenBudgets') : budgets.length === 0
-                  ? (scope === 'cloud' ? t('periodReport.budgets.cloudHint') : t(kind === 'week' ? 'periodReport.budgets.addWeekly' : 'periodReport.budgets.addMonthly'))
+                  ? (scope === 'cloud' ? t('periodReport.budgets.cloudHint') : t(report.period.kind === 'week' ? 'periodReport.budgets.addWeekly' : 'periodReport.budgets.addMonthly'))
                   : budgetSummary(budgets, lang)}
               </span>
             </div>
           </div>
 
-          <ReportDays key={`${scope}:${timezone}:${period.start}:${period.kind}`} report={report} />
+          <ReportDays key={reportKey} report={report} />
 
           <div className="report-grid" role="group" aria-label={t('reportCopy.breakdown')} ref={rankings} tabIndex={-1}>
             <Breakdown title={t('periodReport.byAgent')} rows={report.agents} hideCosts={hideCosts} empty={t('periodReport.emptyUsage')} />
@@ -304,10 +338,12 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
           <div className="report-grid report-grid-2">
             <section className="panel report-card" ref={sessions} tabIndex={-1} aria-label={t('periodReport.topSessions')}>
               <header className="report-card-header"><h2>{t('periodReport.topSessions')}</h2>{report.sessionsNote && <span>{report.sessionsNote}</span>}</header>
-              {hasOpenableSessions && !hideCosts && <p className="report-session-hint">{t('sessionDetail.fullHistoryHint')}</p>}
-              {!report.sessions ? <p className="report-empty">{t(scope === 'cloud' ? 'periodReport.sessions.cloudEmpty' : 'periodReport.sessions.unavailable')}</p>
-                : hideCosts && report.sessions.length ? <p className="report-empty">{t('reportCopy.hiddenSessions')}</p>
-                : report.sessions.length === 0 ? <p className="report-empty">{t('periodReport.sessions.empty')}</p> : (
+              {!report.sessions?.length ? (
+                <p className="report-empty">{t(report.sessions ? 'periodReport.sessions.empty' : scope === 'cloud' ? 'periodReport.sessions.cloudEmpty' : 'periodReport.sessions.unavailable')}</p>
+              ) : <Fragment key={reportKey}>
+                <Disclosure open={hideCosts}><p className="report-empty">{t('reportCopy.hiddenSessions')}</p></Disclosure>
+                <Disclosure open={!hideCosts}>
+                  {hasOpenableSessions && <p className="report-session-hint">{t('sessionDetail.fullHistoryHint')}</p>}
                   <ol className="report-sessions">
                     {report.sessions.map((session, index) => {
                       const canOpen = isRealSessionId(session.id) && session.toolId.trim().length > 0;
@@ -330,69 +366,68 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
                               </div>
                             )}
                           </div>
-                          <span className="report-session-cost">{cost(session.cost, hideCosts)}</span>
+                          <span className="report-session-cost">{cost(session.cost, false)}</span>
                         </li>
                       );
                     })}
                   </ol>
-                )}
+                </Disclosure>
+              </Fragment>}
             </section>
             <section className="panel report-card" ref={quotas} tabIndex={-1} aria-label={t('periodReport.quotas.title')}>
               <header className="report-card-header"><h2>{t('periodReport.quotas.title')}</h2><span>{t('periodReport.quotas.currentReading')}</span></header>
-              {omitted && <p className="report-empty">{t('reportCopy.hiddenBudgets')}</p>}
-              {!omitted && budgets.length === 0 && report.quotas.length === 0 && <p className="report-empty">{t('periodReport.quotas.empty')}</p>}
-              {budgets.length > 0 && (
-                <ul className="report-meters">
-                  {budgets.map((budget) => (
-                    <li key={budget.id} data-level={budget.level}>
+              {report.budgets.length === 0 && report.quotas.length === 0 && <p className="report-empty">{t('periodReport.quotas.empty')}</p>}
+              {report.budgets.length > 0 && <Fragment key={reportKey}>
+                <Disclosure open={omitted}><p className="report-empty">{t('reportCopy.hiddenBudgets')}</p></Disclosure>
+                <Disclosure open={budgets.length > 0}>{() => <ul className="report-meters">
+                  <DisclosureList as="li" items={budgets} idOf={(budget) => budget.id}>
+                    {(budget) => <>
                       <div className="report-rank-line">
                         <span className="report-rank-name">{budgetScopeName(budget.rule)} · {BUDGET_METRIC_LABELS[budget.rule.metric]}</span>
                         <span className="report-rank-value">{budget.percent === null ? t('periodReport.unavailable') : budgetPercentText(budget, hideCosts)}</span>
                       </div>
-                      {!(hideCosts && budget.rule.metric === 'cost') && <div className="report-rank-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, budget.percent ?? 0)}%` }} /></div>}
+                      {!(hideCosts && budget.rule.metric === 'cost') && <Meter percent={budget.percent ?? 0} level={budget.level} className="report-rank-bar" aria-hidden="true" />}
                       <div className="report-rank-meta">
                         <span>{budget.rule.metric === 'cost' ? `${cost(budget.used, hideCosts)} / ${cost(budget.rule.limit, hideCosts)}` : `${formatTokens(budget.used)} / ${formatTokens(budget.rule.limit)}`}</span>
                         <span>{t(BUDGET_LEVEL_KEYS[budget.level])}</span>
                       </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                    </>}
+                  </DisclosureList>
+                </ul>}</Disclosure>
+              </Fragment>}
               {report.quotas.length > 0 && (
                 <ul className="report-meters report-quotas">
                   {report.quotas.slice(0, 6).map((quota) => (
-                    <li key={quota.key} data-level={quota.stale ? 'stale' : quota.level}>
+                    <li key={quota.key}>
                       <div className="report-rank-line">
                         <span className="report-rank-name">{quota.provider} · {quota.window}</span>
                         <span className="report-rank-value">{quota.stale ? t('periodReport.quotas.stale') : ''}{t('periodReport.quotas.remaining', { percent: quota.remaining })}</span>
                       </div>
-                      <div className="report-rank-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, quota.remaining)}%` }} /></div>
+                      <Meter percent={quota.remaining} level={quota.stale ? 'stale' : quota.level} className="report-rank-bar" aria-hidden="true" />
                     </li>
                   ))}
                 </ul>
               )}
             </section>
           </div>
-
-          <section className="panel report-card report-reminder" aria-label={t('periodReport.reminder.aria')}>
-            <BellRing size={18} aria-hidden="true" />
-            <div>
-              <strong>{t(kind === 'week' ? 'periodReport.reminder.weeklyTitle' : 'periodReport.reminder.monthlyTitle')}</strong>
-              <span>{t('periodReport.reminder.description')}</span>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              className="sf-switch"
-              aria-label={t(kind === 'week' ? 'periodReport.reminder.weeklyAria' : 'periodReport.reminder.monthlyAria')}
-              aria-checked={remindOn}
-              aria-busy={reminder.saving || undefined}
-              disabled={reminder.saving || !reminder.loaded}
-              title={reminder.loaded ? undefined : t('periodReport.reminder.notLoaded')}
-              onClick={() => void reminder.save(kind === 'week' ? { ...reminder.settings, weekly: !remindOn } : { ...reminder.settings, monthly: !remindOn })}
-            />
-          </section>
-        </>
+        </div>
+      )}
+      {report && (
+        <section className={`panel report-card report-reminder${arrived}`} aria-label={t('periodReport.reminder.aria')}>
+          <BellRing size={18} aria-hidden="true" />
+          <div>
+            <strong>{t(kind === 'week' ? 'periodReport.reminder.weeklyTitle' : 'periodReport.reminder.monthlyTitle')}</strong>
+            <span>{t('periodReport.reminder.description')}</span>
+          </div>
+          <Switch
+            aria-label={t(kind === 'week' ? 'periodReport.reminder.weeklyAria' : 'periodReport.reminder.monthlyAria')}
+            checked={remindOn}
+            saving={reminder.saving}
+            disabled={!reminder.loaded}
+            title={reminder.loaded ? undefined : t('periodReport.reminder.notLoaded')}
+            onChange={(on) => void reminder.save({ ...reminder.settings, [kind === 'week' ? 'weekly' : 'monthly']: on })}
+          />
+        </section>
       )}
     </div>
   );

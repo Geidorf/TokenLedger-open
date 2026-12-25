@@ -60,6 +60,8 @@ tokenledger-cli <命令> [选项] [--json]
 
 筛选名：`--agent` 写原名（`claude`）或表格里的显示名（`Qwen Code`）都行，`--model` 写原名，都不分大小写；JSON 的 `filters` 里回的是账本里的原名。用过、但这段时间没有记录的名字得到 0；账本里从没出现过的名字报错（退出码 1），并列出已有的。
 
+语言：任何位置加 `--lang zh` 或 `--lang en` 指定这一次的语言；不写时用应用里选的界面语言；应用没记过语言时看系统的 `LC_ALL`、`LC_MESSAGES`、`LANG`，都认不出按中文。语言只影响给人看的文字，包括 `--json` 里的 `error`、`message`、`snapshotMessage` 这几句；字段名、代码与数值不变，脚本请按字段判断，不要匹配句子。`mcp` 不看语言，见 [MCP 文档](mcp.md)。
+
 数据目录与桌面端相同；环境变量 `TOKENLEDGER_APPDATA` 可指向别的目录（例如测试数据）。
 
 退出码：`0` 成功，`1` 执行失败（`--json` 时标准输出另有 `{"schemaVersion":1,"error":"…"}`），`2` 参数错误。

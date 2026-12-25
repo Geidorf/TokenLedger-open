@@ -6,7 +6,7 @@
 import { userFacingErrorText } from '../../utils/errorText';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { LoaderCircle, Wallet } from 'lucide-react';
+import { Wallet } from 'lucide-react';
 import type {
   QuotaBalanceSourceView,
   QuotaBalanceVendor,
@@ -27,6 +27,8 @@ import {
   SettingsToggleRow,
 } from './SettingsPrimitives';
 import { QuotaSourceStatusShell } from './QuotaSourceStatusShell';
+import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 const BALANCE_STATE_TONES: Record<BalanceCardState, 'pending' | 'waiting' | 'ready' | 'blocked'> = {
   off: 'pending',
@@ -86,7 +88,8 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
 }) {
   useLang();
   const [sources, setSources] = useState<QuotaBalanceSourceView[] | null>(null);
-  const [error, setError] = useState('');
+  /** 没读到清单，还是某一家没存上（写在那一家自己的几行下面，不让人去整列末尾找）。 */
+  const [error, setError] = useState<{ source?: string; text: string }>({ text: '' });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [relayEditingId, setRelayEditingId] = useState<string | null>(null);
   const [relayDraft, setRelayDraft] = useState<RelayDraft | null>(null);
@@ -98,7 +101,7 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
         if (active) setSources(next);
       })
       .catch((reason) => {
-        if (active) setError(userFacingErrorText(reason));
+        if (active) setError({ text: userFacingErrorText(reason) });
       });
     return () => {
       active = false;
@@ -107,7 +110,7 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
 
   const save = async (source: QuotaBalanceSourceView, enabled: boolean, relay?: RelayDraft) => {
     setBusyId(source.gatewayProviderId);
-    setError('');
+    setError({ text: '' });
     try {
       const next = await invoke<QuotaBalanceSourceView[]>('set_quota_balance_source', {
         input: { gatewayProviderId: source.gatewayProviderId, enabled, ...(relay ? { relay } : {}) },
@@ -117,7 +120,7 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
       setRelayDraft(null);
       onChanged();
     } catch (reason) {
-      setError(userFacingErrorText(reason));
+      setError({ source: source.gatewayProviderId, text: userFacingErrorText(reason) });
     } finally {
       setBusyId(null);
     }
@@ -154,8 +157,8 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
                 busy={busy}
                 onChange={(checked) => void save(source, checked)}
               />
-              {source.enabled && <BalanceSourceStatus name={name} view={view} />}
-              {isRelay && !editing && (
+              <Disclosure open={source.enabled}><BalanceSourceStatus name={name} view={view} /></Disclosure>
+              <Disclosure open={isRelay && !editing} className="settings-fold">
                 <SettingsRow
                   label={t('qs.relay.title')}
                   hint={source.relay ? t('qs.relay.summary', { url: source.relay.balanceUrl, path: source.relay.valuePath, currency: source.relay.currency }) : t('qs.relay.notConfigured')}
@@ -173,8 +176,8 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
                     {source.relay ? t('qs.relay.change') : t('qs.relay.configure')}
                   </button>
                 </SettingsRow>
-              )}
-              {isRelay && editing && relayDraft && (
+              </Disclosure>
+              <Disclosure open={isRelay && editing}>{editing && relayDraft && (
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
@@ -211,8 +214,7 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
                     />
                     <div className="settings-inline-actions">
                       <button className="secondary-inline" type="submit" disabled={disabled || busyId !== null} aria-busy={busy || undefined}>
-                        {busy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                        {busy ? t('qs.saving') : t('qs.relay.saveEnable')}
+                        <ActionLabel now={busy && { text: t('qs.saving') }}>{t('qs.relay.saveEnable')}</ActionLabel>
                       </button>
                       <button
                         className="secondary-inline"
@@ -228,12 +230,13 @@ export function QuotaBalanceCard({ quotaProviders, now, disabled, onChanged }: {
                     </div>
                   </SettingsRow>
                 </form>
-              )}
+              )}</Disclosure>
+              <DisclosureNote className="settings-error" role="alert">{error.source === source.gatewayProviderId && error.text}</DisclosureNote>
             </div>
           );
         })}
-        {error && <p className="settings-error" role="alert">{error}</p>}
-        <DisclosurePanel ariaLabel={t('qs.balance.boundary')} openSignal={enabledCount}>
+        <DisclosureNote className="settings-error" role="alert">{!error.source && error.text}</DisclosureNote>
+        <DisclosurePanel ariaLabel={t('qs.balance.boundary')} openSignal={enabledCount} ready={sources !== null}>
           <p>{t('qs.balance.boundary1')}</p>
           <p>{t('qs.balance.boundary2')}</p>
           <p>{t('qs.balance.boundary3')}</p>

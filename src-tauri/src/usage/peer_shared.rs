@@ -116,7 +116,7 @@ pub(super) fn meta_path(db_path: &Path) -> PathBuf {
 }
 
 pub(super) fn write_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
-    write_atomic_named(path, body, "共享用量")
+    write_atomic_named(path, body, pick!("共享用量", "shared usage"))
 }
 
 /// Each call once, in first-seen order. The same call can arrive both with and
@@ -180,7 +180,12 @@ pub(crate) fn clear(db_path: &Path) -> Result<(), String> {
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("删除共享用量失败：{error}")),
+            Err(error) => {
+                return Err(msg!(
+                    "删除共享用量失败：{error}",
+                    "Could not delete the shared usage: {error}"
+                ))
+            }
         }
     }
     Ok(())
@@ -252,14 +257,22 @@ pub(super) fn read_rows(db_path: &Path) -> Result<Vec<GatewayRow>, String> {
 }
 
 fn broken_store() -> String {
-    "共享用量文件已损坏，请重新同步。".to_string()
+    msg!(
+        "共享用量文件已损坏，请重新同步。",
+        "The shared usage file is damaged. Sync it again."
+    )
 }
 
 pub(crate) fn read_calls(db_path: &Path) -> Result<Vec<SharedCall>, String> {
     let text = match fs::read_to_string(store_path(db_path)) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("读取共享用量失败：{error}")),
+        Err(error) => {
+            return Err(msg!(
+                "读取共享用量失败：{error}",
+                "Could not read the shared usage: {error}"
+            ))
+        }
     };
     text.lines()
         .filter(|line| !line.trim().is_empty())

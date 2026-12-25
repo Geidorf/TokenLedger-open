@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import type { CustomQuotaEndpointView } from '../types';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
+import { causeText } from '../utils/errorText';
 
 export type CustomEndpointAction = { kind: 'toggle' | 'delete'; id: string } | null;
 
@@ -30,6 +31,7 @@ export function useQuotaCustomEndpoints({
   onChanged,
 }: UseQuotaCustomEndpointsProps) {
   const [customEndpoints, setCustomEndpoints] = useState<CustomQuotaEndpointView[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [customEndpointError, setCustomEndpointError] = useState('');
   const [customEndpointBusy, setCustomEndpointBusy] = useState(false);
   const [activeCustomEndpointAction, setActiveCustomEndpointAction] = useState<CustomEndpointAction>(null);
@@ -44,17 +46,23 @@ export function useQuotaCustomEndpoints({
 
   const loadCustomEndpoints = async () => {
     try {
-      const endpoints = await invoke<CustomQuotaEndpointView[]>('list_custom_quota_endpoints');
-      setCustomEndpoints(endpoints);
+      setCustomEndpoints(await invoke<CustomQuotaEndpointView[]>('list_custom_quota_endpoints'));
+      setLoaded(true);
       setCustomEndpointError('');
     } catch (error) {
-      setCustomEndpointError(String(error));
+      setCustomEndpointError(causeText(error));
     }
   };
 
   useEffect(() => {
     void loadCustomEndpoints();
   }, []);
+
+  /** 增删改都返回最新名单；第一次没读到、后来改成功了，也算读到。 */
+  const accept = (endpoints: CustomQuotaEndpointView[]) => {
+    setCustomEndpoints(endpoints);
+    setLoaded(true);
+  };
 
   const resetCustomEditor = () => {
     setCustomEditingId(null);
@@ -81,11 +89,11 @@ export function useQuotaCustomEndpoints({
             : true,
         },
       });
-      setCustomEndpoints(endpoints);
+      accept(endpoints);
       resetCustomEditor();
       onChanged();
     } catch (error) {
-      setCustomEndpointError(String(error));
+      setCustomEndpointError(causeText(error));
     } finally {
       setCustomEndpointBusy(false);
     }
@@ -112,10 +120,10 @@ export function useQuotaCustomEndpoints({
           enabled: !endpoint.enabled,
         },
       });
-      setCustomEndpoints(endpoints);
+      accept(endpoints);
       onChanged();
     } catch (error) {
-      setCustomEndpointError(String(error));
+      setCustomEndpointError(causeText(error));
     } finally {
       setCustomEndpointBusy(false);
       setActiveCustomEndpointAction(null);
@@ -136,11 +144,11 @@ export function useQuotaCustomEndpoints({
       const endpoints = await invoke<CustomQuotaEndpointView[]>('delete_custom_quota_endpoint', {
         id: endpoint.id,
       });
-      setCustomEndpoints(endpoints);
+      accept(endpoints);
       if (customEditingId === endpoint.id) resetCustomEditor();
       onChanged();
     } catch (error) {
-      setCustomEndpointError(String(error));
+      setCustomEndpointError(causeText(error));
     } finally {
       setCustomEndpointBusy(false);
       setActiveCustomEndpointAction(null);
@@ -151,8 +159,9 @@ export function useQuotaCustomEndpoints({
     customEndpointBusy && activeCustomEndpointAction?.kind === kind && activeCustomEndpointAction.id === id;
 
   return {
-    /** 已存的端点列表；空数组表示还没读到或确实没有。 */
+    /** 已存的端点列表；还没读到时也是空数组，看 `loaded` 区分。 */
     endpoints: customEndpoints,
+    loaded,
     error: customEndpointError,
     /** 任一新增/改动/删除请求在途。 */
     busy: customEndpointBusy,

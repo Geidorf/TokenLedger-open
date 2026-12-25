@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, History } from 'lucide-react';
+import { History } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   PriceMigrationChange,
@@ -8,8 +8,10 @@ import type {
 } from '../../types';
 import { isRecord } from '../../utils/typeGuards';
 import { formatLocalDateTime } from '../../utils/format';
+import { Disclosure, DisclosureChevron, DisclosureNote } from '../Disclosure';
 import '../../styles/price-migration-notice.css';
 import { localized, t, useLang } from '../../i18n';
+import { causeText } from '../../utils/errorText';
 
 const FIELD_LABELS: Record<string, string> = localized({
   input: 'priceMig.field.input',
@@ -84,6 +86,21 @@ function formatRate(value: number): string {
   return String(Number(value.toPrecision(6)));
 }
 
+function ChangeRow({ change }: { change: PriceMigrationChange }) {
+  return (
+    <div className="price-migration-notice-change" role="listitem">
+      <span className="price-migration-notice-model">{change.model}</span>
+      <span>{FIELD_LABELS[change.field] ?? change.field}</span>
+      <span className="price-migration-notice-rate">
+        {formatRate(change.previous)}
+        <span aria-hidden="true"> → </span>
+        <span className="sr-only">{t('priceMig.to')}</span>
+        {change.current === null ? t('priceMig.fallback') : formatRate(change.current)}
+      </span>
+    </div>
+  );
+}
+
 /**
  * Tells the settings page whether a notice is showing, so its directory can
  * mark 「模型价格」 with 「已整理」 until the notice is dismissed (T10.202).
@@ -144,7 +161,7 @@ export function PriceMigrationNotice() {
       rootRef.current?.closest<HTMLElement>('section[tabindex]')?.focus({ preventScroll: true });
       setNotice(null);
     } catch (error) {
-      setDismissError(String(error));
+      setDismissError(causeText(error));
     } finally {
       setDismissing(false);
     }
@@ -154,7 +171,6 @@ export function PriceMigrationNotice() {
   // Only prices count: a value that was not a number is neither cleared nor
   // changed (the backend leaves it out of both), so the rest kept its price.
   const unchanged = notice.fieldsCleared - changes.length;
-  const visibleChanges = showAllChanges ? changes : changes.slice(0, VISIBLE_CHANGES);
   const migratedAt = notice.migratedAt ? formatLocalDateTime(notice.migratedAt) : '';
 
   return (
@@ -170,20 +186,12 @@ export function PriceMigrationNotice() {
         {changes.length > 0 ? (
           <>
             <p id={changesLabelId}>{t('priceMig.changed', { n: changes.length })}</p>
-            <ul className="price-migration-notice-changes" id={changesId} aria-labelledby={changesLabelId}>
-              {visibleChanges.map((change) => (
-                <li key={`${change.model}\u0000${change.field}`}>
-                  <span className="price-migration-notice-model">{change.model}</span>
-                  <span>{FIELD_LABELS[change.field] ?? change.field}</span>
-                  <span className="price-migration-notice-rate">
-                    {formatRate(change.previous)}
-                    <span aria-hidden="true"> → </span>
-                    <span className="sr-only">{t('priceMig.to')}</span>
-                    {change.current === null ? t('priceMig.fallback') : formatRate(change.current)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="price-migration-notice-changes" id={changesId} role="list" aria-labelledby={changesLabelId}>
+              {changes.slice(0, VISIBLE_CHANGES).map((change) => <ChangeRow key={`${change.model}\u0000${change.field}`} change={change} />)}
+              <Disclosure open={showAllChanges}>
+                {changes.slice(VISIBLE_CHANGES).map((change) => <ChangeRow key={`${change.model}\u0000${change.field}`} change={change} />)}
+              </Disclosure>
+            </div>
             {changes.length > VISIBLE_CHANGES && (
               <button
                 className="ghost-inline price-migration-notice-more"
@@ -193,7 +201,7 @@ export function PriceMigrationNotice() {
                 onClick={() => setShowAllChanges((expanded) => !expanded)}
               >
                 {showAllChanges ? t('priceMig.showFirst', { n: VISIBLE_CHANGES }) : t('priceMig.showAll', { n: changes.length })}
-                <ChevronDown className="h-4 w-4 price-migration-notice-chevron" aria-hidden="true" />
+                <DisclosureChevron open={showAllChanges} />
               </button>
             )}
             {unchanged > 0 && <p>{t('priceMig.unchangedRest', { n: unchanged })}</p>}
@@ -216,11 +224,9 @@ export function PriceMigrationNotice() {
             </>
           )}
         </dl>
-        {dismissError && (
-          <p className="price-migration-notice-error" role="alert">
-            {t('priceMig.dismissError', { error: dismissError })}
-          </p>
-        )}
+        <DisclosureNote className="price-migration-notice-error" role="alert">
+          {dismissError && t('priceMig.dismissError', { error: dismissError })}
+        </DisclosureNote>
         <div className="price-migration-notice-actions">
           <button
             className="secondary-inline"

@@ -18,10 +18,8 @@ import com.jeidorf.tokenledger.mobile.SessionStore
 import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.effectiveStatus
 import com.jeidorf.tokenledger.mobile.hiddenDrawableWindowCount
-import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
-import com.jeidorf.tokenledger.mobile.primaryWindowIsRoleSubstitute
 import com.jeidorf.tokenledger.mobile.selectPrimaryDisplayWindow
-import com.jeidorf.tokenledger.mobile.selectSecondaryDisplayWindow
+import com.jeidorf.tokenledger.mobile.tightestQuotaProvidersFirst
 import com.jeidorf.tokenledger.mobile.PrivacyStore
 import java.time.Instant
 import java.util.TimeZone
@@ -76,7 +74,7 @@ internal class WidgetStateRepository(context: Context) {
         // 映射为纯 CPU 计算（无挂起点）；即使某字段异常也降级为不显示额度，绝不让小组件整体崩溃。
         return runCatching {
             val providers = snapshot.providers
-                .orderedQuotaProvidersForDisplay()
+                .tightestQuotaProvidersFirst()
                 .map { mapProvider(it, now, nowMillis) }
             WidgetQuota(
                 providers = providers,
@@ -103,16 +101,6 @@ internal class WidgetStateRepository(context: Context) {
                 providerStatus = effectiveStatus
             )
         }
-        val secondarySource = envelope.selectSecondaryDisplayWindow(primarySource)
-        val secondary = secondarySource?.let {
-            mapWindow(
-                window = it,
-                status = it.effectiveStatus(now),
-                providerName = providerName,
-                providerStatus = effectiveStatus
-            )
-        }
-
         // 缓存层只存时刻，倒计时由渲染侧算（ADR-ARCH-338 / ADR-ARCH-342）。
         val resetAtMillis = primarySource?.resetInstant?.takeIf { it.isAfter(now) }?.toEpochMilli()
 
@@ -123,14 +111,10 @@ internal class WidgetStateRepository(context: Context) {
             compactName = compactName,
             status = effectiveStatus,
             primary = primary,
-            secondary = secondary,
             resetAtMillis = resetAtMillis,
             freshnessAtMillis = primaryWindowFreshnessAtMillis(primarySource),
             stale = windowStale,
-            hiddenWindowCount = envelope.hiddenDrawableWindowCount(
-                shown = listOfNotNull(primary, secondary).size
-            ),
-            primaryIsRoleSubstitute = envelope.primaryWindowIsRoleSubstitute(primarySource)
+            hiddenWindowCount = envelope.hiddenDrawableWindowCount(shown = if (primary == null) 0 else 1)
         )
     }
 
@@ -222,7 +206,6 @@ internal class WidgetStateRepository(context: Context) {
             requests = summary.totalRequests,
             freshnessAtMillis = cached.savedAtEpochMillis,
             tokenDelta = delta,
-            savedAtEpochMillis = cached.savedAtEpochMillis,
             currency = currency
         )
     }

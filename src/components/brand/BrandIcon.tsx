@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Globe2, Network } from 'lucide-react';
-import { brandIconSvg, fallbackProviderIconKind, resolveBrandIconKey } from './brandIcons';
+import { brandIconHtml, fallbackProviderIconKind, resolveBrandIconKey } from './brandIcons';
 
 /**
  * 品牌徽标（`tl-brand-badge` 外观）：按来源原始名解析图标，找不到时显示首字母。
@@ -16,20 +16,20 @@ export interface BrandIconProps {
 }
 
 export function BrandIcon({ name, color, size = 18, className = '' }: BrandIconProps) {
-  const svg = brandIconSvg(resolveBrandIconKey(name));
+  const html = brandIconHtml(resolveBrandIconKey(name));
   const style: CSSProperties = {
     width: size,
     height: size,
     '--tl-brand-accent': color || 'var(--color-primary)',
   } as CSSProperties;
 
-  if (svg) {
+  if (html) {
     return (
       <span
         className={`tl-brand-badge ${className}`.trim()}
         style={style}
         aria-hidden="true"
-        dangerouslySetInnerHTML={{ __html: svg }}
+        dangerouslySetInnerHTML={html}
       />
     );
   }

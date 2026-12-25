@@ -143,7 +143,10 @@ describe('LocalBackupCard', () => {
     fields.forEach((field) => fireEvent.change(field, { target: { value: 'fixture-draft' } }));
     if (action) {
       fireEvent.click(screen.getByRole('button', { name: action }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('模拟备份操作失败');
+      const reason = await screen.findByRole('alert');
+      expect(reason).toHaveTextContent('模拟备份操作失败');
+      // 三组各写各的：原因和按下的按钮在同一组里，不落到整张卡的最后。
+      expect(reason.closest('.settings-group')).toContainElement(screen.getByRole('button', { name: action }));
     } else {
       rerender(<LocalBackupCard isActive={false} />);
       rerender(<LocalBackupCard />);

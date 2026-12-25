@@ -1,7 +1,9 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { CalendarDays, CircleGauge, Cloud, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, Check, CircleGauge, Cloud, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
+import { ActionLabel } from './ActionLabel';
 import { CacheFlowPanel } from './CacheFlowPanel';
+import { Disclosure, DisclosureNote } from './Disclosure';
 import { UsageAnomalyPanel } from './UsageAnomalyPanel';
 import { CostEfficiencyQuadrantPanel } from './CostEfficiencyQuadrantPanel';
 import { HeatmapSection } from './HeatmapSection';
@@ -27,6 +29,7 @@ import { projectActiveTools, projectAllModels, projectTopModels } from '../utils
 import type { CustomDateRange, ModelStat, QuotaProviderEnvelope, QuotaScope, QuotaSyncStatus, RangeKey, StatsData, StatsErrorAction, ToolStat } from '../types';
 import { summaryEffectiveTokens, toolColorMap } from '../types';
 import { formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
+import { scrollToElement } from '../utils/scrollToElement';
 import { deriveInsightTimeContext } from '../utils/insightRules';
 import { classifyCloudFailure, type CloudFailureKind } from '../utils/frontendContracts';
 import { showsYearHeatmap } from '../utils/heatmapWindow';
@@ -45,6 +48,7 @@ import { localized, t } from '../i18n';
 import './dashboard/Overview.css';
 
 // 预算卡片读设置页的预算文案，只在卡片可见时才加载那部分代码。
+const BudgetAlerts = lazy(() => import('./dashboard/BudgetAlerts').then(module => ({ default: module.BudgetAlerts })));
 const BudgetOverviewCard = lazy(() => import('./dashboard/BudgetOverviewCard').then(module => ({ default: module.BudgetOverviewCard })));
 
 interface DashboardTabProps {
@@ -217,6 +221,12 @@ export function statsRecoveryActions(kind: StatsFailureKind): StatsRecoveryActio
   }
 }
 
+/** 首屏为额度的第一次读取最多等这么久，与「等久了才说正在读取」是同一条线。 */
+const QUOTA_GRACE_MS = 120;
+
+/** 内容不随时间段变的卡片：换时间段时它们没有旧数据可言，不跟着变淡。 */
+const RANGE_FREE_CARDS: ReadonlySet<DashboardCardId> = new Set(['quotaHighlights', 'quota', 'anomaly', 'budget']);
+
 /** 范围控件（RangeControl）的无障碍名称；「选择预设范围」把焦点移到这一组的第一个预设上。 */
 const RANGE_CONTROL_GROUP_SELECTOR = '[role="group"][data-range-control]';
 
@@ -298,7 +308,7 @@ function QuotaRecoveryCue({
           title={busy ? t('dashboard.quota.rereading') : t('dashboard.quota.reread')}
           aria-busy={busy || undefined}
         >
-          {busy ? t('dashboard.quota.rereadingShort') : t('dashboard.quota.reread')}
+          <ActionLabel now={busy && { text: t('dashboard.quota.rereadingShort') }}>{t('dashboard.quota.reread')}</ActionLabel>
         </button>
         <button className="ghost-inline" type="button" onClick={onOpenSettings} disabled={busy}>
           {t('dashboard.quota.openSources')}
@@ -419,11 +429,20 @@ export function DashboardTab({
   const range = frame ? frame.range : rangeProp;
   const customRange = frame ? frame.customRange : customRangeProp;
   const statsLoading = statsRequestLoading || rangeSwitchPending;
-  // R-46（GLB-01）：留着旧帧时，页头标题旁写明正在加载哪一段、下方仍是哪一段，写法与顶栏范围控件相同。
+  // 冷启动时统计和额度前后脚读到，额度卡晚几十毫秒才有内容会把下面的卡片整片推开。
+  // 首屏等它一下再一起出现；等够了就先画，切页签进来的（统计已在手）不等。
+  const [firstPaintDue, setFirstPaintDue] = useState(Boolean(statsProp));
+  const quotaUnread = quotaLoading && quotaProviders.length === 0;
+  if (stats && !quotaUnread && !firstPaintDue) setFirstPaintDue(true);
+  useEffect(() => {
+    if (firstPaintDue || !stats) return;
+    const timer = window.setTimeout(() => setFirstPaintDue(true), QUOTA_GRACE_MS);
+    return () => window.clearTimeout(timer);
+  }, [firstPaintDue, stats]);
+  // R-46（GLB-01）：留着旧帧时，页头写明正在加载哪一段、下方仍是哪一段，写法与顶栏范围控件相同。
   // 旧的一段取自旧帧本身，与下面各面板收到的范围是同一个值。这一行放在常驻的 role="status" 里，出现与
-  // 改写（持有期间再换范围）都会播报；到数、出错或丢帧时随持有态一起消失。它和标题同一行、按基线对齐，
-  // 用的是页头右侧按钮已经撑出的高度，出现与消失都不推动下方内容（T10.200，原来标题下另起一行下移约 6.3px）；
-  // 窄到放不下时才折到标题下方。
+  // 改写（持有期间再换范围）都会播报；到数、出错或丢帧时随持有态一起消失。它占的是「数据来源」旁边的空位，
+  // 用的是页头按钮已经撑出的高度，出现与消失都不推动别的东西（T10.200）；窄到一行放不下时在原处折成两行。
   const heldRangeNotice = rangeSwitchPending
     ? heldRangeNoticeCopy(rangeControlLabel(rangeProp, customRangeProp), rangeControlLabel(range, customRange))
     : '';
@@ -440,9 +459,7 @@ export function DashboardTab({
   const onStatsRecoveryRetry = statsErrorAction === 'scan' && onScan ? onScan : onRetryStats;
   const statsRecoveryLabel = statsErrorAction === 'scan' ? t('dashboard.stats.retryScan') : t('dashboard.stats.retryLoad');
   const statsRecoveryBusy = statsErrorAction === 'scan' ? scanBusy : statsLoading;
-  const statsRecoveryButtonLabel = statsRecoveryBusy
-    ? statsErrorAction === 'scan' ? t('dashboard.action.scanning') : t('dashboard.action.cloudLoading')
-    : statsRecoveryLabel;
+  const statsRecoveryBusyLabel = statsErrorAction === 'scan' ? t('dashboard.action.scanning') : t('dashboard.action.cloudLoading');
   const statsRecoveryButtonAriaLabel = statsRecoveryBusy
     ? statsErrorAction === 'scan' ? t('dashboard.stats.scanningAria') : t('dashboard.stats.loadingAria')
     : statsRecoveryLabel;
@@ -475,8 +492,7 @@ export function DashboardTab({
               title={statsRecoveryButtonAriaLabel}
               aria-busy={statsRecoveryBusy || undefined}
             >
-              {variant === 'panel' && <RefreshCw className={`h-4 w-4 ${statsRecoveryBusy ? 'animate-spin' : ''}`} />}
-              {statsRecoveryButtonLabel}
+              <ActionLabel icon={variant === 'panel' ? RefreshCw : undefined} now={statsRecoveryBusy && { text: statsRecoveryBusyLabel }}>{statsRecoveryLabel}</ActionLabel>
             </button>
           );
         }
@@ -491,9 +507,8 @@ export function DashboardTab({
     ? t('dashboard.syncNow.busyAria')
     : cloudSyncDisabledReasonText || t('dashboard.syncNow.aria');
   const emptyActionBusy = scope === 'cloud' ? syncBusy : scanBusy;
-  const emptyActionLabel = scope === 'cloud'
-    ? syncBusy ? t('dashboard.action.cloudSyncing') : t('dashboard.syncNow.busyLabel')
-    : scanBusy ? t('dashboard.action.scanning') : t('dashboard.scanNow.label');
+  const emptyActionLabel = scope === 'cloud' ? t('dashboard.syncNow.busyLabel') : t('dashboard.scanNow.label');
+  const emptyActionBusyLabel = scope === 'cloud' ? t('dashboard.action.cloudSyncing') : t('dashboard.action.scanning');
   const emptyActionAriaLabel = scope === 'cloud'
     ? cloudSyncButtonAriaLabel
     : scanBusy ? t('dashboard.scanNow.busyAria') : t('dashboard.scanNow.label');
@@ -537,18 +552,21 @@ export function DashboardTab({
     onSourceVisible={(id, visible) => displayPreferences.setQuotaSourceVisible(id, visible, sourceOptions.map(source => source.id))}
     onSourceMove={(id, direction) => displayPreferences.moveQuotaSource(id, direction, sourceOptions.map(source => source.id))}
   />;
+  const hasUnsynced = scope === 'cloud' && unsyncedRecords !== null && unsyncedRecords > 0;
   const heldRangeStatus = (
-    <div role="status">
-      {heldRangeNotice ? <p className="page-subtitle">{heldRangeNotice}</p> : null}
+    <div className="dashboard-held-range" role="status">
+      {heldRangeNotice ? <p className="page-subtitle tl-late">{heldRangeNotice}</p> : null}
     </div>
   );
 
-  if (statsLoading && !stats) {
+  if ((statsLoading && !stats) || (stats && !firstPaintDue)) {
+    // 占位与看板同一副骨架：工具行、四格指标、额度条与趋势各占平时的高度，读到后不再往下挪。
     return (
-      <div className="content-stack" role="status" aria-label={t('dashboard.loading.boardAria')} aria-busy="true">
+      <div className="content-stack dashboard-stack tl-late" role="status" aria-label={t('dashboard.loading.boardAria')} aria-busy="true">
+        <div className="page-heading" aria-hidden="true" />
         <MetricsSkeleton />
-        <LoadingSkeleton className="h-64" />
-        <LoadingSkeleton className="h-64" />
+        <LoadingSkeleton className="h-31" />
+        <LoadingSkeleton className="h-82" />
       </div>
     );
   }
@@ -561,7 +579,7 @@ export function DashboardTab({
     // here; its actions depend on the failure kind (statsRecoveryActions).
     return (
       <div className="content-stack">
-        <section className="panel empty-panel details-state-error" role="alert" aria-busy={statsRecoveryBusy}>
+        <section className="panel empty-panel details-state-error tl-arrive" role="alert" aria-busy={statsRecoveryBusy}>
           <div className="empty-icon"><TriangleAlert className="h-5 w-5" /></div>
           <div>
             <h2>{t('dashboard.error.title')}</h2>
@@ -605,8 +623,7 @@ export function DashboardTab({
   // 日切只在本机生效，云端与手机一律按 0 点分天（评审 P4-A）。设了非 0 的起始时刻又在看云端的
   // 「今日」「本周」时，两边切换会是两个数，在原位说明原因；其余范围本来就按自然日，不提。
   const cloudDayNote = scope === 'cloud' && (dayStartHour ?? 0) > 0 && (rangeProp === 'today' || rangeProp === 'week')
-    ? <p className="cloud-day-note" role="note">{t('dashboard.cloudDayNote', { hour: dayStartHour ?? 0 })}</p>
-    : null;
+    && t('dashboard.cloudDayNote', { hour: dayStartHour ?? 0 });
   if (isEmpty) {
     return (
       <div className="content-stack" aria-busy={rangeSwitchPending || undefined}>
@@ -627,8 +644,8 @@ export function DashboardTab({
             </div>
           </div>
         </div>
-        {cloudDayNote}
-        {cloudRecovery && (
+        <DisclosureNote className="cloud-day-note" role="note">{cloudDayNote}</DisclosureNote>
+        <Disclosure open={Boolean(cloudRecovery)}>{cloudRecovery && (
           <div className="cloud-recovery-banner" id="cloud-sync-recovery" role="status">
             <div>
               <strong>{cloudRecovery.title}</strong>
@@ -636,8 +653,8 @@ export function DashboardTab({
             </div>
             <button className="secondary-inline" type="button" onClick={onOpenCloudSettings}>{t('dashboard.openSettings')}</button>
           </div>
-        )}
-        {scope === 'cloud' && unsyncedRecords !== null && unsyncedRecords > 0 && (
+        )}</Disclosure>
+        <Disclosure open={hasUnsynced}>{hasUnsynced && (
           <div className="data-coverage-banner" role="status">
             <TriangleAlert className="h-4 w-4" />
             <span>{t('dashboard.unsynced.anywhere', { count: formatNum(unsyncedRecords) })}</span>
@@ -653,8 +670,8 @@ export function DashboardTab({
               {cloudSyncButtonLabel}
             </button>
           </div>
-        )}
-        {statsRecovery && (
+        )}</Disclosure>
+        <Disclosure open={Boolean(statsRecovery)}>{statsRecovery && (
           <div className="cloud-recovery-banner" role="alert" aria-busy={statsRecoveryBusy}>
             <div>
               <strong>{statsRecovery.title}</strong>
@@ -662,14 +679,14 @@ export function DashboardTab({
             </div>
             {renderStatsRecoveryActions('banner')}
           </div>
-        )}
-        {cardVisible('quota') && quotaError && (
+        )}</Disclosure>
+        <Disclosure open={cardVisible('quota') && Boolean(quotaError)}>
           <QuotaRecoveryCue
             busy={quotaRecoveryBusy}
             onRefresh={onRefreshQuotas}
             onOpenSettings={onOpenQuotaSettings}
           />
-        )}
+        </Disclosure>
         {cardVisible('quota') && <QuotaPanel
           providers={quotaProviders}
           loading={quotaLoading}
@@ -702,7 +719,7 @@ export function DashboardTab({
           </div>
         )}
         {scope === 'local' && readingLocalLogs ? (
-        <section className="panel empty-panel reading-logs-panel" role="status" aria-label={t('dashboard.reading.regionAria')}>
+        <section key="reading" className="panel empty-panel zero-data-panel tl-arrive" role="status" aria-label={t('dashboard.reading.regionAria')}>
           <div className="empty-icon"><LoaderCircle className="h-5 w-5 animate-spin" /></div>
           <div>
             <h2>{t('dashboard.reading.title')}</h2>
@@ -714,7 +731,7 @@ export function DashboardTab({
         </section>
         ) : scope === 'local' && ledgerHasRecords ? (
         // 账本里有记录，只是所选范围内没有：说清是范围的事，给出放宽范围这一步；不谈首次扫描。
-        <section className="panel empty-panel" aria-label={t('dashboard.rangeEmpty.regionAria')}>
+        <section key="range-empty" className="panel empty-panel tl-arrive" aria-label={t('dashboard.rangeEmpty.regionAria')}>
           <div className="empty-icon"><CalendarDays className="h-5 w-5" /></div>
           <div>
             <h2>{t('dashboard.rangeEmpty.title')}</h2>
@@ -731,7 +748,7 @@ export function DashboardTab({
           </button>
         </section>
         ) : (
-        <section className="panel empty-panel" aria-label={t('dashboard.empty.regionAria')}>
+        <section key="empty" className="panel empty-panel zero-data-panel tl-arrive" aria-label={t('dashboard.empty.regionAria')}>
           <div className="empty-icon">
             {scope === 'cloud' ? <Cloud className="h-5 w-5" /> : <RefreshCw className="h-5 w-5" />}
           </div>
@@ -749,10 +766,7 @@ export function DashboardTab({
             aria-describedby={scope === 'cloud' ? cloudSyncDescriptionId : undefined}
             aria-busy={emptyActionBusy || undefined}
           >
-            {scope === 'cloud'
-              ? <Cloud className={`h-4 w-4 ${syncBusy ? 'animate-pulse' : ''}`} />
-              : <RefreshCw className={`h-4 w-4 ${scanBusy ? 'animate-spin' : ''}`} />}
-            {emptyActionLabel}
+            <ActionLabel icon={scope === 'cloud' ? Cloud : RefreshCw} now={emptyActionBusy && { text: emptyActionBusyLabel }}>{emptyActionLabel}</ActionLabel>
           </button>
 
           {scope === 'local' && (
@@ -791,10 +805,10 @@ export function DashboardTab({
     <div className="content-stack dashboard-stack" data-entrance={entrance === 'settled' ? 'settled' : undefined} aria-busy={rangeSwitchPending || undefined}>
       <div className="page-heading">
         <div className="dashboard-view-actions">
-          {!editingLayout && <DashboardJump />}
+          <DashboardJump />
           <DashboardLayoutSwitcher layouts={dashboardLayouts.state.layouts} activeId={dashboardLayouts.layout.id} onSwitch={dashboardLayouts.switchLayout} />
           <button className="ghost-inline" type="button" aria-pressed={editingLayout} onClick={() => setEditingLayout(value => !value)}>
-            <LayoutGrid className="h-4 w-4" />{editingLayout ? t('dashboard.layout.done') : t('dashboard.layout.edit')}
+            <ActionLabel icon={LayoutGrid} now={editingLayout && { text: t('dashboard.layout.done'), icon: Check }}>{t('dashboard.layout.edit')}</ActionLabel>
           </button>
         </div>
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
@@ -820,7 +834,7 @@ export function DashboardTab({
         )}
       </div>
 
-      {cloudRecovery && (
+      <Disclosure open={Boolean(cloudRecovery)}>{cloudRecovery && (
         <div className="cloud-recovery-banner" id="cloud-sync-recovery" role="status">
           <div>
             <strong>{cloudRecovery.title}</strong>
@@ -828,9 +842,9 @@ export function DashboardTab({
           </div>
           <button className="secondary-inline" type="button" onClick={onOpenCloudSettings}>{t('dashboard.openSettings')}</button>
         </div>
-      )}
+      )}</Disclosure>
 
-      {scope === 'cloud' && unsyncedRecords !== null && unsyncedRecords > 0 && (
+      <Disclosure open={hasUnsynced}>{hasUnsynced && (
         <div className="data-coverage-banner" role="status">
           <TriangleAlert className="h-4 w-4" />
           <span>{t('dashboard.unsynced.baseline', { count: formatNum(unsyncedRecords) })}</span>
@@ -846,9 +860,9 @@ export function DashboardTab({
             {cloudSyncButtonLabel}
           </button>
         </div>
-      )}
-      {cloudDayNote}
-      {statsRecovery && (
+      )}</Disclosure>
+      <DisclosureNote className="cloud-day-note" role="note">{cloudDayNote}</DisclosureNote>
+      <Disclosure open={Boolean(statsRecovery)}>{statsRecovery && (
         <div className="cloud-recovery-banner" role="alert" aria-busy={statsRecoveryBusy}>
           <div>
             <strong>{statsRecovery.title}</strong>
@@ -856,18 +870,22 @@ export function DashboardTab({
           </div>
           {renderStatsRecoveryActions('banner')}
         </div>
-      )}
+      )}</Disclosure>
 
-      {editingLayout && <DashboardLayoutToolbar
-        layout={dashboardLayouts.layout}
-        layoutCount={dashboardLayouts.state.layouts.length}
-        onRename={name => dashboardLayouts.renameLayout(dashboardLayouts.layout.id, name)}
-        onAdd={dashboardLayouts.addLayout}
-        onDelete={() => dashboardLayouts.deleteLayout(dashboardLayouts.layout.id)}
-        onReset={dashboardLayouts.resetLayout}
-        onDone={() => setEditingLayout(false)}
-        onOpenQuotaSources={openPreferences}
-      />}
+      {!cardVisible('budget') && <Suspense fallback={null}><BudgetAlerts scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>}
+
+      <Disclosure open={editingLayout}>
+        <DashboardLayoutToolbar
+          layout={dashboardLayouts.layout}
+          layoutCount={dashboardLayouts.state.layouts.length}
+          onRename={name => dashboardLayouts.renameLayout(dashboardLayouts.layout.id, name)}
+          onAdd={dashboardLayouts.addLayout}
+          onDelete={() => dashboardLayouts.deleteLayout(dashboardLayouts.layout.id)}
+          onReset={dashboardLayouts.resetLayout}
+          onDone={() => setEditingLayout(false)}
+          onOpenQuotaSources={openPreferences}
+        />
+      </Disclosure>
 
       <DashboardLayoutGrid
         cards={layoutCards}
@@ -876,6 +894,8 @@ export function DashboardTab({
         onVisible={dashboardLayouts.setCardVisible}
         onWidth={dashboardLayouts.setCardWidth}
         onEdit={() => setEditingLayout(true)}
+        period={`${range}|${customRange?.start}|${customRange?.end}`}
+        isHeld={id => rangeSwitchPending && !RANGE_FREE_CARDS.has(id)}
         emptyNote={(id) => id === 'heatmap'
           ? t('dashboard.emptyCard.heatmap')
           : id === 'context' ? t('dashboard.emptyCard.context')
@@ -884,7 +904,7 @@ export function DashboardTab({
           switch (id) {
             case 'metrics':
               return <MetricsGrid summary={stats.summary} showTotalTokens={showTotalTokens} comparison={stats.comparison} meta={stats.meta} range={range} scope={scope}
-                onOpenTrend={!rangeSwitchPending && cardVisible('trend') ? openTrend : undefined} />;
+                onOpenTrend={cardVisible('trend') ? openTrend : undefined} />;
             case 'quotaHighlights':
               return <QuotaHighlights
                 providers={quotaProviders.filter(provider => sourceOptions.some(source => source.id === quotaSourceKey(provider) && source.visible))}
@@ -893,14 +913,16 @@ export function DashboardTab({
                 onOpen={onOpenAllowances ?? (() => {
                   if (!cardVisible('quota')) { onOpenQuotaSettings(); return; }
                   quotaSectionRef.current?.focus({ preventScroll: true });
-                  quotaSectionRef.current?.scrollIntoView({ block: 'start' });
+                  scrollToElement(quotaSectionRef.current);
                 })} />;
             case 'trend':
               return <TrendPanel trends={stats.trends} activeTools={activeToolsList} comparison={stats.comparison} range={range} scope={scope}
                 overviewStats={stats} pendingUploads={unsyncedRecords} focusTrackRef={focusTrend} />;
             case 'quota':
               return <div ref={quotaSectionRef} tabIndex={-1} aria-label={t('dashboard.quotaDetail.aria')} className="dashboard-preference-module quota-details-anchor">
-                {quotaError && <QuotaRecoveryCue busy={quotaRecoveryBusy} onRefresh={onRefreshQuotas} onOpenSettings={onOpenQuotaSettings} />}
+                <Disclosure open={Boolean(quotaError)}>
+                  <QuotaRecoveryCue busy={quotaRecoveryBusy} onRefresh={onRefreshQuotas} onOpenSettings={onOpenQuotaSettings} />
+                </Disclosure>
                 <QuotaPanel providers={quotaProviders} loading={quotaLoading} error={quotaError} showRecoveryActions={false}
                   quotaSyncStatus={quotaSyncStatus} onRefresh={onRefreshQuotas} onSyncNow={onQuotaSyncNow}
                   onOpenSettings={onOpenQuotaSettings} onNotify={onQuotaNotify}
@@ -920,7 +942,8 @@ export function DashboardTab({
               // 异常只读本机账本，云端口径没有对应数据。
               return scope === 'local' ? <UsageAnomalyPanel onSelectDate={onSelectDate} dayStartHour={dayStartHour} /> : null;
             case 'budget':
-              return <Suspense fallback={null}><BudgetOverviewCard scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>;
+              // 代码块到之前先占住卡片的位置，旁边的卡片不会先占过来再让开。
+              return <Suspense fallback={<section className="panel budget-overview-card" aria-busy="true" />}><BudgetOverviewCard scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>;
             case 'insights':
               return <section className="dashboard-preference-module" aria-labelledby="dashboard-insights-title">
                 <h2 id="dashboard-insights-title" className="insight-group-title">{t('dashboard.insights.title')}</h2>
@@ -951,7 +974,7 @@ export function DashboardTab({
         }}
       />
 
-      <p className="text-xs text-faint" title={t('dashboard.updatedAt', { time: lastUpdated })}>
+      <p className="text-xs text-faint tl-held" data-held={rangeSwitchPending || undefined} title={t('dashboard.updatedAt', { time: lastUpdated })}>
         {t('dashboard.showing.lead')}{showTotalTokens ? t('dashboard.showing.total', { tokens: formatTokens(summaryEffectiveTokens(stats.summary) + stats.summary.cachedTokens) }) : t('dashboard.showing.effective', { tokens: formatTokens(summaryEffectiveTokens(stats.summary)) })} Tokens
         {showTotalTokens ? t('dashboard.showing.includingCache') : t('dashboard.showing.cache', { tokens: formatTokens(stats.summary.cachedTokens) })}
       </p>

@@ -1,0 +1,57 @@
+/* 型号价格段对话框（设置 → 模型价格）。 */
+.price-schedule-dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-width: 640px;
+}
+
+.price-schedule-table {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-schedule-table th,
+.price-schedule-table td {
+  border-bottom: 1px solid var(--color-border-faint);
+  padding: 6px 8px;
+  text-align: right;
+}
+
+.price-schedule-table :is(th, td) { white-space: nowrap; }
+
+.price-schedule-table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.price-schedule-table :is(th, td):last-child { padding-right: 0; }
+
+/* 起止两个日期放不下时在中间换行，不把「之前」拆成两半。 */
+.price-schedule-table tbody th {
+  white-space: normal;
+  word-break: keep-all;
+}
+
+@media (max-width: 600px) {
+  .price-schedule-table th,
+  .price-schedule-table td { padding-inline: 4px; }
+}
+
+.price-schedule-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.price-schedule-date input {
+  min-height: 32px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  padding: 0 8px;
+}

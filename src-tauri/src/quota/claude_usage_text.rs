@@ -42,17 +42,35 @@ impl ClaudeNativeFailure {
     pub(super) fn user_message(self) -> &'static str {
         match self {
             Self::AuthorizationRequired => {
-                "Claude 本地登录已失效，请在 Claude 桌面版或 Claude Code 中重新登录"
+                pick!(
+                    "Claude 本地登录已失效，请在 Claude 桌面版或 Claude Code 中重新登录",
+                    "Your local Claude sign-in has expired. Sign in again in Claude for desktop or Claude Code"
+                )
             }
             Self::CliUnavailable => {
-                "未找到 Claude 桌面版内置代理或 Claude Code，请先安装并登录 Claude"
+                pick!(
+                    "未找到 Claude 桌面版内置代理或 Claude Code，请先安装并登录 Claude",
+                    "Neither the agent built into Claude for desktop nor Claude Code was found. Install and sign in to Claude first"
+                )
             }
-            Self::Timeout => "Claude 本地 /usage 读取超时，请稍后重试",
+            Self::Timeout => pick!(
+                "Claude 本地 /usage 读取超时，请稍后重试",
+                "Reading Claude’s local /usage timed out. Try again later"
+            ),
             Self::UsageUnavailable => {
-                "Claude Desktop 额度页可能正常，但本机 Claude CLI 的 /usage 通道当前加载失败；请稍后重试或在 Claude Code 中重新登录"
+                pick!(
+                    "Claude Desktop 额度页可能正常，但本机 Claude CLI 的 /usage 通道当前加载失败；请稍后重试或在 Claude Code 中重新登录",
+                    "The usage page in Claude Desktop may work, but the /usage channel of the local Claude CLI is failing to load. Try again later or sign in again in Claude Code"
+                )
             }
-            Self::SubscriptionUnavailable => "当前 Claude 订阅没有返回可量化的 5 小时或每周额度",
-            Self::ResponseInvalid => "Claude 本地 /usage 返回了无法验证的额度内容",
+            Self::SubscriptionUnavailable => pick!(
+                "当前 Claude 订阅没有返回可量化的 5 小时或每周额度",
+                "Your current Claude subscription returned no measurable 5-hour or weekly quota"
+            ),
+            Self::ResponseInvalid => pick!(
+                "Claude 本地 /usage 返回了无法验证的额度内容",
+                "Claude’s local /usage returned quota content that cannot be verified"
+            ),
         }
     }
 }

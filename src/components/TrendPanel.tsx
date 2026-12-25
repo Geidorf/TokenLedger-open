@@ -4,13 +4,13 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Banknote,
-  ChevronDown,
   GitCompareArrows,
   Layers,
   Minus,
   TrendingUp,
 } from 'lucide-react';
 import { memo, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { Disclosure, DisclosureChevron, DisclosureDetails } from './Disclosure';
 import { EChart } from './EChart';
 import { describeMetricChange, type MetricChange } from '../utils/metricChange';
 import {
@@ -27,6 +27,7 @@ import {
 } from '../utils/format';
 import type { DataScope, RangeKey, StatsData, ToolStat, TrendPoint, UsageComparison } from '../types';
 import { colorsForToolsInView } from '../types';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useTheme } from '../hooks/useTheme';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
@@ -52,6 +53,7 @@ import {
   describePeriodForecast,
   type ForecastMetricKey,
 } from '../utils/forecast';
+import { scrollToElement } from '../utils/scrollToElement';
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostDescription, unitCostLabel, unitCostUnavailable } from '../utils/unitCost';
 import { InfoTip } from './InfoTip';
@@ -160,6 +162,15 @@ function TrendKpiCell({ cell }: { cell: TrendKpiCellModel }) {
   );
 }
 
+/** 变化写在格子的右边缘：多出一项、几格一起变窄时，它从原来的位置滑过来，不是一帧跳到新的右边。 */
+function changeFollows(cell: Element, was: DOMRect, now: DOMRect, timing: KeyframeAnimationOptions) {
+  const change = cell.querySelector<HTMLElement>('.comparison-kpi-main > strong');
+  const line = change?.parentElement;
+  if (!change || !line || change.offsetLeft + change.offsetWidth < line.offsetLeft + line.offsetWidth - 1) return;
+  const midway = Number(getComputedStyle(change).transform.split(',')[4] ?? 0);
+  change.animate([{ transform: `translateX(${was.width - now.width + midway}px)` }, { transform: 'none' }], timing);
+}
+
 /** 方法句已经点名指标时（“有效 Token 预测不可得”“费用预测不可得”）不再重复指标名。 */
 function mentionsMetric(text: string, metric: ForecastMetricKey): boolean {
   return text.includes(t(metric === 'tokens' ? 'trend.mentions.tokens' : 'trend.mentions.cost'));
@@ -194,11 +205,13 @@ interface ForecastLineModel {
 /** 一行周期末预测：“预测”标签、数值、粗略范围与方法同时可见（D2），计算细节在行内展开；读屏读规则层的整句。 */
 function ForecastLine({ line }: { line: ForecastLineModel }) {
   return (
-    <details className="trend-forecast group min-w-0 basis-full">
-      <summary
-        aria-label={line.ariaLabel}
-        className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md text-xs text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
-      >
+    <DisclosureDetails
+      className="trend-forecast min-w-0 basis-full"
+      summaryProps={{
+        'aria-label': line.ariaLabel,
+        className: 'flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md text-xs text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden',
+      }}
+      summary={(open) => <>
         <span className="badge badge-subtle">{t('forecast.tag')}</span>
         <span className="font-medium">{line.title}</span>
         {line.metricLabel && <span>{line.metricLabel}</span>}
@@ -208,11 +221,12 @@ function ForecastLine({ line }: { line: ForecastLineModel }) {
         {line.caveats.map((caveat) => <span key={caveat} className="text-tertiary">{caveat}</span>)}
         <span className="inline-flex items-center gap-0.5 text-tertiary underline decoration-dotted underline-offset-2">
           {t('trend.howCalculated')}
-          <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" aria-hidden="true" />
+          <DisclosureChevron open={open} size={12} />
         </span>
-      </summary>
+      </>}
+    >
       <p className="mb-1 max-w-[72ch] text-xs leading-relaxed text-secondary">{line.detail}</p>
-    </details>
+    </DisclosureDetails>
   );
 }
 
@@ -255,7 +269,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
     if (!button) return;
     setTrack(next);
     button.focus({ preventScroll: true });
-    panelRef.current?.scrollIntoView({ block: 'start' });
+    scrollToElement(panelRef.current);
   }, []);
   const { effective } = useTheme();
   const theme = getChartThemeTokens();
@@ -540,7 +554,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
       : activePreviousSeries.map((point) => point[metric]));
     const cumulativeSuffix = isCumulative ? t('trend.cumulativeSuffix') : '';
 
-    const neutralDelta = (text: string) => `<span style="color: ${theme.textSecondary}; font-weight: 600;">${text}</span>`;
+    const neutralDelta = (text: string) => `<span class="chart-tip-delta">${text}</span>`;
     const forecastMetric: ForecastMetricKey = track === 'cost' ? 'cost' : 'tokens';
     const formatForecastPoint = (point: { point: number; low: number; high: number }) => (
       formatForecastTriple(forecastMetric, point.point, point.low, point.high)
@@ -553,20 +567,20 @@ function TrendPanelComponent(props: TrendPanelProps) {
       const weekday = getWeekdayName(bucket);
       const formatted = formatForecastPoint(point);
       return `
-        <div style="min-width: 220px; font-family: ${CHART_FONT_FAMILY}; font-size: 12px; line-height: 1.55;">
-          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; border-bottom: 1px solid ${theme.borderStrong}; padding-bottom: 4px;">
-            <strong style="color: ${theme.textPrimary}; font-size: 13px;">${escapeHtml(`${bucket}${weekday ? ` (${weekday})` : ''}`)}</strong>
-            <span style="color: ${theme.textTertiary}; font-size: 11px;">${t('trend.tip.notHappened')}</span>
+        <div class="chart-tip">
+          <div class="chart-tip-head">
+            <strong>${escapeHtml(`${bucket}${weekday ? ` (${weekday})` : ''}`)}</strong>
+            <span>${t('trend.tip.notHappened')}</span>
           </div>
-          <div style="display: flex; justify-content: space-between; gap: 12px; margin: 3px 0;">
-            <span style="color: ${theme.textSecondary};">${t(track === 'cost' ? 'trend.tip.forecastCost' : 'trend.tip.forecastTokens')}:</span>
-            <strong style="color: ${theme.textPrimary}; font-variant-numeric: tabular-nums;">${escapeHtml(formatted.point)}</strong>
+          <div class="chart-tip-row">
+            <span>${t(track === 'cost' ? 'trend.tip.forecastCost' : 'trend.tip.forecastTokens')}:</span>
+            <strong>${escapeHtml(formatted.point)}</strong>
           </div>
-          <div style="display: flex; justify-content: space-between; gap: 12px; margin: 3px 0;">
-            <span style="color: ${theme.textSecondary};">${t('trend.tip.range')}:</span>
-            <span style="color: ${theme.textPrimary}; font-variant-numeric: tabular-nums;">${escapeHtml(`${formatted.low}–${formatted.high}`)}</span>
+          <div class="chart-tip-row">
+            <span>${t('trend.tip.range')}:</span>
+            <span class="chart-tip-value">${escapeHtml(`${formatted.low}–${formatted.high}`)}</span>
           </div>
-          <div style="color: ${theme.textTertiary}; font-size: 11px; margin-top: 4px;">${t('trend.tip.notActual', { method: escapeHtml(overlayMethod) })}</div>
+          <div class="chart-tip-note">${t('trend.tip.notActual', { method: escapeHtml(overlayMethod) })}</div>
         </div>
       `;
     };
@@ -600,11 +614,11 @@ function TrendPanelComponent(props: TrendPanelProps) {
       // 括号里的绝对值同样不能混用 ASCII 减号：符号统一在这里按 U+2212 拼出来，`formatTokens`
       // 只吃绝对值、不再自己签一次名（T10.197 评审 P3-5）。
       const tokenDeltaBadge = cloudBaselineUnverified
-        ? `<span style="color: ${theme.textTertiary};">${t('trend.tip.cloudUnverified')}</span>`
+        ? `<span class="chart-tip-faint">${t('trend.tip.cloudUnverified')}</span>`
         : prevPoint.tokens === 0 && currPoint.tokens > 0
           ? neutralDelta(t('trend.new'))
           : prevPoint.tokens === 0 && currPoint.tokens === 0
-            ? `<span style="color: ${theme.textTertiary};">${t('trend.flat')}</span>`
+            ? `<span class="chart-tip-faint">${t('trend.flat')}</span>`
             : neutralDelta(`${formatSignedPercent(tokenPercent)} (${tokenDelta > 0 ? '+' : tokenDelta < 0 ? '−' : ''}${formatTokens(Math.abs(tokenDelta))})`);
 
       // 两端有一端不可得时不画徽标（空字符串），不写「不可得」三个字——不可得是「没有这个数」，
@@ -615,7 +629,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
         : prevPoint.cost === 0 && currPoint.cost > 0
           ? neutralDelta(t('trend.new'))
           : prevPoint.cost === 0 && currPoint.cost === 0
-            ? `<span style="color: ${theme.textTertiary};">${t('trend.flat')}</span>`
+            ? `<span class="chart-tip-faint">${t('trend.flat')}</span>`
             : neutralDelta(`${formatSignedPercent(costPercent)} (${formatSignedUsd(costDelta)})`);
 
       let headerTitle = '';
@@ -644,40 +658,40 @@ function TrendPanelComponent(props: TrendPanelProps) {
       const todayForecast = overlay && index === overlay.startIndex ? formatForecastPoint(overlay.points[0]) : null;
       const todayForecastRow = todayForecast
         ? `
-          <div style="margin-top: 6px; border-top: 1px dashed ${theme.borderFaint}; padding-top: 4px; font-size: 11px; color: ${theme.textSecondary}; display: flex; justify-content: space-between; gap: 8px;">
+          <div class="chart-tip-foot">
             <span>${t('trend.tip.todayForecast')}:</span>
-            <span><b style="color: ${theme.textPrimary};">${escapeHtml(todayForecast.point)}</b> · ${escapeHtml(t('forecast.interval', { low: todayForecast.low, high: todayForecast.high }))}</span>
+            <span><b>${escapeHtml(todayForecast.point)}</b> · ${escapeHtml(t('forecast.interval', { low: todayForecast.low, high: todayForecast.high }))}</span>
           </div>
         `
         : '';
 
       return `
-        <div style="min-width: 220px; font-family: ${CHART_FONT_FAMILY}; font-size: 12px; line-height: 1.55;">
-          <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; border-bottom: 1px solid ${theme.borderStrong}; padding-bottom: 4px;">
-            <strong style="color: ${theme.textPrimary}; font-size: 13px;">${escapeHtml(headerTitle)}</strong>
-            <span style="color: ${theme.textTertiary}; font-size: 11px;">${escapeHtml(headerSub)}</span>
+        <div class="chart-tip">
+          <div class="chart-tip-head">
+            <strong>${escapeHtml(headerTitle)}</strong>
+            <span>${escapeHtml(headerSub)}</span>
           </div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin: 3px 0;">
-            <span style="color: ${theme.textSecondary};">${t('trend.seriesTokens')}:</span>
-            <div style="display: flex; align-items: baseline; gap: 6px;">
-              <strong style="color: ${theme.primary}; font-variant-numeric: tabular-nums;">${formatTokens(currPoint.tokens)}</strong>
+          <div class="chart-tip-row">
+            <span>${t('trend.seriesTokens')}:</span>
+            <div class="chart-tip-value">
+              <strong class="is-tokens">${formatTokens(currPoint.tokens)}</strong>
               ${tokenDeltaBadge}
             </div>
           </div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin: 3px 0;">
-            <span style="color: ${theme.textSecondary};">${t('trend.seriesCost')}:</span>
-            <div style="display: flex; align-items: baseline; gap: 6px;">
-              <strong style="color: ${theme.success}; font-variant-numeric: tabular-nums;">${formatEstimatedUsd(currentCostKnown ? currPoint.cost : null)}</strong>
+          <div class="chart-tip-row">
+            <span>${t('trend.seriesCost')}:</span>
+            <div class="chart-tip-value">
+              <strong class="is-cost">${formatEstimatedUsd(currentCostKnown ? currPoint.cost : null)}</strong>
               ${costDeltaBadge}
             </div>
           </div>
-          <div style="display: flex; justify-content: space-between; gap: 8px; color: ${theme.textTertiary}; font-size: 11px; margin-top: 4px;">
+          <div class="chart-tip-note">
             <span>${t('trend.tip.requests', { n: formatNum(reqs) })}${reqs > 0 ? t('trend.tip.avgPerRequest', { tokens: formatTokens(avgReqTokens) }) : ''}</span>
             <span>${unitCostLabel()}: ${escapeHtml(unitCost)}</span>
           </div>
-          <div style="margin-top: 6px; border-top: 1px dashed ${theme.borderFaint}; padding-top: 4px; font-size: 11px; color: ${theme.textSecondary}; display: flex; justify-content: space-between;">
+          <div class="chart-tip-foot">
             <span>${t('trend.tip.cumulativeSoFar')}:</span>
-            <span><b>${formatTokens(cumPoint.tokens)}</b> · <b style="color: ${theme.success};">${formatEstimatedUsd(cumPoint.cost)}</b></span>
+            <span><b>${formatTokens(cumPoint.tokens)}</b> · <b class="is-cost">${formatEstimatedUsd(cumPoint.cost)}</b></span>
           </div>
           ${todayForecastRow}
         </div>
@@ -786,12 +800,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
         backgroundColor: 'transparent',
         ...getChartAnimation(reduceMotion),
         textStyle: { fontFamily: CHART_FONT_FAMILY },
-        tooltip: {
-          ...getChartTooltip(theme),
-          trigger: 'axis',
-          renderMode: 'html',
-          formatter: formatTooltipHtml,
-        },
+        tooltip: getChartTooltip(theme, { trigger: 'axis', formatter: formatTooltipHtml }),
         legend: {
           show: false,
           top: 0,
@@ -820,12 +829,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
       backgroundColor: 'transparent',
       ...getChartAnimation(reduceMotion),
       textStyle: { fontFamily: CHART_FONT_FAMILY },
-      tooltip: {
-        ...getChartTooltip(theme),
-        trigger: 'axis',
-        renderMode: 'html',
-        formatter: formatTooltipHtml,
-      },
+      tooltip: getChartTooltip(theme, { trigger: 'axis', formatter: formatTooltipHtml }),
       legend: {
         top: 0,
         itemWidth: 18,
@@ -942,11 +946,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
       // own lineStyle/itemStyle colour from toolColors, so a fallback
       // palette would only ever mislead a future reader into thinking the
       // legend/tooltip marker colour could still come from somewhere else.
-      tooltip: {
-        ...getChartTooltip(theme),
-        trigger: 'axis',
-        renderMode: 'richText',
-      },
+      tooltip: getChartTooltip(theme, { trigger: 'axis' }),
       legend: {
         top: 0,
         itemWidth: 10,
@@ -1063,6 +1063,12 @@ function TrendPanelComponent(props: TrendPanelProps) {
     lang,
   ]);
 
+  // 双轨对比多出一项时，另外两项滑开让位；卡片长高一截，图一步到位，后面的卡片滑开。
+  // 本月的预测也从一行变成两行，整块指标跟着往下移，里面的几项只算自己挪的那一截。
+  const kpisRef = useRef<HTMLDivElement>(null);
+  const kpiKeys = kpiCells.map((cell) => cell.key).join();
+  useMovedItems(kpisRef, kpiKeys, { nested: true, resized: changeFollows });
+  useMovedItems(panelRef, kpiKeys, { follow: 'after' });
   const showViewToggle = !!comparison && dayBuckets;
   const showStrip = !!comparison && (showViewToggle || forecastLines.length > 0);
   // 没有同期对比时只绘制 Token；保留用户的对比视角偏好，但不把它写成当前图表指标。
@@ -1158,12 +1164,12 @@ function TrendPanelComponent(props: TrendPanelProps) {
       </div>
 
       {comparison && (
-        <div className={`comparison-kpis ${kpiCells.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="region" aria-label={t('trend.kpiAria')}>
+        <div ref={kpisRef} className={`comparison-kpis ${kpiCells.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="region" aria-label={t('trend.kpiAria')}>
           {kpiCells.map((cell) => <TrendKpiCell key={cell.key} cell={cell} />)}
         </div>
       )}
 
-      {showStrip && (
+      <Disclosure open={showStrip} ready={Boolean(comparison)} className="trend-insight-fold">
         <div className="trend-insight-strip is-justified" role="region" aria-label={t('trend.stripAria')}>
           <div className="trend-insight-strip-group min-w-0 flex-1">
             {forecastLines.map((line) => <ForecastLine key={line.key} line={line} />)}
@@ -1190,7 +1196,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
             </div>
           )}
         </div>
-      )}
+      </Disclosure>
 
       {comparisonContextNotes.length > 0 && contextNotesAlert && (
         <aside className="trend-context-notes" aria-label={t('trend.contextAria')}>

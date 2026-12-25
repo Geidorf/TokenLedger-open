@@ -25,6 +25,7 @@ describe('退出动效的副本（评审 V1）', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
     document.body.innerHTML = '';
   });
@@ -83,6 +84,40 @@ describe('退出动效的副本（评审 V1）', () => {
     const snapshot = snapshotForLeave(node, node.parentNode, null)!;
     expect(snapshot.ghost.style.getPropertyValue('--tl-leave-opacity')).toBe('0.4');
     expect(snapshot.ghost.style.getPropertyValue('--tl-leave-transform')).toBe('translateY(6px)');
+  });
+
+  it('里面还没动完的部分停在此刻的样子，不在淡出途中跳到终态', () => {
+    class RunningEffect {
+      constructor(readonly target: Element, private readonly frames: object[], readonly pseudoElement: string | null = null) {}
+      getKeyframes() { return this.frames; }
+    }
+    vi.stubGlobal('KeyframeEffect', RunningEffect);
+    const node = mount('<div class="modal-overlay"><section class="modal-content"><button disabled>删除</button><p>说明</p></section></div>');
+    const button = node.querySelector('button')!;
+    const running = [
+      { effect: new RunningEffect(button, [{ offset: 0, easing: 'linear', composite: 'auto', opacity: '1' }, { offset: 1, opacity: '0.5' }]) },
+      { effect: new RunningEffect(button, [{ backgroundColor: 'red' }], '::before') },
+    ];
+    Object.defineProperty(Element.prototype, 'getAnimations', { configurable: true, value: () => running });
+    const read = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      const style = read(element);
+      if (element === button) style.opacity = '0.93';
+      return style;
+    });
+    const { ghost } = snapshotForLeave(node, node.parentNode, null)!;
+    expect(ghost.querySelector('button')!.style.opacity).toBe('0.93');
+    expect(ghost.querySelector('button')!.style.backgroundColor).toBe('');
+    expect(ghost.querySelector('p')).not.toHaveAttribute('style');
+  });
+
+  it('副本不再算一层弹窗，下面那层当场就能接着操作', () => {
+    withAnimationEngine();
+    const node = mount('<div class="modal-overlay" data-gateway-modal><section class="modal-content" role="dialog" aria-modal="true">确认</section></div>');
+    const { ghost } = snapshotForLeave(node, node.parentNode, null)!;
+    expect(ghost.querySelector('[aria-modal]')).toBeNull();
+    // 样式仍按原来的标记取，画面不变。
+    expect(ghost).toHaveAttribute('data-gateway-modal');
   });
 
   it('容器已经不在文档里时不放副本', () => {

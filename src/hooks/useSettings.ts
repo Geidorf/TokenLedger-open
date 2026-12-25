@@ -15,6 +15,7 @@ import { t } from '../i18n';
 import { useBusyTask } from './useBusyTask';
 import { useNativeEvents } from './useNativeEvents';
 import { useSettingsEdits } from './useSettingsEdits';
+import { causeText } from '../utils/errorText';
 import { takeInlineSaveFeedback } from '../utils/settingsSaveFeedback';
 
 export interface UseSettingsProps {
@@ -57,7 +58,7 @@ export function useSettings({
     onSavingChange: (saving) => setBusy((p) => ({ ...p, settings: saving })),
     onSaved: async (result, before) => {
       setWallpaperError(result.wallpaperWarning || '');
-      // 设置行自己会在控件旁说「已保存」；这里只留需要多说一句的情况（壁纸没应用上、额度清理还在排队）。
+      // 设置行自己会在名字后面说「已保存」；这里只留需要多说一句的情况（壁纸没应用上、额度清理还在排队）。
       const inlineFeedback = takeInlineSaveFeedback();
       const type = result.wallpaperWarning ? 'warning' : result.quotaCleanupPending ? 'info' : 'success';
       if (type !== 'success' || !inlineFeedback) showMessage(type, result.wallpaperWarning || result.message);
@@ -84,7 +85,7 @@ export function useSettings({
       showMessage('success', enabled ? t('settingsHook.autostart.on') : t('settingsHook.autostart.off'));
       return true;
     } catch (err) {
-      showMessage('error', t('settingsHook.autostart.failed', { error: String(err) }));
+      showMessage('error', t('settingsHook.autostart.failed', { error: causeText(err) }));
       await loadSettings(true);
       return false;
     } finally {
@@ -115,7 +116,7 @@ export function useSettings({
     await runBusy({
       busy: 'wallpaper',
       failure: (error) => {
-        const message = t('settingsHook.wallpaper.applyFailed', { error: String(error) });
+        const message = t('settingsHook.wallpaper.applyFailed', { error: causeText(error) });
         setWallpaperError(message);
         return message;
       },
@@ -138,7 +139,7 @@ export function useSettings({
         tone: 'danger',
       },
       cancelled: t('settingsHook.wallpaper.cleanupCancelled'),
-      failure: (error) => t('settingsHook.wallpaper.cleanupFailed', { error: String(error) }),
+      failure: (error) => t('settingsHook.wallpaper.cleanupFailed', { error: causeText(error) }),
       run: async () => {
         const result = await invoke<{ message: string }>('cleanup_wallpaper');
         showMessage('success', result.message);

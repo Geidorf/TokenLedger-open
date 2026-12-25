@@ -65,7 +65,12 @@ pub(super) fn models_url(provider: &ProviderRecord) -> Result<Url, String> {
 }
 
 fn parse_url(text: &str) -> Result<Url, String> {
-    Url::parse(text).map_err(|_| "供应商接口地址无效。".to_string())
+    Url::parse(text).map_err(|_| {
+        msg!(
+            "供应商接口地址无效。",
+            "The provider’s API address is invalid."
+        )
+    })
 }
 
 /// 凭据头与协议版本头。`forwarded` 是客户端带来、只有 Anthropic 上游该看到的头。
@@ -230,7 +235,10 @@ pub(super) fn upstream_stream_error(value: &Value) -> Option<String> {
             error
                 .get("message")
                 .and_then(Value::as_str)
-                .unwrap_or("上游返回流式错误。")
+                .unwrap_or(pick!(
+                    "上游返回流式错误。",
+                    "Upstream returned an error in the stream."
+                ))
                 .to_string()
         })
 }

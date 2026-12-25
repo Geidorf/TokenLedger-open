@@ -1,9 +1,13 @@
 import { useMemo } from 'react';
 import { RefreshCw, Settings, Wallet } from 'lucide-react';
+import { useAwaited } from '../../hooks/useAwaited';
 import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
 import type { BudgetRule, BudgetStatus } from '../../utils/contracts/budget';
 import { useT } from '../../i18n';
 import { budgetReading, budgetRuleTitle } from '../../utils/budgetDisplay';
+import { ActionLabel } from '../ActionLabel';
+import { Disclosure } from '../Disclosure';
+import { Meter } from '../Meter';
 import '../../styles/budget.css';
 
 interface Reading {
@@ -28,10 +32,16 @@ function readingFor(rule: BudgetRule, status: BudgetStatus | undefined, loaded: 
 export function BudgetOverviewCard({ scope, onOpenSettings }: { scope: 'local' | 'cloud'; onOpenSettings?: () => void }) {
   const t = useT();
   const { settings, loaded, loading: settingsLoading, error: settingsError, reload: reloadSettings } = useBudgetSettings();
-  const { report, loading, refreshing, error: statusError, reload: reloadStatus } = useBudgetStatus(settings);
+  const { report, loading, error: statusError, reload: reloadStatus } = useBudgetStatus(settings);
   const statusById = useMemo(() => new Map((report?.statuses ?? []).map(status => [status.ruleId, status])), [report]);
   const rules = settings.rules.filter(rule => rule.enabled);
   const statusUsable = report !== null && !statusError;
+  // 第一次读用量时先摆好每条预算，读数后到；重试时已经说明的失败留在原位，读到了才换。
+  const reading = loading && !statusError;
+  const rulesArrived = useAwaited(settingsLoading);
+  const usageArrived = useAwaited(loading);
+  const settle = reading ? ' tl-late' : usageArrived ? ' tl-arrive' : '';
+  const reread = { text: t('budget.overview.loading') };
   return (
     <section className="panel budget-overview-card" aria-label={t('budget.overview.title')}>
       <div className="panel-header">
@@ -47,43 +57,44 @@ export function BudgetOverviewCard({ scope, onOpenSettings }: { scope: 'local' |
         )}
       </div>
       <p className="budget-overview-source">{t('budget.overview.source')}</p>
-      {!loaded ? <p className="budget-overview-empty" role="status">{t('budget.overview.loading')}</p>
+      {!loaded ? <p className="budget-overview-empty tl-late" role="status">{t('budget.overview.loading')}</p>
         : settingsError ? <div className="budget-overview-failure" role="alert">
             <span>{settingsError}</span>
-            <button type="button" className="ghost-inline budget-overview-action" onClick={reloadSettings}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />{t('budget.overview.retrySettings')}
+            <button type="button" className="ghost-inline budget-overview-action" onClick={reloadSettings} disabled={settingsLoading}>
+              <ActionLabel icon={RefreshCw} iconClassName="h-3.5 w-3.5" now={settingsLoading && reread}>{t('budget.overview.retrySettings')}</ActionLabel>
             </button>
           </div>
-        : settingsLoading ? <p className="budget-overview-empty" role="status">{t('budget.overview.loadingSettings')}</p>
-        : rules.length === 0 ? <p className="budget-overview-empty">{t('budget.overview.empty')}</p>
-          : <ul className="budget-overview-list">
+        : rules.length === 0 ? <p className={rulesArrived ? 'budget-overview-empty tl-arrive' : 'budget-overview-empty'}>{t('budget.overview.empty')}</p>
+          : <ul className={rulesArrived ? 'budget-overview-list tl-arrive' : 'budget-overview-list'}>
             {rules.map(rule => {
-              const reading = readingFor(rule, statusById.get(rule.id), statusUsable);
-              const { status, percent } = reading;
+              const { status, percent } = readingFor(rule, statusById.get(rule.id), statusUsable);
               const available = status !== undefined && percent !== null && status.level !== 'unavailable';
               const capped = percent === null ? 0 : Math.min(100, Math.max(0, percent));
               const title = budgetRuleTitle(rule);
               const unavailable = statusUsable && status?.limit === rule.limit && status.level === 'unavailable';
               const readingText = available ? budgetReading(rule, status, true)
-                : loading && !report ? budgetReading(rule, undefined)
+                : reading ? budgetReading(rule, undefined)
                   : unavailable ? budgetReading(rule, status)
                   : status ? t('budget.overview.invalidStatus') : t('budget.overview.missingStatus');
+              const level = available ? status.level : 'unavailable';
               const levelText = available ? t(`budget.level.${status.level}`)
-                : loading && !report ? t('budget.overview.loading') : t('budget.level.unavailable');
+                : reading ? t('budget.overview.loading') : t('budget.level.unavailable');
               return (
-                <li key={rule.id} className="budget-overview-rule" data-level={available ? status.level : 'unavailable'}>
+                <li key={rule.id} className="budget-overview-rule" data-level={level}>
                   <div className="budget-overview-rule-head">
                     <span className="budget-overview-rule-title">{title}</span>
-                    <strong className="budget-overview-level">{levelText}</strong>
+                    <strong className={`budget-overview-level${settle}`}>{levelText}</strong>
                   </div>
-                  <span className="budget-overview-reading">{readingText}</span>
-                  {available ? (
-                    <div className="budget-meter" role="meter"
-                      aria-label={t('budget.meterAria', { title })}
-                      aria-valuemin={0} aria-valuemax={100}
-                      aria-valuenow={capped} aria-valuetext={`${readingText} · ${levelText}`}>
-                      <span style={{ transform: `scaleX(${capped / 100})` }} />
-                    </div>
+                  <span className={`budget-overview-reading${settle}`}>{readingText}</span>
+                  {available || reading ? (
+                    <Meter percent={capped} level={level} className="budget-meter" {...(available ? {
+                      role: 'meter',
+                      'aria-label': t('budget.meterAria', { title }),
+                      'aria-valuemin': 0,
+                      'aria-valuemax': 100,
+                      'aria-valuenow': capped,
+                      'aria-valuetext': `${readingText} · ${levelText}`,
+                    } : { 'aria-hidden': true })} />
                   ) : (
                     <div className="budget-overview-unknown" aria-hidden="true" />
                   )}
@@ -91,13 +102,14 @@ export function BudgetOverviewCard({ scope, onOpenSettings }: { scope: 'local' |
               );
             })}
           </ul>}
-      {!settingsError && !settingsLoading && refreshing && <p className="budget-overview-status" role="status">{t('budget.overview.refreshing')}</p>}
-      {!settingsError && !settingsLoading && statusError && rules.length > 0 && <div className="budget-overview-failure" role="alert">
-        <span>{t('budget.overview.refreshFailed', { error: statusError })}</span>
-        <button type="button" className="ghost-inline budget-overview-action" onClick={reloadStatus} disabled={loading}>
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />{t('budget.overview.retryStatus')}
-        </button>
-      </div>}
+      <Disclosure open={loaded && !settingsError && Boolean(statusError) && rules.length > 0} role="alert">
+        <div className="budget-overview-failure">
+          <span>{t('budget.overview.refreshFailed', { error: statusError })}</span>
+          <button type="button" className="ghost-inline budget-overview-action" onClick={reloadStatus} disabled={loading}>
+            <ActionLabel icon={RefreshCw} iconClassName="h-3.5 w-3.5" now={loading && reread}>{t('budget.overview.retryStatus')}</ActionLabel>
+          </button>
+        </div>
+      </Disclosure>
     </section>
   );
 }

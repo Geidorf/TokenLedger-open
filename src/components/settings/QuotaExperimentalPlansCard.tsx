@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { FlaskConical } from 'lucide-react';
+import { ActionLabel } from '../ActionLabel';
 import type { QuotaExperimentalPlanView, QuotaProviderEnvelope } from '../../types';
 import { experimentalPlanCardView } from '../../utils/quotaSourceView';
 import { useModalDialogFocus } from '../../hooks/useModalDialogFocus';
@@ -15,6 +16,7 @@ import { t, useLang } from '../../i18n';
 import { DisclosurePanel, SettingsCard, SettingsGroup, SettingsToggleRow } from './SettingsPrimitives';
 import { QuotaSourceStatus } from './QuotaSourceStatus';
 import { ModalDialogShell } from '../ModalDialogShell';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
   plan: QuotaExperimentalPlanView;
@@ -44,7 +46,7 @@ function ExperimentalPlanRiskDialog({ plan, busy, onCancel, onConfirm }: {
             {t('qs.cancel')}
           </button>
           <button className="primary-inline" type="button" onClick={onConfirm} disabled={busy} aria-busy={busy || undefined}>
-            {busy ? t('qs.plan.enabling') : t('qs.plan.confirmEnable')}
+            <ActionLabel now={busy && { text: t('qs.plan.enabling') }}>{t('qs.plan.confirmEnable')}</ActionLabel>
           </button>
         </>
       }
@@ -105,12 +107,11 @@ export function QuotaExperimentalPlansCard({ quotaProviders, now, disabled, onCh
     }
   };
 
-  const enabledCount = plans?.filter((plan) => plan.enabled).length ?? 0;
 
   return (
     <SettingsCard title={t('qs.plan.title')}>
       <SettingsGroup>
-        <DisclosurePanel title={t('qs.advanced')} ariaLabel={t('qs.plan.advancedAria')} decorative openSignal={enabledCount}>
+        <DisclosurePanel title={t('qs.advanced')} ariaLabel={t('qs.plan.advancedAria')} decorative defaultOpen={plans?.some((plan) => plan.enabled)} ready={plans !== null}>
           <p>
             <span className="experimental-badge" style={{ marginRight: 6 }}>{t('qs.plan.experimental')}</span>
             {t('qs.plan.intro')}
@@ -136,13 +137,13 @@ export function QuotaExperimentalPlansCard({ quotaProviders, now, disabled, onCh
                     else void save(plan, checked);
                   }}
                 />
-                {plan.enabled && (
+                <Disclosure open={plan.enabled}>
                   <QuotaSourceStatus name={plan.displayName} view={view} />
-                )}
+                </Disclosure>
               </div>
             );
           })}
-          {error && <p className="settings-error" role="alert">{error}</p>}
+          <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
         </DisclosurePanel>
         <DisclosurePanel ariaLabel={t('qs.plan.boundary')}>
           <p>{t('qs.plan.boundary1')}</p>

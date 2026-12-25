@@ -1,8 +1,11 @@
 import { emit } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronRight, KeyRound, Plug, Plus, Search, Wallet } from 'lucide-react';
+import { ChevronRight, KeyRound, Plug, Plus, Search, Wallet } from 'lucide-react';
+import { ActionLabel } from '../../components/ActionLabel';
+import { Disclosure, DisclosureChevron, DisclosureList, DisclosureNote } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { BrandIcon } from '../../components/kit';
+import { Switch } from '../../components/Switch';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { deleteProvider, listProviders, setProviderKey, upsertProvider } from './api';
@@ -86,7 +89,7 @@ function ProviderRow({ provider, health, onOpen, onToggle, busy }: { provider: P
           <KeyState provider={provider} />
         </span>
       </button>
-      <button type="button" role="switch" aria-checked={provider.enabled} aria-label={t('providers.row.enableAria', { name: provider.name })} disabled={busy} className="sf-switch" onClick={onToggle} />
+      <Switch aria-label={t('providers.row.enableAria', { name: provider.name })} checked={provider.enabled} saving={busy} onChange={onToggle} />
       <ChevronRight className="mw-row-arrow" aria-hidden="true" />
     </div>
   );
@@ -208,13 +211,13 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
       </label>
       <label className="mw-field"><span>{t('providers.form.auth')}</span><Select className="mw-native-select" value={form.authMode ?? 'key'} onChange={(event) => set({ authMode: event.target.value as AuthMode })}><option value="key">API key</option><option value="none">{t('providers.form.authNone')}</option></Select><small>{t('providers.form.authHint')}</small></label>
       <label className="mw-field"><span>{t('providers.form.models')}</span><textarea rows={3} value={form.models} onChange={(event) => set({ models: event.target.value })} placeholder={t('providers.form.modelsPlaceholder')} /><small>{t('providers.form.modelsHint')}</small></label>
-      {form.authMode !== 'none' && (
+      <Disclosure open={form.authMode !== 'none'}>
         <label className="mw-field">
           <span>API key {hasKey && <span className="mw-chip is-success">{t('providers.form.keySet')}</span>}</span>
           <input type="password" autoComplete="off" value={form.key} onChange={(event) => set({ key: event.target.value })} placeholder={hasKey ? t('providers.form.keyKeep') : 'sk-…'} />
           <small>{t('providers.form.keyHint')}</small>
         </label>
-      )}
+      </Disclosure>
       {isNew && (
         <div className="mw-advanced-id">
           <button
@@ -224,11 +227,11 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
             aria-label={t('providers.form.advancedToggleAria')}
             onClick={() => setAdvancedOpen((open) => !open)}
           >
-            <ChevronDown className={`h-4 w-4 ${advancedOpen ? '' : 'is-closed'}`} aria-hidden="true" />
+            <DisclosureChevron open={advancedOpen} leading />
             <span>{t('providers.form.advancedId', { id: form.id || initial.id })}</span>
           </button>
-          {advancedOpen && (
-            <label className="mw-field mw-advanced-body">
+          <Disclosure open={advancedOpen}>
+            <label className="mw-field">
               <span>ID</span>
               <input
                 value={form.id}
@@ -243,33 +246,33 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
                 required
               />
               <small>{t('providers.form.idHint')}</small>
-              {idError && <p className="mw-note is-danger" id="provider-id-error" role="alert">{idError}</p>}
+              <DisclosureNote className="mw-note is-danger" id="provider-id-error" role="alert">{idError}</DisclosureNote>
             </label>
-          )}
+          </Disclosure>
         </div>
       )}
-      {saveBlockedByList && (
-        loadError ? (
-          <p className="mw-note is-danger" role="alert">
+      <DisclosureNote className="mw-note is-danger" role="alert">
+        {saveBlockedByList && loadError && (
+          <>
             {t('providers.loadFailed', { error: loadError })}{' '}
             {onRetryLoad && (
               <button type="button" className="mw-btn is-ghost" onClick={onRetryLoad}>
                 {t('providers.retry')}
               </button>
             )}
-          </p>
-        ) : (
-          <p className="mw-note" role="status">{t('providers.form.waitList')}</p>
-        )
-      )}
-      {form.authMode !== 'none' && hasKey && onDeleteKey && (
+          </>
+        )}
+      </DisclosureNote>
+      {/* 自己正在保存也会让名单过期，那时按钮上已经写着「保存中…」，不是在等名单。 */}
+      <DisclosureNote className="mw-note" role="status">{saveBlockedByList && !loadError && !disabled && t('providers.form.waitList')}</DisclosureNote>
+      <Disclosure open={form.authMode !== 'none' && hasKey && Boolean(onDeleteKey)}>
         <div className="mw-key-row"><KeyRound className="h-4 w-4" aria-hidden="true" /><span>{t('providers.key.set')}</span><button type="button" className="mw-btn is-ghost" disabled={busy} onClick={onDeleteKey}>{t('providers.form.deleteKey')}</button></div>
-      )}
-      {saveError && <p className="mw-note is-danger" role="alert">{saveError}</p>}
+      </Disclosure>
+      <DisclosureNote className="mw-note is-danger" role="alert">{saveError}</DisclosureNote>
       <div className="mw-form-actions">
         {onBack && <button type="button" className="mw-btn is-ghost" onClick={onBack}>{t('providers.form.back')}</button>}
         <button type="button" className="mw-btn is-ghost" disabled={disabled} onClick={() => { clearProviderDraft(target); setIdEditedManually(false); setIdError(''); setForm({ ...initial, key: '' }); onDiscard(); }}>{t('providers.form.discard')}</button>
-        <button type="submit" className="mw-btn is-primary" disabled={disabled || saveBlockedByList || Boolean(idError)}>{disabled ? t('providers.form.saving') : t('providers.form.save')}</button>
+        <button type="submit" className="mw-btn is-primary" disabled={disabled || saveBlockedByList || Boolean(idError)}><ActionLabel now={disabled && { text: t('providers.form.saving') }}>{t('providers.form.save')}</ActionLabel></button>
       </div>
       </fieldset>
     </form>
@@ -501,34 +504,43 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
   const editing = providers?.find((provider) => provider.id === editingId) ?? null;
   const on = providers?.filter((provider) => provider.enabled) ?? [];
   const off = providers?.filter((provider) => !provider.enabled) ?? [];
+  const loaded = providers !== null;
   const missingKey = on.filter((provider) => !provider.hasKey && provider.authMode !== 'none').length;
 
   return (
     <>
       <div className="mw-toolbar">
-        <span className="mw-caption">{t('providers.toolbar.enabled', { count: on.length })}{missingKey > 0 ? t('providers.toolbar.missing', { count: missingKey }) : ''}{t('providers.toolbar.keychain')}</span>
+        <span className="mw-caption">{loaded && <>{t('providers.toolbar.enabled', { count: on.length })}{missingKey > 0 ? t('providers.toolbar.missing', { count: missingKey }) : ''}{t('providers.toolbar.keychain')}</>}</span>
         <button type="button" className="mw-btn is-primary" onClick={() => { nextSession(); setAdding('pick'); }}><Plus className="h-4 w-4" />{t('providers.add')}</button>
       </div>
-      {loadError && <p className="mw-note is-danger" role="alert">{t('providers.loadFailed', { error: loadError })} <button type="button" className="mw-btn is-ghost" onClick={() => void load()}>{t('providers.retry')}</button></p>}
-      {providers && providers.length === 0 && (
+      <DisclosureNote className="mw-note is-danger" role="alert">
+        {loadError && <>{t('providers.loadFailed', { error: loadError })} <button type="button" className="mw-btn is-ghost" onClick={() => void load()}>{t('providers.retry')}</button></>}
+      </DisclosureNote>
+      <Disclosure open={loaded && providers.length === 0} ready={loaded}>
         <EmptyState icon={Plug} title={t('empty.providers.title')} description={t('empty.providers.description')}>
           <button type="button" className="mw-btn is-primary" onClick={() => { nextSession(); setAdding('pick'); }}><Plus className="h-4 w-4" />{t('empty.providers.action')}</button>
         </EmptyState>
-      )}
-      {on.length > 0 && <ProbeBar settings={healthReport?.probe} onReport={setHealthReport} onNotify={onNotify} />}
-      {on.length > 0 && (
+      </Disclosure>
+      <Disclosure open={on.length > 0} ready={loaded}>
+        <ProbeBar settings={healthReport?.probe} ready={healthReport !== null} onReport={setHealthReport} onNotify={onNotify} />
         <div className="mw-card mw-rows">
-          {on.map((provider) => <ProviderRow key={provider.id} provider={provider} health={health.get(provider.id)} busy={busy || saving} onOpen={() => { nextSession(); setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}
+          <DisclosureList items={on} idOf={(provider) => provider.id} ready={loaded}>
+            {(provider) => <ProviderRow provider={provider} health={health.get(provider.id)} busy={busy || saving} onOpen={() => { nextSession(); setEditingId(provider.id); }} onToggle={() => toggle(provider)} />}
+          </DisclosureList>
         </div>
-      )}
-      {off.length > 0 && (
-        <>
-          <button type="button" className="mw-collapse" aria-expanded={showOff} onClick={() => setShowOff((value) => !value)}>
-            <ChevronDown className={`h-4 w-4 ${showOff ? '' : 'is-closed'}`} />{t('providers.disabled', { count: off.length })}
-          </button>
-          {showOff && <div className="mw-card mw-rows">{off.map((provider) => <ProviderRow key={provider.id} provider={provider} busy={busy || saving} onOpen={() => { nextSession(); setEditingId(provider.id); }} onToggle={() => toggle(provider)} />)}</div>}
-        </>
-      )}
+      </Disclosure>
+      <Disclosure open={off.length > 0} ready={loaded}>
+        <button type="button" className="mw-collapse" aria-expanded={showOff} onClick={() => setShowOff((value) => !value)}>
+          <DisclosureChevron open={showOff} leading />{t('providers.disabled', { count: off.length })}
+        </button>
+        <Disclosure open={showOff}>
+          <div className="mw-card mw-rows">
+            <DisclosureList items={off} idOf={(provider) => provider.id}>
+              {(provider) => <ProviderRow provider={provider} busy={busy || saving} onOpen={() => { nextSession(); setEditingId(provider.id); }} onToggle={() => toggle(provider)} />}
+            </DisclosureList>
+          </div>
+        </Disclosure>
+      </Disclosure>
 
       {adding && (
         <Sheet

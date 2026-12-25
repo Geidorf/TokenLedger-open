@@ -493,16 +493,21 @@ describe('供应商草稿与迟到保存', () => {
     expect(readProviderDraft('new:custom')).toBeUndefined(); expect(screen.getByLabelText('名称')).toHaveValue('');
   });
   it('保存失败写在保存按钮旁并保留已填的 key；关掉重开只留下不敏感的内容', async () => {
-    vi.mocked(api.upsertProvider).mockRejectedValue('暂时失败');
+    let fail!: (reason: string) => void;
+    vi.mocked(api.upsertProvider).mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
     const { notify } = renderPage();
     await openCustom();
     fireEvent.change(screen.getByLabelText('名称'), { target: { value: '失败草稿' } });
     fireEvent.change(screen.getByLabelText(/^接口地址/), { target: { value: 'https://fail.example/v1' } });
     fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'secret' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    // 正在保存的是自己，不是在等名单：不冒出那句话把按下的按钮往下推。
+    expect(screen.getByRole('button', { name: '保存中…' })).toBeDisabled();
+    expect(screen.queryByText(/正在读取现有供应商名单/)).not.toBeInTheDocument();
+    await act(async () => { fail('暂时失败'); });
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('暂时失败');
-    expect(alert.nextElementSibling).toContainElement(screen.getByRole('button', { name: '保存' }));
+    expect(alert.closest('.tl-fold')?.nextElementSibling).toContainElement(screen.getByRole('button', { name: '保存' }));
     expect(notify).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText('sk-…')).toHaveValue('secret');
     expect(JSON.stringify(readProviderDraft('new:custom'))).not.toContain('secret');
