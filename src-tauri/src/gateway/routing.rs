@@ -25,8 +25,9 @@ const MAX_RULES: usize = 32;
 const MAX_TTL_SECS: u64 = 7 * 24 * 3600;
 const MAX_AFFINITY_ENTRIES: usize = 10_000;
 const MAX_DECISIONS: usize = 200;
-/// A member that failed (connect error, 5xx, 429) moves behind the others
-/// for 30 s, doubling per consecutive failure up to 5 min.
+/// A member that failed moves behind the others for 30 s, doubling per
+/// consecutive failure up to 5 min. Failures that waiting does not fix (no
+/// credit, bad key, wrong address) start at the maximum.
 const COOLDOWN_BASE_SECS: u64 = 30;
 const COOLDOWN_MAX_SECS: u64 = 300;
 const MAX_SCAN_DEPTH: usize = 64;
@@ -144,8 +145,8 @@ pub fn weighted_index(weights: &[u32], turn: usize) -> usize {
 #[serde(rename_all = "camelCase")]
 pub struct RouteAttempt {
     pub member: String,
-    /// `ok` | `rejected` (non-retryable upstream error) | `failed`
-    /// (connect error, 5xx, 429) | `skipped` (member unusable).
+    /// `ok` | `rejected` (the request itself was refused, e.g. 400) |
+    /// `failed` (this member could not serve it) | `skipped` (member unusable).
     pub outcome: &'static str,
     pub status: Option<u16>,
     pub error: Option<String>,
@@ -200,6 +201,17 @@ pub struct CoolingMember {
     pub remaining_secs: u64,
     /// Consecutive failures behind the current cooldown.
     pub failures: u32,
+}
+
+/// How long a failed member should rest, besides the doubling backoff.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pause {
+    /// Transient (5xx, connection): backoff alone.
+    Backoff,
+    /// Upstream named a wait in `Retry-After`.
+    AtLeast(u64),
+    /// No credit, bad key, wrong address: only the user can fix it.
+    NeedsAttention,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -495,12 +507,13 @@ fn attempt_code(attempt: &RouteAttempt) -> &'static str {
     let error = attempt.error.as_deref();
     match (attempt.outcome, attempt.status) {
         ("ok", _) => "answered",
+        ("failed", Some(402)) => "quota_exhausted",
         ("failed", Some(429)) if mentions_quota(error) => "quota_exhausted",
-        ("rejected", Some(402)) => "quota_exhausted",
         ("failed", Some(429)) => "rate_limited",
+        ("failed", Some(401 | 403)) => "auth_failed",
+        ("failed", Some(404)) => "upstream_rejected",
         ("failed", None) => "connect_failed",
         ("failed", _) => "upstream_failed",
-        ("rejected", Some(401 | 403)) => "auth_failed",
         ("rejected", _) => "upstream_rejected",
         ("skipped", None) => "provider_missing",
         ("skipped", Some(401)) => "key_missing",
@@ -1029,8 +1042,9 @@ impl Router {
         }
     }
 
-    /// Called after a retryable failure of `member`.
-    pub fn cool(&self, member: &str) {
+    /// Called after `member` failed; `pause` is how long it asked for or
+    /// needs, on top of the usual backoff.
+    pub fn cool(&self, member: &str, pause: Pause) {
         let mut map = lock(&self.cooldown);
         if map.len() >= MAX_AFFINITY_ENTRIES {
             map.clear();
@@ -1038,6 +1052,11 @@ impl Router {
         let strikes = map.get(member).map_or(0, |(_, strikes)| *strikes) + 1;
         let secs = COOLDOWN_BASE_SECS
             .saturating_mul(1 << (strikes - 1).min(16))
+            .max(match pause {
+                Pause::Backoff => 0,
+                Pause::AtLeast(secs) => secs,
+                Pause::NeedsAttention => COOLDOWN_MAX_SECS,
+            })
             .min(COOLDOWN_MAX_SECS);
         map.insert(
             member.to_string(),
@@ -1050,8 +1069,15 @@ impl Router {
         lock(&self.cooldown).remove(member);
     }
 
+    /// The provider's key, address or protocol changed: what it failed with
+    /// before says nothing about it now.
+    pub fn recover_provider(&self, provider: &str) {
+        lock(&self.cooldown)
+            .retain(|member, _| member.split_once('/').is_none_or(|(id, _)| id != provider));
+    }
+
     #[cfg(test)]
-    fn cooldown_secs(&self, member: &str) -> Option<u64> {
+    pub(super) fn cooldown_secs(&self, member: &str) -> Option<u64> {
         lock(&self.cooldown)
             .get(member)
             .map(|(until, _)| until.saturating_duration_since(Instant::now()).as_secs() + 1)

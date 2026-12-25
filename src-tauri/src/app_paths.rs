@@ -36,6 +36,21 @@ impl AppContext {
         self.app_data_dir.join("tokenboard.db")
     }
 
+    /// 导出文件放哪里，按先后尝试：系统「下载」、主目录下的 Downloads、应用数据目录。
+    /// 测试只写自己的临时数据目录。
+    pub(crate) fn export_dirs(&self) -> Vec<PathBuf> {
+        let downloads = if cfg!(test) {
+            None
+        } else {
+            dirs::download_dir().or_else(|| dirs::home_dir().map(|home| home.join("Downloads")))
+        };
+        downloads
+            .filter(|dir| dir.is_dir())
+            .into_iter()
+            .chain([self.app_data_dir.clone()])
+            .collect()
+    }
+
     #[cfg(test)]
     pub(crate) fn for_test(app_data_dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&app_data_dir);

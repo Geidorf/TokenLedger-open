@@ -1,7 +1,7 @@
 // Mirrors src-tauri/src/gateway (camelCase over IPC). Provider keys never
 // appear here: the frontend can set or delete a key, never read one back.
 
-import type { AgentBackup, RequestContext, ShowMessage } from '../../types';
+import type { AgentBackup, AppSettings, RequestContext, ShowMessage } from '../../types';
 
 /**
  * 网关工作区里「弹一条提示」的回调签名。
@@ -221,6 +221,12 @@ export interface RoutingFeed {
 }
 
 
+/** 改端口的结果；`agents` 只列换了地址的和没换成的（带 `error`）。 */
+export interface GatewayPortChange {
+  settings: AppSettings;
+  agents: { agent: string; error: string | null }[];
+}
+
 /** Common shape of an Agent config writer's inspection (Codex first). */
 export interface AgentInspection {
   agent?: string;
@@ -228,6 +234,8 @@ export interface AgentInspection {
   exists: boolean;
   version: string;
   pointsToGateway: boolean;
+  /** 接着网关，但写的还是改端口前的地址。 */
+  addressOutdated?: boolean;
   model?: string | null;
   backup?: AgentBackup | null;
   warnings: string[];

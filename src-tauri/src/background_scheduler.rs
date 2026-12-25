@@ -102,9 +102,9 @@ fn scan_sync_and_notify(
     stats_changed
 }
 
-/// 托盘文字所属的日子：日历日（本月合计在零点换）与用户设定起始时刻之下的「今日」。
-/// 任一个变了就该立即刷新，不等下一次到期的扫描或同步（R-52）。
-fn tray_days(
+/// 「今日、本周、本月」所属的日子：日历日（本月、今年在零点换）与用户设定起始时刻之下的「今日」。
+/// 任一个变了，托盘、各窗口与查询快照都该立即换新，不等下一次到期的扫描或同步（R-52）。
+fn period_days(
     now: chrono::NaiveDateTime,
     day_start: DayStart,
 ) -> (chrono::NaiveDate, chrono::NaiveDate) {
@@ -204,7 +204,7 @@ pub(crate) fn start_background_scheduler(
         let mut next_query_snapshot = now + Duration::from_secs(5 * 60);
         #[cfg(target_os = "windows")]
         let mut next_lockscreen = now + Duration::from_secs(initial.lockscreen_interval_secs);
-        let mut current_days = tray_days(
+        let mut current_days = period_days(
             chrono::Local::now().naive_local(),
             DayStart::from_hour(initial.day_rollover_hour),
         );
@@ -228,12 +228,15 @@ pub(crate) fn start_background_scheduler(
                 .map(|guard| guard.clone())
                 .unwrap_or_default();
 
-            let days = tray_days(
+            let days = period_days(
                 chrono::Local::now().naive_local(),
                 DayStart::from_hour(cfg.day_rollover_hour),
             );
             if days != current_days {
                 current_days = days;
+                // 快照先换新，命令行才不会在新的一天里还说「未知」；再让各窗口重读。
+                usage::refresh_query_snapshot(&ctx);
+                emit_stats_updated(&app_handle);
                 tray_status::refresh(&ctx, &app_handle);
             }
 
@@ -411,10 +414,10 @@ mod tests {
     }
 
     #[test]
-    fn the_tray_refreshes_at_midnight_and_when_the_users_day_starts() {
+    fn periods_roll_over_at_midnight_and_when_the_users_day_starts() {
         let days = |hour, wall: &str| {
             let wall = chrono::NaiveDateTime::parse_from_str(wall, "%Y-%m-%d %H:%M:%S").unwrap();
-            tray_days(wall, DayStart::from_hour(hour))
+            period_days(wall, DayStart::from_hour(hour))
         };
         assert_ne!(
             days(0, "2026-09-25 23:59:59"),

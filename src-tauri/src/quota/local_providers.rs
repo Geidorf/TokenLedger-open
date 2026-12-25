@@ -20,12 +20,12 @@ use super::claude::{
 use super::claude_usage_text::ClaudeNativeFailure;
 use super::codex_common::ScanFailure;
 use super::envelopes::{codex_authorization_required, codex_error};
-use super::persisted_envelope::finalize_with_persisted_last_good;
+use super::persisted_envelope::{finalize_with_persisted_last_good, read_persisted_last_good};
 use super::types::{QuotaAction, QuotaProviderEnvelope};
 use super::{
-    persistence_guard, quota_coordinator, remove_persisted_snapshot, ANTIGRAVITY_LAST_GOOD_FILE,
-    ANTIGRAVITY_PROVIDER_ID, CLAUDE_LAST_GOOD_FILE, CLAUDE_PROVIDER_ID, CLAUDE_STATUSLINE_FILE,
-    CODEX_LAST_GOOD_FILE, CODEX_PROVIDER_ID,
+    mark_expired, persistence_guard, quota_coordinator, remove_persisted_snapshot,
+    ANTIGRAVITY_LAST_GOOD_FILE, ANTIGRAVITY_PROVIDER_ID, CLAUDE_LAST_GOOD_FILE, CLAUDE_PROVIDER_ID,
+    CLAUDE_STATUSLINE_FILE, CODEX_LAST_GOOD_FILE, CODEX_PROVIDER_ID,
 };
 use crate::settings::AppSettings;
 
@@ -60,10 +60,21 @@ pub(super) struct LocalProvider {
     /// 清掉已撤权部分的内存缓存与原始快照；last-good 文件由调用方统一删除。
     clear_revoked: fn(&Path, &LocalQuotaSwitches),
     authorization_required: fn() -> QuotaProviderEnvelope,
+    /// 不刷新来源，只读它已经写在本机的观测；调用方先确认已授权。
+    pub(super) read_saved:
+        fn(&Path, &LocalQuotaSwitches, DateTime<Utc>) -> Option<QuotaProviderEnvelope>,
     pub(super) stale_action: fn(&str) -> Option<QuotaAction>,
 }
 
 impl LocalProvider {
+    fn read_last_good(
+        &self,
+        app_data_dir: &Path,
+        now: DateTime<Utc>,
+    ) -> Option<QuotaProviderEnvelope> {
+        read_persisted_last_good(app_data_dir, self.last_good_file, self.id, now).ok()
+    }
+
     pub(super) fn finalize(
         &self,
         app_data_dir: &Path,
@@ -92,6 +103,7 @@ static CODEX: LocalProvider = LocalProvider {
         }
     },
     authorization_required: codex_authorization_required,
+    read_saved: |dir, _, now| CODEX.read_last_good(dir, now),
     stale_action: |reason_code| codex_error(reason_code).action,
 };
 
@@ -109,6 +121,7 @@ pub(super) static CLAUDE: LocalProvider = LocalProvider {
         }
     },
     authorization_required: claude_authorization_required,
+    read_saved: read_saved_claude,
     stale_action: claude_stale_action,
 };
 
@@ -124,8 +137,29 @@ pub(super) static ANTIGRAVITY: LocalProvider = LocalProvider {
         }
     },
     authorization_required: antigravity_authorization_required,
+    read_saved: |dir, _, now| ANTIGRAVITY.read_last_good(dir, now),
     stale_action: |reason_code| antigravity_error_code(reason_code).action,
 };
+
+/// 状态栏脚本每次都把最新读数写进自己的文件，而 last-good 只在桌面端读额度时才更新，所以两份都看，
+/// 逐窗口用与桌面端相同的规则取较新的。状态栏来源没有授权时，它的文件即使还在也不读。
+fn read_saved_claude(
+    app_data_dir: &Path,
+    switches: &LocalQuotaSwitches,
+    now: DateTime<Utc>,
+) -> Option<QuotaProviderEnvelope> {
+    let last_good = CLAUDE.read_last_good(app_data_dir, now);
+    if !switches.claude_statusline {
+        return last_good;
+    }
+    let mut saved: Vec<_> = last_good.into_iter().collect();
+    saved.push(claude_envelope_from_app_data(app_data_dir, now));
+    // 先按现在的时间标出过期，再比较：落盘的「正常」是当时的状态。
+    for envelope in &mut saved {
+        mark_expired(envelope, now);
+    }
+    merge_claude_provider_envelopes(&saved)
+}
 
 /// 顺序就是看板与同步里的来源顺序。
 pub(super) static LOCAL_PROVIDERS: [&LocalProvider; 3] = [&CODEX, &CLAUDE, &ANTIGRAVITY];
@@ -258,15 +292,35 @@ async fn read_claude(switches: &LocalQuotaSwitches, app_data_dir: &Path) -> Quot
         })
         .await
         .unwrap_or_else(|_| claude_native_error(ClaudeNativeFailure::UsageUnavailable));
-        let mut sources = vec![native.clone()];
         if switches.claude_statusline {
-            sources.push(claude_envelope_from_app_data(app_data_dir, fetched_at));
+            let statusline = claude_envelope_from_app_data(app_data_dir, fetched_at);
+            combine_claude_sources(native, statusline)
+        } else {
+            native
         }
-        merge_claude_provider_envelopes(&sources).unwrap_or(native)
     } else {
         claude_envelope_from_app_data(app_data_dir, fetched_at)
     };
     CLAUDE.finalize(app_data_dir, envelope, fetched_at)
+}
+
+/// 内置读取失败时窗口只来自 status line，失败原因要跟着留下来，交给 `finalize` 决定显示哪份旧值。
+pub(super) fn combine_claude_sources(
+    native: QuotaProviderEnvelope,
+    statusline: QuotaProviderEnvelope,
+) -> QuotaProviderEnvelope {
+    let failure = native
+        .windows
+        .is_empty()
+        .then(|| (native.reason_code.clone(), native.action.clone()));
+    let Some(mut merged) = merge_claude_provider_envelopes(&[native.clone(), statusline]) else {
+        return native;
+    };
+    if let Some((reason_code, action)) = failure {
+        merged.reason_code = reason_code;
+        merged.action = action;
+    }
+    merged
 }
 
 async fn read_antigravity(

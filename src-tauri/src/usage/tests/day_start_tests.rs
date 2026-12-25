@@ -5,13 +5,13 @@ use chrono_tz::Tz;
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
-use crate::cloud_stats::get_cached_stats_query_impl;
+use crate::cloud_stats::{get_cached_stats_query_at, get_cached_stats_query_impl};
 use crate::settings::{save_settings_file, AppSettings};
 use crate::usage::ledger_export::export_ledger_at;
 use crate::usage::overlay_test_support::{insert_scan, test_app};
 use crate::usage::{
     get_stats_impl_at, get_usage_details_impl_at, local_behavior_analysis_at, query_bounds,
-    DayStart, LedgerExportFormat, LocalStatsQuery, StatsRange, UsageDetailsQuery,
+    DayStart, LedgerExportFormat, LocalStatsQuery, SessionSort, StatsRange, UsageDetailsQuery,
 };
 
 fn at(year: i32, month: u32, day: u32, hour: u32) -> DateTime<Local> {
@@ -172,7 +172,7 @@ fn week_trend_covers_the_whole_week_before_mondays_day_start() {
 }
 
 fn behavior(app: &AppContext, query: LocalStatsQuery, now: DateTime<Local>) -> Value {
-    local_behavior_analysis_at(app, query, None, now).unwrap()
+    local_behavior_analysis_at(app, query, None, SessionSort::Tokens, now).unwrap()
 }
 
 #[test]
@@ -371,5 +371,37 @@ fn cached_stats_keep_the_user_day_apart_from_the_calendar_day() {
     for _ in 0..2 {
         assert_eq!(read(false), (json!(1), Value::Null));
         assert_eq!(read(true), (json!(2), json!(true)));
+    }
+}
+
+/// 缓存 5 分钟有效，但过了日界线就是另一段时间：不能把上一期的数当成本期的给出去。
+#[test]
+fn cached_periods_do_not_outlive_their_boundary() {
+    // 2029-01-01 是周一，又是月初和年初：同一刻今日、本周、本月、今年一起换。
+    let read = |app: &AppContext, range: &str, now: &str| {
+        let wall = chrono::NaiveDateTime::parse_from_str(now, "%Y-%m-%d %H:%M:%S").unwrap();
+        let now = Local.from_local_datetime(&wall).unwrap();
+        tauri::async_runtime::block_on(get_cached_stats_query_at(
+            app,
+            "local".into(),
+            query(range),
+            now,
+        ))
+        .unwrap()["summary"]["totalTokens"]
+            .clone()
+    };
+    let (app, _) = test_app("cached_boundary");
+    let conn = crate::db::get_connection(&app.db_path()).unwrap();
+    insert_scan(&conn, "old", "s", "2028-12-31 23:50:00", 60, 40);
+    drop(conn);
+    for range in ["today", "week", "month", "year"] {
+        assert_eq!(read(&app, range, "2028-12-31 23:59:00"), 100, "{range}");
+        assert_eq!(read(&app, range, "2029-01-01 00:00:05"), 0, "{range}");
+    }
+
+    let app = app_starting_at_four("cached_boundary_four", &["2029-01-01 03:50:00"]);
+    for range in ["today", "week"] {
+        assert_eq!(read(&app, range, "2029-01-01 03:59:00"), 100, "{range}");
+        assert_eq!(read(&app, range, "2029-01-01 04:00:05"), 0, "{range}");
     }
 }

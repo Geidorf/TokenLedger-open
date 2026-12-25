@@ -187,6 +187,17 @@ pub(super) fn usage_of(wire: WireApi, value: &Value, previous: Option<Usage>) ->
     }
 }
 
+/// 非流式回包是不是这个协议的模型结果。中转站地址填错时常见 200 加一张网页，欠费时有的回
+/// 200 加一段错误 JSON，都不算。
+pub(super) fn is_reply(wire: WireApi, value: &Value) -> bool {
+    let body = match wire {
+        WireApi::Chat => "choices",
+        WireApi::Responses => "output",
+        WireApi::Anthropic => "content",
+    };
+    value.get(body).is_some_and(Value::is_array)
+}
+
 pub(super) fn stream_terminal(wire: WireApi, data: &str) -> bool {
     if data == "[DONE]" {
         return true;
@@ -438,6 +449,28 @@ mod tests {
         );
         assert_eq!(Usage::absorb_anthropic(done, &json!({})), done);
         assert_eq!(Usage::absorb_anthropic(None, &json!({})), None);
+    }
+
+    #[test]
+    fn only_a_model_result_counts_as_a_reply() {
+        for (wire, reply) in [
+            (WireApi::Chat, json!({"choices": []})),
+            (WireApi::Responses, json!({"output": [], "error": null})),
+            (
+                WireApi::Anthropic,
+                json!({"type": "message", "content": []}),
+            ),
+        ] {
+            assert!(is_reply(wire, &reply));
+            for other in [
+                json!({"error": {"message": "用户额度不足"}}),
+                json!({"success": false, "content": "text"}),
+                json!("text"),
+                json!([]),
+            ] {
+                assert!(!is_reply(wire, &other), "{other}");
+            }
+        }
     }
 
     #[test]

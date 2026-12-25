@@ -5,6 +5,7 @@
 //! and retains only the normalized quota fields. It never returns or logs a
 //! session path, raw JSON, prompts, responses, or account credentials.
 
+use crate::bounded_http::MAX_RETRY_AFTER_SECONDS;
 use crate::poisoned_lock;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
@@ -156,7 +157,7 @@ pub(crate) fn rate_limit_backoff_seconds(
     DEFAULT_RATE_LIMIT_BACKOFF_SECONDS
         .saturating_mul(1_u64 << exponent)
         .min(MAX_EXPONENTIAL_BACKOFF_SECONDS)
-        .max(retry_after_seconds(retry_after, now).unwrap_or(0))
+        .max(crate::bounded_http::retry_after_seconds(retry_after, now).unwrap_or(0))
         .min(MAX_RETRY_AFTER_SECONDS)
 }
 
@@ -252,25 +253,7 @@ pub(crate) fn clear_rate_limit(app_data_dir: &Path, file_name: &str) {
     remove_persisted_snapshot(app_data_dir, file_name);
 }
 
-/** `Retry-After` 的上限：一天。超过一天的重试窗口等价于「今天别再试」，不必照抄上游数值。 */
-pub(crate) const MAX_RETRY_AFTER_SECONDS: u64 = 24 * 60 * 60;
-
-/// 解析 `Retry-After`：秒数或 RFC 2822 时间点，超过上限按上限算，过去的时刻表示不再等待。
-///
-/// 余额 Provider 与自定义额度端点都会读这个响应头，两边此前各写一份相同实现：
-/// 任一处改了上限或对不合法值的处理，同一个上游在两条路径上就会表现出不同的重试节奏。
-pub(crate) fn retry_after_seconds(value: Option<&str>, now: DateTime<Utc>) -> Option<u64> {
-    let value = value?.trim();
-    if let Ok(seconds) = value.parse::<u64>() {
-        return Some(seconds.min(MAX_RETRY_AFTER_SECONDS));
-    }
-    let retry_at = DateTime::parse_from_rfc2822(value)
-        .ok()?
-        .with_timezone(&Utc);
-    let seconds = retry_at.signed_duration_since(now).num_seconds();
-    (seconds > 0).then_some((seconds as u64).min(MAX_RETRY_AFTER_SECONDS))
-}
-
+/// 命令行与 MCP 用：只读已授权来源在本机写下的文件，不启动进程、不联网、不写盘。
 pub(crate) fn get_local_quota_snapshots_only(
     app: &crate::app_paths::AppContext,
 ) -> Vec<QuotaProviderEnvelope> {
@@ -282,13 +265,8 @@ pub(crate) fn get_local_quota_snapshots_only(
     let mut providers = Vec::new();
     let switches = LocalQuotaSwitches::from_settings(&settings);
     for provider in LOCAL_PROVIDERS {
-        if !(provider.enabled)(&switches) {
-            continue;
-        }
-        if let Ok(snapshot) =
-            read_persisted_last_good(app_data_dir, provider.last_good_file, provider.id, now)
-        {
-            providers.push(snapshot);
+        if (provider.enabled)(&switches) {
+            providers.extend((provider.read_saved)(app_data_dir, &switches, now));
         }
     }
     providers.extend(custom::read_saved_providers(
@@ -298,39 +276,44 @@ pub(crate) fn get_local_quota_snapshots_only(
     ));
     providers.extend(balance::read_saved_providers(app_data_dir, now));
     for envelope in &mut providers {
-        for window in &mut envelope.windows {
-            if window.status != QuotaWindowStatus::Ok {
-                continue;
-            }
-            let expired = DateTime::parse_from_rfc3339(&window.observed_at)
-                .ok()
-                .and_then(|observed| {
-                    let ttl = i64::try_from(window.stale_after_seconds).ok()?;
-                    observed.checked_add_signed(chrono::Duration::try_seconds(ttl)?)
-                })
-                .is_none_or(|until| until <= now);
-            let reset = window
-                .resets_at
-                .as_deref()
-                .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
-                .is_some_and(|until| until <= now);
-            if expired || reset {
-                window.status = QuotaWindowStatus::Stale;
-                window.reason_code = Some("observation_stale".into());
-            }
-        }
-        if envelope
-            .windows
-            .iter()
-            .any(|window| window.status == QuotaWindowStatus::Stale)
-        {
-            envelope.status = QuotaStatus::Stale;
-            envelope
-                .reason_code
-                .get_or_insert_with(|| "observation_stale".into());
-        }
+        mark_expired(envelope, now);
     }
     providers
+}
+
+/// 落盘的快照写着当时的状态；读的时候按现在的时间把超过时效或已到重置时间的窗口改成过期。
+fn mark_expired(envelope: &mut QuotaProviderEnvelope, now: DateTime<Utc>) {
+    for window in &mut envelope.windows {
+        if window.status != QuotaWindowStatus::Ok {
+            continue;
+        }
+        let expired = DateTime::parse_from_rfc3339(&window.observed_at)
+            .ok()
+            .and_then(|observed| {
+                let ttl = i64::try_from(window.stale_after_seconds).ok()?;
+                observed.checked_add_signed(chrono::Duration::try_seconds(ttl)?)
+            })
+            .is_none_or(|until| until <= now);
+        let reset = window
+            .resets_at
+            .as_deref()
+            .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+            .is_some_and(|until| until <= now);
+        if expired || reset {
+            window.status = QuotaWindowStatus::Stale;
+            window.reason_code = Some("observation_stale".into());
+        }
+    }
+    if envelope
+        .windows
+        .iter()
+        .any(|window| window.status == QuotaWindowStatus::Stale)
+    {
+        envelope.status = QuotaStatus::Stale;
+        envelope
+            .reason_code
+            .get_or_insert_with(|| "observation_stale".into());
+    }
 }
 
 /// Read local sources authorized by this device for display and sync.
@@ -565,7 +548,15 @@ impl QuotaCoordinator {
                         scan_started_at,
                         DEFAULT_SCAN_LIMITS,
                     ) {
-                        Ok(event) => Ok(codex_envelope_from_event(event, Utc::now())),
+                        Ok(event) => {
+                            // 会话文件只是兜底：带上实时读取失败的原因，`finalize` 才会拿它
+                            // 与已保存的最近成功值比新旧。
+                            let reason_code = app_server_failure.into_scan_failure().reason_code();
+                            let mut envelope = codex_envelope_from_event(event, Utc::now());
+                            envelope.reason_code = Some(reason_code.to_string());
+                            envelope.action = codex_error(reason_code).action;
+                            Ok(envelope)
+                        }
                         Err(_) => Err(app_server_failure.into_scan_failure()),
                     }
                 }

@@ -1,5 +1,5 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
 import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKind, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
@@ -20,7 +20,6 @@ import { ContextComposition } from './usage/ContextComposition';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
 import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
-import { REQUESTS_CSV_MAX_ROWS } from '../utils/requestsCsv';
 import { getLang, t, useLang } from '../i18n';
 import { prefersReducedMotion } from '../utils/motion';
 
@@ -49,6 +48,9 @@ interface LogsTableProps {
   /** 作为用量 · 请求子页渲染时为 true：页面标题已由用量页给出，这里只留读屏与焦点落点。 */
   hasPageTitle?: boolean;
   /** 导出当前范围与筛选下的全部行为 CSV（不只是已加载的页）；不传则不显示入口。 */
+  /** 后台读到的新第一页；`null` 表示没有新内容。 */
+  update?: UsageDetailsResponse | null;
+  onApplyUpdate?: () => void;
   onExportCsv?: () => void;
   exporting?: boolean;
   /** The local ledger has no rows at all: the empty state offers a scan instead of clearing filters. */
@@ -463,6 +465,14 @@ function AppliedFilters({
   );
 }
 
+/** 离顶部这么近就算没滚动。 */
+const AT_TOP_PX = 8;
+
+/** 页面的滚动容器在外壳里，见 App.tsx。 */
+function scroller(): HTMLElement | null {
+  return document.getElementById('main-content');
+}
+
 export function LogsTable({
   details,
   filters,
@@ -480,6 +490,8 @@ export function LogsTable({
   dayDrill = null,
   onReturnFromDayDrill,
   hasPageTitle = false,
+  update = null,
+  onApplyUpdate,
   onExportCsv,
   exporting = false,
   ledgerEmpty = false,
@@ -500,6 +512,25 @@ export function LogsTable({
   const [hasMoreTableColumns, setHasMoreTableColumns] = useState(false);
 
   useEffect(() => { setAnalysisRecord(null); }, [scope]);
+
+  // 后台来了新记录：人停在第一页顶部、没展开也没翻页时直接换上；否则一动不动，只给提示，点了再换。
+  const showUpdate = () => {
+    setExpandedKey(null);
+    onApplyUpdate?.();
+    scroller()?.scrollTo({ top: 0 });
+    filterPanelRef.current?.focus({ preventScroll: true });
+  };
+  const undisturbed = useRef(false);
+  undisturbed.current = expandedKey === null
+    && !loadingMore
+    && (details?.items.length ?? 0) <= (update?.items.length ?? 0);
+  const applyUpdate = useRef(onApplyUpdate);
+  applyUpdate.current = onApplyUpdate;
+  // 绘制之前就换好，不让提示闪一下。
+  useLayoutEffect(() => {
+    if (update && undisturbed.current && (scroller()?.scrollTop ?? 0) <= AT_TOP_PX) applyUpdate.current?.();
+  }, [update]);
+  const newRecords = Math.max(0, (update?.totalCount ?? 0) - (details?.totalCount ?? 0));
 
   // 「已复制」1.6 秒后自动消失；换行再复制时随状态一起换掉计时器，不会误清后一行。
   useEffect(() => {
@@ -595,10 +626,6 @@ export function LogsTable({
     onFilterChange(key, value);
   };
   const exportCount = details?.totalCount ?? 0;
-  const truncated = exportCount > REQUESTS_CSV_MAX_ROWS;
-  const exportScope = t(truncated ? 'logs.details.exportLimit' : 'logs.details.exportAll', {
-    rows: formatNum(Math.min(exportCount, REQUESTS_CSV_MAX_ROWS)),
-  });
   const accountFilter = filters.providers ?? [];
   const activeFilterCount = filters.tools.length + filters.models.length + filters.machines.length + accountFilter.length + (filters.search ? 1 : 0);
   // Same-view collision-shift for the tool dot: ranked by each tool's summed
@@ -788,6 +815,15 @@ export function LogsTable({
         </div>
       )}
 
+      <div className="logs-update" role="status">
+        {update && (
+          <button type="button" className="logs-update-button" onClick={showUpdate}>
+            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+            {newRecords > 0 ? t('logs.update.new', { count: formatNum(newRecords) }) : t('logs.update.changed')}
+          </button>
+        )}
+      </div>
+
       <section className="panel logs-panel" aria-busy={loading || loadingMore}>
         <div className="logs-panel-head">
           <div className="panel-title">
@@ -813,8 +849,8 @@ export function LogsTable({
             <div className="logs-result-count">
               <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
               {onExportCsv && exportCount > 0 && (
-                <span id={exportHintId} className="logs-export-scope" data-truncated={truncated || undefined}>
-                  <strong>{exportScope}</strong> {t('logs.details.exportFields')}
+                <span id={exportHintId} className="logs-export-scope">
+                  <strong>{t('logs.details.exportAll', { rows: formatNum(exportCount) })}</strong> {t('logs.details.exportFields')}
                 </span>
               )}
             </div>
@@ -827,7 +863,7 @@ export function LogsTable({
               disabled={!details || details.totalCount === 0 || exporting || loading}
               aria-busy={exporting || undefined}
               aria-describedby={exportCount > 0 ? exportHintId : undefined}
-              title={truncated ? exportScope : t('logs.export.title')}
+              title={t('logs.export.title')}
             >
               {exporting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
               {exporting ? t('logs.export.busy') : t('logs.export.action')}

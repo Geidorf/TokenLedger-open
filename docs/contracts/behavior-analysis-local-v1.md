@@ -1,4 +1,4 @@
-# 本机行为分析契约 v1.2（T10.149；T10.151 只增字段并修正口径；T10.182 只增项目维度）
+# 本机行为分析契约 v1.4（T10.149；T10.151 只增字段并修正口径；T10.182 只增项目维度；v1.4 会话排行可按费用；v1.3 预留）
 
 ## 范围与事实源
 
@@ -35,7 +35,7 @@
 
 `meta.start/end` 是实际查询的日期闭区间，记录按每天起始时刻归属到日期；`today` 截止当前时刻。`recordCount` 与各维度的 `requests` 字段统计实际入选的账本行；该字段为兼容现有统计命名保留，界面统一称“记录数”。来源粒度不完全一致，例如 ReasoniX 按会话记录，不能把分布中的每条记录都解释为单次请求。`firstRecordAt/lastRecordAt` 是入选记录时间，可用于说明本机账本实际覆盖。`complete` 仅表示对本机当前数据库的入选记录完成聚合。
 
-`sessionLimit` 固定 100；`sessions` 按有效 Token 倒序取前 100，`summary.sessionCount` 仍是完整区间数量，`sessionsTruncated` 表示排行被截取。会话 ID 仅是来源标识，不从会话 ID、来源文件名或来源目录名推断项目；项目归属只来自用户开启后的本机项目索引（见下文「v1.2 演进：项目维度」）。其它聚合不受看板 `history` 200 条上限影响；零值桶可在前端按日期区间补齐。长区间最多沿用 `LocalStatsQuery` 自定义范围 731 天上限。
+`sessionLimit` 固定 100；`sessions` 默认按有效 Token 倒序取前 100（可改按费用，见「v1.4 演进」），`summary.sessionCount` 仍是完整区间数量，`sessionsTruncated` 表示排行被截取。会话 ID 仅是来源标识，不从会话 ID、来源文件名或来源目录名推断项目；项目归属只来自用户开启后的本机项目索引（见下文「v1.2 演进：项目维度」）。其它聚合不受看板 `history` 200 条上限影响；零值桶可在前端按日期区间补齐。长区间最多沿用 `LocalStatsQuery` 自定义范围 731 天上限。
 
 有效 Token = `inputTokens + outputTokens`。`cachedTokens` 是单列观察量，不重复并入有效 Token。所有维度使用同一过滤条件、区间和时区。`dayHours` 按每天起始时刻归属的日期与选定时区的钟点分桶；`modelHours` 是选定范围内同一小时的跨日合计；`modelDays` 按每天起始时刻归属的日期与模型分桶。图上选择日期或小时属于前端交互筛选，不修改原始聚合。
 
@@ -233,6 +233,16 @@ get_local_behavior_analysis({ query: LocalStatsQuery, projects?: string[] | null
 - `lastFailure` 不是固定原因码时按 `null` 处理，不算违反。响应没有 `meta.projectDimension`（旧后端或索引读不出来）时原样放行，界面按“后端不支持”处理。
 - 浏览器预览 mock 按同一规则聚合，只用虚构项目名。默认关闭；`?behaviorProjects=indexing|ready|failed|consent_required` 可预览对应状态，`?behaviorProjects=unavailable` 预览索引读不出来。
 
+## v1.4 演进：会话排行可按费用
+
+命令新增可选顶层参数 `sessionSort`（`"tokens"` 或 `"cost"`，缺省 `tokens`），响应新增 `meta.sessionSort` 回显实际采用的排序。其它字段、类型与默认取值不变，只发 `query` 的旧客户端行为不变。
+
+- 后端先对范围内的全部会话排序，再截取前 `sessionLimit` 个；客户端不得拿按 Token 截取的名单重排后当作费用排行。
+- 按费用时，费用可得的会话按预估费用倒序；费用不可得的排在所有可得的之后，彼此按有效 Token 倒序，不当作 0。
+- 排序不是查询身份的一部分：切换排序时保留当前结果，直到新结果到达。
+- 会话页记住用户的选择（只存本机）；月报、周报「最贵的会话」固定用 `cost`。隐藏费用时报告整段不出现，名单与顺序都不外露。
+- 仅本机。云端没有会话维度的来源，界面照旧说明只支持本机。
+
 ## 版本记录
 
 - v1（T10.149）：首版。
@@ -252,3 +262,4 @@ get_local_behavior_analysis({ query: LocalStatsQuery, projects?: string[] | null
   - 口径说明（字段名、类型与取值不变）：“会话 ID 不推断项目”改写为“不从会话 ID、来源文件名或来源目录名推断；项目只来自用户开启后的本机项目索引”。
   - 客户端：`useBehaviorAnalysis` 对项目字段做失败即关闭的解析，核对名称键、占比与不变量 1–3、5–7，`lastFailure` 非固定原因码按 `null` 处理；hook 暂不发送项目筛选，筛选界面归 PD-7（后续版本已接入：`useBehaviorAnalysis` 现会发送 `projects`）。
 - 口径修正（2026-12-24，字段名与类型不变）：今日、本周、日期分桶与“用户的今天”跟随设置里的每天起始时刻；月、年、自定义范围仍从 0 点起，首日起始时刻之前的记录计入首日。起始时刻为默认的 0 点时结果与之前相同。小时字段仍是钟点。
+- v1.4：只增请求参数 `sessionSort` 与 `meta.sessionSort`；会话排行先排序后截取，可按预估费用。

@@ -27,7 +27,7 @@ function ToastHostHarness({ initial }: { initial?: QueuedToast } = {}) {
     const activeId = message.id;
     const timer = window.setTimeout(() => {
       setQueue((current) => dismissActiveToast(current, activeId));
-    }, toastAutoDismissMs(message.type));
+    }, toastAutoDismissMs(message));
     return () => window.clearTimeout(timer);
   }, [message, paused]);
 

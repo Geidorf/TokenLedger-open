@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use chrono::{DateTime, Local, NaiveDateTime};
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params_from_iter, Connection};
@@ -323,11 +325,10 @@ pub(super) fn query_detail_facet_with_entity(
         .map_err(|e| e.to_string())
 }
 
-pub(super) fn get_usage_details_impl_at(
-    app: &AppContext,
+/// 明细列表与导出共用的查询规范化，保证导出的就是列表能翻到的那些行。
+pub(super) fn normalize_local_details_query(
     raw: UsageDetailsQuery,
-    now: DateTime<Local>,
-) -> Result<Value, String> {
+) -> Result<NormalizedStatsQuery, String> {
     let mut query = NormalizedStatsQuery::from_query(LocalStatsQuery {
         range: raw.range,
         timezone: raw.timezone,
@@ -344,12 +345,38 @@ pub(super) fn get_usage_details_impl_at(
         by_day_start: raw.by_day_start,
     })?;
     query.providers = crate::stats_query::normalize_providers(raw.providers)?;
+    Ok(query)
+}
+
+/// 明细列表与导出共用的只读连接：合并网关行，并保证按账号筛选时要的表存在。
+pub(super) fn open_details_connection(
+    db_path: &Path,
+    query: &NormalizedStatsQuery,
+) -> Result<Connection, String> {
+    let conn = gateway_overlay::open_stats_connection(db_path)?;
+    if !query.providers.is_empty() {
+        // 没有网关账本时没有任何账号行：给筛选一个空表，结果为空而不是报错。
+        conn.execute_batch(
+            "CREATE TEMP TABLE IF NOT EXISTS gw_rows (id INTEGER PRIMARY KEY, provider TEXT NOT NULL)",
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(conn)
+}
+
+pub(super) fn get_usage_details_impl_at(
+    app: &AppContext,
+    mut raw: UsageDetailsQuery,
+    now: DateTime<Local>,
+) -> Result<Value, String> {
+    let (cursor, limit) = (raw.cursor.take(), raw.limit);
+    let query = normalize_local_details_query(raw)?;
     get_usage_details_normalized_at(
         app,
         query,
         None,
-        raw.cursor.as_deref(),
-        raw.limit.unwrap_or(50),
+        cursor.as_deref(),
+        limit.unwrap_or(50),
         now,
     )
 }
@@ -375,14 +402,7 @@ pub(super) fn get_usage_details_normalized_at(
     let prices = load_prices(app);
 
     let gateway_ledger = gateway_overlay::ledger_signature(&db_path).is_some();
-    let mut conn = gateway_overlay::open_stats_connection(&db_path)?;
-    if !query.providers.is_empty() {
-        // 没有网关账本时没有任何账号行：给筛选一个空表，结果为空而不是报错。
-        conn.execute_batch(
-            "CREATE TEMP TABLE IF NOT EXISTS gw_rows (id INTEGER PRIMARY KEY, provider TEXT NOT NULL)",
-        )
-        .map_err(|e| e.to_string())?;
-    }
+    let mut conn = open_details_connection(&db_path, &query)?;
     let transaction = conn.transaction().map_err(|e| e.to_string())?;
     let summary =
         query_filtered_summary_with_entity(&transaction, &query, &bounds, &prices, entity)?;

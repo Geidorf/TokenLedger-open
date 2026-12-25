@@ -24,8 +24,8 @@ use crate::app_paths::AppContext;
 use crate::cloud_sync::{PENDING_SYNC_WORK_SQL, RAW_SYNC_LOGS_SQL};
 use crate::db;
 use crate::usage::{
-    export_db_csv_impl, get_db_info_impl, get_local_entity_dashboard_impl, get_local_stats_v2_impl,
-    get_usage_details_impl,
+    export_local_usage_csv, get_db_info_impl, get_local_entity_dashboard_impl,
+    get_local_stats_v2_impl, get_usage_details_impl,
 };
 
 static TEST_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -342,17 +342,21 @@ fn g1_sync_rows_from_a_canary_ledger_carry_no_project_data() {
 #[test]
 fn g3_csv_export_keeps_its_fixed_header_and_no_project_data() {
     let app = canary_app("csv");
-    let result = export_db_csv_impl(&app).expect("export csv");
+    let query = serde_json::from_value(json!({ "range": "all" })).expect("export query");
+    let result = export_local_usage_csv(&app, query).expect("export csv");
     assert_no_project_data("csv result", &result.to_string());
-    let csv = fs::read_to_string(app.app_data_dir().join("tokenledger_export.csv"))
+    let csv = fs::read_to_string(result["path"].as_str().expect("export path"))
         .expect("read exported csv");
-    // `estimated_cost_usd` 紧跟 `cost_usd`（用户决定 U-11，T10.196）；项目字段一个都不能进。
+    // 前 16 列的位置与命令行一直以来的导出一致，新列只追加在后面；项目字段一个都不能进。
     assert_eq!(
         csv.lines().next(),
         Some(
-            "id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,\
-             timestamp,session_id,unique_key,cost_usd,estimated_cost_usd,machine_id,\
-             sync_status,cloud_user_id,synced_at"
+            "\u{feff}id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,\
+             timestamp,session_id,unique_key,reported_cost_usd,estimated_cost_usd,machine_id,\
+             sync_status,cloud_user_id,synced_at,timezone,cache_read_tokens,cache_hit_rate,\
+             provider,source,granularity,requests,usage_estimated,latency_ms,\
+             output_tokens_per_sec,context_system_bytes,context_tools_bytes,\
+             context_history_bytes,context_tool_results_bytes,context_attachments_bytes"
         )
     );
     assert_eq!(csv.lines().count(), 3, "header plus the two ledger rows");

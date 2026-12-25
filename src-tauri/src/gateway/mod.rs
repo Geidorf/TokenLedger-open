@@ -74,6 +74,8 @@ pub(super) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 pub const DEFAULT_PORT: u16 = 3462;
+/// Codex 有自己的配置写入器，不在 `agents::AGENTS` 里。
+const CODEX: &str = "codex";
 const MAX_KEY_LENGTH: usize = 4096;
 /// Providers probed at the same time in one round.
 const PROBE_CONCURRENCY: usize = 4;
@@ -121,7 +123,8 @@ mod model;
 #[cfg(test)]
 pub(crate) use model::RoutingFeedRequest;
 pub use model::{
-    AgentApplyInput, CodexApplyInput, GatewayStatus, ProviderView, RoutingFeed, SetProviderKeyInput,
+    AgentApplyInput, AgentReaddress, CodexApplyInput, GatewayPortChange, GatewayStatus,
+    ProviderView, RoutingFeed, SetProviderKeyInput,
 };
 
 impl Gateway {
@@ -211,21 +214,92 @@ impl Gateway {
         if should_restart {
             self.stop();
             self.start_if_needed();
+            let failed = match &*poisoned_lock::lock(&self.state) {
+                RunState::Failed(error) => Some(error.clone()),
+                _ => None,
+            };
+            if let Some(error) = failed {
+                // 新端口起不来就回到原端口，Agent 配置还没动过，照旧可用。
+                self.port.store(current_port, Ordering::SeqCst);
+                self.start_if_needed();
+                return Err(error);
+            }
         }
         Ok(port)
     }
 
+    /// 改端口后把已接管的 Agent 一起换到新地址。逐个进行，一个失败不影响其余；
+    /// 失败的保持原样，再保存一次端口就会重试。只返回改了的和没改成的。
+    pub fn readdress_connected_agents(&self) -> Vec<AgentReaddress> {
+        let base_url = self.local_base_url();
+        self.connected_agents()
+            .into_iter()
+            .filter_map(|agent| {
+                let result = if agent == CODEX {
+                    CodexConfig::discover(&self.dir).and_then(|codex| codex.readdress(&base_url))
+                } else {
+                    self.agent_config(&agent)
+                        .and_then(|config| config.readdress(&base_url))
+                };
+                match result {
+                    Ok(false) => None,
+                    Ok(true) => Some(AgentReaddress { agent, error: None }),
+                    Err(error) => Some(AgentReaddress {
+                        agent,
+                        error: Some(error),
+                    }),
+                }
+            })
+            .collect()
+    }
+
+    /// 留有未恢复备份清单的 Agent，Codex 也算一个。
+    fn connected_agents(&self) -> Vec<String> {
+        let mut agents = agent_config::connected(&self.dir);
+        if codex_config::connected(&self.dir) {
+            agents.insert(0, CODEX.to_string());
+        }
+        agents
+    }
+
+    /// 停掉网关会不会让某个 Agent 断线。接管过但读不出配置的按会算。
+    pub fn has_attached_agents(&self) -> bool {
+        self.connected_agents().iter().any(|agent| {
+            let attached = if agent == CODEX {
+                CodexConfig::discover(&self.dir)
+                    .and_then(|codex| self.codex_inspect(&codex))
+                    .map(|state| state.points_to_gateway)
+            } else {
+                self.agent_inspect(agent)
+                    .map(|state| state.points_to_gateway)
+            };
+            attached.unwrap_or(true)
+        })
+    }
+
+    /// 逐个恢复，一个失败不影响其余；有失败时错误里写明已恢复几个、哪些没恢复。
     pub fn restore_connected_agents(&self) -> Result<usize, String> {
         let mut restored = 0usize;
-        if codex_config::connected(&self.dir) {
-            CodexConfig::discover(&self.dir)?.restore(false)?;
-            restored += 1;
+        let mut errors = Vec::new();
+        for agent in self.connected_agents() {
+            let result = if agent == CODEX {
+                CodexConfig::discover(&self.dir).and_then(|codex| codex.restore(false))
+            } else {
+                self.agent_restore(&agent, false)
+            };
+            match result {
+                Ok(_) => restored += 1,
+                Err(error) => errors.push(error),
+            }
         }
-        for agent in agent_config::connected(&self.dir) {
-            self.agent_config(&agent)?.restore(false)?;
-            restored += 1;
+        if errors.is_empty() {
+            return Ok(restored);
         }
-        Ok(restored)
+        Err(format!(
+            "已恢复 {restored} 个，{} 个没有恢复：{}",
+            errors.len(),
+            errors.join("；")
+        ))
     }
 
     fn stop(&self) {
@@ -242,7 +316,7 @@ impl Gateway {
     /// 仅导入或启用过供应商但未接管任何 Agent 配置时不算使用中；只看本应用的数据目录，
     /// 不读 Agent 自己的配置文件。
     pub fn was_in_use(&self) -> bool {
-        codex_config::connected(&self.dir) || !agent_config::connected(&self.dir).is_empty()
+        !self.connected_agents().is_empty()
     }
 
     /// 有没有至少一个启用的供应商；没有时 `start_if_needed` 不会启动监听。
@@ -384,6 +458,7 @@ impl Gateway {
             self.prober.invalidate(&id);
         }
         self.shared.routing_health.invalidate_provider(&id);
+        self.shared.router.recover_provider(&id);
         self.start_if_needed();
         self.list_providers()
     }
@@ -417,6 +492,7 @@ impl Gateway {
         };
         self.prober.invalidate(&input.id);
         self.shared.routing_health.invalidate_provider(&input.id);
+        self.shared.router.recover_provider(&input.id);
         changed
     }
 
@@ -875,12 +951,25 @@ pub fn gateway_set_port(
     settings_state: tauri::State<'_, Arc<Mutex<crate::settings::AppSettings>>>,
     gateway: tauri::State<'_, Arc<Gateway>>,
     port: u16,
-) -> Result<crate::settings::AppSettings, String> {
+) -> Result<GatewayPortChange, String> {
     ensure_main(&window)?;
+    let previous = gateway.status().port;
     let port = gateway.set_port(port)?;
-    let settings = crate::settings::update_gateway_port(&app, port)?;
+    let settings = match crate::settings::update_gateway_port(&app, port) {
+        Ok(settings) => settings,
+        Err(error) => {
+            // 设置没存下就别让监听停在一个重启后会丢的端口上。
+            if let Err(rollback) = gateway.set_port(previous) {
+                log::warn!("failed to return the gateway to its previous port: {rollback}");
+            }
+            return Err(error);
+        }
+    };
     poisoned_lock::lock(&settings_state).gateway_port = settings.gateway_port;
-    Ok(settings)
+    Ok(GatewayPortChange {
+        settings,
+        agents: gateway.readdress_connected_agents(),
+    })
 }
 
 #[tauri::command]

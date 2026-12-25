@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LogHistoryItem, UsageDetailsResponse } from '../types';
 import { colorsForToolsInView } from '../types';
 import { LogsTable } from './LogsTable';
@@ -584,14 +584,11 @@ describe('LogsTable 导出与缓存复用率', () => {
     expect(screen.getAllByRole('button', { name: /relay/ })).toHaveLength(1);
   });
 
-  it('describes export scope, truncation and identifiers before downloading', () => {
+  it('describes export scope and identifiers before downloading', () => {
     const props = { ...baseProps, onExportCsv: vi.fn() };
-    const view = render(<LogsTable {...props} details={{ ...details, totalCount: 50_000 }} />);
-    const button = screen.getByRole('button', { name: '导出 CSV' });
-    expect(button).toHaveAccessibleDescription(/导出全部 50,000 行.*费用.*会话.*设备/);
-    view.rerender(<LogsTable {...props} details={{ ...details, totalCount: 50_001 }} />);
-    expect(button).toHaveAccessibleDescription(/仅导出前 50,000 行.*缩小范围/);
-    expect(button.title).not.toContain('全部行');
+    render(<LogsTable {...props} details={{ ...details, totalCount: 303_210 }} />);
+    expect(screen.getByRole('button', { name: '导出 CSV' }))
+      .toHaveAccessibleDescription(/导出全部 303,210 行.*费用.*会话.*设备/);
     expect(props.onExportCsv).not.toHaveBeenCalled();
   });
 
@@ -704,5 +701,57 @@ describe('LogsTable 导出与缓存复用率', () => {
     expect(screen.getByRole('button', { name: /清除筛选/ })).toBeEnabled();
     fireEvent.click(within(group).getByRole('button', { name: '移除账号筛选：relay' }));
     expect(onFilterChange).toHaveBeenCalledWith('providers', []);
+  });
+});
+
+describe('LogsTable 后台更新', () => {
+  const next: UsageDetailsResponse = { ...details, totalCount: details.totalCount + 3 };
+  let main: HTMLElement;
+
+  beforeEach(() => {
+    main = document.createElement('section');
+    main.id = 'main-content';
+    main.scrollTo = vi.fn() as unknown as typeof main.scrollTo;
+    document.body.append(main);
+  });
+  afterEach(() => main.remove());
+
+  function renderTable(shown: UsageDetailsResponse = details) {
+    const onApplyUpdate = vi.fn();
+    const props = { ...baseProps, details: shown, onApplyUpdate };
+    const view = render(<LogsTable {...props} update={null} />, { container: main });
+    return { onApplyUpdate, arrive: () => view.rerender(<LogsTable {...props} update={next} />) };
+  }
+
+  it('停在第一页顶部、没有展开时直接换上', () => {
+    const { onApplyUpdate, arrive } = renderTable();
+    arrive();
+    expect(onApplyUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('已滚动时不动，提示条数，点了再换并回到顶部', () => {
+    const { onApplyUpdate, arrive } = renderTable();
+    main.scrollTop = 400;
+    arrive();
+    expect(onApplyUpdate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '有 3 条新记录' }));
+    expect(onApplyUpdate).toHaveBeenCalledTimes(1);
+    expect(main.scrollTo).toHaveBeenCalledWith({ top: 0 });
+  });
+
+  it('展开着一行时不动，展开的行留着', () => {
+    const { onApplyUpdate, arrive } = renderTable();
+    fireEvent.click(screen.getAllByRole('button', { name: '展开此记录详情' })[0]);
+    arrive();
+    expect(onApplyUpdate).not.toHaveBeenCalled();
+    expect(document.querySelector('.log-detail-row')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '有 3 条新记录' })).toBeInTheDocument();
+  });
+
+  it('已加载多页时不动', () => {
+    const more = { ...details.items[0], id: 999, sessionId: 'page-two' };
+    const { onApplyUpdate, arrive } = renderTable({ ...details, items: [...details.items, more] });
+    arrive();
+    expect(onApplyUpdate).not.toHaveBeenCalled();
   });
 });

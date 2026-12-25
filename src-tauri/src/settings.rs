@@ -1029,16 +1029,19 @@ fn keep_local_quota_switches(current: &AppSettings, next: AppSettings) -> AppSet
     serde_json::from_value(serde_json::Value::Object(merged)).unwrap_or(next)
 }
 
-/// Writes [`restored_settings`] under the settings lock.
-pub(crate) fn restore_backup_settings(
+/// Restores backed-up settings under the settings lock: `merge` gets what is
+/// here now and what [`restored_settings`] would leave, and returns what to
+/// save together with a result to hand back.
+pub(crate) fn restore_backup_settings<T>(
     app: &AppContext,
     incoming: AppSettings,
-) -> Result<AppSettings, String> {
+    merge: impl FnOnce(&AppSettings, &AppSettings) -> Result<(AppSettings, T), String>,
+) -> Result<T, String> {
     with_settings_write_lock(app, || {
         let current = load_settings_result_unlocked(app)?;
-        let next = restored_settings(&current, incoming);
-        save_settings_file_unlocked(app, &next)?;
-        Ok(next)
+        let (next, result) = merge(&current, &restored_settings(&current, incoming))?;
+        save_settings_file_unlocked(app, &next.sanitized())?;
+        Ok(result)
     })
 }
 #[cfg(test)]
