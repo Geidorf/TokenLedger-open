@@ -1376,3 +1376,149 @@ fn routing_feed_drops_sessions_errors_and_details() {
     assert_eq!(value["requests"][0]["logicalRequestId"], "r1");
     assert_eq!(value["requests"][0]["agent"], "codex");
 }
+
+/// 真的走一遍每个 Agent 的发现与写入，所以在子进程里换掉主目录。
+/// Windows 的主目录不看环境变量，换不掉，不能在那里跑。
+#[cfg(unix)]
+#[test]
+fn a_port_change_moves_every_connected_agent() {
+    const HOME: &str = "TL_READDRESS_TEST_HOME";
+    let Some(home) = std::env::var_os(HOME).map(std::path::PathBuf::from) else {
+        let home = temp_dir("readdress-home");
+        std::fs::create_dir_all(&home).unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        for var in [
+            "XDG_CONFIG_HOME",
+            "CLAUDE_CONFIG_DIR",
+            "GEMINI_CLI_HOME",
+            "KIMI_SHARE_DIR",
+            "HERMES_HOME",
+            "PI_CODING_AGENT_DIR",
+            "PI_CONFIG_DIR",
+            "CRUSH_GLOBAL_CONFIG",
+            "FLATPAK_XDG_CONFIG_HOME",
+            "MINIMAX_DATA_DIR",
+            "MAVIS_DATA_DIR",
+            "OPENCODE_CONFIG",
+        ] {
+            child.env_remove(var);
+        }
+        let output = child
+            .args([
+                "--exact",
+                "gateway::tests::a_port_change_moves_every_connected_agent",
+            ])
+            .env(HOME, &home)
+            .env("HOME", &home)
+            .env("CODEX_HOME", home.join("codex"))
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&home);
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    };
+    assert_eq!(dirs::home_dir().as_deref(), Some(home.as_path()));
+
+    let h = harness("readdress");
+    let codex = CodexConfig::discover(&h.dir).unwrap();
+    let apply_codex = CodexApplyInput {
+        model: "resp/m1".into(),
+        expected_version: None,
+    };
+    h.gateway.codex_apply(&codex, apply_codex).unwrap();
+    for agent in agents::ids() {
+        let model = if agent == "claude-code" {
+            "chat/m1"
+        } else {
+            "resp/m1"
+        };
+        h.gateway
+            .agent_apply(AgentApplyInput {
+                agent: agent.into(),
+                model: model.into(),
+                expected_version: None,
+            })
+            .unwrap_or_else(|error| panic!("{agent}: {error}"));
+    }
+    assert!(
+        h.gateway.readdress_connected_agents().is_empty(),
+        "nothing moved yet"
+    );
+
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    assert!(h.gateway.set_port(port).is_err(), "taken port is refused");
+    assert_eq!(
+        h.gateway.status().base_url.as_deref(),
+        Some(h.base.as_str())
+    );
+    drop(free);
+    h.gateway.set_port(port).unwrap();
+
+    // 还没换地址时也认得出它们接在网关上，否则暂停、退出的提醒会漏掉它们。
+    // oh-my-opencode 借用 OpenCode 的供应商，自己不写地址。
+    let moving = |agent: &str| agent != "oh-my-opencode";
+    let state = h.gateway.codex_inspect(&codex).unwrap();
+    assert!(state.points_to_gateway && state.address_outdated);
+    for agent in agents::ids() {
+        let state = h.gateway.agent_inspect(agent).unwrap();
+        assert!(state.points_to_gateway, "{agent}");
+        assert_eq!(state.address_outdated, moving(agent), "{agent}");
+    }
+    assert!(h.gateway.has_attached_agents());
+
+    // 一个改不了：如实报告它，其余照常，修好后再来一次只补它。
+    let claude = home.join(".claude/settings.json");
+    let good = std::fs::read(&claude).unwrap();
+    std::fs::write(&claude, "{ broken").unwrap();
+    let moved = h.gateway.readdress_connected_agents();
+    assert_eq!(
+        moved.len(),
+        agents::ids().filter(|id| moving(id)).count() + 1
+    );
+    for agent in &moved {
+        assert_eq!(
+            agent.error.is_some(),
+            agent.agent == "claude-code",
+            "{agent:?}"
+        );
+    }
+    assert_eq!(std::fs::read(&claude).unwrap(), b"{ broken");
+    std::fs::write(&claude, good).unwrap();
+    let retried = h.gateway.readdress_connected_agents();
+    assert_eq!(retried.len(), 1);
+    assert!(retried[0].error.is_none(), "{retried:?}");
+
+    for agent in agents::ids() {
+        let state = h.gateway.agent_inspect(agent).unwrap();
+        assert!(
+            state.points_to_gateway && !state.address_outdated,
+            "{agent}"
+        );
+        assert!(state.backup.unwrap().restorable_without_force, "{agent}");
+    }
+    let state = h.gateway.codex_inspect(&codex).unwrap();
+    assert!(state.points_to_gateway && !state.address_outdated);
+    assert!(state.backup.unwrap().restorable_without_force);
+
+    // 一个恢复不了时其余也要恢复，并说清楚。
+    std::fs::write(&claude, "{ broken").unwrap();
+    let error = h.gateway.restore_connected_agents().unwrap_err();
+    assert!(
+        error.contains(&format!(
+            "已恢复 {} 个，1 个没有恢复",
+            agents::ids().count()
+        )),
+        "{error}"
+    );
+    assert!(
+        h.gateway.has_attached_agents(),
+        "unreadable counts as attached"
+    );
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -243,12 +243,8 @@ mod tests {
         let after = config.inspect(BASE).unwrap();
         assert!(after.points_to_gateway);
         assert_eq!(after.model.as_deref(), Some("group/coding"));
-        assert!(
-            !config
-                .inspect("http://127.0.0.1:9999/v1")
-                .unwrap()
-                .points_to_gateway
-        );
+        let moved = config.inspect("http://127.0.0.1:9999/v1").unwrap();
+        assert!(moved.points_to_gateway && moved.address_outdated);
 
         config.restore(false).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), original);

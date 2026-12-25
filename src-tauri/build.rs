@@ -164,6 +164,8 @@ fn main() {
         "local_backup_db_check",
         "local_backup_db_repair",
         "local_backup_quit",
+        "app_quit",
+        "app_quit_prompt_ready",
         "peer_live_snapshot",
         "routing_publish_status",
         "usage_dimensions_publish_status",

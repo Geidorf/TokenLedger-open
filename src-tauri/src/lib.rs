@@ -27,6 +27,7 @@ mod alert_throttle;
 mod alert_webhook;
 mod app_events;
 mod app_paths;
+mod app_quit;
 mod app_windows;
 mod autostart;
 mod background_scheduler;
@@ -282,6 +283,7 @@ pub fn run() {
         .manage(main_window::TrayWindowState::new())
         .manage(Arc::new(WidgetPopoverState::new()))
         .manage(Arc::new(DesktopWidgetState::new()))
+        .manage(app_quit::QuitPrompt::default())
         .on_window_event(on_window_event)
         .setup(move |app| {
             // Only the primary instance gets here, before the scheduler or any
@@ -314,6 +316,9 @@ pub fn run() {
                     tray_status::refresh(ctx.inner(), &tray_app);
                 }
             });
+            if cfg!(target_os = "macos") {
+                app_quit::install_menu(app.handle())?;
+            }
             tray::install(app.handle())?;
 
             // Keep the window hidden while the native shell and tray are
@@ -534,6 +539,8 @@ pub fn run() {
             widget_window::set_desktop_widget_enabled,
             tray_panel::tray_panel_status,
             tray_panel::tray_panel_toggle,
+            app_quit::app_quit,
+            app_quit::app_quit_prompt_ready,
             main_window::focus_main_window,
             main_window::open_main_settings,
         ])

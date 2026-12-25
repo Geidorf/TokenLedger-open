@@ -61,6 +61,7 @@ const EntityDashboardModal = lazy(() => import('./components/EntityDashboardModa
 const SessionDetailPage = lazy(() => import('./features/sessionDetail/SessionDetailPage'));
 const LiveWallpaperView = lazy(() => import('./components/LiveWallpaperView').then((module) => ({ default: module.LiveWallpaperView })));
 const LogsTable = lazy(() => import('./components/LogsTable'));
+const GatewayQuitGuard = lazy(() => import('./features/gateway/GatewayQuitGuard'));
 const ModelWorkspaceContent = lazy(() => import('./features/gateway/ModelWorkspace'));
 const ModelWorkspaceHeader = lazy(() => import('./features/gateway/ModelWorkspace').then((module) => ({ default: module.ModelWorkspaceHeader })));
 const SettingsTab = lazy(() => import('./components/SettingsTab'));
@@ -793,6 +794,7 @@ function MainApp() {
                   onNotify: (text) => showMessage('error', text),
                   // 运行时三件套要区分「已保存/已恢复」与「失败」，否则成功也弹红条。
                   onNotifyResult: (type, text) => showMessage(type, text),
+                  quitProtection: { value: settings.appSettings.gateway_quit_protection, onChange: (value) => settings.updateSetting('gateway_quit_protection', value) },
                 }}
                 settingsAnchor={settingsAnchor}
                 onSettingsAnchorHandled={() => setSettingsAnchor(null)}
@@ -955,6 +957,7 @@ function MainApp() {
           />
         )}
       </Suspense>
+      <Suspense fallback={null}><GatewayQuitGuard onNotify={(text) => showMessage('error', text)} /></Suspense>
       <FirstRunGuide
         facts={{
           totalRecords: localRecordCount,

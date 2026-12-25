@@ -47,6 +47,7 @@ T10.306b：Gemini 在转换前检查原始对象，无法表达的 googleSearch�
 
 ## 配置事务与脱敏
 
+改端口只替换接入地址里的端口：候选必须满足「有备份清单、内容看得出是本应用写入、按该 Agent 的规则确实指向旧地址」，并在替换后按同一规则指向新地址，才提交。注释和用户自己写的同一地址不动。清单里的已应用版本只在它与改动前一致时才更新，用户改过的状态照旧保留。
 多文件apply/restore/force包含配置、备份与manifest的前像/后像。prepared journal和哈希绑定commit marker持久化；commit前故障回滚，commit后重放。恢复路径白名单由当前Agent spec产生，不能信任journal内任意路径；所有目标先核对当前字节为已知前像/后像，外部漂移则保留记录和备份、不覆盖。
 
 inspect/preview/apply/restore及应用启动恢复未完事务；无pending时启动不读取用户配置。旧manifest保守兼容，孤立/损坏备份拒绝覆盖。预览只显示结构changed-leaf projection及递归脱敏值，无原文上下文/注释；解析错误只给静态文案。临时文件与journal保护凭据，不能把备份目录当作可分享证据。

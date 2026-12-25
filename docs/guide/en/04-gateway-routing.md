@@ -14,7 +14,7 @@ All of TokenLedger's usage tracking works without the gateway. If you already ma
 
 **Settings › Model access (模型接入) › Main switch**. Once it is on, the Agents, Providers, Gateway and Routing pages appear in the top bar. The usual order is Providers, then Agents, then Routing.
 
-When you turn model access off while some agents still point at the local gateway, TokenLedger lists them and offers "Restore original configs and turn off" so those agents keep working.
+When you turn model access off while some agents still point at the local gateway, TokenLedger lists them and offers "Restore original configs and turn off" so those agents keep working. [Pausing and quitting](#pause-change-the-port-quit) ask the same way.
 
 ## Providers
 
@@ -62,6 +62,14 @@ Lists the agents on this computer that can use the gateway (Codex, Claude Code, 
 - **Recent requests**: time, agent, requested model, where it was actually sent, status code, tokens and latency. The "actually sent" column shows which member a routing group picked and whether a fallback was used.
 
 The gateway only listens on the local address, so other computers on your network cannot reach it. If the port is taken, the Gateway page shows the error.
+
+### Pause, change the port, quit
+
+Under **Settings › Model access › Gateway runtime**:
+
+- **Pause temporarily**: the gateway stops while the main switch stays on, and the Gateway page says "Paused". If agents are using it, they are listed first and you choose "Pause only" (they work again when you resume) or "Restore and pause".
+- **Listen port**: agents that TokenLedger connected move to the new address with it; anything you edited yourself is left alone. Reopen sessions that are already running. If one can't be updated, you are told which and why; press **Save port** again to retry. The Agents page also marks it "Old port". Addresses you filled in through **Manual setup** are yours to change.
+- **When quitting the app**: quitting stops the gateway too. By default you are asked first; you can choose "Restore configs, then quit" or "Just quit" instead. Shutting down or signing out never asks.
 
 **No double counting**: a request can show up both in the agent's own log and in the gateway ledger. TokenLedger merges the two on this computer by time window and counts it once.
 

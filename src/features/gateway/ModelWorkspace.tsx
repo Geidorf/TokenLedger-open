@@ -48,7 +48,7 @@ export function ModelWorkspaceHeader({ page, onOpenGateway, refreshKey }: { page
         {page !== 'gateway' && (
           <button type="button" className="mw-gateway-pill" data-window-drag-block onClick={onOpenGateway}>
             <span className={`mw-led ${status?.running ? '' : status?.error ? 'is-danger' : 'is-off'}`} />
-            {status?.running ? t('workspace.gatewayRunning', { address }) : t('scene.gatewayStopped')}
+            {status?.running ? t('workspace.gatewayRunning', { address }) : status?.paused ? t('workspace.gatewayPaused') : t('scene.gatewayStopped')}
           </button>
         )}
       </div>
