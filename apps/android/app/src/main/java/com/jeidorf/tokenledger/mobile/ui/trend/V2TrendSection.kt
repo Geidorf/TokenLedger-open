@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -57,6 +56,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
@@ -133,7 +133,7 @@ internal fun V2TrendInsightCard(
             // 眼睛只管费用。看 Token 时它隐去、位子还在：标题不会跟着变宽变窄，在原处再按一下也不会误把费用藏起来。
             V2Reserved(palette, visible = !showTokens, modifier = Modifier.offset(x = LedgerSpace.md)) {
                 val toggleMask = LocalToggleCostMask.current
-                IconButton(
+                V2IconButton(
                     onClick = toggleMask,
                     modifier = Modifier.size(V2_TOUCH_TARGET).semantics {
                         contentDescription = costMaskActionLabel(isCostMasked, costMaskLook)

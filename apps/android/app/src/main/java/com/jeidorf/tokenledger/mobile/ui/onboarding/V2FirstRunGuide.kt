@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +64,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
@@ -171,7 +171,7 @@ internal fun V2FirstRunGuideContent(
                 Spacer(Modifier.weight(1f))
                 // 四步都完成后没有「以后再说」了，但位子留着，下面的内容不上移。
                 V2Reserved(palette, visible = !allDone, modifier = Modifier.offset(x = LedgerSpace.md)) {
-                    TextButton(onClick = onClose, modifier = Modifier.heightIn(min = V2_TOUCH_TARGET)) {
+                    V2TextButton(onClick = onClose, modifier = Modifier.heightIn(min = V2_TOUCH_TARGET)) {
                         Text(stringResource(R.string.guide_later), style = LedgerType.label, color = palette.muted)
                     }
                 }

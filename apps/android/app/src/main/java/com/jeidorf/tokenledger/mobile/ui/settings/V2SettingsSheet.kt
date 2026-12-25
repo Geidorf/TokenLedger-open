@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +30,7 @@ import com.jeidorf.tokenledger.mobile.ui.adaptive.V2AdaptivePanes
 import com.jeidorf.tokenledger.mobile.ui.adaptive.V2PaneArrangement
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ui.navigation.v2ScrolledUnder
@@ -143,12 +143,12 @@ internal fun V2SignOutConfirmDialog(
             )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            V2TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.me_cancel), color = palette.text)
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            V2TextButton(onClick = onConfirm) {
                 Text(stringResource(R.string.me_sign_out), color = palette.danger)
             }
         }

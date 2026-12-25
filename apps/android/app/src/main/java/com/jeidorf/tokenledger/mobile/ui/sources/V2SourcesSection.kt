@@ -14,9 +14,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +46,9 @@ import com.jeidorf.tokenledger.mobile.sourceCostStructureLabel
 import com.jeidorf.tokenledger.mobile.stableToolColorIndex
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
@@ -125,7 +125,7 @@ internal fun V2SourceAnalysis(
                 )
             )
             if (showCost) {
-                IconButton(
+                V2IconButton(
                     onClick = toggleMask,
                     modifier = Modifier.semantics { contentDescription = costMaskActionLabel(masked, costMaskLook) }
                 ) {
@@ -197,7 +197,7 @@ internal fun V2SourceAnalysis(
         }
         if (rows.isEmpty()) Text(res.getString(R.string.sources_empty), color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(vertical = 16.dp))
         if (rows.size > 8) {
-            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+            V2TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     if (expanded) {
                         res.getString(R.string.sources_collapse)

@@ -553,7 +553,6 @@
     <string name="top_status_updating_previous">更新中 · 仍是上次结果</string>
     <string name="top_status_offline_short">离线快照 %1$s</string>
     <string name="top_status_previous_result">%1$s · 上次结果</string>
-    <string name="top_action_share_after_update">数据更新后可分享</string>
     <string name="top_status_compat">兼容模式 · 部分洞察不可用</string>
     <string name="calendar_day_review">%1$s 当天复盘</string>
     <string name="calendar_return_to_view">返回原视图</string>

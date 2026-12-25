@@ -42,7 +42,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -84,6 +83,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageMove
@@ -503,7 +503,7 @@ private fun LoginScreen(
                         } else {
                             stringResource(R.string.login_show_password)
                         }
-                        IconButton(
+                        V2IconButton(
                             onClick = { passwordVisible = !passwordVisible },
                             modifier = Modifier.size(48.dp).semantics { contentDescription = toggleLabel }
                         ) {

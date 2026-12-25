@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
@@ -238,7 +238,7 @@ internal fun V2ChoiceSection(
                 )
             }
             if (options.size > SHORT_CHOICE_COUNT || finding) {
-                TextButton(
+                V2TextButton(
                     onClick = {
                         finding = !finding
                         search = ""

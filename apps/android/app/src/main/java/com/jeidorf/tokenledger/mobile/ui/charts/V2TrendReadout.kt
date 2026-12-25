@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,6 +40,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Floating
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
@@ -132,11 +132,11 @@ private fun V2TrendReadoutContent(
                     color = palette.muted,
                     fontSize = LedgerFont.caption
                 )
-                TextButton(
+                V2TextButton(
                     onClick = { onOpenBucket(readout.bucket, InsightPane.Sources) },
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                 ) { Text(stringResource(R.string.trend_open_sources), fontSize = LedgerFont.caption) }
-                TextButton(
+                V2TextButton(
                     onClick = { onOpenBucket(readout.bucket, InsightPane.Details) },
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                 ) { Text(stringResource(R.string.trend_open_details), fontSize = LedgerFont.caption) }

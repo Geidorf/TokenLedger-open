@@ -8,7 +8,6 @@ import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
 import com.jeidorf.tokenledger.mobile.DEFAULT_CNY_EXCHANGE_RATE
 import com.jeidorf.tokenledger.mobile.CnyExchangeRateInput
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.text.KeyboardOptions
@@ -102,6 +101,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2BusyLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
@@ -639,16 +639,16 @@ private fun V2CnyExchangeRateDialog(
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { onSave(null) }) {
+                V2TextButton(onClick = { onSave(null) }) {
                     Text(stringResource(R.string.me_cny_rate_reset), color = palette.muted)
                 }
-                TextButton(onClick = onDismiss) {
+                V2TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.me_cancel), color = palette.text)
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            V2TextButton(
                 onClick = {
                     attempted = true
                     (parsed as? CnyExchangeRateInput.Valid)?.let { onSave(it.rate) }

@@ -45,12 +45,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -109,9 +107,11 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2BottomSheet
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Floating
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
@@ -802,12 +802,13 @@ private fun SharePosterFullscreenPreview(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
-            IconButton(
+            V2IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = 10.dp, top = 8.dp)
-                    .semantics { contentDescription = shareRes.getString(R.string.share_close_fullscreen) }
+                    .semantics { contentDescription = shareRes.getString(R.string.share_close_fullscreen) },
+                ink = Color.White
             ) {
                 Icon(Icons.Default.Close, contentDescription = null, tint = Color.White)
             }
@@ -991,7 +992,7 @@ private fun SharePeriodOption(
 ) {
     val shareRes = LocalContext.current.resources
     val lit by rememberV2Lit(palette, selected)
-    TextButton(
+    V2TextButton(
         onClick = { onRangeChange(range) },
         modifier = modifier
             .heightIn(min = 48.dp)

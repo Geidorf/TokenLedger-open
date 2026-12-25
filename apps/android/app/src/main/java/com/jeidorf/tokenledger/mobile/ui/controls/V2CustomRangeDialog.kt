@@ -8,7 +8,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.DateRangePickerState
 import androidx.compose.material3.DisplayMode
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import com.jeidorf.tokenledger.mobile.RangeKey
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import java.time.Instant
@@ -104,14 +104,14 @@ internal fun V2CustomRangeDialog(
             onDismissRequest = onDismiss,
             colors = pickerColors,
             confirmButton = {
-                TextButton(
+                V2TextButton(
                     enabled = error == null,
                     onClick = { onApply(startDate.toString(), endDate.toString()) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) { Text(stringResource(R.string.range_action_apply)) }
             },
             dismissButton = {
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.me_cancel)) }
+                V2TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.me_cancel)) }
             }
     ) {
         // M3 在 DateRangePicker 组合时从 Dialog 自己的 LocalConfiguration 创建

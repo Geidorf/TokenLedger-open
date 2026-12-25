@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -75,10 +75,10 @@ class UsageOverviewNativeTest {
     }
 
     @Test
-    fun updatingShowsAgeAndTemporarilyDisablesSharing() {
+    fun updatingShowsAgeAndKeepsSharingAvailable() {
         mount(ledgerRefreshingSnapshotFixture())
         compose.onNodeWithContentDescription("正在刷新 · 快照截至 ", substring = true).assertIsDisplayed()
-        compose.onNodeWithContentDescription("数据更新后可分享").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("分享数据战报").assertIsEnabled()
     }
 
     @Test

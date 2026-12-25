@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -131,6 +130,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageTurn
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStats
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStatsTracker
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Arrival
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
@@ -1149,7 +1149,7 @@ internal fun V2DestinationStateShell(
                     V2GlobalRangeControl(palette, query, onRangeChange, onRequestCustomRange)
                 }
                 if (dayReviewActive) {
-                    TextButton(
+                    V2TextButton(
                         onClick = onReturnFromDay,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) { Text(stringResource(R.string.dashboard_back_to_overview)) }
@@ -1322,7 +1322,7 @@ internal fun LazyListScope.v2InsightsItems(
         }
         InsightPane.Sources -> {
             if (state.dayReviewReturn != null) item(key = "source-day-return", contentType = "context") {
-                TextButton(onClick = onReturnFromDay) { Text(stringResource(R.string.dashboard_back_to_overview)) }
+                V2TextButton(onClick = onReturnFromDay) { Text(stringResource(R.string.dashboard_back_to_overview)) }
             }
             item(key = "insights-sources", contentType = "sources") {
                 V2HeldContent(held) {

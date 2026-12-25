@@ -749,6 +749,7 @@ internal fun V2ChoiceChip(
     val lit by rememberV2Lit(palette, selected)
     val fill = tokens.primaryContainerSolid.copy(alpha = tokens.primaryContainerSolid.alpha * lit)
     val ink = v2Blend(tokens.muted, tokens.onPrimaryContainer, lit)
+    val press = remember { MutableInteractionSource() }
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -760,7 +761,8 @@ internal fun V2ChoiceChip(
             selectedLabelColor = ink
         ),
         border = BorderStroke(LedgerStroke.hairline, tokens.outline.copy(alpha = tokens.outline.alpha * (1f - lit))),
-        modifier = modifier.heightIn(min = V2_TOUCH_TARGET)
+        interactionSource = press,
+        modifier = modifier.heightIn(min = V2_TOUCH_TARGET).v2StillPress(press, FilterChipDefaults.shape)
     )
 }
 

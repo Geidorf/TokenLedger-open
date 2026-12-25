@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +39,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 
 internal enum class DetailSearchHintKind { Aggregate, Session }
@@ -114,7 +114,7 @@ internal fun V2DetailSearch(
                 }
             }
         )
-        TextButton(
+        V2TextButton(
             enabled = enabled,
             onClick = { submit(if (clear) null else draft.trim()) },
             modifier = Modifier.heightIn(min = LedgerSize.touchTarget)

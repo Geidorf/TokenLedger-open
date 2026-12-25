@@ -13,7 +13,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.DisplayMode
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.controls.ChineseDatePickerLocale
 import java.time.Instant
 import java.time.LocalDate
@@ -147,8 +147,8 @@ internal fun V2SingleDayDialog(
                         .padding(horizontal = LedgerSpace.sm, vertical = LedgerSpace.xs),
                     horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.me_cancel), color = palette.blue) }
-                        TextButton(
+                        V2TextButton(onClick = onDismiss) { Text(stringResource(R.string.me_cancel), color = palette.blue) }
+                        V2TextButton(
                             enabled = date?.let(axis::isDateSelectable) == true,
                             onClick = { date?.let { onSelect(it.toString()) } }
                         ) { Text(stringResource(R.string.heatmap_open_day), color = palette.blue) }

@@ -3,9 +3,13 @@ package com.jeidorf.tokenledger.mobile.ui.foundation
 import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.LocalTonalElevationEnabled
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
@@ -35,7 +39,9 @@ import com.jeidorf.tokenledger.mobile.LedgerType
  * 纵深只靠 §3.3 的边、内高光与短柔阴影。
  *
  * 可点的行、卡片、分段按下时用 M3 的水波纹；墨水屏换成不扩散的 [V2StillPress]。
+ * M3 自己的按钮和芯片不看 `LocalIndication`，墨水屏上另外关掉它们的水波纹，按下由 [v2StillPress] 补。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LedgerMaterialTheme(
     appearance: LedgerAppearance,
@@ -54,6 +60,8 @@ internal fun LedgerMaterialTheme(
         CompositionLocalProvider(
             LocalTonalElevationEnabled provides false,
             LocalIndication provides press,
+            LocalRippleConfiguration provides
+                if (LedgerPalettes.of(appearance).isEInk) EINK_LIBRARY_RIPPLE else RippleConfiguration(),
             content = content
         )
     }
@@ -61,6 +69,17 @@ internal fun LedgerMaterialTheme(
 
 /** 墨水屏按下那一层的浓淡：叠在白底上看得出，字也读得清。 */
 private const val EINK_PRESS_ALPHA = 0.12f
+
+/** 墨水屏上 M3 控件自带的反馈：键盘和翻页键走到时照样标出来；按下的水波纹会扩散，不画。 */
+@OptIn(ExperimentalMaterial3Api::class)
+private val EINK_LIBRARY_RIPPLE = RippleConfiguration(
+    rippleAlpha = RippleAlpha(
+        draggedAlpha = EINK_PRESS_ALPHA,
+        focusedAlpha = EINK_PRESS_ALPHA,
+        hoveredAlpha = EINK_PRESS_ALPHA,
+        pressedAlpha = 0f
+    )
+)
 
 /**
  * 按当前外观设置窗口：状态栏与导航栏图标的深浅、窗口底色一起跟随主题。

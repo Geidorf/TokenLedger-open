@@ -5972,6 +5972,18 @@ test('安卓按下的水波纹跟着看得见的形状走：整张卡在裁切�
   const theme = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'foundation', 'LedgerMaterialTheme.kt')));
   assert.match(theme, /if \(colors\.isEInk\) V2StillPress\([^\n]*\) else ripple/u);
   assert.match(theme, /LocalIndication provides press,/u);
+  // 界面库自己的按钮和芯片不看 LocalIndication：墨水屏上另外关掉它们的水波纹，由共用的几枚按形状补上停住的一层。
+  assert.match(theme, /LocalRippleConfiguration provides\s+if \(LedgerPalettes\.of\(appearance\)\.isEInk\) EINK_LIBRARY_RIPPLE else/u);
+  assert.match(theme, /EINK_LIBRARY_RIPPLE = RippleConfiguration\([\s\S]*?pressedAlpha = 0f/u);
+  for (const name of ['V2PrimaryButton', 'V2SecondaryButton', 'V2TextButton', 'V2IconButton', 'V2ChoiceChip']) {
+    assert.match(withoutComments(androidUiDeclaration(name)), /\.v2StillPress\(/u, `${name} 在墨水屏上按下没有反馈`);
+  }
+  // 直接用界面库的，墨水屏上按下就什么都看不到。
+  const direct = fs.readdirSync(ANDROID_MOBILE_DIR, { recursive: true })
+    .filter((name) => name.endsWith('.kt') && path.basename(name) !== 'V2Buttons.kt')
+    .filter((name) => /(?<![\w`.])(?:Button|OutlinedButton|FilledTonalButton|ElevatedButton|TextButton|IconButton)\s*\(/u
+      .test(withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, name)))));
+  assert.deepEqual(direct, [], '按钮应使用 V2PrimaryButton、V2SecondaryButton、V2TextButton、V2IconButton');
 });
 
 test('安卓换页只有一套写法：离开的一页点不到、不换内容，选中的标记真的从旧的一格滑到新的一格', () => {
@@ -6169,9 +6181,9 @@ test('安卓版面对齐：一排数字落在同一条基线上，两栏与卡�
 test('安卓待机屏：主数的单位一定写得出来，图例有字，额度半环开口朝下', () => {
   // 单行的大数宽度不够会在字中间断行，被 maxLines 丢掉的正好是末位的单位（1.28M 只剩 1.28）。先量再定字号。
   const tokenBlock = androidUiDeclaration('V2AmbientTokenBlock');
-  assert.match(tokenBlock, /val measurer = rememberTextMeasurer\(\)/u);
-  assert.match(tokenBlock, /maxWidth\.value \/ \(labelWidthPerSize \+/u);
-  assert.match(tokenBlock, /softWrap = false/u);
+  assert.match(tokenBlock, /val tokenSize = ambientHeroFontSize\([\s\S]*?available = maxWidth\.value\s*\)/u);
+  assert.match(tokenBlock, /textMeasurer\.measure\(displayedTokenLabel, tokenStyle\(size\), softWrap = false, maxLines = 1\)/u);
+  assert.match(tokenBlock, /displayedTokenLabel,\s*style = tokenStyle\(tokenSize\),\s*softWrap = false/u);
   // 趋势图的 modifier 只管画布那一层，在它上面写 weight 不起作用，下面的图例会被挤到零高。
   const weightedCharts = androidDashboardUiFiles().flatMap((file) =>
     [...readSource(file).matchAll(/\bV2TrendChart\(([^{}]*?)\n\s*\)/gu)]
@@ -6668,7 +6680,7 @@ test('Android 挂件与正文共用同一套配色', () => {
   // 墨水屏分支之外刻意保留的命名色：按声明或按原样代码登记，每条必须恰好命中登记的处数——
   // 多了是新写的色值，少了说明已经修掉，请删除这一条。
   const NAMED_COLOR_ALLOWED = [
-    { file: 'share/SharePosterUi.kt', declaration: 'SharePosterFullscreenPreview', hits: 5, why: '海报全屏看图：黑底、白字、白图标，是看图器惯例，与外观无关' },
+    { file: 'share/SharePosterUi.kt', declaration: 'SharePosterFullscreenPreview', hits: 6, why: '海报全屏看图：黑底、白字、白图标、按下时的白底，是看图器惯例，与外观无关' },
     { file: 'ui/ambient/LowPowerDisplayScreen.kt', code: 'if (appearance == LedgerAppearance.Dark) Color.White else Color.Black', hits: 2, owner: 'A7（息屏刷新闪屏的反色块）' },
     { file: 'ui/charts/TrendChartCanvas.kt', code: 'if (palette.isEInk) Color.Black else Color.White', hits: 1, owner: 'A3（读数点内芯的白色改取令牌）' },
   ];

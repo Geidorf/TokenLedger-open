@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,6 +67,7 @@ import com.jeidorf.tokenledger.mobile.toolChartSlot
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Floating
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
@@ -303,15 +303,9 @@ internal fun V2TopBar(
                 }
                 if (!showBack) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // 刷新途中照样能分享：面板先用手里这份画，新的到了自己换上，不用等，也不跟着刷新一灰一亮。
                         onShare?.let {
-                            V2RoundIconButton(
-                                palette,
-                                Icons.Default.Share,
-                                if (loading) stringResource(R.string.top_action_share_after_update)
-                                else stringResource(R.string.top_action_share_report),
-                                it,
-                                enabled = !loading
-                            )
+                            V2RoundIconButton(palette, Icons.Default.Share, stringResource(R.string.top_action_share_report), it)
                             Spacer(Modifier.width(4.dp))
                         }
                         V2RoundIconButton(
@@ -421,7 +415,7 @@ internal fun V2RoundIconButton(
         animationSpec = ledgerTween(LedgerMotion.STANDARD_MILLIS, motion),
         label = "iconButtonBackground"
     )
-    IconButton(
+    V2IconButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
@@ -484,7 +478,7 @@ internal fun V2IconAction(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val motion = ledgerMotionEnabled(palette.isEInk)
-    IconButton(
+    V2IconButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,

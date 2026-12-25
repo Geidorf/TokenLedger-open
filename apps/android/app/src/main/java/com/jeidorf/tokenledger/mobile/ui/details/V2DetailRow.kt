@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +59,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 
@@ -203,7 +203,7 @@ internal fun V2DetailRow(
             },
             confirmButton = {
                 if (v2DetailShowSessionFilter(granularity, detail.sessionId, onFilterSession != null)) {
-                    TextButton(
+                    V2TextButton(
                         onClick = {
                             showDialog = false
                             onFilterSession?.invoke(detail.sessionId)
@@ -215,7 +215,7 @@ internal fun V2DetailRow(
                 }
             },
             dismissButton = {
-                TextButton(
+                V2TextButton(
                     onClick = { showDialog = false },
                     modifier = Modifier.heightIn(min = LedgerSize.touchTarget)
                 ) {

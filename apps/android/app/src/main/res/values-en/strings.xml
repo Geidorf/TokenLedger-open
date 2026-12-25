@@ -553,7 +553,6 @@
     <string name="top_status_updating_previous">Updating · still the previous result</string>
     <string name="top_status_offline_short">Offline snapshot %1$s</string>
     <string name="top_status_previous_result">%1$s · previous result</string>
-    <string name="top_action_share_after_update">Share after the data updates</string>
     <string name="top_status_compat">Compatibility mode · some insights unavailable</string>
     <string name="calendar_day_review">%1$s in review</string>
     <string name="calendar_return_to_view">Back to the view</string>

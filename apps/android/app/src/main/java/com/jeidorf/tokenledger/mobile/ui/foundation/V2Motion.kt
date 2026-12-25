@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -281,7 +280,7 @@ internal fun V2DisclosureToggle(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    TextButton(
+    V2TextButton(
         onClick = onToggle,
         modifier = modifier.heightIn(min = V2_TOUCH_TARGET),
         contentPadding = PaddingValues(horizontal = LedgerSpace.md)
