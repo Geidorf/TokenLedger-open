@@ -590,8 +590,6 @@
     <string name="ambient_quota_hidden_windows">另有 %1$d 个窗口未显示</string>
     <string name="ambient_quota_updated">更新 · %1$s</string>
     <string name="ambient_period_same">同期</string>
-    <string name="ambient_period_current">当前周期</string>
-    <string name="ambient_period_previous">上一周期</string>
     <string name="ambient_metric_input">输入</string>
     <string name="ambient_metric_output">输出</string>
     <string name="ambient_metric_cost">费用</string>

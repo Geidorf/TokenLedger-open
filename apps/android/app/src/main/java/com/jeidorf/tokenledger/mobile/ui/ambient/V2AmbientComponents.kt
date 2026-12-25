@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.coerceAtLeast
@@ -60,6 +62,7 @@ import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.RefreshCadence
+import com.jeidorf.tokenledger.mobile.ReportMetricMode
 import com.jeidorf.tokenledger.mobile.SmoothCurvePoint
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.TABULAR_NUMERALS
@@ -73,8 +76,8 @@ import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.paddedChartMaximum
 import com.jeidorf.tokenledger.mobile.ui.charts.V2HeatmapChart
-import com.jeidorf.tokenledger.mobile.ui.charts.V2LineLegend
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
+import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendLegend
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
@@ -83,6 +86,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
+import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricRow
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MiniMetric
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
@@ -90,9 +94,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.min
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.trendCoverage
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
@@ -202,17 +206,28 @@ internal fun V2AmbientTokenBlock(
         7 -> 100f
         else -> 88f
     }
-            val delta = v2FormatPercent(
-            stats.comparison?.delta?.tokens?.percent,
-            LocalContext.current.resources
-        )
-        val heroA11y = LocalContext.current.resources.getString(
-            R.string.ambient_hero_a11y,
-            LocalContext.current.resources.getString(state.query.range.labelRes),
-            tokenModeWord,
-            displayedTokenLabel,
-            delta
-        )
+    // 字宽随字号等比，按首选字号量一次，就知道每 1dp 字号占多宽。
+    val measurer = rememberTextMeasurer()
+    val labelStyle = LocalTextStyle.current.copy(
+        fontSize = (preferredTokenSize / density.fontScale).sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-preferredTokenSize * 0.07f / density.fontScale).sp
+    )
+    val labelWidthPerSize = remember(displayedTokenLabel, labelStyle, measurer, density) {
+        val width = measurer.measure(displayedTokenLabel, labelStyle, softWrap = false, maxLines = 1).size.width
+        width / with(density) { labelStyle.fontSize.toPx() }
+    }
+    val delta = v2FormatPercent(
+        stats.comparison?.delta?.tokens?.percent,
+        LocalContext.current.resources
+    )
+    val heroA11y = LocalContext.current.resources.getString(
+        R.string.ambient_hero_a11y,
+        LocalContext.current.resources.getString(state.query.range.labelRes),
+        tokenModeWord,
+        displayedTokenLabel,
+        delta
+    )
     BoxWithConstraints(
         modifier = modifier
             .then(
@@ -223,13 +238,15 @@ internal fun V2AmbientTokenBlock(
                 }
             )
             .semantics {
-                                contentDescription = heroA11y
+                contentDescription = heroA11y
             }
     ) {
         val reservedHeight = 54f
-        val tokenSize = min(
+        // 宽度也要装得下：装不下时这一行会断开，屏上只剩「1.28」，后面的 M 不见了。末位的负字距算在字宽之外，补回来。
+        val tokenSize = minOf(
             preferredTokenSize,
-            (maxHeight.value - reservedHeight).coerceAtLeast(54f)
+            (maxHeight.value - reservedHeight).coerceAtLeast(54f),
+            maxWidth.value / (labelWidthPerSize + 0.07f)
         )
         val tokenFontSize = (tokenSize / density.fontScale).sp
         val tokenLineHeight = ((tokenSize + 2f) / density.fontScale).sp
@@ -250,6 +267,7 @@ internal fun V2AmbientTokenBlock(
                 lineHeight = tokenLineHeight,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = tokenLetterSpacing,
+                softWrap = false,
                 maxLines = 1
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,7 +280,7 @@ internal fun V2AmbientTokenBlock(
                 Spacer(Modifier.width(16.dp))
                 Text(delta, color = palette.blue, fontSize = AmbientFont.label, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(4.dp))
-                                Text(
+                Text(
                     stringResource(R.string.ambient_period_same),
                     color = palette.faint,
                     fontSize = AmbientFont.small
@@ -279,42 +297,41 @@ internal fun V2AmbientFooter(
     stats: StatsData,
     modifier: Modifier
 ) {
-            val costMasked = LocalCostMaskEnabled.current
-        val currency = LocalDashboardCurrency.current
-        // 字标读屏：`semantics { }` 里不能调 composable（ADR-ARCH-272）。
-        val signatureA11y = LocalContext.current.resources.getString(R.string.ambient_signature_a11y)
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(0.95f), verticalAlignment = Alignment.CenterVertically) {
-                        V2MiniMetric(
-                stringResource(R.string.ambient_metric_input),
-                v2FormatTokens(stats.summary.inputTokens),
-                palette,
-                Modifier.weight(1f)
-            )
-            V2MiniMetric(
-                stringResource(R.string.ambient_metric_output),
-                v2FormatTokens(stats.summary.outputTokens),
-                palette,
-                Modifier.weight(1f)
-            )
-            V2MiniMetric(
-                stringResource(R.string.ambient_metric_cost),
-                v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency),
-                palette,
-                Modifier.weight(1f)
-            )
+    val costMasked = LocalCostMaskEnabled.current
+    val currency = LocalDashboardCurrency.current
+    // 字标读屏：`semantics { }` 里不能调 composable（ADR-ARCH-272）。
+    val signatureA11y = LocalContext.current.resources.getString(R.string.ambient_signature_a11y)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(0.95f)) {
+            V2MetricRow {
+                V2MiniMetric(
+                    stringResource(R.string.ambient_metric_input),
+                    v2FormatTokens(stats.summary.inputTokens),
+                    palette,
+                    Modifier.weight(1f)
+                )
+                V2MiniMetric(
+                    stringResource(R.string.ambient_metric_output),
+                    v2FormatTokens(stats.summary.outputTokens),
+                    palette,
+                    Modifier.weight(1f)
+                )
+                V2MiniMetric(
+                    stringResource(R.string.ambient_metric_cost),
+                    v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency),
+                    palette,
+                    Modifier.weight(1f)
+                )
+            }
         }
         Column(Modifier.weight(1.12f).padding(horizontal = 24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                    stringResource(R.string.ambient_activity_weeks_12),
-                    color = palette.faint,
-                    fontSize = AmbientFont.micro,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-                Spacer(Modifier.weight(1f))
-            }
+            Text(
+                stringResource(R.string.ambient_activity_weeks_12),
+                color = palette.faint,
+                fontSize = AmbientFont.micro,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
             Spacer(Modifier.height(8.dp))
             V2HeatmapChart(palette, stats.heatmap, Modifier.fillMaxWidth().height(66.dp), weeks = 12)
         }
@@ -360,19 +377,19 @@ internal fun V2LandscapeWidgetContent(
             V2AmbientQuotaCluster(palette, state, profile, policy, Modifier.weight(3f).fillMaxHeight())
         }
         Column(Modifier.fillMaxWidth().weight(viewport.consoleChartWeight)) {
-            V2TrendChart(
-                palette,
-                stats.comparison,
-                stats.trends,
-                Modifier.fillMaxWidth().weight(1f),
-                compact = true,
-                normalizeRange = true,
-                animateChanges = false
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                                V2LineLegend(palette.blue, false, stringResource(R.string.ambient_period_current), palette)
-                                V2LineLegend(palette.muted, true, stringResource(R.string.ambient_period_previous), palette)
+            // 占多高由外面这一层定：写在图自己的修饰符上，图会吃掉整块高度，图例只剩两截线、没有字。
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                V2TrendChart(
+                    palette,
+                    stats.comparison,
+                    stats.trends,
+                    Modifier.fillMaxSize(),
+                    compact = true,
+                    normalizeRange = true,
+                    animateChanges = false
+                )
             }
+            V2TrendLegend(palette, trendCoverage(stats.comparison, stats.trends, ReportMetricMode.Tokens))
         }
         V2AmbientFooter(palette, stats, Modifier.fillMaxWidth().weight(viewport.consoleFooterWeight))
     }
@@ -478,10 +495,15 @@ internal fun V2AmbientRhythmChart(
                     val left = 0f
                     val right = size.width
                     val span = series.axisSpan.coerceAtLeast(1).toFloat()
+                    val barWidth = ((right - left) / (span + 1f)).coerceAtLeast(1f)
+                    // 折线的首尾两点落在图的两边；柱子各占一格、立在格子正中，第一根不会伸到图外面去。
+                    fun x(index: Int): Float =
+                        if (stepped) left + barWidth * (minOf(index.toFloat(), span) + 0.5f)
+                        else left + (right - left) * (index / span).coerceIn(0f, 1f)
                     fun points(values: List<Float>): List<SmoothCurvePoint> =
                         values.mapIndexed { index, value ->
                             SmoothCurvePoint(
-                                x = left + (right - left) * (index / span).coerceIn(0f, 1f),
+                                x = x(index),
                                 y = bottom - (bottom - top) * (value / maximum).coerceIn(0f, 1f)
                             )
                         }
@@ -495,7 +517,6 @@ internal fun V2AmbientRhythmChart(
                         ),
                         cap = StrokeCap.Butt
                     )
-                    val barWidth = ((right - left) / (span + 1f)).coerceAtLeast(1f)
                     val currentPath = if (stepped) null else Path().apply {
                         currentPoints.firstOrNull()?.let { first ->
                             moveTo(first.x, first.y)
@@ -624,23 +645,23 @@ internal fun V2AmbientComparisonTable(
                 color = palette.faint,
                 fontSize = AmbientFont.small,
                 fontFamily = FontFamily.Monospace,
-                modifier = Modifier.weight(1.2f)
+                modifier = Modifier.weight(1.2f).alignByBaseline()
             )
             Text(
-                                                stringResource(R.string.ambient_period_current_short),
+                stringResource(R.string.ambient_period_current_short),
                 color = palette.faint,
                 fontSize = AmbientFont.small,
                 style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).alignByBaseline()
             )
             Text(
-                                                stringResource(R.string.ambient_period_previous_short),
+                stringResource(R.string.ambient_period_previous_short),
                 color = palette.faint,
                 fontSize = AmbientFont.small,
                 style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).alignByBaseline()
             )
             Text(
                 "Δ",
@@ -648,26 +669,27 @@ internal fun V2AmbientComparisonTable(
                 fontSize = AmbientFont.small,
                 fontFamily = FontFamily.Monospace,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(0.9f)
+                modifier = Modifier.weight(0.9f).alignByBaseline()
             )
         }
-                        rows.forEach { (labelRes, values, delta) ->
-                    // `semantics { }` 不是 composable：标签先取成字符串，整句也先在资源里算好（ADR-ARCH-272）。
-                    val labelText = context.getString(labelRes)
-                    val rowA11y = context.getString(
-                        R.string.ambient_row_a11y,
-                        labelText,
-                        values.first,
-                        values.second,
-                        delta.render(LocalContext.current.resources)
-                    )
-                    Row(Modifier.semantics { contentDescription = rowA11y }) {
-                        Text(
-                            labelText,
+        rows.forEach { (labelRes, values, delta) ->
+            // `semantics { }` 不是 composable：标签先取成字符串，整句也先在资源里算好（ADR-ARCH-272）。
+            val labelText = context.getString(labelRes)
+            val rowA11y = context.getString(
+                R.string.ambient_row_a11y,
+                labelText,
+                values.first,
+                values.second,
+                delta.render(LocalContext.current.resources)
+            )
+            // 中文字比等宽数字高一截，按顶摆会差出两三 dp：一行四格都落在同一条基线上。
+            Row(Modifier.semantics { contentDescription = rowA11y }) {
+                Text(
+                    labelText,
                     color = palette.muted,
                     fontSize = AmbientFont.bodyLarge,
                     style = TextStyle(fontFeatureSettings = TABULAR_NUMERALS),
-                    modifier = Modifier.weight(1.2f)
+                    modifier = Modifier.weight(1.2f).alignByBaseline()
                 )
                 Text(
                     values.first,
@@ -675,7 +697,7 @@ internal fun V2AmbientComparisonTable(
                     fontSize = AmbientFont.bodyLarge,
                     fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).alignByBaseline()
                 )
                 Text(
                     values.second,
@@ -683,7 +705,7 @@ internal fun V2AmbientComparisonTable(
                     fontSize = AmbientFont.bodyLarge,
                     fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).alignByBaseline()
                 )
                 Text(
                     delta.render(LocalContext.current.resources),
@@ -692,7 +714,7 @@ internal fun V2AmbientComparisonTable(
                     fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.End,
                     maxLines = 1,
-                    modifier = Modifier.weight(0.9f)
+                    modifier = Modifier.weight(0.9f).alignByBaseline()
                 )
             }
         }

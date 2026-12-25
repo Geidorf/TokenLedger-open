@@ -6124,6 +6124,29 @@ test('安卓一排数字落在同一条基线上，同一级的大数与面板�
   );
 });
 
+test('安卓待机屏：主数的单位一定写得出来，图例有字，额度半环开口朝下', () => {
+  // 单行的大数宽度不够会在字中间断行，被 maxLines 丢掉的正好是末位的单位（1.28M 只剩 1.28）。先量再定字号。
+  const tokenBlock = androidUiDeclaration('V2AmbientTokenBlock');
+  assert.match(tokenBlock, /val measurer = rememberTextMeasurer\(\)/u);
+  assert.match(tokenBlock, /maxWidth\.value \/ \(labelWidthPerSize \+/u);
+  assert.match(tokenBlock, /softWrap = false/u);
+  // 趋势图的 modifier 只管画布那一层，在它上面写 weight 不起作用，下面的图例会被挤到零高。
+  const weightedCharts = androidDashboardUiFiles().flatMap((file) =>
+    [...readSource(file).matchAll(/\bV2TrendChart\(([^{}]*?)\n\s*\)/gu)]
+      .filter((match) => /\.weight\(/u.test(match[1]))
+      .map(() => path.basename(file))
+  );
+  assert.deepEqual(weightedCharts, [], `趋势图占多高由外面的一层定：${weightedCharts.join('；')}`);
+  assert.match(androidUiDeclaration('V2LandscapeWidgetContent'), /V2TrendLegend\(palette, trendCoverage\(/u);
+  // 半环 220°，缺口正对下方：起点按扫过的角度算，两样不会各改各的。
+  assert.match(
+    readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'ambient', 'V2AmbientQuotaComponents.kt')),
+    /const val GAUGE_START = 270f - GAUGE_SWEEP \/ 2f/u
+  );
+  // 月面板里「未来」的小点在数字下面；压在数字上，日子看着像被划掉了。
+  assert.match(androidUiDeclaration('V2CalendarDayCell'), /drawCircle\(dotColor, radius = dotRadiusPx, center = dotCenter\)/u);
+});
+
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */
 function wcagLuminance(argb) {
   const channel = (hex) => {
