@@ -99,6 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Price fields in Settings › Pricing accept a comma as the decimal mark ("1,5"). Previously typing a comma made the browser hand back an empty value, which could clear the price. Something that cannot be read as a price leaves the saved price unchanged and the field is marked until it is fixed.
 - The share dialog now says inside the dialog whether copying, saving or exporting worked, instead of in a message hidden behind it; screen readers announce it.
 - PDFs of weekly and monthly reports keep their layout again, and the daily chart shows its bars. The installed app's security policy was dropping the report's styles; the policy itself is unchanged.
 - Hovering a chart shows names and numbers in separate columns again, and the tip always stays inside the chart instead of being cut off at the top.

@@ -1,3 +1,4 @@
+import { parseNumberInput } from '../../utils/parseNumberInput';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarClock, DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
@@ -55,6 +56,54 @@ function parsePricesText(text: string): PricesConfig | null {
 
 function formatPriceValue(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+}
+
+/**
+ * 读一格手填的单价。单价（美元 / 百万 Token）没有上千的，所以只出现一个点或逗号时一律当小数点：
+ * 「1,5」「1.125」都是一块多，不按千位读。其余写法（「1.234,5」之类）交给全应用共用的规则。
+ * 读不懂或为负时返回 null。
+ */
+function readPrice(raw: string): number | null {
+  const text = raw.normalize('NFKC').replace(/。/g, '.').trim();
+  const value = /^\d*[.,]\d*$/.test(text) && /\d/.test(text)
+    ? Number(text.replace(',', '.'))
+    : parseNumberInput(text)?.value ?? null;
+  return value !== null && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * 单价输入框。不用 `type="number"`：那种框里敲逗号小数（1,5）时浏览器交出空值，会把原来的单价清掉。
+ * 输入过程中框里保留用户敲的原样，读得懂就即时记下；离开时换成记下的数，让人看见读成了多少。
+ */
+function PriceFieldInput({ value, disabled, label, onChange }: {
+  value: unknown;
+  disabled: boolean;
+  label: string;
+  onChange: (value: number | null) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const unreadable = draft !== null && draft.trim() !== '' && readPrice(draft) === null;
+  return (
+    <input
+      className="price-field-input"
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      spellCheck={false}
+      value={draft ?? formatPriceValue(value)}
+      aria-invalid={unreadable || undefined}
+      onChange={(event) => {
+        const text = event.target.value;
+        setDraft(text);
+        if (text.trim() === '') { onChange(null); return; }
+        const price = readPrice(text);
+        if (price !== null) onChange(price);
+      }}
+      onBlur={() => setDraft(null)}
+      disabled={disabled}
+      aria-label={label}
+    />
+  );
 }
 
 function autoDiscoveredFallback(config: PriceModelConfig) {
@@ -167,19 +216,14 @@ export function PricingSection(props: PricingSectionProps) {
     if (props.pricesError || props.pricesLoadError) setPricingExpanded(true);
   }, [props.pricesError, props.pricesLoadError]);
 
-  const updatePriceField = (model: string, field: PriceField, rawValue: string) => {
+  const updatePriceField = (model: string, field: PriceField, value: number | null) => {
     const next = parsePricesText(props.pricesText);
     if (!next) return;
     const modelConfig: PriceModelConfig = { ...(next[model] || {}) };
-    if (rawValue.trim() === '') {
-      delete modelConfig[field];
-    } else {
-      const value = Number(rawValue);
-      if (!Number.isFinite(value) || value < 0) return;
-      modelConfig[field] = value;
-    }
+    if (value === null) delete modelConfig[field];
+    else modelConfig[field] = value;
     if (modelConfig._meta !== undefined) {
-      modelConfig._meta = metaAfterEdit(modelConfig._meta, field, rawValue.trim() !== '');
+      modelConfig._meta = metaAfterEdit(modelConfig._meta, field, value !== null);
     }
     props.onPricesChange(JSON.stringify({ ...next, [model]: modelConfig }, null, 2));
   };
@@ -363,15 +407,11 @@ export function PricingSection(props: PricingSectionProps) {
                         </th>
                         {PRICE_FIELD_KEYS.map((field) => (
                           <td key={field}>
-                            <input
-                              className="price-field-input"
-                              type="number"
-                              min={0}
-                              step="0.000001"
-                              value={formatPriceValue(config[field])}
-                              onChange={(event) => updatePriceField(model, field, event.target.value)}
+                            <PriceFieldInput
+                              value={config[field]}
+                              onChange={(value) => updatePriceField(model, field, value)}
                               disabled={props.busy.prices}
-                              aria-label={`${model} ${PRICE_FIELD_LABELS[field]}`}
+                              label={`${model} ${PRICE_FIELD_LABELS[field]}`}
                             />
                           </td>
                         ))}

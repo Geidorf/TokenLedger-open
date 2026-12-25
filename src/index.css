@@ -2958,6 +2958,10 @@
     box-shadow: 0 0 0 3px var(--color-primary-soft-bg);
   }
 
+  .price-field-input[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
+
   .price-field-input:disabled {
     opacity: 0.58;
   }

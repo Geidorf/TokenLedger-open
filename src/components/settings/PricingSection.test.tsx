@@ -120,6 +120,27 @@ describe('PricingSection', () => {
     const afterBundledEdit = JSON.parse(onPricesChange.mock.calls[1][0]);
     expect(afterBundledEdit['claude-sonnet-5']).toEqual({ ...prices['claude-sonnet-5'], output: 12 });
     expect(afterBundledEdit['future-model-y']).toEqual(prices['future-model-y']);
+
+    // 逗号小数、全角与单个分隔符都按小数读；读不懂时不动原来的单价，离开后框里回到记下的数。
+    const output = screen.getByLabelText('claude-sonnet-5 输出') as HTMLInputElement;
+    const lastOutput = () => JSON.parse(onPricesChange.mock.calls[onPricesChange.mock.calls.length - 1][0])['claude-sonnet-5'].output;
+    expect(output.type).toBe('text');
+    fireEvent.change(output, { target: { value: '1,5' } });
+    expect(lastOutput()).toBe(1.5);
+    expect(output.value).toBe('1,5');
+    fireEvent.change(output, { target: { value: '1.125' } });
+    expect(lastOutput()).toBe(1.125);
+    fireEvent.change(output, { target: { value: '１．５' } });
+    expect(lastOutput()).toBe(1.5);
+    const calls = onPricesChange.mock.calls.length;
+    fireEvent.change(output, { target: { value: '1,5x' } });
+    expect(onPricesChange).toHaveBeenCalledTimes(calls);
+    expect(output).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(output, { target: { value: '-3' } });
+    expect(onPricesChange).toHaveBeenCalledTimes(calls);
+    fireEvent.blur(output);
+    expect(output).not.toHaveAttribute('aria-invalid');
+    expect(output.value).toBe(String(prices['claude-sonnet-5'].output));
   });
 
   it('价格表保存或恢复期间显示动作反馈并锁定重复操作', () => {
