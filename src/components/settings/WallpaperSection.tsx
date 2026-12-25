@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { WallpaperPreview } from './WallpaperPreview';
 import '../../styles/wallpaper-settings.css';
-import { Cloud, Image as ImageIcon, LoaderCircle, Monitor, ShieldAlert, Timer, Trash2 } from 'lucide-react';
+import { Cloud, Image as ImageIcon, Monitor, ShieldAlert, Timer, Trash2 } from 'lucide-react';
 import type { AppSettings, BusyState, GeneralSettingKey, SettingChange } from '../../types';
 import {
   SettingsActionRow,
@@ -13,6 +13,8 @@ import {
 } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
 import { deviceOptionLabel, useLocalDeviceId } from '../../hooks/useLocalDeviceId';
+import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 import { IntervalSelect } from './IntervalSelect';
 
 /** 壁纸刷新间隔的档位（分钟）。桌面默认 1 分钟、锁屏默认 5 分钟；后端下限仍是 15 秒与 30 秒。 */
@@ -74,7 +76,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
 
   return (
     <SettingsSection id="wallpaper" saveMode="wallpaper" title={t('wall.title')}>
-      {consentRequired && (
+      <Disclosure open={consentRequired}>
         <div className="wallpaper-consent" role="alert" aria-busy={activeAction !== null || undefined}>
           <ShieldAlert className="h-5 w-5" aria-hidden="true" />
           <div>
@@ -91,8 +93,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               title={restoreConsentBusy ? t('wall.consent.restoringAria') : t('wall.consent.restore')}
               onClick={() => void runAction('restore-consent', () => props.onConsentDecision(true))}
             >
-              {restoreConsentBusy && <LoaderCircle className="h-4 w-4 animate-spin" />}
-              {restoreConsentBusy ? t('wall.consent.confirming') : t('wall.consent.restore')}
+              <ActionLabel now={restoreConsentBusy && { text: t('wall.consent.confirming') }}>{t('wall.consent.restore')}</ActionLabel>
             </button>
             <button
               className="secondary-inline"
@@ -103,12 +104,11 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               title={disableConsentBusy ? t('wall.consent.disablingAria') : t('wall.consent.disable')}
               onClick={() => void runAction('disable-consent', () => props.onConsentDecision(false))}
             >
-              {disableConsentBusy && <LoaderCircle className="h-4 w-4 animate-spin" />}
-              {disableConsentBusy ? t('wall.consent.disabling') : t('wall.consent.disable')}
+              <ActionLabel now={disableConsentBusy && { text: t('wall.consent.disabling') }}>{t('wall.consent.disable')}</ActionLabel>
             </button>
           </div>
         </div>
-      )}
+      </Disclosure>
       <div className="wallpaper-status" role="status" aria-live="polite">
         <div>
           <span className="wallpaper-status-eyebrow">{t('wall.status.eyebrow')}</span>
@@ -117,9 +117,11 @@ export function WallpaperSection(props: WallpaperSectionProps) {
             ? t(dynamic ? 'wall.status.offDynamic' : 'wall.status.offStatic')
             : t(dynamic ? 'wall.status.dynamicNote' : 'wall.status.staticNote')}</p>
         </div>
-        <span className="wallpaper-state-badge">{busy.settings ? t('wall.saving') : t('wall.localPref')}</span>
+        <span className="wallpaper-state-badge">
+          <ActionLabel now={busy.settings && { text: t('wall.saving') }}>{t('wall.localPref')}</ActionLabel>
+        </span>
       </div>
-      {props.wallpaperError && <p className="wallpaper-error" role="alert">{t(desktopEnabled ? 'wall.error.retry' : 'wall.error.reopen', { error: props.wallpaperError })}</p>}
+      <DisclosureNote className="wallpaper-error" role="alert">{props.wallpaperError && t(desktopEnabled ? 'wall.error.retry' : 'wall.error.reopen', { error: props.wallpaperError })}</DisclosureNote>
       <SettingsCard title={t('wall.desktop.card')}>
         <SettingsGroup>
           <SettingsToggleRow
@@ -132,7 +134,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
             onChange={(checked) => props.onSettingChange('wallpaper_desktop_enabled', checked)}
           />
           {props.showDynamicBackgroundControls && (
-            <fieldset className="wallpaper-mode-options" disabled={actionLocked || consentRequired}>
+            <fieldset className="wallpaper-mode-options tl-held" data-held={actionLocked || consentRequired || undefined} disabled={actionLocked || consentRequired}>
               <legend>{t('wall.style')}</legend>
               <label>
                 <input type="radio" name="wallpaper-mode" value="dynamic" checked={dynamic}
@@ -146,7 +148,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               </label>
             </fieldset>
           )}
-          {!dynamic && <SettingsRow label={t('wall.interval')} hint={t('wall.interval.hint')} icon={Timer}>
+          <Disclosure open={!dynamic} className="settings-fold"><SettingsRow label={t('wall.interval')} hint={t('wall.interval.hint')} icon={Timer}>
             <IntervalSelect
               seconds={appSettings.desktop_interval_secs}
               presetMinutes={WALLPAPER_INTERVAL_MINUTES}
@@ -154,15 +156,15 @@ export function WallpaperSection(props: WallpaperSectionProps) {
               disabled={actionLocked || !desktopEnabled}
               onChange={(seconds) => props.onSettingChange('desktop_interval_secs', seconds)}
             />
-          </SettingsRow>}
-          {dynamic && <p className="wallpaper-note">{t('wall.dynamic.note')}</p>}
+          </SettingsRow></Disclosure>
+          <DisclosureNote className="wallpaper-note">{dynamic && t('wall.dynamic.note')}</DisclosureNote>
           <WallpaperPreview dynamic={dynamic}
             refreshKey={`${appSettings.wallpaper_use_cloud}|${appSettings.wallpaper_device_filter}`} />
           <div className="wallpaper-actions">
             {props.onRefreshWallpaper && <button className="primary-inline" type="button"
               disabled={actionLocked || !desktopEnabled || cloudUnavailable}
               onClick={() => void props.onRefreshWallpaper?.()}>
-              {busy.wallpaper ? t('wall.applying') : t('wall.apply')}
+              <ActionLabel now={busy.wallpaper && { text: t('wall.applying') }}>{t('wall.apply')}</ActionLabel>
             </button>}
           </div>
         </SettingsGroup>
@@ -206,7 +208,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
             <p>{t(cloudUnavailable ? 'wall.source.stillCloud' : 'wall.source.useLocal', { hint: props.cloudWallpaperHint })}</p>
             {props.onOpenCloudSection && <button className="secondary-inline" type="button" onClick={props.onOpenCloudSection}>{t('wall.source.openCloud')}</button>}
           </div>}
-          {appSettings.wallpaper_use_cloud && (
+          <Disclosure open={appSettings.wallpaper_use_cloud} className="settings-fold">
             <SettingsRow label={t('wall.devices')} icon={Monitor}>
               <select
                 className="settings-select"
@@ -223,7 +225,7 @@ export function WallpaperSection(props: WallpaperSectionProps) {
                 ))}
               </select>
             </SettingsRow>
-          )}
+          </Disclosure>
         </SettingsGroup>
       </SettingsCard>
 
@@ -240,8 +242,12 @@ export function WallpaperSection(props: WallpaperSectionProps) {
                 aria-label={cleanupPending ? t('wall.cleanup.pending') : cleanupBusy ? t('wall.cleanup.busyAria') : t('wall.cleanup')}
                 title={cleanupPending ? t('wall.cleanup.pending') : cleanupBusy ? t('wall.cleanup.busyAria') : t('wall.cleanup')}
               >
-                {cleanupBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                {cleanupPending ? t('wall.cleanup.pendingShort') : cleanupBusy ? t('wall.cleanup.busy') : t('wall.cleanup')}
+                <ActionLabel
+                  icon={Trash2}
+                  now={cleanupPending ? { text: t('wall.cleanup.pendingShort'), icon: Trash2 } : cleanupBusy && { text: t('wall.cleanup.busy') }}
+                >
+                  {t('wall.cleanup')}
+                </ActionLabel>
               </button>
             </SettingsActionRow>
           </div>

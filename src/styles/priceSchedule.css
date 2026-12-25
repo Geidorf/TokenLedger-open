@@ -19,8 +19,24 @@
   text-align: right;
 }
 
+.price-schedule-table :is(th, td) { white-space: nowrap; }
+
 .price-schedule-table th:first-child {
+  padding-left: 0;
   text-align: left;
+}
+
+.price-schedule-table :is(th, td):last-child { padding-right: 0; }
+
+/* 起止两个日期放不下时在中间换行，不把「之前」拆成两半。 */
+.price-schedule-table tbody th {
+  white-space: normal;
+  word-break: keep-all;
+}
+
+@media (max-width: 600px) {
+  .price-schedule-table th,
+  .price-schedule-table td { padding-inline: 4px; }
 }
 
 .price-schedule-date {

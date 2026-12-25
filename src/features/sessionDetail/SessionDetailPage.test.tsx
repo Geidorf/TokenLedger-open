@@ -27,7 +27,7 @@ function mockBackend(peerSessions: unknown[] = [{ id: 'sess-2', tool: 'claude', 
 }
 
 describe('SessionDetailPage', () => {
-  beforeEach(() => vi.mocked(invoke).mockReset());
+  beforeEach(() => { vi.mocked(invoke).mockReset(); });
 
   it('显示概要、同类对比、最贵请求与时间线', async () => {
     mockBackend();
@@ -74,5 +74,39 @@ describe('SessionDetailPage', () => {
     expect(await screen.findByText('读取会话失败')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /重新读取/ }));
     expect(await screen.findByText('逐条时间线')).toBeTruthy();
+  });
+
+  it('重新读取时留着已经读到的内容，读到新结果再换', async () => {
+    mockBackend();
+    render(<SessionDetailPage sessionRef={{ sessionId: 'sess-1', tool: 'claude' }} timezone="Asia/Shanghai" onBack={vi.fn()} onOpenRequests={vi.fn()} />);
+    const timeline = await screen.findByText('逐条时间线');
+    await screen.findByText('×2.6');
+
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const answer = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => { await gate; return answer(cmd, args); });
+    const again = screen.getByRole('button', { name: /重新读取/ });
+    again.focus();
+    fireEvent.click(again);
+    expect(again).toHaveAttribute('aria-disabled', 'true');
+    expect(again).toHaveFocus();
+    expect(timeline).toBeInTheDocument();
+    expect(screen.getByText('×2.6')).toBeInTheDocument();
+
+    release();
+    await waitFor(() => expect(again).not.toHaveAttribute('aria-disabled'));
+    expect(screen.getByText('逐条时间线')).toBe(timeline);
+  });
+
+  it('换到另一个会话时不把刚才那个会话的数字留在新标题下', async () => {
+    mockBackend();
+    const page = (sessionId: string) => <SessionDetailPage sessionRef={{ sessionId, tool: 'claude' }} timezone="Asia/Shanghai" onBack={vi.fn()} onOpenRequests={vi.fn()} />;
+    const view = render(page('sess-1'));
+    await screen.findByText('逐条时间线');
+    vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
+    view.rerender(page('sess-2'));
+    expect(screen.queryByText('逐条时间线')).toBeNull();
+    expect(screen.queryByText('≈$1.30')).toBeNull();
   });
 });

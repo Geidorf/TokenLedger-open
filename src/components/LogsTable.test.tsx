@@ -193,7 +193,17 @@ describe('LogsTable', () => {
       writeText.mockRejectedValueOnce(new Error('clipboard denied'));
       fireEvent.click(screen.getByRole('button', { name: '已复制 Session ID' }));
       await waitFor(() => expect(screen.getByRole('button', { name: '复制失败，点击重试 Session ID' })).toBeInTheDocument());
-      expect(screen.getByText('剪贴板不可用，可选择上方完整 ID 后手动复制。')).toBeInTheDocument();
+      // 说明写在按钮左边：按钮留在原处。再试一次期间说明还在，有了结果才换。
+      const hint = screen.getByText('剪贴板不可用，可选择上方完整 ID 后手动复制。');
+      const retry = screen.getByRole('button', { name: '复制失败，点击重试 Session ID' });
+      expect(hint.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      let done = () => {};
+      writeText.mockReturnValueOnce(new Promise<void>((resolve) => { done = resolve; }));
+      fireEvent.click(retry);
+      expect(screen.getByRole('button', { name: '正在复制 Session ID' })).toBeDisabled();
+      expect(hint).toBeInTheDocument();
+      await act(async () => { done(); });
+      expect(hint).not.toBeInTheDocument();
     } finally {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: originalClipboard });
     }
@@ -367,6 +377,41 @@ describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
     expectBusy('正在加载消耗明细', '加载中…');
     expect(button('正在加载消耗明细').querySelector('.animate-spin')).toBeTruthy();
     expectBusy('正在应用明细搜索', '应用中…');
+  });
+
+  it('读失败时数字那一条收掉；再试期间不先撑开，免得把按下的按钮推走', () => {
+    const view = render(<LogsTable {...baseProps} details={details} />);
+    const figures = () => view.container.querySelector('.details-summary');
+    expect(figures()).toBeInTheDocument();
+    view.rerender(<LogsTable {...baseProps} details={null} error="读取失败" />);
+    expect(figures()).toBeNull();
+    view.rerender(<LogsTable {...baseProps} details={null} error="读取失败" loading />);
+    expect(figures()).toBeNull();
+    view.rerender(<LogsTable {...baseProps} details={details} />);
+    expect(figures()).toBeInTheDocument();
+  });
+
+  it('换条件时旧行留在原位并变淡，页头仍写它们的时间段，筛选还能接着改', () => {
+    const week: UsageDetailsResponse = {
+      ...details,
+      meta: { query: { range: 'week', timezone: 'Asia/Shanghai', machines: [], tools: [], models: [], search: null, tokenMode: 'effective' } },
+    };
+    const onFilterChange = vi.fn();
+    const props = { ...baseProps, details: week, onFilterChange, filters: { ...baseProps.filters, tools: ['codex'] } };
+    const view = render(<LogsTable {...props} range="week" />);
+    const frame = view.container.querySelector('.tl-drawer-frame')!;
+    expect(frame).not.toHaveAttribute('data-held');
+
+    view.rerender(<LogsTable {...props} range="month" loading />);
+    expect(view.container.querySelector('.tl-drawer-frame')).toBe(frame);
+    expect(frame).toHaveAttribute('data-held');
+    expect(screen.queryByText('正在读取完整明细与可用筛选项…')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('当前明细范围')).toHaveTextContent('本周');
+    fireEvent.click(screen.getByRole('button', { name: /清除筛选 · .*codex/ }));
+    expect(onFilterChange).toHaveBeenCalledWith('tools', []);
+
+    view.rerender(<LogsTable {...props} range="month" loading={false} />);
+    expect(frame).not.toHaveAttribute('data-held');
   });
 
   it('加载更多与翻页失败后的重试都显示进行中', () => {
@@ -705,7 +750,9 @@ describe('LogsTable 导出与缓存复用率', () => {
 });
 
 describe('LogsTable 后台更新', () => {
-  const next: UsageDetailsResponse = { ...details, totalCount: details.totalCount + 3 };
+  const next: UsageDetailsResponse = {
+    ...details, items: [{ ...details.items[0], id: 900, sessionId: 'just-in' }, ...details.items], totalCount: details.totalCount + 3,
+  };
   let main: HTMLElement;
 
   beforeEach(() => {
@@ -713,20 +760,41 @@ describe('LogsTable 后台更新', () => {
     main.id = 'main-content';
     main.scrollTo = vi.fn() as unknown as typeof main.scrollTo;
     document.body.append(main);
+    sizeWindow(860);
   });
-  afterEach(() => main.remove());
+  afterEach(() => {
+    main.remove();
+    vi.restoreAllMocks();
+  });
+
+  /** 滚动区这么高；卡片从页面 500px 处开始，记录再往下 120px。 */
+  function sizeWindow(height: number) {
+    Object.defineProperty(main, 'clientHeight', { configurable: true, value: height });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const top = this.matches('.logs-panel') ? 500 : this.matches('.log-table > tbody') ? 620 : main.scrollTop;
+      return new DOMRect(0, top - main.scrollTop, 100, 40);
+    });
+  }
 
   function renderTable(shown: UsageDetailsResponse = details) {
     const onApplyUpdate = vi.fn();
     const props = { ...baseProps, details: shown, onApplyUpdate };
     const view = render(<LogsTable {...props} update={null} />, { container: main });
-    return { onApplyUpdate, arrive: () => view.rerender(<LogsTable {...props} update={next} />) };
+    return {
+      onApplyUpdate,
+      arrive: () => view.rerender(<LogsTable {...props} update={next} />),
+      settle: () => view.rerender(<LogsTable {...props} details={next} update={null} />),
+    };
   }
 
-  it('停在第一页顶部、没有展开时直接换上', () => {
-    const { onApplyUpdate, arrive } = renderTable();
+  it('停在第一页顶部、没有展开时直接换上，不出提示，新到的行高亮一下', () => {
+    const { onApplyUpdate, arrive, settle } = renderTable();
     arrive();
     expect(onApplyUpdate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: '有 3 条新记录' })).toBeNull();
+    settle();
+    const rows = [...document.querySelectorAll('.log-table tbody tr')];
+    expect(rows.map((row) => row.classList.contains('is-fresh'))).toEqual([true, ...details.items.map(() => false)]);
   });
 
   it('已滚动时不动，提示条数，点了再换并回到顶部', () => {
@@ -736,7 +804,17 @@ describe('LogsTable 后台更新', () => {
     expect(onApplyUpdate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '有 3 条新记录' }));
     expect(onApplyUpdate).toHaveBeenCalledTimes(1);
-    expect(main.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(main.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+  });
+
+  it('窗口矮到在页首看不见记录时，点了停在表格开头，焦点也在表格上', () => {
+    sizeWindow(480);
+    const { arrive } = renderTable();
+    main.scrollTop = 900;
+    arrive();
+    fireEvent.click(screen.getByRole('button', { name: '有 3 条新记录' }));
+    expect(main.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 488 }));
+    expect(screen.getByRole('region', { name: /明细记录表格/ })).toHaveFocus();
   });
 
   it('展开着一行时不动，展开的行留着', () => {
@@ -749,8 +827,8 @@ describe('LogsTable 后台更新', () => {
   });
 
   it('已加载多页时不动', () => {
-    const more = { ...details.items[0], id: 999, sessionId: 'page-two' };
-    const { onApplyUpdate, arrive } = renderTable({ ...details, items: [...details.items, more] });
+    const older = [998, 999].map((id) => ({ ...details.items[0], id, sessionId: 'page-two' }));
+    const { onApplyUpdate, arrive } = renderTable({ ...details, items: [...details.items, ...older] });
     arrive();
     expect(onApplyUpdate).not.toHaveBeenCalled();
   });

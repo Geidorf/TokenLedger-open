@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { ExternalLink, RefreshCw, Settings, X } from 'lucide-react';
+import { SpinIcon } from '../ActionLabel';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { WIDGET_RANGES, type WidgetRange } from '../../utils/widgetConfig';
 import { useT, type MessageKey } from '../../i18n';
@@ -47,7 +48,7 @@ function IconButtons({ actions, closeKey, busy, staticPreview }: {
   return (
     <>
       {actionSpecs(t, closeKey).map((spec) => {
-        const glyph = <spec.icon size={16} strokeWidth={2} aria-hidden="true" className={spec.key === 'refresh' && busy ? 'animate-spin' : undefined} />;
+        const glyph = spec.key === 'refresh' ? <SpinIcon icon={spec.icon} busy={busy} /> : <spec.icon size={16} aria-hidden="true" />;
         if (staticPreview || !actions) {
           return <span key={spec.key} className="wl-icon-btn">{glyph}</span>;
         }

@@ -12,7 +12,6 @@ const hookState = vi.hoisted(() => ({
   settingsReload: vi.fn(),
   report: null as BudgetStatusReport | null,
   statusLoading: false,
-  statusRefreshing: false,
   statusError: '',
   statusReload: vi.fn(),
 }));
@@ -31,7 +30,6 @@ vi.mock('../../hooks/useBudget', async (importOriginal) => ({
   useBudgetStatus: () => ({
     report: hookState.report,
     loading: hookState.statusLoading,
-    refreshing: hookState.statusRefreshing,
     error: hookState.statusError,
     reload: hookState.statusReload,
   }),
@@ -75,7 +73,6 @@ beforeEach(() => {
   hookState.settingsReload.mockReset();
   hookState.report = report([status('day', 10, 20), status('month', 0, 0, 'ok', 1000)]);
   hookState.statusLoading = false;
-  hookState.statusRefreshing = false;
   hookState.statusError = '';
   hookState.statusReload.mockReset();
 });
@@ -164,12 +161,24 @@ describe('BudgetOverviewCard', () => {
     expect(hookState.statusReload).toHaveBeenCalledOnce();
   });
 
-  it('keeps loading visible while settings retry even after the first read finished', async () => {
-    hookState.settingsLoaded = true;
+  it('keeps a failure in place while its retry is still reading', () => {
+    hookState.settingsError = '读取预算设置失败';
     hookState.settingsReloading = true;
-    render(<BudgetOverviewCard scope="local" />);
-    expect(screen.getByRole('status')).toHaveTextContent('读取预算');
+    const view = render(<BudgetOverviewCard scope="local" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('读取预算设置失败');
+    expect(screen.getByRole('button', { name: '读取预算…' })).toBeDisabled();
     expect(screen.queryByText(/还没有启用的预算/)).not.toBeInTheDocument();
+    view.unmount();
+
+    hookState.settingsError = '';
+    hookState.settingsReloading = false;
+    hookState.report = null;
+    hookState.statusError = '预算用量读取失败';
+    hookState.statusLoading = true;
+    render(<BudgetOverviewCard scope="local" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('预算用量读取失败');
+    expect(screen.getByRole('button', { name: '读取预算…' })).toBeDisabled();
+    expect(screen.queryByText(/读取中/)).not.toBeInTheDocument();
   });
 
   it('shows loading for status before the first successful report, then missing for a missing row', () => {
@@ -177,6 +186,7 @@ describe('BudgetOverviewCard', () => {
     hookState.statusLoading = true;
     const view = render(<BudgetOverviewCard scope="local" />);
     expect(screen.getAllByText(/读取中/)).toHaveLength(2);
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument();
     view.unmount();
 
     hookState.statusLoading = false;
@@ -186,7 +196,6 @@ describe('BudgetOverviewCard', () => {
   });
 
   it('does not keep stale values on a refresh failure', () => {
-    hookState.statusRefreshing = true;
     hookState.statusError = '预算用量读取失败';
     render(<BudgetOverviewCard scope="local" />);
     expect(screen.queryByRole('meter')).not.toBeInTheDocument();

@@ -1,5 +1,6 @@
 import { useBudgetSettings, useBudgetStatus } from '../../hooks/useBudget';
 import { budgetAlerts, budgetReading, budgetRuleTitle } from '../../utils/budgetDisplay';
+import { Disclosure, DisclosureList } from '../Disclosure';
 import { t, useLang } from '../../i18n';
 import '../../styles/budget.css';
 
@@ -12,24 +13,31 @@ export function BudgetAlerts({ scope, onOpenSettings }: { scope: 'local' | 'clou
   const { settings } = useBudgetSettings();
   const { report } = useBudgetStatus(settings);
   const alerts = budgetAlerts(settings, report);
-  if (alerts.length === 0) return null;
   const hidden = alerts.length - SHOWN;
   return (
-    <section className="panel budget-alerts" aria-label={t('budget.alerts.aria')}>
-      {alerts.slice(0, SHOWN).map(({ rule, status }, index) => (
-        <div key={rule.id} className="budget-alerts-row" data-level={status.level}>
-          <strong className="budget-alerts-level">{t(`budget.level.${status.level}`)}</strong>
-          <span className="budget-alerts-title">
-            {scope === 'cloud' ? `${t('budget.overview.cloudSource')} · ` : ''}{budgetRuleTitle(rule)}
-          </span>
-          <span className="budget-alerts-reading">{budgetReading(rule, status)}</span>
-          {index === 0 && onOpenSettings && (
+    <Disclosure open={alerts.length > 0}>
+      {() => (
+        <section className="panel budget-alerts" aria-label={t('budget.alerts.aria')}>
+          <div className="budget-alerts-rows">
+            <DisclosureList items={alerts.slice(0, SHOWN)} idOf={({ rule }) => rule.id}>
+              {({ rule, status }) => (
+                <div className="budget-alerts-row" data-level={status.level}>
+                  <strong className="budget-alerts-level">{t(`budget.level.${status.level}`)}</strong>
+                  <span className="budget-alerts-title">
+                    {scope === 'cloud' ? `${t('budget.overview.cloudSource')} · ` : ''}{budgetRuleTitle(rule)}
+                  </span>
+                  <span className="budget-alerts-reading">{budgetReading(rule, status)}</span>
+                </div>
+              )}
+            </DisclosureList>
+          </div>
+          {onOpenSettings && (
             <button type="button" className="ghost-inline" onClick={onOpenSettings}>
               {hidden > 0 ? t('budget.alerts.more', { count: hidden }) : t('budget.overview.openSettings')}
             </button>
           )}
-        </div>
-      ))}
-    </section>
+        </section>
+      )}
+    </Disclosure>
   );
 }

@@ -1,6 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Cloud, FileDiff, KeyRound, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Bell, Check, Cloud, FileDiff, KeyRound, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type {
   AppSettings,
   BusyState,
@@ -32,16 +32,18 @@ import {
   DangerZone,
   DisclosurePanel,
   SettingsCard,
+  SettingsEmptyRow,
   SettingsGroup,
   SettingsRow,
   SettingsSection,
   SettingsToggleRow,
-  useFirstEnableSignal,
 } from './SettingsPrimitives';
 import type { RequestConfirmation } from '../../utils/confirmation';
 import { quotaClearFeedback, quotaSyncCapacityMessage } from '../../utils/frontendContracts';
 import { QUOTA_ALERT_THRESHOLDS, toggleQuotaAlertThreshold, useQuotaAlertSettings } from '../../hooks/useQuota';
 import { t, useLang } from '../../i18n';
+import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureList, DisclosureNote } from '../Disclosure';
 
 /** 只有 Claude 有一键接入与命令行探测，按这个 ID 往它的卡片里加内容。 */
 const CLAUDE_PROVIDER_ID: LocalQuotaProviderId = 'anthropic-claude-consumer';
@@ -100,7 +102,7 @@ function ClaudeSetupPreviewDialog({ preview, busy, onCancel, onConfirm }: {
             disabled={busy || !preview.changed}
             aria-busy={busy || undefined}
           >
-            {busy ? t('qs.writing') : t('qs.confirmWrite')}
+            <ActionLabel now={busy && { text: t('qs.writing') }}>{t('qs.confirmWrite')}</ActionLabel>
           </button>
         </>
       }
@@ -162,7 +164,7 @@ function QuotaAlertsCard() {
             })}
           </div>
         </SettingsRow>
-        {error && <p className="settings-error" role="alert">{error}</p>}
+        <DisclosureNote className="settings-error" role="alert">{error}</DisclosureNote>
       </SettingsGroup>
     </SettingsCard>
   );
@@ -192,6 +194,7 @@ export function QuotaSection(props: QuotaSectionProps) {
 
   const {
     endpoints: customEndpoints,
+    loaded: customEndpointsLoaded,
     error: customEndpointError,
     busy: customEndpointBusy,
     editingId: customEditingId,
@@ -237,7 +240,8 @@ export function QuotaSection(props: QuotaSectionProps) {
 
   const { installedById } = useQuotaSourceDetections();
 
-  const orphanedCustomProviders = orphanedCustomQuotaProviders(customEndpoints, props.quotaProviders);
+  // 本机配置还没读到时说不出哪条是只剩云端的，不能先列出来再收走。
+  const orphanedCustomProviders = customEndpointsLoaded ? orphanedCustomQuotaProviders(customEndpoints, props.quotaProviders) : [];
 
   // 只服务于「N 分钟前 / N 分钟后重置」这类相对文案，不参与任何请求。
   const [now, setNow] = useState(() => Date.now());
@@ -245,8 +249,6 @@ export function QuotaSection(props: QuotaSectionProps) {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-
-  const syncSignal = useFirstEnableSignal(appSettings.quota_snapshot_sync_enabled);
 
   const quotaSyncRecoveryMessage = quotaSyncCapacityMessage(quotaSyncStatus)
     ?? (quotaSyncStatus.reasonCode === 'quota_sync_remote_clear_incomplete'
@@ -266,7 +268,6 @@ export function QuotaSection(props: QuotaSectionProps) {
     }
   })();
   const quotaSyncBusy = quotaSyncStatus.state === 'syncing';
-  const quotaSyncButtonLabel = quotaSyncBusy ? t('qs.sync.busy') : t('qs.sync.button');
   const quotaSyncButtonAriaLabel = quotaSyncBusy ? t('qs.sync.busyAria') : t('qs.sync.button');
   const quotaSyncActionDisabledReason = busy.settings
     ? t('qs.sync.savingWait')
@@ -329,8 +330,7 @@ export function QuotaSection(props: QuotaSectionProps) {
               aria-busy={claudeSetupAction === 'preview' || undefined}
               onClick={() => void previewClaudeSetup()}
             >
-              {claudeSetupAction === 'preview' && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {claudeSetupAction === 'preview' ? t('qs.reading') : t('qs.claude.setup')}
+              <ActionLabel now={claudeSetupAction === 'preview' && { text: t('qs.reading') }}>{t('qs.claude.setup')}</ActionLabel>
             </button>
           )}
           {claudeBackup && (
@@ -341,13 +341,12 @@ export function QuotaSection(props: QuotaSectionProps) {
               aria-busy={claudeSetupAction === 'restore' || undefined}
               onClick={() => void restoreClaudeSetup()}
             >
-              {claudeSetupAction === 'restore' && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {claudeSetupAction === 'restore' ? t('qs.claude.restoring') : t('qs.claude.restoreOriginal')}
+              <ActionLabel now={claudeSetupAction === 'restore' && { text: t('qs.claude.restoring') }}>{t('qs.claude.restoreOriginal')}</ActionLabel>
             </button>
           )}
         </div>
       </SettingsRow>
-      {claudeSetupError && <p className="settings-error" role="alert">{claudeSetupError}</p>}
+      <DisclosureNote className="settings-error" role="alert">{claudeSetupError}</DisclosureNote>
       <DisclosurePanel title={t('qs.claude.manual')} ariaLabel={t('qs.claude.manualAria')} decorative>
         <p>
           {claudeSetup?.settingsPath
@@ -361,25 +360,33 @@ export function QuotaSection(props: QuotaSectionProps) {
           onClick={copyClaudeStatuslineCommand}
           disabled={!claudeStatuslineReady}
         >
-          {statuslineCopyState === 'copied' ? t('qs.copied') : statuslineCopyState === 'manual' ? t('qs.copyManually') : t('qs.copyAll')}
+          <ActionLabel
+            now={statuslineCopyState === 'copied'
+              ? { text: t('qs.copied'), icon: Check, tone: 'success' }
+              : statuslineCopyState === 'manual' && { text: t('qs.copyManually'), icon: null }}
+          >
+            {t('qs.copyAll')}
+          </ActionLabel>
         </button>
       </DisclosurePanel>
     </>
   );
-  const claudeProbeRow = appSettings.quota_claude_fallback_cli_enabled && (
-    <SettingsRow label={t('qs.claude.probe')} hint={t('qs.claude.probeHint')} wideControl>
-      {claudeSetup && claudeSetup.cliCandidates.length === 0 ? (
-        <span className="settings-value quota-setup-stage quota-setup-stage-blocked">
-          {t('qs.claude.noCli')}
-        </span>
-      ) : (
-        <ul className="quota-cli-candidates">
-          {(claudeSetup?.cliCandidates ?? []).map((candidate) => (
-            <li key={candidate}><code>{candidate}</code></li>
-          ))}
-        </ul>
-      )}
-    </SettingsRow>
+  const claudeProbeRow = (
+    <Disclosure open={appSettings.quota_claude_fallback_cli_enabled}>{() => (
+      <SettingsRow label={t('qs.claude.probe')} hint={t('qs.claude.probeHint')} wideControl>
+        {claudeSetup && claudeSetup.cliCandidates.length === 0 ? (
+          <span className="settings-value quota-setup-stage quota-setup-stage-blocked">
+            {t('qs.claude.noCli')}
+          </span>
+        ) : (
+          <ul className="quota-cli-candidates">
+            {(claudeSetup?.cliCandidates ?? []).map((candidate) => (
+              <li key={candidate}><code>{candidate}</code></li>
+            ))}
+          </ul>
+        )}
+      </SettingsRow>
+    )}</Disclosure>
   );
 
   return (
@@ -391,7 +398,7 @@ export function QuotaSection(props: QuotaSectionProps) {
             <h3>{t('qs.overview.title')}</h3>
             <p>{t('qs.overview.body')}</p>
           </div>
-          <span className={`quota-overview-badge${overview.localConnectedCount + overview.companyEnabledCount > 0 ? ' is-active' : ''}`}>
+          <span className={`quota-overview-badge tl-fade${overview.localConnectedCount + overview.companyEnabledCount > 0 ? ' is-active' : ''}`} data-open={customEndpointsLoaded || undefined}>
             {overview.localAttentionCount > 0
               ? t('qs.overview.needsAttention')
               : overview.localConnectedCount + overview.companyEnabledCount > 0 ? t('qs.overview.someConnected') : t('qs.overview.waiting')}
@@ -409,7 +416,7 @@ export function QuotaSection(props: QuotaSectionProps) {
           <div className="quota-overview-item">
             <span>{t('qs.company')}</span>
             <strong>{overview.companyConfiguredCount > 0 ? `${overview.companyEnabledCount}/${overview.companyConfiguredCount}` : '—'}</strong>
-            <small>{overview.companyConfiguredCount > 0 ? t('qs.overview.companyCount', { configured: overview.companyConfiguredCount, enabled: overview.companyEnabledCount }) : t('qs.overview.noCompany')}</small>
+            <small className="tl-fade" data-open={customEndpointsLoaded || undefined}>{overview.companyConfiguredCount > 0 ? t('qs.overview.companyCount', { configured: overview.companyConfiguredCount, enabled: overview.companyEnabledCount }) : t('qs.overview.noCompany')}</small>
           </div>
           <div className="quota-overview-item">
             <span>{t('qs.sync.title')}</span>
@@ -450,120 +457,116 @@ export function QuotaSection(props: QuotaSectionProps) {
       />
       <SettingsCard title={t('qs.company')}>
         <SettingsGroup>
-          {customEndpoints.length === 0 && (
-            <SettingsRow label={t('qs.custom.empty')} hint={t('qs.custom.emptyHint')}>
-              <span className="settings-value">{t('qs.custom.none')}</span>
-            </SettingsRow>
-          )}
-          {customEndpoints.map((endpoint) => {
-            const toggleBusy = customEndpointActionBusy('toggle', endpoint.id);
-            const deleteBusy = customEndpointActionBusy('delete', endpoint.id);
-            const cloudDeleteBusy = quotaSnapshotProviderBusy(endpoint.providerId);
-            const toggleLabel = endpoint.enabled ? t('qs.custom.disable') : t('qs.custom.enable');
-            const toggleBusyLabel = endpoint.enabled ? t('qs.custom.disabling') : t('qs.custom.enabling');
-            const apiKeyLabel = endpoint.hasApiKey === true
-              ? t('qs.custom.keySaved')
-              : endpoint.hasApiKey === false
-                ? t('qs.custom.keyMissing')
-                : t('qs.custom.keyUnchecked');
-            return (
-              <SettingsRow
-                key={endpoint.id}
-                label={endpoint.displayName}
-                hint={endpoint.url}
-                icon={KeyRound}
-                wideControl
-              >
-              <div className="settings-inline-actions">
-                <span className="settings-value">
-                  {endpoint.enabled ? t('qs.custom.enabled') : t('qs.custom.disabled')} · {apiKeyLabel} · {endpoint.schemaVerified ? t('qs.custom.schemaVerified') : t('qs.custom.schemaUnverified')}
-                </span>
-                <button
-                  className="secondary-inline"
-                  type="button"
-                  disabled={customEndpointBusy || busy.settings}
-                  onClick={() => void toggleCustomEndpoint(endpoint)}
-                  aria-label={toggleBusy ? `${toggleBusyLabel} ${endpoint.displayName}` : `${toggleLabel} ${endpoint.displayName}`}
-                  aria-busy={toggleBusy || undefined}
-                  title={toggleBusy ? `${toggleBusyLabel} ${endpoint.displayName}` : `${toggleLabel} ${endpoint.displayName}`}
+          <SettingsEmptyRow loaded={customEndpointsLoaded} empty={customEndpoints.length === 0} label={t('qs.custom.empty')} hint={t('qs.custom.emptyHint')}>
+            <span className="settings-value">{t('qs.custom.none')}</span>
+          </SettingsEmptyRow>
+          <DisclosureList className="settings-fold" items={customEndpoints} idOf={(endpoint) => endpoint.id} ready={customEndpointsLoaded}>
+            {(endpoint) => {
+              const toggleBusy = customEndpointActionBusy('toggle', endpoint.id);
+              const deleteBusy = customEndpointActionBusy('delete', endpoint.id);
+              const cloudDeleteBusy = quotaSnapshotProviderBusy(endpoint.providerId);
+              const toggleLabel = endpoint.enabled ? t('qs.custom.disable') : t('qs.custom.enable');
+              const toggleBusyLabel = endpoint.enabled ? t('qs.custom.disabling') : t('qs.custom.enabling');
+              const apiKeyLabel = endpoint.hasApiKey === true
+                ? t('qs.custom.keySaved')
+                : endpoint.hasApiKey === false
+                  ? t('qs.custom.keyMissing')
+                  : t('qs.custom.keyUnchecked');
+              return (
+                <SettingsRow
+                  label={endpoint.displayName}
+                  hint={endpoint.url}
+                  icon={KeyRound}
+                  wideControl
                 >
-                  {toggleBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {toggleBusy ? t('qs.working') : toggleLabel}
-                </button>
-                <button
-                  className="secondary-inline"
-                  type="button"
-                  disabled={customEndpointBusy || busy.settings}
-                  onClick={() => editCustomEndpoint(endpoint)}
-                  aria-label={t('qs.custom.editAria', { name: endpoint.displayName })}
-                  title={t('qs.custom.editAria', { name: endpoint.displayName })}
-                >
-                  {t('qs.edit')}
-                </button>
-                <button
-                  className="secondary-inline"
-                  type="button"
-                  disabled={customEndpointBusy || busy.settings || !cloudStatus.authenticated || quotaSnapshotBusy}
-                  onClick={(event: ReactMouseEvent<HTMLButtonElement>) => void runDeleteQuotaSnapshot(
-                    endpoint.providerId,
-                    'api-organization',
-                    event.currentTarget,
-                  )}
-                  aria-label={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: endpoint.displayName })}
-                  aria-busy={cloudDeleteBusy || undefined}
-                  title={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: endpoint.displayName })}
-                >
-                  {cloudDeleteBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {cloudDeleteBusy ? t('qs.deleting') : t('qs.cloudDelete.button')}
-                </button>
-                <button
-                  className="danger-inline"
-                  type="button"
-                  disabled={customEndpointBusy || busy.settings}
-                  onClick={() => void deleteCustomEndpoint(endpoint)}
-                  aria-label={t(deleteBusy ? 'qs.localDelete.busyAria' : 'qs.localDelete.aria', { name: endpoint.displayName })}
-                  aria-busy={deleteBusy || undefined}
-                  title={t(deleteBusy ? 'qs.localDelete.busyAria' : 'qs.localDelete.aria', { name: endpoint.displayName })}
-                >
-                  {deleteBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {deleteBusy ? t('qs.deleting') : t('qs.localDelete.button')}
-                </button>
-              </div>
-              </SettingsRow>
-            );
-          })}
-          {orphanedCustomProviders.map((provider) => {
-            const cloudDeleteBusy = quotaSnapshotProviderBusy(provider.providerId);
-            return (
-              <SettingsRow
-                key={provider.providerId}
-                label={provider.displayName}
-                hint={t('qs.orphan.hint')}
-                icon={Cloud}
-                wideControl
-              >
                 <div className="settings-inline-actions">
-                  <span className="settings-value">{t('qs.orphan.cloudHistory')}</span>
+                  <span className="settings-value">
+                    {endpoint.enabled ? t('qs.custom.enabled') : t('qs.custom.disabled')} · {apiKeyLabel} · {endpoint.schemaVerified ? t('qs.custom.schemaVerified') : t('qs.custom.schemaUnverified')}
+                  </span>
                   <button
-                    className="danger-inline"
+                    className="secondary-inline"
+                    type="button"
+                    disabled={customEndpointBusy || busy.settings}
+                    onClick={() => void toggleCustomEndpoint(endpoint)}
+                    aria-label={toggleBusy ? `${toggleBusyLabel} ${endpoint.displayName}` : `${toggleLabel} ${endpoint.displayName}`}
+                    aria-busy={toggleBusy || undefined}
+                    title={toggleBusy ? `${toggleBusyLabel} ${endpoint.displayName}` : `${toggleLabel} ${endpoint.displayName}`}
+                  >
+                    <ActionLabel now={toggleBusy && { text: t('qs.working') }}>{toggleLabel}</ActionLabel>
+                  </button>
+                  <button
+                    className="secondary-inline"
+                    type="button"
+                    disabled={customEndpointBusy || busy.settings}
+                    onClick={() => editCustomEndpoint(endpoint)}
+                    aria-label={t('qs.custom.editAria', { name: endpoint.displayName })}
+                    title={t('qs.custom.editAria', { name: endpoint.displayName })}
+                  >
+                    {t('qs.edit')}
+                  </button>
+                  <button
+                    className="secondary-inline"
                     type="button"
                     disabled={customEndpointBusy || busy.settings || !cloudStatus.authenticated || quotaSnapshotBusy}
                     onClick={(event: ReactMouseEvent<HTMLButtonElement>) => void runDeleteQuotaSnapshot(
-                      provider.providerId,
+                      endpoint.providerId,
                       'api-organization',
                       event.currentTarget,
                     )}
-                    aria-label={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: provider.displayName })}
+                    aria-label={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: endpoint.displayName })}
                     aria-busy={cloudDeleteBusy || undefined}
-                    title={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: provider.displayName })}
+                    title={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: endpoint.displayName })}
                   >
-                    {cloudDeleteBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                    {cloudDeleteBusy ? t('qs.deleting') : t('qs.orphan.delete')}
+                    <ActionLabel now={cloudDeleteBusy && { text: t('qs.deleting') }}>{t('qs.cloudDelete.button')}</ActionLabel>
+                  </button>
+                  <button
+                    className="danger-inline"
+                    type="button"
+                    disabled={customEndpointBusy || busy.settings}
+                    onClick={() => void deleteCustomEndpoint(endpoint)}
+                    aria-label={t(deleteBusy ? 'qs.localDelete.busyAria' : 'qs.localDelete.aria', { name: endpoint.displayName })}
+                    aria-busy={deleteBusy || undefined}
+                    title={t(deleteBusy ? 'qs.localDelete.busyAria' : 'qs.localDelete.aria', { name: endpoint.displayName })}
+                  >
+                    <ActionLabel now={deleteBusy && { text: t('qs.deleting') }}>{t('qs.localDelete.button')}</ActionLabel>
                   </button>
                 </div>
-              </SettingsRow>
-            );
-          })}
+                </SettingsRow>
+              );
+            }}
+          </DisclosureList>
+          <DisclosureList className="settings-fold" items={orphanedCustomProviders} idOf={(provider) => provider.providerId} ready={customEndpointsLoaded}>
+            {(provider) => {
+              const cloudDeleteBusy = quotaSnapshotProviderBusy(provider.providerId);
+              return (
+                <SettingsRow
+                  label={provider.displayName}
+                  hint={t('qs.orphan.hint')}
+                  icon={Cloud}
+                  wideControl
+                >
+                  <div className="settings-inline-actions">
+                    <span className="settings-value">{t('qs.orphan.cloudHistory')}</span>
+                    <button
+                      className="danger-inline"
+                      type="button"
+                      disabled={customEndpointBusy || busy.settings || !cloudStatus.authenticated || quotaSnapshotBusy}
+                      onClick={(event: ReactMouseEvent<HTMLButtonElement>) => void runDeleteQuotaSnapshot(
+                        provider.providerId,
+                        'api-organization',
+                        event.currentTarget,
+                      )}
+                      aria-label={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: provider.displayName })}
+                      aria-busy={cloudDeleteBusy || undefined}
+                      title={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: provider.displayName })}
+                    >
+                      <ActionLabel now={cloudDeleteBusy && { text: t('qs.deleting') }}>{t('qs.orphan.delete')}</ActionLabel>
+                    </button>
+                  </div>
+                </SettingsRow>
+              );
+            }}
+          </DisclosureList>
 
           <form onSubmit={saveCustomEndpoint}>
             <SettingsRow
@@ -619,19 +622,18 @@ export function QuotaSection(props: QuotaSectionProps) {
                   aria-label={customEndpointSaveLabel}
                   title={customEndpointSaveTitle}
                 >
-                  {customEndpointSaveBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {customEndpointSaveBusy ? t('qs.saving') : customEditingId ? t('qs.custom.saveRefresh') : t('qs.custom.addRefresh')}
+                  <ActionLabel now={customEndpointSaveBusy && { text: t('qs.saving') }}>{customEditingId ? t('qs.custom.saveRefresh') : t('qs.custom.addRefresh')}</ActionLabel>
                 </button>
                 {customEditingId && (
-                  <button className="secondary-inline" type="button" disabled={customEndpointBusy} onClick={resetCustomEditor}>
+                  <button className="secondary-inline tl-arrive" type="button" disabled={customEndpointBusy} onClick={resetCustomEditor}>
                     {t('qs.custom.cancelEdit')}
                   </button>
                 )}
               </div>
             </SettingsRow>
           </form>
-          {customEndpointError && <p className="settings-error" role="alert">{customEndpointError}</p>}
-          <DisclosurePanel ariaLabel={t('qs.custom.boundary')} openSignal={customEndpoints.length + orphanedCustomProviders.length}>
+          <DisclosureNote className="settings-error" role="alert">{customEndpointError}</DisclosureNote>
+          <DisclosurePanel ariaLabel={t('qs.custom.boundary')} openSignal={customEndpoints.length} ready={customEndpointsLoaded}>
             <p>{t('qs.custom.boundary1')}</p>
             <p>{t('qs.custom.boundary2')}</p>
             <p>{t('qs.custom.boundary3a')}<code>Authorization: Bearer</code>{t('qs.custom.boundary3b')}</p>
@@ -680,11 +682,10 @@ export function QuotaSection(props: QuotaSectionProps) {
               title={quotaSyncButtonTitle}
               disabled={busy.settings || !appSettings.quota_snapshot_sync_enabled || quotaSyncBusy}
             >
-              <RefreshCw className={`h-4 w-4 ${quotaSyncBusy ? 'animate-spin' : ''}`} />
-              {quotaSyncButtonLabel}
+              <ActionLabel icon={RefreshCw} now={quotaSyncBusy && { text: t('qs.sync.busy') }}>{t('qs.sync.button')}</ActionLabel>
             </button>
           </SettingsRow>
-          <DisclosurePanel ariaLabel={t('qs.sync.boundary')} openSignal={syncSignal}>
+          <DisclosurePanel ariaLabel={t('qs.sync.boundary')} openSignal={Number(appSettings.quota_snapshot_sync_enabled)}>
             <p>{t('qs.sync.boundary1')}</p>
             <p>{t('qs.sync.boundary2')}</p>
             <p>{t('qs.sync.boundary3')}</p>
@@ -715,8 +716,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                       aria-busy={cloudDeleteBusy || undefined}
                       title={t(cloudDeleteBusy ? 'qs.cloudDelete.busyAria' : 'qs.cloudDelete.aria', { name: displayName })}
                     >
-                      {cloudDeleteBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                      {cloudDeleteBusy ? t('qs.deleting') : t('qs.cloudDelete.aria', { name: displayName })}
+                      <ActionLabel now={cloudDeleteBusy && { text: t('qs.deleting') }}>{t('qs.cloudDelete.aria', { name: displayName })}</ActionLabel>
                     </button>
                   );
                 })}
@@ -729,8 +729,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                   aria-busy={quotaSnapshotAllBusy || undefined}
                   title={quotaSnapshotAllBusy ? t('qs.snapshots.deletingAll') : t('qs.snapshots.deleteAll')}
                 >
-                  {quotaSnapshotAllBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                  {quotaSnapshotAllBusy ? t('qs.deleting') : t('qs.snapshots.deleteAll')}
+                  <ActionLabel now={quotaSnapshotAllBusy && { text: t('qs.deleting') }}>{t('qs.snapshots.deleteAll')}</ActionLabel>
                 </button>
               </div>
             </SettingsRow>

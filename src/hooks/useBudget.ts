@@ -35,10 +35,12 @@ export function useBudgetSettings() {
     if (!mounted.current) return;
     const requestId = beginRequest(loadId);
     setLoading(true);
-    setError('');
     invoke<unknown>('get_budget_settings')
       .then((value) => {
-        if (isCurrentRequest(loadId, requestId)) setSettings(parseBudgetSettings(value));
+        if (!isCurrentRequest(loadId, requestId)) return;
+        setSettings(parseBudgetSettings(value));
+        // 重试期间上一次的错误留在原位，读到了才撤。
+        setError('');
       })
       .catch((cause: unknown) => {
         reportError(cause, 'budget-settings');
@@ -92,7 +94,7 @@ export function useBudgetStatus(revision: unknown) {
       revision,
       report: previous.revision === revision ? previous.report : null,
       pending: true,
-      error: '',
+      error: previous.revision === revision ? previous.error : '',
     }));
     invoke<unknown>('get_budget_status')
       .then((value) => {
@@ -134,7 +136,6 @@ export function useBudgetStatus(revision: unknown) {
   return {
     report,
     loading: pending && report === null,
-    refreshing: pending && report !== null,
     error: current ? state.error : '',
     reload,
   };

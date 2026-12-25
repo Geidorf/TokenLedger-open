@@ -153,6 +153,25 @@ describe('BudgetSection', () => {
     expect(vi.mocked(invoke).mock.calls.some(([name]) => name === 'set_budget_settings')).toBe(false);
   });
 
+  it('writes why a save failed next to the control that was pressed', async () => {
+    render(<BudgetSection />);
+    await screen.findByRole('meter');
+    const answer = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'set_budget_settings') throw new Error('disk full');
+      return answer(command, args);
+    });
+    const submit = screen.getByRole('button', { name: '添加预算' });
+    fireEvent.change(screen.getByLabelText('预算上限'), { target: { value: '5' } });
+    fireEvent.click(submit);
+    expect(submit.closest('form')).toContainElement(await screen.findByRole('alert'));
+
+    fireEvent.click(await screen.findByRole('button', { name: '停用' }));
+    const reason = await screen.findByRole('alert');
+    expect(submit.closest('form')).not.toContainElement(reason);
+    expect(reason.closest('.settings-group')).toContainElement(screen.getByRole('button', { name: '停用' }));
+  });
+
   const typeLimit = (value: string) => fireEvent.change(screen.getByLabelText('预算上限'), { target: { value } });
   const submitAdd = () => fireEvent.click(screen.getByRole('button', { name: '添加预算' }));
 

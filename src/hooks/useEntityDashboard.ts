@@ -68,23 +68,20 @@ export function useEntityDashboard({
   changeTab,
 }: UseEntityDashboardProps) {
   const [entitySelection, setEntitySelection] = useState<EntitySelection | null>(null);
-  const [entityDashboard, setEntityDashboard] = useState<EntityDashboard | null>(null);
+  // 结果记着是哪一次选择的：换了选择就不再算数，重试期间上一次的错误先留着。
+  const [settled, setSettled] = useState<{ selection: EntitySelection; dashboard?: EntityDashboard; error?: LocalizedText } | null>(null);
   const [entityLoading, setEntityLoading] = useState(false);
-  const [entityError, setEntityError] = useState<LocalizedText | null>(null);
   const [entityRetryNonce, setEntityRetryNonce] = useState(0);
   const entityRequestId = useRef(0);
 
   useEffect(() => {
     if (!entitySelection) {
       invalidateRequest(entityRequestId);
-      setEntityDashboard(null);
-      setEntityError(null);
+      setSettled(null);
       return;
     }
     const requestId = beginRequest(entityRequestId);
     setEntityLoading(true);
-    setEntityError(null);
-    setEntityDashboard(null);
     const entity = normalizeEntitySelector({ kind: entitySelection.kind, id: entitySelection.name });
     const canonicalQuery = normalizeStatsQuery({
       range,
@@ -119,13 +116,11 @@ export function useEntityDashboard({
         )) {
           throw new LocalizedError({ key: 'entity.historyEchoMismatch' });
         }
-        setEntityDashboard(response);
+        setSettled({ selection: entitySelection, dashboard: response });
       })
       .catch((err) => {
         if (!isCurrentRequest(entityRequestId, requestId)) return;
-        setEntityError(err instanceof LocalizedError
-          ? err.localized
-          : { text: errorMessage(err) });
+        setSettled({ selection: entitySelection, error: err instanceof LocalizedError ? err.localized : { text: errorMessage(err) } });
       })
       .finally(() => {
         if (isCurrentRequest(entityRequestId, requestId)) setEntityLoading(false);
@@ -139,8 +134,7 @@ export function useEntityDashboard({
   const resetEntity = useCallback(() => {
     invalidateEntity();
     setEntitySelection(null);
-    setEntityDashboard(null);
-    setEntityError(null);
+    setSettled(null);
   }, [invalidateEntity]);
 
   const openEntity = useCallback((kind: EntityKind, name: string, tool?: string, machine?: string) => {
@@ -217,12 +211,13 @@ export function useEntityDashboard({
     });
   }, [entitySelection]);
 
+  const current = settled?.selection === entitySelection ? settled : null;
   return {
     entitySelection,
     setEntitySelection,
-    entityDashboard,
+    entityDashboard: current?.dashboard ?? null,
     entityLoading,
-    entityError,
+    entityError: current?.error ?? null,
     setEntityRetryNonce,
     invalidateEntity,
     resetEntity,

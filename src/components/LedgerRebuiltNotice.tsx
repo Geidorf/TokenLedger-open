@@ -5,6 +5,7 @@ import { getLang, useT } from '../i18n';
 import { errorText } from '../utils/errorText';
 import { formatLocalDateTime, formatNum } from '../utils/format';
 import { ledgerLossText, requestBackupRestoreFocus, type DatabaseRepairNotice } from '../utils/ledgerRepair';
+import { Disclosure, DisclosureNote } from './Disclosure';
 import '../styles/ledger-rebuilt-notice.css';
 
 /**
@@ -26,11 +27,9 @@ export function LedgerRebuiltNotice({ onOpenBackup }: { onOpenBackup: () => void
     return () => { current = false; };
   }, []);
 
-  if (!notice) return null;
-
-  const dismiss = async () => {
+  const dismiss = async (at: string) => {
     try {
-      await invoke('local_backup_dismiss_repair', { at: notice.at });
+      await invoke('local_backup_dismiss_repair', { at });
       setNotice(null);
     } catch (cause) {
       setError(errorText(cause, t('ledgerRepair.dismissFailed')));
@@ -42,34 +41,36 @@ export function LedgerRebuiltNotice({ onOpenBackup }: { onOpenBackup: () => void
   };
 
   return (
-    <section className="ledger-rebuilt-notice" aria-labelledby={titleId}>
-      <span className="ledger-rebuilt-notice-icon" aria-hidden="true">
-        <DatabaseBackup className="h-4 w-4" />
-      </span>
-      <div className="ledger-rebuilt-notice-body">
-        <h2 className="ledger-rebuilt-notice-title" id={titleId}>{t('ledgerRepair.title')}</h2>
-        <p>
-          {t('ledgerRepair.summary', {
-            at: formatLocalDateTime(notice.at, getLang(), 'full', notice.at),
-            rows: formatNum(notice.rowsRecovered),
-            loss: ledgerLossText(notice.rowsUnreadable),
-          })}
-          {notice.rowsUnreadable !== 0 && t('ledgerRepair.next')}
-        </p>
-        <p className="ledger-rebuilt-notice-file">
-          {t('ledgerRepair.original')} <code>{notice.damagedCopy}</code>
-        </p>
-        {error && <p role="alert">{error}</p>}
-        <div className="ledger-rebuilt-notice-actions">
-          <button className="primary-inline" type="button" onClick={openBackup}>
-            <RotateCcw className="h-4 w-4" />
-            {t('ledgerRepair.restore')}
-          </button>
-          <button className="secondary-inline" type="button" onClick={() => void dismiss()}>
-            {t('ledgerRepair.dismiss')}
-          </button>
+    <Disclosure open={notice !== null} ready={notice !== null}>{() => notice && (
+      <section className="ledger-rebuilt-notice" aria-labelledby={titleId}>
+        <span className="ledger-rebuilt-notice-icon" aria-hidden="true">
+          <DatabaseBackup className="h-4 w-4" />
+        </span>
+        <div className="ledger-rebuilt-notice-body">
+          <h2 className="ledger-rebuilt-notice-title" id={titleId}>{t('ledgerRepair.title')}</h2>
+          <p>
+            {t('ledgerRepair.summary', {
+              at: formatLocalDateTime(notice.at, getLang(), 'full', notice.at),
+              rows: formatNum(notice.rowsRecovered),
+              loss: ledgerLossText(notice.rowsUnreadable),
+            })}
+            {notice.rowsUnreadable !== 0 && t('ledgerRepair.next')}
+          </p>
+          <p className="ledger-rebuilt-notice-file">
+            {t('ledgerRepair.original')} <code>{notice.damagedCopy}</code>
+          </p>
+          <DisclosureNote role="alert">{error}</DisclosureNote>
+          <div className="ledger-rebuilt-notice-actions">
+            <button className="primary-inline" type="button" onClick={openBackup}>
+              <RotateCcw className="h-4 w-4" />
+              {t('ledgerRepair.restore')}
+            </button>
+            <button className="secondary-inline" type="button" onClick={() => void dismiss(notice.at)}>
+              {t('ledgerRepair.dismiss')}
+            </button>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    )}</Disclosure>
   );
 }

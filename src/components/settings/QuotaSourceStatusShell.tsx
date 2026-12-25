@@ -9,9 +9,10 @@
 // 语义，调用方传 `tone` 进来，这里不替它们合并。
 
 import type { ReactNode } from 'react';
-import { Info } from 'lucide-react';
 import { t } from '../../i18n';
 import { formatSourceAsOf } from '../../utils/quotaSourceView';
+import { Disclosure } from '../Disclosure';
+import { InfoTip } from '../InfoTip';
 
 export type QuotaSourceTone = 'pending' | 'waiting' | 'ready' | 'blocked';
 
@@ -36,7 +37,7 @@ export function QuotaSourceStatusShell({
   name: string;
   /** 说明段里、句子之后的动作：安装入口、读取按钮。 */
   actions?: ReactNode;
-  /** 说明段之后的内容：额度窗口或余额列表。 */
+  /** 说明段之后的内容：额度窗口或余额列表。没有时为假值，读到了再展开。 */
   children?: ReactNode;
 }) {
   return (
@@ -50,15 +51,11 @@ export function QuotaSourceStatusShell({
       <div className="quota-source-message">
         <p>
           {sentence}
-          {detail && (
-            <span className="quota-source-info" role="note" tabIndex={0} title={detail} aria-label={t('qs.detailAria', { name, detail })}>
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
-          )}
+          {detail && <InfoTip label={t('qs.detailAria', { name })}>{detail}</InfoTip>}
         </p>
         {actions}
       </div>
-      {children}
+      <Disclosure open={Boolean(children)}>{children}</Disclosure>
     </div>
   );
 }

@@ -1,20 +1,24 @@
 /* 网关请求日志：筛选条、表格行展开详情、实时尾随高亮。只用设计令牌。 */
 .mw-log-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mw-log-toolbar .mw-native-select { max-width: 220px; }
+/* 选项跟着第一次读取一起到，先留够常见名字的宽，到了不把后面的控件挤到下一行。 */
+.mw-log-toolbar .mw-log-facet { min-width: 120px; }
+.mw-log-toolbar .mw-log-facet.is-model { width: 220px; }
 .mw-log-search { flex: 1 1 220px; min-width: 180px; }
 .mw-log-actions { display: flex; gap: 6px; margin-left: auto; }
-.mw-log-summary { margin: 10px 0 6px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.mw-log-summary { margin: 10px 0 6px; display: flex; min-height: 18px; align-items: center; gap: 4px; flex-wrap: wrap; }
+/* 点击区 44px 高，用负外边距抵掉，不撑高这一行。 */
 .mw-log-toggle {
-  background: none; border: 0; padding: 0; font: inherit; color: var(--color-text-primary);
-  cursor: pointer; text-decoration: underline dotted var(--color-text-tertiary); text-underline-offset: 3px;
-  font-variant-numeric: tabular-nums;
+  display: inline-flex; min-height: 44px; align-items: center; gap: 4px; margin: -7px 0 -7px -6px; padding: 0 8px 0 4px;
+  border: 0; border-radius: var(--radius-xs); background: none; font: inherit; color: var(--color-text-primary);
+  cursor: pointer; font-variant-numeric: tabular-nums; 
 }
-.mw-log-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-xs); }
+.mw-log-toggle > .tl-chevron { color: var(--color-text-tertiary); }
+.mw-log-toggle:hover, .mw-log-toggle:hover > .tl-chevron { color: var(--color-primary); }
+.mw-log-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .mw-log-inline-chip { margin-left: 6px; vertical-align: middle; }
-.mw-log-row.is-open > td { background: var(--color-bg-subtle); }
-.mw-log-row.is-fresh > td { animation: tl-fresh var(--motion-live) var(--ease-out-quart); }
+.mw-table .mw-log-row.is-open, .mw-log-detail-row .tl-drawer-sheet { background: var(--color-bg-subtle); }
 .mw-log-live { color: var(--color-danger); animation: tl-pulse var(--motion-live) var(--ease-loop) infinite; }
-.mw-table .mw-log-detail-row > td { padding-top: 0; background: var(--color-bg-subtle); }
 .mw-log-detail {
   position: sticky; left: 0; max-width: 960px;
   display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 20px; padding: 8px 4px 12px;
@@ -33,6 +37,10 @@
 .mw-log-attempt-error { color: var(--color-danger-text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .mw-log-facts { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 12px; font-size: var(--font-size-xs); }
 .mw-log-facts.is-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mw-log-line { grid-column: 1 / -1; }
+/* 按钮的 44px 命中区伸进上下空处，这一行只占它看得见的高度。 */
+.mw-log-line .mw-btn { margin: -6px 0 -6px 4px; }
+.mw-log-session-hint { display: block; margin-top: 2px; }
 .mw-log-facts dt { color: var(--color-text-tertiary); }
 .mw-log-facts dd { margin: 0; color: var(--color-text-primary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .mw-log-context-bar { display: flex; height: 8px; border-radius: var(--radius-xs); overflow: hidden; background: var(--color-bg-panel); }

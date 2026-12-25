@@ -9,6 +9,7 @@ import { MAX_CUSTOM_RANGE_DAYS, validateCustomRange } from '../utils/frontendCon
 import { formatCustomRangeLabel } from '../utils/rangeDisplay';
 import { FOCUSABLE_SELECTOR, focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
 import { t, useLang, type MessageKey } from '../i18n';
+import { DisclosureNote } from './Disclosure';
 import { useExitTransition } from '../hooks/useExitTransition';
 
 const RANGE_OPTIONS: Array<[RangeKey, MessageKey]> = [
@@ -275,7 +276,7 @@ export function RangeControl({ range, customRange = null, onRangeChange, now = d
                 />
               </label>
             </div>
-            {customError && <p className="custom-range-error" role="alert">{customError}</p>}
+            <DisclosureNote className="custom-range-error" role="alert">{customError}</DisclosureNote>
             <div className="custom-range-actions">
               <span className="custom-range-hint">{t('range.hint', { days: MAX_CUSTOM_RANGE_DAYS })}</span>
               <button type="button" className="custom-range-apply" onClick={submitCustomDraft}>{t('range.apply')}</button>

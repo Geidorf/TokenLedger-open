@@ -83,10 +83,8 @@
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
   text-align: left;
-  transition: color var(--motion-hover) var(--ease-out-quart), background-color var(--motion-hover) var(--ease-out-quart);
 }
 .settings-directory-list > button:hover {
-  background: var(--color-bg-hover-soft);
   color: var(--color-text-primary);
 }
 .settings-directory-list > button.is-active {

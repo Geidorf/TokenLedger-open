@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { WidgetLayout } from '../../utils/widgetConfig';
 import type { MetricChange } from '../../utils/metricChange';
 import {
@@ -16,6 +16,8 @@ import {
 import { LedgerRing } from './LedgerRing';
 import { ToolComposition } from './ToolComposition';
 import { TrendSpark } from './TrendSpark';
+import { useAwaited } from '../../hooks/useAwaited';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { t } from '../../i18n';
 
 /**
@@ -42,6 +44,15 @@ interface LedgerCardProps {
   noticeActions?: QuotaNoticeActions | null;
   /** 桌面小组件的悬停工具条。 */
   toolbar?: ReactNode;
+  /** 换了范围、新的一段还没读到：画的仍是上一段（标题写它自己的范围），等得久了变淡。 */
+  held?: boolean;
+}
+
+/** 四种板式共用的来去：`entry` 给第一次读到的统计，`quotaEntry` 给第一次读到的额度，`held` 给跟着范围走的部分。 */
+interface LayoutProps extends Omit<LedgerCardProps, 'layout' | 'held'> {
+  entry: string;
+  quotaEntry: string;
+  held: { 'data-held'?: true };
 }
 
 export function Status({ status, className = '' }: { status: CardStatus; className?: string }) {
@@ -57,10 +68,10 @@ export function Status({ status, className = '' }: { status: CardStatus; classNa
 }
 
 /** 较上期同期胶囊：中性色，不用红绿表达好坏；读屏读完整句子（与看板 KPI 同一个 description）。 */
-export function ChangeChip({ change, short = false }: { change: MetricChange | null; short?: boolean }) {
+export function ChangeChip({ change, short = false, className = '' }: { change: MetricChange | null; short?: boolean; className?: string }) {
   if (!change) return null;
   return (
-    <span className="wl-chip" data-direction={change.direction ?? 'none'}>
+    <span className={`wl-chip${className}`} data-direction={change.direction ?? 'none'}>
       <span aria-hidden="true">{short ? change.headline : `${change.headline} ${change.period}`}</span>
       <span className="sr-only">{change.description}</span>
     </span>
@@ -96,7 +107,7 @@ export function QuotaNotice({ quota, actions, ringSize }: {
   ringSize: 44 | 64 | 92;
 }) {
   if (quota.kind === 'loading') {
-    return <div className="wl-notice" role="status"><span>{t('widgetCard.quotaReading')}</span></div>;
+    return <div className="wl-notice tl-late" role="status"><span>{t('widgetCard.quotaReading')}</span></div>;
   }
   if (quota.kind === 'failed') {
     // 整次读取失败：虚线空槽 + 「不可用」，与「没有来源」分开，不给「去授权」按钮
@@ -124,6 +135,18 @@ export function QuotaNotice({ quota, actions, ringSize }: {
   );
 }
 
+/** 按吃紧程度排的一组额度：读数变了、次序跟着变时，各自滑到新位置。 */
+export function QuotaItems({ items, className, label, children }: {
+  items: readonly CardQuotaItem[];
+  className: string;
+  label?: string;
+  children: (item: CardQuotaItem) => ReactNode;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  useMovedItems(list, items.map((item) => item.key).join());
+  return <ul ref={list} className={className} aria-label={label}>{items.map(children)}</ul>;
+}
+
 // ── 用量详情 ──────────────────────────────────────────────────────────────────
 
 function MiniRing({ item, now }: { item: CardQuotaItem; now: number }) {
@@ -133,45 +156,45 @@ function MiniRing({ item, now }: { item: CardQuotaItem; now: number }) {
       <span className="sr-only">{describeQuotaItem(item, now)}</span>
       <LedgerRing size={44} available={item.available} level={item.level} stale={item.stale} />
       <span className="wl-mini-text" aria-hidden="true">
-        <span className="wl-who" title={`${item.provider} · ${item.window}`}>{`${item.provider} · ${item.window}`}</span>
+        <span className="wl-who" title={`${item.provider} · ${item.window}`}>{item.provider}<span className="wl-dot"> </span>{item.window}</span>
         <span className="wl-st"><TierWord item={item} now={now} />{tail && ` · ${tail}`}</span>
       </span>
     </li>
   );
 }
 
-function UsageLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProps, 'layout'>) {
+function UsageLayout({ model, now, noticeActions, toolbar, entry, quotaEntry, held }: LayoutProps) {
   const quota = model.quota;
   return (
     <>
-      <div className="wl-row wl-title">
+      <div className="wl-row wl-title tl-held" {...held}>
         <span className="wl-cap">{t('widgetCard.capEffective', { range: model.rangeLabel })}</span>
-        <Status status={model.status} className="wl-under-toolbar" />
+        <Status status={model.status} className={`wl-under-toolbar${entry}`} />
       </div>
       {toolbar}
-      <div className="wl-hero">
+      <div className="wl-hero tl-held" {...held}>
         <div className="wl-hero-main">
-          <span className="wl-num wl-hero-num">{model.tokens}</span>
-          <ChangeChip change={model.change} />
+          <span className={`wl-num wl-hero-num${entry}`}>{model.tokens}</span>
+          <ChangeChip change={model.change} className={entry} />
         </div>
         <div className="wl-hero-side">
           <span className="wl-meta">{t('widget.estimatedCost')}</span>
-          <span className="wl-num wl-hero-cost">{model.cost}</span>
-          <span className="wl-meta">{t('widgetCard.records', { count: model.records })}</span>
+          <span className={`wl-num wl-hero-cost${entry}`}>{model.cost}</span>
+          <span className={`wl-meta${entry}`}>{t('widgetCard.records', { count: model.records })}</span>
         </div>
       </div>
-      <TrendSpark trend={model.trend} rangeLabel={model.rangeLabel} loading={model.loading} />
-      <dl className="wl-kv">
-        <div><dt>{t('widgetCard.input')}</dt><dd>{model.input}</dd></div>
-        <div><dt>{t('widgetCard.output')}</dt><dd>{model.output}</dd></div>
-        <div><dt>{t('widgetCard.cache')}</dt><dd>{model.cache}</dd></div>
+      <TrendSpark trend={model.trend} rangeLabel={model.rangeLabel} loading={model.loading} entry={entry} held={held} />
+      <dl className="wl-kv tl-held" {...held}>
+        <div><dt>{t('widgetCard.input')}</dt><dd className={entry || undefined}>{model.input}</dd></div>
+        <div><dt>{t('widgetCard.output')}</dt><dd className={entry || undefined}>{model.output}</dd></div>
+        <div><dt>{t('widgetCard.cache')}</dt><dd className={entry || undefined}>{model.cache}</dd></div>
       </dl>
-      <ToolComposition tools={model.tools} loading={model.loading} />
+      <ToolComposition tools={model.tools} loading={model.loading} entry={entry} held={held} />
       <hr className="wl-hr" />
       {quota.kind === 'ready' ? (
-        <ul className="wl-minis" aria-label={t('widgetCard.tightestAria')}>
-          {quota.items.slice(0, 2).map((item) => <MiniRing key={item.key} item={item} now={now} />)}
-        </ul>
+        <QuotaItems items={quota.items.slice(0, 2)} className={`wl-minis${quotaEntry}`} label={t('widgetCard.tightestAria')}>
+          {(item) => <MiniRing key={item.key} item={item} now={now} />}
+        </QuotaItems>
       ) : (
         <div className="wl-minis is-notice"><QuotaNotice quota={quota} actions={noticeActions} ringSize={44} /></div>
       )}
@@ -181,18 +204,18 @@ function UsageLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
 
 // ── 额度与用量 ────────────────────────────────────────────────────────────────
 
-function ComboLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProps, 'layout'>) {
+function ComboLayout({ model, now, noticeActions, toolbar, entry, quotaEntry, held }: LayoutProps) {
   const quota = model.quota;
   const top = quota.kind === 'ready' ? quota.items[0] : null;
   const hidden = quota.kind === 'ready' ? quota.items.length - 1 : 0;
   const tail = top ? quotaStateTail(top, now) : null;
   return (
     <>
-      <div className="wl-combo-ring">
+      <div className={`wl-combo-ring${top ? quotaEntry : ''}`}>
         {top ? (
           <>
             <span className="sr-only">{describeQuotaItem(top, now)}</span>
-            <LedgerRing size={92} available={top.available} level={top.level} stale={top.stale} sub={t('widgetCard.available')} />
+            <LedgerRing key={top.key} size={92} available={top.available} level={top.level} stale={top.stale} sub={t('widgetCard.available')} />
             <span className="wl-who" aria-hidden="true"><WindowName item={top} withProvider /></span>
             <span className="wl-st" aria-hidden="true"><TierWord item={top} now={now} />{tail && ` · ${tail}`}</span>
           </>
@@ -201,20 +224,20 @@ function ComboLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
         )}
       </div>
       <span className="wl-vr" aria-hidden="true" />
-      <div className="wl-combo-main">
+      <div className="wl-combo-main tl-held" {...held}>
         <div>
           <span className="wl-cap">{t('widgetCard.capEffective', { range: model.rangeLabel })}</span>
           <div className="wl-num-row">
-            <span className="wl-num wl-combo-num">{model.tokens}</span>
-            <ChangeChip change={model.change} short />
+            <span className={`wl-num wl-combo-num${entry}`}>{model.tokens}</span>
+            <ChangeChip change={model.change} className={entry} short />
           </div>
         </div>
         <hr className="wl-hr" />
         <div>
           <span className="wl-cap">{t('widget.estimatedCost')}</span>
-          <span className="wl-num wl-combo-cost">{model.cost}</span>
+          <span className={`wl-num wl-combo-cost${entry}`}>{model.cost}</span>
         </div>
-        <p className="wl-meta wl-combo-meta wl-under-toolbar">
+        <p className={`wl-meta wl-combo-meta wl-under-toolbar${entry}`}>
           <Status status={model.status} />
           {hidden > 0 && (
             <>
@@ -257,7 +280,7 @@ function QuotaCell({ item, now }: { item: CardQuotaItem; now: number }) {
   );
 }
 
-function QuotaLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProps, 'layout'>) {
+function QuotaLayout({ model, now, noticeActions, toolbar, entry, quotaEntry }: LayoutProps) {
   const quota = model.quota;
   const items = quota.kind === 'ready' ? quota.items : [];
   const shown = items.slice(0, QUOTA_OVERVIEW_LIMIT);
@@ -266,7 +289,7 @@ function QuotaLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
     <>
       <div className="wl-row wl-title">
         <span className="wl-cap">{t('widgetCard.quotaByTightness')}</span>
-        <span className="wl-meta wl-under-toolbar">
+        <span className={`wl-meta wl-under-toolbar${entry}`}>
           {quota.kind === 'ready' && (
             <>
               {t('widgetCard.windowCount', { count: items.length })}
@@ -284,9 +307,9 @@ function QuotaLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
       </div>
       {toolbar}
       {quota.kind === 'ready' ? (
-        <ul className="wl-quota-grid" aria-label={t('widgetCard.quotaGridAria')}>
-          {shown.map((item) => <QuotaCell key={item.key} item={item} now={now} />)}
-        </ul>
+        <QuotaItems items={shown} className={`wl-quota-grid${quotaEntry}`} label={t('widgetCard.quotaGridAria')}>
+          {(item) => <QuotaCell key={item.key} item={item} now={now} />}
+        </QuotaItems>
       ) : (
         <div className="wl-quota-grid is-notice"><QuotaNotice quota={quota} actions={noticeActions} ringSize={64} /></div>
       )}
@@ -296,31 +319,39 @@ function QuotaLayout({ model, now, noticeActions, toolbar }: Omit<LedgerCardProp
 
 // ── 单行消耗 ──────────────────────────────────────────────────────────────────
 
-function CompactLayout({ model, toolbar }: Omit<LedgerCardProps, 'layout'>) {
+function CompactLayout({ model, toolbar, entry, held }: LayoutProps) {
   return (
     <>
-      <div className="wl-compact-main">
+      <div className="wl-compact-main tl-held" {...held}>
         <span className="wl-cap">{t('widgetCard.capEffective', { range: model.rangeLabel })}</span>
         <div className="wl-num-row">
-          <span className="wl-num wl-compact-num">{model.tokens}</span>
-          <ChangeChip change={model.change} short />
+          <span className={`wl-num wl-compact-num${entry}`}>{model.tokens}</span>
+          <ChangeChip change={model.change} className={entry} short />
         </div>
         {/* 视觉稿里这块没有「更新于」：正常时只给读屏，读取中、历史快照与失败才写出来。 */}
         {model.status.notable ? <Status status={model.status} /> : <span className="sr-only">{model.status.text}</span>}
       </div>
       <span className="wl-vr" aria-hidden="true" />
-      <div className="wl-compact-side">
+      <div className="wl-compact-side tl-held" {...held}>
         <span className="wl-cap wl-under-toolbar">{t('widget.estimatedCost')}</span>
         {toolbar}
-        <span className="wl-num wl-compact-cost">{model.cost}</span>
+        <span className={`wl-num wl-compact-cost${entry}`}>{model.cost}</span>
       </div>
     </>
   );
 }
 
-export function LedgerCard({ layout, ...props }: LedgerCardProps) {
+export function LedgerCard({ layout, held = false, ...rest }: LedgerCardProps) {
+  const { loading, status, quota } = rest.model;
+  const waiting = loading && !status.error;
+  const props: LayoutProps = {
+    ...rest,
+    entry: useAwaited(waiting) ? ' tl-arrive' : '',
+    quotaEntry: useAwaited(quota.kind === 'loading') ? ' tl-arrive' : '',
+    held: { 'data-held': held || undefined },
+  };
   return (
-    <div className="wl-card" data-layout={layout}>
+    <div className={waiting ? 'wl-card tl-late' : 'wl-card'} data-layout={layout} aria-busy={held || undefined}>
       {layout === 'combo' ? <ComboLayout {...props} />
         : layout === 'quota' ? <QuotaLayout {...props} />
           : layout === 'compact' ? <CompactLayout {...props} />

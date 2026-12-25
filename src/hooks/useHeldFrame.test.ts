@@ -8,6 +8,7 @@ interface Props {
   current: Frame | null;
   range: RangeKey;
   customRange?: CustomDateRange | null;
+  filter?: string;
   identity?: string;
   failed?: boolean;
 }
@@ -17,8 +18,8 @@ const week: Frame = { label: '本周数据', range: 'week', customRange: null };
 const august: CustomDateRange = { start: '2026-08-01', end: '2026-08-31' };
 
 function mount(initialProps: Props) {
-  return renderHook(({ current, range, customRange = null, identity = 'local', failed = false }: Props) => (
-    useHeldFrame(current, { identity, failed, range, customRange })
+  return renderHook(({ current, range, customRange = null, filter, identity = 'local', failed = false }: Props) => (
+    useHeldFrame(current, { identity, failed, range, customRange, filter })
   ), { initialProps });
 }
 
@@ -42,6 +43,16 @@ describe('useHeldFrame', () => {
     const same = mount({ current: frame, range: 'custom', customRange: august });
     same.rerender({ current: null, range: 'custom', customRange: { ...august } });
     expect(same.result.current).toEqual({ frame: null, held: false });
+  });
+
+  it('范围不变、只换了筛选也留着旧帧，直到新结果来', () => {
+    const all: Frame = { ...today, label: '全部项目', filter: '' };
+    const one: Frame = { ...today, label: '一个项目', filter: 'app' };
+    const { result, rerender } = mount({ current: all, range: 'today', filter: '' });
+    rerender({ current: null, range: 'today', filter: 'app' });
+    expect(result.current).toEqual({ frame: all, held: true });
+    rerender({ current: one, range: 'today', filter: 'app' });
+    expect(result.current).toEqual({ frame: one, held: false });
   });
 
   it.each<[string, Omit<Props, 'current'>]>([

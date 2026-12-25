@@ -65,6 +65,20 @@ export function brandIconSvg(iconKey: BrandIconKey | string | null | undefined):
   return CUSTOM_BRAND_SVGS[iconKey] ?? SVG_BY_NAME.get(iconKey);
 }
 
+const HTML_BY_SVG = new Map<string, { __html: string }>();
+
+/**
+ * 直接交给 `dangerouslySetInnerHTML` 的写法。React 按对象是否同一个判断要不要重设内容，
+ * 所以同一个图标一直给同一个对象，否则每次渲染都把整列的 SVG 重新解析一遍。
+ */
+export function brandIconHtml(iconKey: BrandIconKey | string | null | undefined): { __html: string } | undefined {
+  const svg = brandIconSvg(iconKey);
+  if (!svg) return undefined;
+  let html = HTML_BY_SVG.get(svg);
+  if (!html) HTML_BY_SVG.set(svg, html = { __html: svg });
+  return html;
+}
+
 /** 现有资产里的全部图标键，供资产一致性测试使用。 */
 export function availableBrandIconIds(): string[] {
   return [...SVG_BY_NAME.keys()].sort();

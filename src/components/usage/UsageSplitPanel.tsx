@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { Layers, LayoutDashboard, X } from 'lucide-react';
 import type { EntityKind, StatsData } from '../../types';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
@@ -14,6 +14,9 @@ import {
   type SplitMetric,
 } from '../../utils/usageSplit';
 import { BrandIcon } from '../brand/BrandIcon';
+import { Disclosure, DisclosureNote } from '../Disclosure';
+import { Meter } from '../Meter';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { localized, t, useLang } from '../../i18n';
 import { toolDisplayName } from '../../utils/toolDisplayName';
 
@@ -86,6 +89,9 @@ export function UsageSplitPanel({
     if (id === 'account') return !accountAvailable && dimension !== 'account';
     return false;
   });
+  // 换维度、换指标时行连同它的横条一起滑到新名次，行数变了下面的卡片跟着移。
+  const listRef = useRef<HTMLOListElement>(null);
+  useMovedItems(listRef, result.rows.map((row) => row.id).join('|'), { follow: true });
   const unavailableDimensionSummary = unavailableDimensions
     .map(({ id }) => UNAVAILABLE_TITLE[id])
     .filter((text): text is string => Boolean(text));
@@ -135,7 +141,7 @@ export function UsageSplitPanel({
         </div>
       </div>
 
-      {focus && (
+      <Disclosure open={focus !== null}>{() => focus && (
         <div className="usage-split-focus" role="status">
           <span>{t('split.focusOnly', { dim: DIMENSION_LABEL[focus.dimension] })} <b>{splitRowLabel(focus.dimension, focus.id)}</b></span>
           <button type="button" className="usage-btn" onClick={() => onFocusChange(null)}>
@@ -143,16 +149,14 @@ export function UsageSplitPanel({
             {t('split.showAll')}
           </button>
         </div>
-      )}
-      {result.focusIgnored && (
-        <p className="usage-split-note">{t('split.stillAll', { reason: crossFocus?.dimension === 'account' || dimension === 'account' ? t('split.noCrossAccount') : t('split.noCrossDevice'), dim: DIMENSION_LABEL[dimension] })}</p>
-      )}
-      {dimension === 'account' && (
-        <p className="usage-split-note">{t('split.accountNote')}</p>
-      )}
-      {crossFocus && !result.focusIgnored && (
-        <p className="usage-split-note">{t('split.crossNote', { id: splitRowLabel(focus!.dimension, focus!.id), dim: DIMENSION_LABEL[dimension] })}</p>
-      )}
+      )}</Disclosure>
+      <DisclosureNote className="usage-split-note">
+        {result.focusIgnored && t('split.stillAll', { reason: crossFocus?.dimension === 'account' || dimension === 'account' ? t('split.noCrossAccount') : t('split.noCrossDevice'), dim: DIMENSION_LABEL[dimension] })}
+      </DisclosureNote>
+      <DisclosureNote className="usage-split-note">{dimension === 'account' && t('split.accountNote')}</DisclosureNote>
+      <DisclosureNote className="usage-split-note">
+        {crossFocus && !result.focusIgnored && t('split.crossNote', { id: splitRowLabel(crossFocus.dimension, crossFocus.id), dim: DIMENSION_LABEL[dimension] })}
+      </DisclosureNote>
       {unavailableDimensionSummary.length > 0 && (
         <p className="usage-split-note usage-split-availability">
           {unavailableDimensionSummary.join(' · ')}
@@ -162,7 +166,7 @@ export function UsageSplitPanel({
       {result.rows.length === 0 ? (
         <p className="usage-split-note">{t('split.empty')}</p>
       ) : (
-        <ol className="usage-split-list" aria-label={t('split.listAria', { dim: DIMENSION_LABEL[dimension], metric: SPLIT_METRICS.find((m) => m.id === shownMetric)!.label })}>
+        <ol ref={listRef} className="usage-split-list" aria-label={t('split.listAria', { dim: DIMENSION_LABEL[dimension], metric: SPLIT_METRICS.find((m) => m.id === shownMetric)!.label })}>
           {result.rows.map((row) => {
             const selected = focus?.dimension === dimension && focus.id === row.id;
             const label = splitRowLabel(dimension, row.id);
@@ -184,9 +188,7 @@ export function UsageSplitPanel({
                     {(dimension === 'agent' || dimension === 'model') && <BrandIcon name={row.id} size={15} />}
                     <span>{label}</span>
                   </span>
-                  <span className="usage-split-bar" aria-hidden="true">
-                    <i style={{ width: `${Math.max(0, Math.min(1, row.share ?? 0)) * 100}%` }} />
-                  </span>
+                  <Meter className="usage-split-bar" percent={(row.share ?? 0) * 100} aria-hidden="true" />
                   <span className="usage-split-value">
                     <b>{formatMetric(shownMetric, row.value)}</b>
                     {details && <small>{details}</small>}

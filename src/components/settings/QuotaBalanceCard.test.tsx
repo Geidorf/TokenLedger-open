@@ -85,6 +85,17 @@ describe('供应商余额展示（REQ-QUOTA-10）', () => {
     });
   });
 
+  it('有一家没存上：原因写在那一家自己的几行里，不写到整列末尾', async () => {
+    invokeMock.mockResolvedValueOnce([source({ enabled: false }), source({ gatewayProviderId: 'moonshot', gatewayProviderName: 'Moonshot', providerId: 'balance-moonshot', enabled: false })]);
+    invokeMock.mockRejectedValueOnce(new Error('磁盘已满'));
+    render(<QuotaBalanceCard quotaProviders={[]} now={NOW} disabled={false} onChanged={vi.fn()} />);
+    const pressed = await screen.findByRole('switch', { name: /DeepSeek 余额/ });
+    fireEvent.click(pressed);
+    const reason = await screen.findByText(/磁盘已满/);
+    expect(pressed.closest('.quota-balance-source')).toContainElement(reason);
+    expect(pressed).toHaveAttribute('aria-checked', 'false');
+  });
+
   it('中转余额必须先配置；保存时提交地址、取值路径与币种', async () => {
     const relaySource = source({
       gatewayProviderId: 'team-relay',

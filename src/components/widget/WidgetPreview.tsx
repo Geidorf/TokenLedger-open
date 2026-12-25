@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { StatsData, ToolStat, UsageComparison } from '../../types';
 import {
   WIDGET_LAYOUTS,
@@ -14,6 +14,7 @@ import { LedgerCard } from './LedgerCard';
 import { RoutingCard } from './RoutingCard';
 import { PanelCard } from './PanelCard';
 import { TrayTopBar } from './WidgetChrome';
+import { motionTiming } from '../../utils/motion';
 import '../../styles/widget.css';
 import { t as translate, useLang, useT, type Lang } from '../../i18n';
 
@@ -191,6 +192,33 @@ function usePreviewScale<T extends HTMLElement>() {
   return [ref, scale] as const;
 }
 
+/**
+ * 换板式时卡片从原来的高度走到新的高度，下面的内容跟着连续移动，新板式的内容在卡片里淡入。
+ * 只认换板式：设置页变窄引起的等比缩小直接跟手。
+ */
+function useLayoutGlide(frame: RefObject<HTMLDivElement | null>, layout: string, height: number, scale: number) {
+  const shown = useRef({ layout, height });
+  const running = useRef<Animation[]>([]);
+  useLayoutEffect(() => {
+    const was = shown.current;
+    shown.current = { layout, height };
+    const outer = frame.current;
+    const card = outer?.firstElementChild;
+    if (!outer || !card || was.layout === layout) return;
+    const from = running.current.length > 0 ? outer.getBoundingClientRect().height : was.height;
+    for (const animation of running.current) animation.cancel();
+    running.current = [];
+    const timing = motionTiming('--motion-indicator', '--ease-out-expo');
+    if (!timing) return;
+    running.current = [
+      outer.animate([{ height: `${from}px` }, {}], timing),
+      card.animate([{ height: `${from / scale}px` }, {}], timing),
+    ];
+    running.current[0].onfinish = () => { running.current = []; };
+    card.querySelector('.wl-card')?.animate([{ opacity: 0 }, {}], motionTiming()!);
+  }, [frame, height, layout, scale]);
+}
+
 export function WidgetPreview({ surface, config }: { surface: WidgetSurface; config: WidgetConfig }) {
   const prefersLight = usePrefersLight();
   const t = useT();
@@ -216,6 +244,8 @@ export function WidgetPreview({ surface, config }: { surface: WidgetSurface; con
   }), [lang, now, theme]);
   const [frameRef, scale] = usePreviewScale<HTMLDivElement>();
   const size = widgetCardSize(surface, config.layout);
+  const height = Math.round(size.height * scale);
+  useLayoutGlide(frameRef, config.layout, height, scale);
   const layoutLabel = WIDGET_LAYOUTS.find((item) => item.id === config.layout)?.label ?? '';
   const rangeLabel = config.layout === 'panel'
     ? t('range.today')
@@ -223,7 +253,7 @@ export function WidgetPreview({ surface, config }: { surface: WidgetSurface; con
   const themeLabel = WIDGET_THEMES.find((item) => item.id === theme)?.label ?? '';
   return (
     <figure className="wl-preview">
-      <div ref={frameRef} className="wl-preview-frame" style={{ height: Math.round(size.height * scale) }} aria-hidden="true" inert>
+      <div ref={frameRef} className="wl-preview-frame" style={{ height }} aria-hidden="true" inert>
         <div
           className="widget-root is-preview"
           data-mode={surface}
@@ -237,7 +267,7 @@ export function WidgetPreview({ surface, config }: { surface: WidgetSurface; con
           )}
           {/* 实时路由没有可信的示例数据可画：预览只说明这块会显示什么，不放示意动画。 */}
           {config.layout === 'panel'
-            ? <PanelCard model={panelModel} now={now} scene={null} loaded={false} controls={null} staticPreview />
+            ? <PanelCard model={panelModel} now={now} scene={null} loaded={false} controls={null} />
             : config.layout === 'routing'
               ? <RoutingCard scene={null} loaded={false} />
               : <LedgerCard layout={config.layout} model={model} now={now} />}

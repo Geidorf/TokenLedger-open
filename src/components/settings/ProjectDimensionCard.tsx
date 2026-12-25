@@ -10,6 +10,7 @@ import {
 } from '../../utils/projectDimension';
 import { DisclosurePanel, SettingsCard, SettingsGroup, SettingsToggleRow } from './SettingsPrimitives';
 import { t, useLang } from '../../i18n';
+import { DisclosureNote } from '../Disclosure';
 
 /**
  * 「数据与帮助」里的本机项目维度开关。默认关闭；确认后才调用
@@ -66,28 +67,24 @@ export function ProjectDimensionCard() {
               setPending(next ? 'enable' : 'disable');
             }}
           />
-          {status?.state === 'consent_required' && (
-            <p className="settings-project-note" role="status">{t('project.reconfirm')}</p>
-          )}
-          {progress && <p className="settings-project-note" role="status">{progress}</p>}
-          {status?.state === 'ready' && (
-            <p className="settings-project-note" role="status">
-              {t('project.ready', { projects: status.namedProjects, sessions: status.indexedSessions })}
-            </p>
-          )}
-          {status?.state === 'failed' && (
-            <p className="settings-project-note" role="alert">
+          <DisclosureNote className="settings-project-note" role="status">{status?.state === 'consent_required' && t('project.reconfirm')}</DisclosureNote>
+          <DisclosureNote className="settings-project-note" role="status">{progress}</DisclosureNote>
+          <DisclosureNote className="settings-project-note" role="status">
+            {status?.state === 'ready' && t('project.ready', { projects: status.namedProjects, sessions: status.indexedSessions })}
+          </DisclosureNote>
+          <DisclosureNote className="settings-project-note" role="alert">
+            {status?.state === 'failed' && <>
               {projectFailureCopy(status.lastFailure)}
               <button className="secondary-inline" type="button" onClick={() => void rebuild()} disabled={busy}>{t('project.retryIndex')}</button>
-            </p>
-          )}
-          {purgeNote && <p className="settings-project-note" role="status">{purgeNote}</p>}
-          {error && (
-            <p className="settings-project-note" role="alert">
+            </>}
+          </DisclosureNote>
+          <DisclosureNote className="settings-project-note" role="status">{purgeNote}</DisclosureNote>
+          <DisclosureNote className="settings-project-note" role="alert">
+            {error && <>
               {error}
               <button className="ghost-inline" type="button" onClick={() => void refresh()}>{t('project.retryRead')}</button>
-            </p>
-          )}
+            </>}
+          </DisclosureNote>
           <SettingsToggleRow
             label={t('project.hide')}
             hint={t('project.hideHint')}

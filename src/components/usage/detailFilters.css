@@ -126,6 +126,8 @@
   font-weight: var(--weight-label);
   box-shadow: var(--shadow-toast);
   cursor: pointer;
+  transform-origin: top center;
+  animation: tl-pop-in var(--motion-pop) var(--ease-out-quart) backwards;
 }
 .logs-update-button:hover { background: linear-gradient(var(--color-bg-hover-mid), var(--color-bg-hover-mid)), var(--color-bg-elevated); }
 .logs-update-button:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 1px; }

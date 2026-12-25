@@ -1,6 +1,8 @@
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { ActionLabel } from '../../components/ActionLabel';
+import { DisclosureNote } from '../../components/Disclosure';
 import { ModalDialogShell } from '../../components/ModalDialogShell';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { t, useLang } from '../../i18n';
@@ -59,6 +61,8 @@ async function inspectCloseAgents(agents: AgentAdapter[]): Promise<AgentCloseSta
   }));
 }
 
+type GuardStep = 'request' | 'restore' | 'proceed' | `check:${string}`;
+
 /**
  * 停下网关前先看哪些 Agent 会断线。没有就直接执行，有就弹窗说明并给三个选择：
  * 先恢复原配置再执行、直接执行、取消。三种操作共用这一套检查、恢复与重试。
@@ -68,36 +72,38 @@ export function useAgentGuard({ action, agents, perform, onNotify }: {
   agents: AgentAdapter[];
   /** 真正停下网关的那一步；抛错由 `onNotify` 报出。 */
   perform: () => Promise<void>;
-  onNotify: (message: string) => void;
+  onNotify: (type: 'success' | 'error', message: string) => void;
 }): { busy: boolean; request: () => Promise<void>; dialog: ReactNode } {
   useLang();
   const triggerRef = useRef<HTMLElement>(null);
-  const { busy: busyAction, run: runBusy } = useBusyAction<'write'>({ onError: onNotify });
-  const busy = busyAction !== null;
+  const { busy, run } = useBusyAction<GuardStep>({ onError: (message) => onNotify('error', message) });
   const [pending, setPending] = useState<AgentCloseState[] | null>(null);
-  const run = (task: () => Promise<void>) => runBusy('write', task);
+  // 网关已经停下，弹窗里只剩看结果。
+  const [done, setDone] = useState(false);
 
   const request = async () => {
     triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    await run(async () => {
+    await run('request', async () => {
+      setDone(false);
       const checked = await inspectCloseAgents(agents);
       if (checked.every((item) => item.state === 'offGateway')) await perform();
       else setPending(checked);
     });
   };
 
-  const retryInspection = (id: string) => run(async () => {
+  const retryInspection = (id: string) => run(`check:${id}`, async () => {
     const item = pending?.find((entry) => entry.agent.id === id);
     if (!item) return;
     const [checked] = await inspectCloseAgents([item.agent]);
     setPending((current) => current?.map((entry) => entry.agent.id === id ? { ...checked, result: entry.result } : entry) ?? null);
   });
 
-  const restoreAndProceed = (items: AgentCloseState[]) => run(async () => {
+  const restoreAndProceed = (items: AgentCloseState[]) => run('restore', async () => {
     const results: AgentCloseState[] = [];
     for (const item of items) {
+      // 本来就没接网关的不在这次处理之列，结果里也不列出来。
       if (item.result === 'restored' || item.state === 'offGateway' || item.state === 'unreadable') {
-        results.push({ ...item, result: item.result ?? 'unchanged' });
+        results.push(item.state === 'unreadable' ? { ...item, result: item.result ?? 'unchanged' } : item);
         continue;
       }
       try {
@@ -112,10 +118,11 @@ export function useAgentGuard({ action, agents, perform, onNotify }: {
     }
     setPending(results);
     const failed = results.filter((item) => item.result === 'failed');
-    if (failed.length) onNotify(t(COPY[action].partialFail, { items: failed.map((item) => t('modelAccess.itemError', { name: item.agent.name, error: item.error ?? '' })).join(t('modelAccess.itemJoin')) }));
+    if (failed.length) onNotify('error', t(COPY[action].partialFail, { items: failed.map((item) => t('modelAccess.itemError', { name: item.agent.name, error: item.error ?? '' })).join(t('modelAccess.itemJoin')) }));
     if (results.every((item) => item.state === 'offGateway') && failed.length === 0) {
       await perform();
-      onNotify(t(COPY[action].restored));
+      setDone(true);
+      onNotify('success', t(COPY[action].restored));
     }
   });
 
@@ -123,38 +130,48 @@ export function useAgentGuard({ action, agents, perform, onNotify }: {
     <AgentGuardDialog
       action={action}
       items={pending}
+      done={done}
       triggerRef={triggerRef}
       busy={busy}
       onRetry={(id) => void retryInspection(id)}
       onRestore={() => void restoreAndProceed(pending)}
       onProceed={() => {
         setPending(null);
-        void run(perform);
+        void run('proceed', perform);
       }}
       onCancel={() => { if (!busy) setPending(null); }}
     />
   );
-  return { busy, request, dialog };
+  return { busy: busy !== null, request, dialog };
 }
 
 interface AgentGuardDialogProps {
   action: GuardAction;
   triggerRef: RefObject<HTMLElement | null>;
   items: AgentCloseState[];
-  busy: boolean;
+  done: boolean;
+  busy: GuardStep | null;
   onRetry: (id: string) => void;
   onRestore: () => void;
   onProceed: () => void;
   onCancel: () => void;
 }
 
-function AgentGuardDialog({ action, items, triggerRef, busy, onRetry, onRestore, onProceed, onCancel }: AgentGuardDialogProps) {
+const RESULT_TONE = { restored: 'success', failed: 'danger', unchanged: undefined } as const;
+
+function AgentGuardDialog({ action, items, done, triggerRef, busy, onRetry, onRestore, onProceed, onCancel }: AgentGuardDialogProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const summaryRef = useRef<HTMLParagraphElement>(null);
   useModalFocus(dialogRef, onCancel, triggerRef);
   useLang();
-  const hasResults = items.some((item) => item.result);
-  useEffect(() => { if (hasResults && !busy) summaryRef.current?.focus(); }, [hasResults, busy]);
+  const locked = busy !== null;
+  // 逐个恢复的途中只有各行自己在变；整句话和按钮等全部做完才换说法。
+  const reported = useRef(false);
+  if (!locked) reported.current = items.some((item) => item.result);
+  const hasResults = reported.current;
+  useEffect(() => { if (hasResults && !locked) summaryRef.current?.focus(); }, [hasResults, locked]);
+  const listed = items.filter((item) => item.state !== 'offGateway' || item.result);
+  const names = listed.map((item) => item.agent.name).join(t('modelAccess.nameJoin'));
   return createPortal(
     <ModalDialogShell
       title={t(COPY[action].title)}
@@ -162,27 +179,40 @@ function AgentGuardDialog({ action, items, triggerRef, busy, onRetry, onRestore,
       describedBy="model-access-close-description"
       role="alertdialog"
       icon={<AlertTriangle className="h-5 w-5" />}
-      busy={busy}
+      busy={locked}
       onClose={onCancel}
       sectionRef={dialogRef}
       overlayAttrs={{ 'data-gateway-modal': true }}
-      footer={
+      footer={done && hasResults ? (
+        <button key="done" className="primary-inline tl-arrive" type="button" onClick={onCancel}>{t('modelAccess.done')}</button>
+      ) : (
         <>
-          <button data-initial-focus className="ghost-inline" type="button" disabled={busy} onClick={onCancel}>{hasResults ? t('modelAccess.done') : t('modelAccess.cancel')}</button>
-          <button className="ghost-inline" type="button" disabled={busy} onClick={onProceed}>{t(COPY[action].only)}</button>
-          <button className="primary-inline" type="button" disabled={busy || items.some((item) => item.state === 'unreadable') || !items.some((item) => item.state === 'onGateway' && item.result !== 'restored')} onClick={onRestore}>{hasResults ? t(COPY[action].retry) : t(COPY[action].restore)}</button>
+          <button data-initial-focus className="ghost-inline" type="button" disabled={locked} onClick={onCancel}>{hasResults ? t('modelAccess.done') : t('modelAccess.cancel')}</button>
+          <button className="ghost-inline" type="button" disabled={locked} onClick={onProceed}>{t(COPY[action].only)}</button>
+          <button className="primary-inline" type="button" disabled={locked || items.some((item) => item.state === 'unreadable') || !items.some((item) => item.state === 'onGateway' && item.result !== 'restored')} onClick={onRestore}>
+            <ActionLabel now={busy === 'restore' && { text: t('agents.restoring') }}>{hasResults ? t(COPY[action].retry) : t(COPY[action].restore)}</ActionLabel>
+          </button>
         </>
-      }
+      )}
     >
-      <p ref={summaryRef} tabIndex={-1} id="model-access-close-description" className="confirm-dialog-description" role="status" aria-live="polite">
-        {hasResults ? t('modelAccess.results') : t(COPY[action].stillOn)}{t('modelAccess.listSep')}{items.filter((item) => item.state !== 'offGateway' || item.result).map((item) => item.agent.name).join(t('modelAccess.nameJoin'))}
+      {/* 两句话占同一格：做完换说法时弹窗不变高。 */}
+      <p ref={summaryRef} tabIndex={-1} id="model-access-close-description" className="confirm-dialog-description model-access-summary" role="status" aria-live="polite">
+        <span className="tl-fade" data-open={!hasResults || undefined}>{t(COPY[action].stillOn)}{t('modelAccess.listSep')}{names}</span>
+        <span className="tl-fade" data-open={hasResults || undefined}>{t('modelAccess.results')}{t('modelAccess.listSep')}{names}</span>
       </p>
-      <p>{t(COPY[action].note)}</p>
-      <ul>{items.filter((item) => item.state !== 'offGateway' || item.result).map((item) => (
+      <p className="confirm-dialog-description">{t(COPY[action].note)}</p>
+      <ul className="model-access-agents">{listed.map((item) => (
         <li key={item.agent.id}>
-          {item.agent.name} · {item.result === 'restored' ? t('modelAccess.r.restored') : item.result === 'failed' ? t('modelAccess.r.failed') : item.result === 'unchanged' ? t('modelAccess.r.unchanged') : t('modelAccess.r.notRestored')} · {item.state === 'onGateway' ? t('modelAccess.s.on') : item.state === 'offGateway' ? t('modelAccess.s.off') : t('modelAccess.s.unreadable')}
-          {item.error && <span role="alert">{t('modelAccess.listSep')}{item.error}</span>}
-          {item.state === 'unreadable' && <button type="button" className="ghost-inline" disabled={busy} onClick={() => onRetry(item.agent.id)}>{t('modelAccess.retry', { name: item.agent.name })}</button>}
+          <strong>{item.agent.name}</strong>
+          <span data-tone={item.state === 'unreadable' ? 'danger' : item.result && RESULT_TONE[item.result]}>
+            {item.result === 'restored' ? t('modelAccess.r.restored') : item.result === 'failed' ? t('modelAccess.r.failed') : item.result === 'unchanged' ? t('modelAccess.r.unchanged') : t('modelAccess.r.notRestored')} · {item.state === 'onGateway' ? t('modelAccess.s.on') : item.state === 'offGateway' ? t('modelAccess.s.off') : t('modelAccess.s.unreadable')}
+          </span>
+          {item.state === 'unreadable' && (
+            <button type="button" className="ghost-inline" disabled={locked} onClick={() => onRetry(item.agent.id)}>
+              <ActionLabel now={busy === `check:${item.agent.id}` && { text: t('legacy.checking') }}>{t('modelAccess.retry', { name: item.agent.name })}</ActionLabel>
+            </button>
+          )}
+          <DisclosureNote className="model-access-error" role="alert">{item.error}</DisclosureNote>
         </li>
       ))}</ul>
     </ModalDialogShell>, document.body,

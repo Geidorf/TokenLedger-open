@@ -231,6 +231,103 @@ describe('云端 stats 失败后明细追上真实错误并可重试（T10.180 �
   });
 });
 
+describe('换条件时旧明细留在原位', () => {
+  const localProps = { ...cloudMonthProps, dataScope: 'local' as DataScope, stats: null as StatsData | null };
+  /** 每次请求停在这里，由用例决定什么时候、用什么结果放行。 */
+  let pending: Array<(outcome?: Error) => Promise<void>>;
+
+  beforeEach(() => {
+    pending = [];
+    invokeMock.mockReset();
+    invokeMock.mockImplementation((_cmd: string, args: { query: Record<string, unknown> }) => {
+      const { scope: _scope, cursor, limit, ...echo } = args.query;
+      const first = Number(cursor ?? 0);
+      const next = first + Number(limit);
+      return new Promise((resolve, reject) => {
+        pending.push((outcome) => act(async () => {
+          if (outcome) reject(outcome);
+          else resolve({
+            items: Array.from({ length: Number(limit) }, (_, index) => ({ id: first + index, tool: 'codex', model: 'm', inputTokens: 1, outputTokens: 1, cost: 0, timestamp: '', sessionId: '', machineId: '' })),
+            nextCursor: String(next),
+            hasMore: true,
+            totalCount: 999,
+            filteredSummary: {},
+            availableFilters: { tools: [], models: [], machines: [] },
+            granularity: 'request',
+            meta: { query: echo },
+          });
+        }));
+      });
+    });
+  });
+
+  async function firstPage(initialProps: Parameters<typeof useUsageDetails>[0]) {
+    const view = renderHook((props) => useUsageDetails(props), { initialProps });
+    act(() => { void view.result.current.loadDetails(); });
+    await pending.shift()!();
+    expect(view.result.current.details?.items).toHaveLength(50);
+    return view;
+  }
+
+  it('换筛选或时间段：读到之前旧行还在并标为加载中，读到后整份换掉，读不到就清掉', async () => {
+    const { result, rerender } = await firstPage(localProps);
+    const before = result.current.details;
+    act(() => { result.current.updateDetailFilter('tools', ['codex']); });
+    act(() => { void result.current.loadDetails(); });
+    expect(result.current.detailsLoading).toBe(true);
+    expect(result.current.details).toBe(before);
+    await pending.shift()!();
+    expect(result.current.detailsLoading).toBe(false);
+    expect(result.current.details?.meta?.query?.tools).toEqual(['codex']);
+
+    rerender({ ...localProps, range: 'today' as RangeKey });
+    act(() => { void result.current.loadDetails(); });
+    expect(result.current.details).not.toBeNull();
+    await pending.shift()!(new Error('database is locked'));
+    expect(result.current.details).toBeNull();
+    expect(result.current.detailsError).toBe('database is locked');
+  });
+
+  it.each([
+    ['数据源', cloudMonthProps],
+    ['设备', { ...cloudMonthProps, deviceFilter: 'mac-studio' }],
+  ])('换%s：旧明细不留', async (_label, next) => {
+    const start = next.deviceFilter === 'all_cloud' ? localProps : cloudMonthProps;
+    const { result, rerender } = await firstPage(start);
+    rerender(next);
+    act(() => { void result.current.loadDetails(); });
+    expect(result.current.details).toBeNull();
+    expect(result.current.detailsLoading).toBe(true);
+  });
+
+  it('新条件的第一页还没到就要下一页：不拿旧游标去接，读的仍是新条件的第一页', async () => {
+    const { result } = await firstPage(localProps);
+    act(() => { result.current.updateDetailFilter('tools', ['codex']); });
+    act(() => { void result.current.loadDetails(); });
+    act(() => { void result.current.loadDetails('50', true); });
+    const reads = pending.splice(0);
+    expect(invokeMock).toHaveBeenLastCalledWith('get_usage_details', { query: expect.objectContaining({ tools: ['codex'], cursor: null }) });
+    for (const answer of reads) await answer();
+    expect(result.current.details?.items.map((item) => item.id)).toEqual(Array.from({ length: 50 }, (_, index) => index));
+    expect(result.current.details?.meta?.query?.tools).toEqual(['codex']);
+    expect(result.current.detailsLoading || result.current.detailsLoadingMore).toBe(false);
+  });
+
+  it('条件没变再读一次（切回这一页）：不进加载中，正在翻的下一页照样接上', async () => {
+    const { result } = await firstPage(localProps);
+    act(() => { void result.current.loadDetails('50', true); });
+    act(() => { void result.current.loadDetails(); });
+    const [more, again] = pending.splice(0);
+    expect(result.current.detailsLoading).toBe(false);
+    await again();
+    expect(result.current.detailsUpdate).toBeNull();
+    expect(result.current.detailsLoadingMore).toBe(true);
+    await more();
+    expect(result.current.details?.items).toHaveLength(100);
+    expect(result.current.detailsLoadingMore).toBe(false);
+  });
+});
+
 describe('useUsageDetails 导出 CSV', () => {
   beforeEach(() => {
     invokeMock.mockReset();

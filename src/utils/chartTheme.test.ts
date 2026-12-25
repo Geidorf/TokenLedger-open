@@ -90,7 +90,7 @@ describe('chartTheme', () => {
     const html = tooltip.formatter([
       { axisValueLabel: '10:00', seriesName: 'gpt-5', value: 0, color: '#112233' },
       { axisValueLabel: '10:00', seriesName: '<b>x</b>', value: null, color: { colorStops: [{ color: '#445566' }] } },
-      { axisValueLabel: '10:00', seriesName: '\0series2', value: 7, color: '#000000' },
+      { axisValueLabel: '10:00', seriesName: 'series\u00002', value: 7, color: '#000000' },
     ]);
     expect(html).not.toContain('style=');
     const box = document.createElement('div');

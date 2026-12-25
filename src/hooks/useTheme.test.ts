@@ -8,7 +8,30 @@ vi.mock('@tauri-apps/api/window', () => ({
 
 afterEach(() => {
   delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  delete (document as { getAnimations?: unknown }).getAnimations;
   vi.restoreAllMocks();
+});
+
+describe('换主题', () => {
+  it('这一次带起来的颜色过渡直接到终点，别处正在走的动效不碰', () => {
+    const running = { transitionProperty: 'transform', finish: vi.fn() };
+    const colour = { transitionProperty: 'color', finish: vi.fn() };
+    const spinner = { animationName: 'tl-pulse', finish: vi.fn() };
+    const { result } = renderHook(() => useTheme());
+    act(() => result.current.set('light'));
+    let theme = '';
+    (document as { getAnimations?: () => unknown[] }).getAnimations = () => {
+      const now = document.documentElement.dataset.theme ?? '';
+      const started = theme && theme !== now ? [colour, spinner] : [];
+      theme = now;
+      return [running, ...started];
+    };
+
+    act(() => result.current.set('dark'));
+    expect(colour.finish).toHaveBeenCalledTimes(1);
+    expect(running.finish).not.toHaveBeenCalled();
+    expect(spinner.finish).not.toHaveBeenCalled();
+  });
 });
 
 describe('useTheme native synchronization failure', () => {

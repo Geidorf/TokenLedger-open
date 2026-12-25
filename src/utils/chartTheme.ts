@@ -121,8 +121,8 @@ function axisTooltipHtml(items: AxisTooltipItem[], valueFormatter: (value: numbe
   if (items.length === 0) return '';
   const rows = items.map(({ seriesName = '', value, color }) => {
     const fill = typeof color === 'string' ? color : color?.colorStops?.[0]?.color ?? '';
-    // 没起名字的系列，ECharts 给的是以 \0 开头的内部名。
-    const name = seriesName.startsWith('\0') ? '' : seriesName;
+    // 没起名字的系列，ECharts 给的是「series\0 + 序号」这样的内部名。
+    const name = seriesName.includes('\0') ? '' : seriesName;
     const text = typeof value === 'number' && Number.isFinite(value) ? valueFormatter(value) : '—';
     return `<div class="chart-tip-row"><svg class="chart-tip-dot" viewBox="0 0 2 2" aria-hidden="true"><circle cx="1" cy="1" r="1" fill="${escapeHtml(fill)}"/></svg><span class="chart-tip-name">${escapeHtml(name)}</span><strong>${escapeHtml(text)}</strong></div>`;
   }).join('');
@@ -194,7 +194,8 @@ export function getChartGrid(overrides?: Partial<{
 }
 
 /**
- * 统一动画默认值（5.5 图表规格）：首次渲染 360ms cubicOut，数据更新 220ms；
+ * 图表库自己的动画默认值（5.5 图表规格）。第一次出现和换数据由 `EChart.tsx` 一次画完，不播；
+ * 看得见的只有点图例时的更新（220ms cubicOut）。
  * reduceMotion 由调用方传入（每次从 `getChartThemeTokens().reduceMotion`
  * 实时读取，不在这里缓存），关闭时整体禁用动画而不是把时长压到 0——ECharts
  * 在 `animation:false` 下才会真正跳过首帧的位移/透明度补间。

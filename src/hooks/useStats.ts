@@ -458,7 +458,6 @@ export function useStats({
       dataScope === 'cloud' ? deviceFilter : 'all_cloud',
       nextBounds,
     ));
-    setDetails(null);
     setRange(value);
     setCustomRange(nextBounds);
   }, [
@@ -468,7 +467,6 @@ export function useStats({
     dataScope,
     deviceFilter,
     range,
-    setDetails,
     showMessage,
     snapshotKeyFor,
   ]);

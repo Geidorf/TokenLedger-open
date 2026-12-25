@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, ListTree } from 'lucide-react';
 import { t, useLang } from '../../i18n';
 import { DASHBOARD_CARDS, type DashboardCardId } from '../../utils/dashboardLayout';
+import { scrollToElement } from '../../utils/scrollToElement';
 
 // 仅在展开/选择时查询所属看板，不订阅图表更新。DOM 顺序即用户排序，
 // 空卡（含异步载入后返回 null 的卡片）和隐藏卡不应成为目的地。
@@ -37,8 +38,9 @@ export function DashboardJump() {
       buttonRef.current?.focus();
       return;
     }
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'start', inline: 'nearest' });
+    // 编辑布局时卡片正文不可交互，落到它的拖动手柄上，接着就能移动。
+    (target.querySelector<HTMLElement>('.dashboard-layout-handle') ?? target).focus({ preventScroll: true });
+    scrollToElement(target);
   }
 
   return (
@@ -61,7 +63,7 @@ export function DashboardJump() {
         <div className="dashboard-jump-panel" id={panelId} role="group" aria-label={title}>
           {!items.length && <span>{t('dashboard.jump.empty')}</span>}
           {items.map((id, index) => (
-            <button key={id} type="button" onClick={() => jump(id)}>
+            <button key={id} type="button" className="tl-row" onClick={() => jump(id)}>
               <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
               {DASHBOARD_CARDS[id].label}
             </button>

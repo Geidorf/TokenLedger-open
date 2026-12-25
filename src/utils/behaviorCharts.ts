@@ -40,11 +40,10 @@ export interface SingleBarInput extends Omit<ChartFrame, 'palette'> {
   data: Array<number | { value: number }>;
   /** 纵轴写法；缺省按 Token，提示框也带单位。 */
   countLabel?: (value: number) => string;
-  gridBottom?: number;
 }
 
 /** 单系列柱状图。`barMaxWidth` 防止只有一个类目时柱子撑成整块（5.5 图表规格）。 */
-export function singleBarOption({ color, data, countLabel, gridBottom = 32, ...frame }: SingleBarInput) {
+export function singleBarOption({ color, data, countLabel, ...frame }: SingleBarInput) {
   const { theme } = frame;
   return {
     color: [color],
@@ -53,7 +52,7 @@ export function singleBarOption({ color, data, countLabel, gridBottom = 32, ...f
       trigger: 'axis',
       ...(countLabel ? {} : { valueFormatter: (value: number) => `${formatTokens(value)} Tokens` }),
     }),
-    grid: getChartGrid({ top: frame.gridTop, bottom: gridBottom }),
+    grid: getChartGrid({ top: frame.gridTop }),
     xAxis: categoryAxis(frame),
     yAxis: countAxis(theme, countLabel ?? formatAxisTokens),
     series: [{ type: 'bar', barMaxWidth: frame.barMaxWidth, itemStyle: barSeriesStyle(color, 'vertical').itemStyle, data }],
@@ -89,7 +88,7 @@ export function modelStackOption<Row extends { model: string; tokens: number }>(
     ...getChartAnimation(theme.reduceMotion),
     tooltip: getChartTooltip(theme, { trigger: 'axis' }),
     legend: { top: 0, textStyle: { color: theme.textSecondary }, selectedMode: true, selected: legendSelected },
-    grid: getChartGrid({ top: frame.gridTop, bottom: 32 }),
+    grid: getChartGrid({ top: frame.gridTop }),
     xAxis: categoryAxis(frame),
     yAxis: countAxis(theme, formatAxisTokens),
     series: models.map((model, index) => ({

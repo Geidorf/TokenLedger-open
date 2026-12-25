@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Switch } from '../../components/Switch';
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { probeProviders, providerHealth, setHealthProbe } from './api';
@@ -46,17 +47,24 @@ export function useProviderHealth(): Map<string, ProviderHealth> {
 const PROBE_INTERVALS = [5, 15, 30, 60, 120];
 
 /** Optional active probe: off by default; a click probes once even while off. */
-export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSettings | undefined; onReport: (next: HealthReport) => void; onNotify: (type: 'success' | 'error', text: string) => void }) {
+export function ProbeBar({ settings, ready, onReport, onNotify }: { settings: ProbeSettings | undefined; ready?: boolean; onReport: (next: HealthReport) => void; onNotify: (type: 'success' | 'error', text: string) => void }) {
   useLang();
   const { busy: busyAction, run } = useBusyAction<'save' | 'probe'>({
     onError: (error, action) => onNotify('error', t(action === 'save' ? 'health.probe.saveFailed' : 'health.probe.failed', { error })),
   });
   const busy = busyAction !== null;
   const [local, setLocal] = useState<ProbeSettings | null>(null);
-  const current = local ?? settings ?? { enabled: false, intervalMins: 15 };
+  /** 正在存的那一份：存好之前控件停在人刚选的值上，不先跳回原来的；没存上再退回去。 */
+  const [saving, setSaving] = useState<ProbeSettings | null>(null);
+  const current = saving ?? local ?? settings ?? { enabled: false, intervalMins: 15 };
   const save = (next: ProbeSettings) => run('save', async () => {
-    setLocal(await setHealthProbe(next));
-    onReport(await providerHealth());
+    setSaving(next);
+    try {
+      setLocal(await setHealthProbe(next));
+      onReport(await providerHealth());
+    } finally {
+      setSaving(null);
+    }
   });
   const probeNow = () => run('probe', async () => {
     onReport(await probeProviders());
@@ -64,7 +72,7 @@ export function ProbeBar({ settings, onReport, onNotify }: { settings: ProbeSett
   });
   return (
     <div className="mw-probe-bar" role="group" aria-label={t('health.probe.group')}>
-      <button type="button" role="switch" aria-checked={current.enabled} aria-label={t('health.probe.title')} disabled={busy} className="sf-switch" onClick={() => void save({ ...current, enabled: !current.enabled })} />
+      <Switch aria-label={t('health.probe.title')} checked={current.enabled} ready={ready} saving={busy} onChange={(enabled) => void save({ ...current, enabled })} />
       <span className="mw-probe-text">
         <strong>{t('health.probe.title')}</strong>
         <small>{t('health.probe.hint')}</small>

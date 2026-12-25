@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { Pencil, Send, Trash2, Webhook } from 'lucide-react';
+import { Pencil, Send, Webhook } from 'lucide-react';
+import { ActionLabel } from '../ActionLabel';
 import {
   ALERT_KINDS,
   SIGNED_PLATFORMS,
@@ -13,7 +14,8 @@ import {
 } from '../../hooks/useAlertWebhooks';
 import { localized, useLang, useT, type Lang } from '../../i18n';
 import { localeForLang } from '../../utils/format';
-import { SettingsActionRow, SettingsCard, SettingsGroup, SettingsRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
+import { DeletableRowActions, SettingsActionRow, SettingsCard, SettingsEmptyRow, SettingsGroup, SettingsRow, SettingsToggleRow, useInlineDeleteConfirm } from './SettingsPrimitives';
+import { Disclosure, DisclosureList, DisclosureNote } from '../Disclosure';
 import '../../styles/alertWebhook.css';
 
 const PLATFORM_LABELS = localized<WebhookPlatform>({
@@ -112,6 +114,8 @@ export function AlertWebhookCard() {
   const { view, loaded, busy, error, testing, setEnabled, save, remove, test } = useAlertWebhooks();
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [formError, setFormError] = useState('');
+  // 没存上的原因写在按下的那一处：表单自己的写在它的按钮下面。
+  const [savedFrom, setSavedFrom] = useState<'list' | 'form'>('list');
   const [testNote, setTestNote] = useState<{ id: string; ok: boolean; text: string } | null>(null);
   const fallbackFocusRef = useRef<HTMLSelectElement | null>(null);
   const endpointIds = useMemo(() => view.endpoints.map((endpoint) => endpoint.id), [view.endpoints]);
@@ -131,6 +135,7 @@ export function AlertWebhookCard() {
       return;
     }
     setFormError('');
+    setSavedFrom('form');
     const ok = await save({
       id: draft.id ?? undefined,
       platform: draft.platform,
@@ -187,112 +192,83 @@ export function AlertWebhookCard() {
           checked={view.enabled}
           disabled={disabled}
           busy={busy}
-          onChange={(enabled) => { deleteConfirm.dismiss(); void setEnabled(enabled); }}
+          onChange={(enabled) => { deleteConfirm.dismiss(); setSavedFrom('list'); void setEnabled(enabled); }}
         />
-        {silent.length > 0 && (
-          <p className="settings-hint alert-webhook-note" role="note">
-            {t('webhook.silentSources', { kinds: silent.map((kind) => KIND_LABELS[kind]).join(t('webhook.row.separator')) })}
-          </p>
-        )}
-        {view.endpoints.length === 0 && loaded && (
-          <SettingsRow label={t('webhook.empty.label')} hint={t('webhook.empty.hint')} icon={Send}>
-            <span />
-          </SettingsRow>
-        )}
-        {view.endpoints.map((endpoint) => (
-          <div key={endpoint.id} className="alert-webhook-endpoint" data-enabled={endpoint.enabled}>
-            <SettingsRow label={endpoint.name} hint={endpointSummary(endpoint, t, lang)} icon={Send}>
-              <div className="settings-inline-actions">
-                <button
-                  ref={deleteConfirm.bindRowFocus(endpoint.id)}
-                  type="button"
-                  className="secondary-inline"
-                  disabled={disabled || testing !== null}
-                  aria-label={t('webhook.action.testAria', { name: endpoint.name })}
-                  onClick={() => { deleteConfirm.dismiss(); void runTest(endpoint); }}
-                >
-                  {testing === endpoint.id ? t('webhook.action.testing') : t('webhook.action.test')}
-                </button>
-                <button
-                  type="button"
-                  className="secondary-inline"
-                  aria-pressed={endpoint.enabled}
+        <DisclosureNote className="settings-hint alert-webhook-note" role="note">
+          {silent.length > 0 && t('webhook.silentSources', { kinds: silent.map((kind) => KIND_LABELS[kind]).join(t('webhook.row.separator')) })}
+        </DisclosureNote>
+        <SettingsEmptyRow className="settings-fold" loaded={loaded} empty={view.endpoints.length === 0} label={t('webhook.empty.label')} hint={t('webhook.empty.hint')} icon={Send} />
+        <DisclosureList className="settings-fold" items={view.endpoints} idOf={(endpoint) => endpoint.id} ready={loaded}>
+          {(endpoint) => (
+            <div className="alert-webhook-endpoint" data-enabled={endpoint.enabled}>
+              <SettingsRow label={endpoint.name} hint={endpointSummary(endpoint, t, lang)} icon={Send}>
+                <DeletableRowActions
+                  id={endpoint.id}
+                  deletion={deleteConfirm}
                   disabled={disabled}
-                  onClick={() => {
-                    deleteConfirm.dismiss();
-                    void save({
-                      id: endpoint.id,
-                      platform: endpoint.platform,
-                      name: endpoint.name,
-                      enabled: !endpoint.enabled,
-                      kinds: endpoint.kinds,
-                      includeCost: endpoint.includeCost,
-                    });
+                  labels={{
+                    delete: t('webhook.action.delete'),
+                    deleteAria: t('webhook.action.deleteAria', { name: endpoint.name }),
+                    confirm: t('webhook.action.deleteConfirm'),
+                    confirmAria: t('webhook.action.deleteConfirmAria', { name: endpoint.name }),
+                  }}
+                  onDelete={() => {
+                    if (draft.id === endpoint.id) setDraft(EMPTY_DRAFT);
+                    setSavedFrom('list');
+                    return remove(endpoint.id);
                   }}
                 >
-                  {endpoint.enabled ? t('webhook.action.disable') : t('webhook.action.enable')}
-                </button>
-                <button
-                  type="button"
-                  className="secondary-inline"
-                  disabled={disabled}
-                  aria-label={t('webhook.action.editAria', { name: endpoint.name })}
-                  title={t('webhook.action.edit')}
-                  onClick={() => { deleteConfirm.dismiss(); edit(endpoint); }}
-                >
-                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-                {deleteConfirm.confirmId === endpoint.id ? (
-                  <span className="settings-inline-confirm" {...deleteConfirm.confirmGroupProps(endpoint.id)}>
-                    <button
-                      type="button"
-                      className="danger-inline"
-                      disabled={disabled}
-                      aria-label={t('webhook.action.deleteConfirmAria', { name: endpoint.name })}
-                      onClick={() => {
-                        if (draft.id === endpoint.id) setDraft(EMPTY_DRAFT);
-                        void deleteConfirm.confirm(endpoint.id, () => remove(endpoint.id));
-                      }}
-                    >
-                      {t('webhook.action.deleteConfirm')}
-                    </button>
-                    <button
-                      ref={deleteConfirm.cancelRef}
-                      type="button"
-                      className="ghost-inline"
-                      disabled={disabled}
-                      onClick={() => deleteConfirm.cancel(endpoint.id)}
-                    >
-                      {t('ui.cancel')}
-                    </button>
-                  </span>
-                ) : (
                   <button
-                    ref={deleteConfirm.bindTrigger(endpoint.id)}
+                    ref={deleteConfirm.bindRowFocus(endpoint.id)}
+                    type="button"
+                    className="secondary-inline"
+                    disabled={disabled || testing !== null}
+                    aria-label={t('webhook.action.testAria', { name: endpoint.name })}
+                    onClick={() => { deleteConfirm.dismiss(); void runTest(endpoint); }}
+                  >
+                    <ActionLabel now={testing === endpoint.id && { text: t('webhook.action.testing') }}>{t('webhook.action.test')}</ActionLabel>
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-inline"
+                    aria-pressed={endpoint.enabled}
+                    disabled={disabled}
+                    onClick={() => {
+                      deleteConfirm.dismiss();
+                      setSavedFrom('list');
+                      void save({
+                        id: endpoint.id,
+                        platform: endpoint.platform,
+                        name: endpoint.name,
+                        enabled: !endpoint.enabled,
+                        kinds: endpoint.kinds,
+                        includeCost: endpoint.includeCost,
+                      });
+                    }}
+                  >
+                    {endpoint.enabled ? t('webhook.action.disable') : t('webhook.action.enable')}
+                  </button>
+                  <button
                     type="button"
                     className="secondary-inline"
                     disabled={disabled}
-                    aria-label={t('webhook.action.deleteAria', { name: endpoint.name })}
-                    title={t('webhook.action.delete')}
-                    onClick={() => deleteConfirm.request(endpoint.id)}
+                    aria-label={t('webhook.action.editAria', { name: endpoint.name })}
+                    title={t('webhook.action.edit')}
+                    onClick={() => { deleteConfirm.dismiss(); edit(endpoint); }}
                   >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
-                )}
-              </div>
-            </SettingsRow>
-            {testNote?.id === endpoint.id && (
-              <p className={testNote.ok ? 'settings-hint' : 'settings-error'} role="status" aria-live="polite">
-                {testNote.text}
-              </p>
-            )}
-          </div>
-        ))}
-        {error && <p className="settings-error" role="alert">{error}</p>}
+                </DeletableRowActions>
+              </SettingsRow>
+              <DisclosureNote className={testNote?.ok ? 'settings-hint' : 'settings-error'} role="status">{testNote?.id === endpoint.id && testNote.text}</DisclosureNote>
+            </div>
+          )}
+        </DisclosureList>
+        <DisclosureNote className="settings-error" role="alert">{savedFrom === 'list' && error}</DisclosureNote>
       </SettingsGroup>
 
       <form className="alert-webhook-form" onSubmit={(event) => void submit(event)} aria-label={draft.id ? t('webhook.form.editTitle') : t('webhook.form.addTitle')}>
-        <h4 className="alert-webhook-form-title">{draft.id ? t('webhook.form.editTitle') : t('webhook.form.addTitle')}</h4>
+        <h4 className="settings-card-title">{draft.id ? t('webhook.form.editTitle') : t('webhook.form.addTitle')}</h4>
         <SettingsGroup>
           <SettingsRow label={t('webhook.form.target')} hint={t('webhook.form.targetHint')} wideControl>
             <div className="alert-webhook-fields">
@@ -331,7 +307,7 @@ export function AlertWebhookCard() {
               onChange={(event) => setDraft({ ...draft, url: event.target.value })}
             />
           </SettingsRow>
-          {signed && (
+          <Disclosure open={signed} className="settings-fold">
             <SettingsRow
               label={t('webhook.form.secret')}
               hint={draft.platform === 'generic' ? t('webhook.form.secretHintGeneric') : t('webhook.form.secretHint')}
@@ -360,7 +336,7 @@ export function AlertWebhookCard() {
                 )}
               </div>
             </SettingsRow>
-          )}
+          </Disclosure>
           <SettingsRow label={t('webhook.form.kinds')} hint={t('webhook.form.kindsHint')} wideControl>
             <fieldset className="alert-webhook-kinds" aria-label={t('webhook.form.kinds')}>
               {ALERT_KINDS.map((kind) => {
@@ -389,15 +365,14 @@ export function AlertWebhookCard() {
               {t('webhook.form.costCheck')}
             </label>
           </SettingsRow>
-          {formError && <p className="settings-error" role="alert">{formError}</p>}
-          <SettingsActionRow>
+          <SettingsActionRow busy={busy} error={formError || (savedFrom === 'form' && error)}>
             <button
               type="submit"
               className="primary-inline"
               disabled={disabled || full}
               title={full ? t('webhook.form.full', { max: view.maxEndpoints }) : undefined}
             >
-              {draft.id ? t('webhook.form.save') : t('webhook.form.add')}
+              <ActionLabel now={busy && savedFrom === 'form' && { text: t('settings.toggle.saving') }}>{draft.id ? t('webhook.form.save') : t('webhook.form.add')}</ActionLabel>
             </button>
             {draft.id && (
               <button type="button" className="secondary-inline" onClick={() => { setDraft(EMPTY_DRAFT); setFormError(''); }}>

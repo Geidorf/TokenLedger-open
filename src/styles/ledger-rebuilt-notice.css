@@ -28,9 +28,10 @@
 }
 
 .ledger-rebuilt-notice-body {
-  display: grid;
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
+  flex-direction: column;
   gap: 8px;
 }
 
@@ -47,6 +48,10 @@
   margin: 0;
 }
 
+.ledger-rebuilt-notice p[role="alert"] {
+  color: var(--color-danger-text);
+}
+
 .ledger-rebuilt-notice .ledger-rebuilt-notice-file {
   max-width: none;
 }
@@ -56,8 +61,8 @@
   font-family: var(--font-mono);
   font-size: 12px;
   overflow-wrap: anywhere;
-  user-select: text;
   -webkit-user-select: text;
+  user-select: text;
 }
 
 .ledger-rebuilt-notice-actions {

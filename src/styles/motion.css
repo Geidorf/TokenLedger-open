@@ -14,11 +14,26 @@
      carries data; springiness is reserved for the selection indicator.
    - The final prefers-reduced-motion block in index.css cuts every duration
      and delay declared here to ~0 and stops infinite loops, so these rules
-     need no guard of their own.
+     need no guard of their own. Only the waits before "still working" signs
+     stay: they are not motion.
    - Every keyframe shared by more than one place lives here, and a keyframe
      always runs with the same duration and curve. The table of durations and
      curves is in tokens.css.
    ========================================================================== */
+
+/* How any control answers: colour, fill, edge, shadow and dimming at the hover
+   step, the press at the press step. index.css gives it to every control. The
+   cursor is listed for the wait below; where a browser cannot, it turns at once. */
+:root {
+  --tl-control-motion:
+    color var(--motion-hover) var(--ease-out-quart),
+    background-color var(--motion-hover) var(--ease-out-quart),
+    border-color var(--motion-hover) var(--ease-out-quart),
+    box-shadow var(--motion-hover) var(--ease-out-quart),
+    opacity var(--motion-hover) var(--ease-out-quart),
+    transform var(--motion-press) var(--ease-out-quart),
+    cursor var(--motion-press) step-start;
+}
 
 @keyframes tl-enter-up {
   from {
@@ -49,18 +64,6 @@
   }
   to {
     opacity: 1;
-  }
-}
-
-/* Confirmation icon settle (copy check, saved tick): subtle, no overshoot. */
-@keyframes tl-check-pop {
-  from {
-    opacity: 0.4;
-    transform: scale(0.82);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 
@@ -133,17 +136,14 @@
     transform: var(--tl-leave-transform, none);
   }
   to {
-    transform: translate3d(0, 8px, 0) scale(0.98);
+    transform: var(--tl-leave-to, translate3d(0, 8px, 0) scale(0.98));
   }
 }
 
-/* Progress bars and data bars grow from their origin (set transform-origin). */
+/* A data bar fills up to its reading, which its own inline transform holds. */
 @keyframes tl-grow-x {
   from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: none;
+    transform: translateX(-100%);
   }
 }
 
@@ -234,23 +234,319 @@
     transition: none;
   }
 
-  /* Tactile press feedback for buttons and clickable rows. */
-  .tl-press {
-    transition: transform var(--motion-press) var(--ease-out-quart);
+  /* Disclosures (src/components/Disclosure.tsx). Height and opacity are driven
+     by script, so the region itself carries no padding, border or background:
+     those belong to its content and are clipped together with it. */
+  .tl-fold {
+    display: flow-root;
+    min-width: 0;
   }
 
-  .tl-press:active:not(:disabled) {
-    transform: scale(var(--press-scale));
+  .tl-fold[data-moving] {
+    overflow: hidden;
+  }
+
+  /* Clip top and bottom only: a card inside keeps its shadow and focus rings at the sides. */
+  @supports (overflow: visible clip) {
+    .tl-fold[data-moving] {
+      overflow: visible clip;
+    }
+  }
+
+  .tl-chevron {
+    flex: none;
+    transition: transform var(--motion-pop) var(--ease-out-quart);
+  }
+
+  .tl-chevron[data-open] {
+    transform: rotate(180deg);
+  }
+
+  .tl-chevron.is-leading[data-open] {
+    transform: rotate(90deg);
+  }
+
+  /* Text that belongs to one state of a disclosure: it keeps its place and fades. */
+  .tl-fade {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--motion-pop) var(--ease-out-quart),
+      visibility var(--motion-pop);
+  }
+
+  .tl-fade[data-open] {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Says that something is still going on, which is only news once it has lasted. */
+  .tl-late {
+    animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) var(--motion-hover) backwards;
+  }
+
+  /* What the page was waiting for settles in once (src/hooks/useAwaited.ts). */
+  .tl-arrive {
+    animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards;
+  }
+
+  /* A row that has just come into a table being watched; the rows below make room
+     for it (src/hooks/useMovedItems.ts). */
+  tr.is-fresh > td {
+    animation: tl-fresh var(--motion-live) var(--ease-out-quart);
+  }
+
+  /* The question changed and its answer is not here yet: the last answer keeps its
+     place and only pales once it is late, so a quick query never blinks. */
+  .tl-held {
+    transition: opacity var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .tl-held[data-held] {
+    opacity: 0.55;
+    transition-delay: var(--motion-hover);
+  }
+
+  /* Two icons in one place, cross-faded (src/components/ActionLabel.tsx). */
+  .tl-swap {
+    display: inline-grid;
+    flex: none;
+  }
+
+  .tl-swap > svg {
+    grid-area: 1 / 1;
+    transition:
+      opacity var(--motion-hover) var(--ease-out-quart),
+      transform var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .tl-swap > svg:last-child,
+  .tl-swap[data-active] > svg:first-child {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+
+  .tl-swap[data-active] > svg:last-child {
+    opacity: 1;
+    transform: none;
+  }
+
+  .tl-swap[data-active="busy"] > svg {
+    transition-delay: var(--motion-hover);
+  }
+
+  /* A button's icon and text. What it says while busy or done lies over the
+     resting label, which keeps the width. The overlay is one line high: when the
+     sentence does not fit next to the icon it wraps out of sight. */
+  .tl-action,
+  .tl-action-idle,
+  .tl-action-now {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: inherit;
+  }
+
+  /* Grows in a button wider than its label, so the overlay may use that room too. */
+  .tl-action {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .tl-action-idle {
+    min-width: 0;
+    transition: opacity var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .tl-action[data-now] > .tl-action-idle {
+    opacity: 0;
+  }
+
+  .tl-action-now {
+    position: absolute;
+    inset: -4px -6px;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    row-gap: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
+  }
+
+  .tl-action[data-align="start"] > .tl-action-now {
+    inset-inline: 0;
+    justify-content: flex-start;
+  }
+
+  .tl-action-icon,
+  .tl-action-text {
+    display: inline-flex;
+    height: 100%;
+    align-items: center;
+  }
+
+  /* An action that returns at once should not flash its busy wording. */
+  .tl-action[data-now="busy"] > .tl-action-idle {
+    transition-delay: var(--motion-hover);
+  }
+
+  .tl-action[data-now="busy"] > .tl-action-now {
+    animation-delay: var(--motion-hover);
+  }
+
+  /* What came of the press. The colour sits on the icon and the words, so the
+     hover colour of the button under the pointer cannot cover it. */
+  .tl-action-now[data-tone="success"],
+  .tl-swap[data-tone="success"] > svg:last-child {
+    color: var(--color-success-text);
+  }
+
+  .tl-action-now[data-tone="danger"],
+  .tl-swap[data-tone="danger"] > svg:last-child {
+    color: var(--color-text-danger);
+  }
+
+  /* One reading as one bar (src/components/Meter.tsx). The fill is always as wide
+     as the track and slides under it, so a new reading moves without layout and
+     the round end keeps its shape. Callers give the height and the place. */
+  .tl-meter {
+    display: block;
+    overflow: hidden;
+    /* Without its own stacking context the round corners stop clipping a moving
+       fill in Safari 15. */
+    isolation: isolate;
+    border-radius: var(--radius-full);
+    background: var(--color-bg-hover-strong);
+  }
+
+  .tl-meter > i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-primary);
+    transition: transform var(--motion-indicator) var(--ease-out-expo);
+  }
+
+  .tl-meter[data-level="warn"] > i {
+    background: var(--color-warning);
+  }
+
+  .tl-meter:is([data-level="critical"], [data-level="over"]) > i {
+    background: var(--color-danger);
+  }
+
+  .tl-meter:is([data-level="stale"], [data-level="unavailable"]) > i {
+    background: var(--color-text-tertiary);
+  }
+
+  /* The two places whose bars are the page's main reading fill up once, with it. */
+  .quota-progress > i,
+  .model-cost-meter > i {
+    animation: tl-grow-x var(--motion-enter) var(--ease-out-expo) backwards;
   }
 
   .tl-live-dot {
     animation: tl-pulse-ring var(--motion-live) var(--ease-out-quart) infinite;
   }
+}
 
-  .tl-check-pop {
-    animation: tl-check-pop var(--motion-enter) var(--ease-out-expo) backwards;
+/* A control that is locked while its own action is saved keeps its looks at first:
+   most saves are over before the dimming would start, and a page of switches must
+   not blink because one of them was pressed, nor the pointer flash "forbidden". The switch's own pseudo-elements carry
+   its state, not the lock, so they answer at once. */
+:where(button, input, select, textarea):where(:disabled),
+:where(button:not([role="switch"])):where(:disabled)::before,
+:where(button:not([role="switch"])):where(:disabled)::after {
+  transition-delay: var(--motion-hover) !important;
+}
+
+/* How far a held control gives way (the base rule in index.css does the rest):
+   small targets more, wide ones less, everything else the default step. */
+.mw-icon-btn,
+.topbar-icon-btn,
+.toast-dismiss,
+.wl-icon-btn,
+.modal-close,
+.tl-info-button,
+.log-detail-toggle,
+.quota-details > summary,
+.dashboard-preference-move button {
+  --press-scale: var(--press-scale-icon);
+}
+
+.tool-chip,
+.anomaly-item-card,
+.metric-trend-link,
+.mw-preset,
+.mw-value-btn,
+.detail-multiselect-trigger,
+.settings-pricing-disclosure,
+.share-layout-btn,
+.usage-split-pick {
+  --press-scale: var(--press-scale-card);
+}
+
+/* A spinner for work nobody pressed for starts only once it has lasted. Unlayered,
+   because the utility class sets the whole animation. */
+.animate-spin[data-late] {
+  animation-delay: var(--motion-hover);
+}
+
+/* A whole row that can be pressed, next to the row's own class: the tint says it
+   answers as one, and deepens instead of shrinking. Unlayered, so it wins over the
+   row's resting background; a row that paints its selection keeps that. */
+.tl-row:hover:not(:disabled, .is-current, .selected),
+.theme-menu-option:hover,
+.settings-directory-list > button:hover:not(.is-active) {
+  background: var(--shell-hover);
+}
+
+.tl-row:active:not(:disabled, .is-current, .selected),
+.theme-menu-option:active,
+.settings-directory-list > button:active:not(.is-active) {
+  background: var(--shell-press);
+}
+
+.tl-row:active:not(:disabled),
+.theme-menu-option:active,
+.settings-directory-list > button:active {
+  transform: none;
+}
+
+/* The detail row of a table: the cell only holds the clip, whose content slides
+   against it (src/utils/rowDrawers.ts). The class is doubled so that no table's
+   own cell rule puts padding, a border or a background back on the cell. */
+tr.tl-drawer.tl-drawer > td {
+  position: static;
+  height: auto;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+/* Wraps the table's scroller. Its height follows the drawers, so what comes after
+   the table moves with the rows; sizing the scroller itself would repaint every row. */
+.tl-drawer-frame {
+  min-width: 0;
+}
+
+/* While it opens, the clip starts above the row; it must not catch the pointer there. */
+.tl-drawer-clip {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Not a scroll container, so sticky content inside keeps following the table's own scroll. */
+@supports (overflow: clip) {
+  .tl-drawer-clip {
+    overflow: clip;
   }
+}
 
+.tl-drawer-sheet {
+  pointer-events: auto;
 }
 
 /* The one-time reveal (KPI rise, bar growth) belongs to page switches. A scope,
@@ -261,18 +557,29 @@
    neither the remount nor rows mounted into the kept content replay the reveal
    (T10.150 QA F7). Unlayered, so it also wins over the unlayered bar rules in
    index.css. */
-.content-stack[data-entrance="settled"] :is(.metric-card, .quota-progress > span, .model-cost-meter-fill, .model-cache-segment-fill) {
+.content-stack[data-entrance="settled"] :is(.metric-card, .quota-progress > i, .model-cost-meter > i) {
   animation: none;
 }
 
-/* A lazy tab's Suspense fallback holds the slot until its chunk arrives; only
-   the page that replaces it plays the entrance, so a first visit slides in
-   once, not twice (T10.150 QA F7). */
+/* A lazy tab's Suspense fallback holds the slot when its chunk takes a while
+   (src/components/lazy.tsx); only the page that replaces it rises, so a first
+   visit slides in once, not twice (T10.150 QA F7). */
 .app-content > .skeleton-panel {
-  animation: none;
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
 
 @media (forced-colors: active) {
+  /* The track's own shade maps to the colour of the fill here. */
+  .tl-meter {
+    outline: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .tl-row:hover:not(:disabled) {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+
   .tl-seg::before {
     background: Highlight;
     box-shadow: none;
@@ -293,13 +600,26 @@
   transition: none !important;
 }
 
-[data-leaving] > :is(.modal-content, .share-modal-surface, .onboarding-dialog) {
+[data-leaving] > :is(.modal-content, .share-modal-surface, .onboarding-dialog, .mw-sheet) {
   opacity: var(--tl-leave-opacity, 1);
   animation: tl-exit-settle var(--motion-pop) var(--ease-out-quart) both !important;
 }
 
+/* Side sheets go back out the way they came in. The copy of a native dialog is
+   not in the top layer and has no ::backdrop, so its shadow stands in for the
+   scrim. */
+.mw-sheet-layer[data-leaving] > .mw-sheet,
+.session-analysis-drawer[data-leaving] {
+  --tl-leave-to: translate3d(24px, 0, 0);
+}
+
+.session-analysis-drawer[data-leaving] {
+  z-index: var(--z-modal);
+  box-shadow: 0 0 0 100vmax var(--color-bg-scrim);
+}
+
 /* Menus and popovers lift back toward their trigger. */
-:is(.theme-menu-popover, .cloud-scope-notice, .custom-range-popover, .detail-multiselect-popover, .cost-help-popover)[data-leaving] {
+:is(.theme-menu-popover, .cloud-scope-notice, .custom-range-popover, .detail-multiselect-popover, .cost-help-popover, .logs-update-button)[data-leaving] {
   --tl-leave-to: translate3d(0, -4px, 0) scale(0.97);
 }
 

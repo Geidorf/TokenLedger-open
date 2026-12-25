@@ -5,6 +5,9 @@ import { useModalFocus } from './useModalFocus';
 import { AlertCircle, Check, Copy, X } from 'lucide-react';
 import '../../styles/model-workspace.css';
 import './gateway.css';
+import { ActionLabel, IconSwap } from '../../components/ActionLabel';
+import { DisclosureNote } from '../../components/Disclosure';
+import { useExitTransition } from '../../hooks/useExitTransition';
 import { BrandIcon } from '../../components/kit';
 import { presetFor } from './presets';
 import { t, useLang } from '../../i18n';
@@ -17,16 +20,18 @@ export function ProviderIcon({ provider, size }: { provider: { id: string; baseU
 
 export function Sheet({ title, subtitle, icon, onClose, children }: { title: string; subtitle: string; icon: ReactNode; onClose: () => void; children: ReactNode }) {
   useLang();
+  const layer = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLElement>(null);
   const titleId = useId();
+  useExitTransition(layer);
   useModalFocus(dialog, onClose);
   return createPortal(
-    <div className="mw-sheet-layer" data-gateway-modal role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div ref={layer} className="mw-sheet-layer" data-gateway-modal role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <aside ref={dialog} tabIndex={-1} className="mw-sheet mw-add-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="mw-sheet-head">
           {icon}
           <div className="mw-card-title"><strong id={titleId}>{title}</strong><span>{subtitle}</span></div>
-          <button type="button" className="mw-icon-btn" aria-label={t('ui.close')} onClick={onClose}><X className="h-4 w-4" /></button>
+          <button type="button" className="modal-close" aria-label={t('ui.close')} onClick={onClose}><X aria-hidden="true" /></button>
         </header>
         {children}
       </aside>
@@ -119,12 +124,25 @@ export function CopyButton({ text, label, children }: { text: string; label: str
           });
         }}
       >
-        {feedback.status === 'copied'
-          ? <Check className="h-3.5 w-3.5 tl-check-pop" aria-hidden="true" />
-          : feedback.status === 'failed'
-            ? <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-        {children}
+        {children ? (
+          <ActionLabel
+            icon={Copy}
+            iconClassName="h-3.5 w-3.5"
+            now={feedback.status === 'copied'
+              ? { text: t('ui.copy.copied'), icon: Check, tone: 'success' }
+              : feedback.status === 'failed' && { text: t('ui.copy.failedShort'), icon: AlertCircle, tone: 'danger' }}
+          >
+            {children}
+          </ActionLabel>
+        ) : (
+          <IconSwap
+            icon={Copy}
+            to={feedback.status === 'failed' ? AlertCircle : Check}
+            tone={feedback.status === 'failed' ? 'danger' : 'success'}
+            active={feedback.status !== 'idle'}
+            className="h-3.5 w-3.5"
+          />
+        )}
       </button>
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
     </>
@@ -137,11 +155,12 @@ export function CopyButton({ text, label, children }: { text: string; label: str
  */
 export function RevealCopyButton({ resolve, label, children }: { resolve: () => Promise<string>; label: string; children: ReactNode }) {
   useLang();
-  const [state, setState] = useState<'idle' | 'busy' | 'copied' | 'failed'>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | 'copied'>('idle');
+  // Stays until the next try has an answer, like every other error next to its button.
   const [error, setError] = useState('');
   useEffect(() => {
-    if (state !== 'copied' && state !== 'failed') return;
-    const timer = window.setTimeout(() => setState('idle'), state === 'copied' ? 1600 : 4000);
+    if (state !== 'copied') return;
+    const timer = window.setTimeout(() => setState('idle'), 1600);
     return () => window.clearTimeout(timer);
   }, [state]);
   const copy = async () => {
@@ -149,19 +168,18 @@ export function RevealCopyButton({ resolve, label, children }: { resolve: () => 
     try {
       const ok = await writeClipboard(await resolve());
       setError(ok ? '' : t('ui.copy.clipboardFailed'));
-      setState(ok ? 'copied' : 'failed');
+      setState(ok ? 'copied' : 'idle');
     } catch (cause) {
       setError(errorText(cause, t('ui.copy.readFailed')));
-      setState('failed');
+      setState('idle');
     }
   };
   return (
     <>
       <button type="button" className="mw-btn is-ghost" aria-label={label} title={label} disabled={state === 'busy'} onClick={() => { void copy(); }}>
-        {state === 'copied' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-        {state === 'copied' ? t('ui.copy.copied') : children}
+        <ActionLabel icon={Copy} iconClassName="h-3.5 w-3.5" now={state === 'copied' && { text: t('ui.copy.copied'), icon: Check, tone: 'success' }}>{children}</ActionLabel>
       </button>
-      <span className="mw-caption" role="status" aria-live="polite">{state === 'failed' ? t('ui.copy.failed', { error }) : ''}</span>
+      <DisclosureNote className="mw-caption mw-copy-error" role="alert">{error && t('ui.copy.failed', { error })}</DisclosureNote>
     </>
   );
 }

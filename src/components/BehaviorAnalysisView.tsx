@@ -1,6 +1,8 @@
 import { localDateKey, userDay } from '../utils/localDate';
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
+import { ActionLabel, SpinIcon } from './ActionLabel';
+import { Disclosure, DisclosureNote } from './Disclosure';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from '../utils/format';
@@ -8,7 +10,11 @@ import { getChartThemeTokens } from '../utils/chartTheme';
 import { quickRangeBounds, quickRangeOf, type QuickRange } from '../utils/behaviorQuickRange';
 import { modelStackOption, singleBarOption } from '../utils/behaviorCharts';
 import { useTheme } from '../hooks/useTheme';
+import { useAwaited } from '../hooks/useAwaited';
+import { useHeldContent } from '../hooks/useDisclosure';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
+import { useHeldScroll } from '../hooks/useHeldScroll';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
   behaviorDrillRange,
@@ -21,12 +27,14 @@ import {
   type BehaviorSessionRef,
 } from '../hooks/useBehaviorAnalysisSession';
 import { EChart } from './EChart';
+import { sameCustomRange } from '../utils/frontendContracts';
 import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { useSessionSort } from '../hooks/useSessionSort';
 import { InfoTip } from './InfoTip';
+import { lazy } from './lazy';
 import '../styles/workbuddyAnalytics.css';
 import { getLang, localized, t, useLang, type MessageKey } from '../i18n';
 
@@ -169,7 +177,7 @@ function legendChoicesFor(choices: { key: string } & Record<LegendChart, Record<
 /** A ranking row's main target: a real button when it leads somewhere, plain text otherwise. */
 function RankRowMain({ onActivate, title, action, children }: { onActivate?: () => void; title?: string; action: string; children: ReactNode }) {
   if (!onActivate) return <div className="behavior-rank-main" title={title}>{children}</div>;
-  return <button type="button" className="behavior-rank-main" title={title} onClick={onActivate}>
+  return <button type="button" className="behavior-rank-main tl-row" title={title} onClick={onActivate}>
     {children}
     <ChevronRight className="behavior-rank-go" size={16} aria-hidden="true" />
     <span className="sr-only">{t('behavior.actionSr', { action })}</span>
@@ -238,13 +246,21 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   // T10.201（T10.181 评审待定点 7）：换范围时旧结果被清空、新结果还没到，这一拍原来落进下面的
   // 加载骨架，图表实例全部随之卸载重建。现在留住上一帧：页内说明正在加载哪一段、下方仍是哪一段
   // 的数据，图表实例不跟着卸载。留与丢的规则与总览共用 useHeldFrame（R-46）。
+  // 换项目筛选同样先留着：刚按下的筛选就在这页里，不能跟着内容一起消失。
+  const filter = projectFilter.join('\u001f');
   const currentFrame = useMemo<BehaviorFrame | null>(
-    () => (dataProp ? { data: dataProp, range, customRange } : null),
-    [dataProp, range, customRange],
+    () => (dataProp ? { data: dataProp, range, customRange, filter } : null),
+    [dataProp, range, customRange, filter],
   );
-  const { frame, held: rangeSwitchPending } = useHeldFrame(currentFrame, { identity: scope, failed: Boolean(error), range, customRange });
+  const { frame, held } = useHeldFrame(currentFrame, { identity: scope, failed: Boolean(error), range, customRange, filter });
   const data = frame?.data ?? null;
-  const heldRangeNotice = rangeSwitchPending && frame
+  // 在会话列表里点一下项目，几张卡一起变矮：滚动位置留住，页尾再收上来。
+  const page = useRef<HTMLElement>(null);
+  useHeldScroll(page, data);
+  const sessionRows = useRef<HTMLOListElement>(null);
+  useMovedItems(sessionRows, data?.sessions.map(behaviorSessionKey).join() ?? '');
+  const rangeSwitchPending = held && frame !== null && (frame.range !== range || !sameCustomRange(frame.customRange, customRange));
+  const heldRangeNotice = rangeSwitchPending
     ? heldRangeNoticeCopy(behaviorRangeSwitchLabel(range, customRange), behaviorRangeSwitchLabel(frame.range, frame.customRange))
     : '';
   // The dates this result was analysed over. Presets were resolved when it was
@@ -280,6 +296,16 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     legendChoices.current = { ...current, [chart]: { ...(selected as Record<string, boolean>) } };
   };
   useEffect(() => { setSelectedDate(null); setSelectedHour(null); setSelectedModel(''); setDayOffset(0); }, [windowKey]);
+  const hourSelected = selectedHour !== null;
+  const hourNote = useHeldContent(hourSelected, hourSelected && t('behavior.hourSelected', { hour: selectedHour }));
+  const dailyNote = useHeldContent(hourSelected, hourSelected && t('behavior.dailyAt', { hour: selectedHour }));
+  // The button goes with the filter it clears; from the keyboard (a click without
+  // a pointer has no detail) focus stays in the same row.
+  const dateSelect = useRef<HTMLSelectElement>(null);
+  const clearHour = (event: MouseEvent) => {
+    if (event.detail === 0) dateSelect.current?.focus();
+    setSelectedHour(null);
+  };
   const dates = useMemo(() => data ? calendarDates(data.meta.start, data.meta.end) : [], [data]);
   const visibleDates = useMemo(() => dates.slice(Math.max(0, dates.length - 14 - dayOffset), dates.length - dayOffset), [dates, dayOffset]);
   const daily = useMemo(() => {
@@ -329,7 +355,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const currentRequestModel = data?.requestSizes.find(item => item.model === selectedModel) || data?.requestSizes[0];
   const selectedDateValue = selectedDate && dates.includes(selectedDate) ? selectedDate : '';
   const requestSizeOption = useMemo(() => singleBarOption({
-    theme: chartTheme, color: chartTheme.primary, gridTop: 18, gridBottom: 38, barMaxWidth: 36, countLabel: formatNum,
+    theme: chartTheme, color: chartTheme.primary, gridTop: 18, barMaxWidth: 36, countLabel: formatNum,
     buckets: currentRequestModel?.bins.map(bin => `${formatTokens(bin.lower)}–${formatTokens(bin.upper)}`) ?? [],
     data: currentRequestModel?.bins.map(bin => bin.requests) ?? [],
   }), [chartTheme, currentRequestModel]);
@@ -338,13 +364,11 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   // say so only when older local records were actually left out.
   const rangeTruncated = data?.meta.range === 'all' && data.meta.rangeTruncated === true;
   const rangeDayLimit = data?.meta.rangeDayLimit ?? 731;
-  const coverage = data?.meta
-    ? [
-      rangeTruncated ? t('behavior.coverage.truncated', { name: rangeName, days: formatNum(rangeDayLimit) }) : rangeName,
-      data.meta.start === data.meta.end ? data.meta.start : t('behavior.rangeSpan', { start: data.meta.start, end: data.meta.end }),
-      t('behavior.coverage.records', { count: formatNum(data.meta.recordCount) }),
-    ].join(' · ')
-    : t('behavior.coverage.default', { name: rangeName });
+  const coverage = data && [
+    rangeTruncated ? t('behavior.coverage.truncated', { name: rangeName, days: formatNum(rangeDayLimit) }) : rangeName,
+    data.meta.start === data.meta.end ? data.meta.start : t('behavior.rangeSpan', { start: data.meta.start, end: data.meta.end }),
+    t('behavior.coverage.records', { count: formatNum(data.meta.recordCount) }),
+  ].join(' · ');
   // Records whose source carries no session ID are real usage but not a
   // session (contract v1.1). A missing field means an older backend: no note.
   const unknownSessionRecords = data?.summary.unknownSessionRecords ?? 0;
@@ -357,7 +381,8 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const sessionCountNote = unknownSessionRecords > 0
     ? t(sessionsUnknown ? 'behavior.sessionNote.all' : 'behavior.sessionNote.more', { count: formatNum(unknownSessionRecords) })
     : sessionsUnknown ? t('behavior.sessionNote.unknown') : null;
-  const busy = loading || refreshing || rangeSwitchPending;
+  const busy = loading || refreshing || held;
+  const arrived = useAwaited(loading && !data) ? ' tl-arrive' : '';
   const receivedAt = formatReceivedAt(updatedAt);
   // Only a refresh the user asked for is announced (review F4). Background
   // refreshes after a scan or sync change the visible status text quietly, and
@@ -409,46 +434,56 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     ? (session: BehaviorSessionRef) => onOpenSession({ session, filters: behaviorSessionDetailFilters(session), range: behaviorDrillRange(analysedWindow) })
     : undefined;
   if (scope === 'cloud') return <section className="content-stack behavior-analysis-view"><div className="panel empty-panel"><Database className="h-5 w-5" /><div>{hasPageTitle ? <h2>{t('behavior.cloud.title')}</h2> : <h1>{t('behavior.cloud.title')}</h1>}<p>{t('behavior.cloud.body')}</p><button className="primary-inline" type="button" onClick={onViewLocal}>{t('behavior.cloud.viewLocal')}</button></div></div></section>;
+  const openCustomRange = () => {
+    setCustomExpanded(true);
+    // 从眼前这一段改起，不让人对着两个空的日期框从头填。
+    if (data && !draftStart && !draftEnd) {
+      setDraftStart(data.meta.start);
+      setDraftEnd(data.meta.end);
+    }
+  };
   const choosePreset = (id: QuickRange) => {
     setCustomExpanded(false);
     setPreset(id);
     if (id === 'today') return onRangeChange('today');
     onRangeChange('custom', quickRangeBounds(id, new Date(), dayStartHour));
   };
-  return <section className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
+  return <section ref={page} className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
     {/* 范围栏是第一行，与概览/记录的页内工具行同一位置；页名由侧栏与子标签给出，这里不再写可见大标题（T10.276）。 */}
     <div className="behavior-range-bar">
       <div className="segmented tl-seg behavior-range-segmented" role="group" aria-label={t('behavior.rangeAria')} ref={rangeSegRef}>
         {rangeOptions().map(([id, label]) => <button key={id} type="button" className={!showCustomRange && preset === id ? 'active' : ''} aria-pressed={!showCustomRange && preset === id} onClick={() => choosePreset(id)}>{label}</button>)}
-        <button type="button" className={showCustomRange ? 'active' : ''} aria-pressed={showCustomRange} onClick={() => setCustomExpanded(true)}>{t('behavior.custom')}</button>
+        <button type="button" className={showCustomRange ? 'active' : ''} aria-pressed={showCustomRange} onClick={openCustomRange}>{t('behavior.custom')}</button>
       </div>
-      {showCustomRange && <form className="behavior-custom-range" aria-label={t('behavior.customFormAria')} onSubmit={event => { event.preventDefault(); if (draftStart && draftEnd && !invalidDraftRange) onRangeChange('custom', { start: draftStart, end: draftEnd }); }}>
+      <Disclosure open={showCustomRange}><form className="behavior-custom-range" aria-label={t('behavior.customFormAria')} onSubmit={event => { event.preventDefault(); if (draftStart && draftEnd && !invalidDraftRange) onRangeChange('custom', { start: draftStart, end: draftEnd }); }}>
         <CalendarDays className="h-4 w-4" aria-hidden="true" />
         <input aria-label={t('behavior.customStart')} type="date" required aria-invalid={invalidDraftRange || undefined} aria-describedby={invalidDraftRange ? rangeErrorId : undefined} value={draftStart} onChange={event => setDraftStart(event.target.value)} />
         <span>{t('behavior.to')}</span>
         <input aria-label={t('behavior.customEnd')} type="date" required aria-invalid={invalidDraftRange || undefined} aria-describedby={invalidDraftRange ? rangeErrorId : undefined} value={draftEnd} onChange={event => setDraftEnd(event.target.value)} />
         <button type="submit" className="behavior-apply-range" disabled={!draftStart || !draftEnd || invalidDraftRange}>{t('behavior.applyRange')}</button>
-      </form>}
+      </form></Disclosure>
+      <DisclosureNote id={rangeErrorId} className="behavior-range-error" role="alert">{showCustomRange && invalidDraftRange && t('behavior.rangeError')}</DisclosureNote>
     </div>
     <div className="page-heading behavior-analysis-heading">
       {/* U-102：范围与记录数已在范围栏和指标卡里，口径行收进 ⓘ。 */}
-      <div className="behavior-heading-info">{!hasPageTitle && <h1 className="sr-only">{t('behavior.title')}</h1>}{data && <span className="behavior-applied-range">{t('behavior.applied', { start: data.meta.start, end: data.meta.end })}</span>}<InfoTip label={t('behavior.scopeInfo')}><span>{coverage}</span><span>{t('behavior.tokenDef')}</span></InfoTip>{heldRangeNotice && <p className="page-subtitle" role="status">{heldRangeNotice}</p>}</div>
+      <div className="behavior-heading-info">{!hasPageTitle && <h1 className="sr-only">{t('behavior.title')}</h1>}{data && <><span className="behavior-applied-range">{t('behavior.applied', { start: data.meta.start, end: data.meta.end })}</span><InfoTip label={t('behavior.scopeInfo')}><span>{coverage}</span><span>{t('behavior.tokenDef')}</span></InfoTip></>}</div>
       <div className="behavior-refresh">
         {/* Text, not only the spinner, carries the state: reduced motion stops the spin. */}
         {/* 刷新中的文字要看得见（reduced motion 下不转圈）；完成后的「更新于」与顶栏重复，只留给读屏（U-102）。 */}
-        <span className="behavior-refresh-status">{refreshing ? t('behavior.refreshing') : !loading && receivedAt ? <time className="sr-only" dateTime={updatedAt ?? undefined}>{t('behavior.updatedAt', { time: receivedAt })}</time> : null}</span>
+        <span className="behavior-refresh-status">{refreshing ? <span className="tl-late">{t('behavior.refreshing')}</span> : !loading && receivedAt ? <time className="sr-only" dateTime={updatedAt ?? undefined}>{t('behavior.updatedAt', { time: receivedAt })}</time> : null}</span>
         <span className="sr-only" role="status">{refreshAnnouncementText(refreshAnnouncement)}</span>
+        {/* 换时间段的说明也写在这里：它旁边是空位，出现与消失都不挪动别的东西。 */}
+        <span className="behavior-held-range" role="status">{heldRangeNotice && <span className="tl-late">{heldRangeNotice}</span>}</span>
         {/* aria-disabled keeps keyboard focus on the button while it works; a
             repeated press is ignored and the shown result stays on screen. */}
-        <button className="ghost-inline behavior-refresh-button" type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />{t('behavior.refresh')}</button>
+        <button className="ghost-inline behavior-refresh-button" type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><SpinIcon icon={RefreshCw} busy={busy} late={refreshAnnouncement?.kind !== 'refreshing'} />{t('behavior.refresh')}</button>
       </div>
     </div>
-    {showCustomRange && invalidDraftRange && <p id={rangeErrorId} className="behavior-range-error" role="alert">{t('behavior.rangeError')}</p>}
-    {rangeTruncated && data && <p className="behavior-range-note"><Info className="h-4 w-4" aria-hidden="true" /><span>{t('behavior.allTruncated', { days: formatNum(rangeDayLimit), start: data.meta.start })}</span></p>}
+    <DisclosureNote className="behavior-range-note">{rangeTruncated && data && <><Info className="h-4 w-4" aria-hidden="true" /><span>{t('behavior.allTruncated', { days: formatNum(rangeDayLimit), start: data.meta.start })}</span></>}</DisclosureNote>
     {/* A failed refresh keeps the previous result on screen; say it is not the latest. */}
     {/* One text column (review F5): the banner spreads its direct children apart. */}
-    {error && <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{renderLocalizedText(error, t)}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}
-    {loading && !data ? <div className="panel behavior-loading" role="status">{t('behavior.loading')}</div> : data && <>
+    <Disclosure open={Boolean(error)}>{() => <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{error && renderLocalizedText(error, t)}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}</Disclosure>
+    {loading && !data ? <div className="panel behavior-loading tl-late" role="status">{t('behavior.loading')}</div> : data && <div className={`behavior-body tl-held${arrived}`} data-held={held || undefined}>
       <div className="behavior-summary-grid">{([
         [t('behavior.stat.tokens'), formatTokens(data.summary.tokens), Activity, null],
         [t('behavior.stat.records'), formatNum(data.summary.requests), Server, null],
@@ -471,7 +506,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         </EmptyState>
       ) : (
         <EmptyState icon={FolderSearch} title={t('empty.sessions.title')} description={t('empty.sessions.description')}>
-          {onScan && <button type="button" className="primary-inline" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}><RefreshCw className={`h-4 w-4 ${scanBusy ? 'animate-spin' : ''}`} />{t('empty.sessions.action')}</button>}
+          {onScan && <button type="button" className="primary-inline" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}><SpinIcon icon={RefreshCw} busy={scanBusy} />{t('empty.sessions.action')}</button>}
         </EmptyState>
       )) : <>
         <div className="behavior-day-pager" aria-label={t('behavior.dayPagerAria')}>
@@ -481,18 +516,18 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         </div>
         <div className="behavior-chart-grid">
           <div className="panel behavior-chart-card">
-            <div className="workbuddy-card-header"><h2>{selectedHour === null ? t('behavior.daily') : t('behavior.dailyAt', { hour: selectedHour })}<InfoTip label={t('behavior.dailyInfoLabel')}>{t('behavior.dailyInfo')}</InfoTip></h2></div>
+            <div className="workbuddy-card-header"><h2>{t('behavior.daily')}<InfoTip label={t('behavior.dailyInfoLabel')}>{t('behavior.dailyInfo')}</InfoTip></h2><span className="tl-fade" data-open={hourSelected || undefined}>{dailyNote}</span></div>
             <div className="behavior-chart"><EChart option={dayOption} ariaLabel={t('behavior.dailyAria')} onEvents={{ click: (params: { name?: string }) => { if (params.name) setSelectedDate(params.name); } }} /></div>
           </div>
           <div className="panel behavior-chart-card">
-            <div className="workbuddy-card-header"><h2>{t('behavior.hourly')}<InfoTip label={t('behavior.hourlyInfoLabel')}>{t('behavior.hourlyInfo')}</InfoTip></h2>{selectedHour !== null && <span>{t('behavior.hourSelected', { hour: selectedHour })}</span>}</div>
+            <div className="workbuddy-card-header"><h2>{t('behavior.hourly')}<InfoTip label={t('behavior.hourlyInfoLabel')}>{t('behavior.hourlyInfo')}</InfoTip></h2><span className="tl-fade" data-open={hourSelected || undefined}>{hourNote}</span></div>
             <div className="behavior-chart"><EChart option={hourOption} ariaLabel={t('behavior.hourlyAria')} onEvents={{ click: (params: { dataIndex?: number }) => setSelectedHour(typeof params.dataIndex === 'number' ? params.dataIndex : null) }} /></div>
           </div>
         </div>
         <div className="behavior-selection-bar">
-          <label>{t('behavior.pickDate')} <select aria-label={t('behavior.pickDateAria')} value={selectedDateValue} onChange={event => setSelectedDate(event.target.value || null)}><option value="">{t('behavior.pickDatePlaceholder')}</option>{dates.map(date => <option key={date} value={date}>{date}</option>)}</select></label>
+          <label>{t('behavior.pickDate')} <select ref={dateSelect} aria-label={t('behavior.pickDateAria')} value={selectedDateValue} onChange={event => setSelectedDate(event.target.value || null)}><option value="">{t('behavior.pickDatePlaceholder')}</option>{dates.map(date => <option key={date} value={date}>{date}</option>)}</select></label>
           <button type="button" disabled={!selectedDateValue} onClick={() => selectedDateValue && onSelectDate?.(selectedDateValue)}>{t('behavior.viewDay')}</button>
-          {selectedHour !== null && <button type="button" onClick={() => setSelectedHour(null)}>{t('behavior.clearHour')}</button>}
+          <span className="tl-fade" data-open={hourSelected || undefined} aria-hidden={!hourSelected || undefined}><button type="button" onClick={clearHour}>{t('behavior.clearHour')}</button></span>
         </div>
         <div className="behavior-chart-grid">
           <div className="panel behavior-chart-card">
@@ -542,10 +577,10 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
             {/* The live region exists before its text (review F3): a region inserted
                 together with its text is announced unreliably, and focus stays on
                 the pressed 逐轮分析 button. Empty, it takes no space. */}
-            <div className="behavior-rank-live" role="status">{sessionAnalysis.failure && <p className="behavior-rank-note is-attention">{renderLocalizedText(sessionAnalysis.failure, t)}</p>}</div>
+            <div className="behavior-rank-live" role="status"><DisclosureNote className="behavior-rank-note is-attention">{sessionAnalysis.failure && renderLocalizedText(sessionAnalysis.failure, t)}</DisclosureNote></div>
             {data.sessions.length === 0
               ? <p className="behavior-rank-empty">{t('behavior.noSessions')}</p>
-              : <ol className={`behavior-rank-list tl-scrollbar${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{data.sessions.map(session => {
+              : <ol ref={sessionRows} className={`behavior-rank-list tl-scrollbar${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{data.sessions.map(session => {
                 const key = behaviorSessionKey(session);
                 const span = formatBehaviorSessionSpan(session.firstAt, session.lastAt, referenceYear);
                 const cost = <><span className="sr-only">{t('behavior.sessionCostSr')}</span>{formatEstimatedUsd(session.cost)}</>;
@@ -569,7 +604,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
                     />
                   )}
                   {supportsBehaviorSessionAnalysis(session.tool)
-                    ? <button type="button" className="behavior-rank-action" aria-busy={locating || undefined} onClick={() => { if (!locating) void sessionAnalysis.open(session); }}><ListTree size={15} aria-hidden="true" />{t(locating ? 'behavior.locating' : 'behavior.turns')}<span className="sr-only">{t('behavior.turnsSr', { id: session.id })}</span></button>
+                    ? <button type="button" className="behavior-rank-action" aria-busy={locating || undefined} onClick={() => { if (!locating) void sessionAnalysis.open(session); }}><ActionLabel icon={ListTree} iconClassName="h-[15px] w-[15px]" now={locating && { text: t('behavior.locating') }}>{t('behavior.turns')}</ActionLabel><span className="sr-only">{t('behavior.turnsSr', { id: session.id })}</span></button>
                     : sessionActions ? <span className="behavior-rank-action-slot" aria-hidden="true" /> : null}
                 </li>;
               })}</ol>}
@@ -581,7 +616,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         </div>
       </>}
       <p className="behavior-coverage-note">{t('behavior.coverageNote', { first: data.meta.firstRecordAt || t('behavior.noRecords'), last: data.meta.lastRecordAt || t('behavior.noRecords') })}<InfoTip label={t('behavior.coverageInfoLabel')}>{t('behavior.coverageInfo')}</InfoTip></p>
-    </>}
+    </div>}
     {sessionAnalysis.record && <Suspense fallback={null}><SessionAnalysisDrawer record={sessionAnalysis.record} onClose={sessionAnalysis.close} /></Suspense>}
   </section>;
 }

@@ -76,7 +76,7 @@ describe('圆环几何与档位', () => {
     expect(ringGeometry(44, Number.NaN).arc).toBe(0);
   });
 
-  it('环按档位上色、数字不上色；可用 0% 与没有读数时只画轨道，没有读数写「—」', () => {
+  it('环按档位上色、数字不上色；可用 0% 时弧长为 0、不留圆头，没有读数时只画轨道并写「—」', () => {
     const { container, rerender } = render(<LedgerRing size={64} available={36} level="warn" />);
     const ring = container.querySelector('.wl-ring')!;
     expect(ring).toHaveAttribute('data-level', 'warn');
@@ -84,8 +84,11 @@ describe('圆环几何与档位', () => {
     expect(ring.querySelector('.wl-ring-arc')).toHaveAttribute('stroke-dasharray', `${(0.36 * 2 * Math.PI * 29).toFixed(2)} ${(2 * Math.PI * 29).toFixed(2)}`);
     expect(ring.querySelector('.wl-ring-num')).toHaveTextContent('36%');
     expect(ring.querySelector('.wl-ring-num')?.getAttribute('style')).toBeNull();
+    expect(ring.querySelector('.wl-ring-arc')).not.toHaveAttribute('data-empty');
     rerender(<LedgerRing size={64} available={0} level="critical" />);
-    expect(container.querySelector('.wl-ring-arc')).toBeNull();
+    // 弧还在，读数回升时从头长出来；0 长配平头线帽，什么也不画。
+    expect(container.querySelector('.wl-ring-arc')).toHaveAttribute('stroke-dasharray', `0.00 ${(2 * Math.PI * 29).toFixed(2)}`);
+    expect(container.querySelector('.wl-ring-arc')).toHaveAttribute('data-empty', 'true');
     expect(container.querySelector('.wl-ring-num')).toHaveTextContent('0%');
     rerender(<LedgerRing size={44} available={null} level={null} />);
     expect(container.querySelector('.wl-ring-arc')).toBeNull();
@@ -134,7 +137,7 @@ describe('用量详情 364×388', () => {
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     // 走势（svg）夹在记录数与三列之间。
-    const blocks = [...container.querySelector('.wl-card')!.children].map((node) => node.className);
+    const blocks = [...container.querySelector('.wl-card')!.children].map((node) => node.classList[0] === 'wl-row' ? 'wl-title' : node.classList[0]);
     expect(blocks.indexOf('wl-trend')).toBeGreaterThan(blocks.indexOf('wl-hero'));
     expect(blocks.indexOf('wl-trend')).toBeLessThan(blocks.indexOf('wl-kv'));
   });

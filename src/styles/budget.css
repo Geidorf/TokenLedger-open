@@ -1,9 +1,10 @@
 /* 设置 › 预算提醒：每条预算一行，下面一条用量进度。 */
-.budget-rule + .budget-rule { border-top: 1px solid var(--color-border-faint); }
+.settings-fold + .settings-fold > .budget-rule { border-top: 1px solid var(--color-border-faint); }
 .budget-rule .settings-row { padding-bottom: 8px; }
 .budget-rule .settings-row-hint { font-variant-numeric: tabular-nums; }
 .budget-rule-level {
   flex: 0 0 auto;
+  align-self: center;
   font-size: var(--font-size-sm);
   font-weight: 600;
   color: var(--color-text-secondary);
@@ -12,27 +13,13 @@
 .budget-rule[data-level="warn"] .budget-rule-level { color: var(--color-warning); }
 .budget-rule[data-level="over"] .budget-rule-level { color: var(--color-danger-text); }
 /* 预算用量条：设置页与概览卡片共用；超出 100% 由文字说明，条形到头为止。 */
-.budget-meter {
-  height: 4px;
-  border-radius: var(--radius-full);
-  background: var(--color-bg-hover-strong);
-  overflow: hidden;
-}
-.budget-meter > span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--color-primary);
-  transform-origin: left center;
-  transition: transform var(--motion-indicator) var(--ease-out-expo);
-}
-[data-level="warn"] > .budget-meter > span { background: var(--color-warning); }
-[data-level="over"] > .budget-meter > span { background: var(--color-danger); }
-[data-level="unavailable"] > .budget-meter > span { background: var(--color-text-tertiary); }
-.budget-rule > .budget-meter { margin: 0 16px 12px 50px; }
+.budget-meter { height: 4px; }
+/* 与上面那一行的文字和按钮左右对齐。 */
+.budget-rule > .budget-meter { margin: 0 14px 12px 40px; }
 .budget-rule[data-enabled="false"] .budget-meter,
 .budget-rule[data-enabled="false"] .settings-row-hint { opacity: 0.55; }
+.budget-rule .budget-meter,
+.budget-rule .settings-row-hint { transition: opacity var(--motion-hover) var(--ease-out-quart); }
 .budget-form-fields {
   display: flex;
   flex-wrap: wrap;
@@ -44,25 +31,40 @@
   flex: 1 1 120px;
   min-width: 0;
 }
-/* 上限的读法回显：占满一行，写在输入框下面；没话说时不占地方。 */
-.budget-limit-echo { flex: 1 0 100%; color: var(--color-text-secondary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
-.budget-limit-echo:empty { display: none; }
+/* 上限的读法回显，写在输入框下面。 */
+.budget-limit { flex: 1 1 100%; min-width: 0; }
+.budget-limit-echo {
+  margin: 0;
+  padding-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+/* 上下两行共用三列：选了范围，名称框出现在空着的第三列，两个下拉框不跟着变窄、挪位。 */
+@media (min-width: 601px) {
+  .budget-form-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* 从输入框所在的第二列写起。 */
+  .budget-limit-echo { padding-left: calc((100% + 8px) / 3); }
+}
+/* 新增之后说一句会不会提醒，并能当场改。 */
 .budget-reminder-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: flex-start;
+  justify-content: flex-end;
   gap: 4px 12px;
-  margin: 0;
-  padding: 8px 16px;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
 }
-/* 概览上接近或超出的预算：没有就整块不出现。 */
-.budget-alerts { display: grid; gap: 2px; padding: 6px 16px; }
+/* 概览上接近或超出的预算：没有就整块不出现。左右与下面各张卡片的内容对齐。 */
+.budget-alerts { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 6px; }
+.budget-alerts-rows { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-block: 6px; }
+.budget-alerts > .ghost-inline { flex: none; margin-right: -14px; }
 .budget-alerts-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; font-size: var(--font-size-sm); }
 .budget-alerts-level { flex: none; font-weight: 600; }
 .budget-alerts-row[data-level="warn"] .budget-alerts-level { color: var(--color-warning-text); }
 .budget-alerts-row[data-level="over"] .budget-alerts-level { color: var(--color-danger-text); }
 .budget-alerts-title { min-width: 0; color: var(--color-text-primary); overflow-wrap: anywhere; }
 .budget-alerts-reading { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-.budget-alerts-row .ghost-inline { margin-left: auto; }

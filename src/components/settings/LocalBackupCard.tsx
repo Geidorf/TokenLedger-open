@@ -2,12 +2,14 @@ import { useBusyAction } from '../../hooks/useBusyAction';
 import { errorText } from '../../utils/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { Archive, FolderSearch, LogOut, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { getLang, useT, type MessageKey } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
 import { consumeBackupRestoreFocus } from '../../utils/ledgerRepair';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
+import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 /** 账本少了记录，旧的自动备份先不清理（契约 local-backup-v1 §5）。 */
 export interface LocalBackupHold {
@@ -129,7 +131,6 @@ export interface LocalBackupApplyResult {
 type SectionKey = 'ledger' | 'gatewayRequests' | 'providers' | 'routingGroups' | 'budgets' | 'settings' | 'prices' | 'quotaAlerts';
 type Sections = Record<SectionKey, boolean>;
 type Conflict = 'keepLocal' | 'useBackup';
-type Busy = 'export' | 'list' | 'preview' | 'apply' | 'saveAuto' | 'runAuto' | 'resumePruning' | 'quit';
 
 const SECTION_ORDER: SectionKey[] = ['ledger', 'gatewayRequests', 'providers', 'routingGroups', 'budgets', 'settings', 'prices', 'quotaAlerts'];
 const SECTION_LABEL: Record<SectionKey, MessageKey> = {
@@ -208,7 +209,12 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   const [autoInterval, setAutoInterval] = useState(24);
   const [autoKeep, setAutoKeep] = useState(7);
   const [autoPass, setAutoPass] = useState('');
-  const { busy, error, note, setError, setNote, run } = useBusyAction<Busy>({ isActive });
+  // 三组各记各的结果，写在按下的那一行按钮下面，不都落到整张卡的最后。
+  const exporting = useBusyAction<'export'>({ isActive });
+  const restoring = useBusyAction<'list' | 'preview' | 'apply' | 'quit'>({ isActive });
+  const automatic = useBusyAction<'saveAuto' | 'runAuto' | 'resumePruning'>({ isActive });
+  const busy = exporting.busy ?? restoring.busy ?? automatic.busy;
+  const { setError } = automatic;
   const restoreGeneration = useRef(0);
   const restoreFileRef = useRef<HTMLInputElement>(null);
 
@@ -256,14 +262,14 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   }, [isActive, status]);
 
   const exportReady = exportPass.length >= MIN_PASSPHRASE && exportPass === exportConfirm && dir.trim() !== '';
-  const doExport = () => run('export', async () => {
+  const doExport = () => exporting.run('export', async () => {
     setExportPass('');
     setExportConfirm('');
     const done = await invoke<LocalBackupExportResult>('local_backup_export', { input: { dir, passphrase: exportPass } });
-    setNote(t('backup.export.done', { path: done.path, size: prettyBytes(done.bytes), rows: formatNum(done.ledgerRows) }));
+    exporting.setNote(t('backup.export.done', { path: done.path, size: prettyBytes(done.bytes), rows: formatNum(done.ledgerRows) }));
   });
 
-  const listFiles = () => run('list', async () => {
+  const listFiles = () => restoring.run('list', async () => {
     setFiles(await invoke<LocalBackupFile[]>('local_backup_list', { dir }));
   });
 
@@ -274,7 +280,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     setResult(null);
   };
 
-  const doPreview = () => run('preview', async () => {
+  const doPreview = () => restoring.run('preview', async () => {
     const generation = restoreGeneration.current;
     setPreview(null);
     setSections(null);
@@ -293,7 +299,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     }
   });
 
-  const doApply = () => run('apply', async () => {
+  const doApply = () => restoring.run('apply', async () => {
     if (!preview || !sections || !restorePass) return;
     setRestorePass('');
     try {
@@ -307,7 +313,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     }
   });
 
-  const saveAuto = () => run('saveAuto', async () => {
+  const saveAuto = () => automatic.run('saveAuto', async () => {
     setAutoPass('');
     const view = await invoke<LocalBackupAutoView>('local_backup_save_auto', {
       input: {
@@ -320,24 +326,24 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     });
     applyAuto(view);
     setStatus((current) => (current ? { ...current, auto: view } : current));
-    setNote(t('backup.auto.saved'));
+    automatic.setNote(t('backup.auto.saved'));
   });
 
-  const runAuto = () => run('runAuto', async () => {
+  const runAuto = () => automatic.run('runAuto', async () => {
     const view = await invoke<LocalBackupAutoView>('local_backup_run_auto_now');
     applyAuto(view);
     setStatus((current) => (current ? { ...current, auto: view } : current));
-    setNote(view.lastError ? '' : t('backup.auto.ranNow', { path: view.lastFile ?? '' }));
+    automatic.setNote(view.lastError ? '' : t('backup.auto.ranNow', { path: view.lastFile ?? '' }));
     if (view.lastError) setError(view.lastError);
   });
 
-  const resumePruning = () => run('resumePruning', async () => {
+  const resumePruning = () => automatic.run('resumePruning', async () => {
     const view = await invoke<LocalBackupAutoView>('local_backup_resume_pruning');
     setStatus((current) => (current ? { ...current, auto: view } : current));
-    setNote(t('backup.hold.resumed'));
+    automatic.setNote(t('backup.hold.resumed'));
   });
 
-  const quit = () => run('quit', async () => {
+  const quit = () => restoring.run('quit', async () => {
     await invoke('local_backup_quit');
   });
 
@@ -430,13 +436,12 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             <input className="settings-input" type="password" value={exportConfirm} disabled={busy === 'export'} autoComplete="new-password" onChange={(e) => setExportConfirm(e.target.value)} />
           </label>
         </div>
-        {exportConfirm !== '' && exportConfirm !== exportPass && (
-          <p className="settings-project-note" role="status">{t('backup.export.mismatch')}</p>
-        )}
-        <SettingsActionRow busy={busy !== null}>
+        <DisclosureNote className="settings-project-note" role="status">
+          {exportConfirm !== '' && exportConfirm !== exportPass && t('backup.export.mismatch')}
+        </DisclosureNote>
+        <SettingsActionRow busy={busy !== null} error={exporting.error} note={exporting.note}>
           <button className="primary-inline" type="button" onClick={() => void doExport()} disabled={!exportReady || busy !== null}>
-            {busy === 'export' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />}
-            {busy === 'export' ? t('backup.export.busy') : t('backup.export.action')}
+            <ActionLabel icon={Archive} now={busy === 'export' && { text: t('backup.export.busy') }}>{t('backup.export.action')}</ActionLabel>
           </button>
         </SettingsActionRow>
       </SettingsGroup>
@@ -466,7 +471,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             }} />
           </label>
         </div>
-        {files !== null && (
+        <Disclosure open={files !== null}>{files !== null && (
           files.length === 0 ? (
             <p className="settings-project-note" role="status">{t('backup.restore.noFiles')}</p>
           ) : (
@@ -482,19 +487,18 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
               ))}
             </ul>
           )
-        )}
-        <SettingsActionRow busy={busy !== null}>
+        )}</Disclosure>
+        <SettingsActionRow busy={busy !== null} error={restoring.error}>
           <button className="secondary-inline" type="button" onClick={() => void listFiles()} disabled={dir.trim() === '' || busy !== null}>
             <FolderSearch className="h-4 w-4" />
             {t('backup.restore.list')}
           </button>
           <button className="primary-inline" type="button" onClick={() => void doPreview()} disabled={path.trim() === '' || restorePass === '' || busy !== null}>
-            {busy === 'preview' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-            {busy === 'preview' ? t('backup.restore.previewBusy') : t('backup.restore.preview')}
+            <ActionLabel icon={ShieldCheck} now={busy === 'preview' && { text: t('backup.restore.previewBusy') }}>{t('backup.restore.preview')}</ActionLabel>
           </button>
         </SettingsActionRow>
 
-        {preview && sections && (
+        <Disclosure open={Boolean(preview && sections)}>{preview && sections && (
           <div className="settings-peer-preview" aria-label={t('backup.preview.label')}>
             <p className="settings-project-note">
               {t('backup.preview.source', { created: shortTime(preview.created), version: preview.appVersion })}
@@ -526,7 +530,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
                 {t('backup.conflict.useBackup')}
               </label>
             </div>
-            {conflict === 'keepLocal' && untouchedPicked > 0 && (
+            <Disclosure open={conflict === 'keepLocal' && untouchedPicked > 0}>
               <ul className="settings-peer-list">
                 <li>
                   <label>
@@ -535,17 +539,16 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
                   </label>
                 </li>
               </ul>
-            )}
+            </Disclosure>
             <SettingsActionRow busy={busy !== null}>
               <button className="primary-inline" type="button" onClick={() => void doApply()} disabled={!anyPicked || busy !== null}>
-                {busy === 'apply' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-                {busy === 'apply' ? t('backup.restore.applyBusy') : t('backup.restore.apply')}
+                <ActionLabel icon={RotateCcw} now={busy === 'apply' && { text: t('backup.restore.applyBusy') }}>{t('backup.restore.apply')}</ActionLabel>
               </button>
             </SettingsActionRow>
           </div>
-        )}
+        )}</Disclosure>
 
-        {result && (
+        <Disclosure open={Boolean(result)}>{result && (
           <div className="settings-peer-preview" role="status" aria-label={t('backup.result.label')}>
             <p className="settings-project-note">
               {t('backup.result.summary', {
@@ -581,7 +584,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
               </SettingsActionRow>
             )}
           </div>
-        )}
+        )}</Disclosure>
       </SettingsGroup>
 
       <SettingsGroup>
@@ -623,30 +626,28 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             />
           </label>
         </div>
-        {auto && (auto.lastRunAt || auto.nextDue) && (
-          <p className="settings-project-note" role="status">
+        <DisclosureNote className="settings-project-note" role="status">
+          {auto && (auto.lastRunAt || auto.nextDue) && <>
             {auto.lastRunAt && (auto.lastError
               ? t('backup.auto.lastFailed', { at: shortTime(auto.lastRunAt), error: auto.lastError })
               : t('backup.auto.lastOk', { at: shortTime(auto.lastRunAt) }))}
             {auto.nextDue && ` ${t('backup.auto.next', { at: shortTime(auto.nextDue) })}`}
-          </p>
-        )}
-        {auto?.hold && (
-          <p className="settings-project-note" role="status">
+          </>}
+        </DisclosureNote>
+        <DisclosureNote className="settings-project-note" role="status">
+          {auto?.hold && <>
             {auto.hold.missing === null
               ? t('backup.hold.rebuilt')
               : t('backup.hold.missing', { rows: formatNum(auto.hold.missing) })}
             {t('backup.hold.rule')}
-          </p>
-        )}
-        <SettingsActionRow busy={busy !== null}>
+          </>}
+        </DisclosureNote>
+        <SettingsActionRow busy={busy !== null} error={automatic.error} note={automatic.note}>
           <button className="secondary-inline" type="button" onClick={() => void saveAuto()} disabled={autoDir.trim() === '' || busy !== null}>
-            <Save className="h-4 w-4" />
-            {busy === 'saveAuto' ? t('backup.saving') : t('backup.auto.save')}
+            <ActionLabel icon={Save} now={busy === 'saveAuto' && { text: t('backup.saving') }}>{t('backup.auto.save')}</ActionLabel>
           </button>
           <button className="secondary-inline" type="button" onClick={() => void runAuto()} disabled={!auto?.hasPassphrase || busy !== null}>
-            {busy === 'runAuto' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />}
-            {t('backup.auto.runNow')}
+            <ActionLabel icon={Archive} now={busy === 'runAuto' && { text: t('backup.export.busy') }}>{t('backup.auto.runNow')}</ActionLabel>
           </button>
           {auto?.hold && (
             <button className="secondary-inline" type="button" onClick={() => void resumePruning()} disabled={busy !== null}>
@@ -654,9 +655,6 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             </button>
           )}
         </SettingsActionRow>
-
-        {error && <p className="settings-project-note" role="alert">{error}</p>}
-        {note && <p className="settings-project-note" role="status">{note}</p>}
 
         <DisclosurePanel title={t('backup.details.title')}>
           <div className="settings-project-copy">

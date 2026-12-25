@@ -104,6 +104,19 @@ describe('EntityDashboardModal model ID copy action', () => {
     expect(screen.getByRole('textbox', { name: '模型 ID（手动复制）' })).toHaveValue('gpt-5-codex');
   });
 
+  it('再试一次期间，上一次的说明与全名还在，复制成了才收', async () => {
+    renderModal();
+    fireEvent.click(screen.getByRole('button', { name: '复制模型 ID' }));
+    const retry = await screen.findByRole('button', { name: '复制失败，点击重试模型 ID' });
+    let done = () => {};
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => new Promise<void>((resolve) => { done = resolve; }) } });
+    fireEvent.click(retry);
+    expect(screen.getByRole('button', { name: '正在复制模型 ID' })).toBeDisabled();
+    expect(screen.getByText('剪贴板不可用')).toBeInTheDocument();
+    await act(async () => { done(); });
+    expect(screen.queryByText('剪贴板不可用')).not.toBeInTheDocument();
+  });
+
   it('复制成功时显示短暂的成功状态并写入完整模型 ID', async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -250,8 +263,8 @@ describe('EntityDashboardModal model ID copy action', () => {
     // T10.154 D41–D42：未知写「不可得」，说明换成统一叫法。工具 id 用显示名（TOKE-12）。
     expect(rows[2]).toHaveTextContent(/^Unknown不可得 · 100 · 1 次$/);
     expect(rows[2]).not.toHaveTextContent('≈$0.00');
-    expect(rows[1].querySelector('.entity-composition-bar span')).toHaveStyle({ width: '0%' });
-    expect(rows[2].querySelector('.entity-composition-bar span')).toHaveStyle({ width: '0%' });
+    expect(rows[1].querySelector('.entity-composition-bar > i')).toHaveStyle({ transform: 'translateX(-100%)' });
+    expect(rows[2].querySelector('.entity-composition-bar > i')).toHaveStyle({ transform: 'translateX(-100%)' });
     expect(card).toHaveTextContent('占比只按已知费用计算；不可得的项保留在列表中。');
     expect(card).not.toHaveTextContent(/金额/);
   });
@@ -327,6 +340,100 @@ describe('EntityDashboardModal model ID copy action', () => {
     // Click back button to pop
     fireEvent.click(backBtn);
     expect(onOpenEntity).toHaveBeenCalledWith('tool', 'claude', undefined);
+  });
+
+  it('点进另一个对象后读到之前仍是刚才那一个：标题与数字一起换，期间不去别处的明细', () => {
+    const onOpenDetails = vi.fn();
+    const toolData: EntityDashboard = {
+      ...DATA,
+      entity: { kind: 'tool', tool: 'claude' },
+      composition: { tools: [], models: [{ value: 'claude-3-5-sonnet', tokens: 1000, requests: 5, cost: 0.1 }], machines: [] },
+    };
+    const modelData: EntityDashboard = { ...DATA, entity: { kind: 'model', model: 'claude-3-5-sonnet' } };
+    // 与真实的上层一样：选择与面包屑在同一次点击里换，数字随后才到。
+    let arrive = () => {};
+    const App = () => {
+      const [selection, setSelection] = useState<{ kind: 'tool' | 'model'; name: string; tool?: string }>({ kind: 'tool', name: 'claude' });
+      const [read, setRead] = useState<EntityDashboard | null>(toolData);
+      arrive = () => setRead(modelData);
+      return (
+        <EntityDashboardModal
+          selection={selection}
+          range="today"
+          scope="local"
+          data={read}
+          loading={!read}
+          error={null}
+          onClose={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenDetails={onOpenDetails}
+          onOpenEntity={(kind, name, tool) => { setSelection({ kind, name, tool }); setRead(null); }}
+        />
+      );
+    };
+    const view = render(<App />);
+    const body = () => view.container.querySelector('.entity-body');
+    fireEvent.click(screen.getByRole('button', { name: /claude-3-5-sonnet/ }));
+
+    // 新对象还没读到：旧看板变淡留着，标题与面包屑都还是它，没有一屏空白的加载提示。
+    expect(screen.getByRole('heading', { name: 'Claude' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: '专属看板导航历史' })).not.toBeInTheDocument();
+    expect(body()).toHaveAttribute('data-held', 'true');
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
+    const openDetails = screen.getByRole('button', { name: '在明细中查看' });
+    expect(openDetails).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(openDetails);
+    expect(onOpenDetails).not.toHaveBeenCalled();
+
+    // 读到了：标题、面包屑与内容同一帧换过去，明细恢复可用。
+    act(() => arrive());
+    expect(screen.getByRole('heading', { name: 'claude-3-5-sonnet' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '返回 Claude' })).toBeInTheDocument();
+    expect(body()).not.toHaveAttribute('data-held');
+    fireEvent.click(screen.getByRole('button', { name: '在明细中查看' }));
+    expect(onOpenDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it('已经按某个工具看这个模型时，这个工具的那一行不再能点，别的照旧', () => {
+    const onOpenEntity = vi.fn();
+    const composition: EntityDashboard['composition'] = {
+      tools: ['codex', 'claude'].map((value) => ({ value, tokens: 60, requests: 1, cost: 0.5 })), models: [], machines: [],
+    };
+    render(
+      <EntityDashboardModal
+        selection={{ kind: 'model', name: 'gpt-5-codex', tool: 'codex' }}
+        range="today" scope="local" data={{ ...DATA, composition }} loading={false} error={null}
+        onClose={vi.fn()} onRetry={vi.fn()} onOpenDetails={vi.fn()} onOpenEntity={onOpenEntity}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Codex/ })).toBeNull();
+    expect(document.querySelectorAll('.entity-composition-row')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: /Claude/ }));
+    expect(onOpenEntity).toHaveBeenCalledWith('model', 'gpt-5-codex', 'claude');
+  });
+
+  it('新对象读取失败时说明是它没读到，不拿刚才那个对象的数字顶替', () => {
+    const props = {
+      range: 'today', scope: 'local', loading: false, onClose: vi.fn(), onRetry: vi.fn(), onOpenDetails: vi.fn(), onOpenEntity: vi.fn(),
+    } as const;
+    const view = render(<EntityDashboardModal {...props} selection={{ kind: 'tool', name: 'claude' }} data={DATA} error={null} />);
+    view.rerender(<EntityDashboardModal {...props} selection={{ kind: 'model', name: 'gpt-5-codex' }} data={null} error={{ text: '读取实体看板失败' }} />);
+
+    expect(screen.getByRole('heading', { name: 'gpt-5-codex' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('读取实体看板失败');
+    expect(view.container.querySelector('.entity-body')).toBeNull();
+  });
+
+  it('标题下那句在读的时候说正在读，没读到就不再说', () => {
+    const props = {
+      selection: { kind: 'model', name: 'gpt-5-codex', tool: 'codex' }, range: 'today', scope: 'local', data: null, onClose: vi.fn(), onRetry: vi.fn(), onOpenDetails: vi.fn(), onOpenEntity: vi.fn(),
+    } as const;
+    const view = render(<EntityDashboardModal {...props} loading error={null} />);
+    const line = view.container.querySelector('.entity-modal-heading p');
+    expect(line).toHaveTextContent('统计周期：今日 · Codex · 读取中');
+
+    view.rerender(<EntityDashboardModal {...props} loading={false} error={{ text: '读取实体看板失败' }} />);
+    expect(line).toHaveTextContent(/^统计周期：今日 · Codex$/);
   });
 });
 

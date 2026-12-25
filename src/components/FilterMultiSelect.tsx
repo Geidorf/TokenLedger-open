@@ -385,7 +385,7 @@ export function FilterMultiSelect({
               return (
                 <button
                   key={option.value}
-                  className={`detail-option-row${selectionLimitReached ? ' is-disabled' : ''}`}
+                  className={`detail-option-row tl-row${selectionLimitReached ? ' is-disabled' : ''}`}
                   type="button"
                   role="checkbox"
                   aria-checked={checked}

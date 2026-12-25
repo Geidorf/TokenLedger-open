@@ -2,6 +2,10 @@
 
 .session-detail {
   --behavior-accent: var(--color-primary);
+}
+
+.session-detail,
+.session-detail-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -170,6 +174,15 @@
 .session-detail-chart { height: 15rem; min-height: 11rem; }
 .session-detail-empty-chart { display: grid; place-items: center; min-height: 11rem; text-align: center; }
 
+.session-detail-peer-body {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+/* 平均值读到之前先占好那张表的高度，下面的卡片不会被推开。 */
+.session-detail-peer-body[data-waiting] { min-height: 185px; }
+
 .session-detail-peer {
   width: 100%;
   border-collapse: collapse;
@@ -227,10 +240,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
-.session-detail-top button:hover { background: var(--color-bg-hover-soft); }
+.session-detail-top button:hover { background: var(--shell-hover); }
 .session-detail-top button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 
 .session-detail-top-main,
@@ -317,7 +329,7 @@
   border-radius: var(--radius-full);
   background: var(--color-primary-soft-bg);
   color: var(--color-primary);
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   font-weight: var(--weight-label);
   line-height: 16px;
   vertical-align: 1px;
