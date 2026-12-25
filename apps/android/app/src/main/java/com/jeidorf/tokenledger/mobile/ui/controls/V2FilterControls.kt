@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
@@ -46,7 +45,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.DashboardQuery
 import com.jeidorf.tokenledger.mobile.DashboardUiState
@@ -58,6 +56,7 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ChoiceChip
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
@@ -280,18 +279,12 @@ internal fun V2ChoiceSection(
         }
     }
     val chip: @Composable (Pair<String, String>) -> Unit = { (value, label) ->
-        val active = if (value == allValue) selected.isEmpty() else value in selected
-        FilterChip(
-            selected = active,
+        V2ChoiceChip(
+            palette,
+            label,
+            selected = if (value == allValue) selected.isEmpty() else value in selected,
             onClick = { onSelect(value) },
-            label = {
-                Text(
-                    label,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            modifier = Modifier.heightIn(min = 48.dp).widthIn(max = 180.dp)
+            modifier = Modifier.widthIn(max = 180.dp)
         )
     }
     // 不截掉第 33 项之后的工具或模型。长列表仅组合可见项；更改查找词时回到第一项。
@@ -313,7 +306,7 @@ internal fun V2ChoiceSection(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                choices.forEach { chip(it) }
+                choices.forEach { key(it.first) { chip(it) } }
             }
         }
     }

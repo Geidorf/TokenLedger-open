@@ -20,29 +20,37 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /*
  * 按下的反馈跟着看得见的形状走：整张可点的卡交给 [V2Card] 的 `action`，卡片里的行先按 [V2_PRESS_SHAPE] 裁，
- * 分段用 [V2SegmentPress]。按钮另有缩放，见 [pressScale]。
+ * 内容顶着边、裁了会切掉角的用 [V2PressLayer]，分段用 [V2SegmentPress]。按钮另有缩放，见 [pressScale]。
  */
 
 /** 卡片里可点的一行、一格：点按之前先按它裁一下，水波纹带小圆角，不露出一个直角方块。 */
 internal val V2_PRESS_SHAPE = RoundedCornerShape(LedgerRadius.sm)
 
 /**
- * 分段里按下的反馈：水波纹就画在选中胶囊会落到的位置和形状里，按下去先看见会选中哪一格。
+ * 按下的反馈单独画成一层：带小圆角，不连着内容一起裁。上下各让开 [inset]。
  * 点按本身挂在外面整格上（`indication = null`），能按到的范围不随它缩小。
  */
 @Composable
-internal fun BoxScope.V2SegmentPress(interactions: InteractionSource) {
+internal fun BoxScope.V2PressLayer(interactions: InteractionSource, inset: Dp = 0.dp) {
     Box(
         Modifier
             .matchParentSize()
-            .padding(vertical = V2_SEGMENT_INSET)
+            .padding(vertical = inset)
             .clip(V2_PRESS_SHAPE)
             .indication(interactions, LocalIndication.current)
     )
+}
+
+/** 分段里按下的反馈：水波纹就画在选中胶囊会落到的位置和形状里，按下去先看见会选中哪一格。 */
+@Composable
+internal fun BoxScope.V2SegmentPress(interactions: InteractionSource) {
+    V2PressLayer(interactions, V2_SEGMENT_INSET)
 }
 
 /**

@@ -17,6 +17,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +44,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Segment
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentedToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.observeChoiceBounds
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2MarkerSlot
@@ -139,6 +141,7 @@ internal fun V2InsightStrip(
                     .weight(1f)
                     .heightIn(min = V2_TOUCH_TARGET)
                     .observeChoiceBounds("pane-${pane.labelRes}", onBounds)
+                    .clip(V2_PRESS_SHAPE)
                     .clickable(enabled = enabled, role = Role.Tab) { onSelect(pane) }
                     .semantics {
                         this.selected = active

@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Widgets
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -44,6 +43,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ChoiceChip
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import androidx.compose.ui.res.stringResource
 
@@ -101,11 +101,11 @@ internal fun V2AppearanceSettings(
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LedgerAppearance.entries.forEach { option ->
-                FilterChip(
+                V2ChoiceChip(
+                    palette,
+                    stringResource(option.labelRes),
                     selected = appearance == option,
-                    onClick = { onChange(option) },
-                    label = { Text(stringResource(option.labelRes)) },
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    onClick = { onChange(option) }
                 )
             }
         }

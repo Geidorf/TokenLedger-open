@@ -1363,9 +1363,11 @@ test('Android ambient console keeps long daily quote sources readable', () => {
 
 test('Android filter chips preserve long device, tool, and model identities', () => {
   const filterBlock = androidUiDeclaration('V2ChoiceSection');
-  assert.match(filterBlock, /label = \{[\s\S]{0,180}?Text\([\s\S]{0,120}?label,[\s\S]{0,120}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
-  assert.match(filterBlock, /heightIn\(min = 48\.dp\)/);
+  assert.match(filterBlock, /V2ChoiceChip\(\s*palette,\s*label,/);
   assert.match(filterBlock, /horizontalScroll\(rememberScrollState\(\)\)/);
+  const chip = androidUiDeclaration('V2ChoiceChip');
+  assert.match(chip, /label = \{[\s\S]{0,180}?Text\([\s\S]{0,120}?label,[\s\S]{0,120}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(chip, /heightIn\(min = V2_TOUCH_TARGET\)/);
 });
 
 test('Android heatmap cards do not expose dead click actions', () => {
@@ -5914,6 +5916,11 @@ test('安卓的面板、按钮、选中态各只有一种样子：面板按按�
   assert.match(primary, /enabled = enabled && !busy,/u);
   assert.match(primary, /V2BusyLabel\(/u);
 
+  // 候选芯片：界面库自己的选中是一帧换掉的；这里底、边、字同一拍换，换了顺序也按名字认。
+  assert.deepEqual(usedIn(/\bFilterChip\(/u), ['ui/foundation/V2AtomicComponents.kt'], '一组候选应使用 V2ChoiceChip');
+  assert.match(androidUiDeclaration('V2ChoiceChip'), /val lit by rememberV2Lit\(palette, selected\)/u);
+  assert.match(androidUiDeclaration('V2ChoiceSection'), /choices\.forEach \{ key\(it\.first\) \{ chip\(it\) \} \}/u);
+
   // 分段控件的选中只有一种颜色，不再由调用处传。
   assert.doesNotMatch(files.map(({ code }) => code).join('\n'), /\bactiveCont(?:ent|ainer)\b/u, '分段控件又在调用处另配选中色');
 });
@@ -5944,6 +5951,10 @@ test('安卓按下的水波纹跟着看得见的形状走：整张卡在裁切�
     assert.match(declaration, /\.clickable\(\s*press,\s*indication = null,/u, `${name} 的水波纹又铺满了整格`);
     assert.match(declaration, /\{\s*V2SegmentPress\(press\)/u, `${name} 按下没有反馈`);
   }
+  // 页签的一格先裁圆角；年视图里的小月历顶着边，连着裁会切掉四角的日子，水波纹另画一层。
+  assert.match(androidUiDeclaration('V2InsightStrip'), /\.clip\(V2_PRESS_SHAPE\)\s*\.clickable\(enabled = enabled, role = Role\.Tab\)/u);
+  assert.match(withoutComments(androidUiDeclaration('V2CalendarMonthGrid')),
+    /\.clickable\(press, indication = null, role = Role\.Button\)[\s\S]*?V2MiniMonthCanvas\([^\n]*\)\s*\}\s*V2PressLayer\(press\)/u);
 
   // 水波纹是逐帧扩散的，墨水屏每一帧都要刷新一次；换成按住就在、松手就没的一层。
   const theme = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'foundation', 'LedgerMaterialTheme.kt')));

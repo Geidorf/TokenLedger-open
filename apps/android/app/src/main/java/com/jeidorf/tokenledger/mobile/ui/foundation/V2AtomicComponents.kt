@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -728,6 +731,37 @@ internal fun V2StatusBadge(
             softWrap = false
         )
     }
+}
+
+/**
+ * 一组候选里的一枚（筛选、外观，§4.6）：没选中的描边，选中的填底、去掉边。底、边、字按同一份选中程度
+ * 一起换（[rememberV2Lit]），和分段、选项行同一拍；界面库自己的是一帧换掉。名字长的折两行。
+ */
+@Composable
+internal fun V2ChoiceChip(
+    palette: MobileV2Palette,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = palette.tokens
+    val lit by rememberV2Lit(palette, selected)
+    val fill = tokens.primaryContainerSolid.copy(alpha = tokens.primaryContainerSolid.alpha * lit)
+    val ink = v2Blend(tokens.muted, tokens.onPrimaryContainer, lit)
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = fill,
+            labelColor = ink,
+            selectedContainerColor = fill,
+            selectedLabelColor = ink
+        ),
+        border = BorderStroke(LedgerStroke.hairline, tokens.outline.copy(alpha = tokens.outline.alpha * (1f - lit))),
+        modifier = modifier.heightIn(min = V2_TOUCH_TARGET)
+    )
 }
 
 /**
