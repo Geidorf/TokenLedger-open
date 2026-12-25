@@ -37,6 +37,8 @@ import com.jeidorf.tokenledger.mobile.ScrubReadout
 import com.jeidorf.tokenledger.mobile.formatScrubBucketLabel
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Floating
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
@@ -78,7 +80,7 @@ internal fun V2TrendReadout(
             label = "readoutSide"
         )
         val widest = remember { WidestReadout() }
-        val shape = RoundedCornerShape(10.dp)
+        val shape = RoundedCornerShape(LedgerRadius.xl)
         // 不用会挡住点击的容器：气泡总在没读的那半边，下一格多半就在它底下，隔着它照样点得到、划得到。
         Box(
             Modifier
@@ -91,8 +93,9 @@ internal fun V2TrendReadout(
                         bubble.placeWithLayer(0, 0) { translationX = (constraints.maxWidth - bubble.width) * side.value }
                     }
                 }
-                .then(if (palette.isEInk) Modifier.border(1.dp, palette.text, shape) else Modifier.shadow(3.dp, shape))
-                .background(if (palette.isEInk) palette.surface else palette.surfaceContainerHigh.copy(alpha = 0.94f), shape)
+                .then(if (palette.isEInk) Modifier else Modifier.shadow(3.dp, shape))
+                .background(palette.tokens.popover, shape)
+                .border(LedgerStroke.hairline, palette.tokens.popoverBorder, shape)
                 .semantics { isTraversalGroup = true }
         ) {
             shown?.let { V2TrendReadoutContent(palette, it, shownMetric, isCostMasked, currency, onOpenBucket) }

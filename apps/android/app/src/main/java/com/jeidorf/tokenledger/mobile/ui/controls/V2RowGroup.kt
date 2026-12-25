@@ -63,6 +63,7 @@ internal fun V2RowDivider(palette: MobileV2Palette) {
 
 @Composable
 internal fun <T> V2ChoiceDialog(
+    palette: MobileV2Palette,
     title: String,
     options: List<T>,
     selected: T?,
@@ -72,6 +73,7 @@ internal fun <T> V2ChoiceDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = palette.tokens.popover,
         title = { Text(title) },
         text = {
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {

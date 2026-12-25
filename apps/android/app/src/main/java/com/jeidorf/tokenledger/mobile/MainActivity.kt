@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -39,15 +38,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,7 +67,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -87,11 +82,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2BusyLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageMove
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageBackHandler
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageMotion
@@ -524,25 +519,11 @@ private fun LoginScreen(
                 )
                 // 按钮与错误算一格：错误的上间距写在自己身上，出现和收走时下面平滑让位。
                 Column {
-                    Button(
-                        onClick = submit,
-                        enabled = !loading && email.isNotBlank() && password.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        // 登录途中按不了第二次，但那是进度不是禁用，照样用主按钮的一对色（与生成海报的按钮同一个规矩）。
-                        colors = ButtonDefaults.buttonColors(
-                            disabledContainerColor = if (loading) MaterialTheme.colorScheme.primary else Color.Unspecified,
-                            disabledContentColor = if (loading) MaterialTheme.colorScheme.onPrimary else Color.Unspecified
-                        ),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        V2BusyLabel(
-                            idle = stringResource(R.string.login_action),
-                            busy = stringResource(R.string.login_loading),
-                            active = loading,
-                            style = LocalTextStyle.current,
-                            color = LocalContentColor.current
-                        )
-                    }
+                    V2PrimaryButton(
+                        palette, stringResource(R.string.login_action), submit, Modifier.fillMaxWidth(),
+                        busyLabel = stringResource(R.string.login_loading), busy = loading,
+                        enabled = email.isNotBlank() && password.isNotBlank()
+                    )
                     val shownError = rememberV2Held(error, keep = error == null)
                     V2Disclosure(palette, error != null) {
                         Box(Modifier.padding(top = 14.dp)) { shownError?.let { ErrorText(it) } }

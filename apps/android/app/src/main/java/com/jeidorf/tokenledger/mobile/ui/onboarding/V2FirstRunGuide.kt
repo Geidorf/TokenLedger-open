@@ -69,6 +69,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
@@ -136,6 +137,7 @@ internal fun V2FirstRunGuide(
     )
     if (showWidgetPicker) {
         V2ChoiceDialog(
+            palette = palette,
             title = stringResource(R.string.onboarding_widget_title),
             options = V2SystemLinks.WidgetKind.entries,
             selected = null,
@@ -202,12 +204,11 @@ internal fun V2FirstRunGuideContent(
                     V2OnboardingStepRow(palette, index + 1, step, refreshing, onAction)
                 }
             }
-            V2EmptyPrimaryButton(
+            V2PrimaryButton(
                 palette,
-                V2EmptyAction(
-                    if (allDone) stringResource(R.string.guide_done_action) else stringResource(R.string.guide_enter_dashboard),
-                    onClick = onClose
-                )
+                stringResource(if (allDone) R.string.guide_done_action else R.string.guide_enter_dashboard),
+                onClose,
+                Modifier.fillMaxWidth()
             )
             V2EmptyFootnote(palette, stringResource(R.string.guide_footnote))
             Spacer(Modifier.height(LedgerSpace.lg))

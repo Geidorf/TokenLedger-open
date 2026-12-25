@@ -31,10 +31,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -74,6 +72,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Lit
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 
@@ -114,6 +116,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
             .let { stored -> lockedMode?.let { stored.copy(mode = it) } ?: stored }
 
         setContent {
+            val palette = remember(appearance) { v2Palette(appearance) }
             SystemBarsForAppearance(window, appearance)
             LedgerMaterialTheme(appearance) {
                 Scaffold(
@@ -130,6 +133,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
                     ) {
                         if (routingWidget) {
                             RoutingWidgetConfigureScreen(
+                                palette = palette,
                                 initialTheme = initialConfig.theme,
                                 onConfirm = { theme ->
                                     confirm(
@@ -142,7 +146,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
                             )
                         } else {
                             WidgetConfigureScreen(
-                                palette = remember(appearance) { v2Palette(appearance) },
+                                palette = palette,
                                 initialConfig = initialConfig,
                                 lockedMode = lockedMode,
                                 onConfirm = { config -> confirm(appWidgetId, config) },
@@ -194,6 +198,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
 
 @Composable
 internal fun RoutingWidgetConfigureScreen(
+    palette: MobileV2Palette,
     initialTheme: WidgetThemeMode,
     onConfirm: (WidgetThemeMode) -> Unit,
     onCancel: () -> Unit
@@ -248,6 +253,7 @@ internal fun RoutingWidgetConfigureScreen(
         }
 
         WidgetConfigureFooter(
+            palette = palette,
             cancelLabel = stringResource(R.string.routing_widget_config_cancel),
             saveLabel = stringResource(R.string.routing_widget_config_save),
             onCancel = onCancel,
@@ -320,6 +326,7 @@ private fun WidgetConfigureScreen(
                 Column(modifier = Modifier.selectableGroup()) {
                     configurableWidgetModes(initialConfig.mode).forEach { option ->
                         ModeOptionRow(
+                            palette = palette,
                             option = option,
                             selected = mode == option,
                             onClick = { mode = option }
@@ -389,6 +396,7 @@ private fun WidgetConfigureScreen(
         }
 
         WidgetConfigureFooter(
+            palette = palette,
             cancelLabel = stringResource(R.string.widget_config_cancel),
             saveLabel = stringResource(R.string.widget_config_save),
             onCancel = onCancel,
@@ -410,6 +418,7 @@ private fun WidgetConfigureScreen(
 /** 底部固定的取消与保存；两种配置页的文案各自传入。 */
 @Composable
 private fun WidgetConfigureFooter(
+    palette: MobileV2Palette,
     cancelLabel: String,
     saveLabel: String,
     onCancel: () -> Unit,
@@ -423,20 +432,15 @@ private fun WidgetConfigureFooter(
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        OutlinedButton(
-            onClick = onCancel,
-            modifier = Modifier.heightIn(min = 48.dp)
-        ) { Text(cancelLabel) }
+        V2SecondaryButton(palette, cancelLabel, onCancel)
         Spacer(Modifier.width(12.dp))
-        Button(
-            onClick = onSave,
-            modifier = Modifier.heightIn(min = 48.dp)
-        ) { Text(saveLabel) }
+        V2PrimaryButton(palette, saveLabel, onSave)
     }
 }
 
 @Composable
 private fun ModeOptionRow(
+    palette: MobileV2Palette,
     option: WidgetMode,
     selected: Boolean,
     onClick: () -> Unit
@@ -448,13 +452,15 @@ private fun ModeOptionRow(
         WidgetMode.QuotaBars -> Icons.Default.Speed
     }
     val colors = MaterialTheme.colorScheme
+    // 底、边、图标按同一份选中程度一起变，不各跳各的；右边的单选钮由 M3 自己过渡。
+    val lit by rememberV2Lit(palette, selected)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        color = if (selected) colors.primaryContainer.copy(alpha = 0.32f) else colors.surfaceVariant.copy(alpha = 0.28f),
-        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant)
+        color = v2Blend(colors.surfaceVariant.copy(alpha = 0.28f), colors.primaryContainer.copy(alpha = 0.32f), lit),
+        border = BorderStroke(1.dp, v2Blend(colors.outlineVariant, colors.primary, lit))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
@@ -462,10 +468,10 @@ private fun ModeOptionRow(
         ) {
             Surface(
                 shape = RoundedCornerShape(LedgerRadius.md),
-                color = if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceVariant
+                color = v2Blend(colors.surfaceVariant, colors.primary.copy(alpha = 0.14f), lit)
             ) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = if (selected) colors.primary else colors.onSurfaceVariant)
+                    Icon(icon, contentDescription = null, tint = v2Blend(colors.onSurfaceVariant, colors.primary, lit))
                 }
             }
             Spacer(Modifier.width(12.dp))

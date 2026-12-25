@@ -3,6 +3,7 @@ package com.jeidorf.tokenledger.mobile.ui.controls
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,8 +93,11 @@ internal fun V2CustomRangeDialog(
                 else -> null
             }
     }
+    // 不写底色时 M3 用自己的浮层槽位，浅色下是灰的，和别的对话框不是一种底。
+    val pickerColors = DatePickerDefaults.colors(containerColor = palette.tokens.popover)
     DatePickerDialog(
             onDismissRequest = onDismiss,
+            colors = pickerColors,
             confirmButton = {
                 TextButton(
                     enabled = error == null,
@@ -140,6 +144,7 @@ internal fun V2CustomRangeDialog(
                     }
                 },
                 showModeToggle = true,
+                colors = pickerColors,
                 modifier = Modifier.weight(1f)
             )
                 val guidance = error ?: if (endDate != null && endDate > today) stringResource(R.string.range_hint_end_in_future) else null

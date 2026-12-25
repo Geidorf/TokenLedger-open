@@ -28,8 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,6 +118,7 @@ import com.jeidorf.tokenledger.mobile.ui.details.V2DetailRow
 import com.jeidorf.tokenledger.mobile.ui.details.V2DetailSearch
 import com.jeidorf.tokenledger.mobile.ui.details.detailListSummary
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2BottomSheet
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2CoveringPage
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
@@ -191,7 +190,6 @@ import com.jeidorf.tokenledger.mobile.CalendarNotice
 import com.jeidorf.tokenledger.mobile.calendarNoticeRes
 import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LedgerDashboardV2Screen(
     state: DashboardUiState,
@@ -639,11 +637,7 @@ internal fun LedgerDashboardV2Screen(
         }
 
         if (filterSheet != null) {
-            ModalBottomSheet(
-                onDismissRequest = { filterSheet = null },
-                containerColor = palette.raised,
-                contentColor = palette.text
-            ) {
+            V2BottomSheet(palette, onClosed = { filterSheet = null }) { close ->
                 V2FilterSheetContent(
                     palette = palette,
                     state = state,
@@ -653,7 +647,7 @@ internal fun LedgerDashboardV2Screen(
                     onToolChange = onToolChange,
                     onModelChange = onModelChange,
                     onClearFilters = onClearFilters,
-                    onDone = { filterSheet = null }
+                    onDone = { close { } }
                 )
             }
         }

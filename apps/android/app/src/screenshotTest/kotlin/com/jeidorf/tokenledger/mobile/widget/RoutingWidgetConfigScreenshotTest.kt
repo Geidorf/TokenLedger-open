@@ -10,12 +10,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 
 @Composable
 private fun RoutingConfigPreview(appearance: LedgerAppearance, theme: WidgetThemeMode) {
     LedgerMaterialTheme(appearance) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            RoutingWidgetConfigureScreen(theme, onConfirm = {}, onCancel = {})
+            RoutingWidgetConfigureScreen(v2Palette(appearance), theme, onConfirm = {}, onCancel = {})
         }
     }
 }

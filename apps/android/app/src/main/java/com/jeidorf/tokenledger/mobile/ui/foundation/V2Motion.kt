@@ -356,6 +356,17 @@ internal fun rememberV2SpinAngle(palette: MobileV2Palette, spinning: Boolean): S
     return angle.asState()
 }
 
+/**
+ * 同一样东西的两种样子（选没选中、能不能按）之间走到哪了：0 是没有，1 是有。颜色在用到的地方按它现混
+ * （[v2Blend]），不直接给颜色做动画——那样换主题时会从旧主题的颜色渐变过来，而换主题要一帧到位。
+ */
+@Composable
+internal fun rememberV2Lit(palette: MobileV2Palette, on: Boolean): State<Float> = animateFloatAsState(
+    targetValue = if (on) 1f else 0f,
+    animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, ledgerMotionEnabled(palette.isEInk)),
+    label = "lit"
+)
+
 /** 两种颜色之间的中间色；两头就是原色本身，不带换算误差。 */
 internal fun v2Blend(from: Color, to: Color, fraction: Float): Color = when {
     fraction <= 0f -> from

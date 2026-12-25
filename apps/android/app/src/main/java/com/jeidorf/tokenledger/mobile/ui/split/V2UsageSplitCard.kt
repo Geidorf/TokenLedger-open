@@ -127,9 +127,7 @@ internal fun V2UsageSplitCard(
                 V2Segment(
                     it,
                     label,
-                    contentDescription = context.getString(R.string.split_metric_sort_a11y, label),
-                    activeContent = palette.blue,
-                    activeContainer = palette.blueSoft
+                    contentDescription = context.getString(R.string.split_metric_sort_a11y, label)
                 )
             },
             selected = metric,

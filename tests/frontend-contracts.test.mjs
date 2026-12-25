@@ -5818,7 +5818,8 @@ test('Compose 主看板的动效走统一时长，并且墨水屏与系统关动
 
   // 因果需要被看见的四处：按压、模式切换、展开收起、数值/长度变化。
   assert.match(androidUi, /fun Modifier\.pressScale\([\s\S]{0,400}?collectIsPressedAsState\(\)/u, '图标缺少按压反馈');
-  assert.match(androidUi, /animateColorAsState\([\s\S]{0,700}?label = "segmentContainer"/u, '分段控件选中态缺少过渡');
+  // 选中的胶囊各处同一种颜色，换选项时变的是位置。
+  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,700}?label = "segmentIndicator"/u, '分段控件选中态缺少过渡');
   assert.match(androidUi, /AnimatedVisibility\([\s\S]{0,300}?expandVertically\(\s*ledgerTween/u, '展开收起缺少动画');
   assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "dataBar"/u, '数据条长度变化缺少过渡');
   assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "quotaProgress"/u, '额度进度缺少过渡');
@@ -5872,6 +5873,35 @@ test('安卓忙的样子只有一处判断：停用当场生效，变灰、转�
   const slot = androidUiDeclaration('V2StableChoiceText');
   assert.doesNotMatch(slot, /fillMaxWidth/u);
   assert.match(slot, /clearAndSetSemantics \{ \}/u, '看不见的那几句读屏还能读到');
+});
+
+test('安卓的面板、按钮、选中态各只有一种样子：面板按按钮关闭也先收下去，调用处不另配颜色和圆角', () => {
+  const files = fs.readdirSync(ANDROID_MOBILE_DIR, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.kt'))
+    .map((name) => ({
+      rel: name.split(path.sep).join('/'),
+      code: withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, name)))
+    }));
+  const usedIn = (pattern) => files.filter(({ code }) => pattern.test(code)).map(({ rel }) => rel).sort();
+
+  // 面板：按钮要关它只能走 close，收完才移走；停在半屏的话，底下那排按钮得先往上拖才看得见。
+  assert.deepEqual(usedIn(/\bModalBottomSheet\(/u), ['share/SharePosterUi.kt', 'ui/foundation/V2BottomSheet.kt'], '底部面板应使用 V2BottomSheet');
+  const sheet = androidUiDeclaration('V2BottomSheet');
+  assert.match(sheet, /rememberModalBottomSheetState\(skipPartiallyExpanded = true\)/u, '面板又会先停在半屏');
+  assert.match(sheet, /if \(motion\) sheet\.hide\(\)\s*closed\(\)\s*then\(\)/u, '按按钮关闭面板时没有先收下去');
+  const screen = androidUiDeclaration('LedgerDashboardV2Screen');
+  assert.match(screen, /V2BottomSheet\(palette, onClosed = \{ filterSheet = null \}\) \{ close ->[\s\S]*?onDone = \{ close \{ \} \}/u);
+  assert.match(androidUiDeclaration('V2CalendarMonthPanel'), /onSelectDay = \{ date -> close \{ onSelectDay\(date\) \} \}/u);
+
+  // 按钮：填色和描边的各一种，深浅、圆角、忙和停用的样子都由它们定。
+  assert.deepEqual(usedIn(/(?<![A-Za-z0-9])(?:Button|OutlinedButton|FilledTonalButton|ElevatedButton)\(/u),
+    ['share/SharePosterUi.kt', 'ui/foundation/V2Buttons.kt'], '带边界的按钮应使用 V2PrimaryButton / V2SecondaryButton');
+  const primary = androidUiDeclaration('V2PrimaryButton');
+  assert.match(primary, /enabled = enabled && !busy,/u);
+  assert.match(primary, /V2BusyLabel\(/u);
+
+  // 分段控件的选中只有一种颜色，不再由调用处传。
+  assert.doesNotMatch(files.map(({ code }) => code).join('\n'), /\bactiveCont(?:ent|ainer)\b/u, '分段控件又在调用处另配选中色');
 });
 
 test('安卓换页只有一套写法：离开的一页点不到、不换内容，选中的标记真的从旧的一格滑到新的一格', () => {

@@ -1,22 +1,15 @@
 package com.jeidorf.tokenledger.mobile.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,8 +30,7 @@ import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.ui.adaptive.V2AdaptivePanes
 import com.jeidorf.tokenledger.mobile.ui.adaptive.V2PaneArrangement
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
-import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ui.navigation.v2ScrolledUnder
@@ -112,16 +104,10 @@ internal fun V2SettingsPage(
 @Composable
 private fun SignOutButton(palette: MobileV2Palette, onSignOut: () -> Unit) {
     var confirmOpen by rememberSaveable { mutableStateOf(false) }
-    OutlinedButton(
-        onClick = { confirmOpen = true },
-        modifier = Modifier.fillMaxWidth().heightIn(min = V2_CONTROL_HEIGHT),
-        border = BorderStroke(1.dp, palette.divider),
-        shape = RoundedCornerShape(LedgerRadius.xl)
-    ) {
-        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = palette.danger)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.me_sign_out), color = palette.danger)
-    }
+    V2SecondaryButton(
+        palette, stringResource(R.string.me_sign_out), onClick = { confirmOpen = true }, Modifier.fillMaxWidth(),
+        icon = Icons.AutoMirrored.Filled.Logout, contentColor = palette.danger
+    )
     if (confirmOpen) {
         V2SignOutConfirmDialog(
             palette = palette,
@@ -142,7 +128,7 @@ internal fun V2SignOutConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = palette.surface,
+        containerColor = palette.tokens.popover,
         title = {
             Text(
                 stringResource(R.string.me_sign_out_confirm_title),

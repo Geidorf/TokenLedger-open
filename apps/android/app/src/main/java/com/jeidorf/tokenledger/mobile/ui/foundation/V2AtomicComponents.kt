@@ -1,17 +1,13 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,10 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -198,9 +191,8 @@ internal fun V2LoadingState(
 }
 
 /**
- * 整页状态卡（加载失败、专属看板不可用）：`titleM` 标题 + `body` `muted` 说明 + 主按钮。
- * 主按钮按 §4.10：`primaryFill` 底、圆角 12、高 48、`label` 字，按压 `PRESS`。
- * [busy]（点了「重试」正在重读）时卡片留在原处，按钮上换成 [busyLabel]；这是进度不是禁用，照样用主按钮的一对色。
+ * 整页状态卡（加载失败、专属看板不可用）：`titleM` 标题 + `body` `muted` 说明 + [V2PrimaryButton]。
+ * [busy]（点了「重试」正在重读）时卡片留在原处，由按钮换成 [busyLabel]。
  */
 @Composable
 internal fun V2FullState(
@@ -213,7 +205,6 @@ internal fun V2FullState(
     busy: Boolean = false
 ) {
     val tokens = palette.tokens
-    val interaction = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxSize().padding(LedgerSpace.xxl), contentAlignment = Alignment.Center) {
         V2Card(palette, modifier = Modifier.widthIn(max = 420.dp)) {
             Text(
@@ -230,24 +221,7 @@ internal fun V2FullState(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
             Spacer(Modifier.height(LedgerSpace.lg))
-            Button(
-                onClick = onAction,
-                enabled = !busy,
-                interactionSource = interaction,
-                shape = RoundedCornerShape(LedgerRadius.md),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = tokens.primaryFill,
-                    contentColor = tokens.onPrimaryFill,
-                    disabledContainerColor = tokens.primaryFill,
-                    disabledContentColor = tokens.onPrimaryFill
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = LedgerSize.button)
-                    .pressScale(interaction, ledgerMotionEnabled(palette.isEInk))
-            ) {
-                V2BusyLabel(action, busyLabel, busy, style = LedgerType.label, color = tokens.onPrimaryFill)
-            }
+            V2PrimaryButton(palette, action, onAction, Modifier.fillMaxWidth(), busyLabel = busyLabel, busy = busy)
         }
     }
 }
@@ -259,16 +233,11 @@ internal fun Modifier.observeChoiceBounds(key: String, observer: ((String, List<
         observer(key, listOf(position.x.toInt(), position.y.toInt(), coordinates.size.width, coordinates.size.height))
     }
 
-/**
- * [V2SegmentedToggle] 的一段。`activeContent` / `activeContainer` 留空时用分段胶囊的
- * `selected` / `onSelected`；墨水屏一律黑底白字，不认这两个覆盖值。
- */
+/** [V2SegmentedToggle] 的一段。选中的样子只有一种，不由调用处另配颜色。 */
 internal data class V2Segment<T>(
     val value: T,
     val label: String,
-    val contentDescription: String = label,
-    val activeContent: Color? = null,
-    val activeContainer: Color? = null
+    val contentDescription: String = label
 )
 
 /**
@@ -279,8 +248,8 @@ internal fun v2SegmentTrackHeight(labelLineHeight: Dp): Dp =
     maxOf(V2_CONTROL_HEIGHT, labelLineHeight + LedgerSpace.lg)
 
 /**
- * 分段控件（§4.3）：`raised` 轨道、圆角 12、内缩 4；选中项背后是一枚**滑动胶囊**
- * （`selected` 底、圆角 8，浅色下沿 1dp 短阴影、深色顶部 1dp 内高光，内缘 1dp `primary` 描边——
+ * 分段控件（§4.3）：`raised` 轨道、内缩 4；选中项背后是一枚**滑动胶囊**
+ * （`selected` 底，圆角与轨道同心，浅色下沿 1dp 短阴影、深色顶部 1dp 内高光，内缘 1dp `primary` 描边——
  * 胶囊对轨道只有 1.25 / 1.14，描边是选中的非颜色线索，root 决定 R-18），用 `INDICATOR`
  * 在选项间移动，首帧直接落位。墨水屏：白底 1.5dp 黑边轨道、黑胶囊白字、无动画。
  * 每项仍是单选 / 页签语义，带 `selected` 与状态描述。文字不省略：段被压窄时见 [V2SegmentLabel]（R-31）。
@@ -327,15 +296,6 @@ internal fun <T> V2SegmentedToggle(
     ) {
         rows.forEach { row ->
             val selectedSlot = row.indexOfFirst { it.value == selected }
-            val activeOption = row.getOrNull(selectedSlot)
-            // `key(palette)`：颜色过渡只说「选中的换了」；换主题是整套颜色换了，一帧到位。
-            val pillColor = key(palette) {
-                animateColorAsState(
-                    targetValue = if (tokens.isEInk) tokens.selected else activeOption?.activeContainer ?: tokens.selected,
-                    animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-                    label = "segmentContainer"
-                )
-            }
             // 胶囊只在同一行里滑；选中项从别的行移进来时直接落位，不从这一行的旧位置滑过来。
             var heldSelection by remember { mutableStateOf(selectedSlot >= 0) }
             val pillSlot = animateFloatAsState(
@@ -362,8 +322,7 @@ internal fun <T> V2SegmentedToggle(
                             colors = tokens,
                             shape = trackShape,
                             slots = slots,
-                            pillSlot = pillSlot.takeIf { selectedSlot >= 0 },
-                            pillColor = pillColor
+                            pillSlot = pillSlot.takeIf { selectedSlot >= 0 }
                         )
                 )
                 Row(
@@ -376,17 +335,7 @@ internal fun <T> V2SegmentedToggle(
                 ) {
                     row.forEach { option ->
                         val active = option.value == selected
-                        val content by key(palette) {
-                            animateColorAsState(
-                                targetValue = when {
-                                    !active -> tokens.muted
-                                    tokens.isEInk -> tokens.onSelected
-                                    else -> option.activeContent ?: tokens.onSelected
-                                },
-                                animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-                                label = "segmentContent"
-                            )
-                        }
+                        val lit = rememberV2Lit(palette, active)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -406,7 +355,7 @@ internal fun <T> V2SegmentedToggle(
                             contentAlignment = Alignment.Center
                         ) {
                             V2SegmentLabel(
-                                option.label, labelStyle, content,
+                                option.label, labelStyle, v2Blend(tokens.muted, tokens.onSelected, lit.value),
                                 onLayout = onLabelLayout?.let { observer -> { result -> observer(option.label, result) } }
                             )
                         }
@@ -527,15 +476,14 @@ private class V2SegmentLabelMeasurePolicy(
 }
 
 /**
- * 分段轨道与滑动胶囊的绘制。胶囊位置与颜色在绘制阶段读取动画值，
+ * 分段轨道与滑动胶囊的绘制。胶囊位置在绘制阶段读取动画值，
  * 动画进行中只重绘、不重组。各段等宽（`weight(1f)` 加空位补齐），胶囊按同一公式落位。
  */
 private fun Modifier.v2SegmentTrack(
     colors: LedgerColors,
     shape: Shape,
     slots: Int,
-    pillSlot: State<Float>?,
-    pillColor: State<Color>
+    pillSlot: State<Float>?
 ): Modifier = this
     .clip(shape)
     .background(if (colors.isEInk) colors.card else colors.raised)
@@ -550,12 +498,12 @@ private fun Modifier.v2SegmentTrack(
             colors = colors,
             topLeft = Offset(inset + slot * (slotWidth + gap), inset),
             size = Size(slotWidth, size.height - inset * 2),
-            fill = pillColor.value
+            fill = colors.selected
         )
     }
 
 /**
- * 选中胶囊（§4.3）：[fill] 底、圆角 8（轨道 12 − 内缩 4），浅色下沿 1dp 短阴影、深色顶部 1dp 内高光。
+ * 选中胶囊（§4.3）：[fill] 底，圆角 = 轨道 − 内缩，浅色下沿 1dp 短阴影、深色顶部 1dp 内高光。
  * 分段控件与范围轨道（`V2GlobalRangeControl`）共用这一份（R-67 修复 P1-3），选中线索只写在这里。
  *
  * 选中的非颜色线索（root 决定 R-18）：胶囊对轨道深 1.25、浅 1.14，只靠底色分不出选中项；
@@ -606,44 +554,6 @@ internal fun V2StableChoiceText(
                 modifier = if (option == value) Modifier else Modifier.clearAndSetSemantics { }
             )
         }
-    }
-}
-
-/**
- * 整行宽的次要动作（再读一次、加载更多、刷新）：描边、圆角 12、高 48，各处同一个样子。
- * [busy] 时当场停用，不会按出第二次；忙满一阵字才换成 [busyLabel]，换字不挪位置。
- * 因为别的事按不了时传 [enabled] = false：也是等一阵才变淡，快的不闪。
- */
-@Composable
-internal fun V2SecondaryButton(
-    palette: MobileV2Palette,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    busyLabel: String = label,
-    busy: Boolean = false,
-    enabled: Boolean = true
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val dimmed = rememberV2Overdue(!enabled && !busy)
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled && !busy,
-        interactionSource = interaction,
-        shape = RoundedCornerShape(LedgerRadius.md),
-        border = BorderStroke(LedgerStroke.hairline, palette.outline),
-        contentPadding = PaddingValues(horizontal = LedgerSpace.lg),
-        modifier = modifier
-            .heightIn(min = LedgerSize.button)
-            .pressScale(interaction, ledgerMotionEnabled(palette.isEInk))
-    ) {
-        V2BusyLabel(
-            idle = label,
-            busy = busyLabel,
-            active = busy,
-            style = LedgerType.label.copy(textAlign = TextAlign.Center),
-            color = if (dimmed) palette.faint else palette.text
-        )
     }
 }
 

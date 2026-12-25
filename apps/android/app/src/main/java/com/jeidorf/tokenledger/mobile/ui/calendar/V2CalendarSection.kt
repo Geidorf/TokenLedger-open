@@ -17,9 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +72,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2BottomSheet
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Segment
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentedToggle
@@ -225,10 +224,7 @@ internal fun V2InsightCalendarCard(
     openMonth?.let { raw ->
         val yearMonth = runCatching { YearMonth.parse(raw) }.getOrNull()
         if (yearMonth != null) {
-            V2CalendarMonthPanel(palette, yearMonth, axis, onDismiss = { openMonth = null }) { date ->
-                openMonth = null
-                onOpenDay(date)
-            }
+            V2CalendarMonthPanel(palette, yearMonth, axis, onDismiss = { openMonth = null }) { date -> onOpenDay(date) }
         } else {
             openMonth = null
         }
@@ -240,7 +236,6 @@ internal fun V2InsightCalendarCard(
  * 未来与覆盖外不可点（DESIGN §6.2.1「点击整个月份」规则）。内容见 [V2CalendarMonthPanelContent]。
  */
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 private fun V2CalendarMonthPanel(
     palette: MobileV2Palette,
     yearMonth: YearMonth,
@@ -248,12 +243,8 @@ private fun V2CalendarMonthPanel(
     onDismiss: () -> Unit,
     onSelectDay: (String) -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = palette.tokens.popover,
-        contentColor = palette.text
-    ) {
-        V2CalendarMonthPanelContent(palette, yearMonth, axis, onSelectDay)
+    V2BottomSheet(palette, onClosed = onDismiss) { close ->
+        V2CalendarMonthPanelContent(palette, yearMonth, axis, onSelectDay = { date -> close { onSelectDay(date) } })
     }
 }
 

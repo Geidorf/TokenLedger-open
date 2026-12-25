@@ -6,13 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -20,8 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,8 +51,8 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2RowGroup
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import androidx.compose.ui.res.stringResource
@@ -87,7 +82,10 @@ internal fun LazyListScope.v2MeStandbyItems(
         V2MeStandbyStage(palette, state, stats, appearance, ambientMode, tokenDisplayMode, onTokenDisplayModeChange)
     }
     item(key = "me-standby-launch", contentType = "action") {
-        V2MeStandbyLaunchButton(palette, onOpenLowPowerDisplay)
+        V2PrimaryButton(
+            palette, stringResource(R.string.settings_open_fullscreen), onOpenLowPowerDisplay, Modifier.fillMaxWidth(),
+            icon = Icons.Default.Fullscreen
+        )
     }
     item(key = "me-standby-modes-label", contentType = "eyebrow") { V2GroupEyebrow(palette, stringResource(R.string.me_standby_display_modes)) }
     item(key = "me-standby-modes", contentType = "group") {
@@ -149,20 +147,6 @@ private fun V2MeStandbyStage(
             style = LedgerType.meta,
             modifier = Modifier.padding(horizontal = 2.dp)
         )
-    }
-}
-
-@Composable
-private fun V2MeStandbyLaunchButton(palette: MobileV2Palette, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = V2_CONTROL_HEIGHT),
-        colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
-        shape = CircleShape
-    ) {
-        Icon(Icons.Default.Fullscreen, contentDescription = null, modifier = Modifier.size(V2_ICON_INLINE))
-        Spacer(Modifier.width(LedgerSpace.sm))
-        Text(stringResource(R.string.settings_open_fullscreen), style = LedgerType.label.copy(fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -268,7 +252,7 @@ private fun V2MeStandbyScreenGroup(
     }
     if (pickAppearance) {
         V2ChoiceDialog(
-            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
+            palette, stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { pickAppearance = false },
             onSelect = { pickAppearance = false; actions.onAppearanceChange(it) }
         )

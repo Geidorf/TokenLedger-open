@@ -482,6 +482,7 @@ private fun V2MeDisplayCard(
     }
     if (showWidgetPicker) {
         V2ChoiceDialog(
+            palette = palette,
             title = stringResource(R.string.me_widget_picker_title),
             options = V2SystemLinks.WidgetKind.entries,
             selected = null,
@@ -565,12 +566,12 @@ private fun V2MePreferencesCard(
     }
     when (dialog) {
         V2MePreferenceDialog.Appearance -> V2ChoiceDialog(
-            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
+            palette, stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; actions.onAppearanceChange(it) }
         )
         V2MePreferenceDialog.Currency -> V2ChoiceDialog(
-            stringResource(R.string.me_currency), CurrencyUnit.entries, currency, { "${it.code} · ${stringResource(it.labelRes)}" },
+            palette, stringResource(R.string.me_currency), CurrencyUnit.entries, currency, { "${it.code} · ${stringResource(it.labelRes)}" },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; setCurrency(it) }
         )
@@ -581,7 +582,7 @@ private fun V2MePreferencesCard(
             onSave = { rate -> dialog = null; setCnyRate(rate) }
         )
         V2MePreferenceDialog.TokenMode -> V2ChoiceDialog(
-            stringResource(R.string.me_token_mode), TokenDisplayMode.entries, tokenDisplayMode, {
+            palette, stringResource(R.string.me_token_mode), TokenDisplayMode.entries, tokenDisplayMode, {
                 if (it == TokenDisplayMode.Effective) stringResource(R.string.me_token_mode_effective) else stringResource(R.string.me_token_mode_with_cache)
             },
             onDismiss = { dialog = null },
@@ -617,7 +618,7 @@ private fun V2CnyExchangeRateDialog(
     val errorRes = if (attempted) cnyExchangeRateErrorRes(parsed) else null
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = palette.surface,
+        containerColor = palette.tokens.popover,
         title = {
             Text(stringResource(R.string.me_cny_rate), color = palette.text, style = LedgerType.titleM)
         },

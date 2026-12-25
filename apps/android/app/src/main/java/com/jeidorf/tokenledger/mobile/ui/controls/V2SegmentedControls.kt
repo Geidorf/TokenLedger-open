@@ -184,9 +184,7 @@ internal fun V2MetricModeToggle(
             V2Segment(
                 value = mode,
                 label = mode.renderLabel(LocalContext.current.resources),
-                contentDescription = stringResource(R.string.controls_view_suffix, mode.renderLabel(LocalContext.current.resources)),
-                activeContent = palette.blue,
-                activeContainer = palette.blueSoft
+                contentDescription = stringResource(R.string.controls_view_suffix, mode.renderLabel(LocalContext.current.resources))
             )
         },
         selected = current,
@@ -215,9 +213,7 @@ internal fun V2CurrencyToggle(
                 contentDescription = LocalContext.current.resources.getString(
                     R.string.controls_currency_suffix,
                     LocalContext.current.resources.getString(unit.labelRes)
-                ),
-                activeContent = palette.blue,
-                activeContainer = palette.blueSoft
+                )
             )
         },
         selected = current,

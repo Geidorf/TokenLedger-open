@@ -4,7 +4,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.toolDisplayName
 import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
@@ -58,8 +54,11 @@ import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.StatsData
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
@@ -132,16 +131,12 @@ internal fun V2FilterSheetContent(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = onClearFilters,
-                modifier = Modifier.weight(1f).heightIn(min = V2_CONTROL_HEIGHT),
-                border = BorderStroke(1.dp, palette.outline)
-            ) { Text(stringResource(R.string.filter_clear), color = palette.text) }
-            Button(
-                onClick = onDone,
-                modifier = Modifier.weight(1f).heightIn(min = V2_CONTROL_HEIGHT),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue)
-            ) { Text(stringResource(R.string.guide_done_action)) }
+            // 没有筛选时没有可清的，留着位子，按不了。
+            V2SecondaryButton(
+                palette, stringResource(R.string.filter_clear), onClearFilters, Modifier.weight(1f),
+                enabled = state.hasActiveFilters
+            )
+            V2PrimaryButton(palette, stringResource(R.string.guide_done_action), onDone, Modifier.weight(1f))
         }
     }
 }
@@ -161,8 +156,8 @@ internal fun V2FilterSheetPreviewContent(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = palette.raised,
+            shape = RoundedCornerShape(topStart = LedgerRadius.xl, topEnd = LedgerRadius.xl),
+            color = palette.tokens.popover,
             contentColor = palette.text
         ) {
             V2FilterSheetContent(
