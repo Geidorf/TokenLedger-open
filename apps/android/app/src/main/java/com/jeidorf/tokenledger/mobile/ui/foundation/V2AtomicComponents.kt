@@ -513,20 +513,29 @@ private fun Modifier.v2SegmentTrack(
  * 选中的非颜色线索（root 决定 R-18）：胶囊对轨道深 1.25、浅 1.14，只靠底色分不出选中项；
  * 沿胶囊内缘画 1dp `primary` 描边，对轨道与胶囊都 ≥4.9:1。墨水屏是黑胶囊，本身就是 21:1。
  * 契约「Android 自定义区间按钮随选中状态换底色与图标色…」钉住这条描边与两处调用。
+ *
+ * [alpha] 是这枚胶囊还看得见多少：选中的换到轨道外面（自定义日期）时，它在原处淡掉。
  */
-internal fun DrawScope.drawV2SelectionPill(colors: LedgerColors, topLeft: Offset, size: Size, fill: Color) {
+internal fun DrawScope.drawV2SelectionPill(
+    colors: LedgerColors,
+    topLeft: Offset,
+    size: Size,
+    fill: Color,
+    alpha: Float = 1f
+) {
     if (size.width <= 0f || size.height <= 0f) return
     val radius = LedgerRadius.sm.toPx()
     val hairline = LedgerStroke.hairline.toPx()
     if (colors.pillShadow.alpha > 0f) {
-        drawRoundRect(colors.pillShadow, topLeft + Offset(0f, hairline), size, CornerRadius(radius))
+        drawRoundRect(colors.pillShadow, topLeft + Offset(0f, hairline), size, CornerRadius(radius), alpha = alpha)
     }
-    drawRoundRect(fill, topLeft, size, CornerRadius(radius))
+    drawRoundRect(fill, topLeft, size, CornerRadius(radius), alpha = alpha)
     if (colors.cardHighlight.alpha > 0f && size.width > radius * 2) {
         drawRect(
             colors.cardHighlight,
             topLeft = Offset(topLeft.x + radius, topLeft.y),
-            size = Size(size.width - radius * 2, hairline)
+            size = Size(size.width - radius * 2, hairline),
+            alpha = alpha
         )
     }
     if (!colors.isEInk) {
@@ -536,7 +545,8 @@ internal fun DrawScope.drawV2SelectionPill(colors: LedgerColors, topLeft: Offset
             topLeft = topLeft + Offset(half, half),
             size = Size(size.width - hairline, size.height - hairline),
             cornerRadius = CornerRadius((radius - half).coerceAtLeast(0f)),
-            style = Stroke(width = hairline)
+            style = Stroke(width = hairline),
+            alpha = alpha
         )
     }
 }

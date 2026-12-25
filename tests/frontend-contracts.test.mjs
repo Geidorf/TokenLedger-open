@@ -7314,9 +7314,12 @@ test('Android 自定义区间按钮随选中状态换底色与图标色，不铺
   const rangeSources = androidUiDeclaration('V2GlobalRangeControl');
   assert.doesNotMatch(rangeSources, /RangeKey\.entries\.chunked\(columns\)/u,
     '范围行不该再等分宽度切列（那是旧版实现，design 已改成按内容取宽整行滚动）');
-  assert.match(rangeSources, /\.background\(if \(customActive\) tokens\.primaryContainer else tokens\.raised\)/u,
+  // 选中在轨道与按钮之间换手时两边同一拍淡过去：底、描边、图标都按同一个量在两种样子之间取。
+  assert.match(rangeSources, /val customLit = rememberV2Lit\(palette, on = customActive\)/u,
+    '自定义区间按钮的样子不再跟着 customActive 走');
+  assert.match(rangeSources, /\.background\(v2Blend\(tokens\.raised, tokens\.primaryContainer, custom\)\)/u,
     '自定义区间按钮底色不再随选中状态在 primaryContainer / raised 间切换');
-  assert.match(rangeSources, /tint = if \(customActive\) tokens\.primary else tokens\.muted/u,
+  assert.match(rangeSources, /tint = v2Blend\(tokens\.muted, tokens\.primary, custom\)/u,
     '自定义区间按钮图标色不再随选中状态在 primary / muted 间切换');
   assert.doesNotMatch(rangeSources, /palette\.surface/u,
     '自定义区间按钮又铺回了旧版的 palette.surface 底');
@@ -7326,7 +7329,7 @@ test('Android 自定义区间按钮随选中状态换底色与图标色，不铺
   // 语汇（surface/selected → raised/primaryContainer），但这条非颜色线索本身不能跟着丢——
   // 五个常规选项的同款描边现画在共享滑动胶囊上（同一文件 `drawBehind` 块），这里单独钉住
   // 自定义按钮自己的那一圈。
-  assert.match(rangeSources, /customActive -> Modifier\.border\(LedgerStroke\.hairline, tokens\.primary, customShape\)/u,
+  assert.match(rangeSources, /custom > 0f -> Modifier\.border\(LedgerStroke\.hairline, tokens\.primary\.copy\(alpha = custom\), customShape\)/u,
     '自定义区间按钮选中时丢了 R-18 的 1dp primary 描边（非颜色选中线索）');
 
   // R-67（评审 P1-3、FI-R3：删掉常规选项胶囊上的 R-18 描边后契约与截图全绿）：常规五项与分段控件
