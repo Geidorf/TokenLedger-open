@@ -17,6 +17,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -322,10 +323,12 @@ private fun TopBarFixture(
     val palette = v2Palette(LedgerAppearance.Light)
     val root = LocalView.current as ViewRootForTest
     val density = LocalDensity.current
+    // 预览没指定语言时是英文，和界面从同一条资源取，不写死中文（写死过一次，见 ADR-ARCH-592）。
+    val openFilters = stringResource(R.string.nav_open_filter)
     Box(Modifier.fillMaxSize().background(palette.tokens.page).onGloballyPositioned {
         val nodes = allNodes(root.semanticsOwner.rootSemanticsNode)
         val filters = nodes.filter { node ->
-            node.config.contains(SemanticsActions.OnClick) && node.config[SemanticsActions.OnClick].label == "打开筛选"
+            node.config.contains(SemanticsActions.OnClick) && node.config[SemanticsActions.OnClick].label == openFilters
         }
         check(filters.size == 1) { "$name：「打开筛选」应恰好一个站点，实际 ${filters.size} 个" }
         val filter = filters.single()

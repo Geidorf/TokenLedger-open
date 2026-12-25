@@ -13815,7 +13815,7 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 - 名词跟着数目变的句子用 `<plurals>`，纯逻辑层走 `TextLookup.count`。门禁要求中文只写 `other`、英文写全 `one` 与 `other`，每一条的占位符都和中文一致。数目总大于 1 的句子（「近 12 周」）和 Token 数仍是普通句子。几张卡的汇总行由现成的短语拼成（`count_models`、`recordCountText`），不再各写一份整句模板。
 - 月份的名字按 `*_pattern` 资源取，英文写「Jul」，不拼「Month 7」。
 - 页签永远一行，放不下就横向滚动，和范围轨道共用 `V2ScrollTrack`。
-- 筛选入口的动作名从资源取，收掉 ADR-ARCH-354 留下的字面量：先算成局部量再传进去。
+- 筛选入口的动作名从资源取，收掉 ADR-ARCH-354 留下的字面量。那时一改就有五张顶栏预览起不来，原因是预览没指定语言、按英文取到「Open filters」，预览自己的检查却写死了「打开筛选」；现在检查和界面读同一条资源。
 - 主要页面各录一张英文截图（`EnglishScreensScreenshotTest`），壁纸另加三张。
 
 **代价**：截图基线多 23 张；壁纸原有的 8 张因为补了 `locale` 换了文件名。

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -15,7 +16,9 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.toSize
 import com.android.tools.screenshot.PreviewTest
 import java.time.Instant
 
@@ -38,9 +41,17 @@ private fun ControlStateFixture(state: ChartQuotaControlState) {
                     (node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.contains(label) ||
                         node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == label })
             }
-            val b = node.boundsInRoot
+            // 页签条放不下就横向滚动（§4.3）：没滚到的那几格不必在屏上，够大、滚得过去就按得着；别的一律整个在视口里。
+            val scrollable = (node.parent?.config?.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f
+            val b = if (scrollable) Rect(node.positionInRoot, node.size.toSize()) else node.boundsInRoot
+            val viewport = Rect(0f, 0f, 320 * density.density, 640 * density.density)
             check(b.width >= 48 * density.density - .5f && b.height >= 48 * density.density - .5f) { "$label $b" }
-            check(b.left >= 0 && b.top >= 0 && b.right <= 320 * density.density && b.bottom <= 640 * density.density) { "$label outside viewport: $b" }
+            check(b.top >= 0 && b.bottom <= viewport.bottom && (scrollable || b.left >= 0 && b.right <= viewport.right)) {
+                "$label outside viewport: $b"
+            }
+            if (scrollable && node.config.getOrNull(SemanticsProperties.Selected) == true) {
+                check(b == node.boundsInRoot) { "$label 选中了却没整个滚进来: $b / ${node.boundsInRoot}" }
+            }
             println("C_R2_ROOT|${state.name}|$scale|$index|${b.left},${b.top},${b.width},${b.height}")
         }
     }) {
