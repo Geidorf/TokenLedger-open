@@ -241,11 +241,11 @@ function MainApp() {
   // 4. Stats Hook. Declared before the detail hooks so they can consume its
   // real query context; the detail/entity callbacks useStats needs from them
   // are forwarded through refs to break the declaration cycle.
-  const loadDetailsRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const refreshDetailsRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const setDetailFiltersRef = useRef<React.Dispatch<React.SetStateAction<DetailFilters>>>(() => {});
   const setDetailsRef = useRef<React.Dispatch<React.SetStateAction<UsageDetailsResponse | null>>>(() => {});
   const setEntitySelectionRef = useRef<React.Dispatch<React.SetStateAction<EntitySelection | null>>>(() => {});
-  const forwardLoadDetails = useCallback(() => loadDetailsRef.current(), []);
+  const forwardRefreshDetails = useCallback(() => refreshDetailsRef.current(), []);
   const forwardSetDetailFilters = useCallback<React.Dispatch<React.SetStateAction<DetailFilters>>>(
     (value) => setDetailFiltersRef.current(value),
     [],
@@ -271,7 +271,7 @@ function MainApp() {
     loadQuotaSyncStatus: quota.loadQuotaSyncStatus,
     loadSettings: async () => { await settings.loadSettings(); },
     activeTab,
-    loadDetails: forwardLoadDetails,
+    refreshDetails: forwardRefreshDetails,
     setDetailFilters: forwardSetDetailFilters,
     setDetails: forwardSetDetails,
     setEntitySelection: forwardSetEntitySelection,
@@ -359,7 +359,7 @@ function MainApp() {
 
   // Keep the forwarders pointed at the latest hook instances.
   useEffect(() => {
-    loadDetailsRef.current = usageDetails.loadDetails;
+    refreshDetailsRef.current = usageDetails.refreshDetails;
     setDetailFiltersRef.current = usageDetails.setDetailFilters;
     setDetailsRef.current = usageDetails.setDetails;
     setEntitySelectionRef.current = entityDashboard.setEntitySelection;
@@ -398,6 +398,8 @@ function MainApp() {
   // rather than the stats object so periodic stats refreshes don't reset the
   // user's pagination position.
   const cloudDetailsCapable = hasCloudCapability(statsHook.stats, 'detailPagination');
+  // 只有云端明细要等统计；别的时候后台刷新统计失败，不该清掉正在看的明细。
+  const detailsBlockedBy = statsHook.dataScope === 'cloud' && !cloudDetailsCapable ? statsHook.statsError : '';
   useEffect(() => {
     if (activeTab !== 'logs') return;
     void usageDetails.loadDetails();
@@ -413,7 +415,7 @@ function MainApp() {
     // 云端 stats 从「未到达」转为「失败」时 cloudDetailsCapable 两端都是 false，
     // 不会变化；没有这一项，明细会一直卡在“读取中”，看不到真实错误也没有重试
     // 入口（T10.180 独立评审 P2-1）。
-    statsHook.statsError,
+    detailsBlockedBy,
   ]);
 
   useEffect(() => {
@@ -690,6 +692,8 @@ function MainApp() {
                   onClearFilters={() => usageDetails.setDetailFilters(EMPTY_DETAIL_FILTERS)}
                   onRetry={() => void usageDetails.loadDetails()}
                   onLoadMore={() => void usageDetails.loadDetails(usageDetails.details?.nextCursor || null, true)}
+                  update={usageDetails.detailsUpdate}
+                  onApplyUpdate={usageDetails.applyDetailsUpdate}
                   onOpenEntity={entityDashboard.openEntity}
                   dayDrill={dayDrill.dayDrill ? dayDrillCopy(dayDrill.dayDrill) : null}
                   onReturnFromDayDrill={dayDrill.returnFromDayDrill}

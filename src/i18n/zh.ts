@@ -1693,6 +1693,8 @@ export const zh = {
   'logs.export.title': '导出当前范围与筛选下的全部行，不只是已显示的部分',
   'logs.export.busy': '导出中…',
   'logs.export.action': '导出 CSV',
+  'logs.update.new': '有 {count} 条新记录',
+  'logs.update.changed': '记录有更新',
   'logs.error.title': '明细暂时不可用',
   'logs.reading': '正在读取完整明细与可用筛选项…',
   'logs.empty.title': '本机还没有明细记录',

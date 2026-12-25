@@ -49,7 +49,7 @@ Exported CSV rows have the same granularity, so don't read an hour's total as on
 - **Filters**: combine tools, models and devices, and search by exact text. "Clear filters" resets them.
 - **Details**: click a row to see the full token breakdown. Requests that carry context-composition data also show what the context was made of.
 - **Export CSV**: saves every record that matches the current filters to your Downloads folder, with the date range in the file name. The notice can open the folder for you.
-
+- When new records arrive while you are reading, the page stays put and shows "New records: N" at the top. Click it to update.
 
 ## Sessions
 

@@ -74,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Exporting records no longer stops at 50,000 rows, takes minutes, or gets cancelled because a scan found something new. The app writes the whole filtered list in one go, saves it to Downloads with the date range in the name, never overwrites an earlier file, and offers to show it in its folder.
+- New records arriving in the background no longer send the records list back to the top or collapse the row you are reading. If you have scrolled, expanded a row or loaded more pages, the list stays put and shows a "New records" button instead; the refresh button behaves the same way.
 - Expensive sessions can now be found: the session ranking switches between cost and tokens and ranks every session before cutting the list, and "most expensive sessions" in reports uses that cost ranking. Previously only the top 100 by tokens were ever considered.
 - When reading quota fails, the app no longer falls back to a reading older than the last saved one (a Claude window could jump from 30% back to 66% left). It shows the newest saved value, marked outdated, with the actual reason for the failure.
 - A failed dashboard load or scan no longer shows a toast on top of the error card that already explains it and offers a retry.

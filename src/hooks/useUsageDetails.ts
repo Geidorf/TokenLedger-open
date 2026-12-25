@@ -14,6 +14,7 @@ import {
 import { compareUnsignedUtf8, trimAsciiQueryEdges } from '../utils/contracts/statsQuery';
 import { isRecord } from '../utils/typeGuards';
 import { errorMessage } from '../utils/errorText';
+import { reportError } from '../utils/reportError';
 export { EMPTY_DETAIL_FILTERS };
 import { exportUsageCsv } from './usageCsvExport';
 import {
@@ -60,6 +61,16 @@ export function unavailableMessage(value: unknown, fallback: string) {
 
 const DETAILS_PAGE_ROWS = 50;
 
+/** 新读的第一页与正在显示的开头是同一批行、合计也没变：没有新内容，不必换也不必提示。 */
+function hasSameHead(shown: UsageDetailsResponse, next: UsageDetailsResponse): boolean {
+  const head = (page: UsageDetailsResponse) => JSON.stringify([
+    page.totalCount,
+    page.filteredSummary,
+    page.items.slice(0, next.items.length).map((item) => [item.id, item.timestamp]),
+  ]);
+  return head(shown) === head(next);
+}
+
 export interface UseUsageDetailsProps {
   dataScope: DataScope;
   range: RangeKey;
@@ -90,7 +101,13 @@ export function useUsageDetails({
   const [detailsLoadingMore, setDetailsLoadingMore] = useState(false);
   const [detailsError, setDetailsError] = useState('');
   const [detailsExporting, setDetailsExporting] = useState(false);
+  // 后台读到的新第一页，等着换上；换不换、何时换由列表按读者的位置决定。
+  const [detailsUpdate, setDetailsUpdate] = useState<UsageDetailsResponse | null>(null);
   const detailRequestId = useRef(0);
+  const refreshRequestId = useRef(0);
+  const shownDetails = useRef(details);
+  shownDetails.current = details;
+
   /** 列表与导出共用的查询，保证导出的就是列表能翻到的那些行。 */
   const buildQuery = useCallback(() => {
     const inheritedMachines = detailFilters.machines.length === 0
@@ -133,6 +150,10 @@ export function useUsageDetails({
 
   const loadDetails = useCallback(async (cursor: string | null = null, append = false) => {
     const requestId = beginRequest(detailRequestId);
+    if (!append) {
+      invalidateRequest(refreshRequestId);
+      setDetailsUpdate(null);
+    }
     // 云端 stats 还没到达时，还不知道是否具备明细分页能力，不能诊断为旧版契约：
     // 真的失败了就转述 statsError；没有失败就是仍在加载（T10.180）。
     if (dataScope === 'cloud' && !stats) {
@@ -165,6 +186,10 @@ export function useUsageDetails({
         return fetchDetailsPage(null);
       });
       if (!isCurrentRequest(detailRequestId, requestId)) return;
+      if (!continued) {
+        invalidateRequest(refreshRequestId);
+        setDetailsUpdate(null);
+      }
       setDetails((previous) => mergeUsageDetails(previous, response, continued));
       setDetailsError('');
     } catch (err) {
@@ -179,6 +204,37 @@ export function useUsageDetails({
     }
   }, [dataScope, fetchDetailsPage, stats, statsError]);
 
+  /**
+   * 扫描、同步或手动刷新之后重读。已经有内容时只在后台读第一页，放进 `detailsUpdate`，
+   * 正在显示的行、位置与导出都不动；还没有内容（首次、出错）时照常读取。
+   */
+  const refreshDetails = useCallback(async () => {
+    if (!shownDetails.current || (dataScope === 'cloud' && !hasCloudCapability(stats, 'detailPagination'))) {
+      await loadDetails();
+      return;
+    }
+    const requestId = beginRequest(refreshRequestId);
+    try {
+      const response = await fetchDetailsPage(null);
+      const shown = shownDetails.current;
+      if (!shown || !isCurrentRequest(refreshRequestId, requestId)) return;
+      setDetailsUpdate(hasSameHead(shown, response) ? null : response);
+    } catch (error) {
+      // 正在看的内容仍然有效；下一次更新会再读。
+      reportError(error, 'details-background-refresh');
+    }
+  }, [dataScope, fetchDetailsPage, loadDetails, stats]);
+
+  /** 换上后台读到的第一页；同时作废在途的「加载更多」，免得旧页接到新列表后面。 */
+  const applyDetailsUpdate = useCallback(() => {
+    if (!detailsUpdate) return;
+    invalidateRequest(detailRequestId);
+    setDetails(detailsUpdate);
+    setDetailsUpdate(null);
+    setDetailsError('');
+    setDetailsLoadingMore(false);
+  }, [detailsUpdate]);
+
   /** 「导出 CSV」：把列表当前的查询交给后端一次写完，不分页、不限行数。 */
   const exportDetailsCsv = useCallback(async () => {
     setDetailsExporting(true);
@@ -190,12 +246,16 @@ export function useUsageDetails({
   }, [buildQuery]);
 
   /** 作废在途读取，已显示的明细不动。 */
-  const invalidateDetails = useCallback(() => invalidateRequest(detailRequestId), []);
+  const invalidateDetails = useCallback(() => {
+    invalidateRequest(detailRequestId);
+    invalidateRequest(refreshRequestId);
+  }, []);
 
   /** 云端身份变了：作废在途读取并清掉显示中的明细；筛选留着。 */
   const resetDetails = useCallback(() => {
     invalidateDetails();
     setDetails(null);
+    setDetailsUpdate(null);
     setDetailsError('');
   }, [invalidateDetails]);
 
@@ -212,6 +272,9 @@ export function useUsageDetails({
     detailsLoadingMore,
     detailsError,
     loadDetails,
+    detailsUpdate,
+    refreshDetails,
+    applyDetailsUpdate,
     invalidateDetails,
     resetDetails,
     detailsExporting,

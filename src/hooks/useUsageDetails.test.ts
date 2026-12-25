@@ -282,7 +282,7 @@ describe('useUsageDetails 导出 CSV', () => {
     await act(async () => { await result.current.loadDetails(); });
     let exported: Promise<unknown> = Promise.resolve();
     act(() => { exported = result.current.exportDetailsCsv(); });
-    await act(async () => { await result.current.loadDetails(); });
+    await act(async () => { await result.current.refreshDetails(); });
     await act(async () => { finish(saved); await expect(exported).resolves.toEqual(saved); });
   });
 
@@ -350,5 +350,114 @@ describe('useUsageDetails 导出 CSV', () => {
       expect(result.current.detailsError).toBe('database is locked');
       expect(result.current.details?.items.map((item) => item.id)).toEqual([1]);
     });
+  });
+});
+
+describe('useUsageDetails 后台更新', () => {
+  let total: number;
+  let hold: ((value: unknown) => void) | null;
+  let holding: boolean;
+
+  function page(query: Record<string, unknown>) {
+    const { scope: _scope, cursor, limit: _limit, ...echo } = query;
+    const id = cursor ? 1 : total;
+    return {
+      items: [{ id, tool: 'codex', model: 'm', inputTokens: 1, outputTokens: 1, cachedTokens: 0, cost: 0, timestamp: '2026-07-15T14:00:00+08:00', sessionId: 's', machineId: 'm' }],
+      nextCursor: cursor ? null : 'c1',
+      hasMore: !cursor,
+      totalCount: total,
+      filteredSummary: { totalRequests: total },
+      availableFilters: { tools: [], models: [], machines: [] },
+      granularity: 'request',
+      meta: { query: echo },
+    };
+  }
+
+  beforeEach(() => {
+    total = 10;
+    hold = null;
+    holding = false;
+    invokeMock.mockReset();
+    invokeMock.mockImplementation(async (_cmd: string, args: { query: Record<string, unknown> }) => {
+      const response = page(args.query);
+      if (holding) await new Promise((resolve) => { hold = resolve; });
+      return response;
+    });
+  });
+
+  async function loaded() {
+    const view = renderHook((props) => useUsageDetails(props), {
+      initialProps: { ...cloudMonthProps, dataScope: 'local' as DataScope, stats: null as StatsData | null },
+    });
+    await act(async () => { await view.result.current.loadDetails(); });
+    return view;
+  }
+
+  it('旧内容一直在，新的第一页另外放着，点了才换', async () => {
+    const { result } = await loaded();
+    const before = result.current.details;
+    total = 12;
+    holding = true;
+    let refreshing: Promise<void> = Promise.resolve();
+    act(() => { refreshing = result.current.refreshDetails(); });
+    expect(result.current.details).toBe(before);
+    expect(result.current.detailsLoading).toBe(false);
+    await act(async () => { hold?.(null); await refreshing; });
+    expect(result.current.details).toBe(before);
+    expect(result.current.detailsUpdate?.totalCount).toBe(12);
+    act(() => result.current.applyDetailsUpdate());
+    expect(result.current.details?.totalCount).toBe(12);
+    expect(result.current.detailsUpdate).toBeNull();
+  });
+
+  it('没有新内容时不提示', async () => {
+    const { result } = await loaded();
+    await act(async () => { await result.current.loadDetails('c1', true); });
+    expect(result.current.details?.items).toHaveLength(2);
+    await act(async () => { await result.current.refreshDetails(); });
+    expect(result.current.detailsUpdate).toBeNull();
+    expect(result.current.details?.items).toHaveLength(2);
+  });
+
+  it('改了范围后，旧范围晚到的更新不出现，也不盖掉新结果', async () => {
+    const { result, rerender } = await loaded();
+    total = 12;
+    holding = true;
+    let refreshing: Promise<void> = Promise.resolve();
+    act(() => { refreshing = result.current.refreshDetails(); });
+    holding = false;
+    total = 3;
+    rerender({ ...cloudMonthProps, dataScope: 'local', stats: null, range: 'today' });
+    await act(async () => { await result.current.loadDetails(); });
+    await act(async () => { hold?.(null); await refreshing; });
+    expect(result.current.detailsUpdate).toBeNull();
+    expect(result.current.details?.totalCount).toBe(3);
+  });
+
+  it('换上新的第一页后，在途的「加载更多」不会接到后面', async () => {
+    const { result } = await loaded();
+    total = 12;
+    await act(async () => { await result.current.refreshDetails(); });
+    holding = true;
+    let more: Promise<void> = Promise.resolve();
+    act(() => { more = result.current.loadDetails('c1', true); });
+    act(() => result.current.applyDetailsUpdate());
+    expect(result.current.detailsLoadingMore).toBe(false);
+    await act(async () => { hold?.(null); await more; });
+    expect(result.current.details?.items.map((item) => item.id)).toEqual([12]);
+  });
+
+  it('后台读取失败时正在看的内容不变，也不报错', async () => {
+    const { result } = await loaded();
+    invokeMock.mockRejectedValue('database is locked');
+    await act(async () => { await result.current.refreshDetails(); });
+    expect(result.current.details?.totalCount).toBe(10);
+    expect(result.current.detailsError).toBe('');
+  });
+
+  it('还没有内容时照常读取', async () => {
+    const { result } = renderHook(() => useUsageDetails({ ...cloudMonthProps, dataScope: 'local', stats: null }));
+    await act(async () => { await result.current.refreshDetails(); });
+    expect(result.current.details?.totalCount).toBe(10);
   });
 });

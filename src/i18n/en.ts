@@ -1655,6 +1655,8 @@ export const en: Record<MessageKey, string> = {
   'logs.export.title': 'Export every row in the current range and filters, not just the ones shown',
   'logs.export.busy': 'Exporting…',
   'logs.export.action': 'Export CSV',
+  'logs.update.new': 'New records: {count}',
+  'logs.update.changed': 'Records updated',
   'logs.error.title': 'Details are unavailable right now',
   'logs.reading': 'Reading full details and available filters…',
   'logs.empty.title': 'No records on this computer yet',
