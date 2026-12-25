@@ -27,8 +27,8 @@ pub(crate) mod stats_model;
 mod stats_rows;
 
 pub(crate) use behavior::{
-    behavior_session_id, build_local_behavior_analysis_with_limit,
-    get_local_behavior_analysis_impl, BehaviorPricer, BehaviorProjectScope, BehaviorWindow,
+    behavior_session_id, build_local_behavior_analysis, get_local_behavior_analysis_impl,
+    BehaviorPricer, BehaviorProjectScope, BehaviorWindow, SessionRanking, SessionSort,
 };
 use day_start::midnight;
 pub(crate) use day_start::{DayStart, StatsRange};
@@ -71,8 +71,8 @@ use stats_rows::{
 
 #[cfg(test)]
 use behavior::{
-    add_behavior_cost, build_local_behavior_analysis, build_request_size_bins,
-    get_local_behavior_analysis_impl_at, local_behavior_analysis_at,
+    add_behavior_cost, build_request_size_bins, get_local_behavior_analysis_impl_at,
+    local_behavior_analysis_at,
 };
 #[cfg(test)]
 use details::{

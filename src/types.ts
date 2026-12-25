@@ -828,6 +828,9 @@ export interface BehaviorUnattributed extends BehaviorMetrics {
   reasons: BehaviorUnattributedReasonRow[];
 }
 
+/** 会话排行的排序指标；按费用时，费用不可得的会话排在已知费用之后（契约 v1.4）。 */
+export type SessionSort = 'tokens' | 'cost';
+
 export interface BehaviorAnalysisResponse {
   meta: {
     source: 'local';
@@ -841,6 +844,8 @@ export interface BehaviorAnalysisResponse {
     lastRecordAt: string | null;
     sessionLimit: number;
     sessionsTruncated: boolean;
+    /** 契约 v1.4 只增字段：`sessions` 截断前按哪个指标排；缺失表示旧后端，按有效 Token。 */
+    sessionSort?: SessionSort;
     /**
      * 契约 v1.1 只增字段：`all` 只覆盖截至今天的最近 `rangeDayLimit`（731）个本地日历日；
      * `rangeTruncated` 为 true 表示该窗口之前仍有符合同一过滤条件的本机记录。缺失表示旧后端。

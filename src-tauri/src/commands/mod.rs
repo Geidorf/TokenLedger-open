@@ -24,7 +24,7 @@ use crate::quota::claude_setup;
 use crate::settings;
 use crate::usage::{
     export_db_csv_impl, export_usage_csv_impl, get_db_info_impl, get_local_behavior_analysis_impl,
-    EntityDashboardQuery, LocalStatsQuery, UsageDetailsQuery,
+    EntityDashboardQuery, LocalStatsQuery, SessionSort, UsageDetailsQuery,
 };
 use crate::wallpaper_update::{cleanup_history_files_strict, perform_wallpaper_update};
 use crate::{account_sign_out, ledger_maintenance, ledger_scan};
@@ -466,16 +466,22 @@ pub async fn get_usage_details(
 }
 
 /// `projects` 是行为契约 v1.2 新增的可选顶层参数（项目筛选）；只发 `query` 的旧客户端
-/// 照旧得到完整区间聚合。
+/// 照旧得到完整区间聚合。`sessionSort` 不传时按有效 Token 排会话。
 #[tauri::command]
 pub async fn get_local_behavior_analysis(
     state: tauri::State<'_, Arc<AppContext>>,
     query: LocalStatsQuery,
     projects: Option<Vec<String>>,
+    session_sort: Option<SessionSort>,
 ) -> Result<Value, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        get_local_behavior_analysis_impl(&app, query, projects.as_deref())
+        get_local_behavior_analysis_impl(
+            &app,
+            query,
+            projects.as_deref(),
+            session_sort.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|error| format!("local behavior analysis task panicked: {error}"))?

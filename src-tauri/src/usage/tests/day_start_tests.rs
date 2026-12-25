@@ -11,7 +11,7 @@ use crate::usage::ledger_export::export_ledger_at;
 use crate::usage::overlay_test_support::{insert_scan, test_app};
 use crate::usage::{
     get_stats_impl_at, get_usage_details_impl_at, local_behavior_analysis_at, query_bounds,
-    DayStart, LedgerExportFormat, LocalStatsQuery, StatsRange, UsageDetailsQuery,
+    DayStart, LedgerExportFormat, LocalStatsQuery, SessionSort, StatsRange, UsageDetailsQuery,
 };
 
 fn at(year: i32, month: u32, day: u32, hour: u32) -> DateTime<Local> {
@@ -172,7 +172,7 @@ fn week_trend_covers_the_whole_week_before_mondays_day_start() {
 }
 
 fn behavior(app: &AppContext, query: LocalStatsQuery, now: DateTime<Local>) -> Value {
-    local_behavior_analysis_at(app, query, None, now).unwrap()
+    local_behavior_analysis_at(app, query, None, SessionSort::Tokens, now).unwrap()
 }
 
 #[test]

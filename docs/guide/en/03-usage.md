@@ -57,7 +57,7 @@ Exported CSV rows have the same granularity, so don't read an hour's total as on
 Usage seen per session, for Today, the last 3, 7 or 30 days, or a custom range.
 
 - **Daily activity / Hourly rhythm**: a date × hour heatmap of when you use AI during the day.
-- **Tool ranking and session ranking**: which tool and which session used the most tokens. For a session you can open its records or a **turn-by-turn analysis** showing input, output and cache for each turn.
+- **Tool ranking and session ranking**: which tool and which session used the most tokens. Switch the session ranking between **Cost** and **Tokens** to find the most expensive ones. For a session you can open its records or a **turn-by-turn analysis** showing input, output and cache for each turn.
 - **Per-project usage** (off by default): turn it on in **Settings › Data & help › Per-project usage** to group sessions by project folder. Project names are stored on this computer only and never uploaded. Turn on "Hide project names" before taking screenshots to show them as "Project 1" and so on.
 
 ## Quota

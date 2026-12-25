@@ -10,9 +10,9 @@ use crate::db;
 use crate::pricing::load_prices;
 use crate::usage::{
     aggregate_context_composition, aggregate_provider_split, append_stats_filters_with_entity,
-    build_local_behavior_analysis_with_limit, gateway_overlay, map_stat_row, query_bounds,
-    rows_in_timezone, BehaviorProjectScope, BehaviorWindow, DayStart, LocalStatsQuery,
-    NormalizedStatsQuery, StatRow,
+    build_local_behavior_analysis, gateway_overlay, map_stat_row, query_bounds, rows_in_timezone,
+    BehaviorProjectScope, BehaviorWindow, DayStart, LocalStatsQuery, NormalizedStatsQuery,
+    SessionRanking, SessionSort, StatRow,
 };
 use crate::usage_dimensions_publish::{DayData, MAX_SESSION_ROWS_PER_DAY};
 
@@ -116,7 +116,7 @@ pub(crate) fn local_usage_dimension_days(
                         truncated: false,
                         day_start: DayStart::CALENDAR,
                     };
-                    build_local_behavior_analysis_with_limit::<MAX_SESSION_ROWS_PER_DAY>(
+                    build_local_behavior_analysis(
                         rows,
                         &query,
                         &bounds,
@@ -124,6 +124,10 @@ pub(crate) fn local_usage_dimension_days(
                         &prices,
                         zoned_now,
                         &BehaviorProjectScope::Unavailable,
+                        SessionRanking {
+                            sort: SessionSort::Tokens,
+                            limit: MAX_SESSION_ROWS_PER_DAY,
+                        },
                     )
                 })
                 .transpose()?;

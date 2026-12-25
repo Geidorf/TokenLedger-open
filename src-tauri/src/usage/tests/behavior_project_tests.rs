@@ -14,7 +14,7 @@ use super::*;
 use crate::cloud_sync::RAW_SYNC_LOGS_SQL;
 use crate::project_index::behavior_view::test_support as index;
 use crate::project_index::behavior_view::test_support::Outcome;
-use crate::usage::{export_db_csv_impl, local_behavior_analysis_at};
+use crate::usage::{export_db_csv_impl, local_behavior_analysis_at, SessionSort};
 
 const DAY_ONE: &str = "2026-09-01";
 const DAY_TWO: &str = "2026-09-02";
@@ -181,7 +181,7 @@ fn run(
 ) -> Result<Value, String> {
     let keys: Option<Vec<String>> =
         projects.map(|keys| keys.iter().map(|key| key.to_string()).collect());
-    local_behavior_analysis_at(app, query, keys.as_deref(), now())
+    local_behavior_analysis_at(app, query, keys.as_deref(), SessionSort::Tokens, now())
 }
 
 fn analyse(app: &AppContext, projects: Option<&[&str]>) -> Result<Value, String> {
