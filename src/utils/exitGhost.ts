@@ -32,6 +32,29 @@ function carryMotionState(source: Element, ghost: HTMLElement): void {
   if (style.transform && style.transform !== 'none') ghost.style.setProperty('--tl-leave-transform', style.transform);
 }
 
+/**
+ * 里面正在动、或还在等着动的部分停在此刻的样子。副本里一律不播动画，不停住的话它们会一步到终态：
+ * 操作一下就返回、弹窗随即关掉时，按钮会在淡出途中突然变成「正在…」的灰色样子。
+ */
+function carryRunningAnimations(source: Element, ghost: Element): void {
+  const sources = [...source.querySelectorAll('*')];
+  const ghosts = ghost.querySelectorAll('*');
+  for (const animation of source.getAnimations({ subtree: true })) {
+    const effect = animation.effect;
+    if (!(effect instanceof KeyframeEffect) || effect.pseudoElement || !effect.target) continue;
+    const target = ghosts[sources.indexOf(effect.target)];
+    if (!(target instanceof HTMLElement || target instanceof SVGElement)) continue;
+    const style = window.getComputedStyle(effect.target);
+    for (const frame of effect.getKeyframes()) {
+      for (const name of Object.keys(frame)) {
+        if (name === 'offset' || name === 'computedOffset' || name === 'easing' || name === 'composite') continue;
+        const property = name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+        target.style.setProperty(property, style.getPropertyValue(property));
+      }
+    }
+  }
+}
+
 /** 画布内容不随 `cloneNode` 走，逐个补上，否则图表会在淡出时变空白。 */
 function carryRenderedState(source: Element, ghost: Element): void {
   const sourceCanvases = source.querySelectorAll('canvas');
@@ -77,10 +100,13 @@ export function snapshotForLeave(node: HTMLElement, parent: Node | null, next: N
   const ghost = node.cloneNode(true) as HTMLElement;
   ghost.removeAttribute('id');
   ghost.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+  // 叠着的弹窗按最后一个 aria-modal 认谁在最上面；副本不算，下面那层当场就能接着操作。
+  [ghost, ...ghost.querySelectorAll('[aria-modal]')].forEach((element) => element.removeAttribute('aria-modal'));
   ghost.setAttribute(LEAVING_ATTRIBUTE, '');
   ghost.setAttribute('aria-hidden', 'true');
   ghost.setAttribute('inert', '');
   carryMotionState(node, ghost);
+  carryRunningAnimations(node, ghost);
   const sourceChildren = node.children;
   const ghostChildren = ghost.children;
   for (let index = 0; index < sourceChildren.length; index += 1) {

@@ -31,8 +31,8 @@
 .usage-toolbar .control-select { min-height: 44px; border-color: transparent; border-radius: var(--radius-button); background-color: var(--color-bg-subtle); padding: 0 10px; color: var(--color-text-secondary); font-size: var(--font-size-md); }
 .usage-toolbar .control-select:hover { background-color: var(--color-bg-hover-mid); color: var(--color-text-primary); }
 .usage-toolbar .icon-command { min-height: 44px; gap: 6px; border-color: transparent; border-radius: var(--radius-button); background: transparent; padding: 0 12px; color: var(--color-text-secondary); font-size: var(--font-size-md); }
-.usage-toolbar .icon-command > svg { color: var(--color-text-tertiary); }
-.usage-toolbar .icon-command:hover { border-color: transparent; background: var(--color-bg-hover-mid); color: var(--color-text-primary); }
+.usage-toolbar .icon-command svg { color: var(--color-text-tertiary); }
+.usage-toolbar .icon-command:hover { border-color: transparent; background: var(--shell-hover); color: var(--color-text-primary); }
 
 /* AI 账本洞察横幅：取代裸露段落，采用左品牌渐变饰条 + 右侧独立费用舱 */
 .usage-summary {
@@ -92,25 +92,19 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   font-weight: var(--weight-medium);
-  transition:
-    background-color var(--motion-hover) var(--ease-out-quart),
-    border-color var(--motion-hover) var(--ease-out-quart),
-    color var(--motion-hover) var(--ease-out-quart),
-    transform var(--motion-press) var(--ease-out-quart);
 }
 .usage-btn:hover:not(:disabled) {
   border-color: var(--color-border-strong);
   background: var(--color-bg-hover-mid);
   color: var(--color-text-primary);
 }
-.usage-btn:active:not(:disabled) { transform: scale(var(--press-scale)); }
 .usage-btn:disabled { opacity: 0.6; cursor: default; }
 
 /* 统一按维度拆分（Split by）：维度与指标两组分段、可点选的排行，选中项让其他维度与热力图收窄。 */
-.usage-split { display: grid; gap: 12px; }
+.usage-split { display: flex; flex-direction: column; gap: 12px; }
 .usage-split-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .usage-split-head .panel-title { margin-right: auto; }
-.usage-split-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--color-text-secondary); font-size: var(--font-size-sm); animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
+.usage-split-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 .usage-split-focus b { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
 .usage-split-note { margin: 0; color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 .usage-split-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -129,27 +123,22 @@
   font-size: var(--font-size-md);
   text-align: left;
   font-variant-numeric: tabular-nums;
-  transition:
-    background-color var(--motion-hover) var(--ease-out-quart),
-    border-color var(--motion-hover) var(--ease-out-quart),
-    color var(--motion-hover) var(--ease-out-quart),
-    transform var(--motion-press) var(--ease-out-quart);
 }
-.usage-split-pick:hover { background: var(--color-bg-hover-soft); color: var(--color-text-primary); }
-.usage-split-pick:active:not(:disabled) { transform: scale(var(--press-scale-card)); }
+.usage-split-pick:hover { background: var(--shell-hover); color: var(--color-text-primary); }
 .usage-split-pick[aria-pressed="true"] { border-color: var(--color-primary-soft-border); background: var(--color-primary-soft-bg); color: var(--color-text-primary); box-shadow: inset 3px 0 0 var(--color-primary); }
 .usage-split-pick:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .usage-split-name { display: inline-flex; min-width: 0; align-items: center; gap: 7px; font-weight: var(--weight-medium); color: var(--color-text-primary); }
 .usage-split-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.usage-split-bar { position: relative; height: 6px; border-radius: var(--radius-full); background: var(--color-bg-subtle); overflow: hidden; }
-.usage-split-bar > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--color-primary); }
-.usage-split-value { display: grid; justify-items: end; gap: 1px; min-width: 92px; }
+.usage-split-bar { height: 6px; }
+/* 宽度按两种语言里最长的「占比 · 缓存复用率」定：各行的横条右端对齐。 */
+.usage-split-value { display: grid; justify-items: end; gap: 1px; min-width: 144px; }
 .usage-split-value b { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
 .usage-split-value small { color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 .usage-split-open { min-height: 44px; }
 @media (max-width: 600px) {
   .usage-split-pick { grid-template-columns: minmax(0, 1fr) auto; }
   .usage-split-bar { display: none; }
+  .usage-split-value { min-width: 92px; }
 }
 
 /* 概览的变化、主力 Agent 与缓存口径共享一行；未放置统计卡时仍保留总数和预估费用。
@@ -206,10 +195,16 @@
 .usage-panel[data-sub='overview']:has(.dashboard-layout-card[data-layout-card='metrics']:not([data-hidden]) .metrics-grid[data-token-mode='effective']) .usage-total {
   display: none;
 }
+/* 下面还是占位时摘要也先不露面，两处一起出现。 */
+.usage-panel[data-sub='overview']:has(.skeleton-panel) .usage-summary { visibility: hidden; }
+/* 每个宽度的最小高度就是读到后的高度，还没读到时先占好。 */
 @media (max-width: 980px) {
-  .usage-panel[data-sub='overview'] .usage-summary { padding-block: 5px; }
+  .usage-panel[data-sub='overview'] .usage-summary { min-height: 54px; padding-block: 5px; }
   .usage-panel[data-sub='overview'] .usage-conclusion { gap: 2px 10px; }
   .usage-reuse { margin-inline-start: 0; }
+}
+@media (max-width: 720px) {
+  .usage-panel[data-sub='overview'] .usage-summary { min-height: 74px; }
 }
 @media (max-width: 540px) {
   .usage-panel[data-sub='overview'] .usage-conclusion { justify-content: space-between; font-size: var(--font-size-sm); gap: 2px; }

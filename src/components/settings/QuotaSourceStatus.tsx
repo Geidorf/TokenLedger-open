@@ -3,11 +3,12 @@
 // 从 `QuotaSection.tsx` 拆出：设置页主体与「实验套餐」卡片都要渲染它，原先两边共用
 // 同一个文件里的私有组件，任何一个页面改样式都要动那个巨型文件。
 
-import { LoaderCircle } from 'lucide-react';
 import { t } from '../../i18n';
 import { type QuotaSourceCardState, type QuotaSourceCardView } from '../../utils/quotaSourceView';
 import { quotaLevel } from '../../utils/quotaOverview';
 import { QuotaSourceStatusShell } from './QuotaSourceStatusShell';
+import { ActionLabel } from '../ActionLabel';
+import { Meter } from '../Meter';
 
 const SOURCE_STATE_TONES: Record<QuotaSourceCardState, 'pending' | 'waiting' | 'ready' | 'blocked'> = {
   'not-installed': 'pending',
@@ -50,8 +51,7 @@ export function QuotaSourceStatus({ name, view, installUrl, read }: {
               title={read.busy ? read.busyLabel : read.label}
               onClick={read.onRead}
             >
-              {read.busy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {read.busy ? t('qs.reading') : t('qs.readNow')}
+              <ActionLabel now={read.busy && { text: t('qs.reading') }}>{t('qs.readNow')}</ActionLabel>
             </button>
           )}
         </>
@@ -60,22 +60,21 @@ export function QuotaSourceStatus({ name, view, installUrl, read }: {
       {view.windows.length > 0 && (
         <ul className="quota-source-windows" aria-label={t('qs.windowsAria', { name })}>
           {view.windows.map((window) => (
-            <li key={window.windowId} className="quota-source-window">
+            <li key={window.windowId} className="quota-source-window" data-level={quotaLevel(window.remaining)}>
               <div className="quota-source-window-head">
                 <span>{window.label}</span>
                 <b>{t('qs.remaining', { pct: window.remaining })}</b>
               </div>
-              <div
+              <Meter
+                percent={window.remaining}
+                level={quotaLevel(window.remaining)}
                 className="quota-source-meter"
-                data-level={quotaLevel(window.remaining)}
                 role="progressbar"
                 aria-label={t('qs.remainingAria', { name, window: window.label })}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={window.remaining}
-              >
-                <span style={{ width: `${window.remaining}%` }} />
-              </div>
+              />
               {window.resetLabel && <small>{window.resetLabel}</small>}
             </li>
           ))}

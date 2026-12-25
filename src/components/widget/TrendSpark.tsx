@@ -100,10 +100,13 @@ function useContentWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
-export function TrendSpark({ trend, rangeLabel, loading }: {
+export function TrendSpark({ trend, rangeLabel, loading, entry, held }: {
   trend: CardTrend | null;
   rangeLabel: string;
   loading: boolean;
+  /** 来去的两个标记，含义见 `LedgerCard`。 */
+  entry: string;
+  held: { 'data-held'?: true };
 }) {
   const [ref, width] = useContentWidth<HTMLDivElement>();
   const gradientId = `wl-trend-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -111,8 +114,8 @@ export function TrendSpark({ trend, rangeLabel, loading }: {
   const plot = TREND_HEIGHT - AXIS_HEIGHT;
   if (!trend || !geometry) {
     return (
-      <div ref={ref} className="wl-trend is-empty">
-        <span>{loading ? '' : t('widget.trend.empty')}</span>
+      <div ref={ref} className="wl-trend is-empty tl-held" {...held}>
+        <span className={entry || undefined}>{loading ? '' : t('widget.trend.empty')}</span>
       </div>
     );
   }
@@ -123,8 +126,8 @@ export function TrendSpark({ trend, rangeLabel, loading }: {
     peak: peak ? t('widget.trend.ariaPeak', { peak }) : '',
   });
   return (
-    <div ref={ref} className="wl-trend">
-      <svg width={width} height={TREND_HEIGHT} viewBox={`0 0 ${width} ${TREND_HEIGHT}`} role="img" aria-label={label} focusable="false">
+    <div ref={ref} className="wl-trend tl-held" {...held}>
+      <svg className={entry || undefined} width={width} height={TREND_HEIGHT} viewBox={`0 0 ${width} ${TREND_HEIGHT}`} role="img" aria-label={label} focusable="false">
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop className="wl-trend-stop" offset="0" stopOpacity="0.26" />

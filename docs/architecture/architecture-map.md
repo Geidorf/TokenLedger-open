@@ -71,7 +71,9 @@
 | 忙碌、防重复点击与报错 | 单张卡片用 `src/hooks/useBusyAction.ts`；设置页「确认 → 整窗忙碌 → 执行 → 提示」用 `src/hooks/useBusyTask.ts` | 两者的区别是忙碌态归谁：卡片自己，还是整窗共享的 `BusyState` |
 | 导出用量 CSV | `src/hooks/usageCsvExport.ts` → `export_usage_csv` | 列与行在 `usage/ledger_export.rs`，存哪里、叫什么在 `export_files.rs`，云端翻页在 `cloud_stats/export.rs`；命令行共用同一份列 |
 | 可见时才轮询 | `src/hooks/useVisiblePoll.ts` | 固定间隔用 `useVisiblePoll`；要按上次读取时间去重或跨日强制重读，用同文件的 `useVisibleReconcile` |
-| 换范围时留住旧画面 | `src/hooks/useHeldFrame.ts` | 看板与会话页共用；换账号、换设备或读取失败就不留 |
+| 换范围时留住旧画面 | `src/hooks/useHeldFrame.ts` | 看板、会话页、报告与专属看板共用；换账号、换设备或读取失败就不留。留着的旧内容加 `.tl-held`（等久了才变淡） |
+| 第一次等来的内容怎么出现 | `src/hooks/useAwaited.ts` + `.tl-arrive`；「正在读取」用 `.tl-late` | 打开时就有的不再单独动一次；没读到之前不写 0、「没有」、「已关闭」 |
+| 按需加载的页面与弹窗 | `src/components/lazy.tsx` | 用法同 React 的 `lazy`；120ms 内取到的直接显示，不先画骨架 |
 | 会话页的图表配置与「近 N 天」快选 | `src/utils/behaviorCharts.ts`、`src/utils/behaviorQuickRange.ts` | 组件只取数、记图例选择与下钻 |
 | 时间范围怎么称呼 | `src/utils/rangeDisplay.ts` | 完整名用 `rangeDisplayName`，控件上的短名用 `rangeControlLabel` |
 | 趋势面板的展示语义（口径标签、桶文案、预测叠加层与「为什么没预测」） | `src/utils/trendPresentation.ts` | 组件只负责画；`reportExport` 的判据同层 |
@@ -83,7 +85,7 @@
 | 概览卡片栅栏 | `src/styles/dashboardLayout.css`（`.dashboard-layout*`） | 旧的 `.dashboard-grid`/`.chart-panel` 已删除，守卫断言的是这份 |
 | 特性样式（含断点规则） | 由渲染它的组件 import 对应 `src/styles/<feature>.css` | 例：`modelCostDistribution.css`、`shareCardModal.css`、`quotaHighlights.css`；断点内同类规则要跟着一起搬 |
 | 跨特性无障碍不变量（44px 触控下限） | `src/index.css` 的选择器组 | 特性类名出现在这里是对的，别按类拆散 |
-| 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | |
+| 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | 挂件窗口（`data-widget-window`）只认自己的主题设置：`rememberedWidgetTheme` / `rememberWidgetTheme`（`src/utils/widgetConfig.ts`）记住上次的，`index.html` 开屏脚本读同一个键 |
 | 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
 | 通用类型守卫（`isRecord`） | `src/utils/typeGuards.ts` | |
 | 严格 RFC 3339 解析 | `src/utils/rfc3339.ts` | 契约校验、重置时间与速度推断共用同一份强度 |
@@ -94,14 +96,28 @@
 | 云端基线可信性判定 | `src/utils/comparisonBaseline.ts` | 单独成文件是为了让导出路径够不到预测模块（导入图不变量） |
 | 契约层的对外导入面 | `src/utils/frontendContracts.ts`（barrel） | 有契约理由的转发层，见 ADR-ARCH-014 |
 | 动效时长与曲线 | `src/styles/tokens.css`（`--motion-*`、`--ease-*`） | 一种状态变化一个时长一条曲线；别处写字面时长会被契约测试拦下。「减少动态效果」由 `src/index.css` 末尾一处统一压到 1ms，组件不各写一份 |
-| 画布与脚本里的动效、是否减少动态效果 | `src/utils/motion.ts` | 画布读不到 CSS 令牌，时长在这里定；数值补间与 `prefersReducedMotion()` 也在这里 |
+| 画布与脚本里的动效、是否减少动态效果 | `src/utils/motion.ts` | 画布读不到 CSS 令牌，时长在这里定；脚本动画用 `motionTiming()` 从令牌取时长与曲线；数值补间与 `prefersReducedMotion()` 也在这里 |
+| 展开与收起 | `src/components/Disclosure.tsx`（区块 `Disclosure`、提示行 `DisclosureNote`、会增删的一列 `DisclosureList`、原生折叠 `DisclosureDetails`、表格详情行 `DisclosureRow`、箭头 `DisclosureChevron`） | 高度怎么走在 `src/hooks/useDisclosure.ts`，表格行怎么滑在 `src/utils/rowDrawers.ts`；调用方不自己写展开动画。父级要用弹性纵列排间距，网格的行距收不掉 |
+| 同一批东西换了排列 | `src/hooks/useMovedItems.ts` | 排序、改宽、显隐、操作行多一个按钮（`SettingsActionRow` 自带）；会换行的小块写 `follow`，里面有图表的块写 `follow: 'after'`（图表每改一次尺寸就要整张重画） |
+| 一列里的上移、下移 | `src/components/MoveButtons.tsx` | 调整显示与路由成员共用；挪到头时键盘焦点交给另一个箭头 |
+| 图表画布 | `src/components/EChart.tsx` | 什么时候画、怎么换图、跟着框改大小都在这里；调用方只给 `option` |
+| 数据条 | `src/components/Meter.tsx` | 一个读数一条横条；填充怎么走在 `src/utils/motion.ts::meterFillTransform` |
+| 开关 | `src/components/Switch.tsx` | 设置、模型接入、报告与战报共用；保存中停在新位置 |
+| 按下、悬停、锁住时的样子 | `src/index.css` 的基础规则 + `src/styles/motion.css`（`--tl-control-motion`、`--press-scale`、整行 `.tl-row`） | 组件不自己写 `:active` 与过渡；弹窗、抽屉的关闭按钮用 `.modal-close` |
+| 控件因保存被锁住后把键盘焦点还回去 | `src/utils/keepFocusThroughLocks.ts` | 整个应用装一次（`main.tsx`） |
+| 页内跳到某处 | `src/utils/scrollToElement.ts` | 近的滑、远的直接到；嵌套滚动层各算各的距离 |
+| 列表换成更短的一批时留住滚动位置 | `src/hooks/useHeldScroll.ts` | 筛选、换时间段把整页变矮时用（请求、会话、网关请求日志）；行当场换，页尾再收上来。概览的卡片自己会滑，不叠用 |
+| 列表行里的「删除 → 确认」 | `src/components/settings/SettingsPrimitives.tsx::DeletableRowActions` | 预算与推送端点共用；两步在同一处换，行宽不变 |
+| 设置里一行按钮和它的结果 | `src/components/settings/SettingsPrimitives.tsx::SettingsActionRow` | 出错传 `error`、说明传 `note`，由它写在按钮下面并在需要时滚到看得见；卡片不自己摆结果 |
+| 设置里一列东西空着时的那一行 | `src/components/settings/SettingsPrimitives.tsx::SettingsEmptyRow` | 预算、推送端点、公司额度共用；读到之前先占好位置，读完是空的下面不动 |
+| 按钮里的图标与文字怎么换 | `src/components/ActionLabel.tsx`（`ActionLabel`、`IconSwap`、`SpinIcon`） | 忙、完成的说法盖在原位，按钮宽度不变；转圈停在整圈 |
 | 主机本地日历日键 | `src/utils/localDate.ts` | 与「选定时区的今天」是两个概念 |
 | 公历日算术（加减天、月界、自然周从周一开始） | `src/utils/civilDate.ts` | 预测与用量分析共用；`DAY_MS` 也只此一份 |
 | 把异常变成一句话 | `src/utils/errorText.ts` | `errorText` 用兜底句，`errorMessage` 转文本 |
 | 耗时格式化 | `src/utils/format.ts` | 两种精度各有用处：网关请求日志用 `formatLatencyDetailed`，其余用 `formatLatency` |
 | 本机存储的可订阅快照 | `src/utils/localStore.ts` | 概览布局/偏好、后续偏好存储共用 |
 | 共享 UI 基础件（分段选择、条形/排行/热力图） | `src/components/kit.tsx` | 生产页与设计页共用 |
-| 品牌图标资源表与「原始名 → 图标」解析 | `src/components/brand/brandIcons.ts` | 两种外观的渲染组件共享这一份数据 |
+| 品牌图标资源表与「原始名 → 图标」解析 | `src/components/brand/brandIcons.ts` | 两种外观的渲染组件共享这一份数据；画进页面用 `brandIconHtml`，同一图标只生成一次，列表重画时不重建 |
 | 品牌资产（图标 SVG、标志几何） | `src/assets/brand/` | `tokenLedgerGeometry.ts` 由 `scripts/generate-app-icons.mjs` 生成 |
 
 ## 4. Rust 分层与所有权

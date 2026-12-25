@@ -1,11 +1,13 @@
 import { useBusyAction } from '../../hooks/useBusyAction';
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { LogOut, RefreshCw, Stethoscope, Wrench } from 'lucide-react';
+import { LogOut, Stethoscope, Wrench } from 'lucide-react';
 import { useT } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { ledgerLossText, type DatabaseRepairNotice } from '../../utils/ledgerRepair';
 import { SettingsActionRow, SettingsCard, SettingsGroup } from './SettingsPrimitives';
+import { ActionLabel } from '../ActionLabel';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 export interface DatabaseFileHealth {
   exists: boolean;
@@ -66,50 +68,24 @@ export function DatabaseHealthCard() {
   const problems = report ? [...report.ledger.problems, ...report.gateway.problems].slice(0, 5) : [];
   const last = report?.lastRepair ?? null;
   const pending = report?.repairPending || outcome?.restartRequired;
+  const reading = report && (report.ok
+    ? t('dbHealth.ok', {
+      rows: report.ledgerRows === null ? '—' : formatNum(report.ledgerRows),
+      size: megabytes(report.ledger.bytes + report.ledger.walBytes),
+    })
+    : t('dbHealth.damaged', {
+      which: [!report.ledger.ok && t('dbHealth.ledger'), !report.gateway.ok && t('dbHealth.gateway')].filter(Boolean).join(', '),
+    }));
   return (
     <SettingsCard title={t('dbHealth.title')} description={t('dbHealth.description')}>
       <SettingsGroup>
-        {report && (
-          <p className="settings-project-note" role="status">
-            {report.ok
-              ? t('dbHealth.ok', {
-                rows: report.ledgerRows === null ? '—' : formatNum(report.ledgerRows),
-                size: megabytes(report.ledger.bytes + report.ledger.walBytes),
-              })
-              : t('dbHealth.damaged', {
-                which: [!report.ledger.ok && t('dbHealth.ledger'), !report.gateway.ok && t('dbHealth.gateway')].filter(Boolean).join(', '),
-              })}
-          </p>
-        )}
-        {problems.length > 0 && (
-          <ul className="settings-peer-list" aria-label={t('dbHealth.problems')}>
-            {problems.map((problem, index) => (
-              <li key={`${index}-${problem}`} className="settings-peer-meta">{problem}</li>
-            ))}
-          </ul>
-        )}
-        {outcome?.fixed && <p className="settings-project-note" role="status">{t('dbHealth.fixed')}</p>}
-        {pending && <p className="settings-project-note" role="status">{t('dbHealth.pending')}</p>}
-        {last && (
-          <p className="settings-project-note">
-            {t(last.automatic ? 'dbHealth.lastAutomatic' : 'dbHealth.lastManual', {
-              at: formatLocalDateTime(last.at),
-              rows: formatNum(last.rowsRecovered),
-              loss: ledgerLossText(last.rowsUnreadable),
-              path: last.damagedCopy,
-            })}
-          </p>
-        )}
-        {error && <p className="settings-project-note" role="alert">{error}</p>}
-        <SettingsActionRow busy={busy !== null}>
+        <SettingsActionRow busy={busy !== null} error={error} note={reading}>
           <button className="secondary-inline" type="button" onClick={() => void check()} disabled={busy !== null}>
-            {busy === 'check' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Stethoscope className="h-4 w-4" />}
-            {busy === 'check' ? t('dbHealth.checking') : t('dbHealth.check')}
+            <ActionLabel icon={Stethoscope} now={busy === 'check' && { text: t('dbHealth.checking') }}>{t('dbHealth.check')}</ActionLabel>
           </button>
           {report && !report.ok && !pending && (
             <button className="primary-inline" type="button" onClick={() => void repair()} disabled={busy !== null}>
-              {busy === 'repair' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Wrench className="h-4 w-4" />}
-              {busy === 'repair' ? t('dbHealth.repairing') : t('dbHealth.repair')}
+              <ActionLabel icon={Wrench} now={busy === 'repair' && { text: t('dbHealth.repairing') }}>{t('dbHealth.repair')}</ActionLabel>
             </button>
           )}
           {pending && (
@@ -119,6 +95,23 @@ export function DatabaseHealthCard() {
             </button>
           )}
         </SettingsActionRow>
+        <Disclosure open={problems.length > 0}>
+          <ul className="settings-peer-list" aria-label={t('dbHealth.problems')}>
+            {problems.map((problem, index) => (
+              <li key={`${index}-${problem}`} className="settings-peer-meta">{problem}</li>
+            ))}
+          </ul>
+        </Disclosure>
+        <DisclosureNote className="settings-project-note" role="status">{outcome?.fixed && t('dbHealth.fixed')}</DisclosureNote>
+        <DisclosureNote className="settings-project-note" role="status">{pending && t('dbHealth.pending')}</DisclosureNote>
+        <DisclosureNote className="settings-project-note">
+          {last && t(last.automatic ? 'dbHealth.lastAutomatic' : 'dbHealth.lastManual', {
+            at: formatLocalDateTime(last.at),
+            rows: formatNum(last.rowsRecovered),
+            loss: ledgerLossText(last.rowsUnreadable),
+            path: last.damagedCopy,
+          })}
+        </DisclosureNote>
       </SettingsGroup>
     </SettingsCard>
   );

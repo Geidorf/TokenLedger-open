@@ -73,6 +73,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Qwen Code, Copilot, Cline, Roo Code, Kilo Code and Goose have proper names and fixed chart colours. Qwen Code and Copilot sessions can be grouped by project.
 - Android shows the proper names of tools, and two quota messages now say what to do on the computer.
 - State files that contain usage or addresses are readable only by the current user.
+- On the desktop, anything that opens, closes, moves or is added and removed does so in one short continuous motion that can be reversed halfway, instead of jumping in one frame. Buttons keep their width while they are busy, and data bars slide to their new reading.
+- Changing the time range or a filter keeps the previous numbers in place until the new ones arrive (dimmed only if that takes a while) on the overview, requests, sessions, reports and the widget. Nothing reads "0", "none" or "off" before it has actually been read.
+- Switching between the light and dark theme happens at once instead of fading piece by piece.
+- Cards that sit above one another now start on the same left edge on the overview, requests, gateway and settings pages, headings on the sessions page look like those on the other pages, and labels that were smaller than 11px are now 11px.
+- The dashboard of a single tool or model shows its four key figures in one row at a 1200px window (they used to take two half-empty rows), and the facts below them in one row as well. The view switch of its trend chart stays beside the chart's title, and the label that says what kind of dashboard it is sits right after the name.
+- Copy buttons all show their result the same way: green once copied, red when it did not work. They used to differ from page to page, and some turned back to the normal colour under the mouse pointer.
+- Charts on the sessions page start right below their titles instead of after a blank strip, weekday letters in the year calendar are readable, and the calendar breaks into two half-years in a narrow window instead of shrinking its days.
 
 ### Fixed
 
@@ -112,8 +119,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android: signing in without a network shows a plain network message instead of a technical error.
 - Android: on e-ink devices, the widget settings page starts with the e-ink look like the app does.
 - A stale local row can no longer be overwritten by a late upload acknowledgement, which previously caused locally corrected usage to be lost.
-- Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window.
+- Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window. The quota page and settings now colour low readings like the overview does.
 - Settings deep links no longer land on the wrong tab.
+- Saving one setting no longer makes every switch on the page blink or the mouse pointer flash a "not allowed" sign, and keyboard focus stays on the switch that was pressed.
+- The live wallpaper no longer collapses for a moment when its settings are saved, and its clock turns over on the full minute.
+- Closing model access shows what happened to each tool, offers a retry only after something has failed, and no longer reports success as an error.
+- Data bars show their reading in the Windows high contrast mode, where some always looked full.
+- Charts no longer go blank for a moment when the time range changes, and a tooltip you are reading stays open while new usage arrives.
+- Filtering requests, sessions or the gateway log while scrolled down no longer throws the page to another place.
+- When a copy fails, the button you pressed stays where it is and the reason appears next to it. In the model dashboard the message used to lose its styling at normal window sizes and push the close button to the middle.
+- In Settings, what came of pressing a button (saved, or why it failed) now appears right below that button, with errors in red. It used to push the button down, or show up in another card or at the far end of the page, as with backups, budgets and notification endpoints.
+- Pressing Enter in the cloud sign-in form signs you in.
+- Opening the budget settings no longer pushes the rest of the page down once the budgets have been read.
+- A tray or desktop widget whose theme differs from the system or the main window no longer flashes the other colour when it opens.
+- The health check interval of a provider no longer jumps back to its old value while the new one is being saved, and a balance setting that could not be saved says so next to that provider.
+- The reason next to a quota source in Settings opens like every other explanation in the app, also from the keyboard. It used to be a tooltip that only appeared after hovering for a while.
+- When the first request arrives on the routing page, the route groups below it slide down instead of jumping.
+- The project card on the sessions page: the search field has a visible box, the project you are looking at is highlighted, a search without results says so, and filtering by "Unattributed" no longer claims that nothing in the range has a project.
 
 ### Removed
 

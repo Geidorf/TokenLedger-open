@@ -542,6 +542,28 @@ describe('WidgetView', () => {
     expect(container.querySelector('.widget-root')).toHaveAttribute('data-card-theme', 'light');
   });
 
+  it('开窗先用上次的主题，不等设置读回来再换一次底色', async () => {
+    window.localStorage.setItem('tokenledger:widget-theme:popover', 'light');
+    settings.widget_popover_theme = 'light';
+    let answer = () => {};
+    const ready = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command, payload) => {
+      if (command === 'get_settings') await new Promise<void>((done) => { answer = done; });
+      return ready(command, payload);
+    });
+    const { container } = render(<WidgetView />);
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(container.querySelector('.widget-root')).toHaveAttribute('data-card-theme', 'light');
+
+    // 上次之后在别处改过：读到新的就换过去，并记下来给下一次用。
+    settings.widget_popover_theme = 'dark';
+    await act(async () => answer());
+    await screen.findByText('123.5K');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(window.localStorage.getItem('tokenledger:widget-theme:popover')).toBe('dark');
+    window.localStorage.removeItem('tokenledger:widget-theme:popover');
+  });
+
   it('托盘挂件顶栏：范围分段 + 刷新、打开主窗口、设置、收起四个图标，各触发各的命令', async () => {
     const { container } = render(<WidgetView />);
     await screen.findByText('123.5K');
@@ -699,7 +721,7 @@ describe('WidgetView', () => {
     expect(screen.queryByRole('button', { name: '去主窗口授权来源' })).not.toBeInTheDocument();
   });
 
-  it('慢额度不会阻塞本机统计，切换范围时不显示旧数字', async () => {
+  it('慢额度不会阻塞本机统计；切换范围时旧数字留在自己的标题下，读到新的一段才换', async () => {
     let resolveQuota: (value: unknown[]) => void = () => undefined;
     let resolveWeek: (value: StatsData) => void = () => undefined;
     invokeMock.mockImplementation((command: string, payload?: unknown) => {
@@ -711,17 +733,78 @@ describe('WidgetView', () => {
       }
       return Promise.resolve(null);
     });
-    render(<WidgetView />);
+    const { container } = render(<WidgetView />);
     await screen.findByText('123.5K');
     expect(screen.getByRole('status')).toHaveTextContent('正在读取额度…');
     expect(screen.queryByRole('button', { name: '去主窗口授权来源' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '本周' }));
-    expect(screen.queryByText('123.5K')).not.toBeInTheDocument();
+    // 分段已经选中本周，画面仍是今日那一段，也仍写着「今日」。
+    expect(screen.getByRole('button', { name: '本周' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('今日 · 有效 Token')).toBeInTheDocument();
+    expect(screen.getByText('123.5K')).toBeInTheDocument();
+    expect(container.querySelector('.wl-card')).toHaveAttribute('aria-busy', 'true');
+    expect(container.querySelector('.wl-hero')).toHaveAttribute('data-held', 'true');
     await act(async () => resolveWeek(buildStats('week', 654321)));
     expect(await screen.findByText('654.3K')).toBeInTheDocument();
+    expect(screen.getByText('本周 · 有效 Token')).toBeInTheDocument();
+    expect(screen.queryByText('123.5K')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-held]')).toBeNull();
     await act(async () => resolveQuota([]));
     expect(screen.queryByText('正在读取额度…')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '去主窗口授权来源' })).toBeInTheDocument();
+  });
+
+  it('后台刷新与换范围时上一份额度留在原位，读到新的才换；换到不画额度的板式就丢掉', async () => {
+    const resolvers: Array<(value: unknown[]) => void> = [];
+    const usedUp = structuredClone(CLAUDE_PROVIDER);
+    usedUp.windows[0] = { ...usedUp.windows[0], used: 100, remaining: 0 };
+    invokeMock.mockImplementation((command: string, payload?: unknown) => {
+      if (command === 'get_settings') return Promise.resolve(settings);
+      if (command === 'get_local_quota_providers') return new Promise((resolve) => { resolvers.push(resolve); });
+      if (command === 'get_cached_stats') return Promise.resolve(buildStats((payload as { range: 'today' }).range, 123_456));
+      return Promise.resolve(null);
+    });
+    const { container } = render(<WidgetView />);
+    await screen.findByText('123.5K');
+    expect(screen.getByText('正在读取额度…')).toBeInTheDocument();
+    const ringText = () => container.querySelector('.wl-minis .wl-ring-num')?.textContent;
+    await act(async () => resolvers[0]([CLAUDE_PROVIDER]));
+    expect(ringText()).toBe('13%');
+    // 每次扫描完都会来一次：圆环不消失。
+    await act(async () => listeners.get('stats-updated')?.());
+    expect(resolvers).toHaveLength(2);
+    expect(ringText()).toBe('13%');
+    expect(screen.queryByText('正在读取额度…')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '本周' }));
+    await waitFor(() => expect(resolvers).toHaveLength(3));
+    expect(ringText()).toBe('13%');
+    const ring = container.querySelector('.wl-minis .wl-ring');
+    await act(async () => resolvers[2]([usedUp]));
+    expect(ringText()).toBe('0%');
+    // 还是同一枚圆环，弧才能从旧读数走到新读数。
+    expect(container.querySelector('.wl-minis .wl-ring')).toBe(ring);
+    settings.widget_popover_layout = 'compact';
+    await act(async () => listeners.get('settings-updated')?.());
+    settings.widget_popover_layout = 'usage';
+    await act(async () => listeners.get('settings-updated')?.());
+    expect(await screen.findByText('正在读取额度…')).toBeInTheDocument();
+  });
+
+  it('设置读到之前只有卡片底，不先画一遍默认板式', async () => {
+    let resolveSettings: (value: unknown) => void = () => undefined;
+    invokeMock.mockImplementation((command: string, payload?: unknown) => {
+      if (command === 'get_settings') return new Promise((resolve) => { resolveSettings = resolve; });
+      if (command === 'get_cached_stats') return Promise.resolve(buildStats((payload as { range: 'today' }).range, 123_456));
+      return Promise.resolve([]);
+    });
+    const { container } = render(<WidgetView />);
+    const root = container.querySelector('.widget-root') as HTMLElement;
+    expect(root).toBeEmptyDOMElement();
+    expect(root).not.toHaveAttribute('data-layout');
+    await act(async () => resolveSettings(widgetSettings({ widget_popover_layout: 'compact' })));
+    expect(root).toHaveAttribute('data-layout', 'compact');
+    expect(container.querySelector('.wl-hero')).toBeNull();
+    expect(await screen.findByText('123.5K')).toBeInTheDocument();
   });
 
   it('Escape 关闭弹层，但不移除桌面小组件', async () => {
@@ -746,6 +829,8 @@ describe('WidgetView', () => {
     });
     render(<WidgetView />);
     expect(await screen.findByRole('alert')).toHaveTextContent('读取失败，请重试');
+    // 统计读不到不耽误额度：不停在「正在读取额度…」。
+    expect(await screen.findByText('还没有可展示的订阅额度。')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('数据库忙');
     expect(document.body).not.toHaveTextContent('旧快照');
     expect(document.querySelector('.wl-hero-cost, .wl-combo-cost, .wl-compact-cost')).toHaveTextContent('—');
@@ -804,7 +889,7 @@ describe('WidgetView', () => {
     if (initialToken) expect(container.querySelector('.wl-hero-num, .wl-combo-num, .wl-compact-num')).toHaveTextContent('654.3K');
   });
 
-  it('切换范围立即隐藏前一范围的错误和快照，目标范围失败也不借用旧值', async () => {
+  it('切换范围时旧的一段连同它的状态留到新的一段有结果；目标范围失败也不借用旧值', async () => {
     let failToday = false;
     let returningToday = false;
     let rejectWeek: ((reason: Error) => void) | undefined;
@@ -824,11 +909,13 @@ describe('WidgetView', () => {
     act(() => listeners.get('stats-updated')?.());
     await screen.findByRole('alert');
     fireEvent.click(screen.getByRole('button', { name: '本周' }));
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByText('123.5K')).not.toBeInTheDocument();
-    expect(screen.getByText('正在读取…')).toBeInTheDocument();
+    expect(screen.getByText('今日 · 有效 Token')).toBeInTheDocument();
+    expect(screen.getByText('123.5K')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('失败 · 旧快照');
     await act(async () => rejectWeek?.(new Error('week failed')));
+    expect(screen.getByText('本周 · 有效 Token')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('读取失败，请重试');
+    expect(screen.queryByText('123.5K')).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('旧快照');
     expect(document.querySelector('.wl-hero-cost, .wl-combo-cost, .wl-compact-cost')).toHaveTextContent('—');
     // 回到仍保留的今日快照，也不能因本周错误覆盖了状态而伪装成新鲜。
@@ -836,6 +923,10 @@ describe('WidgetView', () => {
     fireEvent.click(screen.getByRole('button', { name: '今日' }));
     expect(screen.getByText('123.5K')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('失败 · 旧快照');
+    // 再去本周：上回的失败不算数，等这回的结果，先不下结论。
+    fireEvent.click(screen.getByRole('button', { name: '本周' }));
+    expect(screen.getByText('今日 · 有效 Token')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('读取失败，请重试');
   });
 
   it('前一范围迟到的读取失败不覆盖新范围成功值', async () => {

@@ -26,11 +26,10 @@
 .session-analysis-header { display: flex; align-items: center; justify-content: space-between; padding: 24px 24px 16px; gap: 12px; }
 .session-analysis-eyebrow { font-size: 12px; color: var(--color-text-tertiary); }
 .session-analysis-header h2 { margin: 4px 0 0; font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
-.session-analysis-drawer button { cursor: pointer; color: inherit; }
+.session-analysis-drawer button { cursor: pointer; }
+.session-analysis-drawer button:not(.modal-close) { color: inherit; }
 .session-analysis-drawer button:disabled { cursor: default; opacity: .5; }
 .session-analysis-drawer button:focus-visible, .session-turn summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.session-analysis-icon { min-width: 44px; min-height: 44px; display: grid; place-items: center; background: transparent; border: 0; border-radius: var(--radius-card); }
-.session-analysis-icon:hover { background: var(--color-bg-hover-mid); }
 .session-analysis-content { padding: 0 24px 24px; overflow: auto; min-height: 0; flex: 1; overscroll-behavior: contain; }
 .session-analysis-intro { color: var(--color-text-tertiary); font-size: 12px; line-height: 1.7; margin: 0 0 8px; }
 .session-analysis-id { display: block; color: var(--color-text-tertiary); font-size: 11px; overflow-wrap: anywhere; }
@@ -42,10 +41,8 @@
 .session-analysis-list-label h3 { font-size: 14px; font-weight: 600; margin: 0; white-space: nowrap; }
 .session-analysis-list-label > span { color: var(--color-text-tertiary); font-size: 11px; }
 .session-turn { border-top: 1px solid var(--color-border-strong); }
-.session-turn summary { list-style: none; display: grid; grid-template-columns: minmax(116px, 1.5fr) repeat(3, minmax(64px, 1fr)) 16px; align-items: center; gap: 12px; padding: 16px 0; cursor: pointer; }
+.session-turn summary { list-style: none; display: grid; grid-template-columns: minmax(116px, 1.5fr) repeat(3, minmax(64px, 1fr)) 16px; align-items: center; gap: 12px; margin-inline: -8px; padding: 16px 8px; border-radius: var(--radius-md); cursor: pointer; }
 .session-turn summary::-webkit-details-marker { display: none; }
-.session-turn summary:hover { background: var(--color-bg-hover-soft); }
-.session-turn[open] summary > svg { transform: rotate(180deg); }
 .session-turn-identity { display: flex; flex-direction: column; gap: 5px; }
 .session-turn-identity strong { font-size: 14px; font-weight: 500; }
 .session-turn small { font-size: 11px; color: var(--color-text-tertiary); font-weight: 400; }
@@ -72,6 +69,6 @@
   .session-analysis-totals { gap: 12px; }
   .session-analysis-list-label { flex-wrap: wrap; }
   .session-turn summary { grid-template-columns: minmax(70px, 1.3fr) repeat(3, minmax(48px, 1fr)) 12px; gap: 8px; }
-  .session-turn-identity small { font-size: 10px; }
+  .session-turn-identity small { font-size: var(--font-size-xs); }
   .session-turn-number { font-size: 12px; }
 }

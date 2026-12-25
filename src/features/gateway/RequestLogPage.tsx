@@ -1,11 +1,16 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Radio, RefreshCw, ScrollText, Search } from 'lucide-react';
+import { ActionLabel, SpinIcon } from '../../components/ActionLabel';
+import { DisclosureChevron, DisclosureNote, DisclosureRow } from '../../components/Disclosure';
 import { EmptyState } from '../../components/EmptyState';
 import { InfoTip } from '../../components/InfoTip';
 import { Seg } from '../../components/kit';
 import { contextComposition } from '../../utils/contextComposition';
 import { formatEstimatedUsd, formatLatencyDetailed, formatLocalDateTime, formatTokens } from '../../utils/format';
 import { t, useLang } from '../../i18n';
+import { useAwaited } from '../../hooks/useAwaited';
+import { useHeldScroll } from '../../hooks/useHeldScroll';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { useVisiblePoll } from '../../hooks/useVisiblePoll';
 import { exportRequestLog, requestLog } from './api';
 import { userFacingErrorText } from '../../utils/errorText';
@@ -184,7 +189,9 @@ function EntryDetail({ entry, health, sampling }: { entry: RequestLogEntry; heal
         <h3>{t('requestLog.section.request')}</h3>
         <dl className="mw-log-facts is-wide">
           <div><dt>{t('requestLog.fact.id')}</dt><dd className="mw-mono-text">{entry.id}</dd></div>
-          <div>
+          <div><dt>{t('requestLog.fact.started')}</dt><dd>{formatLocalDateTime(entry.startedAt)}</dd></div>
+          <div className="mw-log-line"><dt>{t('requestLog.fact.endpoint')}</dt><dd>{entry.endpoint}{entry.stream ? ` · ${t('requestLog.fact.stream')}` : ''} → {entry.wire}</dd></div>
+          <div className="mw-log-line">
             <dt>{t('requestLog.fact.session')}</dt>
             <dd>
               <span className="mw-mono-text">{entry.session ?? '—'}</span>
@@ -193,20 +200,17 @@ function EntryDetail({ entry, health, sampling }: { entry: RequestLogEntry; heal
                   {' '}
                   <button
                     type="button"
-                    className="secondary-inline"
+                    className="mw-btn is-ghost"
                     aria-label={t('sessionDetail.openAria', { id: sessionRef.sessionId })}
                     onClick={() => openSessionDetail(sessionRef)}
                   >
                     {t('sessionDetail.open')}
                   </button>
-                  {' '}
-                  <span className="mw-caption">{t('sessionDetail.fullHistoryHint')}</span>
+                  <span className="mw-caption mw-log-session-hint">{t('sessionDetail.fullHistoryHint')}</span>
                 </>
               )}
             </dd>
           </div>
-          <div><dt>{t('requestLog.fact.endpoint')}</dt><dd>{entry.endpoint}{entry.stream ? ` · ${t('requestLog.fact.stream')}` : ''} → {entry.wire}</dd></div>
-          <div><dt>{t('requestLog.fact.started')}</dt><dd>{formatLocalDateTime(entry.startedAt)}</dd></div>
         </dl>
       </section>
       {hasSample && <ContentSampleSection id={entry.id} />}
@@ -225,17 +229,26 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
   const [offset, setOffset] = useState(0);
   const [tail, setTail] = useState(false);
   const [page, setPage] = useState<LogPage | null>(null);
+  // 画面上这些行回答的是哪一次查询；条件换了、新结果还没到时旧行留着变淡。
+  const [shownQuery, setShownQuery] = useState<{ filters: LogFilters; offset: number } | null>(null);
+  // 自己按下的刷新马上转；尾随与换条件引起的读取等得久了才转。
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const seen = useRef<Set<string>>(new Set());
+  /** 上一次答案：问的是什么、有哪些行。 */
+  const answered = useRef<{ filters: LogFilters; offset: number; ids: Set<string> } | null>(null);
   // Only the latest load may apply its result: an older, slower query must not
   // overwrite the page after the filters changed.
   const generation = useRef(0);
   // 尾随轮询时上一次读取还没回来就跳过这一拍，避免慢读取被不断作废。
   const inFlight = useRef(false);
-  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [fresh, setFresh] = useState<{ ids: Set<string>; batch: number }>({ ids: new Set(), batch: 0 });
+  const rows = useRef<HTMLTableSectionElement>(null);
+  useMovedItems(rows, String(fresh.batch));
+  const outer = useRef<HTMLDivElement>(null);
+  useHeldScroll(outer, page);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -257,12 +270,14 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
         setOffset(Math.floor((next.total - 1) / PAGE_SIZE) * PAGE_SIZE);
         return;
       }
-      // 尾随时新到的行短暂高亮；首次加载不算新。
-      const ids = next.entries.map((entry) => entry.id);
-      const arrived = seen.current.size === 0 ? new Set<string>() : new Set(ids.filter((id) => !seen.current.has(id)));
-      ids.forEach((id) => seen.current.add(id));
-      setFresh(arrived);
+      // 新到的行短暂高亮，下面的行让开一格；第一次读、换条件与翻页读到的都不算新到。
+      const ids = new Set(next.entries.map((entry) => entry.id));
+      const last = answered.current;
+      const arrived = last?.filters === filters && last.offset === offset ? [...ids].filter((id) => !last.ids.has(id)) : [];
+      answered.current = { filters, offset, ids };
+      setFresh(({ batch }) => ({ ids: new Set(arrived), batch: arrived.length > 0 ? batch + 1 : batch }));
       setPage(next);
+      setShownQuery({ filters, offset });
       setError(null);
     } catch (reason) {
       if (mine === generation.current) setError(userFacingErrorText(reason));
@@ -280,6 +295,12 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
     if (!inFlight.current) void load();
   }, { intervalMs: TAIL_INTERVAL_MS, enabled: tail });
 
+  const refresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+
   const update = (patch: Partial<LogFilters>) => {
     setFilters((current) => ({ ...current, ...patch }));
     setOffset(0);
@@ -288,6 +309,13 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
   const toggleTail = () => {
     setTail((value) => !value);
     setOffset(0);
+  };
+
+  const nextPage = () => {
+    // 眼前这些行和总数还是上一组筛选的，按它们翻会跳过新结果的第一页。
+    if (shownQuery?.filters !== filters) return;
+    setTail(false);
+    setOffset(offset + PAGE_SIZE);
   };
 
   const runExport = async () => {
@@ -303,6 +331,8 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
     }
   };
 
+  const held = page !== null && shownQuery !== null && (shownQuery.filters !== filters || shownQuery.offset !== offset);
+  const arrived = useAwaited(!page) ? 'tl-arrive' : '';
   const facets = page?.facets ?? { agents: [], providers: [], models: [] };
   const filtered = useMemo(() => Object.entries(filters).some(([key, value]) => key !== 'range' && value !== ''), [filters]);
   const total = page?.total ?? 0;
@@ -315,19 +345,19 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
   };
 
   return (
-    <div className="mw-page-stack mw-log-page">
+    <div ref={outer} className="mw-page-stack mw-log-page">
       <div className="mw-card mw-panel">
         <div className="mw-log-toolbar" role="search" aria-label={t('requestLog.filter.aria')}>
           <Seg value={filters.range} options={RANGES} onChange={(range) => update({ range })} label={t('requestLog.filter.range')} size="sm" />
-          <select className="mw-native-select is-compact" aria-label={t('requestLog.filter.agent')} value={filters.agent} onChange={(event) => update({ agent: event.target.value })}>
+          <select className="mw-native-select is-compact mw-log-facet" aria-label={t('requestLog.filter.agent')} value={filters.agent} onChange={(event) => update({ agent: event.target.value })}>
             <option value="">{t('requestLog.filter.agentAll')}</option>
             {facets.agents.map((agent) => <option key={agent} value={agent}>{agent}</option>)}
           </select>
-          <select className="mw-native-select is-compact" aria-label={t('requestLog.filter.provider')} value={filters.provider} onChange={(event) => update({ provider: event.target.value })}>
+          <select className="mw-native-select is-compact mw-log-facet" aria-label={t('requestLog.filter.provider')} value={filters.provider} onChange={(event) => update({ provider: event.target.value })}>
             <option value="">{t('requestLog.filter.providerAll')}</option>
             {facets.providers.map((provider) => <option key={provider} value={provider}>{provider}</option>)}
           </select>
-          <select className="mw-native-select is-compact" aria-label={t('requestLog.filter.model')} value={filters.model} onChange={(event) => update({ model: event.target.value })}>
+          <select className="mw-native-select is-compact mw-log-facet is-model" aria-label={t('requestLog.filter.model')} value={filters.model} onChange={(event) => update({ model: event.target.value })}>
             <option value="">{t('requestLog.filter.modelAll')}</option>
             {facets.models.map((model) => <option key={model} value={model}>{model}</option>)}
           </select>
@@ -345,24 +375,25 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
             <button type="button" className={`mw-btn ${tail ? 'is-primary' : 'is-ghost'}`} aria-pressed={tail} onClick={toggleTail}>
               <Radio className={`h-3.5 w-3.5 ${tail ? 'mw-log-live' : ''}`} aria-hidden="true" />{tail ? t('requestLog.tail.on') : t('requestLog.tail.off')}
             </button>
-            <button type="button" className="mw-btn is-ghost" onClick={() => void load()} disabled={loading}><RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />{t('requestLog.refresh')}</button>
-            <button type="button" className="mw-btn is-ghost" onClick={() => void runExport()} disabled={exporting || total === 0}><Download className="h-3.5 w-3.5" aria-hidden="true" />{exporting ? t('requestLog.exporting') : t('requestLog.export')}</button>
+            <button type="button" className="mw-btn is-ghost" onClick={() => void refresh()} disabled={loading}><SpinIcon icon={RefreshCw} busy={loading} late={!refreshing} className="h-3.5 w-3.5" />{t('requestLog.refresh')}</button>
+            <button type="button" className="mw-btn is-ghost" onClick={() => void runExport()} disabled={exporting || total === 0}><ActionLabel icon={Download} iconClassName="h-3.5 w-3.5" now={exporting && { text: t('requestLog.exporting') }}>{t('requestLog.export')}</ActionLabel></button>
           </div>
         </div>
         <p className="mw-caption mw-log-summary" aria-live="polite">
-          {page ? <>{t('requestLog.summary.matched', { total })}{total > 0 && <>{t('requestLog.summary.showing', { from: offset + 1, to: pageEnd })}</>} · {t('requestLog.summary.retained', { count: page.retained })}{page.oldest && <>{t('requestLog.summary.oldest', { time: shortTime(page.oldest) })}</>}</> : t('requestLog.loading')}
-          <InfoTip label={t('requestLog.info.label')}>{t('requestLog.info.body')}</InfoTip>
+          {page ? <>{t('requestLog.summary.matched', { total })}{total > 0 && <>{t('requestLog.summary.showing', { from: offset + 1, to: pageEnd })}</>} · {t('requestLog.summary.retained', { count: page.retained })}{page.oldest && <>{t('requestLog.summary.oldest', { time: shortTime(page.oldest) })}</>}</> : !error && <span className="tl-late">{t('requestLog.loading')}</span>}
+          {(page || error) && <InfoTip label={t('requestLog.info.label')}>{t('requestLog.info.body')}</InfoTip>}
         </p>
-        {error && <p className="mw-caption is-danger" role="alert">{error}</p>}
+        <DisclosureNote className="mw-caption is-danger" role="alert">{error}</DisclosureNote>
         <ContentSamplingPanel compact controller={contentSampling} onNotify={onNotify} />
+        <div className="tl-held" data-held={held || undefined}>
         {page && page.retained === 0 ? (
           <EmptyState variant="inset" icon={ScrollText} title={t('requestLog.empty.title')} description={t('requestLog.empty.body')} />
         ) : page && total === 0 ? (
           <EmptyState variant="inset" icon={Search} title={t('requestLog.noMatch.title')} description={filtered ? t('requestLog.noMatch.filtered') : t('requestLog.noMatch.range')}>
             {filtered && <button type="button" className="secondary-inline" onClick={() => { setSearchText(''); setFilters({ ...EMPTY_FILTERS, range: filters.range }); setOffset(0); }}>{t('requestLog.clearFilters')}</button>}
           </EmptyState>
-        ) : (
-          <div className="mw-table-wrap">
+        ) : page && (
+          <div className={`tl-drawer-frame ${arrived}`}><div className="mw-table-wrap">
             <table className="mw-table mw-log-table" aria-label={t('requestLog.table.aria')}>
               <thead>
                 <tr>
@@ -370,16 +401,16 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
                   <th className="is-num">{t('requestLog.col.tokens')}</th><th className="is-num">{t('requestLog.col.cost')}</th><th className="is-num">{t('requestLog.col.firstToken')}</th><th className="is-num">{t('requestLog.filter.latency')}</th><th className="is-num">{t('requestLog.fact.speed')}</th>
                 </tr>
               </thead>
-              <tbody>
-                {page?.entries.map((entry) => {
+              <tbody ref={rows}>
+                {page.entries.map((entry) => {
                   const expanded = open === entry.id;
                   const why = routeSummary(entry);
                   return (
                     <Fragment key={entry.id}>
-                      <tr className={`mw-log-row${fresh.has(entry.id) ? ' is-fresh' : ''}${expanded ? ' is-open' : ''}`}>
+                      <tr className={`mw-log-row${fresh.ids.has(entry.id) ? ' is-fresh' : ''}${expanded ? ' is-open' : ''}`}>
                         <td>
                           <button type="button" className="mw-log-toggle" aria-expanded={expanded} aria-label={t(expanded ? 'requestLog.row.collapse' : 'requestLog.row.expand', { time: shortTime(entry.ts) })} onClick={() => toggleEntry(entry.id)}>
-                            {shortTime(entry.ts)}
+                            <DisclosureChevron open={expanded} leading size={14} />{shortTime(entry.ts)}
                           </button>
                         </td>
                         <td>{entry.agent ?? '—'}</td>
@@ -396,25 +427,22 @@ export function RequestLogPage({ onNotify }: { onNotify?: GatewayNotify }) {
                         <td className="is-num">{formatLatencyDetailed(entry.latencyMs)}</td>
                         <td className="is-num">{formatTps(entry.outputTps)}</td>
                       </tr>
-                      {expanded && (
-                        <tr className="mw-log-detail-row">
-                          <td colSpan={10}><EntryDetail entry={entry} health={health} sampling={contentSampling} /></td>
-                        </tr>
-                      )}
+                      <DisclosureRow open={expanded} colSpan={10} className="mw-log-detail-row"><EntryDetail entry={entry} health={health} sampling={contentSampling} /></DisclosureRow>
                     </Fragment>
                   );
                 })}
               </tbody>
             </table>
-          </div>
+          </div></div>
         )}
         {total > PAGE_SIZE && (
           <div className="mw-log-pager">
             <button type="button" className="mw-btn is-ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>{t('requestLog.page.prev')}</button>
             <span className="mw-caption">{Math.floor(offset / PAGE_SIZE) + 1} / {Math.ceil(total / PAGE_SIZE)}</span>
-            <button type="button" className="mw-btn is-ghost" disabled={pageEnd >= total} onClick={() => { setTail(false); setOffset(offset + PAGE_SIZE); }}>{t('requestLog.page.next')}</button>
+            <button type="button" className="mw-btn is-ghost" disabled={pageEnd >= total} onClick={nextPage}>{t('requestLog.page.next')}</button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

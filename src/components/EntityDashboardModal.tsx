@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, DollarSign, Layers3, LoaderCircle, Monitor, PieChart, TableProperties, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Activity, AlertCircle, Check, ChevronLeft, ChevronRight, Clock3, Copy, DollarSign, Layers3, LoaderCircle, Monitor, PieChart, RefreshCw, TableProperties, X } from 'lucide-react';
 import { effectiveTokenTotal, type CompositionItem, type CustomDateRange, type DataScope, type EntityDashboard, type EntityKind, type RangeKey, type StatsQueryContext } from '../types';
 import type { EntitySelection as HookEntitySelection } from '../hooks/useEntityDashboard';
 import { formatEstimatedUsd, formatLocalDateTime, formatNum, formatTokens } from '../utils/format';
@@ -11,10 +11,16 @@ import { TrendPanel } from './TrendPanel';
 import { YearHeatmap } from './YearHeatmap';
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostLabel } from '../utils/unitCost';
+import { useAwaited } from '../hooks/useAwaited';
+import { useHeldFrame } from '../hooks/useHeldFrame';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { getLang, t, useLang } from '../i18n';
 import { sameCostQueryScope, sameFreshnessWindow } from '../utils/entityComparability';
+import { ActionLabel, IconSwap } from './ActionLabel';
+import { Disclosure, DisclosureNote } from './Disclosure';
+import { Meter } from './Meter';
 import { useExitTransition } from '../hooks/useExitTransition';
 
 /**
@@ -87,49 +93,44 @@ function visibleEntityName(kind: EntityKind, name: string): string {
   return kind === 'tool' ? toolDisplayName(name) : name;
 }
 
-function CompositionList({ title, icon: Icon, items, metric, onSelect, labelFor = (value: string) => value }: { title: string; icon: typeof Layers3; items: CompositionItem[]; metric: CompositionMetric; onSelect?: (item: CompositionItem) => void; labelFor?: (value: string) => string }) {
+/** `current` 是正在看的这一个：它的那一行不能再点，点了也只是多走一层回到原地。 */
+function CompositionList({ title, icon: Icon, items, metric, current, onSelect, labelFor = (value: string) => value }: { title: string; icon: typeof Layers3; items: CompositionItem[]; metric: CompositionMetric; current?: string; onSelect?: (item: CompositionItem) => void; labelFor?: (value: string) => string }) {
   const measure = (item: CompositionItem) => (metric === 'cost' ? readableCost(item.cost) ?? 0 : item.tokens);
   const sorted = [...items].sort((left, right) => metric === 'cost'
     ? (readableCost(right.cost) ?? -1) - (readableCost(left.cost) ?? -1)
     : measure(right) - measure(left));
   const total = sorted.reduce((sum, item) => sum + measure(item), 0);
   const max = Math.max(metric === 'cost' ? 0.01 : 1, ...sorted.map(measure));
+  const rows = sorted.slice(0, 8);
+  const list = useRef<HTMLDivElement>(null);
+  useMovedItems(list, rows.map((item) => item.value).join());
   return (
     <section className="entity-composition-card" data-metric={metric}>
       <div className="entity-section-title">
         <Icon className="h-4 w-4" />
         {title}
       </div>
-      {metric === 'cost' && items.some((item) => readableCost(item.cost) === null) && (
-        <p className="entity-empty-copy">{t('entity.unknownCostNote')}</p>
-      )}
+      <DisclosureNote className="entity-empty-copy">
+        {metric === 'cost' && items.some((item) => readableCost(item.cost) === null) && t('entity.unknownCostNote')}
+      </DisclosureNote>
       {items.length === 0 ? (
         <p className="entity-empty-copy">{t('entity.noComposition')}</p>
       ) : (
-        <div className="entity-composition-list">
-          {sorted.slice(0, 8).map((item) => (
-            onSelect ? (
-            <button className="entity-composition-row entity-composition-button" type="button" key={item.value} onClick={() => onSelect(item)}>
-              <div>
-                <strong className="entity-composition-value" title={item.value}>{labelFor(item.value)}</strong>
-                <span>{describeCompositionItem(item, metric, total)}</span>
-              </div>
-              <div className="entity-composition-bar" aria-hidden="true">
-                <span style={{ width: `${Math.max(0, measure(item) / max * 100)}%` }} />
-              </div>
-            </button>
-            ) : (
-              <div className="entity-composition-row" key={item.value}>
+        <div ref={list} className="entity-composition-list">
+          {rows.map((item) => {
+            const row = (
+              <>
                 <div>
                   <strong className="entity-composition-value" title={item.value}>{labelFor(item.value)}</strong>
                   <span>{describeCompositionItem(item, metric, total)}</span>
                 </div>
-                <div className="entity-composition-bar" aria-hidden="true">
-                  <span style={{ width: `${Math.max(0, measure(item) / max * 100)}%` }} />
-                </div>
-              </div>
-            )
-          ))}
+                <Meter percent={(measure(item) / max) * 100} className="entity-composition-bar" aria-hidden="true" />
+              </>
+            );
+            return onSelect && item.value !== current
+              ? <button className="entity-composition-row entity-composition-button tl-row" type="button" key={item.value} onClick={() => onSelect(item)}>{row}</button>
+              : <div className="entity-composition-row" key={item.value}>{row}</div>;
+          })}
         </div>
       )}
     </section>
@@ -144,11 +145,11 @@ function formatDateTime(value?: string | null) {
 }
 
 export function EntityDashboardModal({
-  selection,
+  selection: asked,
   range,
   customRange = null,
   scope,
-  data,
+  data: read,
   loading,
   error,
   onClose,
@@ -158,12 +159,28 @@ export function EntityDashboardModal({
   globalCostContext = null,
 }: EntityDashboardModalProps) {
   const lang = useLang();
+  // 点进另一个对象，读到之前仍是刚才那一个：标题、面包屑与数字一起换，往下再点也从画面上这一个算起。
+  const [trail, setTrail] = useState<EntitySelection[]>([]);
+  const place = JSON.stringify([trail.length, asked.kind, asked.name, asked.tool]);
+  const answer = useMemo(
+    () => (read && !error ? { range, customRange, filter: place, selection: asked, history: trail, data: read } : null),
+    [read, error, range, customRange, place, asked, trail],
+  );
+  const { frame, held } = useHeldFrame(answer, { identity: scope, failed: Boolean(error), range, customRange, filter: place });
+  const { selection, history } = frame ?? { selection: asked, history: trail };
+  const data = frame?.data ?? null;
+  const shownPlace = frame?.filter ?? place;
+  const arrived = useAwaited(!frame && !error);
   const { dialogRef, cancelRef: closeRef } = useModalDialogFocus<HTMLDivElement>({
     onEscape: onClose,
-    resetKey: JSON.stringify([selection.kind, selection.name, selection.tool]),
+    resetKey: shownPlace,
   });
-  const [modelCopyState, setModelCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
-  const [history, setHistory] = useState<EntitySelection[]>([]);
+  useLayoutEffect(() => { dialogRef.current?.scrollTo?.({ top: 0 }); }, [dialogRef, shownPlace]);
+  const [modelCopyState, setModelCopyState] = useState<'idle' | 'copying' | 'retrying' | 'copied' | 'failed'>('idle');
+  const copying = modelCopyState === 'copying' || modelCopyState === 'retrying';
+  const copied = modelCopyState === 'copied';
+  // 再试一次期间，上一次没成的说明与全名还留着，有了结果再换。
+  const copyFailed = modelCopyState === 'failed' || modelCopyState === 'retrying';
   const copyResetRef = useRef<number | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   useExitTransition(overlayRef);
@@ -171,23 +188,19 @@ export function EntityDashboardModal({
   const contextLabel = selection.kind === 'tool' ? t('entity.context.tool') : t('entity.context.model');
 
   const handleNavigate = (kind: EntityKind, name: string, tool?: string) => {
-    setHistory((prev) => [...prev, selection]);
+    setTrail([...history, selection]);
     onOpenEntity(kind, name, tool);
   };
 
-  const handleBack = () => {
-    if (history.length === 0) return;
-    const previous = history[history.length - 1];
-    setHistory((prev) => prev.slice(0, -1));
-    onOpenEntity(previous.kind, previous.name, previous.tool);
-  };
-
-  const handleBreadcrumbClick = (index: number) => {
-    if (index >= history.length) return;
+  const returnTo = (index: number) => {
     const target = history[index];
-    setHistory((prev) => prev.slice(0, index));
+    if (!target) return;
+    setTrail(history.slice(0, index));
     onOpenEntity(target.kind, target.name, target.tool);
   };
+
+  // 明细按正在打开的那一个筛选，与画面上的不是同一个时先不去。
+  const handleOpenDetails = (machine?: string) => { if (!held) onOpenDetails(machine); };
 
   useEffect(() => {
     setModelCopyState('idle');
@@ -205,6 +218,7 @@ export function EntityDashboardModal({
   const compositionToggleRef = useSegmentedIndicator<HTMLDivElement>();
   const recent = data?.historyPage?.items || [];
   const granularityLabel = detailGranularityLabel(data?.historyPage);
+  const periodTool = selection.kind === 'model' && selection.tool ? toolDisplayName(selection.tool) : '';
   const rangeLabel = rangeControlLabel(range, customRange, t('rangeName.custom'));
   const peakCopy = useMemo(() => {
     if (!data?.peak?.bucket) return t('entity.noPeak');
@@ -272,13 +286,13 @@ export function EntityDashboardModal({
         aria-labelledby={titleId}
         aria-busy={loading}
       >
-        <header className={`modal-header entity-modal-header${modelCopyState === 'failed' ? ' has-copy-fallback' : ''}`}>
+        <header className="modal-header entity-modal-header">
           {history.length > 0 && (
             <nav className="entity-breadcrumb-nav" aria-label={t('entity.historyNav')}>
               <button
                 type="button"
                 className="entity-back-button secondary-inline"
-                onClick={handleBack}
+                onClick={() => returnTo(history.length - 1)}
                 aria-label={t('entity.backAria')}
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -290,7 +304,7 @@ export function EntityDashboardModal({
                     <button
                       type="button"
                       className="entity-breadcrumb-link"
-                      onClick={() => handleBreadcrumbClick(idx)}
+                      onClick={() => returnTo(idx)}
                       aria-label={t('entity.backTo', { name: visibleEntityName(item.kind, item.name) })}
                       title={t('entity.backTo', { name: visibleEntityName(item.kind, item.name) })}
                     >
@@ -306,29 +320,32 @@ export function EntityDashboardModal({
             </nav>
           )}
           <div className="entity-modal-heading">
-            <span className="entity-kind-icon">{selection.kind === 'tool' ? <Layers3 className="h-5 w-5" /> : <Activity className="h-5 w-5" />}</span>
+            <span className="entity-kind-icon"><IconSwap icon={selection.kind === 'tool' ? Layers3 : Activity} active={held} className="h-5 w-5" /></span>
             <div>
               <div className="entity-heading-line">
                 <h2 id={titleId} title={selection.name}>{visibleEntityName(selection.kind, selection.name)}</h2>
                 <span>{contextLabel}</span>
               </div>
               <p>
-                {t('entity.period', { range: rangeLabel, tool: selection.tool && selection.kind === 'model' ? `${toolDisplayName(selection.tool)} / ` : '', granularity: granularityLabel })}
+                {t('entity.period', { range: rangeLabel })}{periodTool && ` · ${periodTool}`}
+                {data
+                  ? `${periodTool ? ' / ' : ' · '}${granularityLabel}`
+                  : !error && <span className="tl-late"> · {granularityLabel}</span>}
               </p>
             </div>
           </div>
           <div className="entity-modal-actions">
             {selection.kind === 'model' && (
               <button
-                className={`ghost-inline entity-copy-action${modelCopyState === 'failed' ? ' is-failed' : ''}${modelCopyState === 'copied' ? ' is-success' : ''}`}
+                className="ghost-inline entity-copy-action"
                 type="button"
-                aria-label={modelCopyState === 'copying' ? t('entity.copy.copyingAria') : modelCopyState === 'failed' ? t('entity.copy.failedAria') : modelCopyState === 'copied' ? t('entity.copy.copiedAria') : t('entity.copy.action')}
-                title={modelCopyState === 'copying' ? t('entity.copy.copyingAria') : modelCopyState === 'failed' ? t('entity.copy.failedTitle') : selection.name}
-                disabled={modelCopyState === 'copying'}
-                aria-busy={modelCopyState === 'copying' || undefined}
+                aria-label={t(copying ? 'entity.copy.copyingAria' : copyFailed ? 'entity.copy.failedAria' : copied ? 'entity.copy.copiedAria' : 'entity.copy.action')}
+                title={copying ? t('entity.copy.copyingAria') : copyFailed ? t('entity.copy.failedTitle') : selection.name}
+                disabled={copying}
+                aria-busy={copying || undefined}
                 onClick={async () => {
-                  if (modelCopyState === 'copying') return;
-                  setModelCopyState('copying');
+                  if (copying) return;
+                  setModelCopyState(copyFailed ? 'retrying' : 'copying');
                   try {
                     const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
                     if (!clipboard?.writeText) throw new Error('clipboard unavailable');
@@ -346,25 +363,27 @@ export function EntityDashboardModal({
                   }
                 }}
               >
-                {modelCopyState === 'copying'
-                  ? <LoaderCircle className="h-4 w-4 animate-spin" />
-                  : modelCopyState === 'copied'
-                    ? <Check className="h-4 w-4" />
-                    : modelCopyState === 'failed'
-                      ? <AlertCircle className="h-4 w-4" />
-                      : <Copy className="h-4 w-4" />}
-                {modelCopyState === 'copying' ? t('entity.copy.copying') : modelCopyState === 'copied' ? t('entity.copy.copied') : modelCopyState === 'failed' ? t('entity.copy.failed') : t('entity.copy.action')}
+                <ActionLabel
+                  icon={Copy}
+                  now={copying
+                    ? { text: t('entity.copy.copying') }
+                    : copied
+                      ? { text: t('entity.copy.copied'), icon: Check, tone: 'success' }
+                      : copyFailed && { text: t('entity.copy.failed'), icon: AlertCircle, tone: 'danger' }}
+                >
+                  {t('entity.copy.action')}
+                </ActionLabel>
               </button>
             )}
-            <button className="secondary-inline" type="button" onClick={() => onOpenDetails()}>
+            <button className="secondary-inline" type="button" aria-disabled={held || undefined} onClick={() => handleOpenDetails()}>
               <TableProperties className="h-4 w-4" />
               {t('entity.openDetails')}
             </button>
             <button ref={closeRef} className="modal-close" type="button" onClick={onClose} aria-label={t('entity.close')}>
-              <X className="h-5 w-5" />
+              <X aria-hidden="true" />
             </button>
           </div>
-          {selection.kind === 'model' && modelCopyState === 'failed' && (
+          <Disclosure className="entity-copy-fold" open={selection.kind === 'model' && copyFailed}>
             <div className="entity-copy-fallback" role="status" aria-live="polite">
               <div>
                 <strong>{t('entity.clipboard.title')}</strong>
@@ -379,16 +398,11 @@ export function EntityDashboardModal({
                 onClick={(event) => event.currentTarget.select()}
               />
             </div>
-          )}
+          </Disclosure>
         </header>
 
-        {loading && !data ? (
-          <div className="entity-loading-state">
-            <LoaderCircle className="h-6 w-6 animate-spin" />
-            <strong>{t('entity.loading.title')}</strong>
-            <span>{t('entity.loading.body')}</span>
-          </div>
-        ) : error ? (
+        {held && <p className="sr-only" role="status">{t('entity.loading.title')}</p>}
+        {error ? (
           <div className="details-state details-state-error" role="alert">
             <strong>{t('entity.error.title')}</strong>
             <span>{renderLocalizedText(error, t)}</span>
@@ -400,12 +414,11 @@ export function EntityDashboardModal({
               aria-busy={loading}
               title={loading ? t('entity.reloadingTitle') : t('entity.reloadTitle')}
             >
-              <LoaderCircle className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              {loading ? t('entity.reloading') : t('entity.reload')}
+              <ActionLabel icon={RefreshCw} now={loading && { text: t('entity.reloading') }}>{t('entity.reload')}</ActionLabel>
             </button>
           </div>
         ) : data ? (
-          <>
+          <div key={shownPlace} className={`entity-body tl-held${arrived ? ' tl-arrive' : ''}`} data-held={held || undefined}>
             <MetricsGrid summary={data.summary} showTotalTokens={false} comparison={data.comparison} meta={data.meta} range={range} scope={scope} />
 
             <div className="entity-insight-strip">
@@ -491,6 +504,7 @@ export function EntityDashboardModal({
                   items={data.composition.tools || []}
                   metric={compositionMetric}
                   labelFor={toolDisplayName}
+                  current={selection.tool}
                   onSelect={(item) => handleNavigate('model', selection.name, item.value)}
                 />
               )}
@@ -508,7 +522,7 @@ export function EntityDashboardModal({
                 icon={Monitor}
                 items={data.composition.machines || []}
                 metric={compositionMetric}
-                onSelect={(item) => onOpenDetails(item.value)}
+                onSelect={(item) => handleOpenDetails(item.value)}
               />
             </div>
 
@@ -539,8 +553,14 @@ export function EntityDashboardModal({
                 </div>
               )}
             </section>
-          </>
-        ) : null}
+          </div>
+        ) : (
+          <div className="entity-loading-state tl-late" role="status">
+            <LoaderCircle className="h-6 w-6 animate-spin" aria-hidden="true" />
+            <strong>{t('entity.loading.title')}</strong>
+            <span>{t('entity.loading.body')}</span>
+          </div>
+        )}
       </div>
     </div>
   );

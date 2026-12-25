@@ -6,6 +6,7 @@ import { groupRecords, mockRequestLog } from './requestLogMock';
 import type { LedgerRecord, RequestLogQuery, RouteDecision } from './types';
 import * as api from './api';
 import { contentSamplingApi } from './contentSamplingApi';
+import { stubWebAnimations } from '../../../tests/webAnimations';
 
 vi.mock('./api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./api')>();
@@ -126,6 +127,40 @@ describe('RequestLogPage', () => {
     expect(within(screen.getByRole('table', { name: '网关请求日志' })).getAllByRole('row')).toHaveLength(2);
   });
 
+  it('换筛选时旧行变淡留在原处，读到新结果才换掉；第一次读取期间不画空表头也不下结论', async () => {
+    let release: (() => void) | undefined;
+    const pending = (query: RequestLogQuery) => new Promise<ReturnType<typeof mockRequestLog>>((resolve) => {
+      release = () => resolve({ ...mockRequestLog(records, decisions, { ...query, since: null }), total: 250 });
+    });
+    vi.mocked(api.requestLog).mockImplementationOnce(pending);
+    render(<RequestLogPage />);
+    await waitFor(() => expect(release).toBeDefined());
+    expect(screen.queryByRole('table', { name: '网关请求日志' })).toBeNull();
+    expect(screen.queryByText('没有符合条件的请求')).toBeNull();
+    await act(async () => { release?.(); });
+    const table = screen.getByRole('table', { name: '网关请求日志' });
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(table.closest('.tl-held')).not.toHaveAttribute('data-held');
+
+    release = undefined;
+    vi.mocked(api.requestLog).mockImplementationOnce(pending);
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), { target: { value: 'retried' } });
+    await waitFor(() => expect(release).toBeDefined());
+    expect(screen.getByRole('table', { name: '网关请求日志' })).toBe(table);
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(table.closest('.tl-held')).toHaveAttribute('data-held', 'true');
+    // 这时的「下一页」是旧结果的下一页，不拿它去翻新结果。
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+
+    await act(async () => { release?.(); });
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(table.closest('.tl-held')).not.toHaveAttribute('data-held');
+    expect(api.requestLog).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'retried', offset: 0 }));
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    await waitFor(() => expect(api.requestLog).toHaveBeenCalledWith(expect.objectContaining({ status: 'retried', offset: 50 })));
+  });
+
   it('实时尾随按间隔重新读取，窗口隐藏时跳过', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<RequestLogPage />);
@@ -140,6 +175,42 @@ describe('RequestLogPage', () => {
     expect(vi.mocked(api.requestLog).mock.calls.length).toBe(hidden);
     visibility.mockRestore();
     expect(screen.getByRole('button', { name: '尾随中' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('尾随新到的一行高亮并把下面的行推开；换条件、翻页读到的不算新到', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const animations = stubWebAnimations();
+    animations.install();
+    // 每行 40 高，按它在表里的序号排；jsdom 自己不排版。
+    const place = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: Element) {
+      const top = 40 * Array.from(this.parentElement?.children ?? []).indexOf(this);
+      return { left: 0, right: 800, width: 800, top, bottom: top + 40, height: 40 } as DOMRect;
+    });
+    let served = records.slice(2);
+    vi.mocked(api.requestLog).mockImplementation(async (query: RequestLogQuery) => mockRequestLog(served, decisions, { ...query, since: null }));
+    render(<RequestLogPage />);
+    const table = await screen.findByRole('table', { name: '网关请求日志' });
+    const rows = () => Array.from(table.querySelectorAll<HTMLElement>('tbody > .mw-log-row'));
+    const fresh = () => rows().filter((row) => row.classList.contains('is-fresh')).length;
+    expect([rows().length, fresh()]).toEqual([1, 0]);
+
+    fireEvent.click(screen.getByRole('button', { name: '实时尾随' }));
+    served = records;
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAIL_INTERVAL_MS); });
+    expect([rows().length, fresh()]).toEqual([2, 1]);
+    expect(rows()[0]).toHaveClass('is-fresh');
+    expect(animations.live().map(({ target, frames }) => [rows().indexOf(target as HTMLElement), frames[0].transform ?? `opacity ${frames[0].opacity}`])).toEqual([[0, 'opacity 0'], [1, 'translate(0px, -40px)']]);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAIL_INTERVAL_MS); });
+    expect(fresh()).toBe(0);
+    const played = animations.all().length;
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), { target: { value: 'retried' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), { target: { value: '' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect([rows().length, fresh(), animations.all().length]).toEqual([2, 0, played]);
+    place.mockRestore();
+    animations.restore();
   });
 
   it('尾随在页面卸载后不再读取', async () => {

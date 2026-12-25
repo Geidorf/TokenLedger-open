@@ -1,12 +1,14 @@
+import { useRef } from 'react';
 import type { QuotaProviderEnvelope } from '../types';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useNowTick } from '../hooks/useNowTick';
 import { validateQuotaProviderEnvelopeStructure } from '../utils/contracts/quota';
 import { isCompanyQuotaProvider } from '../utils/quotaProviders';
 import { compareQuotaReadings, providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
 import { companyQuotaWindowLabel, formatReset, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
-import { meterFillTransform } from '../utils/motion';
 import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
+import { Meter } from './Meter';
 import { t, useLang } from '../i18n';
 import '../styles/quotaHighlights.css';
 
@@ -26,16 +28,21 @@ export function QuotaHighlights({ providers, allProviders = providers, refreshFa
     return (company ? selectCompanyQuotaWindows(provider.windows) : provider.windows).flatMap(window => {
       const reading = readQuotaWindow(window, now);
       if (!reading) return [];
+      const stale = refreshFailed || provider.status === 'stale' || reading.status === 'stale';
       return [{ ...reading,
         key: JSON.stringify([provider.providerId, provider.scope, window.windowId]),
         // 图标按来源认，不受账号后缀影响。
         iconName: providerDisplayName(provider),
         providerName: providerDisplayName(provider, allProviders),
         label: company ? companyQuotaWindowLabel(window.windowId)! : quotaWindowDisplayLabel(window),
-        stale: refreshFailed || provider.status === 'stale' || reading.status === 'stale',
+        stale,
+        level: stale ? 'stale' as const : quotaLevel(reading.remaining),
       }];
     });
   }).sort((a, b) => compareQuotaReadings(a, b) || a.key.localeCompare(b.key));
+  const tightest = highlights.slice(0, 3);
+  const items = useRef<HTMLDivElement>(null);
+  useMovedItems(items, tightest.map((item) => item.key).join());
   if (!highlights.length) return null;
   const viewAllText = highlights.length > 3
     ? t('quotaHighlights.viewAllCount', { count: highlights.length })
@@ -45,8 +52,8 @@ export function QuotaHighlights({ providers, allProviders = providers, refreshFa
       <span>{t('quotaHighlights.heading')}</span>
       <button type="button" onClick={onOpen}>{viewAllText} →</button>
     </div>
-    <div className="quota-highlights-items">
-      {highlights.slice(0, 3).map(item => <div key={item.key} className="quota-highlight" data-level={item.stale ? 'stale' : quotaLevel(item.remaining)}>
+    <div ref={items} className="quota-highlights-items">
+      {tightest.map(item => <div key={item.key} className="quota-highlight" data-level={item.level}>
         <div className="quota-highlight-title">
           <span className="quota-highlight-provider">
             {resolveBrandIconKey(item.iconName) ? <BrandIcon name={item.iconName} size={16} /> : <ProviderFallbackIcon name={item.iconName} size={16} />}
@@ -55,9 +62,7 @@ export function QuotaHighlights({ providers, allProviders = providers, refreshFa
           <span>{item.label}</span>
         </div>
         <div className="quota-highlight-reading"><strong>{item.remaining}%</strong><span>{t(item.stale ? 'quotaHighlights.staleAvailable' : 'quotaHighlights.available')}</span></div>
-        <div className="quota-highlight-meter" aria-hidden="true">
-          <span style={{ transform: meterFillTransform(item.remaining) }} />
-        </div>
+        <Meter percent={item.remaining} level={item.level} className="quota-highlight-meter" aria-hidden="true" />
         <span className="quota-highlight-reset">{item.stale ? t(refreshFailed ? 'quotaHighlights.refreshFailed' : 'quotaHighlights.staleHint') : formatReset(item.resetsAt, now)}</span>
       </div>)}
     </div>

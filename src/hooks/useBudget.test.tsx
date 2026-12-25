@@ -79,8 +79,14 @@ describe('useBudgetSettings', () => {
     await waitFor(() => expect(result.current.error).toBe('读取预算设置失败'));
     expect(result.current.loaded).toBe(true);
 
-    settingsReply = async () => ({ notify: false, syncToPhone: false, rules: [RULE] });
-    await act(async () => result.current.reload());
+    const retry = deferred<unknown>();
+    settingsReply = () => retry.promise;
+    act(() => { result.current.reload(); });
+    expect(result.current).toMatchObject({ loading: true, error: '读取预算设置失败' });
+    await act(async () => {
+      retry.resolve({ notify: false, syncToPhone: false, rules: [RULE] });
+      await retry.promise;
+    });
     await waitFor(() => expect(result.current.settings.rules).toEqual([RULE]));
     expect(result.current.error).toBe('');
     expect(result.current.loaded).toBe(true);
@@ -118,11 +124,11 @@ describe('useBudgetStatus', () => {
       await first.promise;
     });
     await waitFor(() => expect(result.current.report?.statuses[0]?.used).toBe(10));
-    expect(result.current.refreshing).toBe(false);
 
     statusReply = () => second.promise;
     await act(async () => { listeners.get('stats-updated')?.(); });
-    expect(result.current.refreshing).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.report?.statuses[0]?.used).toBe(10);
     await act(async () => {
       second.resolve(response(25, 50, 'warn'));
       await second.promise;
@@ -170,6 +176,17 @@ describe('useBudgetStatus', () => {
     expect(result.current.error).toBe('预算用量读取失败');
     expect(result.current.loading).toBe(false);
     expect(warning).toHaveBeenCalledWith('[budget-status]', expect.any(Error));
+
+    const retry = deferred<unknown>();
+    statusReply = () => retry.promise;
+    act(() => { result.current.reload(); });
+    expect(result.current).toMatchObject({ loading: true, error: '预算用量读取失败' });
+    await act(async () => {
+      retry.resolve(response(12, 24));
+      await retry.promise;
+    });
+    expect(result.current.error).toBe('');
+    expect(result.current.report?.statuses[0]?.used).toBe(12);
   });
 
   it('hides the previous report as soon as settings change and ignores its late response', async () => {

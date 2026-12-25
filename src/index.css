@@ -127,6 +127,27 @@
     cursor: not-allowed;
     opacity: 0.58;
   }
+
+  /* Beside a long label it is the text that wraps; an icon keeps its shape.
+     (The icon library puts the class on, so it is matched as an attribute.) */
+  svg[class~='lucide'] {
+    flex-shrink: 0;
+  }
+
+  /* Every control answers alike (motion.css), so a component sheet names a
+     transition only when something other than the control itself moves. */
+  :where(button, a, summary, input, select, textarea),
+  :where(button, a, summary)::before,
+  :where(button, a, summary)::after {
+    transition: var(--tl-control-motion);
+    transition-behavior: normal, normal, normal, normal, normal, normal, allow-discrete;
+  }
+
+  /* And every button gives way while it is held. A control only says how far
+     (--press-scale); whole rows deepen their tint instead (.tl-row). */
+  :where(button, summary):active:not(:disabled) {
+    transform: scale(var(--press-scale));
+  }
 }
 
 /* ==========================================================================
@@ -210,8 +231,8 @@
   /* Manual Tauri window-drag surfaces. Keep native drag-region attributes off
      these nodes: AppHeader owns the sole drag/double-click event contract. */
   .window-drag-surface {
-    user-select: none;
     -webkit-user-select: none;
+    user-select: none;
   }
 
   .app-main {
@@ -388,12 +409,6 @@
     gap: var(--space-2);
     border: 1px solid transparent;
     border-radius: var(--radius-md);
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      border-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .theme-menu {
@@ -479,9 +494,6 @@
     font-size: var(--font-size-md);
     font-weight: var(--weight-regular);
     text-align: left;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart);
   }
 
   .theme-menu-option > svg:first-child {
@@ -490,7 +502,7 @@
 
   .theme-menu-option:hover,
   .theme-menu-option:focus-visible {
-    background: var(--color-bg-hover-mid);
+    background: var(--shell-hover);
     color: var(--color-text-primary);
   }
 
@@ -533,9 +545,6 @@
 
   .primary-action:hover:not(:disabled) {
     background: var(--color-primary-fill-hover);
-    border-color: transparent;
-    box-shadow: var(--shadow-glow-primary);
-    transform: translateY(-1px);
   }
 
   .secondary-action {
@@ -544,9 +553,8 @@
     color: var(--color-text-secondary);
   }
 
-  .secondary-action:hover {
-    border-color: var(--color-success-soft-border);
-    background: var(--color-success-soft-bg);
+  .secondary-action:hover:not(:disabled) {
+    background: var(--shell-hover);
     color: var(--color-text-primary);
   }
 
@@ -555,8 +563,8 @@
      full 44px hit target, while the pill is drawn 3px inside it and reads
      as ~38px. With `tl-seg` + useSegmentedIndicator the pill is the track's
      ::before and slides (inset via --seg-inset-y); without it the selected
-     option paints the same inset pill on its own ::before. Hover uses the
-     same inset layer. Both paths read --seg-bg / --seg-shadow. */
+     option paints the same inset pill on its own ::before. Both paths read
+     --seg-bg / --seg-shadow. */
   .segmented {
     --seg-radius: var(--radius-button);
     --seg-inset-y: 3px;
@@ -595,9 +603,6 @@
     font-weight: var(--weight-label);
     line-height: 1.2;
     white-space: nowrap;
-    transition:
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .segmented button::before {
@@ -609,28 +614,11 @@
     background: transparent;
     box-shadow: none;
     pointer-events: none;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
   .segmented button > svg {
     color: var(--color-text-tertiary);
     transition: color var(--motion-hover) var(--ease-out-quart);
-  }
-
-  .segmented button:hover:not(.active):not([aria-pressed='true']):not([aria-selected='true']),
-  .segmented button[aria-expanded='true']:not(.active):not([aria-pressed='true']) {
-    color: var(--color-text-primary);
-  }
-
-  .segmented button:hover:not(.active):not([aria-pressed='true']):not([aria-selected='true'])::before,
-  .segmented button[aria-expanded='true']:not(.active):not([aria-pressed='true'])::before {
-    background: var(--color-bg-hover-soft);
-  }
-
-  .segmented button:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   .segmented button.active,
@@ -724,9 +712,6 @@
     font-size: var(--font-size-sm);
     font-weight: var(--weight-label);
     box-shadow: none;
-    transition:
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .custom-range-presets .custom-range-preset::before {
@@ -737,7 +722,6 @@
     border-radius: var(--radius-input);
     background: var(--color-bg-hover-mid);
     pointer-events: none;
-    transition: background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .custom-range-presets .custom-range-preset:hover {
@@ -746,10 +730,6 @@
 
   .custom-range-presets .custom-range-preset:hover::before {
     background: var(--color-bg-hover-strong);
-  }
-
-  .custom-range-presets .custom-range-preset:active {
-    transform: scale(var(--press-scale));
   }
 
   .custom-range-fields {
@@ -780,9 +760,6 @@
     font-variant-numeric: tabular-nums;
     outline: none;
     color-scheme: light dark;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
   .custom-range-field input:focus {
@@ -826,20 +803,12 @@
     font-weight: var(--weight-label);
     white-space: nowrap;
     box-shadow: none;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .custom-range-actions .custom-range-apply:hover {
     background: var(--color-primary-fill-hover);
     color: var(--color-text-on-primary);
     box-shadow: var(--shadow-primary);
-  }
-
-  .custom-range-actions .custom-range-apply:active {
-    transform: scale(var(--press-scale));
   }
 
   .control-select {
@@ -895,9 +864,6 @@
     color: var(--color-text-secondary);
     font-size: var(--font-size-md);
     font-weight: var(--weight-label);
-    transition:
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .header-controls .icon-command::before {
@@ -908,7 +874,6 @@
     border-radius: var(--radius-button);
     background: transparent;
     pointer-events: none;
-    transition: background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .header-controls .icon-command > svg {
@@ -937,10 +902,6 @@
   .header-controls .icon-command:hover > svg,
   .header-controls .icon-command[aria-expanded='true'] > svg {
     color: var(--color-text-secondary);
-  }
-
-  .header-controls .icon-command:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   /* The cloud device filter sits on the same quiet 44px track as the segments. */
@@ -1062,10 +1023,6 @@
     color: var(--color-text-tertiary);
     cursor: pointer;
     position: relative;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .toast-dismiss::before {
@@ -1077,10 +1034,6 @@
   .toast-dismiss:hover {
     background: var(--color-bg-hover-mid);
     color: var(--color-text-primary);
-  }
-
-  .toast-dismiss:active {
-    transform: scale(var(--press-scale-icon));
   }
 
   .toast-dismiss:focus-visible {
@@ -1151,7 +1104,7 @@
     animation-delay: calc(var(--stagger-index, 0) * var(--motion-stagger));
   }
 
-  .metric-card.is-skeleton { animation: none; }
+  .metric-card.is-skeleton { min-height: 110px; animation: none; }
 
   .metric-card,
   .panel,
@@ -1539,6 +1492,11 @@
     font-weight: var(--weight-title);
   }
 
+  /* 标题和开关、图例排在同一行时不带自己的下边距，否则比旁边的东西高出 5px。 */
+  :is(.panel-header, .heatmap-head, .usage-split-head) > .panel-title {
+    margin-bottom: 0;
+  }
+
   /* Shared card-header icon tile (DESIGN 5.4): 28px radius-8 tinted tile
      for leading header icon; tone defaults to neutral, `.panel-icon.tone-*`
      tints it semantically. */
@@ -1629,9 +1587,29 @@
   .heatmap-weekdays {
     margin-bottom: 4px;
     color: var(--color-text-weekday);
-    font-size: clamp(7px, 0.6vw, 10px);
+    font-size: var(--font-size-xs);
     font-weight: 600;
+    line-height: 1.2;
     text-align: center;
+  }
+
+  /* 一格只有十来个像素，七个字挤在一起谁也看不清；隔一天写一个，字才能和别处一样大。
+     字比格子宽时往两边溢出，仍对准自己那一列。 */
+  .heatmap-weekdays > span {
+    display: flex;
+    justify-content: center;
+  }
+
+  .heatmap-weekdays > span:nth-child(odd) {
+    visibility: hidden;
+  }
+
+  /* 窄窗里十二个月挤成一行，一天只剩五六个像素，看不清也点不准：上下各放半年。 */
+  @media (max-width: 960px) {
+    .year-heatmap {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      row-gap: 12px;
+    }
   }
 
   .heatmap-cell {
@@ -1705,13 +1683,10 @@
     min-width: 0;
     padding: 13px 14px;
     cursor: pointer;
-    transition: border-color var(--motion-hover) var(--ease-out-quart),
-                background var(--motion-hover) var(--ease-out-quart),
-                box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
   /* Clickable card: hover lifts via border + shadow, never a translate
-     (DESIGN 5.4). `.tl-press` (motion.css) supplies the :active scale. */
+     (DESIGN 5.4). */
   /* T10.206 (T10.187 review P3-5 item 2): `--color-bg-hover-soft` alone is a
      3%-ish translucent tint with no opaque backing, so on hover the chip's
      true backdrop was whatever sits behind it in paint order, not the panel
@@ -1751,6 +1726,12 @@
     line-height: 1.15;
   }
 
+  .tool-chip-count {
+    margin-top: 2px;
+    color: var(--color-text-caption);
+    font-size: var(--font-size-xs);
+  }
+
   /* ----- Logs table ---------------------------------------------------- */
   .logs-panel {
     display: flex;
@@ -1760,17 +1741,7 @@
   }
 
   .log-table-wrap {
-    min-height: 0;
-    flex: 1;
     overflow: auto;
-  }
-
-  .log-table-shell {
-    display: flex;
-    min-width: 0;
-    min-height: 0;
-    position: relative;
-    flex: 1;
   }
 
   .log-table-scroll-cue {
@@ -1784,10 +1755,11 @@
   .log-table {
     width: 100%;
     min-width: 840px;
-    border-collapse: collapse;
+    /* 分开的边框跟着各自的行走；合并边框由整张表画，展开行滑动时线会留在原地。 */
+    border-collapse: separate;
+    border-spacing: 0;
     color: var(--color-text-secondary);
     font-size: var(--font-size-reading);
-    line-height: var(--leading-normal);
   }
 
   .log-table th,
@@ -1822,7 +1794,7 @@
     transition: background-color var(--motion-hover) var(--ease-out-quart);
   }
 
-  .log-table tbody tr:hover {
+  .log-table tbody tr:not(.tl-drawer):hover {
     background: var(--color-bg-hover-soft);
   }
 
@@ -1861,14 +1833,10 @@
     white-space: nowrap;
   }
 
-  .machine-filter-check {
-    flex: none;
-  }
-
   /* ----- Settings ------------------------------------------------------ */
-  /* Button primitives (spec §5.3): 10px corners, 500 weight, 160ms colour
-     transitions and a 97% press. Height stays on the shared 44px content
-     action floor declared with the touch-target list further down. */
+  /* Button primitives (spec §5.3): 10px corners, 500 weight.
+     Height stays on the shared 44px content action floor declared with the
+     touch-target list further down. */
   .primary-inline,
   .secondary-inline,
   .ghost-inline {
@@ -1879,12 +1847,6 @@
     font-size: var(--font-size-md);
     font-weight: var(--weight-label);
     white-space: nowrap;
-  }
-
-  .primary-inline:active:not(:disabled),
-  .secondary-inline:active:not(:disabled),
-  .ghost-inline:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   .primary-inline {
@@ -1913,13 +1875,11 @@
     color: var(--color-text-primary);
   }
 
-  /* Hover lays a tint over the resting fill instead of replacing it, so the
-     button brightens on both the page and a card. */
+  /* One solid step above the resting fill: a tint laid over it as an image
+     cannot ease and used to snap in while the border faded. */
   .secondary-inline:hover:not(:disabled) {
     border-color: var(--color-border-strong);
-    background:
-      linear-gradient(var(--color-bg-hover-mid), var(--color-bg-hover-mid)),
-      var(--color-bg-elevated);
+    background: var(--color-bg-elevated-3);
     color: var(--color-text-primary);
   }
 
@@ -1931,10 +1891,14 @@
 
   /* Light theme: --color-bg-elevated is only a 3% tint there, so the resting
      face turns white with a whisper of shadow to read as a raised button on
-     both the grey page and white cards (hover still layers its tint on top). */
+     both the grey page and white cards. */
   :root[data-theme="light"] .secondary-inline:not(:disabled) {
     background-color: var(--color-bg-panel);
     box-shadow: var(--shadow-xs);
+  }
+
+  :root[data-theme="light"] .secondary-inline:hover:not(:disabled) {
+    background-color: var(--color-bg-hover-mid);
   }
 
   .ghost-inline {
@@ -1947,13 +1911,6 @@
     border-color: transparent;
     background: var(--color-bg-hover-mid);
     color: var(--color-text-primary);
-  }
-
-  .form-error {
-    margin: -4px 0 0;
-    color: var(--color-text-danger);
-    font-size: var(--font-size-xs);
-    line-height: 1.5;
   }
 
   .price-editor {
@@ -1989,19 +1946,10 @@
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition:
-      background-color var(--motion-hover) var(--ease-out-quart),
-      border-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart),
-      transform var(--motion-press) var(--ease-out-quart);
   }
 
   .danger-inline:hover:not(:disabled) {
     background: var(--color-danger-soft-hover);
-  }
-
-  .danger-inline:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   .danger-inline:disabled {
@@ -2150,7 +2098,7 @@
     align-items: center;
     gap: 8px;
     margin: 0;
-    padding: 8px 16px 12px;
+    padding: 8px 14px 12px;
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
     line-height: 1.5;
@@ -2160,7 +2108,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 12px;
-    padding: 12px 16px;
+    padding: 12px 14px;
   }
 
   .settings-field {
@@ -2173,7 +2121,7 @@
 
   .settings-peer-list {
     margin: 0;
-    padding: 4px 16px 8px;
+    padding: 4px 14px 8px;
     list-style: none;
   }
 
@@ -2188,6 +2136,7 @@
 
   .settings-peer-meta {
     color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
   }
 
   .settings-group {
@@ -2207,6 +2156,9 @@
   }
 
   .settings-row + .settings-row,
+  .settings-row + .settings-fold > .settings-row,
+  .settings-fold + .settings-fold > .settings-row,
+  .settings-fold + .settings-row,
   .settings-action-row,
   .settings-editor-row {
     border-top: 1px solid var(--color-border-faint);
@@ -2239,6 +2191,8 @@
   }
 
   .settings-row-hint {
+    /* 换说法时高度在走，多出来的一行不压到下面去。 */
+    overflow: hidden;
     margin-top: 2px;
     color: var(--color-text-tertiary);
     font-size: var(--font-size-sm);
@@ -2318,7 +2272,7 @@
 
   .settings-action-hint {
     margin: 0;
-    padding: 0 16px 12px;
+    padding: 0 14px 12px;
     color: var(--color-text-tertiary);
     font-size: var(--font-size-sm);
     line-height: 1.45;
@@ -2338,11 +2292,30 @@
     line-height: 1.35;
   }
 
-  .settings-action-note::before {
-    content: "下一步：";
+  .settings-action-note b {
     margin-right: 3px;
     color: var(--color-text-secondary);
     font-weight: var(--weight-label);
+  }
+
+  /* What pressing one of the row's buttons came to, on the side the buttons are on. */
+  .settings-action-result {
+    margin: 0;
+    padding: 0 14px 10px;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+
+  #settings-data .settings-action-result {
+    text-align: left;
+  }
+
+  .settings-action-result[role="alert"],
+  .settings-project-note[role="alert"] {
+    color: var(--color-text-danger);
   }
 
   .settings-input,
@@ -2357,10 +2330,6 @@
     padding: 0 10px;
     font-size: var(--font-size-md);
     outline: none;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .settings-number {
@@ -2385,18 +2354,27 @@
   }
 
   .settings-toggle-control {
+    position: relative;
     display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    min-width: 0;
+    flex: none;
   }
 
+  /* The track is 2px inside its target on both sides; line the track up, not the target. */
+  .settings-toggle-control > .sf-switch {
+    margin-inline: -2px;
+  }
+
+  /* Sits in the free strip under the 24px track, so the switch stays put and
+     the row keeps its text width while a save is running. */
   .settings-toggle-feedback {
+    position: absolute;
+    top: calc(50% + 15px);
+    left: 50%;
     color: var(--color-text-tertiary);
     font-size: 11px;
     line-height: 1;
     white-space: nowrap;
+    transform: translateX(-50%);
   }
 
   .settings-value {
@@ -2450,10 +2428,6 @@
     background: var(--color-bg-elevated);
     color: var(--color-text-tertiary);
     cursor: pointer;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart),
-      color var(--motion-hover) var(--ease-out-quart);
   }
 
   .settings-input-affix:hover {
@@ -2627,7 +2601,7 @@
 
   .quota-overview-kicker {
     color: var(--color-primary);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     font-weight: var(--weight-title);
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -2639,7 +2613,7 @@
     border-radius: var(--radius-full);
     background: var(--color-bg-elevated);
     color: var(--color-text-tertiary);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     font-weight: var(--weight-label);
     padding: 5px 9px;
     white-space: nowrap;
@@ -2669,7 +2643,7 @@
   .quota-overview-item > span,
   .quota-overview-item > small {
     color: var(--color-text-tertiary);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     line-height: 1.35;
   }
 
@@ -2704,11 +2678,6 @@
     font-weight: var(--weight-label);
     text-align: left;
     cursor: pointer;
-    transition: background-color var(--motion-hover) var(--ease-out-quart);
-  }
-
-  .settings-disclosure-trigger:hover {
-    background: var(--color-bg-hover-soft);
   }
 
   .settings-disclosure-trigger:focus-visible {
@@ -2726,27 +2695,18 @@
     min-width: 0;
   }
 
-  .settings-disclosure-caret {
-    width: 15px;
-    height: 15px;
-    flex: none;
+  .settings-disclosure-trigger > .tl-chevron {
     color: var(--color-text-tertiary);
-    transition: transform var(--motion-pop) var(--ease-out-quart);
-  }
-
-  .settings-disclosure-caret.is-expanded {
-    transform: rotate(180deg);
   }
 
   .settings-disclosure-body {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 2px 16px 14px 36px;
+    padding: 2px 14px 14px 36px;
     color: var(--color-text-tertiary);
     font-size: 11.5px;
     line-height: 1.55;
-    animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards;
   }
 
   .settings-disclosure-body p {
@@ -2759,8 +2719,13 @@
     background: var(--color-danger-soft-bg);
   }
 
+  /* First in its card, the card's own border already draws this line. */
+  .settings-group > :is(.settings-disclosure, .settings-danger-zone):first-child {
+    border-top: 0;
+  }
+
   .settings-danger-zone-title {
-    padding: 9px 16px 0;
+    padding: 9px 14px 0;
     color: var(--color-text-danger);
     font-size: 11px;
     font-weight: var(--weight-title);
@@ -2769,7 +2734,7 @@
   }
 
   .settings-editor-row {
-    padding: 12px 16px;
+    padding: 12px 14px;
   }
 
   .settings-pricing-disclosure {
@@ -2786,14 +2751,10 @@
     padding: 7px 10px 7px 12px;
     text-align: left;
     cursor: pointer;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .settings-pricing-disclosure:hover {
-    border-color: var(--color-primary-muted);
-    background: var(--color-bg-hover);
+    border-color: var(--color-border-strong);
   }
 
   .settings-pricing-disclosure > span {
@@ -2810,21 +2771,13 @@
   .settings-pricing-disclosure small {
     overflow: hidden;
     color: var(--color-text-tertiary);
-    font-size: 10.5px;
+    font-size: var(--font-size-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .settings-pricing-disclosure svg {
-    width: 16px;
-    height: 16px;
-    flex: none;
+  .settings-pricing-disclosure > .tl-chevron {
     color: var(--color-text-tertiary);
-    transition: transform var(--motion-pop) var(--ease-out-quart);
-  }
-
-  .settings-pricing-disclosure svg.is-expanded {
-    transform: rotate(180deg);
   }
 
   .settings-pricing-expanded {
@@ -2956,7 +2909,7 @@
     background: var(--color-warning-subtle);
     color: var(--color-warning-text);
     padding: 2px 6px;
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     font-weight: var(--weight-label);
     letter-spacing: 0.02em;
     white-space: normal;
@@ -2987,9 +2940,6 @@
     font-size: 11px;
     font-weight: var(--weight-label);
     cursor: pointer;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   /* A light tint, not the 50–55% focus tint: that pulled the 11px label to ~3:1. */
@@ -3014,10 +2964,6 @@
     padding: 0 8px;
     font-size: 12px;
     outline: none;
-    transition:
-      border-color var(--motion-hover) var(--ease-out-quart),
-      box-shadow var(--motion-hover) var(--ease-out-quart),
-      background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .price-field-input:focus {
@@ -3057,34 +3003,24 @@
     background: var(--color-border);
   }
 
-  /* cache-flow-panel / usage-rhythm-panel / anomaly-spike-panel already carry
-     the shared `.panel` class in markup (DESIGN 5.4: one card language) — they
-     no longer need a duplicate border/background/shadow override here.
-     cost-efficiency-quadrant-panel is owned by another agent; left as-is. */
+  /* 收起时整张卡就是 44px 的标题行，上下比别的卡少留一点。 */
   .cost-efficiency-quadrant-panel {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    background: var(--color-surface-gradient-card);
-    box-shadow: var(--shadow-panel);
-    padding: var(--space-4);
+    padding-block: var(--space-4);
   }
 
-  .cost-efficiency-quadrant-panel {
-    height: auto;
-    min-height: 0;
-  }
-
+  /* The tint reaches past the words, which stay on the panel's own edge. */
   .quadrant-disclosure {
     display: flex;
-    width: 100%;
+    width: calc(100% + 16px);
     min-height: 44px;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+    margin-inline: -8px;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     background: transparent;
-    padding: 0;
+    padding: 0 8px;
     color: inherit;
     text-align: left;
     cursor: pointer;
@@ -3109,8 +3045,7 @@
   }
 
   .quadrant-disclosure-copy svg {
-    flex: none;
-    transition: transform var(--motion-pop) var(--ease-out-quart);
+    color: var(--color-text-tertiary);
   }
 
   .quadrant-content-area {
@@ -3139,8 +3074,7 @@
     gap: 6px;
   }
 
-  /* T10.150：去掉每行自己的边框+底色（少一层框），改成细分隔线的列表；
-     可点击行仍用语义软底给出悬停反馈。 */
+  /* T10.150：去掉每行自己的边框+底色（少一层框），改成细分隔线的列表；可点击行的反馈见 .tl-row。 */
   .quadrant-model-summary-row {
     display: grid;
     grid-template-columns: minmax(150px, 1.1fr) minmax(130px, 0.8fr) minmax(150px, auto);
@@ -3148,7 +3082,6 @@
     gap: var(--space-3);
     border: 0;
     border-bottom: 1px solid var(--color-border-row);
-    border-radius: var(--radius-sm);
     background: transparent;
     padding: 9px 8px;
     color: var(--color-text-secondary);
@@ -3166,13 +3099,9 @@
     cursor: pointer;
   }
 
-  .quadrant-model-summary-row.is-action:hover {
-    background: var(--color-primary-soft-bg);
-  }
-
   .quadrant-model-summary-row.is-action:focus-visible {
     outline: 2px solid var(--color-primary-focus);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 
   .quadrant-model-summary-row strong {
@@ -3255,7 +3184,6 @@
   .rhythm-cell:focus-visible {
     outline: 2px solid var(--color-border-strong);
     outline-offset: 1px;
-    transform: translateY(-1px);
   }
 
   .rhythm-cell:focus-visible { outline-color: var(--color-primary-focus); }
@@ -3301,7 +3229,7 @@
     border-radius: var(--radius-full);
     background: color-mix(in oklab, var(--color-warning) 22%, transparent);
     color: var(--color-warning);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     font-weight: 650;
     white-space: nowrap;
   }
@@ -3332,7 +3260,7 @@
     align-items: center;
     gap: 3px;
     color: var(--color-text-tertiary);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
   }
 
   .rhythm-legend i {
@@ -3394,7 +3322,7 @@
   }
 
   .rhythm-axis-label {
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     line-height: 1;
     color: var(--color-text-tertiary);
     text-align: center;
@@ -3422,7 +3350,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: 12px 16px;
+    padding: 12px var(--space-5);
     border-radius: var(--radius-card);
     font-size: 12px;
     border: 1px solid var(--color-border);
@@ -3446,17 +3374,29 @@
     border-radius: var(--radius-md);
     background: var(--color-bg-subtle);
     border: 1px solid transparent;
-    transition: border-color var(--motion-hover) var(--ease-out-quart),
-                box-shadow var(--motion-hover) var(--ease-out-quart);
   }
 
+  /* A button centres its content, so a card with fewer lines than its neighbours
+     started lower; as a column every card starts at the top and its link sits on
+     the bottom line. */
   button.anomaly-item-card {
-    display: block;
+    display: flex;
     width: 100%;
+    flex-direction: column;
     text-align: left;
     font: inherit;
     color: inherit;
     cursor: pointer;
+  }
+
+  button.anomaly-item-card > * {
+    max-width: 100%;
+  }
+
+  button.anomaly-item-card > .anomaly-item-action {
+    margin-top: auto;
+    align-self: flex-start;
+    padding-top: 6px;
   }
 
   /* Clickable card: hover lifts via border + shadow, never a translate
@@ -3507,7 +3447,7 @@
     align-items: center;
     padding: 2px 6px;
     border-radius: var(--radius-full);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     font-weight: 600;
     background: var(--color-danger-soft-bg);
     color: var(--color-danger);
@@ -3675,7 +3615,7 @@
   }
 
   .savings-sub {
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     color: var(--color-text-secondary);
   }
 
@@ -3747,6 +3687,10 @@
     .quadrant-disclosure-copy {
       width: 100%;
       justify-content: space-between;
+    }
+
+    .quadrant-hint:not([data-open]) {
+      display: none;
     }
 
     .quadrant-desktop-only {
@@ -3872,7 +3816,9 @@
     margin-left: 0;
   }
 
+  /* 输入框独占一行，按钮排在下面：多出「取消编辑」时输入框和保存按钮都不挪位。 */
   .settings-row-wide-control .settings-row-control {
+    flex-wrap: wrap;
     padding-left: 0;
   }
 
@@ -3966,11 +3912,15 @@
 
   .log-table th:last-child {
     z-index: calc(var(--z-raised) + 2);
-    background: var(--color-table-head-bg);
   }
 
   .log-table td:last-child {
     z-index: calc(var(--z-raised) + 1);
+  }
+
+  /* It covers what scrolls under it, so a new row's see-through tint stops short of it. */
+  .log-table tr.is-fresh > td:last-child {
+    animation: none;
   }
 }
 
@@ -3996,9 +3946,15 @@
     background: transparent;
     color: var(--color-text-tertiary);
     font: inherit;
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     text-align: right;
     cursor: pointer;
+    transition: var(--tl-control-motion), visibility var(--motion-hover);
+  }
+
+  .log-table-scroll-cue.is-visible[aria-hidden='true'] {
+    opacity: 0;
+    visibility: hidden;
   }
 
   .log-table-scroll-cue.is-visible:hover {
@@ -4171,7 +4127,8 @@
   width: 100vw;
   height: 100vh;
   background: var(--color-bg-scrim);
-  backdrop-filter: blur(6px);
+  /* 只写带前缀的一条：macOS 认它，Windows 不认，只压暗。整窗的模糊每一帧都要重算，
+     没有硬件加速时，弹窗打开那一秒里图表只剩三分之一的帧。 */
   -webkit-backdrop-filter: blur(6px);
   z-index: var(--z-modal);
   display: flex;
@@ -4249,6 +4206,16 @@
   white-space: pre-line;
 }
 
+/* One block after another under the title: a form, a code sample or a list
+   never sits right against the sentence above it. */
+.confirm-dialog-copy > :not(.confirm-dialog-title) + * {
+  margin-top: 12px;
+}
+
+.confirm-dialog-description + .confirm-dialog-description {
+  margin-top: 6px;
+}
+
 .confirm-dialog-actions {
   grid-column: 2;
   display: flex;
@@ -4283,7 +4250,7 @@
 .models-dev-eyebrow {
   margin-bottom: 5px;
   color: var(--color-primary);
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   font-weight: 600;
   letter-spacing: 0.13em;
 }
@@ -4395,10 +4362,6 @@
   cursor: pointer;
 }
 
-.models-dev-candidate:hover {
-  background: var(--color-bg-hover-soft);
-}
-
 .models-dev-candidate.selected {
   border-color: var(--color-primary-soft-border);
   background: var(--color-primary-soft-bg);
@@ -4454,7 +4417,7 @@
 .models-dev-candidate-title span,
 .models-dev-match-reason {
   color: var(--color-text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-xs);
 }
 
 .models-dev-candidate-main code {
@@ -4476,18 +4439,19 @@
   align-items: flex-end;
   flex-direction: column;
   gap: 2px;
-  font-size: 10px;
+  font-size: var(--font-size-xs);
 }
 
 .models-dev-candidate-cost strong {
   color: var(--color-text-primary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--font-size-xs);
   font-weight: 600;
 }
 
 .models-dev-candidate-cost small {
   color: var(--color-text-tertiary);
+  font-size: inherit;
 }
 
 .models-dev-candidate-cost em {
@@ -4496,10 +4460,13 @@
 }
 
 .models-dev-preview {
+  padding: 14px;
+}
+
+.models-dev-comparison {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px;
 }
 
 .models-dev-preview-heading {
@@ -4518,7 +4485,7 @@
 .models-dev-preview-heading span,
 .models-dev-preview-heading small {
   color: var(--color-text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-xs);
 }
 
 .models-dev-preview-heading strong {
@@ -4535,7 +4502,7 @@
   overflow-wrap: anywhere;
   color: var(--color-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--font-size-xs);
   line-height: 1.35;
 }
 
@@ -4551,7 +4518,7 @@
   background: var(--color-bg-panel);
   color: var(--color-text-tertiary);
   padding: 7px 8px;
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   font-weight: 500;
 }
 
@@ -4564,7 +4531,7 @@
   color: var(--color-text-secondary);
   padding: 8px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--font-size-xs);
 }
 
 .models-dev-price-row > :first-child {
@@ -4614,7 +4581,7 @@
 
 .models-dev-cache-state {
   color: var(--color-text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-xs);
 }
 
 @media (max-width: 820px) {
@@ -4666,22 +4633,29 @@
   justify-content: space-between;
 }
 
+/* The way out of every dialog, sheet and drawer, at its top right. */
 .modal-close {
   display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: none;
   align-items: center;
   justify-content: center;
-  background: transparent;
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-md);
+  background: transparent;
+  padding: 0;
   color: var(--color-text-secondary);
-  padding: 8px;
-  transition: background-color var(--motion-hover) var(--ease-out-quart),
-              color var(--motion-hover) var(--ease-out-quart);
   cursor: pointer;
 }
 
-.modal-close:hover {
-  background: var(--color-bg-hover-mid);
+.modal-close > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.modal-close:hover:not(:disabled) {
+  background: var(--shell-hover);
   color: var(--color-text-primary);
 }
 
@@ -4701,28 +4675,33 @@
 
 .modal-content .metrics-grid {
   /* Four metrics are the modal's primary scan row. Keeping them equal at
-     desktop prevents the fourth card from becoming an orphaned second row. */
+     desktop prevents the fourth card from becoming an orphaned second row.
+     窄下来的分界与概览同一套：弹窗几乎和窗口一样宽，1200 宽照样放得下四列。 */
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-@media (max-width: 1240px) {
+@media (max-width: 860px) {
   .modal-content .metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 420px) {
+  .modal-content .metrics-grid .metric-value:is(.is-long, .is-longer, .is-longest) {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 375px) {
   .modal-content .metrics-grid {
     grid-template-columns: 1fr;
   }
 }
 
 /* ==========================================================================
-   Apple-style polish
+   Surface finish
    --------------------------------------------------------------------------
-   Visual upgrades layered on top of the existing class system. Keeps all
-   class names and props unchanged while bringing the layout in line with
-   the macOS Sonoma design language.
+   Corners, glass and numerals layered on top of the class system above.
 
    - Card-like surfaces (sidebar, panels, modals) get 14px corners.
    - Translucent glass surfaces use blur+ saturate for toolbars/sidebars.
@@ -4735,12 +4714,6 @@
 
   .panel {
     border-radius: var(--radius-card);
-  }
-
-  .primary-action:active:not(:disabled),
-  .secondary-action:active:not(:disabled),
-  .icon-command:active:not(:disabled) {
-    transform: scale(var(--press-scale));
   }
 
   /* Form controls */
@@ -4937,14 +4910,6 @@
     white-space: nowrap;
   }
 
-  .detail-filter-toggle-icon {
-    transition: transform var(--motion-pop) var(--ease-out-quart);
-  }
-
-  .detail-filter-toggle-icon.is-open {
-    transform: rotate(180deg);
-  }
-
   .comparison-panel-head .panel-title,
   .quota-panel-head .panel-title,
   .detail-filter-heading .panel-title,
@@ -5128,7 +5093,8 @@
   }
 
   .quota-panel {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 16px;
     min-width: 0;
     container: quota-panel / inline-size;
@@ -5151,7 +5117,7 @@
     background: var(--color-warning-subtle);
     padding: 2px 7px;
     color: var(--color-warning);
-    font-size: 9.5px;
+    font-size: var(--font-size-xs);
     font-weight: 700;
     letter-spacing: 0.035em;
     text-transform: uppercase;
@@ -5192,7 +5158,7 @@
   .quota-provider-title { display: grid; min-width: 0; gap: 2px; margin: 0; color: var(--color-text-primary); }
   .quota-provider-title strong { display: -webkit-box; overflow: hidden; font-size: var(--quota-font-title, 14px); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .quota-account-name { color: var(--color-text-secondary); font-size: var(--quota-font-label, 12px); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
-  .quota-sync-badge { border-radius: var(--radius-full); background: var(--color-bg-hover-strong); padding: 3px 8px; color: var(--color-text-secondary); font-size: 10px; font-weight: 500; }
+  .quota-sync-badge { border-radius: var(--radius-full); background: var(--color-bg-hover-strong); padding: 3px 8px; color: var(--color-text-secondary); font-size: var(--font-size-xs); font-weight: 500; }
 
   .quota-window-list {
     display: grid;
@@ -5207,18 +5173,10 @@
   .quota-window-head strong { min-width: 0; color: var(--color-text-secondary); font-size: var(--quota-font-label, 12px); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; white-space: normal; }
   .quota-value-row { grid-area: value; text-align: right; }
   .quota-value-row b { color: var(--color-text-primary); font-size: var(--quota-font-value, 18px); font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .quota-value-row[data-level='critical'] b { color: var(--color-danger-text); }
+  .quota-value-row:is([data-level='warn'], [data-level='stale']) b { color: var(--color-warning-text); }
   .quota-window-meta { grid-area: meta; color: var(--color-text-tertiary); font-size: var(--quota-font-label, 12px); line-height: 1.5; overflow-wrap: anywhere; }
-  .quota-progress { grid-area: progress; height: 6px; width: 100%; overflow: hidden; border-radius: var(--radius-full); background: var(--color-bg-elevated-2); }
-  .quota-progress > span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--color-primary);
-    transform-origin: left;
-    animation: tl-grow-x var(--motion-enter) var(--ease-out-expo) backwards;
-  }
-  .quota-provider .quota-progress[data-level='warn'] > span { background: var(--color-warning); }
-  .quota-provider .quota-progress[data-level='critical'] > span { background: var(--color-danger); }
+  .quota-progress { grid-area: progress; height: 6px; width: 100%; }
   .quota-status {
     display: inline-flex;
     align-items: center;
@@ -5243,25 +5201,22 @@
   .quota-details { grid-column: 1 / -1; min-width: 0; font-size: var(--quota-font-label, 12px); line-height: 1.5; }
   .quota-details > summary { position: absolute; top: 24px; right: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-md); list-style: none; color: var(--color-text-tertiary); cursor: pointer; }
   .quota-details > summary::-webkit-details-marker { display: none; }
-  .quota-details > summary:hover { background: var(--color-bg-hover); color: var(--color-text-primary); }
+  .quota-details > summary:hover { background: var(--shell-hover); color: var(--color-text-primary); }
   .quota-details > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-  .quota-details > summary > svg { transition: transform var(--motion-pop) var(--ease-out-quart); }
-  .quota-details[open] > summary > svg { transform: rotate(180deg); }
-  .quota-details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; margin-top: 16px; border-radius: var(--radius-md); padding: 16px; background: var(--color-bg-hover-soft); animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards; }
+  .quota-details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; margin-top: 16px; border-radius: var(--radius-md); padding: 16px; background: var(--color-bg-hover-soft); }
   .quota-detail-window { display: grid; gap: 4px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
   .quota-detail-window strong { color: var(--color-text-primary); font-size: inherit; font-weight: 600; }
   .quota-detail-window p { margin: 0; }
 
-  .quota-pending-providers { display: grid; gap: 12px; }
+  .quota-pending-providers { display: flex; flex-direction: column; gap: 12px; }
   .quota-pending-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
   .quota-pending-head h3 { margin: 0; color: var(--color-text-tertiary); font-size: 12px; font-weight: 500; }
-  .quota-pending-head span { color: var(--color-text-tertiary); font-size: 12px; text-align: right; }
+  .quota-pending-head span { font-size: 12px; text-align: right; }
   /* 它是真正的开合入口，之前只有 18px 高，低于 24px 的最小可点区（T10.128 P2）。 */
   .quota-pending-toggle { position: relative; display: inline-flex; align-items: center; min-height: 24px; padding-block: 3px; gap: 6px; flex-shrink: 0; color: var(--color-text-tertiary); font-size: 12px; }
   /* The link keeps its 24px line; a transparent layer extends the hit area to 44px (GLB-03). */
   .quota-pending-toggle::before { content: ""; position: absolute; inset: -10px 0; }
-  .quota-pending-toggle svg { transition: transform var(--motion-pop) var(--ease-out-quart); }
-  .quota-pending-providers[data-expanded='true'] .quota-pending-toggle svg { transform: rotate(180deg); }
+  .quota-pending-toggle:hover { color: var(--color-text-primary); }
   .quota-pending-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 10px 14px; border-radius: var(--radius-lg); background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: 12px; }
   .quota-pending-summary-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .quota-pending-summary-actions { display: flex; flex-shrink: 0; gap: 6px; }
@@ -5334,10 +5289,9 @@
     align-items: center;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-full);
-    background: var(--color-bg-hover);
     padding: 2px 6px;
     color: var(--color-text-secondary) !important;
-    font-size: 9.5px !important;
+    font-size: var(--font-size-xs) !important;
     font-weight: 680;
     line-height: 1.35 !important;
     white-space: nowrap;
@@ -5395,12 +5349,13 @@
     background: var(--color-bg-elevated);
     padding: 5px 9px;
     color: var(--color-text-secondary);
-    font-size: 10.5px;
+    font-size: var(--font-size-xs);
     font-weight: 600;
   }
 
   .detail-filter-panel {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     position: relative;
     z-index: calc(var(--z-raised) + 1);
     gap: 12px;
@@ -5419,7 +5374,7 @@
     min-width: 0;
     gap: 5px;
     color: var(--color-text-tertiary);
-    font-size: 10.5px;
+    font-size: var(--font-size-xs);
     font-weight: 600;
   }
 
@@ -5433,7 +5388,7 @@
     align-items: center;
     gap: 6px 8px;
     color: var(--color-text-tertiary);
-    font-size: 10.5px;
+    font-size: var(--font-size-xs);
     font-weight: 600;
   }
 
@@ -5463,7 +5418,7 @@
   .detail-account-chip button::after { content: ""; position: absolute; inset: -12px; }
 
   .detail-account-chip button:hover:not(:disabled) {
-    background: var(--color-bg-subtle);
+    background: var(--shell-hover);
     color: var(--color-text-primary);
   }
 
@@ -5484,7 +5439,7 @@
     background: var(--color-bg-input);
     padding: 0 10px;
     color: var(--color-text-primary);
-    transition: border-color var(--motion-hover) var(--ease-out-quart), box-shadow var(--motion-hover) var(--ease-out-quart);
+    transition: var(--tl-control-motion);
   }
 
   .detail-multiselect-trigger {
@@ -5516,7 +5471,7 @@
     border-radius: var(--radius-full);
     background: var(--color-primary-soft-bg);
     color: var(--color-primary);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     font-variant-numeric: tabular-nums;
   }
 
@@ -5634,10 +5589,6 @@
     font-size: 12px;
     text-align: left;
     cursor: pointer;
-  }
-
-  .detail-option-row:hover {
-    background: var(--color-bg-hover-soft);
   }
 
   .detail-option-row.is-disabled {
@@ -5831,7 +5782,7 @@
   }
 
   /* 「匹配行数」与「记录数」是两个数，关系直接写在这一行下面，不藏在提示里。 */
-  .details-summary-note { grid-column: 1 / -1; margin: 0; padding: 9px 16px 10px; box-shadow: 0 -1px 0 var(--color-border); color: var(--color-text-tertiary); font-size: var(--font-size-sm); line-height: 1.5; }
+  .details-summary-note { grid-column: 1 / -1; margin: 0; padding: 9px var(--space-5) 10px; box-shadow: 0 -1px 0 var(--color-border); color: var(--color-text-tertiary); font-size: var(--font-size-sm); line-height: 1.5; }
   .details-summary strong { color: var(--color-text-primary); font-size: 20px; font-weight: 600; letter-spacing: var(--tracking-numeric); font-variant-numeric: tabular-nums; }
 
   .logs-result-count,
@@ -5939,12 +5890,16 @@
     color: var(--color-primary);
   }
 
-  .log-row-expanded td {
-    border-bottom-color: transparent;
+  .log-table tbody .log-row-expanded {
     background: var(--color-primary-subtle);
   }
 
-  .log-detail-row td {
+  .log-row-expanded td {
+    border-bottom-color: transparent;
+  }
+
+  .log-detail-row .tl-drawer-sheet {
+    border-bottom: 1px solid var(--color-border-row);
     background: var(--color-bg-elevated);
     padding: 12px 16px 14px;
   }
@@ -6028,7 +5983,7 @@
   .log-context-legend li { display: inline-flex; align-items: center; gap: 5px; }
   .log-context-legend li > i { width: 8px; height: 8px; border-radius: 2px; }
   .log-context-legend b { color: var(--color-text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .log-context-legend small, .log-context-counts { color: var(--color-text-tertiary); font-size: 10px; }
+  .log-context-legend small, .log-context-counts { color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 
   .average-context-panel .log-detail-context { display: grid; gap: 8px; }
   .average-context-panel .log-detail-context > span { color: var(--color-text-tertiary); font-size: 11px; }
@@ -6047,35 +6002,38 @@
     margin-top: 9px;
   }
 
-  .log-session-copy-action.is-success {
-    border-color: var(--color-success-soft-border);
-    background: var(--color-success-soft-bg);
-    color: var(--color-success);
-  }
-
-  .log-session-copy-action.is-failed {
-    border-color: var(--color-danger-soft-border);
-    background: var(--color-danger-soft-bg);
-    color: var(--color-text-danger);
-  }
-
   .log-session-copy-hint {
+    margin-left: auto;
     color: var(--color-text-danger);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     line-height: 1.35;
+    text-align: right;
   }
 
   .estimated-badge {
+    margin-right: auto;
     border-radius: var(--radius-full);
     background: var(--color-warning-subtle);
     padding: 4px 8px;
     color: var(--color-warning);
-    font-size: 9.5px;
+    font-size: var(--font-size-xs);
     font-weight: 600;
   }
 
+  /* One size for every state: loading, an error and the next entity must not resize the dialog. */
   .entity-dashboard-modal {
     max-width: 1220px;
+    height: min(90vh, 92rem);
+  }
+
+  .entity-body {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+  }
+
+  .entity-dashboard-modal > :is(.details-state, .entity-loading-state) {
+    flex-grow: 1;
   }
 
   /* Long entity dashboards need an exit command at every scroll depth. Keep
@@ -6084,14 +6042,20 @@
   .entity-modal-header {
     min-width: 0;
     flex-wrap: wrap;
-    gap: 10px 16px;
+    gap: 0 16px;
     position: sticky;
     top: calc(-1 * var(--space-6));
     z-index: calc(var(--z-raised) + 1);
     margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) 0;
     border-bottom: 1px solid var(--color-border-faint);
     background: var(--color-bg-panel);
-    padding: var(--space-6) var(--space-6) 12px;
+    padding: calc(var(--space-6) - 10px) var(--space-6) 12px;
+  }
+
+  /* 行距写在每一行自己身上，不用 `gap`：复制失败时展开的那一行才能从 0 高长出来，不先空出一道。 */
+  .entity-modal-header > :not(.tl-fold),
+  .entity-copy-fallback {
+    margin-top: 10px;
   }
 
   .entity-breadcrumb-nav {
@@ -6197,6 +6161,57 @@
     flex-wrap: wrap;
   }
 
+  /* 复制不了时在标题栏里另起一行，给出可以手动选中的全名。 */
+  .entity-copy-fold {
+    width: 100%;
+  }
+
+  .entity-copy-fallback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    border: 1px solid var(--color-danger-soft-border);
+    border-radius: var(--radius-md);
+    background: var(--color-danger-soft-bg);
+    padding: 8px 10px;
+  }
+
+  .entity-copy-fallback > div {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .entity-copy-fallback strong {
+    color: var(--color-text-danger);
+    font-size: var(--font-size-sm);
+  }
+
+  .entity-copy-fallback span {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+    line-height: 1.35;
+  }
+
+  .entity-copy-fallback input {
+    min-width: 0;
+    min-height: 44px;
+    flex: 1 1 180px;
+    border: 1px solid var(--color-danger-muted);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-panel);
+    padding: 0 8px;
+    color: var(--color-text-primary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+  }
+
+  .entity-copy-fallback input:focus-visible {
+    outline: 2px solid var(--color-primary-focus);
+    outline-offset: 1px;
+  }
+
   .entity-kind-icon {
     display: grid;
     width: 38px;
@@ -6226,7 +6241,7 @@
     background: var(--color-primary-soft-bg);
     padding: 3px 8px;
     color: var(--color-primary);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     font-weight: 500;
   }
 
@@ -6237,7 +6252,8 @@
   .entity-heading-line h2 {
     display: -webkit-box;
     min-width: 0;
-    flex: 1 1 auto;
+    /* 只占名字自己的宽度，类型标签才贴着名字，不飘到标题栏中间。 */
+    flex: 0 1 auto;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
@@ -6256,8 +6272,10 @@
   /* T10.150: one quiet stat row (not four boxed tiles) — hairline dividers
      between entries instead of a bordered card per stat. */
   .entity-insight-strip {
+    /* 有几项就排几列，都在一行里：换看板时多一项少一项，下面的内容不上下跳。 */
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
     background: var(--color-bg-panel);
@@ -6269,6 +6287,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: 2px 8px;
+    align-content: center;
     align-items: center;
     border-left: 1px solid var(--color-border-row);
     padding: 13px 15px;
@@ -6276,6 +6295,22 @@
 
   .entity-insight-strip > div:first-child {
     border-left: 0;
+  }
+
+  /* 一行放不下日期时改成三列、再窄两列；最后一项把空着的格子占满。 */
+  @media (min-width: 601px) and (max-width: 1000px) {
+    .entity-insight-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; }
+    .entity-insight-strip > div:nth-child(3n + 1) { border-left: 0; }
+    .entity-insight-strip > div:nth-child(n + 4) { border-top: 1px solid var(--color-border-row); }
+    .entity-insight-strip > div:last-child:nth-child(3n + 1) { grid-column: span 3; }
+    .entity-insight-strip > div:last-child:nth-child(3n + 2) { grid-column: span 2; }
+  }
+
+  @media (max-width: 600px) {
+    .entity-insight-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
+    .entity-insight-strip > div:nth-child(odd) { border-left: 0; }
+    .entity-insight-strip > div:nth-child(n + 3) { border-top: 1px solid var(--color-border-row); }
+    .entity-insight-strip > div:last-child:nth-child(odd) { grid-column: span 2; }
   }
 
   .entity-insight-strip svg { grid-row: 1 / 3; color: var(--color-text-tertiary); }
@@ -6297,7 +6332,7 @@
 
   .entity-composition-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
 
@@ -6357,7 +6392,6 @@
     font-size: 11px;
     font-weight: 500;
     cursor: pointer;
-    transition: color var(--motion-hover) var(--ease-out-quart);
   }
   .entity-metric-toggle button[aria-pressed='true'] {
     color: var(--color-text-primary);
@@ -6367,8 +6401,9 @@
   .entity-metric-toggle button::after { content: ""; position: absolute; inset: -10px 0; }
   .entity-metric-toggle button:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 1px; }
   .entity-composition-row { display: grid; gap: 5px; }
-  /* Drill-in rows are 44px targets; rows sit 2px apart so the list stays dense. */
-  .entity-composition-list:has(> .entity-composition-button) { gap: 2px; }
+  /* Drill-in rows are 44px targets; rows sit 2px apart so the list stays dense, and
+     their tint reaches past the text, which lines up with the card's heading. */
+  .entity-composition-list:has(> .entity-composition-button) { gap: 2px; margin-inline: -4px; }
   .entity-composition-button {
     appearance: none;
     width: 100%;
@@ -6380,11 +6415,6 @@
     padding: 4px;
     color: inherit;
     text-align: left;
-    transition: background-color var(--motion-hover) var(--ease-out-quart), transform var(--motion-hover) var(--ease-out-quart);
-  }
-  .entity-composition-button:hover {
-    background: var(--color-primary-soft-bg);
-    transform: translateX(2px);
   }
   .entity-composition-row > div:first-child { display: flex; min-width: 0; justify-content: space-between; gap: 8px; }
   .entity-composition-row strong {
@@ -6396,15 +6426,14 @@
     overflow: hidden;
     overflow-wrap: anywhere;
     color: var(--color-text-primary);
-    font-size: 10.5px;
+    font-size: var(--font-size-xs);
     font-weight: 500;
     line-height: 1.3;
     text-overflow: clip;
     white-space: normal;
   }
-  .entity-composition-row span { flex: none; color: var(--color-text-tertiary); font-size: 9.5px; }
-  .entity-composition-bar { height: 4px; overflow: hidden; border-radius: var(--radius-full); background: var(--color-bg-hover-strong); }
-  .entity-composition-bar span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
+  .entity-composition-row span { flex: none; color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
+  .entity-composition-bar { height: 4px; }
   .entity-empty-copy { margin: 0; color: var(--color-text-tertiary); font-size: 11px; }
 
   .entity-recent-list { display: grid; }
@@ -6431,7 +6460,7 @@
     white-space: normal;
     line-height: 1.3;
   }
-  .entity-recent-list span { color: var(--color-text-tertiary); font-size: 10px; }
+  .entity-recent-list span { color: var(--color-text-tertiary); font-size: var(--font-size-xs); }
 }
 
 .details-load-more-error {
@@ -6523,7 +6552,6 @@
 .ghost-inline,
 .danger-inline,
 .modal-close,
-.share-modal-close,
 .detail-multiselect-trigger,
 .detail-search-input,
 .table-entity-link,
@@ -6576,7 +6604,6 @@
 .settings-input-affix,
 .sf-switch,
 .modal-close,
-.share-modal-close,
 .log-detail-toggle,
 .detail-search-input > button:not(.detail-search-submit),
 .detail-option-search button {
@@ -6607,7 +6634,10 @@
   height: 24px;
   border-radius: var(--radius-full);
   background: var(--color-toggle-off);
-  transition: background-color var(--motion-hover) var(--ease-out-quart);
+}
+
+.sf-switch:hover:not(:disabled)::before {
+  background: var(--color-toggle-off-hover);
 }
 
 .sf-switch::after {
@@ -6620,11 +6650,23 @@
   border-radius: var(--radius-full);
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 1.5px 4px rgba(0, 0, 0, 0.15);
-  transition: transform var(--motion-hover) var(--ease-out-quart);
+  transition:
+    background-color var(--motion-hover) var(--ease-out-quart),
+    width var(--motion-indicator) var(--ease-out-expo),
+    transform var(--motion-indicator) var(--ease-out-expo);
+}
+
+.sf-switch[data-unplaced]::before,
+.sf-switch[data-unplaced]::after {
+  transition: none;
 }
 
 .sf-switch[aria-checked="true"]::before {
   background: var(--color-primary-fill);
+}
+
+.sf-switch[aria-checked="true"]:hover:not(:disabled)::before {
+  background: var(--color-primary-fill-hover);
 }
 
 .sf-switch[aria-checked="true"]::after {
@@ -6632,6 +6674,22 @@
   /* The on-fill foreground keeps the thumb readable on either theme's fill
      (white on the light indigo, ink on the pale dark-theme indigo). */
   background: var(--color-text-on-primary);
+}
+
+/* Held, the thumb leans the way it is about to go; the track stays where it is.
+   Both sides move on one clock, so the edge that rests on the track does not budge. */
+.sf-switch:active:not(:disabled) {
+  transform: none;
+}
+
+.sf-switch:active:not(:disabled)::after {
+  width: 22px;
+  transition-duration: var(--motion-hover), var(--motion-press), var(--motion-press);
+  transition-timing-function: var(--ease-out-quart);
+}
+
+.sf-switch[aria-checked="true"]:active:not(:disabled)::after {
+  transform: translateX(12px);
 }
 
 .sf-switch:focus-visible {
@@ -6642,6 +6700,12 @@
 .sf-switch:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.cloud-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .cloud-setup-steps {
@@ -6659,9 +6723,9 @@
   /* 与下方「连接配置」「账户」卡片同宽同圆角（视觉审查 D21），不再左右各缩进 16px。 */
   margin: 12px 0;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-lg);
   background: var(--color-bg-subtle);
-  padding: 12px 16px;
+  padding: 12px 14px;
 }
 
 .cloud-status-gate-copy {
@@ -6712,23 +6776,21 @@
   align-items: center;
   gap: 10px;
   border-bottom: 1px solid var(--color-border-faint);
-  padding: 8px 16px;
+  padding: 8px 14px;
   color: var(--color-text-tertiary);
 }
 
 .cloud-setup-steps li:last-child { border-bottom: 0; }
-.cloud-setup-steps li.is-complete > svg,
+.cloud-setup-steps li.is-complete > .tl-swap,
 .cloud-setup-steps li.is-complete em { color: var(--color-success); }
-.cloud-setup-steps li > span { display: grid; gap: 3px; }
+.cloud-setup-steps li > span:not(.tl-swap) { display: grid; gap: 3px; }
 .cloud-setup-steps strong { color: var(--color-text-primary); font-size: 13px; font-weight: var(--weight-title); }
 .cloud-setup-steps small { color: var(--color-text-tertiary); font-size: 11.5px; line-height: 1.45; }
 .cloud-setup-steps em { color: var(--color-text-tertiary); font-size: 11px; font-style: normal; font-weight: var(--weight-label); }
 
-.settings-form-feedback,
-.cloud-setup-error,
 .settings-error {
   margin: 0;
-  padding: 4px 16px 8px;
+  padding: 4px 14px 8px;
   color: var(--color-text-danger);
   font-size: 12px;
   line-height: 1.5;
@@ -6755,11 +6817,11 @@
 
 @media (max-width: 340px) {
   /* On the smallest phones, surface the current action before the detail list. */
-  #settings-cloud > .settings-card:first-of-type > .cloud-setup-steps {
+  .cloud-setup > .cloud-setup-steps {
     order: 2;
   }
 
-  #settings-cloud > .settings-card:first-of-type > .settings-action-row {
+  .cloud-setup > .settings-action-row {
     order: 1;
   }
 }
@@ -6948,16 +7010,11 @@
   }
 }
 
+/* 标题和视角开关放得下就同一行，放不下开关按自己的宽度另起一行；一行还放不下，开关自己折行。 */
+.comparison-panel-head { flex-wrap: wrap; }
+.trend-track-control { flex-wrap: wrap; max-width: 100%; }
 @media (max-width: 1240px) {
-  .comparison-panel-head { align-items: stretch; flex-direction: column; }
-  /* The stacked head stretches its children; the track switcher keeps its
-     content width instead of a full-width bar with an empty tail (T10.150 QA F14). */
-  .comparison-panel-head > .trend-track-control { align-self: flex-start; }
   .comparison-kpis { width: 100%; }
-  .entity-insight-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .entity-insight-strip > div:nth-child(3) { border-left: 0; border-top: 1px solid var(--color-border-row); }
-  .entity-insight-strip > div:nth-child(4) { border-top: 1px solid var(--color-border-row); }
-  .entity-composition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .log-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .detail-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -7002,10 +7059,7 @@
   .entity-modal-header { align-items: stretch; flex-direction: column; }
   .entity-modal-heading,
   .entity-breadcrumb-nav { flex: 0 1 auto; }
-  .entity-modal-actions {
-    justify-content: space-between;
-    gap: 6px;
-  }
+  .entity-modal-actions { gap: 6px; }
   .entity-modal-actions > .ghost-inline,
   .entity-modal-actions > .secondary-inline {
     min-width: 0;
@@ -7013,80 +7067,9 @@
     font-size: 12px;
     white-space: nowrap;
   }
-
-  .entity-copy-fallback {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-    align-items: center;
-    gap: 8px;
-    border: 1px solid var(--color-danger-soft-border);
-    border-radius: var(--radius-md);
-    background: var(--color-danger-soft-bg);
-    padding: 8px 10px;
-  }
-
-  .entity-copy-fallback > div {
-    display: grid;
-    min-width: 0;
-    flex: 0 1 auto;
-    gap: 2px;
-  }
-
-  .entity-copy-fallback strong {
-    color: var(--color-text-danger);
-    font-size: 11px;
-  }
-
-  .entity-copy-fallback span {
-    color: var(--color-text-secondary);
-    font-size: 10px;
-    line-height: 1.35;
-  }
-
-  .entity-copy-fallback input {
-    min-width: 0;
-    min-height: 34px;
-    flex: 1 1 180px;
-    border: 1px solid var(--color-danger-muted);
-    border-radius: var(--radius-sm);
-    background: var(--color-bg-panel);
-    padding: 0 8px;
-    color: var(--color-text-primary);
-    font-family: var(--font-mono);
-    font-size: 11px;
-  }
-
-  .entity-copy-fallback input:focus-visible {
-    outline: 2px solid var(--color-primary-focus);
-    outline-offset: 1px;
-  }
-
-  .entity-copy-action.is-success {
-    border-color: var(--color-success-soft-border);
-    background: var(--color-success-soft-bg);
-    color: var(--color-success);
-  }
-
-  .entity-copy-action.is-failed {
-    border-color: var(--color-danger-soft-border);
-    background: var(--color-danger-soft-bg);
-    color: var(--color-text-danger);
-  }
-
-  .entity-copy-action.is-success:hover,
-  .entity-copy-action.is-failed:hover {
-    background: var(--color-bg-hover-soft);
-  }
-
-  .entity-modal-header.has-copy-fallback {
-    align-items: stretch;
-  }
-
-  .entity-modal-header.has-copy-fallback .entity-modal-heading,
-  .entity-modal-header.has-copy-fallback .entity-modal-actions {
-    width: 100%;
-  }
+  /* 按钮从左边线起挨着排，关闭在最右；没有底色的那个点按区往外伸，字与上面的图标对齐。 */
+  .entity-modal-actions > .entity-copy-action { margin-inline-start: -8px; }
+  .entity-modal-actions > .modal-close { margin-inline-start: auto; }
 
   .comparison-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .comparison-kpi:nth-child(odd) { border-left: 0; }
@@ -7546,9 +7529,6 @@
     row-gap: 12px;
   }
 
-  .heatmap-month-title { font-size: 10px; }
-  .heatmap-weekdays { font-size: 9px; }
-
   /* Keep every settings section discoverable at phone width. The directory
      reflows into two columns instead of clipping its third group off-screen. */
   .settings-nav-shell > .settings-nav {
@@ -7767,8 +7747,9 @@
   }
 
   /* Currency carries exact decision value; keep the full amount visible in
-     the two-column phone KPI instead of letting the generic ellipsis hide it. */
-  .metric-card.has-compact-value .metric-value {
+     the two-column phone KPI instead of letting the generic ellipsis hide it.
+     只有最长的一档才缩：平常的金额和旁边三个数字一样大。 */
+  .metric-card.has-compact-value .metric-value.is-longest {
     font-size: 17px;
     letter-spacing: -0.03em;
   }
@@ -7957,13 +7938,13 @@
     color: CanvasText;
     border-color: ButtonText;
     box-shadow: none;
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }  .modal-overlay {
     background: Canvas;
     background-image: none;
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   :where(input, select, textarea) {
@@ -8113,6 +8094,22 @@
     animation-iteration-count: 1 !important;
   }
 
+  /* How long something has to last before the page remarks on it is a wait, not a
+     motion. It stays, or every quick read and every saved switch would blink. */
+  .tl-late,
+  .tl-action[data-now="busy"] > .tl-action-now {
+    animation-delay: var(--motion-hover) !important;
+  }
+
+  .tl-held[data-held],
+  .tl-swap[data-active="busy"] > svg,
+  .tl-action[data-now="busy"] > .tl-action-idle,
+  :where(button, input, select, textarea):where(:disabled),
+  :where(button:not([role="switch"])):where(:disabled)::before,
+  :where(button:not([role="switch"])):where(:disabled)::after {
+    transition-delay: var(--motion-hover) !important;
+  }
+
   .skeleton-pulse {
     animation: none !important;
     background-position: 0 0 !important;
@@ -8148,9 +8145,12 @@
 .quota-setup-stage-ready::before { background: var(--color-success); }
 
 /* 额度来源状态卡（T10.283）：状态一行、说明一句、窗口进度条，其余收进折叠。 */
+/* 动作放在两行字的右边，同时占这两行：有没有按钮，卡片一样高。 */
 .quota-source-status {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
   margin-bottom: 10px;
   border: 1px solid var(--color-border-faint);
   border-radius: var(--radius-md);
@@ -8175,18 +8175,22 @@
 }
 
 .quota-source-message {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
+  display: contents;
+}
+
+.quota-source-message > :not(p) {
+  grid-area: 1 / 2 / 3;
+}
+
+.quota-source-status > .tl-fold {
+  grid-column: 1 / -1;
 }
 
 .quota-source-message p {
-  display: inline-flex;
+  display: flex;
+  grid-column: 1;
   align-items: center;
-  gap: 4px;
-  margin: 0;
+  margin: 8px 0 0;
   color: var(--color-text-secondary);
   font-size: 12px;
   line-height: 1.5;
@@ -8196,23 +8200,11 @@
   text-decoration: none;
 }
 
-.quota-source-info {
-  display: inline-flex;
-  color: var(--color-text-tertiary);
-  cursor: help;
-  border-radius: var(--radius-full);
-}
-
-.quota-source-info:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
 .quota-source-windows {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 8px 14px;
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -8245,6 +8237,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+.quota-source-window[data-level='critical'] b { color: var(--color-danger-text); }
+.quota-source-window[data-level='warn'] b { color: var(--color-warning-text); }
+
 .quota-source-window small {
   color: var(--color-text-tertiary);
   font-size: 11px;
@@ -8252,36 +8247,24 @@
 
 .quota-source-meter {
   height: 6px;
-  overflow: hidden;
-  border-radius: var(--radius-full);
-  background: var(--color-bg-elevated-2);
 }
 
-.quota-source-meter > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--color-primary);
-}
-
-.quota-source-meter[data-level='warn'] > span { background: var(--color-warning); }
-.quota-source-meter[data-level='critical'] > span { background: var(--color-danger); }
-
-.quota-source-status[data-state='read-failed'] .quota-source-meter > span,
-.quota-source-status[data-state='login-required'] .quota-source-meter > span {
+.quota-source-status[data-state='read-failed'] .quota-source-meter > i,
+.quota-source-status[data-state='login-required'] .quota-source-meter > i {
   opacity: 0.55;
 }
 
 /* 完整的 statusLine 对象是多行 JSON，必须保留换行与缩进，否则粘出去还得自己排版。 */
+/* What is about to be written has to be readable to the end, so long lines wrap. */
 .settings-code-block {
   width: 100%;
   margin: 0;
   padding: 10px 12px;
-  overflow-x: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.5;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   tab-size: 2;
 }
 

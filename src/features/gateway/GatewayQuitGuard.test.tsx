@@ -61,10 +61,12 @@ describe('退出应用前的询问', () => {
     vi.mocked(agent.restore).mockRejectedValueOnce('配置已被外部修改');
     const onNotify = await askToQuit(agent);
     fireEvent.click(await screen.findByRole('button', { name: '恢复原配置并退出' }));
-    await waitFor(() => expect(onNotify).toHaveBeenCalledWith(expect.stringMatching(/没有退出.*Codex：配置已被外部修改/)));
+    await waitFor(() => expect(onNotify).toHaveBeenCalledWith('error', expect.stringMatching(/没有退出.*Codex：配置已被外部修改/)));
     expect(api.quitApp).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '重试失败项并退出' }));
     await waitFor(() => expect(api.quitApp).toHaveBeenCalledTimes(1));
+    // 退出是成功，不弹红条。
+    expect(onNotify).toHaveBeenLastCalledWith('success', '原配置已恢复，正在退出。');
   });
 
   it('检查后没有 Agent 接着网关就直接退出', async () => {

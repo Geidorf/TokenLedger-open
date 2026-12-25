@@ -89,12 +89,13 @@ export function DashboardContextBar({
       ? t('dctx.uiRefreshedNoData', { time: formatLocalDateTime(operationTimestamp) })
       : t('dctx.noTime');
 
+  // 露出来的词只说正显示的这份数据可不可信：换时间段期间它没变，不跟着闪一下。
+  const shown = dashboardSnapshotCopy({ meta, refreshError });
+
   // U-102：来源、周期与更新时间顶栏和工具行已显示，常态标清 ⓘ 说明的是来源；快照可疑时才露出一个短状态词。
   return (
     <section className={`dashboard-context-bar is-${snapshot.tone}`} aria-label={t('dctx.aria')}>
-      {snapshot.tone === 'warning' && !heldRangeNotice && (
-        <span className="dashboard-context-flag" title={snapshot.detail}>{snapshot.label}</span>
-      )}
+      {shown.tone === 'warning' && <span className="dashboard-context-flag" title={shown.detail}>{shown.label}</span>}
       <span className="dashboard-source-label" aria-hidden="true">{t('dctx.source')}</span>
       <InfoTip label={t('dctx.info')}>
         <span className="dashboard-context-item">

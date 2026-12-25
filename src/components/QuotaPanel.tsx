@@ -1,4 +1,5 @@
-import { ChevronDown, Command, Gauge, LoaderCircle, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
+import { Command, Gauge, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
+import { ActionLabel } from './ActionLabel';
 import { useId, useState } from 'react';
 import type { QuotaProviderEnvelope, QuotaSyncStatus, QuotaWindowSnapshot } from '../types';
 import { effectiveVisibleQuotaSourceKeys } from '../hooks/useDashboardDisplayPreferences';
@@ -29,7 +30,9 @@ import {
   selectCompanyQuotaWindows,
   type QuotaDisplayGroup,
 } from '../utils/quotaDisplay';
+import { Disclosure, DisclosureChevron, DisclosureDetails, DisclosureNote } from './Disclosure';
 import { EmptyState } from './EmptyState';
+import { Meter } from './Meter';
 import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
 import { t, useLang } from '../i18n';
@@ -75,6 +78,7 @@ function WindowCard({ window, now, sharedStatus, providerCapability }: {
   const windowLabel = quotaWindowParts(window).label;
   const { values, used, remainingDisplay, effectiveStatus, hasAbsoluteValue, absoluteHeadline } = quotaWindowState(window, now);
   const statusLabel = t(effectiveStatus === 'stale' ? 'quota.status.stale' : 'quota.status.unavailable');
+  const level = effectiveStatus === 'stale' ? 'stale' : quotaLevel(remainingDisplay ?? 0);
   // 行内只放能给出结论的速度；窗口刚开始与不预测的原因只在行内详情里说明（T10.153 §5.2）。
   const pace = providerCapability && used !== null ? quotaPaceView(window, now, providerCapability) : null;
   const paceCopy = pace?.copy && pace.pace.status !== 'insufficient' ? pace.copy : null;
@@ -87,13 +91,11 @@ function WindowCard({ window, now, sharedStatus, providerCapability }: {
       </div>
       {used !== null ? (
         <>
-          <div className="quota-value-row"><b>{remainingDisplay}%</b></div>
-          <div className="quota-progress" data-level={quotaLevel(remainingDisplay ?? 0)}
+          <div className="quota-value-row" data-level={level}><b>{remainingDisplay}%</b></div>
+          <Meter percent={100 - used} level={level} className="quota-progress"
             role="progressbar" aria-label={t('quota.meterAria', { label: windowLabel })} aria-valuemin={0} aria-valuemax={100}
             aria-valuenow={remainingDisplay ?? undefined}
-            aria-valuetext={remainingDisplay === null ? undefined : t('quota.meterText', { n: remainingDisplay })}>
-            <span style={{ width: `${100 - used}%` }} />
-          </div>
+            aria-valuetext={remainingDisplay === null ? undefined : t('quota.meterText', { n: remainingDisplay })} />
         </>
       ) : hasAbsoluteValue ? (
         <div className="quota-absolute-value"><strong>{absoluteHeadline}</strong></div>
@@ -111,8 +113,11 @@ function QuotaDetails({ windows, now, label, providerCapability }: {
   /** 窗口所属 envelope 的能力；速度的方法、区间与不预测的原因放在这里（T10.153 §5.2、§10 第 3 条）。 */
   providerCapability?: QuotaProviderEnvelope['capability'];
 }) {
-  return <details className="quota-details">
-    <summary aria-label={t('quota.details.aria', { label })} title={t('quota.details.title')}><ChevronDown size={16} aria-hidden="true" /><span className="sr-only">{t('quota.details.sr')}</span></summary>
+  return <DisclosureDetails
+    className="quota-details"
+    summaryProps={{ 'aria-label': t('quota.details.aria', { label }), title: t('quota.details.title') }}
+    summary={(open) => <><DisclosureChevron open={open} /><span className="sr-only">{t('quota.details.sr')}</span></>}
+  >
     <div className="quota-details-content">
       {windows.map(window => {
         const state = quotaWindowState(window, now);
@@ -130,7 +135,7 @@ function QuotaDetails({ windows, now, label, providerCapability }: {
         </div>;
       })}
     </div>
-  </details>;
+  </DisclosureDetails>;
 }
 
 export function ProviderEmpty({
@@ -153,11 +158,7 @@ export function ProviderEmpty({
   const safeAction = validateQuotaAction(provider.providerId, provider.action);
   const showCommand = safeAction?.kind === 'show-command';
   const openUrl = safeAction?.kind === 'open-url';
-  const actionLabel = safeAction
-    ? actionBusy
-      ? t('quota.empty.copying')
-      : providerEmptyActionLabel(provider, safeAction)
-    : null;
+  const actionLabel = safeAction ? providerEmptyActionLabel(provider, safeAction) : null;
   const actionAriaLabel = safeAction
     ? actionBusy
       ? t('quota.empty.copyingAria', { name })
@@ -208,8 +209,7 @@ export function ProviderEmpty({
           onClick={performAction}
           disabled={actionBusy}
         >
-          {actionBusy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-          {actionLabel}
+          <ActionLabel now={actionBusy && { text: t('quota.empty.copying') }}>{actionLabel}</ActionLabel>
         </button>
       )}
     </div>
@@ -298,7 +298,6 @@ export function QuotaPanel({
   };
   const quotaSyncBusy = quotaSyncStatus.state === 'syncing';
   const quotaRefreshBusy = loading || quotaSyncBusy;
-  const quotaRefreshButtonLabel = t(loading ? 'quota.refresh.loading' : quotaSyncBusy ? 'quota.refresh.syncing' : 'quota.refresh');
   const quotaRefreshAriaLabel = t(loading ? 'quota.refresh.loadingAria' : quotaSyncBusy ? 'quota.refresh.syncingAria' : 'quota.refresh');
   const providerViews: QuotaProviderView[] = (providers || []).map((provider) => {
     const envelopeValid = validateQuotaProviderEnvelopeStructure(provider);
@@ -354,9 +353,7 @@ export function QuotaPanel({
             <span className="sr-only">{t('quota.panel.sr')}</span>
           </h2>
           <p className="quota-panel-subtitle">{t('quota.panel.subtitle')}</p>
-          {quotaSyncStatus.state === 'paused' && (
-            <p role="status">{t('quota.panel.paused')}</p>
-          )}
+          <DisclosureNote role="status">{quotaSyncStatus.state === 'paused' && t('quota.panel.paused')}</DisclosureNote>
         </div>
         <div className="quota-panel-actions">
           {(!error || showRecoveryActions) && (
@@ -368,13 +365,14 @@ export function QuotaPanel({
               onClick={refreshQuota}
               disabled={quotaRefreshBusy}
             >
-              <RefreshCw className={`h-4 w-4 ${quotaRefreshBusy ? 'animate-spin' : ''}`} />
-              <span className="quota-refresh-label">{quotaRefreshButtonLabel}</span>
+              <ActionLabel icon={RefreshCw} now={quotaRefreshBusy && { text: t(loading ? 'quota.refresh.loading' : 'quota.refresh.syncing') }}>
+                <span className="quota-refresh-label">{t('quota.refresh')}</span>
+              </ActionLabel>
             </button>
           )}
         </div>
       </div>
-      {error && (showRecoveryActions ? (
+      <Disclosure open={Boolean(error)}>{error && (showRecoveryActions ? (
         <div className="quota-panel-error" role="alert">
           <div className="quota-panel-error-copy">
             <strong>{t('quota.error.title')}</strong>
@@ -396,9 +394,9 @@ export function QuotaPanel({
             {hasProviderSnapshot && <span className="quota-panel-error-detail">{t('quota.error.snapshotTop')}</span>}
           </div>
         </div>
-      ))}
+      ))}</Disclosure>
       {providers.length === 0 && loading ? (
-        <div className="quota-panel-loading">{t('quota.loading')}</div>
+        <div className="quota-panel-loading tl-late" role="status">{t('quota.loading')}</div>
       ) : (
         <>
           {renderableProviders.length > 0 && (
@@ -413,24 +411,23 @@ export function QuotaPanel({
             <section
               className="quota-pending-providers"
               aria-labelledby="quota-pending-title"
-              data-expanded={pendingExpanded ? 'true' : 'false'}
             >
               <div className="quota-pending-head">
                 <h3 id="quota-pending-title">{t('quota.pending.title')}</h3>
                 <button
                   type="button"
-                  className="link-inline quota-pending-toggle"
+                  className="quota-pending-toggle"
                   aria-expanded={pendingExpanded}
                   aria-controls={pendingListId}
                   onClick={() => setPendingExpanded((value) => !value)}
                 >
                   <span>{t('quota.pending.count', { count: pendingProviders.length })}</span>
                   {t(pendingExpanded ? 'quota.pending.collapse' : 'quota.pending.expand')}
-                  <ChevronDown size={14} aria-hidden="true" />
+                  <DisclosureChevron open={pendingExpanded} size={14} />
                 </button>
               </div>
-              {pendingExpanded ? (
-                <div className="quota-pending-list" id={pendingListId}>
+              <Disclosure open={pendingExpanded} id={pendingListId}>
+                {() => <div className="quota-pending-list">
                   {pendingProviders.map((view) => (
                     <QuotaProviderCard
                       key={`${view.provider.providerId}:${view.provider.scope}`}
@@ -441,9 +438,10 @@ export function QuotaPanel({
                       onNotify={onNotify}
                     />
                   ))}
-                </div>
-              ) : (
-                <div className="quota-pending-summary" id={pendingListId}>
+                </div>}
+              </Disclosure>
+              <Disclosure open={!pendingExpanded}>
+                <div className="quota-pending-summary">
                   <span
                     className="quota-pending-summary-names"
                     title={pendingProviders.map((view) => view.name).join(' · ')}
@@ -454,17 +452,18 @@ export function QuotaPanel({
                     <button type="button" className="ghost-inline" onClick={onOpenSettings}>{t('quota.pending.authorize')}</button>
                   </div>
                 </div>
-              )}
+              </Disclosure>
             </section>
           )}
           {providers.length === 0 && !error && (
             // 冷启动会有一段安静的空窗：T10.71 移除了启动时的额度同步（避免一开机
             // 就弹钥匙串），首次后台读取改由 5 分钟周期接手。在此之前面板原本什么
             // 都不显示，用户无法区分「还没读」和「没有来源」。两种情况各给一条出路。
+            // 冷启动读第一次之前也会短暂落到这里，所以等久了才说。
             <EmptyState
               variant="inset"
               icon={Gauge}
-              className="quota-panel-cold-start"
+              className="quota-panel-cold-start tl-late"
               title={t('empty.quota.title')}
               description={t('empty.quota.description')}
             >

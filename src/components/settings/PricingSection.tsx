@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
+import { DollarSign, Download, RefreshCw, Search, X } from 'lucide-react';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import type { BusyState, ModelsDevCandidate } from '../../types';
+import { Disclosure, DisclosureChevron } from '../Disclosure';
 import { ModelsDevImportDialog } from '../ModelsDevImportDialog';
 import { PriceMigrationNotice } from './PriceMigrationNotice';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
 import { SettingsActionRow, SettingsGroup, SettingsRow, SettingsSection } from './SettingsPrimitives';
 import { localized, t } from '../../i18n';
+import { ActionLabel } from '../ActionLabel';
 
 export interface PricingSectionProps {
   pricesText: string;
@@ -133,6 +135,7 @@ export function PricingSection(props: PricingSectionProps) {
   }, [priceRows, priceSearch]);
   const pricesBusy = props.busy.prices;
   const hasPriceSnapshot = props.pricesText.trim().length > 0;
+  const firstRead = props.pricesLoading && !hasPriceSnapshot && !props.pricesLoadError;
   const resetPricesLabel = pricesBusy ? t('pricing.action.resetAria') : t('pricing.action.reset');
   const savePricesLabel = pricesBusy ? t('pricing.action.saveAria') : t('pricing.action.save');
 
@@ -180,30 +183,26 @@ export function PricingSection(props: PricingSectionProps) {
             aria-controls={pricingExpanded ? 'settings-pricing-editor' : undefined}
             onClick={() => setPricingExpanded((expanded) => !expanded)}
           >
-            <span>
-              <strong>{parsedPrices ? t('pricing.summary.models', { count: priceRows.length }) : t('pricing.summary.invalid')}</strong>
-              <small>
-                {pendingPriceCount > 0
-                  ? t('pricing.summary.pending', { count: pendingPriceCount })
-                  : t('pricing.summary.noPending')}
-              </small>
-            </span>
-            <ChevronDown className={pricingExpanded ? 'is-expanded' : ''} />
+            {firstRead ? <span><small className="tl-late" role="status">{t('pricing.load.reading')}</small></span> : (
+              <span>
+                <strong>{parsedPrices ? t('pricing.summary.models', { count: priceRows.length }) : t('pricing.summary.invalid')}</strong>
+                <small>
+                  {pendingPriceCount > 0
+                    ? t('pricing.summary.pending', { count: pendingPriceCount })
+                    : t('pricing.summary.noPending')}
+                </small>
+              </span>
+            )}
+            <DisclosureChevron open={pricingExpanded} />
           </button>
         </SettingsRow>
         <PriceTableStatusRow refreshKey={props.pricesDirty ? 'dirty' : props.pricesText} />
-        {(props.pricesLoadError || props.pricesLoading) && (
-          <div
-            className="settings-pricing-load-error"
-            role={props.pricesLoadError ? 'alert' : 'status'}
-            aria-live={props.pricesLoadError ? 'assertive' : 'polite'}
-          >
+        <Disclosure open={Boolean(props.pricesLoadError)}>
+          <div className="settings-pricing-load-error" role="alert">
             <div className="settings-pricing-load-error-copy">
-              <strong>{props.pricesLoading ? t('pricing.load.reading') : t('pricing.load.failed')}</strong>
-              {!props.pricesLoading && <span>{props.pricesLoadError}</span>}
-              {!props.pricesLoading && hasPriceSnapshot && (
-                <small>{t('pricing.load.failedHint')}</small>
-              )}
+              <strong>{t('pricing.load.failed')}</strong>
+              <span>{props.pricesLoadError}</span>
+              {hasPriceSnapshot && <small>{t('pricing.load.failedHint')}</small>}
             </div>
             <button
               className="secondary-inline"
@@ -214,12 +213,11 @@ export function PricingSection(props: PricingSectionProps) {
               aria-label={props.pricesLoading ? t('pricing.reload.ariaReading') : t('pricing.reload.aria')}
               title={props.pricesLoading ? t('pricing.reload.ariaReading') : t('pricing.reload.aria')}
             >
-              <RefreshCw className={`h-4 w-4 ${props.pricesLoading ? 'animate-spin' : ''}`} />
-              {props.pricesLoading ? t('pricing.reload.reading') : t('pricing.reload.label')}
+              <ActionLabel icon={RefreshCw} now={props.pricesLoading && { text: t('pricing.reload.reading') }}>{t('pricing.reload.label')}</ActionLabel>
             </button>
           </div>
-        )}
-        {pricingExpanded && <div className="settings-pricing-expanded" id="settings-pricing-editor">
+        </Disclosure>
+        <Disclosure open={pricingExpanded} id="settings-pricing-editor">{() => <div className="settings-pricing-expanded">
           <div className="settings-pricing-toolbar">
             <span className="settings-pricing-unit">{t('pricing.unit')}</span>
             <div ref={modeIndicatorRef} className="segmented settings-mode-toggle tl-seg" role="tablist" aria-label={t('pricing.mode.aria')}>
@@ -269,8 +267,7 @@ export function PricingSection(props: PricingSectionProps) {
                 aria-label={resetPricesLabel}
                 title={resetPricesLabel}
               >
-                <RefreshCw className={`h-4 w-4 ${pricesBusy ? 'animate-spin' : ''}`} />
-                {pricesBusy ? t('pricing.action.resetting') : t('pricing.action.reset')}
+                <ActionLabel icon={RefreshCw} now={pricesBusy && { text: t('pricing.action.resetting') }}>{t('pricing.action.reset')}</ActionLabel>
               </button>
             </div>
           </div>
@@ -387,12 +384,7 @@ export function PricingSection(props: PricingSectionProps) {
               aria-describedby={props.pricesError ? 'price-editor-error' : undefined}
             />
           )}
-          {props.pricesError && (
-            <p className="form-error" id="price-editor-error">
-              {props.pricesError}
-            </p>
-          )}
-          <SettingsActionRow busy={pricesBusy}>
+          <SettingsActionRow busy={pricesBusy} error={props.pricesError} errorId="price-editor-error">
             <button
               className="primary-inline"
               type="button"
@@ -402,12 +394,11 @@ export function PricingSection(props: PricingSectionProps) {
               aria-label={savePricesLabel}
               title={savePricesLabel}
             >
-              {pricesBusy && <RefreshCw className="h-4 w-4 animate-spin" />}
-              {pricesBusy ? t('pricing.action.saving') : t('pricing.action.save')}
+              <ActionLabel now={pricesBusy && { text: t('pricing.action.saving') }}>{t('pricing.action.save')}</ActionLabel>
             </button>
           </SettingsActionRow>
           </div>
-        </div>}
+        </div>}</Disclosure>
       </SettingsGroup>
       {modelsDevTarget && (
         <ModelsDevImportDialog

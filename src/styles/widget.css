@@ -2,8 +2,10 @@
    窗口的透明、圆角、阴影与按板式定尺寸归 T10.193（方案 §6.5）；这里只画窗口里的这张卡。
    设置页「桌面挂件」的静态预览也用这套样式（`.widget-root.is-preview`）。 */
 html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'] #root {
-  height: 100%; min-height: 0; overflow: hidden; background: transparent;
+  height: 100%; min-height: 0; overflow: hidden;
 }
+/* 卡片后面的底色只由 index.html 定：从第一帧起就对，样式到了也不再换一次。 */
+html[data-view='widget'] body, html[data-view='widget'] #root { background: transparent; }
 
 /* ── 卡片令牌（方案 §6.3）：按卡片自己的主题取值，与主窗口主题无关。深色为默认。 ── */
 .widget-root {
@@ -63,7 +65,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
   border-radius: var(--wl-radius);
   box-shadow: inset 0 0 0 1px var(--wl-hair);
   font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 400;
-  user-select: none; -webkit-user-select: none;
+  -webkit-user-select: none; user-select: none;
 }
 .widget-root *, .widget-root *::before, .widget-root *::after { box-sizing: border-box; }
 .widget-root[data-mode='desktop'] { cursor: grab; }
@@ -80,8 +82,9 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 /* 小屏高缩放下窗口会被截到工作区高度（widget_window::fit_size_to_work_area），此时整张面板纵向滚动，底部快捷开关仍够得到。 */
 .widget-root[data-layout='panel'] { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .wl-card { position: relative; display: flex; flex-direction: column; flex: none; height: var(--wl-card-h, 100%); min-width: 0; padding: 16px 18px; }
-/* 托盘挂件：顶栏（12px 上边距 + 30px）替掉卡片顶部 16px 内边距，整体比桌面小组件高 26px。 */
-.widget-root[data-mode='popover'] .wl-card { height: calc(var(--wl-card-h, 100%) - 16px); padding-top: 0; }
+/* 托盘挂件：顶栏（12px 上边距 + 30px）替掉卡片顶部 16px 内边距，整体比桌面小组件高 26px。
+   下边距收 4px 让给顶栏与内容之间：标题和圆环不贴着范围分段，上下边距也都是 12px。 */
+.widget-root[data-mode='popover'] .wl-card { height: calc(var(--wl-card-h, 100%) - 16px); padding-top: 4px; padding-bottom: 12px; }
 /* 桌面小组件：22px 圆角、1px 内描边（沿用上面 .widget-root 的 inset box-shadow）、不画外阴影
    （窗口本身 shadow(false) + transparent(true)，角上露出真实桌面，T10.193，方案 §6.5）。 */
 .widget-root[data-mode='desktop'] { --wl-radius: 22px; }
@@ -107,7 +110,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
       图例一行时多出的 18px 均匀摊进各段间距（space-between），折成两行时正好用完。 ── */
 .wl-card[data-layout='usage'] { justify-content: space-between; }
 .wl-hero { display: flex; flex: none; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 6px; }
-.wl-hero-main { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.wl-hero-main { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 70px; }
 .wl-hero-num { font-size: 44px; line-height: 45px; }
 .wl-hero-main .wl-chip { margin-top: 6px; }
 .wl-hero-side { display: flex; flex: none; flex-direction: column; align-items: flex-end; text-align: right; }
@@ -132,7 +135,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-tools { flex: none; margin-top: 12px; }
 .wl-tools-bar { display: flex; gap: 2px; height: 8px; border-radius: var(--radius-xs); }
 .wl-tools.is-empty .wl-tools-bar { background: var(--wl-track); }
-.wl-tools-bar > i { flex: 0 1 0; min-width: 2px; height: 8px; border-radius: var(--radius-xs); }
+.wl-tools-bar > i { flex: 0 1 0; min-width: 2px; height: 8px; border-radius: var(--radius-xs); transition: flex-grow var(--motion-indicator) var(--ease-out-expo); }
 .wl-legend { display: flex; flex-wrap: wrap; gap: 3px 12px; max-height: 33px; margin: 8px 0 0; padding: 0; overflow: hidden; color: var(--wl-text); font-size: 11px; line-height: 15px; list-style: none; font-variant-numeric: tabular-nums; }
 .wl-legend li { display: flex; align-items: center; min-width: 0; max-width: 100%; white-space: nowrap; }
 .wl-legend li > i { flex: none; width: 8px; height: 8px; margin-right: 5px; border-radius: 3px; }
@@ -148,13 +151,16 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 /* 窗口名最多两行（「Claude · Claude Pro / Max 5 小时」这类长名），两行正好 44px 圆环高。
    只在空格处折行（不把「本月」拆成「本 / 月」），一个词本身放不下时才在词内断开。 */
 .wl-mini .wl-who { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 14px; word-break: keep-all; overflow-wrap: anywhere; }
+/* 来源与窗口之间的点画在空格上：一行放不下时行尾的空格会收掉，点跟着不见，不剩一个孤零零的「·」。 */
+.wl-dot { word-spacing: 7px; background: radial-gradient(circle, currentColor 0.7px, transparent 1.1px) center no-repeat; }
 .wl-mini .wl-st { margin-top: 1px; }
 
 /* ── 圆环（方案 §5.2）：环 = 可用百分比，按档位只用 primary / warning / danger；环心数字不染色。 ── */
 .wl-ring { position: relative; display: block; flex: none; }
 .wl-ring svg { display: block; }
 .wl-ring-track { fill: none; stroke: var(--wl-track); }
-.wl-ring-arc { fill: none; stroke: var(--wl-ok); stroke-linecap: round; }
+.wl-ring-arc { fill: none; stroke: var(--wl-ok); stroke-linecap: round; transition: stroke-dasharray var(--motion-indicator) var(--ease-out-expo); }
+.wl-ring-arc[data-empty] { stroke-linecap: butt; }
 .wl-ring[data-level='warn'] .wl-ring-arc { stroke: var(--wl-warn); }
 .wl-ring[data-level='critical'] .wl-ring-arc { stroke: var(--wl-danger); }
 /* 历史快照：弧改用轴线灰（“淡化”），环外写「待刷新」（DESIGN §6.4）。 */
@@ -187,7 +193,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 
 /* ── 额度总览 364×272：14 + 标题 16 + 10 + 两行 × 100（64 + 6 + 15 + 1 + 14）+ 12 + 16 = 268。 ── */
 .wl-card[data-layout='quota'] { padding-top: 14px; }
-.widget-root[data-mode='popover'] .wl-card[data-layout='quota'] { padding-top: 0; }
+.widget-root[data-mode='popover'] .wl-card[data-layout='quota'] { padding-top: 4px; }
 .wl-quota-grid { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; margin: 10px 0 0; padding: 0; list-style: none; }
 .wl-cell { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
 .wl-cell .wl-who { margin-top: 6px; overflow: hidden; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
@@ -196,9 +202,10 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 
 /* ── 单行消耗 364×104：有效 Token + 胶囊 │ 118px 预估费用，内容区 72px 里竖直居中。 ── */
 .wl-card[data-layout='compact'] { flex-direction: row; align-items: center; gap: 16px; }
-.wl-compact-main { flex: 1 1 auto; min-width: 0; }
+.wl-compact-main { position: relative; flex: 1 1 auto; min-width: 0; }
 .wl-compact-num { font-size: 34px; line-height: 35px; }
-.wl-compact-main > .wl-meta { margin-top: 2px; }
+/* 只在出错、旧快照或读得久时才有的一行：挂在数字下面，来去都不把数字顶上顶下。 */
+.wl-compact-main > .wl-meta { position: absolute; top: 100%; right: 0; left: 0; margin-top: 2px; }
 .wl-compact-side { flex: none; width: 118px; min-width: 0; }
 .wl-compact-cost { margin-top: 6px; font-size: 22px; line-height: 23px; }
 
@@ -213,7 +220,7 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
   --color-text-muted: var(--wl-text-3);
   --color-danger: var(--wl-danger);
 }
-.widget-root[data-mode='popover'] .wl-card[data-layout='routing'] { padding-top: 0; }
+.widget-root[data-mode='popover'] .wl-card[data-layout='routing'] { padding-top: 4px; }
 .wl-routing { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; min-height: 0; }
 
 /* ── 额度提示（读取中 / 没有可读额度 / 钉住的来源读不到）。 ── */
@@ -230,14 +237,13 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 /* ── 托盘挂件顶栏：范围分段 + 四个图标。视觉 30px，命中区 44×44（GLB-03）。 ── */
 .wl-bar { position: relative; z-index: var(--z-raised); display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 8px; height: 42px; padding: 12px 18px 0; }
 .wl-seg { display: flex; flex: none; padding: 2px; border-radius: 9px; background: var(--wl-seg); --seg-bg: var(--wl-seg-on); --seg-shadow: var(--wl-seg-on-shadow); --seg-radius: var(--radius-button); }
-.wl-seg-btn { position: relative; display: block; min-width: 44px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-button); background: transparent; color: var(--wl-text-3); font: inherit; font-size: 12px; font-weight: 500; line-height: 26px; text-align: center; white-space: nowrap; cursor: pointer; transition: color var(--motion-hover) var(--ease-out-quart); }
+.wl-seg-btn { position: relative; display: block; min-width: 44px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-button); background: transparent; color: var(--wl-text-3); font: inherit; font-size: 12px; font-weight: 500; line-height: 26px; text-align: center; white-space: nowrap; cursor: pointer; }
 /* 命中区向上扩到窗口顶边、向下扩 4px：44 高，不压下面的标题行。 */
 .wl-seg-btn::after { content: ''; position: absolute; top: -14px; right: 0; bottom: -4px; left: 0; }
 .wl-seg-btn[aria-pressed='true'], .wl-seg-btn[data-active='true'] { color: var(--wl-text); }
 .wl-seg:not(.tl-seg) .wl-seg-btn[data-active='true'] { background: var(--wl-seg-on); box-shadow: var(--wl-seg-on-shadow); }
 .wl-icons { display: flex; flex: none; gap: 14px; }
-.wl-icon-btn { position: relative; display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--wl-text-2); cursor: pointer; transition: background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart); }
-.wl-icon-btn:active:not(:disabled) { transform: scale(var(--press-scale-icon)); }
+.wl-icon-btn { position: relative; display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--wl-text-2); cursor: pointer; }
 .wl-icon-btn::after { content: ''; position: absolute; inset: -7px; }
 .wl-bar .wl-icon-btn::after { top: -12px; bottom: -2px; }
 .wl-icon-btn:hover { background: var(--wl-hover); color: var(--wl-text); }
@@ -308,9 +314,11 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
   --color-text-muted: var(--wl-text-3);
   --color-danger: var(--wl-danger);
 }
-.widget-root[data-mode='popover'] .wl-card[data-layout='panel'] { padding-top: 0; }
-.wl-card[data-layout='panel'] > .wl-hr { margin: 12px 0; }
+.widget-root[data-mode='popover'] .wl-card[data-layout='panel'] { padding-top: 4px; padding-bottom: 14px; }
+.wl-card[data-layout='panel'] .wl-hr { margin: 12px 0; }
 .wl-panel-usage, .wl-panel-quota { flex: none; }
+/* 还在读额度时先占好四条的位置，读到后下面的网关不被推开。 */
+.wl-panel-quota[data-kind='loading'] { min-height: 163px; }
 .wl-panel-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 6px; }
 .wl-panel-hero-main { display: flex; flex-direction: column; min-width: 0; }
 .wl-panel-cost { font-size: 32px; line-height: 34px; }
@@ -334,6 +342,9 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-qbar-tail { flex: none; color: var(--wl-text-3); font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wl-panel-quota .wl-notice { min-height: 44px; margin-top: 8px; }
 
+/* 网关这一段占满中间；没有它时空着，快捷开关始终在底部。展开、收起途中高度由脚本给。 */
+.wl-panel-live { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.wl-panel-live[data-moving] { flex-grow: 0; }
 .wl-panel-gateway { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .wl-gw-state { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--wl-text-2); font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wl-gw-state > i { width: 7px; height: 7px; border-radius: 50%; background: var(--wl-text-3); }
@@ -341,7 +352,9 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-gw-state[data-tone='warn'] { color: var(--wl-warn-text); }
 .wl-gw-state[data-tone='warn'] > i { background: var(--wl-warn); }
 .wl-panel-stage { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; min-height: 0; margin-top: 4px; overflow: hidden; }
-.wl-panel-stage .rs-stage svg { max-height: 132px; }
+/* 有几条就给几条的高度，放不下时整张舞台缩小，不切掉首尾的节点。 */
+.wl-panel-stage .rs-stage { display: flex; flex: 0 1 132px; min-height: 0; }
+.wl-panel-stage .rs-stage svg { height: 100%; }
 /* 舞台自带的说明句在面板里由下面的「最近路由」列表代替；保留给读屏。 */
 .wl-panel-stage .rs-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .wl-recent { display: flex; flex: none; flex-direction: column; gap: 3px; margin: 6px 0 0; padding: 0; list-style: none; }
@@ -352,14 +365,14 @@ html[data-view='widget'], html[data-view='widget'] body, html[data-view='widget'
 .wl-recent-path { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--wl-text-2); text-overflow: ellipsis; white-space: nowrap; }
 .wl-recent .wl-meta { flex: none; }
 
-.wl-toggles { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.wl-toggle { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: var(--radius-lg); background: var(--wl-seg); color: var(--wl-text-3); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; transition: background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart), transform var(--motion-press) var(--ease-out-quart); }
-.wl-toggle:active:not(:disabled) { transform: scale(var(--press-scale)); }
-.wl-toggle:hover:not(:disabled) { background: var(--wl-hover); }
+.wl-toggles { display: grid; flex: none; grid-auto-columns: minmax(max-content, 1fr); grid-auto-flow: column; gap: 8px; margin-top: auto; padding-top: 12px; }
+.wl-toggle { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: var(--radius-lg); background: var(--wl-seg); color: var(--wl-text-3); font: inherit; font-size: 12px; line-height: 16px; text-align: start; cursor: pointer; }
+.wl-toggle-icon { width: 15px; height: 15px; }
+.wl-toggle:hover:not(:disabled) { background: color-mix(in srgb, var(--wl-text) 12%, transparent); }
 .wl-toggle[data-on='true'] { background: color-mix(in srgb, var(--wl-ok) 16%, transparent); color: var(--wl-text); }
+.wl-toggle[data-on='true']:hover:not(:disabled) { background: color-mix(in srgb, var(--wl-ok) 24%, transparent); }
 .wl-toggle[data-on='true'] svg { color: var(--wl-ok); }
 .wl-toggle:disabled { cursor: default; }
-.wl-toggle[data-pending='true'] { opacity: 0.6; }
 .wl-toggle-label { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .wl-toggle-state { flex: none; color: var(--wl-text-3); font-size: 11px; }
 .wl-toggle[data-on='true'] .wl-toggle-state { color: var(--wl-ok); font-weight: 600; }

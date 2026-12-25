@@ -28,7 +28,7 @@ export function ToolStrip({ activeTools, showTotalTokens, onToolClick }: ToolStr
         return (
           <button
             key={tool.name}
-            className="tool-chip tl-press"
+            className="tool-chip"
             type="button"
             onClick={() => onToolClick?.(tool)}
             aria-label={t('toolStrip.openDashboard', { name: label })}
@@ -51,7 +51,7 @@ export function ToolStrip({ activeTools, showTotalTokens, onToolClick }: ToolStr
               )}
             </div>
             <div className="tool-chip-value num">{formatTokens(val)}</div>
-            <div style={{ fontSize: '11px', color: 'var(--color-text-caption)', marginTop: 2 }}>
+            <div className="tool-chip-count">
               {t('toolStrip.recordCount', { count: formatNum(tool.requests) })}
             </div>
           </button>

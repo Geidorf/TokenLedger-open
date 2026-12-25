@@ -51,8 +51,11 @@
   height: 14px;
 }
 
-.segmented button:hover:not(.active):not([aria-pressed='true']):not([aria-selected='true'])::before {
-  background: transparent;
+/* An option that is not the chosen one comes up to full ink under the pointer, or
+   while the menu it opened is showing. */
+.segmented button:hover,
+.segmented button[aria-expanded='true'] {
+  color: var(--color-text-primary);
 }
 
 /* Page toolbars: controls straight on the page. */
@@ -269,6 +272,11 @@
   padding: 13px 16px 12px;
 }
 
+/* 请求页上下两张卡都从 20px 起，中间这条跟着对齐。 */
+.details-summary > div {
+  padding-inline: var(--space-5);
+}
+
 .behavior-stat-icon {
   display: none;
 }
@@ -364,7 +372,6 @@
   inset: 6px 0;
   border-radius: var(--radius-button);
   pointer-events: none;
-  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .app-shell .mw-btn.is-ghost::before {

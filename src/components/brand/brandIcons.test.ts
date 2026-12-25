@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CUSTOM_BRAND_SVGS,
   availableBrandIconIds,
+  brandIconHtml,
   brandIconSvg,
   fallbackProviderIconKind,
   resolveBrandIconKey,
@@ -74,5 +75,11 @@ describe('品牌图标登记表', () => {
       expect(key, rawName).not.toBeNull();
       expect(brandIconSvg(key), rawName).toBeTruthy();
     }
+  });
+
+  it('同一个图标一直给同一个对象，列表重新渲染时不把 SVG 再解析一遍', () => {
+    expect(brandIconHtml('kimi')?.__html).toBe(brandIconSvg('kimi'));
+    expect(brandIconHtml('kimi')).toBe(brandIconHtml('kimi'));
+    expect(brandIconHtml('no-such-vendor')).toBeUndefined();
   });
 });

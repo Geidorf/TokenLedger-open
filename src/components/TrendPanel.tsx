@@ -4,13 +4,13 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Banknote,
-  ChevronDown,
   GitCompareArrows,
   Layers,
   Minus,
   TrendingUp,
 } from 'lucide-react';
 import { memo, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { Disclosure, DisclosureChevron, DisclosureDetails } from './Disclosure';
 import { EChart } from './EChart';
 import { describeMetricChange, type MetricChange } from '../utils/metricChange';
 import {
@@ -27,6 +27,7 @@ import {
 } from '../utils/format';
 import type { DataScope, RangeKey, StatsData, ToolStat, TrendPoint, UsageComparison } from '../types';
 import { colorsForToolsInView } from '../types';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useTheme } from '../hooks/useTheme';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
@@ -52,6 +53,7 @@ import {
   describePeriodForecast,
   type ForecastMetricKey,
 } from '../utils/forecast';
+import { scrollToElement } from '../utils/scrollToElement';
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { computeUnitCostUsd, formatUnitCost, unitCostDescription, unitCostLabel, unitCostUnavailable } from '../utils/unitCost';
 import { InfoTip } from './InfoTip';
@@ -160,6 +162,15 @@ function TrendKpiCell({ cell }: { cell: TrendKpiCellModel }) {
   );
 }
 
+/** 变化写在格子的右边缘：多出一项、几格一起变窄时，它从原来的位置滑过来，不是一帧跳到新的右边。 */
+function changeFollows(cell: Element, was: DOMRect, now: DOMRect, timing: KeyframeAnimationOptions) {
+  const change = cell.querySelector<HTMLElement>('.comparison-kpi-main > strong');
+  const line = change?.parentElement;
+  if (!change || !line || change.offsetLeft + change.offsetWidth < line.offsetLeft + line.offsetWidth - 1) return;
+  const midway = Number(getComputedStyle(change).transform.split(',')[4] ?? 0);
+  change.animate([{ transform: `translateX(${was.width - now.width + midway}px)` }, { transform: 'none' }], timing);
+}
+
 /** 方法句已经点名指标时（“有效 Token 预测不可得”“费用预测不可得”）不再重复指标名。 */
 function mentionsMetric(text: string, metric: ForecastMetricKey): boolean {
   return text.includes(t(metric === 'tokens' ? 'trend.mentions.tokens' : 'trend.mentions.cost'));
@@ -194,11 +205,13 @@ interface ForecastLineModel {
 /** 一行周期末预测：“预测”标签、数值、粗略范围与方法同时可见（D2），计算细节在行内展开；读屏读规则层的整句。 */
 function ForecastLine({ line }: { line: ForecastLineModel }) {
   return (
-    <details className="trend-forecast group min-w-0 basis-full">
-      <summary
-        aria-label={line.ariaLabel}
-        className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md text-xs text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
-      >
+    <DisclosureDetails
+      className="trend-forecast min-w-0 basis-full"
+      summaryProps={{
+        'aria-label': line.ariaLabel,
+        className: 'flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md text-xs text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden',
+      }}
+      summary={(open) => <>
         <span className="badge badge-subtle">{t('forecast.tag')}</span>
         <span className="font-medium">{line.title}</span>
         {line.metricLabel && <span>{line.metricLabel}</span>}
@@ -208,11 +221,12 @@ function ForecastLine({ line }: { line: ForecastLineModel }) {
         {line.caveats.map((caveat) => <span key={caveat} className="text-tertiary">{caveat}</span>)}
         <span className="inline-flex items-center gap-0.5 text-tertiary underline decoration-dotted underline-offset-2">
           {t('trend.howCalculated')}
-          <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" aria-hidden="true" />
+          <DisclosureChevron open={open} size={12} />
         </span>
-      </summary>
+      </>}
+    >
       <p className="mb-1 max-w-[72ch] text-xs leading-relaxed text-secondary">{line.detail}</p>
-    </details>
+    </DisclosureDetails>
   );
 }
 
@@ -255,7 +269,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
     if (!button) return;
     setTrack(next);
     button.focus({ preventScroll: true });
-    panelRef.current?.scrollIntoView({ block: 'start' });
+    scrollToElement(panelRef.current);
   }, []);
   const { effective } = useTheme();
   const theme = getChartThemeTokens();
@@ -1063,6 +1077,12 @@ function TrendPanelComponent(props: TrendPanelProps) {
     lang,
   ]);
 
+  // 双轨对比多出一项时，另外两项滑开让位；卡片长高一截，图一步到位，后面的卡片滑开。
+  // 本月的预测也从一行变成两行，整块指标跟着往下移，里面的几项只算自己挪的那一截。
+  const kpisRef = useRef<HTMLDivElement>(null);
+  const kpiKeys = kpiCells.map((cell) => cell.key).join();
+  useMovedItems(kpisRef, kpiKeys, { nested: true, resized: changeFollows });
+  useMovedItems(panelRef, kpiKeys, { follow: 'after' });
   const showViewToggle = !!comparison && dayBuckets;
   const showStrip = !!comparison && (showViewToggle || forecastLines.length > 0);
   // 没有同期对比时只绘制 Token；保留用户的对比视角偏好，但不把它写成当前图表指标。
@@ -1158,12 +1178,12 @@ function TrendPanelComponent(props: TrendPanelProps) {
       </div>
 
       {comparison && (
-        <div className={`comparison-kpis ${kpiCells.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="region" aria-label={t('trend.kpiAria')}>
+        <div ref={kpisRef} className={`comparison-kpis ${kpiCells.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="region" aria-label={t('trend.kpiAria')}>
           {kpiCells.map((cell) => <TrendKpiCell key={cell.key} cell={cell} />)}
         </div>
       )}
 
-      {showStrip && (
+      <Disclosure open={showStrip} ready={Boolean(comparison)} className="trend-insight-fold">
         <div className="trend-insight-strip is-justified" role="region" aria-label={t('trend.stripAria')}>
           <div className="trend-insight-strip-group min-w-0 flex-1">
             {forecastLines.map((line) => <ForecastLine key={line.key} line={line} />)}
@@ -1190,7 +1210,7 @@ function TrendPanelComponent(props: TrendPanelProps) {
             </div>
           )}
         </div>
-      )}
+      </Disclosure>
 
       {comparisonContextNotes.length > 0 && contextNotesAlert && (
         <aside className="trend-context-notes" aria-label={t('trend.contextAria')}>

@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { motionTiming } from '../utils/motion';
 import { placeCostHelp } from './CostHelpButton';
 import '../styles/infoTip.css';
 
@@ -30,6 +31,10 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
   // 只有再次主动点按才收起，不能把首次点击当作关闭。
   const [mode, setMode] = useState<'closed' | 'preview' | 'pressed'>('closed');
   const open = mode !== 'closed';
+  // 收起后还在淡出的那一小段也算在场，走完才回到 hidden。不能用 visibility 代替：
+  // 它会传给里面的分段，读屏就算不出描述了。
+  const [present, setPresent] = useState(false);
+  if (open && !present) setPresent(true);
   const touch = useRef(false);
   const [placement, setPlacement] = useState<CSSProperties>();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -40,10 +45,22 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
   const hide = useCallback(() => setMode('closed'), []);
 
   useLayoutEffect(() => {
-    if (!open) {
+    if (open || !present) return undefined;
+    const rest = () => {
+      setPresent(false);
       setPlacement(undefined);
+    };
+    const fade = motionTiming();
+    if (!fade) {
+      rest();
       return undefined;
     }
+    const timer = window.setTimeout(rest, fade.duration);
+    return () => window.clearTimeout(timer);
+  }, [open, present]);
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
     const place = () => {
       const button = buttonRef.current;
       const tip = tipRef.current;
@@ -108,7 +125,7 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
         id={tipId}
         role="tooltip"
         className="tl-info-bubble info-tip-bubble"
-        hidden={!open}
+        hidden={!present}
         data-open={open && placement ? 'true' : undefined}
         style={placement}
       >

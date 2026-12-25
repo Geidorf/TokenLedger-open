@@ -25,7 +25,7 @@ afterEach(() => vi.useRealTimers());
 describe('首屏额度摘要', () => {
   it('耗尽和所剩无几时不把可用比例条抬到 4%', () => {
     show([provider([windowFixture('a', 100), windowFixture('b', 99)])]);
-    const meters = document.querySelectorAll('.quota-highlight-meter > span');
+    const meters = document.querySelectorAll('.quota-highlight-meter > i');
     expect(meters[0]).toHaveStyle({ transform: 'translateX(-100%)' });
     expect(meters[1]).toHaveStyle({ transform: 'translateX(-99%)' });
   });

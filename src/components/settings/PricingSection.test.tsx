@@ -173,7 +173,7 @@ describe('PricingSection', () => {
     expect(onReloadPrices).toHaveBeenCalledTimes(1);
   });
 
-  it('价格表读取中显示持续状态并锁定重试', () => {
+  it('第一次读价格表只说正在读取，不画成出错，也不先说价格表无效', () => {
     render(
       <PricingSection
         pricesText=""
@@ -190,8 +190,50 @@ describe('PricingSection', () => {
       />,
     );
 
-    const reloadButton = screen.getByRole('button', { name: '正在读取价格表' });
     expect(screen.getByRole('status')).toHaveTextContent('正在读取价格表');
-    expect(reloadButton).toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('价格表需修复')).toBeNull();
+  });
+
+  it('保存后重读价格表时不另外冒出读取提示', () => {
+    render(
+      <PricingSection
+        pricesText={JSON.stringify({ 'gpt-5-codex': { input: 1, output: 2 } })}
+        pricesError=""
+        pricesLoadError=""
+        pricesLoading
+        pricesDirty={false}
+        busy={busyState()}
+        onPricesChange={vi.fn()}
+        onReloadPrices={vi.fn()}
+        onSavePrices={vi.fn()}
+        onResetPrices={vi.fn()}
+        onImportModelsDevPrice={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /1 个模型/ })).toBeInTheDocument();
+    expect(screen.queryByText('正在读取价格表…')).toBeNull();
+  });
+
+  it('读取失败后重试时错误留在原处，重试按钮锁定', () => {
+    render(
+      <PricingSection
+        pricesText=""
+        pricesError=""
+        pricesLoadError="读取价格表失败: database is locked"
+        pricesLoading
+        pricesDirty={false}
+        busy={busyState()}
+        onPricesChange={vi.fn()}
+        onReloadPrices={vi.fn()}
+        onSavePrices={vi.fn()}
+        onResetPrices={vi.fn()}
+        onImportModelsDevPrice={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('database is locked');
+    expect(screen.getByRole('button', { name: '正在读取价格表' })).toBeDisabled();
   });
 });

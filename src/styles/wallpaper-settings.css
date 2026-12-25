@@ -11,18 +11,18 @@
 .wallpaper-mode-options input {accent-color:var(--color-primary);margin-top:4px;}
 .wallpaper-mode-options strong {display:block;font-size:14px;font-weight:600;color:var(--color-text-primary);}
 .wallpaper-mode-options small {display:block;font-size:12px;line-height:1.6;margin-top:5px;color:var(--color-text-secondary);}
-.wallpaper-mode-options:disabled label {opacity:.55;cursor:default;}
+.wallpaper-mode-options:disabled label {cursor:default;}
 .wallpaper-mode-options label:has(:focus-visible) {outline:2px solid var(--color-primary);outline-offset:3px;}
 .wallpaper-note {padding:12px 20px;margin:0;}
 .wallpaper-actions {display:flex;flex-wrap:wrap;gap:10px;padding:8px 20px 18px;}
 .wallpaper-actions button {min-height:44px;}
 .wallpaper-preview {margin:4px 20px 8px;}
 .wallpaper-preview-frame {position:relative;width:100%;max-width:560px;overflow:hidden;border:1px solid var(--color-border);border-radius:var(--radius-lg);background:#0b0f16;}
-.wallpaper-preview-frame img {display:block;width:100%;height:100%;object-fit:cover;}
+.wallpaper-preview-frame img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;}
 .wallpaper-preview figcaption {margin-top:8px;font-size:12px;color:var(--color-text-secondary);}
 /* The stage is laid out at the real screen size and scaled down, so the live
    wallpaper's viewport units are remapped to the stage with container units. */
-.wallpaper-preview-stage {position:absolute;top:0;left:0;transform-origin:0 0;container-type:size;pointer-events:none;background:radial-gradient(120% 90% at 20% 10%,#4a5566 0%,#2b323d 55%,#1c2129 100%);}
+.wallpaper-preview-stage {position:absolute;top:0;left:0;transform-origin:0 0;container-type:size;pointer-events:none;animation:tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;background:radial-gradient(120% 90% at 20% 10%,#4a5566 0%,#2b323d 55%,#1c2129 100%);}
 .wallpaper-preview-stage .live-wallpaper {width:100cqw;min-height:100cqh;}
 .wallpaper-preview-stage .live-wallpaper__reading-layer {width:min(520px,calc(100cqw - 48px));margin:clamp(48px,8cqh,120px) 0 0 clamp(36px,7cqw,160px);padding:clamp(18px,2cqw,28px);}
 .wallpaper-preview-stage .live-wallpaper__time {font-size:clamp(54px,6cqw,88px);}

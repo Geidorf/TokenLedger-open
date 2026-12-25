@@ -1,5 +1,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
+import { AlertCircle, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
+import { ActionLabel, IconSwap, SpinIcon } from './ActionLabel';
+import { Disclosure, DisclosureChevron, DisclosureRow } from './Disclosure';
 import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
 import type { CustomDateRange, DataScope, DayDrillCopy, DetailFilters, EntityKind, LogHistoryItem, RangeKey, UsageDetailsResponse } from '../types';
@@ -10,6 +12,11 @@ import { toolDisplayName } from '../utils/toolDisplayName';
 import { formatCacheReuse, formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens, splitCostAtCents } from '../utils/format';
 import { outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeControlLabel } from '../utils/rangeDisplay';
+import { useAwaited } from '../hooks/useAwaited';
+import { useDisclosure } from '../hooks/useDisclosure';
+import { useExitTransition } from '../hooks/useExitTransition';
+import { useHeldScroll } from '../hooks/useHeldScroll';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useTheme } from '../hooks/useTheme';
 import { FilterMultiSelect } from './FilterMultiSelect';
 import { BrandIcon } from './brand/BrandIcon';
@@ -22,10 +29,11 @@ import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
 import { getLang, t, useLang } from '../i18n';
 import { prefersReducedMotion } from '../utils/motion';
+import { isFar } from '../utils/scrollToElement';
 
 type SessionCopyState = {
   id: string;
-  status: 'copying' | 'copied' | 'failed';
+  status: 'copying' | 'retrying' | 'copied' | 'failed';
 };
 
 interface LogsTableProps {
@@ -98,6 +106,8 @@ interface LogRowActions {
 interface LogRowProps {
   log: LogHistoryItem;
   rowKey: string;
+  /** 后台刚读到的新行，出现时短暂高亮。 */
+  fresh: boolean;
   expanded: boolean;
   toolColor: string;
   machineSelected: boolean;
@@ -127,6 +137,91 @@ function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>):
   return `${log.id}-${log.sessionId}-${log.timestamp}`;
 }
 
+/** 展开行里的内容；收着的行不画它。 */
+function LogRowDetail({ log, scope, detailsGranularity, sessionCopyStatus, actions }: Pick<LogRowProps, 'log' | 'scope' | 'detailsGranularity' | 'sessionCopyStatus' | 'actions'>) {
+  useLang();
+  const copied = sessionCopyStatus === 'copied';
+  const copying = sessionCopyStatus === 'copying' || sessionCopyStatus === 'retrying';
+  // 再试一次期间，上一次没成的说明还写着，有了结果再换。
+  const copyFailed = sessionCopyStatus === 'failed' || sessionCopyStatus === 'retrying';
+  return (
+    <>
+      <div className="log-detail-grid">
+        <div><span>{t('logs.detail.input')}</span><strong>{formatNum(log.inputTokens)}</strong></div>
+        <div><span>{t('logs.detail.output')}</span><strong>{formatNum(log.outputTokens)}</strong></div>
+        {cacheDetailMetrics(log).map((metric) => (
+          <div key={metric.kind}>
+            <span>{t(CACHE_METRIC_LABEL_KEY[metric.kind])}</span>
+            <strong>{formatNum(metric.tokens)}</strong>
+          </div>
+        ))}
+        {(() => {
+          const hit = provenCacheReuse(log);
+          return hit === null ? null : <div><span>{t('logs.cacheHit')}</span><strong>{formatCacheReuse(hit)}</strong></div>;
+        })()}
+        {(() => {
+          const speed = outputTokensPerSecond(log.outputTokens, log.latencyMs);
+          return log.latencyMs ? (
+            <>
+              <div><span>{t('logs.detail.latency')}</span><strong>{formatLatency(log.latencyMs)}</strong></div>
+              {speed !== null && <div title={t('logs.speed.title')}><span>{t('logs.speed')}</span><strong>{speed.toFixed(1)} tok/s</strong></div>}
+            </>
+          ) : null;
+        })()}
+        <div><span>{t('logs.records')}</span><strong>{formatNum(log.requests || 1)}</strong></div>
+        <div><span>{t('logs.detail.granularity')}</span><strong>{rowGranularityLabel(log, { granularity: detailsGranularity })}</strong></div>
+        <div><span>{t('logs.detail.source')}</span><strong>{t(recordSourceLabelKey(log))}</strong></div>
+        {log.provider && <div className="log-detail-wide"><span>{t('logs.detail.provider')}</span><code title={log.provider}>{log.provider}</code></div>}
+        <div className="log-detail-wide"><span>{t('logs.detail.modelId')}</span><code title={log.model}>{log.model}</code></div>
+        {scope === 'local' && (
+          <div className="log-detail-wide"><span>Session ID</span><code title={log.sessionId || '—'}>{log.sessionId || '—'}</code></div>
+        )}
+        <div className="log-detail-wide"><span>{t('logs.detail.fullTime')}</span><code title={log.timestamp}>{log.timestamp}</code></div>
+        <ContextComposition log={log} />
+      </div>
+      <div className="log-detail-actions">
+        <span className="flex flex-wrap items-center gap-2">
+          {scope === 'local' && isRealSessionId(log.sessionId) && (
+            <button className="ghost-inline" type="button" aria-label={t('sessionDetail.openAria', { id: log.sessionId })} onClick={() => openSessionDetail({ sessionId: log.sessionId, tool: log.tool })}>{t('sessionDetail.open')}</button>
+          )}
+          {scope === 'local' && log.sessionId && Number.isSafeInteger(log.id) && log.id > 0 && ['claude', 'codex'].includes(log.tool.toLowerCase()) && (
+            <button className="ghost-inline" type="button" onClick={() => actions.analyze({ id: log.id, sessionId: log.sessionId, tool: log.tool })}>{t('logs.analyze')}</button>
+          )}
+        </span>
+        {scope !== 'local' && log.sessionId && <span className="text-xs text-muted">{t('logs.analyzeElsewhere')}</span>}
+        {isEstimatedLogItem(log) && <span className="estimated-badge">{t('logs.estimated')}</span>}
+        {/* 写在按钮左边的空位里：按钮留在原处，好再按一次。 */}
+        {copyFailed && <span className="log-session-copy-hint tl-arrive">{t('logs.copy.failedHint')}</span>}
+        {scope === 'local' && log.sessionId && (
+          <button
+            className="ghost-inline"
+            type="button"
+            aria-label={t(copying ? 'logs.copy.busy' : copyFailed ? 'logs.copy.failedAria' : copied ? 'logs.copy.done' : 'logs.copy.action')}
+            title={copying ? t('logs.copy.busy') : copyFailed ? t('logs.copy.failedTitle') : log.sessionId}
+            disabled={copying}
+            aria-busy={copying || undefined}
+            onClick={() => { if (!copying) actions.copySession(log.sessionId!); }}
+          >
+            <ActionLabel
+              icon={Copy}
+              now={copying
+                ? { text: t('logs.copy.busyShort') }
+                : copied
+                  ? { text: t('logs.copy.doneShort'), icon: Check, tone: 'success' }
+                  : copyFailed && { text: t('logs.copy.failedShort'), icon: AlertCircle, tone: 'danger' }}
+            >
+              {t('logs.copy.action')}
+            </ActionLabel>
+          </button>
+        )}
+        <span className="sr-only" role="status" aria-live="polite">
+          {copying ? t('logs.copy.busy') : copied ? t('logs.copy.done') : copyFailed ? t('logs.copy.failedStatus') : ''}
+        </span>
+      </div>
+    </>
+  );
+}
+
 /**
  * 一条明细及其展开行。只接收这一行用到的值，搜索框打字、展开别的行、
  * 「加载更多」追加新行时，已画好的行不再重新渲染（行数上千时每次按键原本要重算全部行）。
@@ -134,6 +229,7 @@ function logRowKey(log: Pick<LogHistoryItem, 'id' | 'sessionId' | 'timestamp'>):
 const LogRow = memo(function LogRow({
   log,
   rowKey,
+  fresh,
   expanded,
   toolColor,
   machineSelected,
@@ -146,10 +242,9 @@ const LogRow = memo(function LogRow({
   // Memoized rows subscribe on their own so a language switch still repaints them.
   useLang();
   const machine = log.machineId || 'localhost';
-  const cacheMetrics = cacheDetailMetrics(log);
   return (
     <>
-      <tr className={expanded ? 'log-row-expanded' : ''}>
+      <tr className={[fresh && 'is-fresh', expanded && 'log-row-expanded'].filter(Boolean).join(' ')}>
         <td className="log-mobile-summary">
           <div className="log-mobile-summary-topline">
             <button
@@ -218,9 +313,8 @@ const LogRow = memo(function LogRow({
             title={machineSelected ? t('logs.machine.removeTitle', { machine }) : t('logs.machine.addTitle', { machine })}
           >
             <span className="machine-filter-surface">
-              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+              <IconSwap icon={Monitor} to={Check} active={machineSelected} className="h-3.5 w-3.5" />
               <span className="machine-filter-label">{machine}</span>
-              {machineSelected && <Check className="machine-filter-check h-3 w-3" aria-hidden="true" />}
             </span>
           </button>
         </td>
@@ -232,102 +326,13 @@ const LogRow = memo(function LogRow({
             aria-label={expanded ? t('logs.row.collapse') : t('logs.row.expand')}
             onClick={() => actions.toggleExpanded(rowKey)}
           >
-            {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            <DisclosureChevron open={expanded} />
           </button>
         </td>
       </tr>
-      {expanded && (
-        <tr className="log-detail-row">
-          <td colSpan={10}>
-            <div className="log-detail-grid">
-              <div><span>{t('logs.detail.input')}</span><strong>{formatNum(log.inputTokens)}</strong></div>
-              <div><span>{t('logs.detail.output')}</span><strong>{formatNum(log.outputTokens)}</strong></div>
-              {cacheMetrics.map((metric) => (
-                <div key={metric.kind}>
-                  <span>{t(CACHE_METRIC_LABEL_KEY[metric.kind])}</span>
-                  <strong>{formatNum(metric.tokens)}</strong>
-                </div>
-              ))}
-              {(() => {
-                const hit = provenCacheReuse(log);
-                return hit === null ? null : <div><span>{t('logs.cacheHit')}</span><strong>{formatCacheReuse(hit)}</strong></div>;
-              })()}
-              {(() => {
-                const speed = outputTokensPerSecond(log.outputTokens, log.latencyMs);
-                return log.latencyMs ? (
-                  <>
-                    <div><span>{t('logs.detail.latency')}</span><strong>{formatLatency(log.latencyMs)}</strong></div>
-                    {speed !== null && <div title={t('logs.speed.title')}><span>{t('logs.speed')}</span><strong>{speed.toFixed(1)} tok/s</strong></div>}
-                  </>
-                ) : null;
-              })()}
-              <div><span>{t('logs.records')}</span><strong>{formatNum(log.requests || 1)}</strong></div>
-              <div><span>{t('logs.detail.granularity')}</span><strong>{rowGranularityLabel(log, { granularity: detailsGranularity })}</strong></div>
-              <div><span>{t('logs.detail.source')}</span><strong>{t(recordSourceLabelKey(log))}</strong></div>
-              {log.provider && <div className="log-detail-wide"><span>{t('logs.detail.provider')}</span><code title={log.provider}>{log.provider}</code></div>}
-              <div className="log-detail-wide"><span>{t('logs.detail.modelId')}</span><code title={log.model}>{log.model}</code></div>
-              {scope === 'local' && (
-                <div className="log-detail-wide"><span>Session ID</span><code title={log.sessionId || '—'}>{log.sessionId || '—'}</code></div>
-              )}
-              <div className="log-detail-wide"><span>{t('logs.detail.fullTime')}</span><code title={log.timestamp}>{log.timestamp}</code></div>
-              <ContextComposition log={log} />
-            </div>
-            <div className="log-detail-actions">
-              <span className="flex flex-wrap items-center gap-2">
-                {scope === 'local' && isRealSessionId(log.sessionId) && (
-                  <button className="ghost-inline" type="button" aria-label={t('sessionDetail.openAria', { id: log.sessionId })} onClick={() => openSessionDetail({ sessionId: log.sessionId, tool: log.tool })}>{t('sessionDetail.open')}</button>
-                )}
-                {scope === 'local' && log.sessionId && Number.isSafeInteger(log.id) && log.id > 0 && ['claude', 'codex'].includes(log.tool.toLowerCase()) && (
-                  <button className="ghost-inline" type="button" onClick={() => actions.analyze({ id: log.id, sessionId: log.sessionId, tool: log.tool })}>{t('logs.analyze')}</button>
-                )}
-              </span>
-              {scope !== 'local' && log.sessionId && <span className="text-xs text-muted">{t('logs.analyzeElsewhere')}</span>}
-              {isEstimatedLogItem(log) && <span className="estimated-badge">{t('logs.estimated')}</span>}
-              {scope === 'local' && log.sessionId && (
-                (() => {
-                  const isSessionCopying = sessionCopyStatus === 'copying';
-                  const isSessionCopyFailed = sessionCopyStatus === 'failed';
-                  const isSessionCopied = sessionCopyStatus === 'copied';
-                  return <button
-                    className={`ghost-inline log-session-copy-action${isSessionCopyFailed ? ' is-failed' : ''}${isSessionCopied ? ' is-success' : ''}`}
-                    type="button"
-                    aria-label={isSessionCopying
-                      ? t('logs.copy.busy')
-                      : isSessionCopyFailed
-                        ? t('logs.copy.failedAria')
-                        : isSessionCopied
-                          ? t('logs.copy.done')
-                          : t('logs.copy.action')}
-                    title={isSessionCopying ? t('logs.copy.busy') : isSessionCopyFailed ? t('logs.copy.failedTitle') : log.sessionId}
-                    disabled={isSessionCopying}
-                    aria-busy={isSessionCopying || undefined}
-                    onClick={() => { if (!isSessionCopying) actions.copySession(log.sessionId!); }}
-                  >
-                    {isSessionCopying
-                      ? <LoaderCircle className="h-4 w-4 animate-spin" />
-                      : isSessionCopied
-                        ? <Check className="h-4 w-4" />
-                        : <Copy className="h-4 w-4" />}
-                    {isSessionCopying ? t('logs.copy.busyShort') : isSessionCopied ? t('logs.copy.doneShort') : isSessionCopyFailed ? t('logs.copy.failedShort') : t('logs.copy.action')}
-                  </button>;
-                })()
-              )}
-              <span className="sr-only" role="status" aria-live="polite">
-                {sessionCopyStatus === 'copying'
-                  ? t('logs.copy.busy')
-                  : sessionCopyStatus === 'copied'
-                    ? t('logs.copy.done')
-                    : sessionCopyStatus === 'failed'
-                      ? t('logs.copy.failedStatus')
-                      : ''}
-              </span>
-              {sessionCopyStatus === 'failed' && (
-                <span className="log-session-copy-hint">{t('logs.copy.failedHint')}</span>
-              )}
-            </div>
-          </td>
-        </tr>
-      )}
+      <DisclosureRow open={expanded} colSpan={10} className="log-detail-row">
+        <LogRowDetail log={log} scope={scope} detailsGranularity={detailsGranularity} sessionCopyStatus={sessionCopyStatus} actions={actions} />
+      </DisclosureRow>
     </>
   );
 });
@@ -428,7 +433,7 @@ function DetailSearch({
           title={detailSearch.ariaLabel}
           aria-busy={detailSearch.busy || undefined}
         >
-          {detailSearch.label}
+          <ActionLabel now={detailSearch.busy && { text: detailSearch.label }}>{t('logs.search.label')}</ActionLabel>
         </button>
       </div>
     </form>
@@ -436,8 +441,8 @@ function DetailSearch({
 }
 
 function AppliedFilters({
-  filters, loading, onFilterChange,
-}: Pick<LogsTableProps, 'filters' | 'loading' | 'onFilterChange'>) {
+  filters, onFilterChange,
+}: Pick<LogsTableProps, 'filters' | 'onFilterChange'>) {
   const dimensions = [
     ['tools', t('logs.col.tool'), filters.tools],
     ['models', t('logs.col.model'), filters.models],
@@ -445,15 +450,16 @@ function AppliedFilters({
     ['providers', t('logs.account.label'), filters.providers ?? []],
     ['search', t('logs.search.title'), filters.search ? [filters.search] : []],
   ] as const;
+  const chips = useRef<HTMLDivElement>(null);
+  useMovedItems(chips, dimensions.map(([key, , values]) => `${key}:${values.join()}`).join('|'));
   return (
-    <div className="detail-recovery-filters tl-scrollbar" role="group" aria-label={t('logs.filter.aria')}>
+    <div ref={chips} className="detail-recovery-filters tl-scrollbar" role="group" aria-label={t('logs.filter.aria')}>
       {dimensions.map(([key, label, values]) => values.map((value) => (
         <button
           key={`${key}:${value}`}
           type="button"
           className="detail-recovery-chip"
           aria-label={`${t('logs.filter.clear')} · ${t('multiselect.triggerAria', { label, summary: value })}`}
-          disabled={loading}
           onClick={() => onFilterChange(key, key === 'search' ? '' : values.filter((item) => item !== value))}
         >
           <span>{label}</span>
@@ -467,6 +473,10 @@ function AppliedFilters({
 
 /** 离顶部这么近就算没滚动。 */
 const AT_TOP_PX = 8;
+
+/** 露出这么高才算看得见第一条记录；停在卡片开头时，上方留一点空。 */
+const FIRST_ROW_PX = 64;
+const PANEL_MARGIN_PX = 12;
 
 /** 页面的滚动容器在外壳里，见 App.tsx。 */
 function scroller(): HTMLElement | null {
@@ -505,31 +515,61 @@ export function LogsTable({
   const [analysisRecord, setAnalysisRecord] = useState<SessionAnalysisRecord | null>(null);
   const [sessionCopyState, setSessionCopyState] = useState<SessionCopyState | null>(null);
   const [searchRevision, setSearchRevision] = useState(0);
+  const pageRef = useRef<HTMLDivElement>(null);
+  useHeldScroll(pageRef, details);
   const filterPanelRef = useRef<HTMLElement>(null);
+  // 只有手机宽度下筛选才能收起；更宽时这几格一直在，样式不理会这里的开合。
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const { region: filtersRef, present: filtersPresent } = useDisclosure<HTMLDivElement>(mobileFiltersOpen);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const tableScrollCueRef = useRef<HTMLButtonElement>(null);
-  const [hasMoreTableColumns, setHasMoreTableColumns] = useState(false);
+  // 表格比窗口宽时「向右查看」一直占着那一行，滚到头只淡出：后面的「导出 CSV」不跟着换位置。
+  const [tableColumns, setTableColumns] = useState<'fit' | 'end' | 'more'>('fit');
+  const hasMoreTableColumns = tableColumns === 'more';
 
   useEffect(() => { setAnalysisRecord(null); }, [scope]);
 
   // 后台来了新记录：人停在第一页顶部、没展开也没翻页时直接换上；否则一动不动，只给提示，点了再换。
+  // 换上时新到的行短暂高亮，下面的行让开，和请求日志的尾随一样。
+  const rowsRef = useRef<HTMLTableSectionElement>(null);
+  const [arrival, setArrival] = useState<{ list: UsageDetailsResponse | null; keys: ReadonlySet<string>; batch: number }>({ list: null, keys: new Set(), batch: 0 });
+  useMovedItems(rowsRef, String(arrival.batch));
+  const takeUpdate = () => {
+    if (!update) return;
+    const shown = new Set(details?.items.map(logRowKey));
+    const keys = new Set(update.items.map(logRowKey).filter((key) => !shown.has(key)));
+    setArrival(({ batch }) => ({ list: update, keys, batch: batch + 1 }));
+    onApplyUpdate?.();
+  };
   const showUpdate = () => {
     setExpandedKey(null);
-    onApplyUpdate?.();
-    scroller()?.scrollTo({ top: 0 });
-    filterPanelRef.current?.focus({ preventScroll: true });
+    takeUpdate();
+    const box = scroller();
+    const rows = rowsRef.current;
+    const panel = rows?.closest('section');
+    if (!box || !rows || !panel) return;
+    const topOf = (element: Element) => box.scrollTop + element.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    // 窄窗里回到页首还看不到记录，就停在表格这张卡的开头：按下去要看的是新到的行。
+    const top = topOf(rows) + FIRST_ROW_PX <= box.clientHeight ? 0 : topOf(panel) - PANEL_MARGIN_PX;
+    box.scrollTo({ top, behavior: prefersReducedMotion() || isFar(box.scrollTop - top) ? 'auto' : 'smooth' });
+    (top ? tableWrapRef : filterPanelRef).current?.focus({ preventScroll: true });
   };
   const undisturbed = useRef(false);
   undisturbed.current = expandedKey === null
     && !loadingMore
     && (details?.items.length ?? 0) <= (update?.items.length ?? 0);
-  const applyUpdate = useRef(onApplyUpdate);
-  applyUpdate.current = onApplyUpdate;
-  // 绘制之前就换好，不让提示闪一下。
+  const take = useRef(takeUpdate);
+  take.current = takeUpdate;
+  const [offered, setOffered] = useState(false);
+  // 绘制之前就定下来：能直接换上的，提示不闪一下。
   useLayoutEffect(() => {
-    if (update && undisturbed.current && (scroller()?.scrollTop ?? 0) <= AT_TOP_PX) applyUpdate.current?.();
+    const quiet = undisturbed.current && (scroller()?.scrollTop ?? 0) <= AT_TOP_PX;
+    setOffered(update !== null && !quiet);
+    if (quiet) take.current();
   }, [update]);
+  const pillShown = offered && update !== null;
+  const pillRef = useRef<HTMLButtonElement>(null);
+  useExitTransition(pillRef, pillShown);
   const newRecords = Math.max(0, (update?.totalCount ?? 0) - (details?.totalCount ?? 0));
 
   // 「已复制」1.6 秒后自动消失；换行再复制时随状态一起换掉计时器，不会误清后一行。
@@ -556,7 +596,7 @@ export function LogsTable({
       const settle = (status: SessionCopyState['status']) => {
         if (attempt === latestCopy.current) setSessionCopyState({ id: sessionId, status });
       };
-      settle('copying');
+      setSessionCopyState((last) => ({ id: sessionId, status: last?.id === sessionId && last.status === 'failed' ? 'retrying' : 'copying' }));
       try {
         if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
         await navigator.clipboard.writeText(sessionId);
@@ -577,16 +617,17 @@ export function LogsTable({
   useEffect(() => {
     const element = tableWrapRef.current;
     if (!element) {
-      setHasMoreTableColumns(false);
+      setTableColumns('fit');
       return undefined;
     }
 
     const update = () => {
       const hasMore = element.scrollWidth - element.clientWidth - element.scrollLeft > 2;
       if (!hasMore && document.activeElement === tableScrollCueRef.current) {
-        element.focus();
+        // 表格比一屏还高：交出焦点时不能把整页带走。
+        element.focus({ preventScroll: true });
       }
-      setHasMoreTableColumns(hasMore);
+      setTableColumns(hasMore ? 'more' : element.scrollWidth - element.clientWidth > 2 ? 'end' : 'fit');
     };
     update();
     element.addEventListener('scroll', update, { passive: true });
@@ -644,12 +685,31 @@ export function LogsTable({
   const facets = details?.availableFilters || { tools: [], models: [], machines: [] };
   const summary = details?.filteredSummary;
   const summaryOutputSpeed = summary?.timedRequests ? outputTokensPerSecond(summary.timedOutputTokens, summary.timedLatencyMs) : null;
-  const granularityLabel = detailGranularityLabel(details);
+  const summaryCells = [
+    { label: <>{t('logs.details.matchedRows')}<InfoTip label={t('logs.summary.matched')}>{t('logs.details.rowHint')}</InfoTip></>, value: summary && formatNum(details?.totalCount || 0) },
+    { label: t('logs.effectiveTokens'), value: summary && formatTokens(effectiveTokenTotal(summary.inputTokens, summary.outputTokens)) },
+    { label: t('logs.records'), value: summary && formatNum(summary.totalRequests) },
+    { label: t('logs.summary.cost'), value: summary && formatEstimatedUsd(summary.totalCost) },
+    { label: t('logs.cacheHit'), title: t('logs.summary.hitTitle'), value: summary && formatCacheReuse(provenCacheReuse(summary)) },
+    ...(summary && summaryOutputSpeed !== null ? [{
+      label: t('logs.speed'),
+      title: t('logs.summary.speedTitle', { count: formatNum(summary.timedRequests || 0) }),
+      value: `${summaryOutputSpeed.toFixed(1)} tok/s`,
+    }] : []),
+  ];
+  // 条件刚换、新结果还没到时旧行留在原位；页头写的是下面这些行的时间段，不是刚选的那一段。
+  const held = (loading && details !== null) || undefined;
+  const waiting = loading && !details;
+  const arrived = useAwaited(waiting) ? 'tl-arrive' : undefined;
+  const shownRange = details?.meta?.query;
+  const rangeLabel = shownRange
+    ? rangeControlLabel(shownRange.range, shownRange.start && shownRange.end ? { start: shownRange.start, end: shownRange.end } : null, t('rangeName.custom'))
+    : rangeControlLabel(range, customRange, t('rangeName.custom'));
   const detailRetry = detailActionCopy('retry', loading);
   const detailLoadMore = detailActionCopy('loadMore', loadingMore);
 
   return (
-    <div className="content-stack details-page">
+    <div ref={pageRef} className="content-stack details-page">
       <div className="page-heading">
         <div>
           {hasPageTitle
@@ -661,35 +721,41 @@ export function LogsTable({
         </div>
         <div className="details-context-badges" aria-label={t('logs.scopeAria')}>
           <span>{scope === 'cloud' ? t('logs.scope.cloud') : t('logs.scope.local')}</span>
-          <span>{rangeControlLabel(range, customRange, t('rangeName.custom'))}</span>
-          <span>{granularityLabel}</span>
+          <span>{rangeLabel}</span>
+          {/* 第一次读到之前按最常见的说法占住宽度，不出声，也不把左边两枚推来推去。 */}
+          <span className="tl-fade" data-open={details ? '' : undefined}>
+            {details ? detailGranularityLabel(details) : t(scope === 'cloud' ? 'granularity.cloudHour' : 'granularity.logAggregate')}
+          </span>
         </div>
       </div>
 
-      {dayDrill && onReturnFromDayDrill && (
-        <div className="details-day-drill" role="group" aria-label={t('logs.drill.aria', { day: dayDrill.day })}>
-          <CalendarDays className="details-day-drill-icon h-4 w-4" aria-hidden="true" />
-          <span className="details-day-drill-text">
-            {t('logs.drill.viewing', { day: dayDrill.day })}
-            <span className="details-day-drill-origin">{t('logs.drill.from', { origin: dayDrill.origin })}</span>
-          </span>
-          <button
-            type="button"
-            className="secondary-inline details-day-drill-return"
-            onClick={onReturnFromDayDrill}
-            aria-label={dayDrill.returnAriaLabel}
-            title={dayDrill.returnAriaLabel}
-          >
-            <Undo2 className="h-4 w-4" aria-hidden="true" />
-            {dayDrill.returnLabel}
-          </button>
-        </div>
-      )}
+      {/* 换了时间段或筛选，这一条就过时了：收起来，不把下面整页一帧提上去。 */}
+      <Disclosure open={Boolean(dayDrill && onReturnFromDayDrill)}>
+        {() => dayDrill && (
+          <div className="details-day-drill" role="group" aria-label={t('logs.drill.aria', { day: dayDrill.day })}>
+            <CalendarDays className="details-day-drill-icon h-4 w-4" aria-hidden="true" />
+            <span className="details-day-drill-text">
+              {t('logs.drill.viewing', { day: dayDrill.day })}
+              <span className="details-day-drill-origin">{t('logs.drill.from', { origin: dayDrill.origin })}</span>
+            </span>
+            <button
+              type="button"
+              className="secondary-inline details-day-drill-return"
+              onClick={onReturnFromDayDrill}
+              aria-label={dayDrill.returnAriaLabel}
+              title={dayDrill.returnAriaLabel}
+            >
+              <Undo2 className="h-4 w-4" aria-hidden="true" />
+              {dayDrill.returnLabel}
+            </button>
+          </div>
+        )}
+      </Disclosure>
 
       <section
         ref={filterPanelRef}
         tabIndex={-1}
-        className={`panel detail-filter-panel${mobileFiltersOpen ? ' is-mobile-filters-open' : ''}`}
+        className={`panel detail-filter-panel${filtersPresent ? ' is-mobile-filters-open' : ''}`}
         aria-label={t('logs.filter.aria')}
         aria-busy={loading || undefined}
       >
@@ -711,39 +777,39 @@ export function LogsTable({
             >
               <Filter className="h-4 w-4" aria-hidden="true" />
               {mobileFiltersOpen ? t('logs.filter.collapse') : t('logs.filter.expand')}
-              <ChevronDown className={`detail-filter-toggle-icon${mobileFiltersOpen ? ' is-open' : ''}`} aria-hidden="true" />
+              <DisclosureChevron open={mobileFiltersOpen} />
             </button>
             <button
               className="ghost-inline"
               type="button"
               onClick={clearFilters}
-              disabled={activeFilterCount === 0 || loading}
+              disabled={activeFilterCount === 0}
             >
               <RotateCcw className="h-4 w-4" />
               {t('logs.filter.clear')}
             </button>
           </div>
         </div>
-        <div id="detail-filter-controls" className="detail-filter-grid">
+        <div ref={filtersRef} id="detail-filter-controls" className="detail-filter-grid tl-fold" inert={filtersPresent && !mobileFiltersOpen}>
           <FilterMultiSelect
             label={t('logs.col.tool')}
             values={filters.tools}
             options={facets.tools}
-            disabled={loading}
+            disabled={waiting}
             onChange={(values) => onFilterChange('tools', values)}
           />
           <FilterMultiSelect
             label={t('logs.col.model')}
             values={filters.models}
             options={facets.models}
-            disabled={loading}
+            disabled={waiting}
             onChange={(values) => onFilterChange('models', values)}
           />
           <FilterMultiSelect
             label={t('logs.col.machine')}
             values={filters.machines}
             options={facets.machines}
-            disabled={loading}
+            disabled={waiting}
             onChange={(values) => onFilterChange('machines', values)}
           />
           <DetailSearch
@@ -754,14 +820,13 @@ export function LogsTable({
             onFilterChange={onFilterChange}
           />
         </div>
-        {!!details?.items.length && activeFilterCount > accountFilter.length && (
+        <Disclosure open={!!details?.items.length && activeFilterCount > accountFilter.length}>
           <AppliedFilters
             filters={{ ...filters, providers: [] }}
-            loading={loading}
             onFilterChange={removeFilter}
           />
-        )}
-        {accountFilter.length > 0 && (
+        </Disclosure>
+        <Disclosure open={accountFilter.length > 0}>
           <div className="detail-account-filter" role="group" aria-label={t('logs.account.aria')}>
             <span className="detail-filter-label">{t('logs.account.label')}</span>
             {accountFilter.map((provider) => (
@@ -771,7 +836,6 @@ export function LogsTable({
                   type="button"
                   aria-label={t('logs.account.removeAria', { provider })}
                   title={t('logs.account.removeTitle')}
-                  disabled={loading}
                   onClick={() => onFilterChange('providers', accountFilter.filter((item) => item !== provider))}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -780,44 +844,26 @@ export function LogsTable({
             ))}
             <span className="detail-account-note">{t('logs.account.note')}</span>
           </div>
-        )}
+        </Disclosure>
       </section>
 
-      {summary && (
-        <div className="details-summary" aria-live="polite">
-          <div>
-            <span>{t('logs.details.matchedRows')}<InfoTip label={t('logs.summary.matched')}>{t('logs.details.rowHint')}</InfoTip></span>
-            <strong>{formatNum(details?.totalCount || 0)}</strong>
-          </div>
-          <div>
-            <span>{t('logs.effectiveTokens')}</span>
-            <strong>{formatTokens(effectiveTokenTotal(summary.inputTokens, summary.outputTokens))}</strong>
-          </div>
-          <div>
-            <span>{t('logs.records')}</span>
-            <strong>{formatNum(summary.totalRequests)}</strong>
-          </div>
-          <div>
-            <span>{t('logs.summary.cost')}</span>
-            <strong>{formatEstimatedUsd(summary.totalCost)}</strong>
-          </div>
-          <div title={t('logs.summary.hitTitle')}>
-            <span>{t('logs.cacheHit')}</span>
-            <strong>{formatCacheReuse(provenCacheReuse(summary))}</strong>
-          </div>
-          {summaryOutputSpeed !== null && (
-            <div title={t('logs.summary.speedTitle', { count: formatNum(summary.timedRequests || 0) })}>
-              <span>{t('logs.speed')}</span>
-              <strong>{summaryOutputSpeed.toFixed(1)} tok/s</strong>
+      {/* 读失败时没有数字可写，收起来；再试一次期间也不先撑开，免得把按下的按钮推走。 */}
+      <Disclosure open={Boolean(summary || (waiting && !error))}>{() => (
+        <div className="details-summary tl-held" data-held={held} aria-live="polite">
+          {summaryCells.map(({ label, title, value }, index) => (
+            <div key={index} title={title}>
+              <span>{label}</span>
+              {/* 第一次读取时先占住位置，数字到了不把下面的表推下去。 */}
+              {value === undefined ? <strong aria-hidden="true">&nbsp;</strong> : <strong className={arrived}>{value}</strong>}
             </div>
-          )}
+          ))}
           <p className="details-summary-note">{t('logs.details.rowRelation')}</p>
         </div>
-      )}
+      )}</Disclosure>
 
       <div className="logs-update" role="status">
-        {update && (
-          <button type="button" className="logs-update-button" onClick={showUpdate}>
+        {pillShown && (
+          <button ref={pillRef} type="button" className="logs-update-button" onClick={showUpdate}>
             <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
             {newRecords > 0 ? t('logs.update.new', { count: formatNum(newRecords) }) : t('logs.update.changed')}
           </button>
@@ -832,7 +878,7 @@ export function LogsTable({
           </div>
           <button
             ref={tableScrollCueRef}
-            className={`log-table-scroll-cue${hasMoreTableColumns ? ' is-visible' : ''}`}
+            className={`log-table-scroll-cue${tableColumns === 'fit' ? '' : ' is-visible'}`}
             type="button"
             aria-label={t('logs.table.moreAria')}
             title={t('logs.table.moreAria')}
@@ -846,7 +892,7 @@ export function LogsTable({
             {t('logs.table.more')}
           </button>
           {details && (
-            <div className="logs-result-count">
+            <div className="logs-result-count tl-held" data-held={held}>
               <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
               {onExportCsv && exportCount > 0 && (
                 <span id={exportHintId} className="logs-export-scope">
@@ -865,14 +911,13 @@ export function LogsTable({
               aria-describedby={exportCount > 0 ? exportHintId : undefined}
               title={t('logs.export.title')}
             >
-              {exporting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-              {exporting ? t('logs.export.busy') : t('logs.export.action')}
+              <ActionLabel icon={Download} now={exporting && { text: t('logs.export.busy') }}>{t('logs.export.action')}</ActionLabel>
             </button>
           )}
         </div>
 
         {error && !details ? (
-          <div className="details-state details-state-error" role="alert">
+          <div className="details-state details-state-error tl-arrive" role="alert">
             <strong>{t('logs.error.title')}</strong>
             <span>{error}</span>
             <button
@@ -884,12 +929,11 @@ export function LogsTable({
               title={detailRetry.ariaLabel}
               aria-busy={detailRetry.busy || undefined}
             >
-              <RotateCcw className={`h-4 w-4 ${detailRetry.busy ? 'animate-spin' : ''}`} />
-              {detailRetry.label}
+              <ActionLabel icon={RotateCcw} now={detailRetry.busy && { text: detailRetry.label }}>{t('logs.retry.label')}</ActionLabel>
             </button>
           </div>
-        ) : loading && !details ? (
-          <div className="details-state" role="status" aria-live="polite">
+        ) : waiting ? (
+          <div className="details-state tl-late" role="status" aria-live="polite">
             <LoaderCircle className="h-5 w-5 animate-spin" />
             <span>{t('logs.reading')}</span>
           </div>
@@ -897,13 +941,13 @@ export function LogsTable({
           <EmptyState variant="inset" icon={FolderSearch} title={t('logs.empty.title')} description={t('logs.empty.description')}>
             {onScan && (
               <button className="primary-inline" type="button" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}>
-                <RefreshCw className={`h-4 w-4 ${scanBusy ? 'animate-spin' : ''}`} />
+                <SpinIcon icon={RefreshCw} busy={scanBusy} />
                 {t('logs.empty.scan')}
               </button>
             )}
           </EmptyState>
         ) : !details || details.items.length === 0 ? (
-          <div className="details-state detail-recovery">
+          <div className="details-state detail-recovery tl-held" data-held={held}>
             <SearchX className="detail-recovery-icon" aria-hidden="true" />
             <strong role="status">{t('logs.noMatch.title')}</strong>
             <span>{t('logs.noMatch.hint')}</span>
@@ -911,10 +955,9 @@ export function LogsTable({
               <>
                 <AppliedFilters
                   filters={filters}
-                  loading={loading}
                   onFilterChange={removeFilter}
                 />
-                <button className="secondary-inline" type="button" disabled={loading} onClick={clearFilters}>
+                <button className="secondary-inline" type="button" onClick={clearFilters}>
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   {t('logs.noMatch.reset')}
                 </button>
@@ -923,7 +966,7 @@ export function LogsTable({
           </div>
         ) : (
           <>
-            <div className="log-table-shell">
+            <div className={`tl-drawer-frame tl-held ${arrived ?? ''}`} data-held={held}>
               <div
                 ref={tableWrapRef}
                 id="detail-log-table"
@@ -947,7 +990,7 @@ export function LogsTable({
                     <th scope="col"><span className="sr-only">{t('logs.col.expand')}</span></th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody ref={rowsRef}>
                   {details.items.map((log) => {
                     const rowKey = logRowKey(log);
                     return (
@@ -955,6 +998,7 @@ export function LogsTable({
                         key={rowKey}
                         log={log}
                         rowKey={rowKey}
+                        fresh={arrival.list === details && arrival.keys.has(rowKey)}
                         expanded={expandedKey === rowKey}
                         toolColor={toolColors.get(log.tool.toLowerCase()) ?? colorForTool(log.tool, 0, effective)}
                         machineSelected={filters.machines.includes(log.machineId || 'localhost')}
@@ -982,8 +1026,7 @@ export function LogsTable({
                   title={detailLoadMore.busy ? t('logs.more.retryBusyAria') : t('logs.more.retryAria')}
                   aria-busy={detailLoadMore.busy || undefined}
                 >
-                  {detailLoadMore.busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-                  {detailLoadMore.busy ? t('logs.loading') : t('logs.more.retry')}
+                  <ActionLabel icon={RotateCcw} now={detailLoadMore.busy && { text: t('logs.loading') }}>{t('logs.more.retry')}</ActionLabel>
                 </button>
               </div>
             )}
@@ -998,8 +1041,7 @@ export function LogsTable({
                   title={detailLoadMore.ariaLabel}
                   aria-busy={detailLoadMore.busy || undefined}
                 >
-                  {detailLoadMore.busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ChevronDown className="h-4 w-4" />}
-                  {detailLoadMore.label}
+                  <ActionLabel icon={ChevronDown} now={detailLoadMore.busy && { text: detailLoadMore.label }}>{t('logs.more.label')}</ActionLabel>
                 </button>
               </div>
             )}

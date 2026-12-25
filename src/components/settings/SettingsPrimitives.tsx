@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { ChevronDown, ShieldCheck } from 'lucide-react';
+import { Children, isValidElement, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { ShieldCheck, Trash2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { Disclosure, DisclosureChevron, DisclosureNote } from '../Disclosure';
+import { Switch } from '../Switch';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { t, useLang } from '../../i18n';
 import { watchOutsidePress } from '../../utils/outsidePress';
+import { isOnScreen, scrollToElement } from '../../utils/scrollToElement';
 
 interface SettingsSectionProps {
   id: string;
@@ -58,10 +62,18 @@ interface SettingsRowProps {
   hint?: string;
   hintId?: string;
   icon?: LucideIcon;
-  children: React.ReactNode;
+  /** 省略时这一行只有一句话：不留控件的位置，说明用满整行。 */
+  children?: React.ReactNode;
   danger?: boolean;
   wideControl?: boolean;
   busy?: boolean;
+}
+
+/** 说明换了说法、行数跟着变时，高度滑过去：下面的行不一下跳开。 */
+function RowHint({ id, text }: { id?: string; text: string }) {
+  const line = useRef<HTMLDivElement>(null);
+  useMovedItems(line, text, { follow: true });
+  return <div ref={line} className="settings-row-hint" id={id}>{text}</div>;
 }
 
 export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger, wideControl, busy: rowBusy }: SettingsRowProps) {
@@ -78,11 +90,23 @@ export function SettingsRow({ label, hint, hintId, icon: Icon, children, danger,
         )}
         <div className="min-w-0">
           <div className="settings-row-label">{label}</div>
-          {hint && <div className="settings-row-hint" id={hintId}>{hint}</div>}
+          {hint && <RowHint id={hintId} text={hint} />}
         </div>
       </div>
-      <div className="settings-row-control">{children}</div>
+      {children && <div className="settings-row-control">{children}</div>}
     </div>
+  );
+}
+
+/**
+ * 一列东西空着时的那一行。读到之前先照它占好位置、不出声：读完真是空的，下面的卡片一动不动。
+ */
+export function SettingsEmptyRow({ loaded, empty, className = '', ...row }: SettingsRowProps & { loaded: boolean; empty: boolean; className?: string }) {
+  return (
+    <>
+      {!loaded && <div className={`${className} invisible`} aria-hidden="true"><SettingsRow {...row} /></div>}
+      <Disclosure className={className} open={loaded && empty} ready={loaded}><SettingsRow {...row} /></Disclosure>
+    </>
   );
 }
 
@@ -99,30 +123,55 @@ interface SettingsToggleRowProps {
 export function SettingsToggleRow({ label, hint, icon, checked, disabled, busy = false, onChange }: SettingsToggleRowProps) {
   useLang();
   const hintId = useId();
-  const actionLabel = busy ? t('settings.toggle.savingAria', { label }) : label;
   return (
-    <SettingsRow label={label} hint={hint} hintId={hint ? hintId : undefined} icon={icon} busy={busy}>
+    <SettingsRow label={label} hint={hint} hintId={hint ? hintId : undefined} icon={icon}>
       <div className="settings-toggle-control">
-        <button
-          className={`sf-switch${busy ? ' is-busy' : ''}`}
-          type="button"
-          role="switch"
-          aria-label={actionLabel}
+        <Switch
+          aria-label={label}
           aria-describedby={hint ? hintId : undefined}
-          aria-checked={checked}
-          aria-busy={busy || undefined}
-          title={busy ? t('settings.toggle.savingTitle', { label }) : undefined}
+          checked={checked}
           disabled={disabled}
-          onClick={() => onChange(!checked)}
+          saving={busy}
+          savingNote={t('settings.toggle.saving')}
+          onChange={onChange}
         />
-        {busy && <span className="settings-toggle-feedback" role="status" aria-live="polite">{t('settings.toggle.saving')}</span>}
       </div>
     </SettingsRow>
   );
 }
 
-export function SettingsActionRow({ children, busy }: { children: React.ReactNode; busy?: boolean }) {
-  return <div className="settings-action-row" aria-busy={busy || undefined}>{children}</div>;
+interface SettingsActionRowProps {
+  children: React.ReactNode;
+  busy?: boolean;
+  /** 没办成的原因。 */
+  error?: string | false | null;
+  /** 输入框的 `aria-describedby` 要指向原因时写。 */
+  errorId?: string;
+  /** 办成了什么。 */
+  note?: string | false | null;
+}
+
+/**
+ * 一行操作按钮：多出或少掉一个时，其余的滑到新位置，不从手下一下跳开。
+ * 按下去的结果写在按钮下面：按钮留在原处，好再按一次；结果落在窗口外时跟着滚出来。
+ */
+export function SettingsActionRow({ children, busy, error, errorId, note }: SettingsActionRowProps) {
+  const row = useRef<HTMLDivElement>(null);
+  useMovedItems(row, Children.toArray(children).map((child) => (isValidElement(child) ? child.key : '')).join());
+  const pressed = useRef(false);
+  // 不是按出来的（打开页面时读到的状态）不滚；按完已经去看别处了，也不把人拉回来。
+  const reveal = (result: HTMLElement) => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    if (row.current && isOnScreen(row.current)) scrollToElement(result, 'nearest');
+  };
+  return (
+    <>
+      <div ref={row} className="settings-action-row" aria-busy={busy || undefined} onClickCapture={() => { pressed.current = true; }}>{children}</div>
+      <DisclosureNote className="settings-action-result" id={errorId} role="alert" onOpened={reveal}>{error}</DisclosureNote>
+      <DisclosureNote className="settings-action-result" role="status" onOpened={reveal}>{note}</DisclosureNote>
+    </>
+  );
 }
 
 interface InfoStatRowProps {
@@ -158,43 +207,46 @@ interface DisclosurePanelProps {
   title?: string;
   ariaLabel?: string;
   children: React.ReactNode;
+  /** 里面有正在用的东西就先展开着。只在没人动过时算数，算过一次就定下来：里面最后一个关掉时不从手下收走。 */
+  defaultOpen?: boolean;
   /**
-   * When this number changes the panel expands itself once. Used to auto-reveal
-   * the boundary text the first time the matching switch is turned on.
+   * 对应的开关开着几个。比上一次多，说明刚有人打开了一个，面板跟着展开一次，把边界说明亮出来；
+   * 关掉一个不展开。
    */
   openSignal?: number;
+  /** 上面两项读到了没有。第一次读到的只当起点、直接就位，不在人眼前自己滑开。 */
+  ready?: boolean;
   decorative?: boolean;
 }
 
-export function DisclosurePanel({ title = t('settings.disclosure.default'), ariaLabel, children, openSignal, decorative }: DisclosurePanelProps) {
-  const [open, setOpen] = useState(false);
+export function DisclosurePanel({ title = t('settings.disclosure.default'), ariaLabel, children, defaultOpen = false, openSignal, ready = true, decorative }: DisclosurePanelProps) {
+  const [chosen, setOpen] = useState(ready ? defaultOpen : null);
+  if (chosen === null && ready) setOpen(defaultOpen);
+  const open = chosen ?? false;
   const bodyId = useId();
-  const lastSignal = useRef(openSignal);
+  const lastSignal = useRef(ready ? openSignal : undefined);
   useEffect(() => {
-    if (openSignal !== undefined && openSignal !== lastSignal.current) {
-      lastSignal.current = openSignal;
-      setOpen(true);
-    }
-  }, [openSignal]);
+    if (!ready || openSignal === undefined) return;
+    if (lastSignal.current !== undefined && openSignal > lastSignal.current) setOpen(true);
+    lastSignal.current = openSignal;
+  }, [openSignal, ready]);
   return (
     <div className="settings-disclosure">
       <button
-        className="settings-disclosure-trigger"
+        className="settings-disclosure-trigger tl-row"
         type="button"
         aria-expanded={open}
         aria-controls={open ? bodyId : undefined}
         aria-label={ariaLabel ?? title}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(!open)}
       >
         {!decorative && <ShieldCheck className="settings-disclosure-lead h-3.5 w-3.5" />}
         <span className="settings-disclosure-title">{title}</span>
-        <ChevronDown className={`settings-disclosure-caret ${open ? 'is-expanded' : ''}`} />
+        <DisclosureChevron open={open} />
       </button>
-      {open && (
-        <div className="settings-disclosure-body" id={bodyId}>
-          {children}
-        </div>
-      )}
+      <Disclosure open={open} ready={ready} id={bodyId}>
+        <div className="settings-disclosure-body">{children}</div>
+      </Disclosure>
     </div>
   );
 }
@@ -206,21 +258,6 @@ export function DangerZone({ title = t('settings.danger.default'), children }: {
       {children}
     </div>
   );
-}
-
-/**
- * Emit a monotonically increasing signal the moment `enabled` transitions from
- * false to true, so a card can auto-expand its boundary disclosure exactly once
- * per enable without re-opening on every unrelated re-render.
- */
-export function useFirstEnableSignal(enabled: boolean): number {
-  const [signal, setSignal] = useState(0);
-  const previous = useRef(enabled);
-  useEffect(() => {
-    if (enabled && !previous.current) setSignal((value) => value + 1);
-    previous.current = enabled;
-  }, [enabled]);
-  return signal;
 }
 
 function tryFocus(element: HTMLElement | null | undefined, options?: FocusOptions): boolean {
@@ -405,4 +442,42 @@ export function useInlineDeleteConfirm(
     bindRowFocus,
     confirmGroupProps,
   };
+}
+
+interface DeletableRowActionsProps {
+  id: string;
+  deletion: ReturnType<typeof useInlineDeleteConfirm>;
+  disabled: boolean;
+  /** 删除图标的提示与读法，确认按钮的文字与读法。 */
+  labels: { delete: string; deleteAria: string; confirm: string; confirmAria: string };
+  onDelete: () => Promise<boolean>;
+  /** 这一行别的操作，排在删除前面。 */
+  children: React.ReactNode;
+}
+
+/** 列表里一行的操作：按下删除换成「确认删除、取消」，前面的按钮滑过去让位。 */
+export function DeletableRowActions({ id, deletion, disabled, labels, onDelete, children }: DeletableRowActionsProps) {
+  useLang();
+  const actions = useRef<HTMLDivElement>(null);
+  const confirming = deletion.confirmId === id;
+  useMovedItems(actions, String(confirming));
+  return (
+    <div ref={actions} className="settings-inline-actions">
+      {children}
+      {confirming ? (
+        <span className="settings-inline-confirm" {...deletion.confirmGroupProps(id)}>
+          <button type="button" className="danger-inline" disabled={disabled} aria-label={labels.confirmAria} onClick={() => void deletion.confirm(id, onDelete)}>
+            {labels.confirm}
+          </button>
+          <button ref={deletion.cancelRef} type="button" className="ghost-inline" disabled={disabled} onClick={() => deletion.cancel(id)}>
+            {t('ui.cancel')}
+          </button>
+        </span>
+      ) : (
+        <button ref={deletion.bindTrigger(id)} type="button" className="secondary-inline" disabled={disabled} aria-label={labels.deleteAria} title={labels.delete} onClick={() => deletion.request(id)}>
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
 }

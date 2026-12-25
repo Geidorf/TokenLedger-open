@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AppSettings, StatsData } from '../types';
@@ -6,6 +6,8 @@ import { beginRequest, invalidateRequest, isCurrentRequest, normalizeStatsQuery 
 import { readStats } from '../utils/readStats';
 import {
   DEFAULT_WIDGET_CONFIG,
+  rememberWidgetTheme,
+  rememberedWidgetTheme,
   resolveWidgetTheme,
   widgetConfigFromSettings,
   type WidgetConfig,
@@ -20,6 +22,7 @@ import { failedWidgetQuota, readWidgetQuota } from './widget/quotaRead';
 import { DesktopToolbar, TrayTopBar, type WidgetActions } from './widget/WidgetChrome';
 import { toExternalSnapshot, useRoutingLive } from '../features/gateway/useRoutingLive';
 import { useNativeEvents } from '../hooks/useNativeEvents';
+import { applyDocumentTheme } from '../hooks/useTheme';
 import type { PeerLiveSnapshot, RoutingFeed } from '../features/gateway/types';
 import '../styles/widget.css';
 
@@ -57,8 +60,6 @@ const readExternalFeed = async () => toExternalSnapshot(await invoke<PeerLiveSna
 interface WidgetSnapshot {
   stats: StatsData;
   range: WidgetRange;
-  /** null = 额度还在读（或这个板式不画额度）；额度慢到几十秒也不许挡住本机统计的首屏。 */
-  quota: WidgetQuotaRead | null;
   loadedAt: Date;
 }
 
@@ -68,15 +69,17 @@ function prefersLightScheme(): boolean {
 
 function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   const [mode] = useState<WidgetMode>(() => modeProp ?? readWidgetMode());
-  const [config, setConfig] = useState<WidgetConfig>(() => ({ ...DEFAULT_WIDGET_CONFIG }));
+  const [config, setConfig] = useState<WidgetConfig>(() => ({ ...DEFAULT_WIDGET_CONFIG, theme: rememberedWidgetTheme(mode) }));
   const [configReady, setConfigReady] = useState(false);
   // 顶栏的范围分段是本次会话的临时覆盖，设置里的「默认范围」才是每次打开的起点。
   const [rangeOverride, setRangeOverride] = useState<WidgetRange | null>(null);
   const [snapshot, setSnapshot] = useState<WidgetSnapshot | null>(null);
+  // 额度不分范围，读一次可能要几十秒：重读期间留着上一份。null = 还没读到过，或这个板式不画额度。
+  const [quota, setQuota] = useState<WidgetQuotaRead | null>(null);
   const [errors, setErrors] = useState<Partial<Record<WidgetRange, CardFailure>>>({});
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [theme, setTheme] = useState<CardTheme>(() => resolveWidgetTheme(DEFAULT_WIDGET_CONFIG.theme, prefersLightScheme()));
+  const [theme, setTheme] = useState<CardTheme>(() => resolveWidgetTheme(config.theme, prefersLightScheme()));
   // 桌面小组件：指针在卡片上时才显示工具条（U-18）。
   const [hovered, setHovered] = useState(false);
   const generation = useRef(0);
@@ -100,24 +103,19 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     const current = beginRequest(generation);
     try {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-      // 整次读取失败（invoke 被拒绝）与「成功读到但没有来源」分开携带，不在这里就地吞成 []
-      // （P2-1，T10.192 修复轮）：吞成 [] 会让 readWidgetQuota 之后无法分辨这两种情况。
+      // 额度来源可能耗时数十秒，各走各的：不挡住本机缓存统计的首屏，统计读不到也照样画额度。
+      // 整次读取失败（invoke 被拒绝）与「成功读到但没有来源」分开（P2-1，T10.192 修复轮）。
       const quotaRequest = needsQuotaRef.current
-        ? invoke<unknown>('get_local_quota_providers')
-          .then((response) => ({ failed: false as const, response }))
-          .catch(() => ({ failed: true as const, response: null as unknown }))
-        : null;
+        ? invoke<unknown>('get_local_quota_providers').then(readWidgetQuota, failedWidgetQuota)
+        : Promise.resolve(null);
+      void quotaRequest.then((read) => {
+        if (isCurrentRequest(generation, current)) setQuota(read);
+      });
       const stats = await readStats({ scope: 'local', query: normalizeStatsQuery({ range: nextRange, timezone }) }, 'ignore');
       if (!isCurrentRequest(generation, current)) return;
       const loadedAt = new Date();
       lastLoadedAt.current = loadedAt.getTime();
-      setSnapshot({ stats, range: nextRange, quota: null, loadedAt });
-      // 额度来源可能耗时数十秒，不能挡住本机缓存统计的首屏。
-      void quotaRequest?.then((result) => {
-        if (!isCurrentRequest(generation, current)) return;
-        const quota = result.failed ? failedWidgetQuota() : readWidgetQuota(result.response);
-        setSnapshot((value) => value && ({ ...value, quota }));
-      });
+      setSnapshot({ stats, range: nextRange, loadedAt });
       setErrors((value) => ({ ...value, [nextRange]: undefined }));
     } catch {
       if (!isCurrentRequest(generation, current)) return;
@@ -127,7 +125,9 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
 
   const loadConfig = useCallback(async () => {
     try {
-      setConfig(widgetConfigFromSettings(await invoke<AppSettings>('get_settings'), mode));
+      const next = widgetConfigFromSettings(await invoke<AppSettings>('get_settings'), mode);
+      rememberWidgetTheme(mode, next.theme);
+      setConfig(next);
     } catch {
       // 读不到设置就用默认板式：挂件可以显示得不合心意，但不能因此空白。
     } finally {
@@ -148,19 +148,17 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   }, [loadConfig]);
   useNativeEvents(() => listen('settings-updated', () => void loadConfig()), [loadConfig]);
 
-  useEffect(() => {
-    const root = document.documentElement;
+  // 赶在画出来之前：开窗用上次留下的主题，设置刚读到的那一帧就是它此刻的主题。
+  useLayoutEffect(() => {
     const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: light)') : null;
     const apply = () => {
       const next = resolveWidgetTheme(config.theme, media?.matches ?? false);
-      root.setAttribute('data-theme', next);
-      root.style.colorScheme = next;
+      applyDocumentTheme(next);
       setTheme(next);
     };
     apply();
-    // `useTheme` 的全局监听会在系统深浅色变化或主窗口改主题时改写同一个属性；
-    // 挂件有自己的主题设置，必须在同一批事件里改回来。这里的监听注册得比
-    // `initializeTheme()` 晚，因此总是后执行。
+    // `useTheme` 不碰挂件窗口（`data-widget-window`）；没有这个标记的地方它会在系统深浅色变化或
+    // 主窗口改主题时改写同一个属性，这里的监听注册得比 `initializeTheme()` 晚，总是后执行、改得回来。
     media?.addEventListener?.('change', apply);
     window.addEventListener('storage', apply);
     return () => {
@@ -231,6 +229,8 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
   const changeRange = (next: WidgetRange) => {
     if (next === range) return;
     setRangeOverride(next);
+    // 那一段上回没读到的错误不算数了，等这回的结果；手上正画着的那一段（切走又切回来）照旧带着它的状态。
+    if (snapshot?.range !== next) setErrors((value) => ({ ...value, [next]: undefined }));
   };
 
   const refresh = async () => {
@@ -278,15 +278,18 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
     void invoke('set_desktop_widget_enabled', { enabled: false }).catch(() => undefined);
   };
 
-  const currentSnapshot = snapshot?.range === range ? snapshot : null;
+  // 换了范围、新的一段还没有结果：留着刚才那一段，标题与状态都是它自己的（托盘面板固定写「今日」，不留别的范围）。
+  const held = snapshot !== null && snapshot.range !== range && !errors[range] && layout !== 'panel';
+  const frame = held || snapshot?.range === range ? snapshot : null;
+  const shownRange = frame?.range ?? range;
   const model = useMemo(() => buildCardModel({
-    range,
-    stats: currentSnapshot?.stats ?? null,
-    loadedAt: currentSnapshot?.loadedAt ?? null,
-    failure: errors[range] ?? null,
-    quota: buildCardQuota(currentSnapshot?.quota ?? null, config.providerId),
+    range: shownRange,
+    stats: frame?.stats ?? null,
+    loadedAt: frame?.loadedAt ?? null,
+    failure: errors[shownRange] ?? null,
+    quota: buildCardQuota(quota, config.providerId),
     theme,
-  }), [range, currentSnapshot, errors, config.providerId, theme]);
+  }), [shownRange, frame, errors, quota, config.providerId, theme]);
 
   const actions: WidgetActions = {
     refresh: () => void refresh(),
@@ -304,7 +307,8 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
       className="widget-root"
       data-range={range}
       data-mode={mode}
-      data-layout={layout}
+      // 设置还没读到时只有卡片底：先画默认板式再换，会闪一下别的样子。
+      data-layout={configReady ? layout : undefined}
       data-card-theme={theme}
       data-toolbar={mode === 'desktop' ? (hovered ? 'shown' : 'hidden') : undefined}
       // 桌面小组件除工具条外整张卡都是拖动区（方案 §6.6）：`deep` 让子元素也能拖，按钮自己挡住拖动。
@@ -322,10 +326,10 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
         if (event.key === 'Escape' && mode === 'popover') hide();
       }}
     >
-      {mode === 'popover' && (
+      {mode === 'popover' && configReady && (
         <TrayTopBar range={range} showRange={showsRange} onRange={changeRange} actions={actions} busy={busy} />
       )}
-      {layout === 'panel' ? (
+      {!configReady ? null : layout === 'panel' ? (
         <PanelCard
           model={model}
           now={now}
@@ -351,6 +355,7 @@ function WidgetView({ mode: modeProp }: { mode?: WidgetMode } = {}) {
         <LedgerCard
           layout={layout}
           model={model}
+          held={held}
           now={now}
           noticeActions={mode === 'popover' ? { openSettings, openMain } : null}
           toolbar={mode === 'desktop' ? <DesktopToolbar shown={hovered} at={toolbarAt} actions={actions} busy={busy} /> : null}
