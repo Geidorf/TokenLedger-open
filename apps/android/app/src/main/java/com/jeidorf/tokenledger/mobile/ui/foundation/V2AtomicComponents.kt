@@ -1,7 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,15 +22,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -88,6 +90,7 @@ import com.jeidorf.tokenledger.mobile.dashboardLoadingAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import android.content.res.Resources
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
@@ -153,6 +156,10 @@ internal fun V2TopStatus.render(res: Resources): String = when (this) {
     V2TopStatus.Compat -> res.getString(R.string.top_status_compat)
 }
 
+/**
+ * 整页还没有内容、正在读。转圈等忙满一阵才出现（[rememberV2Overdue]）：很快就读到的页不先闪一个圈。
+ * 关掉动画时（系统设置、墨水屏）转不起来的圈什么都没说，换成一句话。
+ */
 @Composable
 internal fun V2LoadingState(
     palette: MobileV2Palette,
@@ -170,16 +177,27 @@ internal fun V2LoadingState(
             },
         contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(
-            color = palette.tokens.primary,
-            modifier = Modifier.semantics { contentDescription = description }
-        )
+        V2Reserved(palette, visible = rememberV2Overdue(active = true, atStart = false)) {
+            if (ledgerMotionEnabled(palette.isEInk)) {
+                CircularProgressIndicator(
+                    color = palette.tokens.primary,
+                    modifier = Modifier.semantics { contentDescription = description }
+                )
+            } else {
+                Text(
+                    stringResource(R.string.common_loading),
+                    style = LedgerType.body,
+                    color = palette.tokens.muted,
+                    modifier = Modifier.semantics { contentDescription = description }
+                )
+            }
+        }
     }
 }
 
 /**
- * 整页状态卡（加载失败、专属看板不可用）：`titleM` 标题 + `body` `muted` 说明 + 主按钮。
- * 主按钮按 §4.10：`primaryFill` 底、圆角 12、高 48、`label` 字，按压 `PRESS`。
+ * 整页状态卡（加载失败、专属看板不可用）：`titleM` 标题 + `body` `muted` 说明 + [V2PrimaryButton]。
+ * [busy]（点了「重试」正在重读）时卡片留在原处，由按钮换成 [busyLabel]。
  */
 @Composable
 internal fun V2FullState(
@@ -187,10 +205,11 @@ internal fun V2FullState(
     title: String,
     body: String,
     action: String,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    busyLabel: String = action,
+    busy: Boolean = false
 ) {
     val tokens = palette.tokens
-    val interaction = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxSize().padding(LedgerSpace.xxl), contentAlignment = Alignment.Center) {
         V2Card(palette, modifier = Modifier.widthIn(max = 420.dp)) {
             Text(
@@ -207,21 +226,7 @@ internal fun V2FullState(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
             Spacer(Modifier.height(LedgerSpace.lg))
-            Button(
-                onClick = onAction,
-                interactionSource = interaction,
-                shape = RoundedCornerShape(LedgerRadius.md),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = tokens.primaryFill,
-                    contentColor = tokens.onPrimaryFill
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = LedgerSize.button)
-                    .pressScale(interaction, ledgerMotionEnabled(palette.isEInk))
-            ) {
-                Text(action, style = LedgerType.label)
-            }
+            V2PrimaryButton(palette, action, onAction, Modifier.fillMaxWidth(), busyLabel = busyLabel, busy = busy)
         }
     }
 }
@@ -233,16 +238,11 @@ internal fun Modifier.observeChoiceBounds(key: String, observer: ((String, List<
         observer(key, listOf(position.x.toInt(), position.y.toInt(), coordinates.size.width, coordinates.size.height))
     }
 
-/**
- * [V2SegmentedToggle] 的一段。`activeContent` / `activeContainer` 留空时用分段胶囊的
- * `selected` / `onSelected`；墨水屏一律黑底白字，不认这两个覆盖值。
- */
+/** [V2SegmentedToggle] 的一段。选中的样子只有一种，不由调用处另配颜色。 */
 internal data class V2Segment<T>(
     val value: T,
     val label: String,
-    val contentDescription: String = label,
-    val activeContent: Color? = null,
-    val activeContainer: Color? = null
+    val contentDescription: String = label
 )
 
 /**
@@ -253,8 +253,8 @@ internal fun v2SegmentTrackHeight(labelLineHeight: Dp): Dp =
     maxOf(V2_CONTROL_HEIGHT, labelLineHeight + LedgerSpace.lg)
 
 /**
- * 分段控件（§4.3）：`raised` 轨道、圆角 12、内缩 4；选中项背后是一枚**滑动胶囊**
- * （`selected` 底、圆角 8，浅色下沿 1dp 短阴影、深色顶部 1dp 内高光，内缘 1dp `primary` 描边——
+ * 分段控件（§4.3）：`raised` 轨道、内缩 4；选中项背后是一枚**滑动胶囊**
+ * （`selected` 底，圆角与轨道同心，浅色下沿 1dp 短阴影、深色顶部 1dp 内高光，内缘 1dp `primary` 描边——
  * 胶囊对轨道只有 1.25 / 1.14，描边是选中的非颜色线索，root 决定 R-18），用 `INDICATOR`
  * 在选项间移动，首帧直接落位。墨水屏：白底 1.5dp 黑边轨道、黑胶囊白字、无动画。
  * 每项仍是单选 / 页签语义，带 `selected` 与状态描述。文字不省略：段被压窄时见 [V2SegmentLabel]（R-31）。
@@ -301,12 +301,6 @@ internal fun <T> V2SegmentedToggle(
     ) {
         rows.forEach { row ->
             val selectedSlot = row.indexOfFirst { it.value == selected }
-            val activeOption = row.getOrNull(selectedSlot)
-            val pillColor = animateColorAsState(
-                targetValue = if (tokens.isEInk) tokens.selected else activeOption?.activeContainer ?: tokens.selected,
-                animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-                label = "segmentContainer"
-            )
             // 胶囊只在同一行里滑；选中项从别的行移进来时直接落位，不从这一行的旧位置滑过来。
             var heldSelection by remember { mutableStateOf(selectedSlot >= 0) }
             val pillSlot = animateFloatAsState(
@@ -333,8 +327,7 @@ internal fun <T> V2SegmentedToggle(
                             colors = tokens,
                             shape = trackShape,
                             slots = slots,
-                            pillSlot = pillSlot.takeIf { selectedSlot >= 0 },
-                            pillColor = pillColor
+                            pillSlot = pillSlot.takeIf { selectedSlot >= 0 }
                         )
                 )
                 Row(
@@ -347,15 +340,8 @@ internal fun <T> V2SegmentedToggle(
                 ) {
                     row.forEach { option ->
                         val active = option.value == selected
-                        val content by animateColorAsState(
-                            targetValue = when {
-                                !active -> tokens.muted
-                                tokens.isEInk -> tokens.onSelected
-                                else -> option.activeContent ?: tokens.onSelected
-                            },
-                            animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-                            label = "segmentContent"
-                        )
+                        val lit = rememberV2Lit(palette, active)
+                        val press = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -365,7 +351,7 @@ internal fun <T> V2SegmentedToggle(
                                         Modifier.observeChoiceBounds("$prefix-${option.label}", onBounds)
                                     } ?: Modifier
                                 )
-                                .clickable(enabled = enabled) { onSelect(option.value) }
+                                .clickable(press, indication = null, enabled = enabled) { onSelect(option.value) }
                                 .semantics {
                                     this.role = role
                                     this.selected = active
@@ -374,8 +360,9 @@ internal fun <T> V2SegmentedToggle(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
+                            V2SegmentPress(press)
                             V2SegmentLabel(
-                                option.label, labelStyle, content,
+                                option.label, labelStyle, v2Blend(tokens.muted, tokens.onSelected, lit.value),
                                 onLayout = onLabelLayout?.let { observer -> { result -> observer(option.label, result) } }
                             )
                         }
@@ -496,15 +483,14 @@ private class V2SegmentLabelMeasurePolicy(
 }
 
 /**
- * 分段轨道与滑动胶囊的绘制。胶囊位置与颜色在绘制阶段读取动画值，
+ * 分段轨道与滑动胶囊的绘制。胶囊位置在绘制阶段读取动画值，
  * 动画进行中只重绘、不重组。各段等宽（`weight(1f)` 加空位补齐），胶囊按同一公式落位。
  */
 private fun Modifier.v2SegmentTrack(
     colors: LedgerColors,
     shape: Shape,
     slots: Int,
-    pillSlot: State<Float>?,
-    pillColor: State<Color>
+    pillSlot: State<Float>?
 ): Modifier = this
     .clip(shape)
     .background(if (colors.isEInk) colors.card else colors.raised)
@@ -519,31 +505,40 @@ private fun Modifier.v2SegmentTrack(
             colors = colors,
             topLeft = Offset(inset + slot * (slotWidth + gap), inset),
             size = Size(slotWidth, size.height - inset * 2),
-            fill = pillColor.value
+            fill = colors.selected
         )
     }
 
 /**
- * 选中胶囊（§4.3）：[fill] 底、圆角 8（轨道 12 − 内缩 4），浅色下沿 1dp 短阴影、深色顶部 1dp 内高光。
+ * 选中胶囊（§4.3）：[fill] 底，圆角 = 轨道 − 内缩，浅色下沿 1dp 短阴影、深色顶部 1dp 内高光。
  * 分段控件与范围轨道（`V2GlobalRangeControl`）共用这一份（R-67 修复 P1-3），选中线索只写在这里。
  *
  * 选中的非颜色线索（root 决定 R-18）：胶囊对轨道深 1.25、浅 1.14，只靠底色分不出选中项；
  * 沿胶囊内缘画 1dp `primary` 描边，对轨道与胶囊都 ≥4.9:1。墨水屏是黑胶囊，本身就是 21:1。
  * 契约「Android 自定义区间按钮随选中状态换底色与图标色…」钉住这条描边与两处调用。
+ *
+ * [alpha] 是这枚胶囊还看得见多少：选中的换到轨道外面（自定义日期）时，它在原处淡掉。
  */
-internal fun DrawScope.drawV2SelectionPill(colors: LedgerColors, topLeft: Offset, size: Size, fill: Color) {
+internal fun DrawScope.drawV2SelectionPill(
+    colors: LedgerColors,
+    topLeft: Offset,
+    size: Size,
+    fill: Color,
+    alpha: Float = 1f
+) {
     if (size.width <= 0f || size.height <= 0f) return
     val radius = LedgerRadius.sm.toPx()
     val hairline = LedgerStroke.hairline.toPx()
     if (colors.pillShadow.alpha > 0f) {
-        drawRoundRect(colors.pillShadow, topLeft + Offset(0f, hairline), size, CornerRadius(radius))
+        drawRoundRect(colors.pillShadow, topLeft + Offset(0f, hairline), size, CornerRadius(radius), alpha = alpha)
     }
-    drawRoundRect(fill, topLeft, size, CornerRadius(radius))
+    drawRoundRect(fill, topLeft, size, CornerRadius(radius), alpha = alpha)
     if (colors.cardHighlight.alpha > 0f && size.width > radius * 2) {
         drawRect(
             colors.cardHighlight,
             topLeft = Offset(topLeft.x + radius, topLeft.y),
-            size = Size(size.width - radius * 2, hairline)
+            size = Size(size.width - radius * 2, hairline),
+            alpha = alpha
         )
     }
     if (!colors.isEInk) {
@@ -553,15 +548,23 @@ internal fun DrawScope.drawV2SelectionPill(colors: LedgerColors, topLeft: Offset
             topLeft = topLeft + Offset(half, half),
             size = Size(size.width - hairline, size.height - hairline),
             cornerRadius = CornerRadius((radius - half).coerceAtLeast(0f)),
-            style = Stroke(width = hairline)
+            style = Stroke(width = hairline),
+            alpha = alpha
         )
     }
 }
 
-// 所有候选文案共用测量槽；仅当前文案可见、可朗读，切换不会推移相邻控件。
+/** 同一个位置会换着写的几句话：共用一个测量槽，按最宽的那句定宽，换字时旁边的东西不挪。只有当前这句看得见、读得到。 */
 @Composable
-internal fun V2StableChoiceText(options: List<String>, value: String, style: TextStyle, color: Color) {
-    Box(Modifier.fillMaxWidth()) {
+internal fun V2StableChoiceText(
+    options: List<String>,
+    value: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center
+) {
+    Box(modifier, contentAlignment = alignment) {
         (options + value).distinct().forEach { option ->
             Text(
                 option, style = style, color = if (option == value) color else Color.Transparent,
@@ -576,9 +579,11 @@ internal fun V2StableChoiceText(options: List<String>, value: String, style: Tex
  *
  * 数字不换行（§3.7），窄格加大字体时旧写法 `maxLines = 1, softWrap = false` 会把「¥132.46」
  * 裁成「¥132.4」——读成另一个数。这里从 [style] 的字号起往下试，取第一档整段放得下的；
- * 格高固定取首选字号那一行，缩档的字在里面垂直居中，换档不会让格子忽高忽低。
+ * 格高固定取首选字号那一行，写的字都落在这一行的基线上：缩了档、数字后面跟着中文单位（中文字面高，
+ * 整行会被往下推几个像素），都和旁边的格子在一条线上，格子也不会忽高忽低。
  * 缩到 [minFontSize] 仍放不下才折行（最多两行），宁可折行也不丢位。
  * 每档各合成一份文字，测量时只摆放选中的那一份：不重组、不闪，其余几份不绘制、不进无障碍树。
+ * 最前面那个「0」只用来量基线，从不摆出来。
  */
 @Composable
 internal fun V2FittedValueText(
@@ -593,6 +598,7 @@ internal fun V2FittedValueText(
     }
     Layout(
         content = {
+            Text("0", style = style, maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics { })
             styles.forEach { candidate ->
                 Text(
                     text,
@@ -614,7 +620,8 @@ internal fun V2FittedValueText(
         },
         modifier = modifier.semantics { this.text = AnnotatedString(text) }
     ) { measurables, constraints ->
-        val singleLine = measurables.dropLast(1).map { it.measure(Constraints()) }
+        val ruler = measurables.first().measure(Constraints())
+        val singleLine = measurables.subList(1, measurables.lastIndex).map { it.measure(Constraints()) }
         val index = v2FirstFittingIndex(singleLine.map { it.width }, constraints.maxWidth)
         val chosen = if (index != null) {
             singleLine[index]
@@ -623,8 +630,9 @@ internal fun V2FittedValueText(
         }
         val height = maxOf(singleLine.first().height, chosen.height)
             .coerceIn(constraints.minHeight, constraints.maxHeight)
+        val top = if (index != null) ruler[FirstBaseline] - chosen[FirstBaseline] else (height - chosen.height) / 2
         layout(chosen.width.coerceIn(constraints.minWidth, constraints.maxWidth), height) {
-            chosen.placeRelative(0, (height - chosen.height) / 2)
+            chosen.placeRelative(0, top)
         }
     }
 }
@@ -723,6 +731,39 @@ internal fun V2StatusBadge(
             softWrap = false
         )
     }
+}
+
+/**
+ * 一组候选里的一枚（筛选、外观，§4.6）：没选中的描边，选中的填底、去掉边。底、边、字按同一份选中程度
+ * 一起换（[rememberV2Lit]），和分段、选项行同一拍；界面库自己的是一帧换掉。名字长的折两行。
+ */
+@Composable
+internal fun V2ChoiceChip(
+    palette: MobileV2Palette,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = palette.tokens
+    val lit by rememberV2Lit(palette, selected)
+    val fill = tokens.primaryContainerSolid.copy(alpha = tokens.primaryContainerSolid.alpha * lit)
+    val ink = v2Blend(tokens.muted, tokens.onPrimaryContainer, lit)
+    val press = remember { MutableInteractionSource() }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = fill,
+            labelColor = ink,
+            selectedContainerColor = fill,
+            selectedLabelColor = ink
+        ),
+        border = BorderStroke(LedgerStroke.hairline, tokens.outline.copy(alpha = tokens.outline.alpha * (1f - lit))),
+        interactionSource = press,
+        modifier = modifier.heightIn(min = V2_TOUCH_TARGET).v2StillPress(press, FilterChipDefaults.shape)
+    )
 }
 
 /**

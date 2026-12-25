@@ -75,4 +75,21 @@ class ChartQuotaPresentationTest {
         assertEquals(listOf("17:00", "18:00", "19:00"), collapsedTrendTableRows(observed + future).map { it.bucket })
     }
 
+    @Test fun trendTableSectionsKeepTheCollapsedRowsInPlaceAndTheWholeTableInOrder() {
+        fun row(hour: Int, observed: Boolean) = ComparisonSeriesPoint("${hour}:00", hour.toLong(), 1, 0.0)
+            .let { if (observed) TrendTableRow(it, null) else TrendTableRow(null, it) }
+        val rows = (15..19).map { row(it, observed = true) } + (20..21).map { row(it, observed = false) }
+        val sections = trendTableSections(rows)
+        assertEquals(listOf("15:00", "16:00"), sections.earlier.map { it.bucket })
+        assertEquals(collapsedTrendTableRows(rows), sections.pinned)
+        assertEquals(listOf("20:00", "21:00"), sections.later.map { it.bucket })
+        assertEquals(rows, sections.earlier + sections.pinned + sections.later)
+
+        // 行数不够三行、或本期一条都没有时，三段加起来仍是整张表。
+        val short = rows.take(2)
+        assertEquals(TrendTableSections(emptyList(), short, emptyList()), trendTableSections(short))
+        val onlyPrevious = rows.takeLast(2)
+        assertEquals(TrendTableSections(onlyPrevious, emptyList(), emptyList()), trendTableSections(onlyPrevious))
+    }
+
 }

@@ -5,7 +5,7 @@
   LedgerTokensTest 逐项比对这两个文件与 LedgerTokens，改一边另一边会失败。
 
   非夜间目录也用深色：应用外观默认 Dark、且不跟随系统，浅色启动底会让多数用户先闪一帧白
-  （T10.95 回退过一次）。等外观设置能同步到启动主题时，再把这里改成浅色 page。
+  （T10.95 回退过一次）。选了浅色或墨水屏外观的，Android 12 起换成 launch_themes.xml 里的启动主题。
 -->
 <resources>
     <color name="tl_paper">#1A1A1E</color>

@@ -14,17 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Widgets
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -41,9 +40,16 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ChoiceChip
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 
 @Composable
 internal fun V2OrientationSettings(
@@ -54,7 +60,15 @@ internal fun V2OrientationSettings(
 ) {
     val res = LocalContext.current.resources
     V2Card(palette, modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // 和「我的」里的开关一样，整行都能按。
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = V2_TOUCH_TARGET)
+                .clip(V2_PRESS_SHAPE)
+                .toggleable(value = forceLandscape, role = Role.Switch, onValueChange = onChange),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             V2SettingsIcon(palette, Icons.Default.ScreenRotation)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -65,11 +79,11 @@ internal fun V2OrientationSettings(
                     fontSize = LedgerFont.caption
                 )
             }
-            Switch(checked = forceLandscape, onCheckedChange = onChange)
+            Switch(checked = forceLandscape, onCheckedChange = null)
         }
         // 开关本身与它旁边的状态行已经说清了这是什么；此前下面还挂着一整段两行小字，
         // 开、关各一版。只保留一条界面上看不出来的约束：多窗口下系统说了算。
-        if (forceLandscape) {
+        V2Disclosure(palette, forceLandscape) {
             Text(
                 res.getString(R.string.me_force_landscape_meta),
                 color = palette.faint,
@@ -99,11 +113,11 @@ internal fun V2AppearanceSettings(
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LedgerAppearance.entries.forEach { option ->
-                FilterChip(
+                V2ChoiceChip(
+                    palette,
+                    stringResource(option.labelRes),
                     selected = appearance == option,
-                    onClick = { onChange(option) },
-                    label = { Text(stringResource(option.labelRes)) },
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    onClick = { onChange(option) }
                 )
             }
         }
@@ -146,9 +160,9 @@ internal fun V2WidgetSettings(palette: MobileV2Palette, onOpen: () -> Unit, modi
         V2SettingsValue(palette, res.getString(R.string.settings_live_widget), res.getString(R.string.settings_live_widget_meta))
         V2SettingsValue(palette, res.getString(R.string.settings_eink), res.getString(R.string.settings_eink_meta))
         V2SettingsValue(palette, res.getString(R.string.settings_system_constraints), res.getString(R.string.settings_system_constraints_meta))
-        TextButton(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        V2TextButton(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(res.getString(R.string.settings_open_fullscreen), color = palette.blue)
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = palette.blue)
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = palette.blue, modifier = Modifier.size(V2_ICON_TEXT))
         }
     }
 }
@@ -162,9 +176,10 @@ internal fun V2SettingsIcon(palette: MobileV2Palette, icon: ImageVector) {
 
 @Composable
 internal fun V2SettingsValue(palette: MobileV2Palette, label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        Text(label, color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.width(82.dp))
-        Text(value, color = palette.text, fontSize = LedgerFont.caption, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+    // 按首行基线对齐：一边只有西文、一边有中文时，按顶边摆会差出两三个像素。
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(label, color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.width(82.dp).alignByBaseline())
+        Text(value, color = palette.text, fontSize = LedgerFont.caption, modifier = Modifier.weight(1f).alignByBaseline(), textAlign = TextAlign.End)
     }
     HorizontalDivider(color = palette.divider)
 }

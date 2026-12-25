@@ -147,6 +147,46 @@ class RoutingLiveWidgetTest {
         assertFalse(routingLiveLayout(Float.NaN, 200f, 1f).sufficient)
     }
 
+    private fun nodes(count: Int, folded: Int? = null) =
+        (1..count).map { RoutingLiveNode("n$it", RoutingNodeState.Ok) } +
+            listOfNotNull(folded?.let { RoutingLiveNode("+$it", RoutingNodeState.Idle, more = it) })
+
+    @Test
+    fun frameNodesNeverTouchEachOtherOrTheEdge() {
+        for (height in listOf(64f, 70f, 78f, 96f, 118f, 132f)) {
+            for (agents in 0..5) for (targets in 0..6) {
+                val frame = routingLiveFrame(nodes(agents), nodes(targets), height)
+                val where = "$height dp, $agents agents, $targets targets"
+                assertEquals(where, frame.agents.size, frame.agentCentersDp.size)
+                assertEquals(where, frame.targets.size, frame.targetCentersDp.size)
+                assertTrue(where, frame.nodeHeightDp in 13f..18f)
+                for (centers in listOf(frame.agentCentersDp, frame.targetCentersDp)) {
+                    centers.zipWithNext { upper, lower ->
+                        assertTrue(where, lower - upper >= frame.nodeHeightDp + 1.99f)
+                    }
+                    if (centers.isEmpty()) continue
+                    assertTrue(where, centers.first() - frame.nodeHeightDp / 2f >= 0.49f)
+                    assertTrue(where, centers.last() + frame.nodeHeightDp / 2f <= height - 0.49f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun lowFrameKeepsTheLatestNodesAndCountsTheRest() {
+        val roomy = routingLiveFrame(nodes(3), nodes(5, folded = 2), 118f)
+        assertEquals(listOf("n1", "n2", "n3", "n4", "n5", "+2"), roomy.targets.map { it.label })
+        // 200% 字号时帧只剩 64dp，一列只放得下四格：前三个照画，其余连同原来收起的一起写进「+4」。
+        val low = routingLiveFrame(nodes(3), nodes(5, folded = 2), 64f)
+        assertEquals(listOf("n1", "n2", "n3"), low.agents.map { it.label })
+        assertEquals(listOf("n1", "n2", "n3", "+4"), low.targets.map { it.label })
+        assertEquals(4, low.targets.last().more)
+        // 收进去的那个，连线接到「+N」上；没有收起时，不认识的名字不画。
+        assertEquals(1, low.targets.slotOf("n2"))
+        assertEquals(3, low.targets.slotOf("n5"))
+        assertEquals(-1, low.agents.slotOf("n9"))
+    }
+
     @Test
     fun cadenceSpeedsUpOnlyWhileTheDesktopIsLive() {
         val active = routingLiveSnapshot("u1", busy, captured)

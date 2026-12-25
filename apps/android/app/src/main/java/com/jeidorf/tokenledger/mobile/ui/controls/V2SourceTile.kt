@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
@@ -30,6 +31,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.readableOn
 internal fun V2SourceTile(palette: MobileV2Palette, label: String, color: Color) {
     val shape = RoundedCornerShape(LedgerRadius.lg)
     val eInk = palette.isEInk
+    // 方块不随字号变大，缩写最多放到 14dp：再大就放不下两个字母，MiniMax 会只剩一个 M。
+    val initialsSize = with(LocalDensity.current) { minOf(LedgerFont.caption.toDp(), 14.dp).toSp() }
     Box(
         modifier = Modifier
             .size(30.dp)
@@ -45,7 +48,7 @@ internal fun V2SourceTile(palette: MobileV2Palette, label: String, color: Color)
             sourceTileInitials(label),
             // 身份色直接当小字在浅色下只有 2.8～3.6:1，按色块底色调到至少 4.5:1，色相不变。
             color = if (eInk) palette.text else readableOn(color, color.copy(alpha = 0.16f).compositeOver(palette.surface), palette.text),
-            fontSize = LedgerFont.caption,
+            fontSize = initialsSize,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )

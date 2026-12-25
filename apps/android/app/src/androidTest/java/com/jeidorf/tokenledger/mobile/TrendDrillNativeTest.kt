@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -48,30 +49,43 @@ class TrendDrillNativeTest {
         val callbacks = mutableListOf<Pair<String, InsightPane>>()
         mount(fontScale) { bucket, pane -> callbacks += bucket to pane }
 
-        val plotBounds = compose.onNode(
-            hasContentDescription("当前峰值时段", substring = true),
-            useUnmergedTree = true
-        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-
+        val plotBounds = plotBounds()
         BUCKETS.forEachIndexed { index, expectedBucket ->
+            // 每一格只点一次：再点同一格是收起读数，见 tappingTheSameBucketAgainPutsTheReadingAway。
             selectBucket(plotBounds, index, fontScale)
-            callbacks.clear()
-            tapAction("当天来源")
-            assertEquals(
-                "fontScale=$fontScale、index=$index 的来源下钻必须只回调一次原始桶",
-                listOf(expectedBucket to InsightPane.Sources),
-                callbacks.toList()
-            )
-
-            selectBucket(plotBounds, index, fontScale)
-            callbacks.clear()
-            tapAction("当天明细")
-            assertEquals(
-                "fontScale=$fontScale、index=$index 的明细下钻必须只回调一次原始桶",
-                listOf(expectedBucket to InsightPane.Details),
-                callbacks.toList()
-            )
+            listOf("当天来源" to InsightPane.Sources, "当天明细" to InsightPane.Details).forEach { (label, pane) ->
+                callbacks.clear()
+                tapAction(label)
+                assertEquals(
+                    "fontScale=$fontScale、index=$index 的「$label」必须只回调一次原始桶",
+                    listOf(expectedBucket to pane),
+                    callbacks.toList()
+                )
+            }
         }
+    }
+
+    @Test
+    fun tappingTheSameBucketAgainPutsTheReadingAway() {
+        mount(fontScale = 1f) { _, _ -> }
+        val plotBounds = plotBounds()
+        selectBucket(plotBounds, index = 1, fontScale = 1f)
+        tapRoot(bucketPoint(plotBounds, index = 1, fontScale = 1f))
+        compose.onNodeWithText("当天来源").assertDoesNotExist()
+    }
+
+    @Test
+    fun aVerticalSwipeThatStartsOnThePlotIsScrollingNotReading() {
+        mount(fontScale = 1f) { _, _ -> }
+        val from = bucketPoint(plotBounds(), index = 1, fontScale = 1f)
+        val root = compose.onRoot(useUnmergedTree = true)
+        val rootBounds = root.fetchSemanticsNode().boundsInRoot
+        root.performTouchInput {
+            val start = Offset(from.x - rootBounds.left, from.y - rootBounds.top)
+            swipe(start, start.copy(y = start.y - 200f), durationMillis = 300)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("当天来源").assertDoesNotExist()
     }
 
     private fun mount(fontScale: Float, onOpenBucket: (String, InsightPane) -> Unit) {
@@ -91,19 +105,26 @@ class TrendDrillNativeTest {
         compose.waitForIdle()
     }
 
-    private fun selectBucket(plotBounds: Rect, index: Int, fontScale: Float) {
+    private fun plotBounds(): Rect = compose.onNode(
+        hasContentDescription("当前峰值时段", substring = true),
+        useUnmergedTree = true
+    ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+
+    private fun bucketPoint(plotBounds: Rect, index: Int, fontScale: Float): Offset {
         val density = compose.density.density
         val externalAnchors = fontScale >= 1.5f || deviceWidthDp() < 360
         val numericAxisWidthDp = if (externalAnchors) 88f else 48f * fontScale
         val graphLeft = plotBounds.left + 8f * density
         val graphRight = plotBounds.right - (numericAxisWidthDp + 12f) * density
         val fraction = index.toFloat() / (BUCKETS.size - 1).toFloat()
-        val pointInRoot = Offset(
+        return Offset(
             x = graphLeft + (graphRight - graphLeft) * fraction,
             y = plotBounds.center.y
         )
+    }
 
-        tapRoot(pointInRoot)
+    private fun selectBucket(plotBounds: Rect, index: Int, fontScale: Float) {
+        tapRoot(bucketPoint(plotBounds, index, fontScale))
         compose.onNodeWithText("当天来源").assertIsDisplayed()
         compose.onNodeWithText("当天明细").assertIsDisplayed()
     }

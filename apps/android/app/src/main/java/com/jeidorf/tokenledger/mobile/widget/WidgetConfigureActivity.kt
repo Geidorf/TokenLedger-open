@@ -31,10 +31,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -61,6 +59,7 @@ import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import com.jeidorf.tokenledger.mobile.AppearanceStore
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.QuotaCache
@@ -71,7 +70,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Lit
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 
 /**
@@ -111,6 +118,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
             .let { stored -> lockedMode?.let { stored.copy(mode = it) } ?: stored }
 
         setContent {
+            val palette = remember(appearance) { v2Palette(appearance) }
             SystemBarsForAppearance(window, appearance)
             LedgerMaterialTheme(appearance) {
                 Scaffold(
@@ -127,6 +135,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
                     ) {
                         if (routingWidget) {
                             RoutingWidgetConfigureScreen(
+                                palette = palette,
                                 initialTheme = initialConfig.theme,
                                 onConfirm = { theme ->
                                     confirm(
@@ -139,6 +148,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
                             )
                         } else {
                             WidgetConfigureScreen(
+                                palette = palette,
                                 initialConfig = initialConfig,
                                 lockedMode = lockedMode,
                                 onConfirm = { config -> confirm(appWidgetId, config) },
@@ -190,6 +200,7 @@ internal class WidgetConfigureActivity : ComponentActivity() {
 
 @Composable
 internal fun RoutingWidgetConfigureScreen(
+    palette: MobileV2Palette,
     initialTheme: WidgetThemeMode,
     onConfirm: (WidgetThemeMode) -> Unit,
     onCancel: () -> Unit
@@ -244,6 +255,7 @@ internal fun RoutingWidgetConfigureScreen(
         }
 
         WidgetConfigureFooter(
+            palette = palette,
             cancelLabel = stringResource(R.string.routing_widget_config_cancel),
             saveLabel = stringResource(R.string.routing_widget_config_save),
             onCancel = onCancel,
@@ -269,17 +281,18 @@ private suspend fun loadProviderOptions(context: Context): List<ProviderOption> 
 
 @Composable
 private fun WidgetConfigureScreen(
+    palette: MobileV2Palette,
     initialConfig: WidgetConfig,
     lockedMode: WidgetMode?,
     onConfirm: (WidgetConfig) -> Unit,
     onCancel: () -> Unit
 ) {
     val context = LocalContext.current
-    var mode by remember { mutableStateOf(initialConfig.mode) }
-    var range by remember { mutableStateOf(initialConfig.range) }
-    var providerId by remember { mutableStateOf(initialConfig.providerId) }
-    var theme by remember { mutableStateOf(initialConfig.theme) }
-    var showRouting by remember { mutableStateOf(initialConfig.showRouting) }
+    var mode by rememberSaveable { mutableStateOf(initialConfig.mode) }
+    var range by rememberSaveable { mutableStateOf(initialConfig.range) }
+    var providerId by rememberSaveable { mutableStateOf(initialConfig.providerId) }
+    var theme by rememberSaveable { mutableStateOf(initialConfig.theme) }
+    var showRouting by rememberSaveable { mutableStateOf(initialConfig.showRouting) }
 
     val providers by produceState(initialValue = emptyList<ProviderOption>()) {
         value = loadProviderOptions(context.applicationContext)
@@ -315,6 +328,7 @@ private fun WidgetConfigureScreen(
                 Column(modifier = Modifier.selectableGroup()) {
                     configurableWidgetModes(initialConfig.mode).forEach { option ->
                         ModeOptionRow(
+                            palette = palette,
                             option = option,
                             selected = mode == option,
                             onClick = { mode = option }
@@ -357,7 +371,7 @@ private fun WidgetConfigureScreen(
                 }
             }
 
-            if ((lockedMode ?: mode) == WidgetMode.QuotaBars) {
+            V2Disclosure(palette, (lockedMode ?: mode) == WidgetMode.QuotaBars) {
                 SectionLabel(
                     stringResource(R.string.widget_config_section_routing),
                     stringResource(R.string.widget_config_section_routing_hint)
@@ -384,6 +398,7 @@ private fun WidgetConfigureScreen(
         }
 
         WidgetConfigureFooter(
+            palette = palette,
             cancelLabel = stringResource(R.string.widget_config_cancel),
             saveLabel = stringResource(R.string.widget_config_save),
             onCancel = onCancel,
@@ -405,6 +420,7 @@ private fun WidgetConfigureScreen(
 /** 底部固定的取消与保存；两种配置页的文案各自传入。 */
 @Composable
 private fun WidgetConfigureFooter(
+    palette: MobileV2Palette,
     cancelLabel: String,
     saveLabel: String,
     onCancel: () -> Unit,
@@ -418,20 +434,15 @@ private fun WidgetConfigureFooter(
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        OutlinedButton(
-            onClick = onCancel,
-            modifier = Modifier.heightIn(min = 48.dp)
-        ) { Text(cancelLabel) }
+        V2SecondaryButton(palette, cancelLabel, onCancel)
         Spacer(Modifier.width(12.dp))
-        Button(
-            onClick = onSave,
-            modifier = Modifier.heightIn(min = 48.dp)
-        ) { Text(saveLabel) }
+        V2PrimaryButton(palette, saveLabel, onSave)
     }
 }
 
 @Composable
 private fun ModeOptionRow(
+    palette: MobileV2Palette,
     option: WidgetMode,
     selected: Boolean,
     onClick: () -> Unit
@@ -443,13 +454,17 @@ private fun ModeOptionRow(
         WidgetMode.QuotaBars -> Icons.Default.Speed
     }
     val colors = MaterialTheme.colorScheme
+    // 底、边、图标按同一份选中程度一起变，不各跳各的；右边的单选钮由 M3 自己过渡。
+    val lit by rememberV2Lit(palette, selected)
+    val shape = RoundedCornerShape(16.dp)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(shape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) colors.primaryContainer.copy(alpha = 0.32f) else colors.surfaceVariant.copy(alpha = 0.28f),
-        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant)
+        shape = shape,
+        color = v2Blend(colors.surfaceVariant.copy(alpha = 0.28f), colors.primaryContainer.copy(alpha = 0.32f), lit),
+        border = BorderStroke(1.dp, v2Blend(colors.outlineVariant, colors.primary, lit))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
@@ -457,10 +472,10 @@ private fun ModeOptionRow(
         ) {
             Surface(
                 shape = RoundedCornerShape(LedgerRadius.md),
-                color = if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceVariant
+                color = v2Blend(colors.surfaceVariant, colors.primary.copy(alpha = 0.14f), lit)
             ) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = if (selected) colors.primary else colors.onSurfaceVariant)
+                    Icon(icon, contentDescription = null, tint = v2Blend(colors.onSurfaceVariant, colors.primary, lit))
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -513,6 +528,7 @@ private fun OptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(V2_PRESS_SHAPE)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -548,6 +564,7 @@ private fun ToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .clip(V2_PRESS_SHAPE)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically

@@ -118,8 +118,8 @@ private fun V2ControlBoundsPreview(
     )
     V2InsightStrip(palette, InsightPane.entries[index], {}, enabled = index < 2, onBounds = observe)
     V2QuotaStateCard(
-        palette, "额度", "云端投影时间未知", if (index == 3) "读取中…" else "重新读取",
-        actionEnabled = index < 2, onAction = {}, onBounds = observe
+        palette, "额度", "云端投影时间未知", "重新读取", busyLabel = "读取中…",
+        busy = index == 3, actionEnabled = index < 2, onAction = {}, onBounds = observe
     )
 }
 

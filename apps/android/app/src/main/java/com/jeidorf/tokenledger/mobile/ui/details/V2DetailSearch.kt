@@ -17,11 +17,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +38,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 
 internal enum class DetailSearchHintKind { Aggregate, Session }
@@ -64,7 +65,9 @@ internal fun V2DetailSearch(
     granularity: String,
     onSearchChange: (String?) -> Unit
 ) {
-    var draft by remember(current) { mutableStateOf(current.orEmpty()) }
+    // 打了一半的词连同它对着的条件一起存着：滚出去再回来、转屏之后还在；条件在别处换了或清了，就按新的来。
+    var typed by rememberSaveable { mutableStateOf(current.orEmpty() to current) }
+    val draft = if (typed.second == current) typed.first else current.orEmpty()
     val focus = LocalFocusManager.current
     val res = LocalContext.current.resources
     val hint = res.getString(detailSearchHintRes(granularity))
@@ -72,7 +75,7 @@ internal fun V2DetailSearch(
     val enabled = clear || draft.isNotBlank()
     fun submit(query: String?) {
         focus.clearFocus()
-        draft = query.orEmpty()
+        typed = query.orEmpty() to current
         onSearchChange(query)
     }
     Row(
@@ -88,7 +91,7 @@ internal fun V2DetailSearch(
         Spacer(Modifier.width(LedgerSpace.sm))
         BasicTextField(
             value = draft,
-            onValueChange = { draft = it },
+            onValueChange = { typed = it to current },
             modifier = Modifier.weight(1f).semantics {
                 contentDescription = res.getString(R.string.detail_search_a11y)
             },
@@ -111,15 +114,17 @@ internal fun V2DetailSearch(
                 }
             }
         )
-        TextButton(
+        V2TextButton(
             enabled = enabled,
             onClick = { submit(if (clear) null else draft.trim()) },
             modifier = Modifier.heightIn(min = LedgerSize.touchTarget)
         ) {
-            Text(
-                res.getString(if (clear) R.string.detail_search_clear else R.string.detail_search_action),
-                color = if (enabled) palette.blue else palette.faint,
-                style = LedgerType.label
+            // 「搜索」与「清除」占同一个槽：打字时右边的按钮不变宽，输入框也不跟着缩。
+            V2StableChoiceText(
+                options = listOf(res.getString(R.string.detail_search_action), res.getString(R.string.detail_search_clear)),
+                value = res.getString(if (clear) R.string.detail_search_clear else R.string.detail_search_action),
+                style = LedgerType.label,
+                color = if (enabled) palette.blue else palette.faint
             )
         }
     }

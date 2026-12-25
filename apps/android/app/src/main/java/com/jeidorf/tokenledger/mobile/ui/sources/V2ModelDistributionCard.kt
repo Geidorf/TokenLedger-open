@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -51,6 +50,7 @@ import com.jeidorf.tokenledger.mobile.safeTokenAdd
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
@@ -120,7 +120,7 @@ internal fun V2ModelDistributionCard(
         if (selectedToolName != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(res.getString(R.string.models_current_tool, selectedToolName), color = palette.muted, fontSize = LedgerFont.caption, modifier = Modifier.weight(1f))
-                TextButton(onClick = onResetTool, modifier = Modifier.heightIn(min = 48.dp)) { Text(res.getString(R.string.models_reset)) }
+                V2TextButton(onClick = onResetTool, modifier = Modifier.heightIn(min = 48.dp)) { Text(res.getString(R.string.models_reset)) }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -175,7 +175,7 @@ internal fun V2ModelDistributionCard(
         }
         val rowCount = if (metricMode == ModelMetricMode.Tokens) tokenRows.size else costRows.size
         if (rowCount > 8) {
-            TextButton(
+            V2TextButton(
                 onClick = { showAll = !showAll },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) {

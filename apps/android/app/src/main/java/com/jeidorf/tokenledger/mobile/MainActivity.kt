@@ -12,6 +12,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -23,7 +27,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -35,14 +38,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -80,6 +82,18 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerMaterialTheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageMove
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStatsHolder
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageBackHandler
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageMotion
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Leaving
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageLayer
 import com.jeidorf.tokenledger.mobile.widget.WidgetRefresher
 import com.jeidorf.tokenledger.mobile.widget.WidgetScheduler
 import com.jeidorf.tokenledger.mobile.widget.WidgetConfigStore
@@ -91,6 +105,9 @@ class MainActivity : ComponentActivity() {
             this,
             DashboardViewModel.factory(applicationContext)
         )[DashboardViewModel::class.java]
+    }
+    private val shownStats: V2ShownStatsHolder by lazy {
+        ViewModelProvider(this)[V2ShownStatsHolder::class.java]
     }
 
     private var clockReceiverRegistered = false
@@ -139,6 +156,7 @@ class MainActivity : ComponentActivity() {
             val configurationOrientation = LocalConfiguration.current.orientation
             val multiWindowMode = isInMultiWindowMode
             SystemBarsForAppearance(window, appearance)
+            LaunchedEffect(appearance) { keepLaunchWindowIn(appearance) }
             LaunchedEffect(forceLandscape, configurationOrientation, multiWindowMode) {
                 val targetOrientation = if (shouldLockSensorLandscape(forceLandscape, multiWindowMode)) {
                     ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -165,6 +183,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             TokenLedgerApp(
                                 viewModel = dashboardViewModel,
+                                shownStats = shownStats,
                                 appearance = appearance,
                                 eInkDisplay = eInkDisplay,
                                 forceLandscape = forceLandscape,
@@ -246,6 +265,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TokenLedgerApp(
     viewModel: DashboardViewModel,
+    shownStats: V2ShownStatsHolder,
     appearance: LedgerAppearance,
     eInkDisplay: Boolean,
     forceLandscape: Boolean,
@@ -257,6 +277,7 @@ private fun TokenLedgerApp(
     onAppearanceChange: (LedgerAppearance) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val shownStatsTracker = shownStats.trackerFor(state.session?.userId)
     // 全屏摆件会暂时替换看板组合树。保留看板的 saveable 状态，系统返回后才能回到
     // 原一级目的地、复盘页签和对应的 LazyList 滚动位置。
     val dashboardStateHolder = rememberSaveableStateHolder()
@@ -282,87 +303,110 @@ private fun TokenLedgerApp(
         }
     }
 
-    when {
-        !state.configured -> ConfigMissingScreen()
-        state.sessionState == DashboardSessionState.Restoring -> CenterLoading()
-        state.session == null -> Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .imePadding()
-        ) {
-            LoginScreen(
-                palette = v2Palette(appearance),
-                loading = state.loginLoading,
-                error = state.userVisibleError(androidx.compose.ui.platform.LocalContext.current.resources),
-                onLogin = viewModel::signIn
-            )
-        }
-        state.lowPowerDisplayVisible -> {
-            BackHandler(onBack = viewModel::closeLowPowerDisplay)
-            LowPowerDisplayScreen(
-                state = state,
-                appearance = appearance,
-                tokenDisplayMode = tokenDisplayMode,
-                ambientMode = ambientMode,
-                onTokenDisplayModeChange = onTokenDisplayModeChange,
-                forceEInkRefresh = eInkDisplay
-            )
-        }
-        else -> {
-            // Root destinations leave Back to the Activity. Modal children are composed after this
-            // handler, so their own BackHandler remains the first opportunity to dismiss a sheet.
-            BackHandler(enabled = shouldConsumeDashboardBack(state)) {
-                viewModel.navigateBack()
-            }
-            dashboardStateHolder.SaveableStateProvider("dashboard") {
-                LedgerDashboardV2Screen(
+    val stage = when {
+        !state.configured -> AppStage.ConfigMissing
+        state.sessionState == DashboardSessionState.Restoring -> AppStage.Restoring
+        state.session == null -> AppStage.SignedOut
+        state.lowPowerDisplayVisible -> AppStage.Standby
+        else -> AppStage.Dashboard
+    }
+    val palette = v2Palette(appearance)
+    AnimatedContent(
+        targetState = stage,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+        label = "appStage"
+    ) { shown ->
+        val leaving = shown != stage
+        // 离开途中外面已经是下一屏的状态了（登出后没有会话、看板数据清空），淡出的要是人刚才看到的那一屏。
+        @Suppress("NAME_SHADOWING") val state = rememberV2Held(state, keep = leaving)
+        @Suppress("NAME_SHADOWING") val shownStatsTracker = rememberV2Held(shownStatsTracker, keep = leaving)
+        val pulled = rememberV2PageBackHandler(
+            enabled = shown == AppStage.Standby && !leaving, palette, shown, viewModel::closeLowPowerDisplay
+        )
+        val motion = rememberV2PageMotion(palette, V2PageMove.Replace, leaving, pulled)
+        Box(Modifier.fillMaxSize().v2Leaving(leaving).v2PageLayer(motion)) {
+            when (shown) {
+                AppStage.ConfigMissing -> ConfigMissingScreen()
+                AppStage.Restoring -> V2LoadingState(palette, showingCachedData = false)
+                AppStage.SignedOut -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                ) {
+                    LoginScreen(
+                        palette = palette,
+                        loading = state.loginLoading,
+                        error = state.userVisibleError(LocalContext.current.resources),
+                        onLogin = viewModel::signIn
+                    )
+                }
+                AppStage.Standby -> LowPowerDisplayScreen(
                     state = state,
                     appearance = appearance,
-                    forceLandscape = forceLandscape,
                     tokenDisplayMode = tokenDisplayMode,
                     ambientMode = ambientMode,
-                    onForceLandscapeChange = onForceLandscapeChange,
                     onTokenDisplayModeChange = onTokenDisplayModeChange,
-                    onAmbientModeChange = onAmbientModeChange,
-                    onRangeChange = viewModel::selectRange,
-                    onCustomRangeChange = viewModel::selectCustomRange,
-                    onOpenDay = viewModel::openDayDetails,
-                    onOpenTrendBucket = viewModel::openTrendBucket,
-                    onReturnFromDay = viewModel::returnFromDayDetails,
-                    onMachineChange = { machine ->
-                        if (machine == DashboardQuery.ALL_MACHINES) viewModel.selectMachine(machine)
-                        else viewModel.toggleMachine(machine)
-                    },
-                    onToolChange = { tool ->
-                        if (tool == null) viewModel.selectTool(null) else viewModel.toggleTool(tool)
-                    },
-                    onModelChange = { model ->
-                        if (model == null) viewModel.selectModel(null) else viewModel.toggleModel(model)
-                    },
-                    onSearchChange = viewModel::setSearch,
-                    onClearFilters = viewModel::clearFilters,
-                    onSectionChange = viewModel::selectSection,
-                    onContributionModeChange = viewModel::selectContributionMode,
-                    onOpenTool = viewModel::openTool,
-                    onOpenModel = viewModel::openModel,
-                    onBack = viewModel::navigateBack,
-                    onLoadMore = viewModel::loadMoreDetails,
-                    onAppearanceChange = onAppearanceChange,
-                    onOpenLowPowerDisplay = viewModel::openLowPowerDisplay,
-                    onRefresh = viewModel::refresh,
-                    onSignOut = viewModel::signOut
+                    forceEInkRefresh = eInkDisplay
                 )
+                AppStage.Dashboard -> {
+                    // Root destinations leave Back to the Activity. Modal children are composed after this
+                    // handler, so their own BackHandler remains the first opportunity to dismiss a sheet.
+                    BackHandler(enabled = !leaving && shouldConsumeDashboardBack(state)) {
+                        viewModel.navigateBack()
+                    }
+                    dashboardStateHolder.SaveableStateProvider("dashboard") {
+                        LedgerDashboardV2Screen(
+                            state = state,
+                            appearance = appearance,
+                            forceLandscape = forceLandscape,
+                            tokenDisplayMode = tokenDisplayMode,
+                            ambientMode = ambientMode,
+                            onForceLandscapeChange = onForceLandscapeChange,
+                            onTokenDisplayModeChange = onTokenDisplayModeChange,
+                            onAmbientModeChange = onAmbientModeChange,
+                            onRangeChange = viewModel::selectRange,
+                            onCustomRangeChange = viewModel::selectCustomRange,
+                            onOpenDay = viewModel::openDayDetails,
+                            onOpenTrendBucket = viewModel::openTrendBucket,
+                            onReturnFromDay = viewModel::returnFromDayDetails,
+                            shownStatsTracker = shownStatsTracker,
+                            onMachineChange = { machine ->
+                                if (machine == DashboardQuery.ALL_MACHINES) viewModel.selectMachine(machine)
+                                else viewModel.toggleMachine(machine)
+                            },
+                            onToolChange = { tool ->
+                                if (tool == null) viewModel.selectTool(null) else viewModel.toggleTool(tool)
+                            },
+                            onModelChange = { model ->
+                                if (model == null) viewModel.selectModel(null) else viewModel.toggleModel(model)
+                            },
+                            onSearchChange = viewModel::setSearch,
+                            onClearFilters = viewModel::clearFilters,
+                            onSectionChange = viewModel::selectSection,
+                            onContributionModeChange = viewModel::selectContributionMode,
+                            onOpenTool = viewModel::openTool,
+                            onOpenModel = viewModel::openModel,
+                            onBack = viewModel::navigateBack,
+                            onLoadMore = viewModel::loadMoreDetails,
+                            onAppearanceChange = onAppearanceChange,
+                            onOpenLowPowerDisplay = viewModel::openLowPowerDisplay,
+                            onRefresh = viewModel::refresh,
+                            onSignOut = {
+                                // 退出后再登录从看板开始，不落在上一次退出时停着的设置页。
+                                dashboardStateHolder.removeState("dashboard")
+                                viewModel.signOut()
+                            }
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-@Composable
-private fun CenterLoading() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-    }
-}
+/** 整个应用此刻是哪一屏。 */
+private enum class AppStage { ConfigMissing, Restoring, SignedOut, Standby, Dashboard }
 
 @Composable
 private fun ConfigMissingScreen() {
@@ -396,7 +440,8 @@ private fun LoginScreen(
     error: String?,
     onLogin: (String, String) -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    // 密码不进系统替应用存着的那份状态，转屏后要重打。
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     val passwordFocusRequester = remember { FocusRequester() }
@@ -462,21 +507,19 @@ private fun LoginScreen(
                         PasswordVisualTransformation()
                     },
                     trailingIcon = {
-                        IconButton(
+                        val toggleLabel = if (passwordVisible) {
+                            stringResource(R.string.login_hide_password)
+                        } else {
+                            stringResource(R.string.login_show_password)
+                        }
+                        V2IconButton(
                             onClick = { passwordVisible = !passwordVisible },
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(48.dp).semantics { contentDescription = toggleLabel }
                         ) {
-                            Icon(
-                                imageVector = if (passwordVisible) {
-                                    Icons.Default.VisibilityOff
-                                } else {
-                                    Icons.Default.Visibility
-                                },
-                                contentDescription = if (passwordVisible) {
-                                    stringResource(R.string.login_hide_password)
-                                } else {
-                                    stringResource(R.string.login_show_password)
-                                }
+                            V2IconSwap(
+                                palette,
+                                if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                tint = LocalContentColor.current
                             )
                         }
                     },
@@ -486,15 +529,18 @@ private fun LoginScreen(
                     ),
                     keyboardActions = KeyboardActions(onDone = { submit() })
                 )
-                Button(
-                    onClick = submit,
-                    enabled = !loading && email.isNotBlank() && password.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(if (loading) stringResource(R.string.login_loading) else stringResource(R.string.login_action))
+                // 按钮与错误算一格：错误的上间距写在自己身上，出现和收走时下面平滑让位。
+                Column {
+                    V2PrimaryButton(
+                        palette, stringResource(R.string.login_action), submit, Modifier.fillMaxWidth(),
+                        busyLabel = stringResource(R.string.login_loading), busy = loading,
+                        enabled = email.isNotBlank() && password.isNotBlank()
+                    )
+                    val shownError = rememberV2Held(error, keep = error == null)
+                    V2Disclosure(palette, error != null) {
+                        Box(Modifier.padding(top = 14.dp)) { shownError?.let { ErrorText(it) } }
+                    }
                 }
-                ErrorText(error)
                 V2LoginIntro(palette)
             }
         }
@@ -502,21 +548,19 @@ private fun LoginScreen(
 }
 
 @Composable
-private fun ErrorText(error: String?) {
-    if (error != null) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { liveRegion = LiveRegionMode.Assertive }
-        ) {
-            // 文字坐在 errorContainer 上，就必须用 onErrorContainer。
-            // 此前用的是 error（#FF6B7A，本意是画在 surface 上的强调色），
-            // 落在默认的 errorContainer #8C1D18 上实测只有 3.31:1——
-            // 会话过期这一屏上，唯一说明出了什么事的那行字最不可读。
-            Text(error, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
-        }
+private fun ErrorText(error: String) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Assertive }
+    ) {
+        // 文字坐在 errorContainer 上，就必须用 onErrorContainer。
+        // 此前用的是 error（#FF6B7A，本意是画在 surface 上的强调色），
+        // 落在默认的 errorContainer #8C1D18 上实测只有 3.31:1——
+        // 会话过期这一屏上，唯一说明出了什么事的那行字最不可读。
+        Text(error, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer)
     }
 }

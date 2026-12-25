@@ -11,15 +11,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -57,6 +56,7 @@ import com.jeidorf.tokenledger.mobile.InsightCalendarCell
 import com.jeidorf.tokenledger.mobile.InsightCalendarCellAvailability
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.MonthPanelDay
@@ -74,9 +74,11 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2BottomSheet
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Segment
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentedToggle
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2IconAction
 import java.time.LocalDate
@@ -140,12 +142,13 @@ internal fun V2InsightCalendarCard(
     // 存字符串而不是 YearMonth，配置变化后可用默认 Saver 还原。
     var openMonth by rememberSaveable { mutableStateOf<String?>(null) }
     V2Card(palette) {
-        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-            Text(
-                stringResource(R.string.calendar_global_title),
-                color = palette.text,
-                fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-        }
+        Text(
+            stringResource(R.string.calendar_global_title),
+            color = palette.text,
+            fontSize = LedgerFont.body,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = LedgerSpace.sm).semantics { heading() }
+        )
         V2SegmentedToggle(palette, metricOptions, activeMetric, { metric = it }, Modifier.padding(bottom = 8.dp))
         if (!hasMetricCalendar) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -156,7 +159,7 @@ internal fun V2InsightCalendarCard(
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
                 )
                 if (canPickDay) {
-                    Box(Modifier.focusProperties { canFocus = true }.focusRequester(dateEntryFocusRequester)) {
+                    Box(Modifier.offset(x = LedgerSpace.md).focusProperties { canFocus = true }.focusRequester(dateEntryFocusRequester)) {
                         V2IconAction(palette, Icons.Default.CalendarMonth, stringResource(R.string.calendar_pick_day_review), { showDayPicker = true })
                     }
                 }
@@ -168,8 +171,7 @@ internal fun V2InsightCalendarCard(
         Text(
             format.format(total, ResourceTextLookup(LocalContext.current.resources)),
             color = palette.text,
-            fontSize = LedgerFont.displaySmall,
-            fontWeight = FontWeight.SemiBold,
+            style = LedgerType.numL,
             modifier = Modifier.padding(top = 8.dp)
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +189,10 @@ internal fun V2InsightCalendarCard(
                 modifier = Modifier.weight(1f)
             )
             if (canPickDay) {
-                V2IconAction(palette, Icons.Default.CalendarMonth, stringResource(R.string.calendar_pick_day_review), { showDayPicker = true })
+                V2IconAction(
+                    palette, Icons.Default.CalendarMonth, stringResource(R.string.calendar_pick_day_review),
+                    { showDayPicker = true }, Modifier.offset(x = LedgerSpace.md)
+                )
             }
         }
         HorizontalDivider(color = palette.divider, modifier = Modifier.padding(vertical = 10.dp))
@@ -225,10 +230,7 @@ internal fun V2InsightCalendarCard(
     openMonth?.let { raw ->
         val yearMonth = runCatching { YearMonth.parse(raw) }.getOrNull()
         if (yearMonth != null) {
-            V2CalendarMonthPanel(palette, yearMonth, axis, onDismiss = { openMonth = null }) { date ->
-                openMonth = null
-                onOpenDay(date)
-            }
+            V2CalendarMonthPanel(palette, yearMonth, axis, onDismiss = { openMonth = null }) { date -> onOpenDay(date) }
         } else {
             openMonth = null
         }
@@ -240,7 +242,6 @@ internal fun V2InsightCalendarCard(
  * 未来与覆盖外不可点（DESIGN §6.2.1「点击整个月份」规则）。内容见 [V2CalendarMonthPanelContent]。
  */
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 private fun V2CalendarMonthPanel(
     palette: MobileV2Palette,
     yearMonth: YearMonth,
@@ -248,12 +249,8 @@ private fun V2CalendarMonthPanel(
     onDismiss: () -> Unit,
     onSelectDay: (String) -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = palette.tokens.popover,
-        contentColor = palette.text
-    ) {
-        V2CalendarMonthPanelContent(palette, yearMonth, axis, onSelectDay)
+    V2BottomSheet(palette, onClosed = onDismiss) { close ->
+        V2CalendarMonthPanelContent(palette, yearMonth, axis, onSelectDay = { date -> close { onSelectDay(date) } })
     }
 }
 
@@ -340,7 +337,7 @@ internal fun V2CalendarDayCell(
     val cellLook = ResourceTextLookup(LocalContext.current.resources)
     val label = remember(cell, format, cellLook) { dayAccessibilityLabel(cell, cellLook, format) }
     val clickModifier = if (cell.selectable) {
-        Modifier.clickable(role = Role.Button) { onSelectDay(cell.date.toString()) }
+        Modifier.clip(V2_PRESS_SHAPE).clickable(role = Role.Button) { onSelectDay(cell.date.toString()) }
     } else {
         Modifier.semantics { disabled() }
     }
@@ -359,6 +356,11 @@ internal fun V2CalendarDayCell(
                 val coverageOutline = Stroke(width = LedgerStroke.hairline.toPx())
                 val dotRadiusPx = 2.dp.toPx()
                 val dotColor = if (palette.isEInk) Color.Black else palette.faint.copy(alpha = 0.85f)
+                // 点在数字下面：压在数字正中看着像这一天被划掉了。字号放到很大时贴着格底，仍不压字。
+                val dotCenter = Offset(
+                    size.width / 2f,
+                    minOf(size.height / 2f + LedgerFont.label.toPx(), size.height - visualGapPx - dotRadiusPx * 2f)
+                )
                 fun inset(margin: Float) = Offset(margin, margin) to
                     androidx.compose.ui.geometry.Size(size.width - margin * 2, size.height - margin * 2)
                 onDrawBehind {
@@ -368,7 +370,7 @@ internal fun V2CalendarDayCell(
                             if (palette.isEInk) {
                                 drawRoundRect(Color.Black, visualTopLeft, visualSize, corner, style = coverageOutline)
                             }
-                            drawCircle(dotColor, radius = dotRadiusPx, center = Offset(size.width / 2f, size.height / 2f))
+                            drawCircle(dotColor, radius = dotRadiusPx, center = dotCenter)
                         }
                         level == null -> {
                             drawUnknownHatchCell(visualTopLeft, visualSize, corner, palette)

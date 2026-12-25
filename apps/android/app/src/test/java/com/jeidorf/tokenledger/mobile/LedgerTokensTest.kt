@@ -24,6 +24,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.ledgerColorScheme
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2BadgeColors
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FirstFittingIndex
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FittedFontSizes
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaBandColor
@@ -467,6 +468,25 @@ class LedgerTokensTest {
         assertTrue("styles.xml 不许再写色值字面量", !Regex("""#[0-9A-Fa-f]{6}""").containsMatchIn(styles))
     }
 
+    /** 选了浅色或墨水屏外观的人，下次打开先看到的那一屏也得是这个颜色，不然就是一闪。 */
+    @Test
+    fun launchThemesUseThePageOfTheChosenAppearance() {
+        val path = "src/main/res/values/launch_themes.xml"
+        val colors = readColorResources(path)
+        assertEquals(setOf("tl_paper_light", "tl_paper_eink"), colors.keys)
+        assertEquals(hex(LedgerPalettes.Light.page), colors.getValue("tl_paper_light"))
+        assertEquals(hex(LedgerPalettes.EInk.page), colors.getValue("tl_paper_eink"))
+        val themes = resourceFile(path).readText().split("<style ").drop(1)
+        assertEquals("浅色、墨水屏各一个启动主题", 2, themes.size)
+        themes.zip(listOf("Light" to "tl_paper_light", "EInk" to "tl_paper_eink")).forEach { (theme, expected) ->
+            val (name, color) = expected
+            assertTrue(theme.startsWith("""name="Theme.TokenLedger.$name""""))
+            listOf("android:windowBackground", "android:statusBarColor", "android:navigationBarColor").forEach { item ->
+                assertTrue("$name 的 $item", theme.contains("""name="$item">@color/$color<"""))
+            }
+        }
+    }
+
     // ---------------------------------------------------------------------
     // 工具身份色（§3.8，用户决定 V-Q6）
     // ---------------------------------------------------------------------
@@ -651,17 +671,17 @@ class LedgerTokensTest {
     @Test
     fun motionTokensMatchTheDesktopPrimitives() {
         assertEquals(
-            listOf(90, 90, 120, 150, 180, 180, 220, 240, 320, 40, 4, 480, 300, 1800, 900),
+            listOf(90, 90, 120, 120, 150, 180, 180, 220, 240, 320, 900),
             listOf(
-                LedgerMotion.PRESS_MILLIS, LedgerMotion.EXIT_MILLIS, LedgerMotion.FAST_MILLIS, LedgerMotion.POP_MILLIS,
+                LedgerMotion.PRESS_MILLIS, LedgerMotion.EXIT_MILLIS, LedgerMotion.FAST_MILLIS,
+                LedgerMotion.GRACE_MILLIS, LedgerMotion.POP_MILLIS,
                 LedgerMotion.UPDATE_MILLIS, LedgerMotion.STANDARD_MILLIS, LedgerMotion.INDICATOR_MILLIS,
-                LedgerMotion.EMPHASIZED_MILLIS, LedgerMotion.GROW_MILLIS, LedgerMotion.STAGGER_MILLIS,
-                LedgerMotion.STAGGER_MAX_ITEMS, LedgerMotion.CHART_REVEAL_MILLIS,
-                LedgerMotion.CHART_UPDATE_MILLIS, LedgerMotion.LIVE_MILLIS, LedgerMotion.SPIN_MILLIS
+                LedgerMotion.EMPHASIZED_MILLIS, LedgerMotion.GROW_MILLIS, LedgerMotion.SPIN_MILLIS
             )
         )
         assertEquals(0.97f, LedgerMotion.PRESSED_SCALE, 0f)
         assertEquals(10.dp, LedgerMotion.ENTER_OFFSET)
+        assertEquals(24.dp, LedgerMotion.PAGE_OFFSET)
     }
 
     @Test
@@ -675,11 +695,22 @@ class LedgerTokensTest {
         assertEquals("关动画时延迟也归零，否则错开的卡片仍要等", 0, off.delay)
         val default = ledgerTween<Float>(LedgerMotion.FAST_MILLIS) as TweenSpec<Float>
         assertSame("默认曲线是 EaseOutQuart", LedgerEasing.EaseOutQuart, default.easing)
-        // 三条曲线的端点与中段形状（单调、先快后慢）。
-        listOf(LedgerEasing.EaseOutQuart, LedgerEasing.EaseOutExpo, LedgerEasing.EaseOutCubic).forEach { easing ->
+        // 两条曲线的端点与中段形状（单调、先快后慢）。
+        listOf(LedgerEasing.EaseOutQuart, LedgerEasing.EaseOutExpo).forEach { easing ->
             assertEquals(0f, easing.transform(0f), 1e-4f)
             assertEquals(1f, easing.transform(1f), 1e-4f)
             assertTrue("缓出曲线的中点应已走过一半以上", easing.transform(0.5f) > 0.5f)
+        }
+    }
+
+    /** 过渡的两头必须就是令牌里的那个颜色：中间色要经过色彩空间换算，两头也走一遍会差一级。 */
+    @Test
+    fun blendedColorsLandExactlyOnTheTokens() {
+        listOf(LedgerPalettes.Dark, LedgerPalettes.Light, LedgerPalettes.EInk).forEach { c ->
+            assertEquals(c.text, v2Blend(c.text, c.faint, 0f))
+            assertEquals(c.faint, v2Blend(c.text, c.faint, 1f))
+            assertEquals("曲线越过终点时停在终点", c.faint, v2Blend(c.text, c.faint, 1.02f))
+            assertEquals(c.text, v2Blend(c.text, c.faint, -0.02f))
         }
     }
 

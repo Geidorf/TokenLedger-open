@@ -66,6 +66,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
@@ -160,7 +162,8 @@ internal fun V2HeroCard(
                 }
             }
         }
-        V2Card(palette, contentPadding = PaddingValues(start = LedgerSpace.md, end = LedgerSpace.md, top = LedgerSpace.md, bottom = LedgerSpace.xs)) {
+        // 四边与别的卡一样是 16，标题与上下两张卡左边对齐；底下那一行自己就有 48dp 高，留 4 看着正好是 16。
+        V2Card(palette, contentPadding = PaddingValues(start = LedgerSpace.lg, end = LedgerSpace.lg, top = LedgerSpace.lg, bottom = LedgerSpace.xs)) {
             // 口径切到含缓存也没有缓存分桶。趋势单位与实虚线说明在图内即可读到。
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -316,8 +319,9 @@ internal fun V2HeroCostToggle(
             color = palette.text,
             style = LedgerType.numM
         )
-        if (!isCostMasked && costCapsule != null && costCapsule.kind != HeroBaselineKind.NoAuto && costCapsule.kind != HeroBaselineKind.Missing) {
-            HeroChangeCapsuleView(palette, costCapsule)
+        // 藏起费用时变化胶囊只隐去、位子还在：按一下眼睛，下面半页不跟着动。
+        if (costCapsule != null && costCapsule.kind != HeroBaselineKind.NoAuto && costCapsule.kind != HeroBaselineKind.Missing) {
+            V2Reserved(palette, visible = !isCostMasked) { HeroChangeCapsuleView(palette, costCapsule) }
         }
     }
 }
@@ -331,11 +335,11 @@ internal fun V2HeroCostLabel(palette: MobileV2Palette, isCostMasked: Boolean) {
             style = LedgerType.caption
         )
         Spacer(Modifier.width(LedgerSpace.xs))
-        Icon(
+        V2IconSwap(
+            palette,
             if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-            contentDescription = null,
             tint = palette.muted,
-            modifier = Modifier.size(V2_ICON_TEXT)
+            size = V2_ICON_TEXT
         )
     }
 }

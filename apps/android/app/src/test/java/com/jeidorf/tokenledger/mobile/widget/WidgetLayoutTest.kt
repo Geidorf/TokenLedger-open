@@ -45,8 +45,22 @@ class WidgetLayoutTest {
 
     @Test fun regularRingHierarchyDoesNotChange() {
         assertEquals(WidgetRingLayout(2, 72f), widgetRingLayout(200f, 200f, 1f, 4))
-        assertEquals(WidgetRingLayout(1, 66f), widgetRingLayout(320f, 200f, 2f, 4))
+        // 200% 字号：三行字共约 94dp，环从 66dp 让到 60dp，状态那一行才不会被「+N 来源」盖掉一截。
+        assertEquals(WidgetRingLayout(1, 60f), widgetRingLayout(320f, 200f, 2f, 4))
         assertEquals(WidgetRingLayout(3, 72f), widgetRingLayout(400f, 200f, 1f, 4))
+    }
+
+    @Test fun ringValueStaysInsideTheRing() {
+        assertEquals(17, widgetRingValueSp("57%", 72f, 1f))
+        assertEquals(17, widgetRingValueSp("100%", 72f, 1f))
+        assertEquals(14, widgetRingValueSp("57%", 40f, 1f))
+        for (text in listOf("4%", "57%", "100%", "不限额", "剩 128K")) {
+            for ((diameter, scale) in listOf(72f to 1f, 40f to 1f, 60f to 2f, 80f to 2f, 60f to 1.5f)) {
+                val sp = widgetRingValueSp(text, diameter, scale)
+                val width = estimateWidgetTextWidthDp(text, sp.toFloat(), scale, bold = true)
+                assertTrue("$text in $diameter dp x$scale", width <= diameter * 10f / 12f)
+            }
+        }
     }
 
     @Test fun comboKeepsBothPurposesOrExplicitlyRejectsTheSize() {
@@ -62,6 +76,21 @@ class WidgetLayoutTest {
         }
         assertFalse(widgetComboLayout(320f, 80f, 2f, 3).sufficient)
         assertFalse(widgetComboLayout(140f, 240f, 2f, 3).sufficient)
+    }
+
+    @Test fun comboRowsShareTheSpareHeightAndNeverOutgrowTheCard() {
+        // 放几行不变；剩下的高度匀给每一行，每行最多加 8dp。
+        assertEquals(44f, widgetComboLayout(400f, 200f, 1f, 3).quotaRowHeightDp, 0.01f)
+        assertEquals(45f, widgetComboLayout(400f, 320f, 1f, 1).quotaRowHeightDp, 0.01f)
+        for (scale in listOf(1f, 1.3f, 1.5f, 2f)) for (height in 110..320 step 5) for (count in 1..4) {
+            val plan = widgetComboLayout(400f, height.toFloat(), scale, count)
+            if (!plan.sufficient) continue
+            assertTrue("$height dp x$scale", plan.quotaRowHeightDp >= 37f * scale)
+            assertTrue(
+                "$height dp x$scale, $count sources",
+                14f + plan.usageHeightDp + 12f + plan.visibleCount * plan.quotaRowHeightDp <= height + 0.01f
+            )
+        }
     }
 
     @Test fun completeCostAndPeriodRemainAccessibleWhenVisuallyReduced() {

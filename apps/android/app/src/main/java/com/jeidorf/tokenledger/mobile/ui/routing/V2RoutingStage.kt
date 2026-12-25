@@ -52,7 +52,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -72,7 +74,12 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedSpots
 import com.jeidorf.tokenledger.mobile.ui.foundation.readableOn
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Lit
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
+import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import com.jeidorf.tokenledger.mobile.R
@@ -87,8 +94,9 @@ import androidx.compose.ui.platform.LocalContext
  *
  * - 在途：Agent→网关、网关→成员两段虚线流动；成员行描白边，写「应答中…」。
  * - 新出现的已结束流：光点按尝试顺序依次跑，失败的一段变危险色、跑到近处回弹消失。
- * - 最近 [RECENT_LIT_MS] 内结束的最新一条流，连线按结果点亮（成功绿、失败危险色虚线）。
+ * - 最近 [RECENT_LIT_MS] 内结束的最新一条流，连线按结果点亮（成功绿、失败危险色虚线），到点自己淡掉。
  *   手机读到的快照比桌面晚 5～10 秒，所以停留比桌面的 12 秒长。
+ * - 最近用过的总排在最前，来一条新请求就会换位：Agent 与成员按身份认，从原来那格滑过去，颜色跟着人走。
  * - 关闭动画（系统设置或墨水屏）时不流动、不跑光点，只保留点亮状态与说明。
  */
 internal const val RECENT_LIT_MS = 30_000L
@@ -115,12 +123,11 @@ internal const val DASH_FRAME_MS = 33L
 private val SEGMENT_MS get() = WallpaperTimeline.SEGMENT_MS.toInt()
 private val SEGMENT_GAP_MS get() = WallpaperTimeline.GAP_MS
 private val MAX_PLAY_MS get() = WallpaperTimeline.MAX_PLAY_MS.toInt()
-/** Agent 身份色：图表色 1/2/7/3，不用红绿琥珀，免得和状态混淆（与桌面同序）。 */
-internal fun routingAgentColor(palette: MobileV2Palette, index: Int): Color {
-    val slots = intArrayOf(0, 1, 6, 2)
-    val chart = palette.tokens.chart
-    if (palette.isEInk || index !in slots.indices) return palette.muted
-    return chart.getOrElse(slots[index]) { palette.muted }
+
+/** Agent 身份色，按名字定（[RoutingScene.agentSlots]），换了名次颜色跟着人走；折叠的 `+N` 没有，用灰。 */
+private fun routingAgentColor(palette: MobileV2Palette, scene: RoutingScene, agent: String): Color {
+    val slot = scene.agentSlots[agent] ?: return palette.muted
+    return if (palette.isEInk) palette.muted else palette.tokens.chart[slot]
 }
 
 /**
@@ -229,9 +236,12 @@ internal fun V2RoutingStage(
     val motion = ledgerMotionEnabled(palette.isEInk)
     val agentIndex = scene.agents.withIndex().associate { (index, node) -> node.id to index }
     val targetIndex = scene.targets.withIndex().associate { (index, node) -> node.id to index }
-    val agentColor = { agent: String -> agentIndex[agent]?.let { routingAgentColor(palette, it) } ?: palette.muted }
+    val agentColor = { agent: String -> routingAgentColor(palette, scene, agent) }
     val latest = scene.flows.firstOrNull { it.phase != RoutingFlowPhase.Inflight }
         ?.takeIf { nowServerMs - it.atServerMs in 0 until RECENT_LIT_MS }
+    // 到点以后线还要一会儿才淡完，这期间画的仍是它；又来一条就当场换过去。
+    val litFlow = rememberV2Held(latest, keep = latest == null)
+    val litAmount = rememberV2Lit(palette, latest != null)
     val inflight = scene.flows.filter { it.phase == RoutingFlowPhase.Inflight }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -318,7 +328,14 @@ internal fun V2RoutingStage(
         val heightDp = with(density) { g.height.toDp() }
         val agentWidthDp = with(density) { g.agentWidth.toDp() }
         val agentTileHeightDp = with(density) { g.agentTileHeight.toDp() }
+        val targetWidthDp = with(density) { (g.width - g.targetLeft).toDp() }
         val targetRowHeightDp = with(density) { g.targetRowHeight.toDp() }
+        val agentSpots = remember(g) {
+            g.agentCenters.map { IntOffset((it.x - g.agentWidth / 2f).roundToInt(), 0) }
+        }
+        val targetSpots = remember(g) {
+            g.targetCenters.map { IntOffset(it.x.roundToInt(), (it.y - g.targetRowHeight / 2f).roundToInt()) }
+        }
         val summary = stageSummary(scene, ResourceTextLookup(LocalContext.current.resources))
 
         Box(
@@ -340,14 +357,17 @@ internal fun V2RoutingStage(
                 wires.targets.forEach { drawPath(it, idle, style = thin) }
 
                 // 最近结束的一条：按结果点亮。
-                latest?.let { flow ->
-                    agentIndex[flow.agent]?.let { drawPath(wires.agents[it], agentColor(flow.agent), style = lit) }
+                litFlow?.let { flow ->
+                    agentIndex[flow.agent]?.let {
+                        drawPath(wires.agents[it], agentColor(flow.agent), alpha = litAmount.value, style = lit)
+                    }
                     flow.hops.forEach { hop ->
                         val index = targetIndex[hop.target] ?: return@forEach
                         val ok = hop.outcome == RoutingHopOutcome.Ok
                         drawPath(
                             wires.targets[index],
                             if (ok) palette.tokens.success else palette.tokens.danger,
+                            alpha = litAmount.value,
                             style = if (ok) lit else failedLit
                         )
                     }
@@ -370,16 +390,18 @@ internal fun V2RoutingStage(
                 }
             }
 
-            scene.agents.forEachIndexed { index, node ->
-                val center = g.agentCenters[index]
+            V2RankedSpots(
+                palette = palette,
+                items = scene.agents,
+                identity = { it.id },
+                spots = agentSpots,
+                modifier = Modifier.fillMaxSize()
+            ) { _, node ->
                 V2RoutingAgentTile(
                     palette = palette,
                     node = node,
-                    color = routingAgentColor(palette, index),
-                    modifier = Modifier
-                        .offset(x = with(density) { (center.x - g.agentWidth / 2f).toDp() })
-                        .width(agentWidthDp)
-                        .height(agentTileHeightDp)
+                    color = agentColor(node.id),
+                    modifier = Modifier.width(agentWidthDp).height(agentTileHeightDp)
                 )
             }
             V2RoutingHub(
@@ -394,20 +416,18 @@ internal fun V2RoutingStage(
                     .width(with(density) { g.hubWidth.toDp() })
                     .height(with(density) { g.hubHeight.toDp() })
             )
-            scene.targets.forEachIndexed { index, node ->
-                val center = g.targetCenters[index]
-                val lit = latest?.hops?.any { it.target == node.id && it.outcome == RoutingHopOutcome.Ok } == true
+            V2RankedSpots(
+                palette = palette,
+                items = scene.targets,
+                identity = { it.id },
+                spots = targetSpots,
+                modifier = Modifier.fillMaxSize()
+            ) { _, node ->
                 V2RoutingTargetRow(
                     palette = palette,
                     node = node,
-                    lit = lit,
-                    modifier = Modifier
-                        .offset(
-                            x = TARGET_INSET,
-                            y = with(density) { (center.y - g.targetRowHeight / 2f).toDp() }
-                        )
-                        .width(with(density) { (g.width - g.targetLeft).toDp() })
-                        .height(targetRowHeightDp)
+                    lit = latest?.hops?.any { it.target == node.id && it.outcome == RoutingHopOutcome.Ok } == true,
+                    modifier = Modifier.width(targetWidthDp).height(targetRowHeightDp)
                 )
             }
         }
@@ -475,10 +495,11 @@ private fun stageSummary(scene: RoutingScene, look: TextLookup): String {
 private fun V2RoutingAgentTile(palette: MobileV2Palette, node: RoutingNode, color: Color, modifier: Modifier) {
     val shape = RoundedCornerShape(LedgerRadius.xl)
     val folded = node.more != null
+    val busy by rememberV2Lit(palette, node.state == RoutingNodeState.Busy)
     Column(
         modifier = modifier
             .background(palette.surfaceContainerLow, shape)
-            .border(LedgerStroke.hairline, if (node.state == RoutingNodeState.Busy) color else palette.divider, shape)
+            .border(LedgerStroke.hairline, v2Blend(palette.divider, color, busy), shape)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
@@ -556,16 +577,17 @@ internal fun routingTargetStatus(node: RoutingNode, look: TextLookup): String = 
 private fun V2RoutingTargetRow(palette: MobileV2Palette, node: RoutingNode, lit: Boolean, modifier: Modifier) {
     val sceneLook = ResourceTextLookup(LocalContext.current.resources)
     val shape = RoundedCornerShape(LedgerRadius.xl)
-    val active = node.state == RoutingNodeState.Busy || lit
+    // 正在应答、刚用过的成员亮着，到点淡回去。
+    val on by rememberV2Lit(palette, node.state == RoutingNodeState.Busy || lit)
     val failed = node.state == RoutingNodeState.Failed
     val provider = node.label.substringBefore('/')
     val model = node.label.substringAfter('/', "")
     Row(
         modifier = modifier
-            .background(if (active) palette.surfaceContainer else Color.Transparent, shape)
+            .background(palette.surfaceContainer.copy(alpha = palette.surfaceContainer.alpha * on), shape)
             .then(
                 if (failed) Modifier.dashedBorder(palette.tokens.danger.copy(alpha = 0.7f), shape)
-                else Modifier.border(if (active) 1.5.dp else LedgerStroke.hairline, if (active) palette.text else palette.divider, shape)
+                else Modifier.border(lerp(LedgerStroke.hairline, 1.5.dp, on), v2Blend(palette.divider, palette.text, on), shape)
             )
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -574,32 +596,35 @@ private fun V2RoutingTargetRow(palette: MobileV2Palette, node: RoutingNode, lit:
         Box(
             Modifier
                 .size(10.dp)
-                .then(
-                    if (active) Modifier.background(palette.text, CircleShape)
-                    else Modifier.border(1.5.dp, palette.muted, CircleShape)
-                )
+                // 空心的圈里慢慢填满；两头各画各的一种，不叠边。
+                .then(if (on > 0f) Modifier.background(palette.text.copy(alpha = palette.text.alpha * on), CircleShape) else Modifier)
+                .then(if (on < 1f) Modifier.border(1.5.dp, v2Blend(palette.muted, palette.text, on), CircleShape) else Modifier)
         )
-        Text(
-            if (node.more != null) node.label else provider,
-            color = if (failed) palette.muted else palette.text,
-            style = LedgerType.label,
-            maxLines = 1
-        )
-        Text(
-            model,
-            color = palette.muted,
-            style = LedgerType.meta,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        // 名字和型号先让：放不下时它们写到省略号为止，右边的状态总是完整的。
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                if (node.more != null) node.label else provider,
+                color = if (failed) palette.muted else palette.text,
+                style = LedgerType.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                model,
+                color = palette.muted,
+                style = LedgerType.meta,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
         Text(
             routingTargetStatus(node, sceneLook),
-            color = when {
-                failed -> palette.danger
-                active -> palette.text
-                else -> palette.muted
-            },
+            color = if (failed) palette.danger else v2Blend(palette.muted, palette.text, on),
             style = LedgerType.meta,
             maxLines = 1
         )

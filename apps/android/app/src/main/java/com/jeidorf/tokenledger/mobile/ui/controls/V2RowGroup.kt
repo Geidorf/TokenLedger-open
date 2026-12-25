@@ -16,10 +16,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.semantics.Role
@@ -34,6 +34,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 
 @Composable
@@ -63,6 +65,7 @@ internal fun V2RowDivider(palette: MobileV2Palette) {
 
 @Composable
 internal fun <T> V2ChoiceDialog(
+    palette: MobileV2Palette,
     title: String,
     options: List<T>,
     selected: T?,
@@ -72,6 +75,7 @@ internal fun <T> V2ChoiceDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = palette.tokens.popover,
         title = { Text(title) },
         text = {
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -80,6 +84,7 @@ internal fun <T> V2ChoiceDialog(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = V2_TOUCH_TARGET)
+                            .clip(V2_PRESS_SHAPE)
                             .selectable(selected = option == selected, role = Role.RadioButton, onClick = { onSelect(option) }),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -93,6 +98,6 @@ internal fun <T> V2ChoiceDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.me_cancel)) } }
+        dismissButton = { V2TextButton(onClick = onDismiss) { Text(stringResource(R.string.me_cancel)) } }
     )
 }

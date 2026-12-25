@@ -199,6 +199,7 @@
     <string name="entity_error_title">Cannot read the source dashboard</string>
     <string name="entity_no_data_body">No data available for this source right now.</string>
     <string name="common_retry">Retry</string>
+    <string name="common_showing_last_result">Read failed, showing the last result</string>
     <string name="entity_unsupported_title">Source drill-down unavailable</string>
     <string name="entity_unsupported_body">The cloud has not returned the V2 source dashboard capability yet; overview stats are unaffected.</string>
     <string name="entity_models_heading">Model composition</string>
@@ -508,8 +509,8 @@
     <string name="controls_view_suffix">%1$s view</string>
     <string name="controls_currency_suffix">%1$s currency</string>
     <string name="common_unselected">Not selected</string>
-    <string name="range_start">Start: %1$s</string>
-    <string name="range_end">End: %1$s</string>
+    <string name="range_dialog_start">Start: %1$s</string>
+    <string name="range_dialog_end">End: %1$s</string>
     <string name="common_selected">Selected</string>
     <string name="nav_switch_to">Switch to %1$s</string>
     <string name="onboarding_view_steps">View setup steps</string>
@@ -552,7 +553,6 @@
     <string name="top_status_updating_previous">Updating · still the previous result</string>
     <string name="top_status_offline_short">Offline snapshot %1$s</string>
     <string name="top_status_previous_result">%1$s · previous result</string>
-    <string name="top_action_share_after_update">Share after the data updates</string>
     <string name="top_status_compat">Compatibility mode · some insights unavailable</string>
     <string name="calendar_day_review">%1$s in review</string>
     <string name="calendar_return_to_view">Back to the view</string>
@@ -589,8 +589,6 @@
     <string name="ambient_quota_hidden_windows">%1$d more windows hidden</string>
     <string name="ambient_quota_updated">Updated · %1$s</string>
     <string name="ambient_period_same">same period</string>
-    <string name="ambient_period_current">Current period</string>
-    <string name="ambient_period_previous">Previous period</string>
     <string name="ambient_metric_input">Input</string>
     <string name="ambient_metric_output">Output</string>
     <string name="ambient_metric_cost">Cost</string>
@@ -759,6 +757,7 @@
     <string name="share_generate_subtitle">Renders a high-resolution poster at screen ratio.</string>
     <string name="share_export_dimensions">High res %1$d × %2$d (%3$s)</string>
     <string name="share_reading_range">Reading %1$s data…</string>
+    <string name="share_read_failed">Couldn\'t read %1$s data</string>
     <string name="share_open_fullscreen">Open full-screen preview</string>
     <string name="share_open_fullscreen_hint">Tap the poster for a full view; pinch to zoom and drag</string>
     <string name="share_choose_layout">Choose layout</string>
@@ -1234,8 +1233,6 @@
     <string name="quota_summary_percent_available">%1$d%% left</string>
     <string name="quota_summary_available">left</string>
     <string name="quota_summary_open_details">Open quota details</string>
-    <string name="quota_refresh_idle">Reread</string>
-    <string name="quota_refresh_reading">Reading…</string>
     <string name="quota_refresh_action">Reread quota</string>
     <string name="quota_refresh_action_busy">Rereading quota</string>
     <string name="quota_transport_a11y">%1$s, cloud projection %2$s</string>

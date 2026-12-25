@@ -1157,7 +1157,9 @@ test('Android share poster exposes period and layout groups as TalkBack headings
 test('Android share poster announces generation failures assertively', () => {
   const shareUi = readSource(
     path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'share', 'SharePosterUi.kt'));
-  const errorBlock = between(shareUi, 'generationError?.let', '\n                    Button(');
+  // 错误收起途中仍显示最后一条，所以画的是留住的 shownError，不是已经清空的 generationError。
+  assert.match(shareUi, /val shownError = rememberV2Held\(generationError, keep = generationError == null\)/u);
+  const errorBlock = between(shareUi, 'shownError?.let', '\n                V2PrimaryButton(');
   // 这条断言原来用 `slice(indexOf(a), indexOf(b))`，而 b 的缩进写错了 4 个空格：`indexOf` 返回 -1，
   // 切片取到倒数第二个字符，等于「整份文件」，`assert.match` 永远能过。现在两端都是硬锚点，
   // 再加一条范围断言，避免以后又被放大成整文件。
@@ -1341,9 +1343,11 @@ test('Android ambient console keeps long daily quote sources readable', () => {
 
 test('Android filter chips preserve long device, tool, and model identities', () => {
   const filterBlock = androidUiDeclaration('V2ChoiceSection');
-  assert.match(filterBlock, /label = \{[\s\S]{0,180}?Text\([\s\S]{0,120}?label,[\s\S]{0,120}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
-  assert.match(filterBlock, /heightIn\(min = 48\.dp\)/);
+  assert.match(filterBlock, /V2ChoiceChip\(\s*palette,\s*label,/);
   assert.match(filterBlock, /horizontalScroll\(rememberScrollState\(\)\)/);
+  const chip = androidUiDeclaration('V2ChoiceChip');
+  assert.match(chip, /label = \{[\s\S]{0,180}?Text\([\s\S]{0,120}?label,[\s\S]{0,120}?maxLines = 2,[\s\S]{0,100}?overflow = TextOverflow\.Ellipsis/);
+  assert.match(chip, /heightIn\(min = V2_TOUCH_TARGET\)/);
 });
 
 test('Android heatmap cards do not expose dead click actions', () => {
@@ -1351,7 +1355,7 @@ test('Android heatmap cards do not expose dead click actions', () => {
   // 日历卡那段连着月历网格一起切（点整月打开日期选择的断言就落在 V2CalendarMonthGrid 里）。
   const block = (...names) => androidUiDeclaration(...names);
   const entity = block('V2EntityContent', 'V2PaginationErrorCard');
-  assert.match(entity, /V2HeatmapCard\(palette, buildInsightCalendarAxis\(stats\.copy\(heatmap = entity\.heatmap\), state\.query\), compact = true, onClick = null\)/);
+  assert.match(entity, /V2HeatmapCard\(palette, buildInsightCalendarAxis\(stats\.copy\(heatmap = entity\.heatmap\), shown\.query\), compact = true, onClick = null\)/);
   const card = block('V2HeatmapCard');
   assert.match(card, /val cardModifier = onClick\?\.let \{ action ->[\s\S]*?\.clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = action\)[\s\S]*?\}\s*\?: Modifier/);
   assert.match(card, /if \(compact && onClick != null\) Icon\(\s*Icons\.Default\.ChevronRight/);
@@ -5826,7 +5830,7 @@ test('Compose 主看板的动效走统一时长，并且墨水屏与系统关动
   assert.match(theme, /fun <T> ledgerTween\(\s*durationMillis: Int,\s*enabled: Boolean = true,\s*delayMillis: Int = 0,\s*easing: Easing = LedgerEasing\.\w+\s*\)/u);
   assert.match(theme, /tween\(\s*durationMillis = if \(enabled\) durationMillis else 0,\s*delayMillis = if \(enabled\) delayMillis else 0,/u);
   assert.match(theme, /fun ledgerMotionEnabled\(isEInk: Boolean\): Boolean = !isEInk && systemAnimationsEnabled\(\)/u);
-  // 系统「移除动画」改完切回应用就要生效：只在首次组合读一次，这次会话里补间会照放（T10.173 §5 第 7 条）。
+  // 系统「移除动画」改完切回应用就要生效：只在首次组合读一次，这次会话里补间会照放（设计文档 §5.4）。
   // 只看文本邻近会被变量遮蔽骗过（T10.177 评审 P3-3：观察者里写 `val enabled = …` 照样全绿，外层状态却永远不更新），
   // 所以取出整个函数体：外层状态只许声明一次；ON_RESUME 分支里是对它赋值而不是新声明；返回的就是它。
   const animationStart = theme.indexOf('fun systemAnimationsEnabled(): Boolean {');
@@ -5844,10 +5848,23 @@ test('Compose 主看板的动效走统一时长，并且墨水屏与系统关动
 
   // 因果需要被看见的四处：按压、模式切换、展开收起、数值/长度变化。
   assert.match(androidUi, /fun Modifier\.pressScale\([\s\S]{0,400}?collectIsPressedAsState\(\)/u, '图标缺少按压反馈');
-  assert.match(androidUi, /animateColorAsState\([\s\S]{0,700}?label = "segmentContainer"/u, '分段控件选中态缺少过渡');
+  // 选中的胶囊各处同一种颜色，换选项时变的是位置。
+  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,700}?label = "segmentIndicator"/u, '分段控件选中态缺少过渡');
   assert.match(androidUi, /AnimatedVisibility\([\s\S]{0,300}?expandVertically\(\s*ledgerTween/u, '展开收起缺少动画');
-  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "dataBar"/u, '数据条长度变化缺少过渡');
-  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "quotaProgress"/u, '额度进度缺少过渡');
+  // 条滑到新读数只有一处写法，行底的数据条、占比与步骤条、额度条同一拍。
+  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "fill"/u, '条滑到新读数缺少过渡');
+  for (const name of ['Modifier.v2DataBarBackground', 'Modifier.v2FillBar', 'V2QuotaProgressBar']) {
+    assert.match(androidUiDeclaration(name), /= rememberV2Fill\(palette, fraction\)/u, `${name} 应使用 rememberV2Fill`);
+  }
+  for (const name of ['V2KpiCard', 'V2OnboardingProgress']) {
+    assert.match(androidUiDeclaration(name), /\.v2FillBar\(/u, `${name} 的条应使用 v2FillBar`);
+  }
+  // 条的样子也只有一处（v2Bar）。界面库自带的进度条会在填充后面空一截、末端另点一个同色的圆点，
+  // 没人知道那个点说的是什么，桌面小组件的真身也没有；只有顶栏那条「还在读」的线用它。
+  for (const name of ['Modifier.v2FillBar', 'V2QuotaProgressBar', 'V2AmbientProgressTrack', 'V2AmbientQuotaBarCard', 'V2WidgetQuotaPill']) {
+    assert.match(androidUiDeclaration(name), /\.v2Bar\(/u, `${name} 的条应使用 v2Bar`);
+  }
+  assert.equal((androidUi.match(/\bLinearProgressIndicator\(/gu) ?? []).length, 1, '有读数的条应使用 v2Bar');
 
   // 每一处动效都必须经过 ledgerTween；直接写 tween(...) 就绕过了墨水屏开关。
   const rawTween = androidUi.match(/(?<!ledger)\btween\(/gu) ?? [];
@@ -5858,6 +5875,351 @@ test('Compose 主看板的动效走统一时长，并且墨水屏与系统关动
   for (const call of animateCalls) {
     assert.match(call, /animationSpec = ledgerTween\(/u, `这处动效没走 ledgerTween：${call.slice(0, 80)}`);
   }
+});
+
+test('安卓展开与收起只有一处实现，收起途中的内容读不到也点不到', () => {
+  // 同一种状态变化此前有四种写法：两处各写一份时长、三处一帧跳出，箭头有的旋转有的换图标有的没有。
+  // 现在内容走 V2Disclosure、箭头走 V2DisclosureChevron；再有人手写一份，这里会红。
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  const count = (pattern) => (androidUi.match(pattern) ?? []).length;
+  assert.equal(count(/\bexpandVertically\(/gu), 1, '展开应使用 V2Disclosure');
+  assert.equal(count(/\bshrinkVertically\(/gu), 1, '收起应使用 V2Disclosure');
+  assert.equal(count(/\.ExpandLess\b/gu), 0, '展开箭头应使用 V2DisclosureChevron 转过去，不换图标');
+
+  assert.match(androidUiDeclaration('V2Disclosure'), /\.v2Leaving\(!expanded\)/u, '收起途中的内容没有标成正在离开');
+  const leaving = androidUiDeclaration('Modifier.v2Leaving');
+  assert.match(leaving, /clearAndSetSemantics \{ \}/u, '正在离开的内容读屏还能读到');
+  // 只吃掉按下：连拖动一起吃掉的话，手指落在正在收起的内容上就滚不动列表了。
+  assert.match(leaving, /awaitPointerEvent\(PointerEventPass\.Initial\)[\s\S]{0,120}?changedToDown\(\)\) change\.consume\(\)/u);
+  // 位子还在、东西收走了的小块（稍后再说、变化胶囊）也走同一条，否则看不见的按钮还能按。
+  assert.match(androidUiDeclaration('V2Reserved'), /\.v2Leaving\(!visible\)/u);
+});
+
+test('安卓忙的样子只有一处判断：停用当场生效，变灰、转圈、换字晚一步，换字不改宽度', () => {
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  const count = (pattern) => (androidUi.match(pattern) ?? []).length;
+  assert.equal(count(/\bCrossfade\(/gu), 1, '换图标、换状态应使用 V2Swap');
+  // 换来换去的几份读屏一份也读不到（淡出的那份还写着上一句）；换的是字时，外层得自己把那句写出来。
+  assert.match(androidUiDeclaration('V2Swap'), /modifier = modifier\.clearAndSetSemantics \{ \}/u);
+  assert.match(androidUiDeclaration('V2TopBar'),
+    /contentDescription = stableStatus[\s\S]*?statusCaption\?\.let \{ text = AnnotatedString\(it\) \}\s*liveRegion = LiveRegionMode\.Assertive/u,
+    '顶栏状态槽丢了自己的文字');
+
+  // 停下必须立刻算不忙；等一等只发生在开始的那一头。
+  const overdue = androidUiDeclaration('rememberV2Overdue');
+  assert.match(overdue, /delay\(LedgerMotion\.GRACE_MILLIS\.toLong\(\)\)/u);
+  assert.match(overdue, /return active && overdue/u);
+  assert.equal(count(/delay\(LedgerMotion\.GRACE_MILLIS/gu), 1, '「忙了多久才说」只在 rememberV2Overdue 里判断');
+
+  // 能不能按不等那一步：按钮晚停用就会被按出第二次。
+  const secondary = androidUiDeclaration('V2SecondaryButton');
+  assert.match(secondary, /enabled = enabled && !busy,/u);
+  assert.match(secondary, /V2BusyLabel\(/u);
+  assert.match(androidUiDeclaration('V2BusyLabel'), /V2StableChoiceText\([\s\S]*?if \(rememberV2Overdue\(active\)\) busy else idle/u);
+  // 几种说法共用一个槽、按最宽的定宽；撑满整行的写法会让字靠左，也量不出真正的宽度。
+  const slot = androidUiDeclaration('V2StableChoiceText');
+  assert.doesNotMatch(slot, /fillMaxWidth/u);
+  assert.match(slot, /clearAndSetSemantics \{ \}/u, '看不见的那几句读屏还能读到');
+});
+
+test('安卓的面板、按钮、选中态各只有一种样子：面板按按钮关闭也先收下去，调用处不另配颜色和圆角', () => {
+  const files = fs.readdirSync(ANDROID_MOBILE_DIR, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.kt'))
+    .map((name) => ({
+      rel: name.split(path.sep).join('/'),
+      code: withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, name)))
+    }));
+  const usedIn = (pattern) => files.filter(({ code }) => pattern.test(code)).map(({ rel }) => rel).sort();
+
+  // 面板：按钮要关它只能走 close，收完才移走；停在半屏的话，底下那排按钮得先往上拖才看得见。
+  assert.deepEqual(usedIn(/\bModalBottomSheet\(/u), ['ui/foundation/V2BottomSheet.kt'], '底部面板应使用 V2BottomSheet');
+  const sheet = androidUiDeclaration('V2BottomSheet');
+  assert.match(sheet, /rememberModalBottomSheetState\(skipPartiallyExpanded = true\)/u, '面板又会先停在半屏');
+  assert.match(sheet, /if \(motion\) sheet\.hide\(\)\s*closed\(\)\s*then\(\)/u, '按按钮关闭面板时没有先收下去');
+  // 面板有自己的窗口，状态栏图标的深浅默认按系统而不是按应用外观挑。
+  assert.match(sheet, /SystemBarsForSheet\(palette\)/u, '面板打开时状态栏图标又会跟着系统深浅变');
+  const screen = androidUiDeclaration('LedgerDashboardV2Screen');
+  assert.match(screen, /V2BottomSheet\(palette, onClosed = \{ filterSheet = null \}\) \{ close ->[\s\S]*?onDone = \{ close \{ \} \}/u);
+  assert.match(androidUiDeclaration('V2CalendarMonthPanel'), /onSelectDay = \{ date -> close \{ onSelectDay\(date\) \} \}/u);
+
+  // 按钮：填色和描边的各一种，深浅、圆角、忙和停用的样子都由它们定。
+  assert.deepEqual(usedIn(/(?<![A-Za-z0-9])(?:Button|OutlinedButton|FilledTonalButton|ElevatedButton)\(/u),
+    ['ui/foundation/V2Buttons.kt'], '带边界的按钮应使用 V2PrimaryButton / V2SecondaryButton');
+  const primary = androidUiDeclaration('V2PrimaryButton');
+  assert.match(primary, /enabled = enabled && !busy,/u);
+  assert.match(primary, /V2BusyLabel\(/u);
+
+  // 候选芯片：界面库自己的选中是一帧换掉的；这里底、边、字同一拍换，换了顺序也按名字认。
+  assert.deepEqual(usedIn(/\bFilterChip\(/u), ['ui/foundation/V2AtomicComponents.kt'], '一组候选应使用 V2ChoiceChip');
+  assert.match(androidUiDeclaration('V2ChoiceChip'), /val lit by rememberV2Lit\(palette, selected\)/u);
+  assert.match(androidUiDeclaration('V2ChoiceSection'), /choices\.forEach \{ key\(it\.first\) \{ chip\(it\) \} \}/u);
+
+  // 分段控件的选中只有一种颜色，不再由调用处传。
+  assert.doesNotMatch(files.map(({ code }) => code).join('\n'), /\bactiveCont(?:ent|ainer)\b/u, '分段控件又在调用处另配选中色');
+});
+
+test('安卓启动窗口、窗口底色都跟着应用外观走，选了浅色的人打开时不先闪一屏深色', () => {
+  const main = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'MainActivity.kt')));
+  assert.match(main, /LaunchedEffect\(appearance\) \{ keepLaunchWindowIn\(appearance\) \}/u);
+  const store = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'AppearanceStore.kt')));
+  assert.match(store, /if \(Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.S\) return\s*splashScreen\.setSplashScreenTheme\(/u);
+  assert.match(store, /LedgerAppearance\.Light -> R\.style\.Theme_TokenLedger_Light\s*LedgerAppearance\.EInk -> R\.style\.Theme_TokenLedger_EInk/u);
+  const theme = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'foundation', 'LedgerMaterialTheme.kt')));
+  assert.match(theme, /window\.setBackgroundDrawable\(ColorDrawable\(colors\.page\.toArgb\(\)\)\)/u);
+});
+
+test('安卓按下的水波纹跟着看得见的形状走：整张卡在裁切里面，分段在胶囊里面，墨水屏不扩散', () => {
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  // 点按写在 V2Card 的 modifier 上会落在卡片裁切的外面，按下时四个圆角露出直角。
+  assert.match(withoutComments(androidUiDeclaration('V2Card')), /\.ledgerCardDepth\(palette\.tokens, shape\)\s*\.then\(action\)/u);
+  assert.doesNotMatch(androidUi, /\bV2Card\(\s*(?:palette = )?palette,\s*modifier = Modifier\s*\.(?:clickable|selectable|toggleable)\(/u,
+    '整张可点的卡应把点按交给 V2Card 的 action');
+  for (const name of ['V2QuotaSummaryCard', 'V2HeatmapCard', 'V2DetailRow']) {
+    assert.match(withoutComments(androidUiDeclaration(name)), /\bV2Card\(\s*palette = palette,\s*action = /u, `${name} 的点按不在卡片裁切里面`);
+  }
+
+  // 分段和范围轨道：能按的是整格 48dp，亮起来的只有选中胶囊会落到的那一块。
+  for (const name of ['V2SegmentedToggle', 'V2RangeOption']) {
+    const declaration = withoutComments(androidUiDeclaration(name));
+    assert.match(declaration, /\.clickable\(\s*press,\s*indication = null,/u, `${name} 的水波纹又铺满了整格`);
+    assert.match(declaration, /\{\s*V2SegmentPress\(press\)/u, `${name} 按下没有反馈`);
+  }
+  // 页签的一格先裁圆角；年视图里的小月历顶着边，连着裁会切掉四角的日子，水波纹另画一层。
+  assert.match(androidUiDeclaration('V2InsightStrip'), /\.clip\(V2_PRESS_SHAPE\)\s*\.clickable\(enabled = enabled, role = Role\.Tab\)/u);
+  assert.match(withoutComments(androidUiDeclaration('V2CalendarMonthGrid')),
+    /\.clickable\(press, indication = null, role = Role\.Button\)[\s\S]*?V2MiniMonthCanvas\([^\n]*\)\s*\}\s*V2PressLayer\(press\)/u);
+
+  // 水波纹是逐帧扩散的，墨水屏每一帧都要刷新一次；换成按住就在、松手就没的一层。
+  const theme = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'foundation', 'LedgerMaterialTheme.kt')));
+  assert.match(theme, /if \(colors\.isEInk\) V2StillPress\([^\n]*\) else ripple/u);
+  assert.match(theme, /LocalIndication provides press,/u);
+  // 界面库自己的按钮和芯片不看 LocalIndication：墨水屏上另外关掉它们的水波纹，由共用的几枚按形状补上停住的一层。
+  assert.match(theme, /LocalRippleConfiguration provides\s+if \(LedgerPalettes\.of\(appearance\)\.isEInk\) EINK_LIBRARY_RIPPLE else/u);
+  assert.match(theme, /EINK_LIBRARY_RIPPLE = RippleConfiguration\([\s\S]*?pressedAlpha = 0f/u);
+  for (const name of ['V2PrimaryButton', 'V2SecondaryButton', 'V2TextButton', 'V2IconButton', 'V2ChoiceChip']) {
+    assert.match(withoutComments(androidUiDeclaration(name)), /\.v2StillPress\(/u, `${name} 在墨水屏上按下没有反馈`);
+  }
+  // 直接用界面库的，墨水屏上按下就什么都看不到。
+  const direct = fs.readdirSync(ANDROID_MOBILE_DIR, { recursive: true })
+    .filter((name) => name.endsWith('.kt') && path.basename(name) !== 'V2Buttons.kt')
+    .filter((name) => /(?<![\w`.])(?:Button|OutlinedButton|FilledTonalButton|ElevatedButton|TextButton|IconButton)\s*\(/u
+      .test(withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, name)))));
+  assert.deepEqual(direct, [], '按钮应使用 V2PrimaryButton、V2SecondaryButton、V2TextButton、V2IconButton');
+});
+
+test('安卓换页只有一套写法：离开的一页点不到、不换内容，选中的标记真的从旧的一格滑到新的一格', () => {
+  const root = readSource(path.join(ANDROID_MOBILE_DIR, 'MainActivity.kt'));
+  const androidUi = withoutComments(`${readAndroidDashboardUi()}\n${root}`);
+  const count = (pattern) => (androidUi.match(pattern) ?? []).length;
+  // 三处换页：整个应用（恢复会话、登录、待机全屏）、整屏（设置、专属看板）、页内（一级分区与子页）。
+  // 自带的进退场只能整页一起动，手指下的页签条会跟着闪；所以两头都传 None，由 rememberV2PageMotion 画。
+  assert.equal(count(/\bAnimatedContent\(/gu), 3);
+  assert.equal(count(/transitionSpec = \{ EnterTransition\.None togetherWith ExitTransition\.None \}/gu), 3);
+  assert.equal(count(/= rememberV2PageMotion\(/gu), 3, '换页应使用 rememberV2PageMotion');
+  assert.equal(count(/\bPredictiveBackHandler\(/gu), 1, '返回手势应使用 rememberV2PageBackHandler');
+
+  // 离开途中：读屏读不到、点不到，而且还是人刚才看到的那一页，不会先换成下一页的数再淡出。
+  const screen = androidUiDeclaration('LedgerDashboardV2Screen');
+  assert.match(screen, /val frame = rememberV2Held\([\s\S]*?keep = leaving\s*\)[\s\S]*?\.v2Leaving\(leaving\)\.v2PageLayer\(motion\)/u);
+  const content = androidUiDeclaration('V2DestinationContent');
+  assert.match(content, /val liveState = rememberV2Held\(state, keep = leaving\)/u);
+  assert.match(content, /val pageShown = rememberV2Held\(shown, keep = leaving\)/u);
+  assert.match(root, /val state = rememberV2Held\(state, keep = leaving\)[\s\S]*?\.v2Leaving\(leaving\)\.v2PageLayer\(motion\)/u);
+
+  // 每个子页各有一条页签条，下划线在哪一格由列表外面的同一份说了算，不然换页时它总是直接出现在新位置。
+  assert.match(androidUiDeclaration('V2InsightStrip'), /LocalV2InsightStripMotion\.current\?\.takeIf \{ it\.selected == selected \}/u);
+  assert.match(screen, /LocalV2InsightStripMotion provides/u);
+  // 底栏的选中底是整条上的一块，不是每格各亮各的。
+  assert.match(androidUiDeclaration('V2NavigationBar'), /rememberV2MarkerSlot\(/u);
+  assert.doesNotMatch(androidUiDeclaration('RowScope.V2DockItem'), /v2DockSelectedFill|\.background\(/u);
+});
+
+test('安卓排名次的行按身份认：换了名次从原处滑过去，条不会从别人的长度滑过来', () => {
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  const count = (pattern) => (androidUi.match(pattern) ?? []).length;
+  // 数据条画在行底、随读数滑动；行若按位置复用，条就会从上一个占这行的人的长度滑过来，说的是假话。
+  for (const name of [
+    'V2ToolDistributionCard', 'V2UsageSplitCard', 'V2EntityContextCard', 'V2EntityModelsCard', 'V2RhythmRanking',
+    'V2CloudSessionsContent', 'V2CloudProvidersContent', 'V2RoutingRecent', 'V2QuotaSummaryCard',
+  ]) {
+    assert.match(androidUiDeclaration(name), /V2RankedRows\(palette, [\s\S]*?identity = \{/u, `${name} 的行没有按身份认`);
+  }
+  assert.match(androidUiDeclaration('V2Ranked'), /key\(identity\(item\)\)/u);
+  // 路由舞台上最近用过的总排在最前，来一条请求就换位：块从原来那格滑过去，颜色按名字定、不按名次发。
+  const stage = androidUiDeclaration('V2RoutingStage');
+  assert.equal((stage.match(/V2RankedSpots\([\s\S]*?identity = \{ it\.id \}/gu) ?? []).length, 2, '舞台的 Agent 与成员应按身份认');
+  assert.match(androidUiDeclaration('routingAgentColor'), /scene\.agentSlots\[agent\]/u);
+  // 请求明细在长列表里：同一件事交给列表自己做，写法只有一处；关掉动画时整个不挂，不然每一行都会空一帧。
+  assert.equal(count(/\.animateItem\(/gu), 1, '长列表的行应使用 V2ListRow');
+  const listRow = androidUiDeclaration('LazyItemScope.V2ListRow');
+  assert.match(listRow, /if \(!ledgerMotionEnabled\(palette\.isEInk\)\) Modifier else Modifier\.animateItem\(/u);
+  // 新旧只在数据换了的那一帧认：离开这一页再回来、滚到第一行时，列表会把早就在的行也当新来的，再淡入一遍。
+  assert.match(listRow, /fadeInSpec = if \(batch\.fresh\)[^\n]*else null,\s*placementSpec = if \(batch\.fresh\)[^\n]*else null,/u);
+  // 行的参数没变就会被跳过，等到下一帧才知道数据换了，那时已经摆好，没有什么可滑的。
+  assert.match(androidUi, /@NonSkippableComposable\s+internal fun LazyItemScope\.V2ListRow\(/u);
+  assert.equal(count(/V2ListRow\(palette, held, listBatch\) \{\s*V2DetailRow\(/gu), 2);
+  assert.equal(count(/val listBatch = rememberV2ListBatch\(/gu), 2);
+});
+
+test('安卓换查询不清空：旧内容留在原位、按它自己的查询解释，过一阵才变淡，新的到了直接换上', () => {
+  const content = androidUiDeclaration('V2DestinationContent');
+  assert.match(content, /val held = rememberV2HeldFade\(palette, shown\.previous\)/u);
+  // 解释这份数（有没有筛选、日历可不可信）按它回答的那个查询；只有控件看人刚换的那个。
+  assert.match(content, /liveState\.copy\(query = pageShown\.query, calendarHeatmap = calendar\)/u);
+  const items = `${androidUiDeclaration('LazyListScope.v2OverviewItems')}\n${androidUiDeclaration('LazyListScope.v2InsightsItems')}`;
+  assert.match(items, /V2GlobalRangeControl\(palette, liveQuery,/u);
+  assert.match(items, /V2DetailSearch\(palette, liveQuery\.search,/u);
+  // 随查询变的卡一张不落地套上，同一拍变淡、同一拍亮回来；漏一张，它就会拿旧范围的数冒充新范围。
+  const pages = `${items}\n${androidUiDeclaration('V2EntityContent')}`;
+  for (const card of [
+    'V2HeroCard', 'V2ToolDistributionCard', 'V2TrendInsightCard', 'V2UsageSplitCard', 'V2InsightCalendarCard',
+    'V2DayReviewSummary', 'V2EntityHeroCard', 'V2EntityContextCard', 'V2EntityModelsCard', 'V2HeatmapCard',
+  ]) {
+    const uses = pages.match(new RegExp(`\\b${card}\\(`, 'gu')) ?? [];
+    const wrapped = pages.match(new RegExp(`V2HeldContent\\(\\w+\\) \\{\\s*${card}\\(`, 'gu')) ?? [];
+    assert.ok(uses.length > 0, `找不到 ${card} 的使用处`);
+    assert.equal(wrapped.length, uses.length, `${card} 有一处没套 V2HeldContent`);
+  }
+  // 变淡只淡卡片里面的内容：整张卡变半透明会按边界裁掉投影，页面骨架也跟着闪。
+  assert.match(androidUiDeclaration('V2Card'), /LocalV2HeldFade\.current/u);
+
+  // 页面自己去读的两块也不先清空：什么时候留、什么时候撤只由 V2Fetched 说了算。
+  for (const feed of ['rememberRhythmFeed', 'rememberDimensionsFeed']) {
+    const source = androidUiDeclaration(feed);
+    assert.match(source, /V2Fetched</u, `${feed} 没有用 V2Fetched`);
+    assert.match(source, /\.read\(asked,/u);
+    assert.match(source, /\.failed\(asked,/u);
+    assert.match(source, /previous = fetched\.isPreviousFor\(asked\)/u);
+  }
+});
+
+test('安卓趋势图：换了数据旧图盖着淡出，读数跟手而不挡住滚动', () => {
+  const chart = androidUiDeclaration('V2TrendChart');
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  assert.equal((androidUi.match(/= rememberV2Outgoing\(/gu) ?? []).length, 1);
+  assert.match(chart, /val outgoing = rememberV2Outgoing\(palette, plot, animateChanges\)/u);
+  // 待机屏一亮就是一整天，还要照顾省电与过热：换了数据直接就是新图。小组件预览同理，小组件自己不会动。
+  const ambient = androidDashboardUiFiles().filter((file) => file.includes(`${path.sep}ambient${path.sep}`));
+  const ambientCharts = ambient.flatMap((file) => withoutComments(readSource(file)).match(/\bV2TrendChart\([\s\S]*?\n\s*\)/gu) ?? []);
+  assert.equal(ambientCharts.length, 3);
+  for (const call of ambientCharts) assert.match(call, /animateChanges = false/u);
+
+  // 从图上起手竖着划是在滚页面：没分清是横着划之前，一个事件都不许拿走。
+  const reading = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'charts', 'TrendReading.kt')));
+  assert.equal((reading.match(/\.consume\(\)/gu) ?? []).length, 1);
+  assert.match(reading, /TrendTouch\.Drag -> \{[\s\S]*?change\.consume\(\)/u);
+  assert.match(reading, /if \(change == null \|\| change\.isConsumed\) return TrendTouch\.Scroll/u);
+  // 触感只在手指不抬、划过一格又一格时震；点一下不震。
+  assert.match(chart, /if \(dragging && next != null\) \{\s*runCatching \{ haptic\.performHapticFeedback\(/u);
+  // 同一个查询的后台刷新接着读原来那一格；换了查询或指标才收起来（DESIGN §6）。
+  assert.match(chart, /remember\(readingKey, metricMode\) \{ mutableStateOf<TrendReading\?>\(null\) \}/u);
+  const card = androidUiDeclaration('V2TrendInsightCard');
+  assert.match(card, /readingKey = stats\.meta\?\.query/u);
+  // 切指标时眼睛与变化胶囊只隐去、位子还在；藏着费用时胶囊里仍是原来那句，淡出途中不会先露出费用的变化。
+  assert.match(card, /V2Reserved\(palette, visible = !showTokens\b/u);
+  assert.match(card, /V2Reserved\(palette, visible = !hidden\b[^\n]*\{\s*HeroChangeCapsuleView\(palette, rememberV2Held\([\s\S]*?keep = hidden\)\)/u);
+  // 涨跌不论好坏：读数里的变化值和卡头的胶囊一样是中性色，琥珀在这张图上只表示费用。
+  assert.match(
+    withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'charts', 'V2TrendReadout.kt'))),
+    /R\.string\.trend_vs_previous,[\s\S]{0,160}?color = palette\.muted,/u
+  );
+});
+
+test('安卓选日期的两个对话框：写得出选中的日子，开着时后台刷新和转屏都不抹掉手上点好的', () => {
+  // 界面库自带这些名字，还带着各种语言的翻译：应用里再起一个同名的，中文手机上取到的是库里那句，
+  // 「开始：2026-06-01」就成了没有日期的「范围起点」。
+  const libraryNames = [
+    'autofill', 'close_drawer', 'close_sheet', 'default_error_message', 'default_popup_window_title', 'dropdown_menu',
+    'in_progress', 'indeterminate', 'navigation_menu', 'not_selected', 'off', 'on', 'range_end', 'range_start', 'selected',
+    'snackbar_pane_title', 'state_empty', 'state_off', 'state_on', 'switch_role', 'tab', 'template_percent',
+    'tooltip_description', 'tooltip_label'
+  ];
+  for (const locale of ['values', 'values-en']) {
+    const xml = readSource(path.join(process.cwd(), 'apps/android/app/src/main/res', locale, 'strings.xml'));
+    const clashes = libraryNames.filter((name) => xml.includes(`<string name="${name}"`));
+    assert.deepEqual(clashes, [], `${locale} 里的字符串与界面库自带的重名：${clashes.join('、')}`);
+  }
+  // 日历的可选范围来自看板数据，后台一刷新就是一份新的：跟着重建选择器，会把人刚点的那天改回去。
+  const day = androidUiDeclaration('V2SingleDayDialog');
+  assert.match(day, /val latestAxis = rememberUpdatedState\(axis\)\s*val allowedDates = remember \{/u);
+  assert.match(day, /val picker = rememberSaveable\(saver = saver\) \{/u);
+  const range = androidUiDeclaration('V2CustomRangeDialog');
+  assert.match(range, /rememberSaveable\(initialStart, initialEnd, saver = RangePickerSaver\)/u);
+  // 日历下面那一句时有时无，位子一直占着；只点了一头是没选完，不标红。
+  assert.match(range, /V2Reserved\(palette, visible = guidance != null\)/u);
+  assert.match(range, /V2RangeGuidance\(error, wrong = startDate != null && endDate != null\)/u);
+});
+
+test('安卓会话节律的两张图：钟点正对着自己的柱子，星期名再宽也不压到格子上', () => {
+  // 五等分摆 0/6/12/18/23，18 会落到 16 点那根柱子下面；标签按柱子的中线放，靠边的往里收。
+  assert.match(androidUiDeclaration('V2RhythmHourAxis'), /constraints\.maxWidth \* \(hours\[index\] \+ 0\.5f\) \/ RHYTHM_HOURS/u);
+  // 星期那一列取最宽的名字，七行一起量，格子仍上下对齐。
+  assert.match(
+    androidUiDeclaration('V2RhythmWeekdayRows'),
+    /val nameWidth = maxOf\(RHYTHM_WEEKDAY_WIDTH\.roundToPx\(\), names\.maxOf \{ it\.width \}/u
+  );
+  // 画布里的圆角、线宽和缝都从 dp 换算：直接写像素，密度越高的屏越细，三倍屏上只剩三分之一。
+  const rawPixels = androidDashboardUiFiles().flatMap((file) =>
+    [...readSource(file).matchAll(/(?:CornerRadius\(|Stroke\((?:width = )?|strokeWidth = |val gap = )\d[\d.]*f/gu)]
+      .map((match) => `${path.basename(file)}: ${match[0]}`)
+  );
+  assert.deepEqual(rawPixels, [], `画布里直接写了像素：${rawPixels.join('；')}`);
+});
+
+test('安卓版面对齐：一排数字落在同一条基线上，两栏与卡里的内容从同一处起，同一级的大数与标题一个样子', () => {
+  // 数字后面跟着中文单位时，中文字面高，整行会被往下推几个像素；缩了档的字也会浮起来。一律按首选字号的基线摆。
+  assert.match(androidUiDeclaration('V2FittedValueText'), /ruler\[FirstBaseline\] - chosen\[FirstBaseline\]/u);
+  // 大数写死字号就没有等宽数字：后台刷新时每个数都会左右晃；字距、行高也各处不一样。
+  const bareHeadlines = androidDashboardUiFiles().flatMap((file) =>
+    [...readSource(file).matchAll(/fontSize = LedgerFont\.display(?:Small)?\b/gu)].map(() => path.basename(file))
+  );
+  assert.deepEqual(bareHeadlines, [], `大数应使用 LedgerType.numXL / numL：${bareHeadlines.join('；')}`);
+  assert.match(androidUiDeclaration('V2FilterSheetContent'), /style = LedgerType\.titleL/u);
+  assert.match(
+    readSource(path.join(ANDROID_MOBILE_DIR, 'share', 'SharePosterUi.kt')),
+    /fun ShareSheetTitle\([\s\S]{0,300}?style = LedgerType\.titleL/u
+  );
+  // 卡片里的一行指标格第一格与卡里别的字左边对齐；竖线立在这一行的正中，不顶着上沿。
+  for (const name of ['V2EntityContextCard', 'V2WidgetPreview']) {
+    assert.match(androidUiDeclaration(name), /V2MetricRow \{\s*V2MiniMetric\(/u, `${name} 的指标行应使用 V2MetricRow`);
+  }
+  assert.match(androidUiDeclaration('RowScope.V2MetricDivider'), /\.align\(Alignment\.CenterVertically\)/u);
+  // 行底的条先画、再裁：圆角是给按下的水波纹的，先裁会把条的两头切斜。
+  assert.match(
+    androidUiDeclaration('Modifier.v2DataBarBackground'),
+    /return drawWithCache \{[\s\S]*\}\.clip\(RoundedCornerShape\(LedgerRadius\.sm\)\)/u
+  );
+  // 双栏：右栏的眉题和左栏的页签条一样高，两栏下面的内容从同一处起。
+  assert.match(androidUiDeclaration('V2PaneEyebrow'), /Modifier\.heightIn\(min = V2_TOUCH_TARGET\)/u);
+  // 今天的一句和同列别的内容左边对齐；和左右两栏隔开的空只在横屏三栏里有。
+  assert.doesNotMatch(androidUiDeclaration('V2LandscapeDailyQuote'), /horizontal = 22\.dp/u);
+  assert.match(
+    androidUiDeclaration('V2LandscapeWidgetContent'),
+    /V2LandscapeDailyQuote\([^\n]*\.padding\(horizontal = 22\.dp\)\)/u
+  );
+});
+
+test('安卓待机屏：主数的单位一定写得出来，图例有字，额度半环开口朝下', () => {
+  // 单行的大数宽度不够会在字中间断行，被 maxLines 丢掉的正好是末位的单位（1.28M 只剩 1.28）。先量再定字号。
+  const tokenBlock = androidUiDeclaration('V2AmbientTokenBlock');
+  assert.match(tokenBlock, /val tokenSize = ambientHeroFontSize\([\s\S]*?available = maxWidth\.value\s*\)/u);
+  assert.match(tokenBlock, /textMeasurer\.measure\(displayedTokenLabel, tokenStyle\(size\), softWrap = false, maxLines = 1\)/u);
+  assert.match(tokenBlock, /displayedTokenLabel,\s*style = tokenStyle\(tokenSize\),\s*softWrap = false/u);
+  // 趋势图的 modifier 只管画布那一层，在它上面写 weight 不起作用，下面的图例会被挤到零高。
+  const weightedCharts = androidDashboardUiFiles().flatMap((file) =>
+    [...readSource(file).matchAll(/\bV2TrendChart\(([^{}]*?)\n\s*\)/gu)]
+      .filter((match) => /\.weight\(/u.test(match[1]))
+      .map(() => path.basename(file))
+  );
+  assert.deepEqual(weightedCharts, [], `趋势图占多高由外面的一层定：${weightedCharts.join('；')}`);
+  assert.match(androidUiDeclaration('V2LandscapeWidgetContent'), /V2TrendLegend\(palette, trendCoverage\(/u);
+  // 半环 220°，缺口正对下方：起点按扫过的角度算，两样不会各改各的。
+  assert.match(
+    readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'ambient', 'V2AmbientQuotaComponents.kt')),
+    /const val GAUGE_START = 270f - GAUGE_SWEEP \/ 2f/u
+  );
+  // 月面板里「未来」的小点在数字下面；压在数字上，日子看着像被划掉了。
+  assert.match(androidUiDeclaration('V2CalendarDayCell'), /drawCircle\(dotColor, radius = dotRadiusPx, center = dotCenter\)/u);
 });
 
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */
@@ -6339,7 +6701,7 @@ test('Android 挂件与正文共用同一套配色', () => {
   // 墨水屏分支之外刻意保留的命名色：按声明或按原样代码登记，每条必须恰好命中登记的处数——
   // 多了是新写的色值，少了说明已经修掉，请删除这一条。
   const NAMED_COLOR_ALLOWED = [
-    { file: 'share/SharePosterUi.kt', declaration: 'SharePosterFullscreenPreview', hits: 5, why: '海报全屏看图：黑底、白字、白图标，是看图器惯例，与外观无关' },
+    { file: 'share/SharePosterUi.kt', declaration: 'SharePosterFullscreenPreview', hits: 6, why: '海报全屏看图：黑底、白字、白图标、按下时的白底，是看图器惯例，与外观无关' },
     { file: 'ui/ambient/LowPowerDisplayScreen.kt', code: 'if (appearance == LedgerAppearance.Dark) Color.White else Color.Black', hits: 2, owner: 'A7（息屏刷新闪屏的反色块）' },
     { file: 'ui/charts/TrendChartCanvas.kt', code: 'if (palette.isEInk) Color.Black else Color.White', hits: 1, owner: 'A3（读数点内芯的白色改取令牌）' },
   ];
@@ -7030,9 +7392,12 @@ test('Android 自定义区间按钮随选中状态换底色与图标色，不铺
   const rangeSources = androidUiDeclaration('V2GlobalRangeControl');
   assert.doesNotMatch(rangeSources, /RangeKey\.entries\.chunked\(columns\)/u,
     '范围行不该再等分宽度切列（那是旧版实现，design 已改成按内容取宽整行滚动）');
-  assert.match(rangeSources, /\.background\(if \(customActive\) tokens\.primaryContainer else tokens\.raised\)/u,
+  // 选中在轨道与按钮之间换手时两边同一拍淡过去：底、描边、图标都按同一个量在两种样子之间取。
+  assert.match(rangeSources, /val customLit = rememberV2Lit\(palette, on = customActive\)/u,
+    '自定义区间按钮的样子不再跟着 customActive 走');
+  assert.match(rangeSources, /\.background\(v2Blend\(tokens\.raised, tokens\.primaryContainer, custom\)\)/u,
     '自定义区间按钮底色不再随选中状态在 primaryContainer / raised 间切换');
-  assert.match(rangeSources, /tint = if \(customActive\) tokens\.primary else tokens\.muted/u,
+  assert.match(rangeSources, /tint = v2Blend\(tokens\.muted, tokens\.primary, custom\)/u,
     '自定义区间按钮图标色不再随选中状态在 primary / muted 间切换');
   assert.doesNotMatch(rangeSources, /palette\.surface/u,
     '自定义区间按钮又铺回了旧版的 palette.surface 底');
@@ -7042,7 +7407,7 @@ test('Android 自定义区间按钮随选中状态换底色与图标色，不铺
   // 语汇（surface/selected → raised/primaryContainer），但这条非颜色线索本身不能跟着丢——
   // 五个常规选项的同款描边现画在共享滑动胶囊上（同一文件 `drawBehind` 块），这里单独钉住
   // 自定义按钮自己的那一圈。
-  assert.match(rangeSources, /customActive -> Modifier\.border\(LedgerStroke\.hairline, tokens\.primary, customShape\)/u,
+  assert.match(rangeSources, /custom > 0f -> Modifier\.border\(LedgerStroke\.hairline, tokens\.primary\.copy\(alpha = custom\), customShape\)/u,
     '自定义区间按钮选中时丢了 R-18 的 1dp primary 描边（非颜色选中线索）');
 
   // R-67（评审 P1-3、FI-R3：删掉常规选项胶囊上的 R-18 描边后契约与截图全绿）：常规五项与分段控件

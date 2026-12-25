@@ -39,9 +39,11 @@ import com.jeidorf.tokenledger.mobile.routing.RoutingScene
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Overdue
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalOpenFirstRunGuide
-import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptyAction
-import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptySecondaryButton
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
@@ -78,14 +80,21 @@ private fun V2RoutingPage(palette: MobileV2Palette, feed: RoutingFeed, spread: B
             // 桌面还没开路由同步时给接入步骤的入口；外壳没提供引导（单独预览）时不画。
             val openGuide = LocalOpenFirstRunGuide.current
                 ?.takeIf { scene?.empty == RoutingEmptyReason.NoSnapshot }
+            // 第一次读取先等一阵才说「正在读取」，位子先留好；很快就到的不会先闪一句再换成舞台。
+            val saysSo = rememberV2Overdue(feed.loading, atStart = false) || !feed.loading
             V2Card(palette) {
-                Text(blocker.first, color = palette.text, style = LedgerType.titleM)
-                Text(blocker.second, color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(top = 4.dp))
+                V2Reserved(palette, visible = saysSo) {
+                    Column {
+                        Text(blocker.first, color = palette.text, style = LedgerType.titleM)
+                        Text(blocker.second, color = palette.muted, fontSize = LedgerFont.label, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
                 if (openGuide != null) {
-                    V2EmptySecondaryButton(
+                    V2SecondaryButton(
                         palette,
-                        V2EmptyAction(stringResource(R.string.routing_open_guide), onClick = openGuide),
-                        modifier = Modifier.padding(top = 12.dp)
+                        stringResource(R.string.routing_open_guide),
+                        onClick = openGuide,
+                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth()
                     )
                 }
             }
@@ -309,9 +318,12 @@ private fun V2RoutingRecent(palette: MobileV2Palette, flows: List<RoutingFlow>, 
             style = LedgerType.titleS,
             modifier = Modifier.semantics { heading() }
         )
-        flows.forEachIndexed { index, flow ->
-            if (index > 0) HorizontalDivider(color = palette.divider)
-            V2RoutingRecentRow(palette, flow, now)
+        // 新的一条从最上面进来，已经在看的那几条往下让位，看得出是同一条。
+        V2RankedRows(palette, flows, identity = { it.id }) { index, flow ->
+            Column {
+                if (index > 0) HorizontalDivider(color = palette.divider)
+                V2RoutingRecentRow(palette, flow, now)
+            }
         }
     }
 }
@@ -360,10 +372,10 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
             .clearAndSetSemantics {
                 contentDescription = RoutingSnapshots.describe(flow) + "，" + rowAgo
             },
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // 右边的结果对着第一行：走过的路折成两行时也不往下掉，一列看下来都在同一处。
+        Column(Modifier.weight(1f).alignByBaseline(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 buildString {
                     append(flow.agent)
@@ -382,7 +394,11 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            Modifier.alignByBaseline(),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(routingPhaseLabel(flow, LocalContext.current.resources), color = phaseColor, style = LedgerType.labelS)
             Text(rowAgo, color = palette.faint, style = LedgerType.caption)
         }

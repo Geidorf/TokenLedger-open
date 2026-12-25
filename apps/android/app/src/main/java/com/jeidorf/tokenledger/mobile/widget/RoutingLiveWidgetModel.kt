@@ -315,6 +315,57 @@ internal fun routingLiveLayout(widthDp: Float, heightDp: Float, fontScale: Float
     }
 }
 
+/** 路由帧里两列节点各自的中线（dp，从帧顶算起）；两列共用一个节点高度。 */
+internal data class RoutingLiveFrame(
+    val agents: List<RoutingLiveNode>,
+    val targets: List<RoutingLiveNode>,
+    val nodeHeightDp: Float,
+    val agentCentersDp: List<Float>,
+    val targetCentersDp: List<Float>
+)
+
+/**
+ * 两列节点怎么摆进这么高的一帧。放得下就每个 18dp 高、隔 10dp；帧矮或节点多时先收间距、再收高度，
+ * 之间始终留 2dp，不互相压着；收到 13dp 还放不下，就只画最近用过的几个，其余收进「+N」。
+ */
+internal fun routingLiveFrame(
+    agents: List<RoutingLiveNode>,
+    targets: List<RoutingLiveNode>,
+    heightDp: Float
+): RoutingLiveFrame {
+    // 描边骑在节点边上，上下各要半个描边的地方。
+    val usable = (heightDp - 1f).coerceAtLeast(NODE_MIN_HEIGHT_DP)
+    val slots = floor((usable + NODE_MIN_GAP_DP) / (NODE_MIN_HEIGHT_DP + NODE_MIN_GAP_DP)).toInt()
+    val shownAgents = agents.foldedTo(slots)
+    val shownTargets = targets.foldedTo(slots)
+    val rows = maxOf(shownAgents.size, shownTargets.size, 1)
+    val nodeHeight = minOf(NODE_HEIGHT_DP, (usable - (rows - 1) * NODE_MIN_GAP_DP) / rows)
+    fun centers(count: Int): List<Float> {
+        val step = if (count > 1) minOf((usable - nodeHeight) / (count - 1), nodeHeight + NODE_GAP_DP) else 0f
+        return List(count) { heightDp / 2f + (it - (count - 1) / 2f) * step }
+    }
+    return RoutingLiveFrame(shownAgents, shownTargets, nodeHeight, centers(shownAgents.size), centers(shownTargets.size))
+}
+
+private const val NODE_HEIGHT_DP = 18f
+private const val NODE_MIN_HEIGHT_DP = 13f
+private const val NODE_GAP_DP = 10f
+private const val NODE_MIN_GAP_DP = 2f
+
+/** 只留前 [slots] 格：最近用过的排在前面，最后一格写「+N」，已经收起的也算进去。 */
+private fun List<RoutingLiveNode>.foldedTo(slots: Int): List<RoutingLiveNode> {
+    if (size <= slots) return this
+    val kept = take(slots - 1)
+    val folded = drop(slots - 1).sumOf { it.more ?: 1 }
+    return kept + RoutingLiveNode("+$folded", RoutingNodeState.Idle, more = folded)
+}
+
+/** 这个名字画在第几格；收进「+N」的指到「+N」上，都没有时为 -1。 */
+internal fun List<RoutingLiveNode>.slotOf(label: String): Int {
+    val shown = indexOfFirst { it.label == label }
+    return if (shown >= 0) shown else indexOfFirst { it.more != null }
+}
+
 // ---------------------------------------------------------------------------------------------
 // 近实时刷新节奏
 // ---------------------------------------------------------------------------------------------

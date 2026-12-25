@@ -18,9 +18,9 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.StatsData
@@ -46,6 +47,9 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2SourceTile
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2DisclosureToggle
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Segment
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentedToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
@@ -124,9 +128,7 @@ internal fun V2UsageSplitCard(
                 V2Segment(
                     it,
                     label,
-                    contentDescription = context.getString(R.string.split_metric_sort_a11y, label),
-                    activeContent = palette.blue,
-                    activeContainer = palette.blueSoft
+                    contentDescription = context.getString(R.string.split_metric_sort_a11y, label)
                 )
             },
             selected = metric,
@@ -146,8 +148,7 @@ internal fun V2UsageSplitCard(
                     Text(
                         format(result.total, metric),
                         color = palette.text,
-                        fontSize = LedgerFont.displaySmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = LedgerType.numL,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -186,7 +187,7 @@ internal fun V2UsageSplitCard(
                 )
                 HorizontalDivider(color = palette.divider)
                 val maximum = rows.maxOfOrNull { it.value(metric) ?: 0.0 } ?: 0.0
-                rows.take(if (expanded) Int.MAX_VALUE else SPLIT_COLLAPSED_ROWS).forEach { row ->
+                val splitRow: @Composable (SplitRow) -> Unit = { row ->
                     val value = row.value(metric)
                     val share = result.sharePercent(row, metric)
                     val secondary = if (metric == SplitMetric.Tokens) {
@@ -215,6 +216,8 @@ internal fun V2UsageSplitCard(
                         }
                     )
                 }
+                // 行按「哪个维度的谁」认身份：换指标是同一批人重新排名次，换维度是另一批人。
+                V2RankedRows(palette, rows.take(SPLIT_COLLAPSED_ROWS), identity = { dimension to it.name }) { _, row -> splitRow(row) }
                 if (rows.isEmpty()) {
                     Text(
                         stringResource(R.string.split_empty),
@@ -223,16 +226,19 @@ internal fun V2UsageSplitCard(
                         modifier = Modifier.padding(vertical = LedgerSpace.lg)
                     )
                 }
-                if (rows.size > SPLIT_COLLAPSED_ROWS) {
-                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            if (expanded) {
-                                stringResource(R.string.split_collapse)
-                            } else {
-                                stringResource(R.string.split_expand_all, rows.size)
-                            }
-                        )
+                // 换维度是换了一张表：展开状态各记各的，新表直接以收起的样子出现，不把旧表「收」给人看。
+                if (rows.size > SPLIT_COLLAPSED_ROWS) key(dimension) {
+                    V2Disclosure(palette, expanded) {
+                        V2RankedRows(palette, rows.drop(SPLIT_COLLAPSED_ROWS), identity = { it.name }) { _, row -> splitRow(row) }
                     }
+                    V2DisclosureToggle(
+                        palette = palette,
+                        expanded = expanded,
+                        collapsedLabel = stringResource(R.string.split_expand_all, rows.size),
+                        expandedLabel = stringResource(R.string.split_collapse),
+                        onToggle = { expanded = !expanded },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

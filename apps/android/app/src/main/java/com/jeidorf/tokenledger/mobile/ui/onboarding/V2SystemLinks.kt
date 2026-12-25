@@ -27,13 +27,25 @@ internal enum class V2WallpaperState { Unavailable, Available, Active }
  * 在本包里找。没找到就是还没上线，入口照实显示「准备中」。
  */
 internal object V2SystemLinks {
+    /** 上一次读到的系统事实，这个进程里一直留着；只在主线程上读写。 */
+    private var lastFacts: V2DeviceFacts? = null
+
+    fun readDeviceFacts(context: Context): V2DeviceFacts = V2DeviceFacts(
+        wallpaper = wallpaperState(context),
+        placedWidgets = placedWidgetCount(context),
+        canPinWidget = canPinWidget(context)
+    ).also { lastFacts = it }
+
+    /** 页面第一帧用的那一份：读过就用上一次的，没读过当场读。先画「都没有」再改口，行会闪一下。 */
+    fun knownDeviceFacts(context: Context): V2DeviceFacts = lastFacts ?: readDeviceFacts(context)
+
     fun liveWallpaperComponent(context: Context): ComponentName? = runCatching {
         val intent = Intent(WallpaperService.SERVICE_INTERFACE).setPackage(context.packageName)
         context.packageManager.queryIntentServices(intent, PackageManager.GET_META_DATA)
             .firstOrNull()?.serviceInfo?.let { ComponentName(it.packageName, it.name) }
     }.getOrNull()
 
-    fun wallpaperState(context: Context): V2WallpaperState {
+    private fun wallpaperState(context: Context): V2WallpaperState {
         val component = liveWallpaperComponent(context) ?: return V2WallpaperState.Unavailable
         val active = runCatching {
             WallpaperManager.getInstance(context).wallpaperInfo?.component == component
@@ -60,13 +72,13 @@ internal object V2SystemLinks {
     }
 
     /** 桌面上已放置的本 App 小组件数，含升级前留下的旧通用实例。 */
-    fun placedWidgetCount(context: Context): Int = runCatching {
+    private fun placedWidgetCount(context: Context): Int = runCatching {
         val manager = AppWidgetManager.getInstance(context) ?: return 0
         (WidgetKind.entries.map { it.receiver } + TokenLedgerWidgetReceiver::class.java)
             .sumOf { manager.getAppWidgetIds(ComponentName(context, it)).size }
     }.getOrDefault(0)
 
-    fun canPinWidget(context: Context): Boolean = runCatching {
+    private fun canPinWidget(context: Context): Boolean = runCatching {
         AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true
     }.getOrDefault(false)
 

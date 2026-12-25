@@ -1,6 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.sources
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,17 +23,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -49,12 +48,12 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jeidorf.tokenledger.mobile.CompositionEntry
 import com.jeidorf.tokenledger.mobile.DashboardEntity
 import com.jeidorf.tokenledger.mobile.DashboardUiState
 import com.jeidorf.tokenledger.mobile.EntityDashboard
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.LocalCostMaskEnabled
 import com.jeidorf.tokenledger.mobile.LocalDashboardCurrency
 import com.jeidorf.tokenledger.mobile.LocalToggleCostMask
@@ -79,18 +78,31 @@ import com.jeidorf.tokenledger.mobile.ui.charts.V2LineLegend
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
 import com.jeidorf.tokenledger.mobile.ui.controls.V2TokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.details.V2DetailRow
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2HeldContent
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ListRow
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStats
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Arrival
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2ListBatch
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageBelow
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.hero.V2KpiGrid
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
+import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricRow
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MiniMetric
 import com.jeidorf.tokenledger.mobile.ui.navigation.v2ScrolledUnder
 import com.jeidorf.tokenledger.mobile.ui.quota.V2QuotaStateCard
@@ -131,7 +143,7 @@ internal fun ModelCostShare.render(res: android.content.res.Resources): String =
 internal fun V2EntityContent(
     palette: MobileV2Palette,
     state: DashboardUiState,
-    displayedStats: StatsData?,
+    shown: V2ShownStats,
     arrangement: V2PaneArrangement,
     tokenDisplayMode: TokenDisplayMode,
     onTokenDisplayModeChange: (TokenDisplayMode) -> Unit,
@@ -143,7 +155,7 @@ internal fun V2EntityContent(
     onScrolledUnderChange: (Boolean) -> Unit = {}
 ) {
     val res = LocalContext.current.resources
-    val stats = displayedStats
+    val stats = shown.stats
     val entity = stats?.entityDashboard
     val split = arrangement == V2PaneArrangement.Split
     // 两个列表的状态放在布局分支外：切到单栏再切回双栏时，主栏仍从原位置继续。
@@ -158,17 +170,31 @@ internal fun V2EntityContent(
         // 顶栏只跟随主栏；副栏滚动不参与同一状态，避免两列表累计成一次位移。
         snapshotFlow { primaryListState.v2ScrolledUnder() }.collect { reportScrolledUnder(it) }
     }
+    val arrival = rememberV2Arrival(palette, present = stats != null)
+    // 换了范围或筛选、新的还没到：旧内容留在原位，一阵之后变淡，到了亮回来。
+    val held = rememberV2HeldFade(palette, shown.previous)
+    val listBatch = rememberV2ListBatch(stats)
+    // 失败后点「重试」：说明留在原处，由按钮自己说在忙。
+    val failure = key(state.query) {
+        rememberV2Held(
+            if (stats != null || state.dashboardLoading) null
+            else state.userVisibleError(res) ?: res.getString(R.string.entity_no_data_body),
+            keep = stats == null && state.dashboardLoading
+        )
+    }
     when {
-        stats == null && state.dashboardLoading -> V2LoadingState(
+        stats == null && failure == null -> V2LoadingState(
             palette = palette,
             showingCachedData = state.showingCachedData
         )
         stats == null -> V2FullState(
             palette = palette,
             title = res.getString(R.string.entity_error_title),
-            body = state.userVisibleError(res) ?: res.getString(R.string.entity_no_data_body),
+            body = failure.orEmpty(),
             action = res.getString(R.string.common_retry),
-            onAction = onRefresh
+            onAction = onRefresh,
+            busyLabel = res.getString(R.string.common_loading),
+            busy = state.dashboardLoading
         )
         !stats.capabilities.entityDashboard || entity == null -> V2FullState(
             palette = palette,
@@ -180,29 +206,33 @@ internal fun V2EntityContent(
         else -> {
             fun LazyListScope.primaryItems() {
                 item(key = "entity-hero", contentType = "hero") {
-                    V2EntityHeroCard(
-                        palette = palette,
-                        entity = entity,
-                        stats = stats,
-                        tokenDisplayMode = tokenDisplayMode,
-                        onTokenDisplayModeChange = onTokenDisplayModeChange
-                    )
+                    V2HeldContent(held) {
+                        V2EntityHeroCard(
+                            palette = palette,
+                            entity = entity,
+                            stats = stats,
+                            tokenDisplayMode = tokenDisplayMode,
+                            onTokenDisplayModeChange = onTokenDisplayModeChange
+                        )
+                    }
                 }
                 item(key = "entity-kpis", contentType = "metrics") {
                     // KPI 看左栏实际可用宽度，不拿整窗宽度强行排成四列。
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        V2KpiGrid(palette, stats, tokenDisplayMode, wide = maxWidth >= 560.dp)
+                    V2HeldContent(held) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            V2KpiGrid(palette, stats, tokenDisplayMode, wide = maxWidth >= 560.dp)
+                        }
                     }
                 }
                 item(key = "entity-context", contentType = "context") {
-                    V2EntityContextCard(palette, entity, tokenDisplayMode)
+                    V2HeldContent(held) { V2EntityContextCard(palette, entity, tokenDisplayMode) }
                 }
                 if (entity.entity.kind == DashboardEntity.TOOL && entity.composition.models.isNotEmpty()) {
                     item(key = "entity-models-heading", contentType = "heading") {
                         V2PlainSectionHeader(palette, res.getString(R.string.entity_models_heading), res.getString(R.string.entity_models_subtitle))
                     }
                     item(key = "entity-models", contentType = "sources") {
-                        V2EntityModelsCard(palette, entity, tokenDisplayMode, onOpenModel)
+                        V2HeldContent(held) { V2EntityModelsCard(palette, entity, tokenDisplayMode, onOpenModel) }
                     }
                 }
             }
@@ -212,7 +242,10 @@ internal fun V2EntityContent(
                     V2PlainSectionHeader(palette, res.getString(R.string.entity_calendar_heading), res.getString(R.string.entity_calendar_subtitle))
                 }
                 item(key = "entity-calendar", contentType = "chart") {
-                    V2HeatmapCard(palette, buildInsightCalendarAxis(stats.copy(heatmap = entity.heatmap), state.query), compact = true, onClick = null)
+                    // 按这份数自己回答的查询核对覆盖范围：按人刚换的那个去核对，旧日历会先闪成一句「不可得」。
+                    V2HeldContent(held) {
+                        V2HeatmapCard(palette, buildInsightCalendarAxis(stats.copy(heatmap = entity.heatmap), shown.query), compact = true, onClick = null)
+                    }
                 }
                 item(key = "entity-details-heading", contentType = "heading") {
                     V2PlainSectionHeader(
@@ -233,13 +266,15 @@ internal fun V2EntityContent(
                     key = { "entity-detail-${it.timestamp}|${it.id}" },
                     contentType = { "detail" }
                 ) { detail ->
-                    V2DetailRow(
-                        palette,
-                        detail,
-                        tokenDisplayMode,
-                        granularity = entity.historyPage.granularity,
-                        onFilterSession = onSearchChange?.let { fn -> { fn(it) } }
-                    )
+                    V2ListRow(palette, held, listBatch) {
+                        V2DetailRow(
+                            palette,
+                            detail,
+                            tokenDisplayMode,
+                            granularity = entity.historyPage.granularity,
+                            onFilterSession = onSearchChange?.let { fn -> { fn(it) } }
+                        )
+                    }
                 }
                 when {
                     state.showingCachedData && entity.historyPage.hasMore -> item(
@@ -249,14 +284,15 @@ internal fun V2EntityContent(
                         V2QuotaStateCard(palette, res.getString(R.string.entity_offline_title), res.getString(R.string.entity_offline_body))
                     }
                     entity.historyPage.hasMore && state.paginationError == null -> item(key = "entity-pagination", contentType = "action") {
-                        OutlinedButton(
+                        V2SecondaryButton(
+                            palette = palette,
+                            label = res.getString(R.string.common_load_more),
                             onClick = onLoadMore,
-                            enabled = !state.loadingMore && !state.dashboardLoading,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            border = BorderStroke(1.dp, palette.divider)
-                        ) {
-                            Text(if (state.loadingMore) res.getString(R.string.common_loading) else res.getString(R.string.common_load_more), color = palette.text)
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            busyLabel = res.getString(R.string.common_loading),
+                            busy = state.loadingMore,
+                            enabled = !state.dashboardLoading
+                        )
                     }
                 }
                 state.paginationError?.let { error ->
@@ -275,7 +311,8 @@ internal fun V2EntityContent(
                 arrangement = arrangement,
                 primary = { paneModifier ->
                     LazyColumn(
-                        modifier = if (split) paneModifier.testTag("wide-entity-primary") else paneModifier,
+                        modifier = (if (split) paneModifier.testTag("wide-entity-primary") else paneModifier)
+                            .v2PageBelow(arrival),
                         state = primaryListState,
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -288,7 +325,7 @@ internal fun V2EntityContent(
                 secondary = if (split) {
                     @Composable { paneModifier: Modifier ->
                         LazyColumn(
-                            modifier = paneModifier.testTag("wide-entity-secondary"),
+                            modifier = paneModifier.testTag("wide-entity-secondary").v2PageBelow(arrival),
                             state = secondaryListState,
                             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -325,14 +362,15 @@ internal fun V2PaginationErrorCard(
             fontSize = LedgerFont.label,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
         )
-        OutlinedButton(
+        Spacer(Modifier.height(LedgerSpace.md))
+        V2SecondaryButton(
+            palette = palette,
+            label = res.getString(R.string.entity_retry_load_more),
             onClick = onRetry,
-            enabled = !loading,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            border = BorderStroke(1.dp, palette.divider)
-        ) {
-            Text(if (loading) res.getString(R.string.common_loading) else res.getString(R.string.entity_retry_load_more), color = palette.text)
-        }
+            modifier = Modifier.fillMaxWidth(),
+            busyLabel = res.getString(R.string.common_loading),
+            busy = loading
+        )
     }
 }
 
@@ -361,14 +399,13 @@ internal fun V2EntityHeroCard(
             V2TokenModeToggle(palette, tokenDisplayMode, onTokenDisplayModeChange)
         }
         Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
+        // 两个数落在同一条基线上。
+        Row {
             Text(
                 v2FormatTokens(displayedTokens),
                 color = palette.text,
-                fontSize = LedgerFont.display,
-                lineHeight = 40.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-1.1).sp
+                style = LedgerType.numXL,
+                modifier = Modifier.alignByBaseline()
             )
             Spacer(Modifier.weight(1f))
             val context = LocalContext.current
@@ -378,6 +415,7 @@ internal fun V2EntityHeroCard(
             Column(
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier
+                    .alignBy(LastBaseline)
                     .heightIn(min = 48.dp)
                     .widthIn(min = 48.dp)
                     .clip(RoundedCornerShape(8.dp))
@@ -396,11 +434,11 @@ internal fun V2EntityHeroCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(res.getString(R.string.entity_estimated_cost), color = palette.faint, fontSize = LedgerFont.caption)
                     Spacer(Modifier.width(4.dp))
-                    Icon(
+                    V2IconSwap(
+                        palette,
                         if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = null,
                         tint = palette.faint,
-                        modifier = Modifier.size(V2_ICON_TEXT)
+                        size = V2_ICON_TEXT
                     )
                 }
                 Text(v2FormatMoney(context, summary.totalCost, isCostMasked, currency), color = palette.text, fontSize = LedgerFont.subtitle, fontWeight = FontWeight.SemiBold)
@@ -439,7 +477,7 @@ internal fun V2EntityContextCard(
     V2Card(palette) {
         Text(res.getString(R.string.entity_context), color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = LedgerFont.body)
         Spacer(Modifier.height(8.dp))
-        Row {
+        V2MetricRow {
             V2MiniMetric(res.getString(R.string.entity_active_days), res.getString(R.string.entity_active_days_value, entity.activity.activeDays), palette, Modifier.weight(1f))
             V2MetricDivider(palette)
             V2MiniMetric(res.getString(R.string.entity_peak), v2FormatTokens(entity.peak.tokens), palette, Modifier.weight(1f))
@@ -449,7 +487,7 @@ internal fun V2EntityContextCard(
         V2EntityContextRow(palette, res.getString(R.string.entity_peak_time), entity.peak.bucket?.let { v2ShortDateTime(it, res) } ?: "—")
         V2EntityContextRow(palette, res.getString(R.string.entity_first_seen), v2ShortDateTime(entity.activity.firstSeenAt, res))
         V2EntityContextRow(palette, res.getString(R.string.entity_last_seen), v2ShortDateTime(entity.activity.lastSeenAt, res))
-        visibleMachines.forEach { machine ->
+        V2RankedRows(palette, visibleMachines, identity = { it.value }) { _, machine ->
             val machineTokens = v2CompositionTokens(machine, tokenDisplayMode)
             V2EntityMachineRow(
                 palette = palette,
@@ -484,8 +522,7 @@ internal fun V2EntityMachineRow(
             .v2DataBarBackground(palette, palette.green, fraction)
             .semantics(mergeDescendants = true) {
                 contentDescription = "$label，$value"
-            }
-            .padding(horizontal = 8.dp),
+            },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -496,6 +533,7 @@ internal fun V2EntityMachineRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(Modifier.width(8.dp))
         Text(value, color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.Medium)
     }
 }
@@ -511,24 +549,21 @@ internal fun V2EntityModelsCard(
     val visibleModels = entity.composition.models.take(8)
     val modelMaximum = visibleModels.mapNotNull { v2CompositionTokens(it, tokenDisplayMode) }.maxOrNull() ?: 0L
     V2Card(palette) {
-        Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            visibleModels.forEach { model ->
-                val modelTokens = v2CompositionTokens(model, tokenDisplayMode)
-                V2SourceRow(
-                    palette = palette,
-                    color = palette.violet,
-                    label = model.value,
-                    value = modelTokens?.let(::v2FormatTokens) ?: res.getString(R.string.common_unavailable),
-                    note = res.getString(R.string.entity_records, v2FormatNumber(model.requests)),
-                    barFraction = modelTokens?.let { normalizedDataBarFraction(it, modelMaximum) } ?: 0f,
-                    onClick = { onOpenModel(model.value) },
-                    accessibilityValue = modelTokens?.let {
-                        res.getString(R.string.sources_tokens_accessibility, formatInteger(it), tokenDisplayMode.renderLabel(res))
-                    } ?: res.getString(R.string.entity_tokens_unavailable),
-                    accessibilityNote = res.getString(R.string.entity_records, formatInteger(model.requests))
-                )
-            }
+        V2RankedRows(palette, visibleModels, identity = { it.value }, spacing = LedgerSpace.xs) { _, model ->
+            val modelTokens = v2CompositionTokens(model, tokenDisplayMode)
+            V2SourceRow(
+                palette = palette,
+                color = palette.violet,
+                label = model.value,
+                value = modelTokens?.let(::v2FormatTokens) ?: res.getString(R.string.common_unavailable),
+                note = res.getString(R.string.entity_records, v2FormatNumber(model.requests)),
+                barFraction = modelTokens?.let { normalizedDataBarFraction(it, modelMaximum) } ?: 0f,
+                onClick = { onOpenModel(model.value) },
+                accessibilityValue = modelTokens?.let {
+                    res.getString(R.string.sources_tokens_accessibility, formatInteger(it), tokenDisplayMode.renderLabel(res))
+                } ?: res.getString(R.string.entity_tokens_unavailable),
+                accessibilityNote = res.getString(R.string.entity_records, formatInteger(model.requests))
+            )
         }
     }
 }

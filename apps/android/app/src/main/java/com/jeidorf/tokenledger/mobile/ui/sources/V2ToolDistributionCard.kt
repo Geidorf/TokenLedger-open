@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LedgerType
@@ -30,6 +31,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import kotlin.math.max
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
@@ -67,6 +70,7 @@ internal fun V2ToolDistributionCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = LedgerSize.button)
+                        .clip(V2_PRESS_SHAPE)
                         .clickable(
                             role = Role.Button,
                             onClickLabel = res.getString(R.string.sources_view_all),
@@ -87,32 +91,30 @@ internal fun V2ToolDistributionCard(
             } else Text(title, color = palette.text, style = LedgerType.titleM)
             if (rows.isEmpty()) Text(res.getString(R.string.sources_no_tools), color = palette.muted, fontSize = LedgerFont.label)
             Spacer(Modifier.height(LedgerSpace.sm))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)) {
-                rows.forEach { item ->
-                    val opensEntity = item.opensEntity
-                    V2SourceRow(
-                        palette = palette,
-                        color = palette.tokens.chartSlot(item.slot),
-                        label = if (opensEntity) toolDisplayName(item.name, res) else item.name,
-                        value = item.tokensLabel,
-                        note = item.share,
-                        barFraction = normalizedDataBarFraction(item.tokens, maximum),
-                        onClick = {
-                            if (opensEntity) onOpenTool(item.name)
-                            else onOpenRemainder?.invoke()
-                        },
-                        actionLabelOverride = when {
-                            actionLabelOverride != null && opensEntity -> actionLabelOverride
-                            opensEntity -> null
-                            else -> res.getString(R.string.sources_view_other)
-                        },
-                        accessibilityValue = res.getString(
-                            R.string.sources_tokens_accessibility,
-                            formatInteger(item.tokens),
-                            tokenDisplayMode.renderLabel(res)
-                        )
+            V2RankedRows(palette, rows, identity = { it.name }, spacing = LedgerSpace.xs) { _, item ->
+                val opensEntity = item.opensEntity
+                V2SourceRow(
+                    palette = palette,
+                    color = palette.tokens.chartSlot(item.slot),
+                    label = if (opensEntity) toolDisplayName(item.name, res) else item.name,
+                    value = item.tokensLabel,
+                    note = item.share,
+                    barFraction = normalizedDataBarFraction(item.tokens, maximum),
+                    onClick = {
+                        if (opensEntity) onOpenTool(item.name)
+                        else onOpenRemainder?.invoke()
+                    },
+                    actionLabelOverride = when {
+                        actionLabelOverride != null && opensEntity -> actionLabelOverride
+                        opensEntity -> null
+                        else -> res.getString(R.string.sources_view_other)
+                    },
+                    accessibilityValue = res.getString(
+                        R.string.sources_tokens_accessibility,
+                        formatInteger(item.tokens),
+                        tokenDisplayMode.renderLabel(res)
                     )
-                }
+                )
             }
         }
     }

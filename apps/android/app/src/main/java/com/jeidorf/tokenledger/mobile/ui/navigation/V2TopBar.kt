@@ -27,11 +27,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,18 +39,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,10 +66,18 @@ import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.toolChartSlot
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Floating
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.pressScale
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Overdue
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2SpinAngle
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.res.stringResource
@@ -129,22 +135,7 @@ internal fun v2EntityIdentitySlot(kind: String?, name: String): Int =
 /** 专属看板标题前的身份色点（§4.1：10dp）。 */
 private val V2_TOP_BAR_IDENTITY_DOT = 10.dp
 
-/**
- * 顶栏「内容滚到下方」的判定（§4.1），给列表不在导航壳文件里的两页（专属看板、设置）用：挂在内容
- * 外层的 nestedScroll 上，累计子级实际消耗的纵向滚动量（与 M3 pinnedScrollBehavior 同一口径），
- * 在顶部继续下拉时清零；不消耗任何滚动。今日、复盘、额度、展示直接看自己的 LazyListState，
- * 见 [v2ScrolledUnder]。
- */
-internal class V2ScrollUnderConnection(private val offset: MutableFloatState) : NestedScrollConnection {
-    val scrolledUnder: Boolean get() = offset.floatValue < -0.5f
-
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        offset.floatValue = if (consumed.y == 0f && available.y > 0f) 0f else offset.floatValue + consumed.y
-        return Offset.Zero
-    }
-}
-
-/** 列表内容是否已离开顶部（§4.1：顶栏切 `chrome` 底并出现 1dp `divider` 的条件）。 */
+/** 列表内容是否已离开顶部（§4.1：顶栏切 `chrome` 底并出现 1dp `divider` 的条件）。每一页拿自己的主列表来问。 */
 internal fun LazyListState.v2ScrolledUnder(): Boolean =
     firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0
 
@@ -161,8 +152,9 @@ internal fun LazyListState.v2ScrolledUnder(): Boolean =
  * `destination != Quota` 时出现的口径一致），此时不渲染第二行，顶栏退回单行标题。
  *
  * [statusText] 的稳定状态（出错/离线/过期/兼容模式）显示在固定高度状态槽，不再顶替副标题
- * （R-67 修复 P1-2）。短暂刷新由顶栏底边进度条表达，状态槽保持空白；正常、刷新与稳定状态
- * 都不改变顶栏高度，筛选入口、条件摘要、圆点与箭头也一直保留。
+ * （R-67 修复 P1-2）。刷新由转动的图标、顶栏底边进度条与状态槽一起说明，三样都等忙满一阵才出现、
+ * 都淡入淡出（[rememberV2Overdue]），很快回来的刷新不闪一下。正常、刷新与稳定状态都不改变顶栏高度，
+ * 筛选入口、条件摘要、圆点与箭头也一直保留。
  *
  * [compact]（调用方传 `DashboardLayoutMode.Compact`，即宽度 < 360dp 或字体 ≥ 150%，
  * `dashboardLayoutMode`，design §6.2「纵排模式」）时副标题独立成整行、可换行不截断，这一行就是
@@ -196,18 +188,16 @@ internal fun V2TopBar(
     val subtitleIsFilterEntry = showSubtitle && onOpenFilters != null
     val subtitleMaxLines = if (compact) Int.MAX_VALUE else 1
     // 长筛选摘要不应把小屏正文挤出屏幕。保留完整文字与展开筛选操作，多于三行可滚动查看。
-    val subtitleViewport = with(LocalDensity.current) { 14.sp.toDp() * 3 + 4.dp }
+    val subtitleViewport = with(LocalDensity.current) { 14.sp.toDp() * 3 + 8.dp }
     val motion = ledgerMotionEnabled(palette.isEInk)
-    val chromeColor by animateColorAsState(
-        targetValue = if (scrolledUnder) palette.tokens.chrome else palette.background,
-        animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-        label = "topBarChrome"
-    )
-    val dividerAlpha by animateFloatAsState(
+    // 底色与底边线是同一件事（内容滚到下面了），用一个量推两样；绘制时才读，滚动中不重组顶栏。
+    val lifted = animateFloatAsState(
         targetValue = if (scrolledUnder) 1f else 0f,
         animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-        label = "topBarDivider"
+        label = "topBarLifted"
     )
+    // 每一页各有一份顶栏，换页往往正赶上重新取数：一出现就在忙也先等一等，不闪一下。
+    val refreshShown = rememberV2Overdue(showRefreshProgress, atStart = false)
     // 唯一的筛选点按：常规模式挂在标题块上，纵排模式挂在独立的副标题行上（R-67 修复 P2-2）。
     // `onClickLabel` 这一格一动就让 5 张顶栏预览 `initializationError`（ADR-ARCH-354 记录了二分结果），
     // 暂时保留字面量；其余 6 条已入资源。
@@ -277,11 +267,12 @@ internal fun V2TopBar(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .drawBehind {
-                drawRect(chromeColor)
-                if (dividerAlpha > 0f) {
+                val amount = lifted.value
+                drawRect(v2Blend(palette.background, palette.tokens.chrome, amount))
+                if (amount > 0f) {
                     val stroke = LedgerStroke.hairline.toPx()
                     drawRect(
-                        palette.divider.copy(alpha = palette.divider.alpha * dividerAlpha),
+                        palette.divider.copy(alpha = palette.divider.alpha * amount),
                         topLeft = Offset(0f, size.height - stroke),
                         size = Size(size.width, stroke)
                     )
@@ -303,6 +294,7 @@ internal fun V2TopBar(
                     Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
+                        .clip(V2_PRESS_SHAPE)
                         .then(if (compact) Modifier else openFilters),
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -311,15 +303,9 @@ internal fun V2TopBar(
                 }
                 if (!showBack) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // 刷新途中照样能分享：面板先用手里这份画，新的到了自己换上，不用等，也不跟着刷新一灰一亮。
                         onShare?.let {
-                            V2RoundIconButton(
-                                palette,
-                                Icons.Default.Share,
-                                if (loading) stringResource(R.string.top_action_share_after_update)
-                                else stringResource(R.string.top_action_share_report),
-                                it,
-                                enabled = !loading
-                            )
+                            V2RoundIconButton(palette, Icons.Default.Share, stringResource(R.string.top_action_share_report), it)
                             Spacer(Modifier.width(4.dp))
                         }
                         V2RoundIconButton(
@@ -327,7 +313,8 @@ internal fun V2TopBar(
                             Icons.Default.Refresh,
                             if (loading) stringResource(R.string.top_status_refreshing_short) else stringResource(R.string.top_action_refresh),
                             onRefresh,
-                            enabled = !loading
+                            enabled = !loading,
+                            spinning = loading
                         )
                         Spacer(Modifier.width(4.dp))
                         V2RoundIconButton(palette, Icons.Default.Settings, stringResource(R.string.top_action_settings), onSettings)
@@ -346,61 +333,80 @@ internal fun V2TopBar(
             // 固定槽避免 normal ↔ loading ↔ offline/error 切换改变顶栏测量高度。
             // 刷新提示只读一次：底边进度条朗读完整状态，状态槽只负责视觉提示。
             val stableStatus = statusText.takeUnless { loading }
-            val caption = if (loading && !showRefreshProgress) null else statusCaption
-            val statusSemantics = if (stableStatus == null) {
-                Modifier.clearAndSetSemantics { }
-            } else {
-                Modifier.semantics {
-                    contentDescription = stableStatus
-                    liveRegion = LiveRegionMode.Assertive
-                }
-            }
-            Text(
-                caption ?: "\u00A0",
-                color = when {
-                    caption == null -> Color.Transparent
-                    loading -> palette.muted
-                    else -> palette.amber
-                },
-                fontSize = LedgerFont.caption,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.2.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+            // 刚开始刷新的那一瞬留着上一句（刚换到的页没有上一句，先空着），忙满一阵才换成「正在刷新」。
+            val status = rememberV2Held(
+                V2StatusLine(if (loading && !refreshShown) null else statusCaption, refreshing = loading),
+                keep = showRefreshProgress && !refreshShown
+            )
+            V2Swap(
+                palette,
+                status,
+                Modifier
                     .fillMaxWidth()
                     .height(statusSlotHeight)
                     .padding(horizontal = 16.dp)
-                    .then(statusSemantics)
-            )
-        }
-        if (showRefreshProgress) {
-            // `semantics { }` 不是 composable（ADR-ARCH-272）：整句先算好再进块。
-            val progressDescription = statusText ?: stringResource(R.string.top_status_refreshing)
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(3.dp)
                     .semantics {
-                        contentDescription = progressDescription
-                        liveRegion = LiveRegionMode.Polite
-                    },
-                color = palette.blue,
-                trackColor = palette.raised
-            )
+                        if (stableStatus != null) {
+                            contentDescription = stableStatus
+                            // 屏上写的那句也算这一格自己的字：里面换来换去的几份读屏读不到。
+                            statusCaption?.let { text = AnnotatedString(it) }
+                            liveRegion = LiveRegionMode.Assertive
+                        }
+                    }
+            ) { line ->
+                Text(
+                    line.text.orEmpty(),
+                    color = if (line.refreshing) palette.muted else palette.amber,
+                    fontSize = LedgerFont.caption,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.2.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        V2Floating(palette, refreshShown, Modifier.align(Alignment.BottomCenter)) {
+            V2RefreshLine(palette, motion, statusText ?: stringResource(R.string.top_status_refreshing))
         }
     }
 }
 
+/** 状态槽里的一句：[refreshing] 时是进度（淡色），否则是要留意的稳定状态（警示色）。 */
+private data class V2StatusLine(val text: String?, val refreshing: Boolean)
+
+/** 顶栏底边刷新进度线的厚度。 */
+private val V2_REFRESH_LINE_THICKNESS = 3.dp
+
+/** 顶栏底边的刷新进度线。关掉动画时不画来回跑的线，只留轨道——停在半路的线像是卡住了，在忙由状态槽说明。 */
+@Composable
+private fun V2RefreshLine(palette: MobileV2Palette, motion: Boolean, description: String) {
+    val line = Modifier
+        .fillMaxWidth()
+        .height(V2_REFRESH_LINE_THICKNESS)
+        .semantics {
+            contentDescription = description
+            liveRegion = LiveRegionMode.Polite
+        }
+    if (motion) {
+        LinearProgressIndicator(modifier = line, color = palette.blue, trackColor = palette.raised)
+    } else {
+        Box(line.background(palette.raised))
+    }
+}
+
+/**
+ * 顶栏与页头的圆形图标按钮。停用当场生效，样子忙满一阵才变淡；[spinning] 时图标自己转，
+ * 干完走完这一圈再停。
+ */
 @Composable
 internal fun V2RoundIconButton(
     palette: MobileV2Palette,
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    spinning: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val motion = ledgerMotionEnabled(palette.isEInk)
@@ -409,7 +415,7 @@ internal fun V2RoundIconButton(
         animationSpec = ledgerTween(LedgerMotion.STANDARD_MILLIS, motion),
         label = "iconButtonBackground"
     )
-    IconButton(
+    V2IconButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
@@ -425,18 +431,39 @@ internal fun V2RoundIconButton(
                 .background(background),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = if (enabled) palette.text else palette.faint,
-                modifier = Modifier.size(V2_ICON_ACTION)
-            )
+            V2ActionIcon(palette, icon, label, palette.text, enabled, spinning)
         }
     }
 }
 
+/** 图标按钮里的图标：变淡与转动的规则只写在这里，见 [rememberV2Overdue]、[rememberV2SpinAngle]。 */
+@Composable
+private fun V2ActionIcon(
+    palette: MobileV2Palette,
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    enabled: Boolean,
+    spinning: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val dim by animateFloatAsState(
+        targetValue = if (rememberV2Overdue(!enabled, atStart = false)) 1f else 0f,
+        animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, ledgerMotionEnabled(palette.isEInk)),
+        label = "iconDim"
+    )
+    val angle = rememberV2SpinAngle(palette, spinning)
+    Icon(
+        icon,
+        contentDescription = contentDescription,
+        tint = v2Blend(tint, palette.faint, dim),
+        modifier = modifier.size(V2_ICON_ACTION).graphicsLayer { rotationZ = angle.value }
+    )
+}
+
 /**
- * 卡片内的图标动作：48dp 触达区、24dp 视觉尺寸，无底色。
+ * 卡片内的图标动作：48dp 触达区、24dp 视觉尺寸，无底色。停用与转动的规则同 [V2RoundIconButton]。
+ * 放在卡片右缘时由 [modifier] 右移 12dp，图标才和卡里别的内容右边对齐，命中区伸进卡片留白里。
  */
 @Composable
 internal fun V2IconAction(
@@ -444,22 +471,22 @@ internal fun V2IconAction(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    tint: Color = palette.blue
+    tint: Color = palette.blue,
+    spinning: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val motion = ledgerMotionEnabled(palette.isEInk)
-    IconButton(
+    V2IconButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
-        modifier = Modifier.size(V2_TOUCH_TARGET).semantics { onClick(contentDescription, null) }
+        modifier = modifier.size(V2_TOUCH_TARGET).semantics { onClick(contentDescription, null) }
     ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) tint else palette.faint,
-            modifier = Modifier.size(V2_ICON_ACTION).pressScale(interactionSource, motion)
+        V2ActionIcon(
+            palette, icon, contentDescription, tint, enabled, spinning,
+            Modifier.pressScale(interactionSource, motion)
         )
     }
 }

@@ -2,29 +2,21 @@ package com.jeidorf.tokenledger.mobile.ui.charts
 
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatAxisMoney
 import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +28,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -46,7 +39,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import com.jeidorf.tokenledger.mobile.LedgerFont
@@ -58,32 +51,27 @@ import com.jeidorf.tokenledger.mobile.addSmoothCurve
 import com.jeidorf.tokenledger.mobile.buildSmoothAreaPath
 import com.jeidorf.tokenledger.mobile.formatInteger
 import com.jeidorf.tokenledger.mobile.formatScrubAccessibilityDescription
-import com.jeidorf.tokenledger.mobile.formatScrubBucketLabel
 import com.jeidorf.tokenledger.mobile.formatTrendAnchorLabel
 import com.jeidorf.tokenledger.mobile.metricSeriesValues
 import com.jeidorf.tokenledger.mobile.paddedChartMaximum
 import com.jeidorf.tokenledger.mobile.scrubIndexForPosition
 import com.jeidorf.tokenledger.mobile.scrubReadout
 import com.jeidorf.tokenledger.mobile.sharedTrendSlotCount
-import com.jeidorf.tokenledger.mobile.shouldAnchorTooltipToRight
 import com.jeidorf.tokenledger.mobile.trendAvailabilityMessage
 import com.jeidorf.tokenledger.mobile.trendChartPoints
 import com.jeidorf.tokenledger.mobile.trendSeriesBuckets
 import com.jeidorf.tokenledger.mobile.trendTableValue
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Outgoing
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatPercent
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
-import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
-import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
 internal fun V2TrendChart(
     palette: MobileV2Palette,
     comparison: UsageComparison?,
@@ -96,6 +84,10 @@ internal fun V2TrendChart(
     currency: CurrencyUnit = CurrencyUnit.DEFAULT,
     interactive: Boolean = false,
     honestEmptyState: Boolean = false,
+    /** 图上这份数据回答的是哪个查询：换了查询读数就收起来，同一个查询的后台刷新接着读。 */
+    readingKey: Any? = null,
+    /** 待机屏与摆件传 false：换了数据直接就是新图。 */
+    animateChanges: Boolean = true,
     onOpenBucket: ((String, InsightPane) -> Unit)? = null
 ) {
     val externalAnchors = honestEmptyState && (LocalDensity.current.fontScale >= 1.5f || LocalConfiguration.current.screenWidthDp < 360)
@@ -105,8 +97,7 @@ internal fun V2TrendChart(
     val chartBottomInset = if (externalAnchors) 8.dp else horizontalAxisHeight + 4.dp
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    var scrubIndex by remember(comparison, fallback, metricMode) { mutableStateOf<Int?>(null) }
-    var isScrubOnLeftHalf by remember { mutableStateOf(false) }
+    var reading by remember(readingKey, metricMode) { mutableStateOf<TrendReading?>(null) }
 
     val chartData = remember(comparison, fallback, metricMode) {
         metricSeriesValues(comparison, fallback, metricMode)
@@ -128,19 +119,25 @@ internal fun V2TrendChart(
             headroomFraction = if (normalizeRange) 0.14f else 0.12f
         )
     }
-    val minimum = 0f
-
-    val activeColor = remember(palette, metricMode) {
-        if (palette.isEInk) palette.blue
-        else if (metricMode == ReportMetricMode.Cost) palette.amber
-        else palette.blue
-    }
+    val plot = TrendPlot(
+        current = current,
+        previous = previous,
+        slots = slotCount,
+        maximum = maximum,
+        metric = metricMode,
+        start = if (compact) 0.dp else 8.dp,
+        end = if (compact) 0.dp else numericAxisWidth + 12.dp,
+        bottom = if (compact) 8.dp else chartBottomInset,
+        stroke = if (compact) 2.4.dp else 2.7.dp
+    )
+    val outgoing = rememberV2Outgoing(palette, plot, animateChanges)
 
     // `remember { }` 里不能调 composable：口径名与取文本通道先算好（ADR-ARCH-263 的坑）。
     val chartRes = LocalContext.current.resources
     val metricLabel = metricMode.renderLabel(chartRes)
     val look = ResourceTextLookup(chartRes)
     val exchangeRate = LocalCnyExchangeRate.current
+    val scrubIndex = reading?.indexIn(axisLabels)
     val readout = remember(comparison, fallback, scrubIndex, honestEmptyState, metricMode) {
         scrubIndex?.let { index -> scrubReadout(comparison, fallback, index, honestEmptyState, metricMode) }
     }
@@ -204,49 +201,28 @@ internal fun V2TrendChart(
         }
     }
 
+    // 整个记住：手指划过一格只重画读数标记（[reading] 在绘制时才读），曲线不重算。
+    val drawing = remember(palette, plot, axisLabels, readingKey) {
+        Modifier.v2TrendPlot(palette, plot, grid = !compact) { reading?.indexIn(axisLabels) }
+    }
+    val liveLabels by rememberUpdatedState(axisLabels)
+    val livePlot by rememberUpdatedState(plot)
     val gestureModifier = if (interactive && current.isNotEmpty()) {
-        Modifier.pointerInput(current.size, slotCount, compact) {
-            awaitEachGesture {
-                try {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val horizontalInset = if (compact) 0f else 8.dp.toPx()
-                    val rightInset = if (compact) 0f else (numericAxisWidth + 4.dp).toPx()
-                    isScrubOnLeftHalf = shouldAnchorTooltipToRight(down.position.x, size.width.toFloat())
-                    val initialIndex = scrubIndexForPosition(
-                        down.position.x,
-                        size.width.toFloat(),
-                        slotCount,
-                        horizontalInset,
-                        rightInset + horizontalInset
-                    )
-                    if (initialIndex != scrubIndex) {
-                        scrubIndex = initialIndex
+        Modifier.pointerInput(readingKey, metricMode) {
+            detectTrendReading(
+                now = { reading },
+                at = { x ->
+                    scrubIndexForPosition(
+                        x, size.width.toFloat(), livePlot.slots, livePlot.start.toPx(), livePlot.end.toPx()
+                    )?.let { index -> liveLabels.getOrNull(index)?.let { TrendReading(index, it) } }
+                }
+            ) { next, dragging ->
+                if (next != reading) {
+                    // 只有手指不抬、划过一格又一格的时候震：那时眼睛在看曲线，靠手感数格子。点一下不用再说一遍。
+                    if (dragging && next != null) {
                         runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                     }
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: break
-                        if (change.pressed) {
-                            isScrubOnLeftHalf = shouldAnchorTooltipToRight(change.position.x, size.width.toFloat())
-                            val newIndex = scrubIndexForPosition(
-                                change.position.x,
-                                size.width.toFloat(),
-                                slotCount,
-                                horizontalInset,
-                                rightInset + horizontalInset
-                            )
-                            if (newIndex != scrubIndex) {
-                                scrubIndex = newIndex
-                                runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                            }
-                            change.consume()
-                        } else {
-                            break
-                        }
-                    }
-                } finally {
-                    // 保留点击读数，便于抬手后阅读。下一次点击更新所选时段。
+                    reading = next
                 }
             }
         }
@@ -260,152 +236,14 @@ internal fun V2TrendChart(
                     .semantics {
                         contentDescription = description
                         if (readout != null) {
-                            liveRegion = LiveRegionMode.Assertive
+                            liveRegion = LiveRegionMode.Polite
                         }
                     }
-                    .drawWithCache {
-                        if (current.isEmpty()) {
-                            onDrawBehind { }
-                        } else {
-                            val horizontalInset = if (compact) 0f else 8.dp.toPx()
-                            val left = horizontalInset
-                            val right = size.width - horizontalInset - if (compact) 0f else (numericAxisWidth + 4.dp).toPx()
-                            val top = 8.dp.toPx()
-                            val bottom = size.height - (if (!compact) chartBottomInset.toPx() else 8.dp.toPx())
-                            fun chartPoints(values: List<Float>): List<SmoothCurvePoint> = trendChartPoints(values, slotCount, left, right, top, bottom, minimum, maximum)
-                            val currentPoints = chartPoints(current)
-                            val currentPath = Path().apply {
-                                currentPoints.firstOrNull()?.let { first ->
-                                    moveTo(first.x, first.y)
-                                    addSmoothCurve(currentPoints, minY = top, maxY = bottom)
-                                }
-                            }
-                            val previousPoints = previous.takeIf { it.isNotEmpty() }?.let(::chartPoints).orEmpty()
-                            val previousPath = if (previousPoints.isNotEmpty()) {
-                                Path().apply {
-                                    previousPoints.firstOrNull()?.let { first ->
-                                        moveTo(first.x, first.y)
-                                        addSmoothCurve(previousPoints, minY = top, maxY = bottom)
-                                    }
-                                }
-                            } else null
-                            val areaPath = if (palette.isEInk || currentPoints.isEmpty()) null
-                            else buildSmoothAreaPath(currentPoints, baselineY = bottom, minY = top, maxY = bottom)
-                            val areaBrush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to activeColor.copy(alpha = if (palette.isEInk) 0f else 0.22f),
-                                    0.5f to activeColor.copy(alpha = if (palette.isEInk) 0f else 0.08f),
-                                    0.85f to activeColor.copy(alpha = if (palette.isEInk) 0f else 0.02f),
-                                    1.0f to Color.Transparent
-                                ),
-                                startY = top,
-                                endY = bottom
-                            )
-                            val gridStroke = Stroke(
-                                width = 1.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())),
-                                cap = StrokeCap.Round
-                            )
-                            val gridColor = if (palette.isEInk) palette.divider else palette.outlineVariant
-                            val previousStroke = Stroke(
-                                width = 1.4.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
-                                cap = StrokeCap.Round
-                            )
-                            val currentStroke = Stroke(
-                                width = if (compact) 2.4.dp.toPx() else 2.7.dp.toPx(),
-                                cap = StrokeCap.Round
-                            )
-                            val scrubDashStroke = Stroke(
-                                width = 1.2.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
-                                cap = StrokeCap.Round
-                            )
-                            val scrubLineColor = if (palette.isEInk) palette.divider else activeColor.copy(alpha = 0.5f)
-                            val prevOuterRadius = 4.dp.toPx()
-                            val prevInnerRadius = 2.8.dp.toPx()
-                            val scrubHaloRadius = 12.dp.toPx()
-                            val scrubOuterRadius = 6.5.dp.toPx()
-                            val scrubSpacerRadius = 4.5.dp.toPx()
-                            val scrubInnerRadius = 2.dp.toPx()
-
-                            onDrawBehind {
-                                if (!compact) {
-                                    repeat(3) { index ->
-                                        val y = top + (bottom - top) * index / 2f
-                                        drawLine(
-                                            color = gridColor,
-                                            start = Offset(left, y),
-                                            end = Offset(right, y),
-                                            strokeWidth = gridStroke.width,
-                                            pathEffect = gridStroke.pathEffect,
-                                            cap = gridStroke.cap
-                                        )
-                                    }
-                                }
-                                previousPath?.let { drawPath(it, color = palette.muted, style = previousStroke) }
-                                areaPath?.let { drawPath(it, brush = areaBrush) }
-                                drawPath(currentPath, color = activeColor, style = currentStroke)
-                                // 一个桶只有 moveTo、没有线段。用空心/实心点标明真实采样，不延长为虚构曲线。
-                                previousPoints.singleOrNull()?.let { point ->
-                                    drawCircle(palette.muted, prevOuterRadius, Offset(point.x, point.y))
-                                    drawCircle(palette.surface, prevInnerRadius, Offset(point.x, point.y))
-                                }
-                                currentPoints.singleOrNull()?.let { point ->
-                                    drawCircle(activeColor, prevInnerRadius, Offset(point.x, point.y))
-                                }
-
-                                val activeScrubIdx = scrubIndex
-                                if (activeScrubIdx != null && activeScrubIdx in currentPoints.indices) {
-                                    val scrubPt = currentPoints[activeScrubIdx]
-                                    drawLine(
-                                        color = scrubLineColor,
-                                        start = Offset(scrubPt.x, top),
-                                        end = Offset(scrubPt.x, bottom),
-                                        strokeWidth = scrubDashStroke.width,
-                                        pathEffect = scrubDashStroke.pathEffect,
-                                        cap = scrubDashStroke.cap
-                                    )
-                                    if (activeScrubIdx in previousPoints.indices) {
-                                        val prevPt = previousPoints[activeScrubIdx]
-                                        drawCircle(
-                                            color = palette.surface,
-                                            radius = prevOuterRadius,
-                                            center = Offset(prevPt.x, prevPt.y)
-                                        )
-                                        drawCircle(
-                                            color = palette.muted,
-                                            radius = prevInnerRadius,
-                                            center = Offset(prevPt.x, prevPt.y)
-                                        )
-                                    }
-                                    if (!palette.isEInk) {
-                                        drawCircle(
-                                            color = activeColor.copy(alpha = 0.25f),
-                                            radius = scrubHaloRadius,
-                                            center = Offset(scrubPt.x, scrubPt.y)
-                                        )
-                                    }
-                                    drawCircle(
-                                        color = activeColor,
-                                        radius = scrubOuterRadius,
-                                        center = Offset(scrubPt.x, scrubPt.y)
-                                    )
-                                    drawCircle(
-                                        color = palette.surface,
-                                        radius = scrubSpacerRadius,
-                                        center = Offset(scrubPt.x, scrubPt.y)
-                                    )
-                                    drawCircle(
-                                        color = if (palette.isEInk) Color.Black else Color.White,
-                                        radius = scrubInnerRadius,
-                                        center = Offset(scrubPt.x, scrubPt.y)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    .then(drawing)
             ) {
+                outgoing.value?.let { old ->
+                    Box(Modifier.matchParentSize().graphicsLayer { alpha = outgoing.alpha }.v2TrendPlot(palette, old))
+                }
                 if (emptyMessage != null && current.isEmpty()) {
                     Text(
                         emptyMessage,
@@ -476,103 +314,155 @@ internal fun V2TrendChart(
                 }
             }
 
-            if (interactive && readout != null) {
-                Surface(
-                    modifier = Modifier
-                        .padding(
-                            start = if (compact) 6.dp else 10.dp,
-                            top = 6.dp,
-                            end = if (compact) 6.dp else (numericAxisWidth + 8.dp)
-                        )
-                        .align(if (isScrubOnLeftHalf) Alignment.TopEnd else Alignment.TopStart),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (palette.isEInk) palette.surface else palette.surfaceContainerHigh.copy(alpha = 0.94f),
-                    border = if (palette.isEInk) BorderStroke(1.dp, palette.text) else null,
-                    shadowElevation = if (palette.isEInk) 0.dp else 3.dp
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        if (onOpenBucket != null) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    stringResource(R.string.trend_whole_day_data),
-                                    color = palette.muted,
-                                    fontSize = LedgerFont.caption
-                                )
-                                TextButton(
-                                    onClick = { onOpenBucket(readout.bucket, InsightPane.Sources) },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                ) { Text(stringResource(R.string.trend_open_sources), fontSize = LedgerFont.caption) }
-                                TextButton(
-                                    onClick = { onOpenBucket(readout.bucket, InsightPane.Details) },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                ) { Text(stringResource(R.string.trend_open_details), fontSize = LedgerFont.caption) }
-                            }
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                formatScrubBucketLabel(readout.bucket),
-                                color = palette.text,
-                                fontSize = LedgerFont.caption,
-                                fontWeight = FontWeight.Bold
-                            )
-                            val deltaPct = if (metricMode == ReportMetricMode.Tokens) readout.tokenDeltaPercent else readout.costDeltaPercent
-                            if (deltaPct != null) {
-                                val deltaColor = if (deltaPct >= 0) palette.amber else palette.green
-                                Text(
-                                    look.text(
-                                        R.string.trend_vs_previous,
-                                        v2FormatPercent(deltaPct, LocalContext.current.resources)
-                                    ),
-                                    color = deltaColor,
-                                    fontSize = LedgerFont.caption,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            Text(
-                                look.text(R.string.detail_record_count, v2FormatNumber(readout.requests)),
-                                color = palette.muted,
-                                fontSize = LedgerFont.caption
-                            )
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val tokenLabel = look.text(R.string.trend_token_label, v2FormatTokens(readout.tokens))
-                            val costLabel = readout.cost?.let {
-                                look.text(
-                                    R.string.trend_cost_label,
-                                    v2FormatMoney(context, it, isCostMasked, currency, exchangeRate = exchangeRate)
-                                )
-                            }
-                            val primaryLabel = if (metricMode == ReportMetricMode.Tokens) tokenLabel else costLabel
-                            val secondaryLabel = if (metricMode == ReportMetricMode.Tokens) costLabel else tokenLabel
-                            if (primaryLabel != null) {
-                                Text(
-                                    primaryLabel,
-                                    color = activeColor,
-                                    fontSize = LedgerFont.caption,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            if (secondaryLabel != null) {
-                                Text(
-                                    secondaryLabel,
-                                    color = palette.muted,
-                                    fontSize = LedgerFont.caption
-                                )
-                            }
-                        }
-                    }
-                }
+            if (interactive) {
+                V2TrendReadout(
+                    palette, readout, slotCount, metricMode, isCostMasked, currency,
+                    edges = PaddingValues(
+                        start = if (compact) 6.dp else 10.dp,
+                        top = 6.dp,
+                        end = if (compact) 6.dp else (numericAxisWidth + 8.dp),
+                        bottom = 6.dp
+                    ),
+                    modifier = Modifier.align(Alignment.TopStart),
+                    onOpenBucket = onOpenBucket
+                )
             }
+        }
+    }
+}
+
+internal fun trendLineColor(palette: MobileV2Palette, metric: ReportMetricMode): Color =
+    if (metric == ReportMetricMode.Cost && !palette.isEInk) palette.amber else palette.blue
+
+/**
+ * 图上画着的两条线，连同它们自己的坐标和四边留白。换了数据、换了指标就是另一张图；
+ * 颜色不算在内，换主题还是同一张。
+ */
+private data class TrendPlot(
+    val current: List<Float>,
+    val previous: List<Float>,
+    val slots: Int,
+    val maximum: Float,
+    val metric: ReportMetricMode,
+    val start: Dp,
+    val end: Dp,
+    val bottom: Dp,
+    val stroke: Dp
+)
+
+/** 把一张图画在后面。[grid] 是横向网格；[readingAt] 是正在读第几格，只在绘制阶段读。 */
+private fun Modifier.v2TrendPlot(
+    palette: MobileV2Palette,
+    plot: TrendPlot,
+    grid: Boolean = false,
+    readingAt: () -> Int? = { null }
+): Modifier = drawWithCache {
+    if (plot.current.isEmpty()) return@drawWithCache onDrawBehind { }
+    val lineColor = trendLineColor(palette, plot.metric)
+    val left = plot.start.toPx()
+    val right = size.width - plot.end.toPx()
+    val top = 8.dp.toPx()
+    val bottom = size.height - plot.bottom.toPx()
+    fun points(values: List<Float>): List<SmoothCurvePoint> =
+        trendChartPoints(values, plot.slots, left, right, top, bottom, minimum = 0f, maximum = plot.maximum)
+    fun curve(points: List<SmoothCurvePoint>) = Path().apply {
+        points.firstOrNull()?.let { first ->
+            moveTo(first.x, first.y)
+            addSmoothCurve(points, minY = top, maxY = bottom)
+        }
+    }
+    val currentPoints = points(plot.current)
+    val currentPath = curve(currentPoints)
+    val previousPoints = points(plot.previous)
+    val previousPath = if (previousPoints.isNotEmpty()) curve(previousPoints) else null
+    val areaPath = if (palette.isEInk) null
+    else buildSmoothAreaPath(currentPoints, baselineY = bottom, minY = top, maxY = bottom)
+    val areaBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to lineColor.copy(alpha = 0.22f),
+            0.5f to lineColor.copy(alpha = 0.08f),
+            0.85f to lineColor.copy(alpha = 0.02f),
+            1.0f to Color.Transparent
+        ),
+        startY = top,
+        endY = bottom
+    )
+    val gridStroke = Stroke(
+        width = 1.dp.toPx(),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())),
+        cap = StrokeCap.Round
+    )
+    val gridColor = if (palette.isEInk) palette.divider else palette.outlineVariant
+    val previousStroke = Stroke(
+        width = 1.4.dp.toPx(),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
+        cap = StrokeCap.Round
+    )
+    val currentStroke = Stroke(width = plot.stroke.toPx(), cap = StrokeCap.Round)
+    val scrubDashStroke = Stroke(
+        width = 1.2.dp.toPx(),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+        cap = StrokeCap.Round
+    )
+    val scrubLineColor = if (palette.isEInk) palette.divider else lineColor.copy(alpha = 0.5f)
+    val prevOuterRadius = 4.dp.toPx()
+    val prevInnerRadius = 2.8.dp.toPx()
+    val scrubHaloRadius = 12.dp.toPx()
+    val scrubOuterRadius = 6.5.dp.toPx()
+    val scrubSpacerRadius = 4.5.dp.toPx()
+    val scrubInnerRadius = 2.dp.toPx()
+
+    onDrawBehind {
+        if (grid) {
+            repeat(3) { index ->
+                val y = top + (bottom - top) * index / 2f
+                drawLine(
+                    color = gridColor,
+                    start = Offset(left, y),
+                    end = Offset(right, y),
+                    strokeWidth = gridStroke.width,
+                    pathEffect = gridStroke.pathEffect,
+                    cap = gridStroke.cap
+                )
+            }
+        }
+        previousPath?.let { drawPath(it, color = palette.muted, style = previousStroke) }
+        areaPath?.let { drawPath(it, brush = areaBrush) }
+        drawPath(currentPath, color = lineColor, style = currentStroke)
+        // 一个桶只有 moveTo、没有线段。用空心/实心点标明真实采样，不延长为虚构曲线。
+        previousPoints.singleOrNull()?.let { point ->
+            drawCircle(palette.muted, prevOuterRadius, Offset(point.x, point.y))
+            drawCircle(palette.surface, prevInnerRadius, Offset(point.x, point.y))
+        }
+        currentPoints.singleOrNull()?.let { point ->
+            drawCircle(lineColor, prevInnerRadius, Offset(point.x, point.y))
+        }
+
+        val scrubbed = readingAt()
+        if (scrubbed != null && scrubbed in currentPoints.indices) {
+            val scrubPt = currentPoints[scrubbed]
+            drawLine(
+                color = scrubLineColor,
+                start = Offset(scrubPt.x, top),
+                end = Offset(scrubPt.x, bottom),
+                strokeWidth = scrubDashStroke.width,
+                pathEffect = scrubDashStroke.pathEffect,
+                cap = scrubDashStroke.cap
+            )
+            previousPoints.getOrNull(scrubbed)?.let { prevPt ->
+                drawCircle(color = palette.surface, radius = prevOuterRadius, center = Offset(prevPt.x, prevPt.y))
+                drawCircle(color = palette.muted, radius = prevInnerRadius, center = Offset(prevPt.x, prevPt.y))
+            }
+            if (!palette.isEInk) {
+                drawCircle(color = lineColor.copy(alpha = 0.25f), radius = scrubHaloRadius, center = Offset(scrubPt.x, scrubPt.y))
+            }
+            drawCircle(color = lineColor, radius = scrubOuterRadius, center = Offset(scrubPt.x, scrubPt.y))
+            drawCircle(color = palette.surface, radius = scrubSpacerRadius, center = Offset(scrubPt.x, scrubPt.y))
+            drawCircle(
+                color = if (palette.isEInk) Color.Black else Color.White,
+                radius = scrubInnerRadius,
+                center = Offset(scrubPt.x, scrubPt.y)
+            )
         }
     }
 }
