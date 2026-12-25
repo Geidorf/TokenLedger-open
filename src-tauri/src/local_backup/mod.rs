@@ -12,13 +12,15 @@
 //!   restored provider that needs a key says so.
 //! - Restoring always previews first and merges: ledger rows by the scanner's
 //!   `unique_key`, gateway rows by their accounting identity, providers,
-//!   routing groups and budget rules by id. Rows already here always win;
-//!   for setup items the user picks which side wins.
+//!   routing groups and budget rules by id, settings one by one. Rows already
+//!   here always win; for the rest the user picks which side wins.
 //! - Before anything is written, the current data is copied to a local
 //!   snapshot folder, so a restore can be undone by hand.
 
 pub mod auto;
 pub mod health;
+mod rotation;
+mod setup;
 
 use crate::poisoned_lock;
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,13 +38,15 @@ mod bundle;
 
 use bundle::*;
 pub use bundle::{Bundle, LedgerTable};
+use setup::SettingsPolicy;
+pub use setup::{SettingChanges, SettingDiffs};
 
 use crate::app_paths::AppContext;
 use crate::budget::{self, BudgetRule, BudgetSettings};
 use crate::gateway::{
     accounting, AuthMode, Gateway, LedgerRecord, ProviderRecord, RoutingGroup, SetProviderKeyInput,
 };
-use crate::quota::alerts::{self};
+use crate::quota::alerts::{self, QuotaAlertSettings};
 use crate::settings::{self, AppSettings};
 use crate::{cache, db};
 
@@ -202,6 +206,8 @@ pub struct RowCounts {
     /// 原设备尚未上传的行。它们只恢复到本机账本，仍归原设备，不由本机
     /// 代为上传。
     pub other_computer_pending: usize,
+    /// New rows from before the last clean-up here; restoring brings them back.
+    pub cleaned_up: usize,
     pub first: Option<String>,
     pub last: Option<String>,
 }
@@ -228,8 +234,13 @@ pub struct Preview {
     pub routing_groups: Vec<ItemDiff>,
     pub budgets: Vec<ItemDiff>,
     pub settings: Option<ItemStatus>,
+    pub setting_diffs: SettingDiffs,
     pub prices: Option<ItemStatus>,
     pub quota_alerts: Option<ItemStatus>,
+    pub quota_alert_diffs: SettingDiffs,
+    /// Whether settings still at their default should take the backup's values
+    /// unless the user says otherwise: not on a computer already in use.
+    pub fill_untouched: bool,
 }
 
 fn status_of<T: PartialEq>(local: Option<&T>, incoming: &T) -> ItemStatus {
@@ -395,6 +406,12 @@ fn ledger_counts(
     let conn = db::get_connection(db_path).map_err(|error| error.to_string())?;
     let shared = shared_cumulative_sources(&conn, cumulative)?;
     let provenance = Provenance::new(&conn, &table.columns, bundle_machine)?;
+    // An unreadable clean-up date only leaves this note out of the preview.
+    let retention = crate::ledger_retention::load(db_path).ok().flatten();
+    let time = table
+        .columns
+        .iter()
+        .position(|column| column == "timestamp");
     let mut stmt = conn
         .prepare(&format!(
             "SELECT 1 FROM {LEDGER_TABLE} WHERE unique_key = ?1"
@@ -413,14 +430,15 @@ fn ledger_counts(
                 .map_err(|error| error.to_string())?
         {
             counts.known += 1;
+        } else if let (Some(retention), Some(timestamp)) = (
+            &retention,
+            time.and_then(|at| row.get(at)).and_then(Value::as_str),
+        ) {
+            counts.cleaned_up += usize::from(retention.drops(timestamp));
         }
     }
     counts.new = counts.total - counts.known;
-    if let Some(at) = table
-        .columns
-        .iter()
-        .position(|column| column == "timestamp")
-    {
+    if let Some(at) = time {
         let times = table
             .rows
             .iter()
@@ -438,22 +456,34 @@ fn gateway_counts(gateway: &Gateway, records: &[LedgerRecord]) -> Result<RowCoun
         new: records.len().saturating_sub(known),
         known,
         other_computer_pending: 0,
+        cleaned_up: 0,
         first: records.iter().map(|record| record.ts.clone()).min(),
         last: records.iter().map(|record| record.ts.clone()).max(),
     })
 }
 
-fn settings_status(app: &AppContext, incoming: &Value) -> Result<ItemStatus, String> {
+/// The backup's settings as this computer would take them over, next to its own.
+fn settings_sides(
+    app: &AppContext,
+    incoming: &Value,
+) -> Result<(AppSettings, AppSettings), String> {
     let current = settings::load_settings_result(app)?;
-    let incoming: AppSettings = serde_json::from_value(incoming.clone())
+    let incoming = serde_json::from_value(incoming.clone())
         .map_err(|_| "备份里的设置无法识别。".to_string())?;
     let restored = settings::restored_settings(&current, incoming);
-    let same = serde_json::to_value(&restored).ok() == serde_json::to_value(&current).ok();
-    Ok(if same {
+    Ok((current, restored))
+}
+
+fn default_settings() -> AppSettings {
+    AppSettings::default().sanitized()
+}
+
+fn status_of_diffs(diffs: SettingDiffs) -> ItemStatus {
+    if diffs == SettingDiffs::default() {
         ItemStatus::Same
     } else {
         ItemStatus::Differs
-    })
+    }
 }
 
 fn provider_needs_key(gateway: &Gateway, record: &ProviderRecord) -> Result<bool, String> {
@@ -554,6 +584,29 @@ pub fn preview(
             }
         });
     let same_machine = same_machine(&db_path, bundle)?;
+    let setting_diffs = bundle
+        .settings
+        .as_ref()
+        .map(|incoming| {
+            let (current, restored) = settings_sides(app, incoming)?;
+            setup::diffs(&current, &restored, &default_settings())
+        })
+        .transpose()?;
+    let quota_alert_diffs = bundle
+        .quota_alerts
+        .as_ref()
+        .map(|incoming| {
+            setup::diffs(
+                &alerts::load_settings(app.app_data_dir()),
+                &incoming.clone().sanitized(),
+                &QuotaAlertSettings::default(),
+            )
+        })
+        .transpose()?;
+    let own_history = {
+        let conn = db::get_connection(&db_path).map_err(|error| error.to_string())?;
+        setup::has_own_history(&conn, &bundle.ledger)?
+    };
     Ok(Preview {
         digest,
         created: bundle.created.clone(),
@@ -589,20 +642,12 @@ pub fn preview(
                 status: status_of(local_budgets.get(&rule.id), rule),
             })
             .collect(),
-        settings: bundle
-            .settings
-            .as_ref()
-            .map(|incoming| settings_status(app, incoming))
-            .transpose()?,
+        settings: setting_diffs.map(status_of_diffs),
+        setting_diffs: setting_diffs.unwrap_or_default(),
         prices,
-        quota_alerts: bundle.quota_alerts.as_ref().map(|incoming| {
-            let incoming = incoming.clone().sanitized();
-            if alerts::load_settings(app.app_data_dir()) == incoming {
-                ItemStatus::Same
-            } else {
-                ItemStatus::Differs
-            }
-        }),
+        quota_alerts: quota_alert_diffs.map(status_of_diffs),
+        quota_alert_diffs: quota_alert_diffs.unwrap_or_default(),
+        fill_untouched: !own_history,
     })
 }
 
@@ -620,8 +665,8 @@ pub struct Sections {
     pub quota_alerts: bool,
 }
 
-/// Which side wins for a provider, routing group, budget rule or price
-/// override that exists on both. Ledger rows already here always win.
+/// Which side wins for a provider, routing group, budget rule, price override
+/// or setting that differs. Ledger rows already here always win.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Conflict {
@@ -647,9 +692,10 @@ pub struct ApplyResult {
     pub groups_skipped: Vec<String>,
     pub budgets_added: usize,
     pub budgets_replaced: usize,
-    pub settings_restored: bool,
+    /// `None` when the settings were not picked.
+    pub settings: Option<SettingChanges>,
     pub prices_restored: bool,
-    pub quota_alerts_restored: bool,
+    pub quota_alerts: Option<SettingChanges>,
     /// Settings were written; some only take effect after a restart.
     pub restart_suggested: bool,
 }
@@ -1010,6 +1056,10 @@ fn restore_budgets(
     result: &mut ApplyResult,
 ) -> Result<(), String> {
     let mut current = budget::load_settings(app.app_data_dir());
+    // With budgets of its own, this computer has its own choice about reminders.
+    if conflict == Conflict::UseBackup || current.rules.is_empty() {
+        current.notify = incoming.notify;
+    }
     for rule in &incoming.rules {
         match current.rules.iter_mut().find(|local| local.id == rule.id) {
             Some(local) if local == rule => {}
@@ -1025,23 +1075,23 @@ fn restore_budgets(
             }
         }
     }
-    if conflict == Conflict::UseBackup {
-        current.notify = incoming.notify;
-    } else {
-        current.notify |= incoming.notify;
-    }
     budget::save_settings(app.app_data_dir(), &current.sanitized())
 }
 
 /// Restores the picked `sections` of `bundle`, after a snapshot of what is
-/// here now.
+/// here now. `fill_untouched` is the user's answer to [`Preview::fill_untouched`].
 pub fn apply(
     app: &AppContext,
     gateway: &Gateway,
     bundle: &Bundle,
     sections: &Sections,
     conflict: Conflict,
+    fill_untouched: bool,
 ) -> Result<ApplyResult, String> {
+    let policy = SettingsPolicy {
+        conflict,
+        fill_untouched,
+    };
     let _guard = busy_lock();
     let mut result = ApplyResult {
         snapshot: snapshot(app, gateway.dir())?.to_string_lossy().to_string(),
@@ -1055,6 +1105,9 @@ pub fn apply(
             &bundle.scan_cumulative,
             &bundle.machine,
         )?;
+        if same_machine(&db_path, bundle)? {
+            auto::ledger_restored(app);
+        }
     }
     if sections.gateway_requests && same_machine(&db_path, bundle)? {
         // The backup is a snapshot: this computer may have uploaded more for
@@ -1092,9 +1145,11 @@ pub fn apply(
         if let Some(incoming) = &bundle.settings {
             let incoming: AppSettings = serde_json::from_value(incoming.clone())
                 .map_err(|_| "备份里的设置无法识别。".to_string())?;
-            settings::restore_backup_settings(app, incoming)?;
-            result.settings_restored = true;
-            result.restart_suggested = true;
+            let changes = settings::restore_backup_settings(app, incoming, |current, restored| {
+                setup::merge(current, restored, &default_settings(), policy)
+            })?;
+            result.restart_suggested = changes.changed > 0;
+            result.settings = Some(changes);
         }
     }
     if sections.prices {
@@ -1106,8 +1161,16 @@ pub fn apply(
     }
     if sections.quota_alerts {
         if let Some(incoming) = &bundle.quota_alerts {
-            alerts::save_settings(app.app_data_dir(), incoming)?;
-            result.quota_alerts_restored = true;
+            let (merged, changes) = setup::merge(
+                &alerts::load_settings(app.app_data_dir()),
+                &incoming.clone().sanitized(),
+                &QuotaAlertSettings::default(),
+                policy,
+            )?;
+            if changes.changed > 0 {
+                alerts::save_settings(app.app_data_dir(), &merged)?;
+            }
+            result.quota_alerts = Some(changes);
         }
     }
     if result.ledger_added > 0 || result.gateway_added > 0 || result.prices_restored {
@@ -1148,7 +1211,6 @@ fn emit_stats_updated(app_handle: &tauri::AppHandle) {
 pub struct Status {
     pub default_dir: String,
     pub auto: auto::AutoView,
-    pub repair: Option<health::RepairNotice>,
 }
 
 #[tauri::command]
@@ -1160,7 +1222,6 @@ pub fn local_backup_status(
     Ok(Status {
         default_dir: default_dir(&app).to_string_lossy().to_string(),
         auto: auto::view(&app, &secrets())?,
-        repair: health::last_repair(&app),
     })
 }
 
@@ -1247,6 +1308,12 @@ pub struct ApplyInput {
     pub sections: Sections,
     #[serde(default)]
     pub conflict: Conflict,
+    #[serde(default)]
+    pub fill_untouched: bool,
+}
+
+fn changed(changes: Option<SettingChanges>) -> bool {
+    changes.is_some_and(|changes| changes.changed > 0)
 }
 
 #[tauri::command]
@@ -1270,8 +1337,15 @@ pub async fn local_backup_apply(
         if !digest.eq_ignore_ascii_case(input.digest.trim()) {
             return Err("备份文件在预览之后变了，请重新预览再恢复。".to_string());
         }
-        let result = apply(&app, &gateway, &bundle, &input.sections, input.conflict)?;
-        if result.settings_restored {
+        let result = apply(
+            &app,
+            &gateway,
+            &bundle,
+            &input.sections,
+            input.conflict,
+            input.fill_untouched,
+        )?;
+        if changed(result.settings) {
             if let Ok(restored) = settings::load_settings_result(&app) {
                 *poisoned_lock::lock(&state) = restored;
             }
@@ -1289,7 +1363,7 @@ pub async fn local_backup_apply(
             serde_json::json!({ "source": "local-backup" }),
         );
     }
-    if result.settings_restored || result.quota_alerts_restored {
+    if changed(result.settings) || changed(result.quota_alerts) {
         // Open settings pages (quota alerts included) reload, so a later edit does not save the
         // pre-restore values back over the restored ones.
         use tauri::Emitter;
@@ -1349,6 +1423,36 @@ pub async fn local_backup_db_repair(
     let app = app.inner().clone();
     let gateway_dir = gateway.dir().to_path_buf();
     blocking(move || health::repair(&app, &gateway_dir)).await
+}
+
+/// The last ledger rebuild, until the user closes its notice.
+#[tauri::command]
+pub fn local_backup_repair_notice(
+    window: tauri::WebviewWindow,
+    app: tauri::State<'_, Arc<AppContext>>,
+) -> Result<Option<health::RepairNotice>, String> {
+    ensure_main(&window)?;
+    Ok(health::last_repair(&app).filter(|notice| !notice.dismissed))
+}
+
+#[tauri::command]
+pub fn local_backup_dismiss_repair(
+    window: tauri::WebviewWindow,
+    app: tauri::State<'_, Arc<AppContext>>,
+    at: String,
+) -> Result<(), String> {
+    ensure_main(&window)?;
+    health::dismiss_repair(&app, &at)
+}
+
+/// Older scheduled backups held after a loss may be pruned again.
+#[tauri::command]
+pub fn local_backup_resume_pruning(
+    window: tauri::WebviewWindow,
+    app: tauri::State<'_, Arc<AppContext>>,
+) -> Result<auto::AutoView, String> {
+    ensure_main(&window)?;
+    auto::resume_pruning(&app, &secrets())
 }
 
 /// Quits the app so a rebuild scheduled for the next start runs, or

@@ -53,6 +53,7 @@ mod gateway;
 mod gateway_request_log;
 mod ledger_identity;
 mod ledger_maintenance;
+mod ledger_retention;
 mod ledger_scan;
 mod local_backup;
 mod machine_report;
@@ -411,6 +412,9 @@ pub fn run() {
             local_backup::local_backup_run_auto_now,
             local_backup::local_backup_db_check,
             local_backup::local_backup_db_repair,
+            local_backup::local_backup_repair_notice,
+            local_backup::local_backup_dismiss_repair,
+            local_backup::local_backup_resume_pruning,
             local_backup::local_backup_quit,
             peer_live::peer_live_snapshot,
             routing_publish::routing_publish_status,
@@ -506,6 +510,7 @@ pub fn run() {
             commands::get_db_info,
             commands::export_db_csv,
             commands::export_usage_csv,
+            commands::preview_cleanup_db,
             commands::cleanup_db,
             commands::reset_local_sync,
             commands::refresh_scan,

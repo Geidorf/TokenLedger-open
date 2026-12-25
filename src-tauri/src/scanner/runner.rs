@@ -347,9 +347,12 @@ pub(crate) fn sanitize_log_record(mut log: LogRecord) -> Option<LogRecord> {
     Some(log)
 }
 
+/// The one place scanned rows enter the ledger, for every scanner and for the
+/// app, the background scheduler and the CLI alike. What the user cleaned up
+/// (`ledger_retention`) stops here.
 pub(crate) fn persist_scan_batch_with_antigravity(
     db_path: &Path,
-    logs: Vec<LogRecord>,
+    mut logs: Vec<LogRecord>,
     pending_checkpoints: Vec<crate::db::ScanCheckpoint>,
     pending_cursors: Vec<crate::db::ScanSourceCursor>,
     codex_rebuild_plan: Option<crate::db::CodexRebuildPlan>,
@@ -366,14 +369,28 @@ pub(crate) fn persist_scan_batch_with_antigravity(
     // Connect and save（统一走连接工厂：busy_timeout 5s + synchronous=NORMAL，
     // 否则与 UI 侧保存价格等写事务争用时会直接抛出 SQLITE_BUSY）
     let mut conn = crate::db::get_connection(db_path)?;
-    let tx = conn.transaction()?;
+    // Take the write lock before reading the clean-up cutoff: a clean-up holds
+    // the same lock while it moves the cutoff and deletes, so a scan that read
+    // its sources earlier cannot write the deleted rows back afterwards.
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let retention = crate::ledger_retention::load(db_path)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+    let cleaned_up = |log: &LogRecord| {
+        retention
+            .as_ref()
+            .is_some_and(|retention| retention.drops(&log.timestamp))
+    };
+    // A cumulative record carries its session's start time but may hold newer
+    // usage, so it is judged below, where its stored baseline is known.
+    logs.retain(|log| log.cumulative || !cleaned_up(log));
     let discovered_models = record_discovered_models(&tx, &logs)?;
 
     // The device id new rows are stamped with
     let machine_id = crate::device_identity::for_db_or_unknown(db_path);
 
     let mut inserted = if let Some(plan) = codex_rebuild_plan.as_ref() {
-        crate::db::prepare_codex_rebuild_swap(&tx, &machine_id, plan)?
+        let cleaned_before = retention.as_ref().map(|retention| retention.local_cutoff());
+        crate::db::prepare_codex_rebuild_swap(&tx, &machine_id, plan, cleaned_before.as_deref())?
     } else {
         0
     };
@@ -396,6 +413,13 @@ pub(crate) fn persist_scan_batch_with_antigravity(
                 continue;
             }
             if log.cumulative {
+                if cleaned_up(&log) && !has_cumulative_state(&tx, &log.unique_key)? {
+                    // A session from before the cutoff with no baseline left
+                    // (a rebuilt ledger): its total is what was cleaned up.
+                    // Only what it uses from here on counts.
+                    upsert_cumulative_state(&tx, &log, 0)?;
+                    continue;
+                }
                 if insert_cumulative_delta(&tx, &log, &machine_id)? {
                     inserted += 1;
                 }
@@ -596,6 +620,11 @@ fn persist_antigravity_record(
         params![row.model,row.input_tokens,row.output_tokens,row.cached_tokens,row.cache_write_tokens,
             row.timestamp,row.session_id,row.unique_key,row.cost_usd,machine,metadata.usage.as_str(),metadata.cache_write_known],
     )
+}
+
+fn has_cumulative_state(tx: &rusqlite::Transaction, unique_key: &str) -> Result<bool> {
+    tx.prepare_cached("SELECT 1 FROM scan_cumulative_state WHERE unique_key = ?1")?
+        .exists([unique_key])
 }
 
 /// Stores a cumulative session snapshot as delta rows.

@@ -46,12 +46,13 @@ import { mockWallpaperPreview } from './devMockWallpaperPreview';
 import { SESSION_DETAIL_FIXTURE_ID, sessionDetailFixtureRows } from './devMockSessionDetail';
 import { attachE2eHarness, resolveE2eOverride } from './devMockE2e';
 import type { BudgetRule, BudgetSettings } from './utils/contracts/budget';
+import type { LocalBackupHold } from './components/settings/LocalBackupCard';
 
 const MOCK_BACKUP_DIR = '~/Documents/TokenLedger Backups';
 let mockBackupAuto = {
   enabled: false, dir: MOCK_BACKUP_DIR, intervalHours: 24, keep: 7,
   lastRunAt: null as string | null, lastFile: null as string | null, lastError: null as string | null,
-  hasPassphrase: false, nextDue: null as string | null,
+  hasPassphrase: false, nextDue: null as string | null, hold: null as LocalBackupHold | null,
 };
 
 // Fixed local wall-clock time keeps visual review, range boundaries and screenshots deterministic.
@@ -2498,6 +2499,8 @@ export function installDevMockTauri() {
       }
       case 'reset_local_sync':
         return { message: '同步状态已重置' };
+      case 'preview_cleanup_db':
+        return { affected: 1_204, total: 48_210 };
       case 'cleanup_db': {
         const beforeDate = typeof payload.beforeDate === 'string' ? payload.beforeDate : '未知日期';
         return { message: `已清理 ${beforeDate} 之前的记录` };
@@ -2619,7 +2622,13 @@ export function installDevMockTauri() {
         return { imported: peerIds, keysSaved: peerIds.length, skipped: [] };
       }
       case 'local_backup_status':
-        return { defaultDir: MOCK_BACKUP_DIR, auto: mockBackupAuto, repair: null };
+        return { defaultDir: MOCK_BACKUP_DIR, auto: mockBackupAuto };
+      case 'local_backup_repair_notice':
+      case 'local_backup_dismiss_repair':
+        return null;
+      case 'local_backup_resume_pruning':
+        mockBackupAuto = { ...mockBackupAuto, hold: null };
+        return mockBackupAuto;
       case 'local_backup_export': {
         const name = `TokenLedger-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}.tlbackup`;
         return { path: `${MOCK_BACKUP_DIR}/${name}`, bytes: 2_310_144, ledgerRows: 48_210, gatewayRequests: 1_904, providers: 3, routingGroups: 2 };
@@ -2632,8 +2641,8 @@ export function installDevMockTauri() {
       case 'local_backup_preview':
         return {
           digest: 'mock-digest', created: '2026-10-23T01:00:00Z', appVersion: '2.0.0', machine: 'old-laptop', sameMachine: false, gatewayRequestsRestorable: false,
-          ledger: { total: 48_210, new: 46_977, known: 1_233, otherComputerPending: 0, first: '2025-11-02 09:14:00', last: '2026-10-23 08:59:41' },
-          gatewayRequests: { total: 1_904, new: 1_904, known: 0, otherComputerPending: 0, first: '2026-09-01T02:00:00Z', last: '2026-10-23T00:58:00Z' },
+          ledger: { total: 48_210, new: 46_977, known: 1_233, otherComputerPending: 0, cleanedUp: 0, first: '2025-11-02 09:14:00', last: '2026-10-23 08:59:41' },
+          gatewayRequests: { total: 1_904, new: 1_904, known: 0, otherComputerPending: 0, cleanedUp: 0, first: '2026-09-01T02:00:00Z', last: '2026-10-23T00:58:00Z' },
           providers: [
             { id: 'deepseek', name: 'DeepSeek', status: 'new' },
             { id: 'openrouter', name: 'OpenRouter', status: 'differs' },
@@ -2642,13 +2651,14 @@ export function installDevMockTauri() {
           providersWithoutKey: ['deepseek', 'openrouter'],
           routingGroups: [{ id: 'coding', name: 'coding', status: 'new' }, { id: 'cheap', name: 'cheap', status: 'new' }],
           budgets: [{ id: 'daily-cost', name: 'daily-cost', status: 'new' }],
-          settings: 'differs', prices: 'same', quotaAlerts: 'differs',
+          settings: 'differs', settingDiffs: { changedHere: 2, untouchedHere: 5 }, prices: 'same',
+          quotaAlerts: 'differs', quotaAlertDiffs: { changedHere: 0, untouchedHere: 1 }, fillUntouched: true,
         };
       case 'local_backup_apply':
         return {
           snapshot: '<app data>/backups/pre-restore-20261024-123000-000', ledgerAdded: 46_977, gatewayAdded: 1_904,
           providersAdded: 1, providersReplaced: 0, providersNeedKey: ['deepseek'], groupsAdded: 2, groupsReplaced: 0, groupsSkipped: [],
-          budgetsAdded: 1, budgetsReplaced: 0, settingsRestored: true, pricesRestored: false, quotaAlertsRestored: true, restartSuggested: true,
+          budgetsAdded: 1, budgetsReplaced: 0, settings: { changed: 5, kept: 2 }, pricesRestored: false, quotaAlerts: { changed: 1, kept: 0 }, restartSuggested: true,
         };
       case 'local_backup_save_auto': {
         const input = (payload.input ?? {}) as Record<string, unknown>;

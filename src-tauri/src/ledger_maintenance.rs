@@ -6,37 +6,69 @@
 //! 清空与回收都不可逆，因此每个入口都先校验输入（日期格式、保留期下限），
 //! 校验失败返回文案而不是静默跳过。
 
-use rusqlite::params;
+use chrono::NaiveDate;
+use rusqlite::{params, TransactionBehavior};
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
 use crate::device_identity::for_db_or_unknown;
-use crate::{cache, db};
+use crate::{cache, db, ledger_retention};
+
+/// 界面传来的清理日期。
+fn cleanup_date(date: &str) -> Result<NaiveDate, String> {
+    NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .ok()
+        .filter(|parsed| parsed.to_string() == date)
+        .ok_or_else(|| "日期格式必须为 YYYY-MM-DD".to_string())
+}
+
+/// 账本时间是本地时间，日期的起点就是当天零点。
+fn before_midnight(date: NaiveDate) -> String {
+    format!("{date} 00:00:00")
+}
+
+/// 清理 `date` 之前会删掉多少条、账本一共多少条；只读。
+pub fn cleanup_preview_impl(app: &AppContext, date: &str) -> Result<Value, String> {
+    let date = cleanup_date(date)?;
+    let conn = db::get_connection(&app.db_path()).map_err(|e| e.to_string())?;
+    let (total, affected): (i64, i64) = conn
+        .query_row(
+            "SELECT COUNT(*), COUNT(CASE WHEN timestamp < ?1 THEN 1 END) FROM token_logs",
+            [before_midnight(date)],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(json!({ "affected": affected, "total": total }))
+}
 
 pub fn cleanup_db_impl(app: &AppContext, date: String) -> Result<Value, String> {
-    if date.len() != 10 || !date.chars().all(|c| c.is_ascii_digit() || c == '-') {
-        return Err("日期格式必须为 YYYY-MM-DD".to_string());
-    }
+    let date = cleanup_date(&date)?;
 
     let db_path = app.db_path();
     let snapshot_writer = crate::query_snapshot::writer(&db_path);
     crate::query_snapshot::invalidate(app.app_data_dir())?;
     let mut conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
 
-    let cutoff = format!("{} 00:00:00", date);
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    let affected = tx
-        .execute(
-            "DELETE FROM token_logs WHERE timestamp < ?",
-            params![cutoff],
-        )
+    // 先拿写锁：正在落库的扫描要么在这之前写完（下面一并删掉），要么在这之后读到新的界线。
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())?;
+    let affected = ledger_retention::clean_before(&db_path, date, || {
+        let affected = tx
+            .execute(
+                "DELETE FROM token_logs WHERE timestamp < ?",
+                params![before_midnight(date)],
+            )
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(affected)
+    })?;
     drop(conn);
     drop(snapshot_writer);
     crate::usage::refresh_query_snapshot(app);
 
-    let mut message = format!("成功清理了 {} 条在 {} 之前的记录", affected, date);
+    let mut message =
+        format!("成功清理了 {affected} 条在 {date} 之前的记录，以后扫描也不会再带回来");
     if affected > 0 {
         cache::invalidate_all(&db_path);
         // 删除只会把页面挂到空闲链表上，文件不会变小；清理本来就是用户确认过的
@@ -117,3 +149,7 @@ pub fn reset_local_sync_impl(app: &AppContext) -> Result<Value, String> {
         "message": format!("本地同步状态重置成功，并已加入云端清理队列，共标记 {} 条历史日志为未同步", affected)
     }))
 }
+
+#[cfg(test)]
+#[path = "ledger_maintenance_tests.rs"]
+mod tests;

@@ -657,6 +657,7 @@ Kotlin 单测覆盖五布局枚举、周期诚实降级、隐私投影、PNG 尺
 - 本地使用小时/日汇总，热力图与历史分页单独查询；避免 cache miss 复制全表。
 - ECharts 使用模块化入口、memo option、单实例增量 `setOption` 与 rAF 合并的 ResizeObserver；主题或数据变化只替换 series，数据未变不 setOption，也不通过 React `key` 卸载重建。
 - Tauri 的 `stats-updated` / `prices-updated` 是前端主刷新路径；扫描按钮、同步按钮和事件监听不得同时重复请求同一统计。调度器默认每 900 秒扫描，Windows 后台线程使用低于正常优先级；只在新增日志、价格变化、云端写入或历史清理后广播。无新增扫描不触发云同步，离线失败仅按 15 分钟节流重试；同步先用索引判断是否存在待处理行，费用回填只重排受影响行，不得重置全表。前端仅保留页面可见时每五分钟一次的漏事件校准。
+- 永久清理：`cleanup_db` 在账本写锁内先把截止时间（UTC 时刻，只往后移，最晚到当下）写进账本旁的 `ledger-retention-v1.json`，再删行；删除失败放回原值。所有扫描器与 `tokenledger-cli` 都经 `scanner::runner::persist_scan_batch_with_antigravity` 落库，过滤只在这里做（旧账本导入另有一处同规则的条件）。累计型来源不按时间丢：有基线的照常记增量，没有基线且早于截止时间的只补基线、不记行。文件读不出时停止扫描。
 - 存储回收（T10.105c）：`db::storage_footprint` 暴露 page_size / page_count / freelist_count；`reclaim_space` 用 `VACUUM` + `wal_checkpoint(TRUNCATE)` 归还空闲页，数据不变故不动统计缓存；`cleanup_db` 删除后空闲页占比 ≥10% 时自动回收，设置页提供显式回收。`token_logs_timestamp_idx` 与 `token_logs_tool_timestamp_idx` 被带 `id` 的同前缀索引覆盖，初始化时幂等删除。
 - macOS 动态桌面由 Webview 直接呈现，不需要 raster 统计；壁纸更新在读取 SQLite、云端 RPC 和绘制图片前早退。
 - Windows 壁纸事件驱动并按最终分辨率渲染；Android 摆件低帧/静态优先。
