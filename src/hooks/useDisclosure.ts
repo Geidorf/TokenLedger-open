@@ -43,14 +43,17 @@ function scaleOf(element: HTMLElement, box: DOMRect): number {
  * - 中途反向从当前高度继续，不会先跳到头；
  * - 只走屏幕里看得见的那一截：上千行的表格展开时，屏幕外的部分不参与每一帧；
  * - 挂载时的初始状态不播，除非 `appear`；减少动态效果时直接到终态；
- * - `ready` 为假时还在等第一次读取：读到的直接占好位置、只淡入，不当成新展开的一块往下推。
+ * - `ready` 为假时还在等第一次读取：读到的直接占好位置、只淡入，不当成新展开的一块往下推；
+ * - 展开完、高度定下来时叫一次 `onOpened`；挂载时就开着的、中途又收起的不叫。
  */
-export function useDisclosure<T extends HTMLElement>(open: boolean, appear = false, ready = true) {
+export function useDisclosure<T extends HTMLElement>(open: boolean, appear = false, ready = true, onOpened?: (region: T) => void) {
   const region = useRef<T>(null);
   const [present, setPresent] = useState(open);
   const running = useRef<Animation | null>(null);
   const shown = useRef(open && !appear);
   const awaited = useRef(false);
+  const opened = useRef(onOpened);
+  opened.current = onOpened;
   if (open && !present) setPresent(true);
 
   useLayoutEffect(() => {
@@ -66,7 +69,8 @@ export function useDisclosure<T extends HTMLElement>(open: boolean, appear = fal
     const scale = scaleOf(element, box);
     const full = Math.min(box.height, window.innerHeight - box.top) / scale;
     if (!timing || full <= 0) {
-      if (!open) setPresent(false);
+      if (open) opened.current?.(element);
+      else setPresent(false);
       return;
     }
     const gap = columnGap(element);
@@ -89,6 +93,7 @@ export function useDisclosure<T extends HTMLElement>(open: boolean, appear = fal
       running.current = null;
       animation.cancel();
       delete element.dataset.moving;
+      opened.current?.(element);
     };
   }, [open]);
 

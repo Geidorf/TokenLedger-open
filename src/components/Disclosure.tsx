@@ -11,6 +11,8 @@ interface DisclosureProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> 
   appear?: boolean;
   /** 决定开合的数据还没读到时为假：第一次读到的直接就位、淡入，不往下推开。 */
   ready?: boolean;
+  /** 展开完、量得到最后有多高时叫一次。 */
+  onOpened?: (region: HTMLElement) => void;
   /** 放在 `<ol>`、`<ul>` 里时写 `li`。 */
   as?: 'div' | 'li';
   /** 收着时不渲染；要现算的内容传函数。 */
@@ -21,8 +23,8 @@ interface DisclosureProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> 
  * 一块会展开、收起的内容：设置里的说明、图表面板、出现又消失的提示行，都用它。
  * 只管这块内容怎么来去；开关按钮由调用方写，记得配 `aria-expanded` 与 `aria-controls`。
  */
-export function Disclosure({ open, appear, ready, as: Tag = 'div', children, className, ...rest }: DisclosureProps) {
-  const { region, present } = useDisclosure<HTMLDivElement & HTMLLIElement>(open, appear, ready);
+export function Disclosure({ open, appear, ready, onOpened, as: Tag = 'div', children, className, ...rest }: DisclosureProps) {
+  const { region, present } = useDisclosure<HTMLDivElement & HTMLLIElement>(open, appear, ready, onOpened);
   const content = useHeldContent(open, children);
   if (!present) return null;
   return (
@@ -71,11 +73,11 @@ export function DisclosureList<T>({ items, idOf, ready = true, children, ...regi
   });
 }
 
-type DisclosureNoteProps = Pick<ComponentProps<'p'>, 'className' | 'role' | 'id' | 'children'>;
+type DisclosureNoteProps = Pick<ComponentProps<'p'>, 'className' | 'role' | 'id' | 'children'> & Pick<DisclosureProps, 'onOpened'>;
 
 /** 时有时无的一行说明或错误：内容为空就收起，不把下面的按钮一下推开又拉回。 */
-export function DisclosureNote(note: DisclosureNoteProps) {
-  return <Disclosure open={Boolean(note.children)}><p {...note} /></Disclosure>;
+export function DisclosureNote({ onOpened, ...note }: DisclosureNoteProps) {
+  return <Disclosure open={Boolean(note.children)} onOpened={onOpened}><p {...note} /></Disclosure>;
 }
 
 interface DisclosureDetailsProps {

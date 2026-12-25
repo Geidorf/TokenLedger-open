@@ -159,17 +159,17 @@ export function SettingsActionRow({ children, busy, error, errorId, note }: Sett
   const row = useRef<HTMLDivElement>(null);
   useMovedItems(row, Children.toArray(children).map((child) => (isValidElement(child) ? child.key : '')).join());
   const pressed = useRef(false);
-  useEffect(() => {
-    // 不是按出来的（打开页面时读到的状态）不滚；按完已经去看别处了，也不把人拉回来。
-    if (!pressed.current || !(error || note)) return;
+  // 不是按出来的（打开页面时读到的状态）不滚；按完已经去看别处了，也不把人拉回来。
+  const reveal = (result: HTMLElement) => {
+    if (!pressed.current) return;
     pressed.current = false;
-    if (row.current && isOnScreen(row.current)) scrollToElement(row.current, 'nearest');
-  }, [error, note]);
+    if (row.current && isOnScreen(row.current)) scrollToElement(result, 'nearest');
+  };
   return (
     <>
       <div ref={row} className="settings-action-row" aria-busy={busy || undefined} onClickCapture={() => { pressed.current = true; }}>{children}</div>
-      <DisclosureNote className="settings-action-result" id={errorId} role="alert">{error}</DisclosureNote>
-      <DisclosureNote className="settings-action-result" role="status">{note}</DisclosureNote>
+      <DisclosureNote className="settings-action-result" id={errorId} role="alert" onOpened={reveal}>{error}</DisclosureNote>
+      <DisclosureNote className="settings-action-result" role="status" onOpened={reveal}>{note}</DisclosureNote>
     </>
   );
 }

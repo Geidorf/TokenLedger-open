@@ -244,16 +244,25 @@ describe('SettingsActionRow 的结果', () => {
     view.rerender(row('没有权限'));
     expect(screen.getByRole('alert')).toHaveAttribute('id', 'why');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    // 滚到的是结果自己，不是按钮那一行：话有几行长都露得全。
     expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' });
+    expect(scrolled.mock.contexts[0]).toContainElement(screen.getByRole('alert'));
 
+    view.rerender(row(''));
     view.rerender(row('没有网络'));
     expect(scrolled).toHaveBeenCalledOnce();
 
+    fireEvent.click(button);
+    view.rerender(row(''));
+    view.rerender(row('没有网络'));
+    expect(scrolled).toHaveBeenCalledTimes(2);
+
     // 按完已经滚去看别处的，不拉回来。
     fireEvent.click(button);
+    view.rerender(row(''));
     button.parentElement!.getBoundingClientRect = () => ({ top: -300, bottom: -250 }) as DOMRect;
     view.rerender(row('磁盘已满'));
-    expect(scrolled).toHaveBeenCalledOnce();
+    expect(scrolled).toHaveBeenCalledTimes(2);
   });
 });
 

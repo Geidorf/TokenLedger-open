@@ -198,11 +198,14 @@ test.describe('画面稳定', () => {
     expect(note!.y).toBeGreaterThanOrEqual(button!.y + button!.height);
     expect(note!.y).toBeLessThan(button!.y + button!.height + 40);
 
-    // 窗口下沿刚好在按钮下面：写在那里的原因不能留在屏幕外。
-    await page.setViewportSize({ width: 1280, height: Math.ceil(button!.y + button!.height) });
-    await expect(reason).not.toBeInViewport();
-    await add.click();
-    await expect(reason).toBeInViewport({ ratio: 1 });
+    // 窗口下沿刚好在按钮下面、或切在原因中间：写在那里的原因都要整个露出来。滚动停在整像素上，差不到一像素不算。
+    for (const room of [0, 14]) {
+      const { y, height } = (await add.boundingBox())!;
+      await page.setViewportSize({ width: 1280, height: Math.ceil(y + height + room) });
+      await expect(reason).not.toBeInViewport({ ratio: 0.95 });
+      await add.click();
+      await expect(reason).toBeInViewport({ ratio: 0.95 });
+    }
   });
 
   test('上下排着的卡：每张卡的内容从同一条左边线开始', async ({ page }) => {

@@ -2259,8 +2259,6 @@
     gap: 8px;
     justify-content: flex-end;
     padding: 10px 16px 12px;
-    /* Scrolled into view together with the result that opens below it. */
-    scroll-margin-bottom: 48px;
   }
 
   #settings-data .settings-action-row {

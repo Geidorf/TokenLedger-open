@@ -81,7 +81,7 @@
 
 | 看到的变化 | 用哪一件 | 规则 |
 |---|---|---|
-| 一块内容展开、收起；一行提示来了又走 | `Disclosure`、`DisclosureNote`、`DisclosureDetails` | 150ms；收起途中不能再被点到、Tab 到。父级用弹性纵列排间距：网格的行距收不掉。数据还没读到时传 `ready={false}`，第一次读到的直接就位 |
+| 一块内容展开、收起；一行提示来了又走 | `Disclosure`、`DisclosureNote`、`DisclosureDetails` | 150ms；收起途中不能再被点到、Tab 到。父级用弹性纵列排间距：网格的行距收不掉。数据还没读到时传 `ready={false}`，第一次读到的直接就位。要等它展开完才量得准的事（如滚到看得见）写在 `onOpened` 里 |
 | 表格某一行的详情 | `DisclosureRow` | 行一步到位再用位移追上去，几百行的表也不逐帧重排 |
 | 列表加一项、删一项 | `DisclosureList` | 新的推开，删掉的收完才离开；标识不随内容变 |
 | 换顺序、换列数、操作行多一个按钮 | `useMovedItems`、`MoveButtons`、`SettingsActionRow` | 各自从原处滑到新位置，200ms；名次固定的几格换了人就地换上；会换行的小块写 `follow`，整块高度一起走；里面有图表的块写 `follow: 'after'`，块一步到位、只让下面的内容滑开 |

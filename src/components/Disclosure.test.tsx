@@ -138,6 +138,31 @@ describe('Disclosure', () => {
     expect(heights(live()[0])).toEqual(['0px', '200px']);
   });
 
+  it('展开完才报一声：高度还在走、中途收起、挂载时就开着的不报；落在屏幕外不用走的当场报', () => {
+    withAnimations();
+    const onOpened = vi.fn();
+    const block = (open: boolean) => <Disclosure open={open} onOpened={onOpened}>内容</Disclosure>;
+    const view = render(block(true));
+    view.rerender(block(false));
+    finish();
+    view.rerender(block(true));
+    view.rerender(block(false));
+    finish();
+    expect(onOpened).not.toHaveBeenCalled();
+
+    view.rerender(block(true));
+    expect(onOpened).not.toHaveBeenCalled();
+    finish();
+    expect(onOpened).toHaveBeenCalledExactlyOnceWith(screen.getByText('内容'));
+
+    view.rerender(block(false));
+    finish();
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: window.innerHeight + 10, height: 30 } as DOMRect);
+    view.rerender(block(true));
+    expect(live()).toHaveLength(0);
+    expect(onOpened).toHaveBeenCalledTimes(2);
+  });
+
   it('收着时不计算内容', () => {
     const content = vi.fn(() => '现算');
     const view = render(<Disclosure open={false}>{content}</Disclosure>);
