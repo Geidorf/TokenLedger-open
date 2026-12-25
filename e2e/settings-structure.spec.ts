@@ -261,9 +261,12 @@ test.describe('下拉只有一种外观（评审 V4）', () => {
 
     await openPage(page, 'settings-scan');
     const interval = page.getByRole('combobox', { name: '扫描间隔' });
-    await interval.focus();
-    await page.keyboard.press('ArrowDown');
-    await expect(interval).toHaveValue('1800');
+    // 打开分区后的下一帧，焦点会落到分区上；按键若赶在那之前就打不到下拉，所以没生效时重来。
+    await expect(async () => {
+      await interval.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(interval).toHaveValue('1800', { timeout: 1_000 });
+    }).toPass();
   });
 
   test('设置之外的下拉也都经 <Select> 渲染：同一个箭头、圆角与 44px 高度', async ({ page }) => {

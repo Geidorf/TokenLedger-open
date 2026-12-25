@@ -37,6 +37,11 @@ export interface IpcFixture {
 // 已知、与用例无关的控制台噪声。新增条目必须写明来源。
 const IGNORED_CONSOLE_ERRORS: RegExp[] = [];
 
+/** WebKit 在文档被丢弃时给未落定的动态 import 的报错。 */
+const ABORTED_IMPORT = /Importing a module script failed/;
+/** 正处在 `reloadSettled` 里的页面。 */
+const reloading = new WeakSet<Page>();
+
 export const test = base.extend<{ ipc: IpcFixture; guard: void }>({
   ipc: async ({ page }, use) => {
     await use({
@@ -86,7 +91,12 @@ export const test = base.extend<{ ipc: IpcFixture; guard: void }>({
       blocked.push(url);
       return route.abort('blockedbyclient');
     });
-    page.on('pageerror', error => errors.push(`pageerror: ${error.message}`));
+    page.on('pageerror', (error) => {
+      // 重新加载会丢弃旧文档；WebKit 把旧文档里还没落定的动态 import 报成这条异常，不是页面的问题。
+      // 只在 reloadSettled 进行期间放过，其余时候照常算页面异常。
+      if (reloading.has(page) && ABORTED_IMPORT.test(error.message)) return;
+      errors.push(`pageerror: ${error.message}`);
+    });
     page.on('console', message => {
       if (message.type() !== 'error') return;
       const text = message.text();
@@ -148,12 +158,20 @@ export async function enableModelAccess(page: Page) {
 }
 
 /**
- * 等懒加载的分区模块都取完再重新加载。WebKit 在动态 import 进行中被 reload 打断时会抛
- * 「Importing a module script failed」，被守卫当成页面异常。
+ * 重新加载并等主区域渲染完成。
+ *
+ * 先等网络空闲，让懒加载的分区模块尽量取完。即便如此，WebKit 仍会把重新加载那一刻旧文档里
+ * 没落定的动态 import 报成「Importing a module script failed」（图表运行时每次换数据都会
+ * 再 import 一次），所以守卫在这段时间里放过这一条，新文档加载完成后恢复。
  */
 export async function reloadSettled(page: Page) {
   await page.waitForLoadState('networkidle');
-  await page.reload();
+  reloading.add(page);
+  try {
+    await page.reload();
+  } finally {
+    reloading.delete(page);
+  }
   await expect(page.locator('main').first()).toBeVisible();
 }
 
