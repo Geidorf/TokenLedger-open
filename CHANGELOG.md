@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0]
+
 ### Added
 
 - The Gateway page status line shows how many requests the local gateway is handling against its limit ("In flight 2 / 8"). When the limit is reached it turns into a warning that says new requests get a 503.
