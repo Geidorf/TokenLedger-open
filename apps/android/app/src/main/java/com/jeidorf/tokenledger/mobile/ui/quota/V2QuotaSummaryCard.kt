@@ -61,7 +61,7 @@ internal fun V2QuotaSummaryCard(
     val summaryCardLook = LocalContext.current.resources
     V2Card(
         palette = palette,
-        modifier = Modifier
+        action = Modifier
             .clickable(
                 role = Role.Button,
                 onClickLabel = summaryCardLook.getString(R.string.quota_summary_open_details),

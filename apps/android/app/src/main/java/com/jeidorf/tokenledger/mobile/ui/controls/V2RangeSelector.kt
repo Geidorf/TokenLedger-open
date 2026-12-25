@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,6 +68,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentPress
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_SEGMENT_GAP
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_SEGMENT_INSET
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
@@ -386,24 +388,30 @@ internal fun V2RangeOption(
             label = "rangeOptionContent"
         )
     }
+    val press = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .widthIn(min = V2_TOUCH_TARGET)
             .heightIn(min = minHeight)
-            .clickable(onClickLabel = if (active) null else LocalContext.current.resources.getString(
-                R.string.range_switch_to,
-                LocalContext.current.resources.getString(range.labelRes)
-            )) { onSelect(range) }
+            .clickable(
+                press,
+                indication = null,
+                onClickLabel = if (active) null else LocalContext.current.resources.getString(
+                    R.string.range_switch_to,
+                    LocalContext.current.resources.getString(range.labelRes)
+                )
+            ) { onSelect(range) }
             .semantics {
                 this.selected = active
                 role = Role.RadioButton
                 stateDescription = if (active) selectedWord else unselectedWord
-            }
-            .padding(horizontal = LedgerSpace.sm),
+            },
         contentAlignment = Alignment.Center
     ) {
+        V2SegmentPress(press)
         Text(
             LocalContext.current.resources.getString(range.labelRes),
+            modifier = Modifier.padding(horizontal = LedgerSpace.sm),
             color = content,
             fontSize = LedgerFont.label,
             fontWeight = FontWeight.Medium,

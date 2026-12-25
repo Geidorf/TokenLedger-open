@@ -5904,6 +5904,29 @@ test('安卓的面板、按钮、选中态各只有一种样子：面板按按�
   assert.doesNotMatch(files.map(({ code }) => code).join('\n'), /\bactiveCont(?:ent|ainer)\b/u, '分段控件又在调用处另配选中色');
 });
 
+test('安卓按下的水波纹跟着看得见的形状走：整张卡在裁切里面，分段在胶囊里面，墨水屏不扩散', () => {
+  const androidUi = withoutComments(readAndroidDashboardUi());
+  // 点按写在 V2Card 的 modifier 上会落在卡片裁切的外面，按下时四个圆角露出直角。
+  assert.match(withoutComments(androidUiDeclaration('V2Card')), /\.ledgerCardDepth\(palette\.tokens, shape\)\s*\.then\(action\)/u);
+  assert.doesNotMatch(androidUi, /\bV2Card\(\s*(?:palette = )?palette,\s*modifier = Modifier\s*\.(?:clickable|selectable|toggleable)\(/u,
+    '整张可点的卡应把点按交给 V2Card 的 action');
+  for (const name of ['V2QuotaSummaryCard', 'V2HeatmapCard', 'V2DetailRow']) {
+    assert.match(withoutComments(androidUiDeclaration(name)), /\bV2Card\(\s*palette = palette,\s*action = /u, `${name} 的点按不在卡片裁切里面`);
+  }
+
+  // 分段和范围轨道：能按的是整格 48dp，亮起来的只有选中胶囊会落到的那一块。
+  for (const name of ['V2SegmentedToggle', 'V2RangeOption']) {
+    const declaration = withoutComments(androidUiDeclaration(name));
+    assert.match(declaration, /\.clickable\(\s*press,\s*indication = null,/u, `${name} 的水波纹又铺满了整格`);
+    assert.match(declaration, /\{\s*V2SegmentPress\(press\)/u, `${name} 按下没有反馈`);
+  }
+
+  // 水波纹是逐帧扩散的，墨水屏每一帧都要刷新一次；换成按住就在、松手就没的一层。
+  const theme = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'foundation', 'LedgerMaterialTheme.kt')));
+  assert.match(theme, /if \(colors\.isEInk\) V2StillPress\([^\n]*\) else ripple/u);
+  assert.match(theme, /LocalIndication provides press,/u);
+});
+
 test('安卓换页只有一套写法：离开的一页点不到、不换内容，选中的标记真的从旧的一格滑到新的一格', () => {
   const root = readSource(path.join(ANDROID_MOBILE_DIR, 'MainActivity.kt'));
   const androidUi = withoutComments(`${readAndroidDashboardUi()}\n${root}`);

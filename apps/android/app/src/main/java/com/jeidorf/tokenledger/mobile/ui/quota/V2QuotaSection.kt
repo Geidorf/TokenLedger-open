@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -36,6 +37,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2DisclosureChevron
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.onboarding.V2EmptyAction
@@ -227,6 +229,7 @@ internal fun V2QuotaHistoryGroup(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = V2_TOUCH_TARGET)
+                .clip(V2_PRESS_SHAPE)
                 .clickable(role = Role.Button) { expanded = !expanded }
                 .semantics {
                     heading()

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -336,6 +337,7 @@ internal fun <T> V2SegmentedToggle(
                     row.forEach { option ->
                         val active = option.value == selected
                         val lit = rememberV2Lit(palette, active)
+                        val press = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -345,7 +347,7 @@ internal fun <T> V2SegmentedToggle(
                                         Modifier.observeChoiceBounds("$prefix-${option.label}", onBounds)
                                     } ?: Modifier
                                 )
-                                .clickable(enabled = enabled) { onSelect(option.value) }
+                                .clickable(press, indication = null, enabled = enabled) { onSelect(option.value) }
                                 .semantics {
                                     this.role = role
                                     this.selected = active
@@ -354,6 +356,7 @@ internal fun <T> V2SegmentedToggle(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
+                            V2SegmentPress(press)
                             V2SegmentLabel(
                                 option.label, labelStyle, v2Blend(tokens.muted, tokens.onSelected, lit.value),
                                 onLayout = onLabelLayout?.let { observer -> { result -> observer(option.label, result) } }

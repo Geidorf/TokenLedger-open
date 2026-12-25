@@ -69,6 +69,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Floating
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.pressScale
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
@@ -291,6 +292,7 @@ internal fun V2TopBar(
                     Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
+                        .clip(V2_PRESS_SHAPE)
                         .then(if (compact) Modifier else openFilters),
                     verticalArrangement = Arrangement.Center
                 ) {

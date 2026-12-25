@@ -106,7 +106,7 @@ internal fun V2HeatmapCard(
     }
     V2Card(
         palette = palette,
-        modifier = cardModifier,
+        action = cardModifier,
         contentPadding = PaddingValues(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

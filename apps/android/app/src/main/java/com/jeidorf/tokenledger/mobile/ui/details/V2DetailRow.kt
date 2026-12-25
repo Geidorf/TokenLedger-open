@@ -227,7 +227,7 @@ internal fun V2DetailRow(
 
     V2Card(
         palette = palette,
-        modifier = Modifier.clickable(
+        action = Modifier.clickable(
             onClickLabel = v2DetailRowClickLabel(dialogKind, res),
             role = Role.Button
         ) {

@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 
 @Composable
@@ -82,6 +84,7 @@ internal fun <T> V2ChoiceDialog(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = V2_TOUCH_TARGET)
+                            .clip(V2_PRESS_SHAPE)
                             .selectable(selected = option == selected, role = Role.RadioButton, onClick = { onSelect(option) }),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

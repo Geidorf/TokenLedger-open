@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -76,6 +77,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2BottomSheet
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Segment
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentedToggle
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2IconAction
 import java.time.LocalDate
@@ -331,7 +333,7 @@ internal fun V2CalendarDayCell(
     val cellLook = ResourceTextLookup(LocalContext.current.resources)
     val label = remember(cell, format, cellLook) { dayAccessibilityLabel(cell, cellLook, format) }
     val clickModifier = if (cell.selectable) {
-        Modifier.clickable(role = Role.Button) { onSelectDay(cell.date.toString()) }
+        Modifier.clip(V2_PRESS_SHAPE).clickable(role = Role.Button) { onSelectDay(cell.date.toString()) }
     } else {
         Modifier.semantics { disabled() }
     }

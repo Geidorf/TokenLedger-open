@@ -111,6 +111,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Floating
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Lit
@@ -657,6 +658,7 @@ private fun ShareCostRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .clip(V2_PRESS_SHAPE)
             .toggleable(value = costMasked, role = Role.Switch, onValueChange = onCostMaskedChange)
             .semantics(mergeDescendants = true) {
                 stateDescription = shareRes.getString(

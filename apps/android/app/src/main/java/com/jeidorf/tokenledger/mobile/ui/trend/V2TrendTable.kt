@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +44,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2DisclosureChevron
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
@@ -65,7 +67,7 @@ internal fun V2TrendTable(
     val rows = remember(stats, metricMode) { trendTableRows(stats, metricMode, limit = Int.MAX_VALUE) }
     val content: @Composable ColumnScope.() -> Unit = content@{
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).then(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(V2_PRESS_SHAPE).then(
                 if (collapsible && rows.isNotEmpty()) {
                     Modifier.semantics {
                         stateDescription = if (expanded) {

@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import com.jeidorf.tokenledger.mobile.AppearanceStore
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.QuotaCache
@@ -74,6 +75,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.SystemBarsForAppearance
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Lit
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
@@ -454,11 +456,13 @@ private fun ModeOptionRow(
     val colors = MaterialTheme.colorScheme
     // 底、边、图标按同一份选中程度一起变，不各跳各的；右边的单选钮由 M3 自己过渡。
     val lit by rememberV2Lit(palette, selected)
+    val shape = RoundedCornerShape(16.dp)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(shape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = shape,
         color = v2Blend(colors.surfaceVariant.copy(alpha = 0.28f), colors.primaryContainer.copy(alpha = 0.32f), lit),
         border = BorderStroke(1.dp, v2Blend(colors.outlineVariant, colors.primary, lit))
     ) {
@@ -524,6 +528,7 @@ private fun OptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(V2_PRESS_SHAPE)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -559,6 +564,7 @@ private fun ToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .clip(V2_PRESS_SHAPE)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically

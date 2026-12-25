@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalTonalElevationEnabled
@@ -9,6 +10,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import android.view.Window
@@ -27,6 +29,8 @@ import com.jeidorf.tokenledger.mobile.LedgerType
  *
  * 本项目不用色调抬升：`surfaceTint` = 页面底，且整棵树关闭 `LocalTonalElevationEnabled`，
  * 纵深只靠 §3.3 的边、内高光与短柔阴影。
+ *
+ * 可点的行、卡片、分段按下时用 M3 的水波纹；墨水屏换成不扩散的 [V2StillPress]。
  */
 @Composable
 internal fun LedgerMaterialTheme(
@@ -38,9 +42,21 @@ internal fun LedgerMaterialTheme(
         shapes = LedgerShapes,
         typography = LedgerTypography
     ) {
-        CompositionLocalProvider(LocalTonalElevationEnabled provides false, content = content)
+        val ripple = LocalIndication.current
+        val press = remember(appearance, ripple) {
+            val colors = LedgerPalettes.of(appearance)
+            if (colors.isEInk) V2StillPress(colors.text.copy(alpha = EINK_PRESS_ALPHA)) else ripple
+        }
+        CompositionLocalProvider(
+            LocalTonalElevationEnabled provides false,
+            LocalIndication provides press,
+            content = content
+        )
     }
 }
+
+/** 墨水屏按下那一层的浓淡：叠在白底上看得出，字也读得清。 */
+private const val EINK_PRESS_ALPHA = 0.12f
 
 /**
  * 按当前外观设置系统栏图标的深浅：状态栏与导航栏一起跟随主题。

@@ -58,6 +58,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
@@ -103,7 +104,7 @@ internal fun V2TrendInsightCard(
     V2Card(palette) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
-                modifier = Modifier.weight(1f).heightIn(min = V2_TOUCH_TARGET).clickable(
+                modifier = Modifier.weight(1f).heightIn(min = V2_TOUCH_TARGET).clip(V2_PRESS_SHAPE).clickable(
                     role = Role.Button,
                     onClickLabel = resources.getString(R.string.trend_switch_to_metric, nextMetric.renderLabel(resources))
                 ) { onMetricChange(nextMetric) },

@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LedgerType
@@ -31,6 +32,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import kotlin.math.max
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
@@ -68,6 +70,7 @@ internal fun V2ToolDistributionCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = LedgerSize.button)
+                        .clip(V2_PRESS_SHAPE)
                         .clickable(
                             role = Role.Button,
                             onClickLabel = res.getString(R.string.sources_view_all),
