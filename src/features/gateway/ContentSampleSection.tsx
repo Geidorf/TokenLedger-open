@@ -1,6 +1,6 @@
 import { Eye, EyeOff, FileText } from 'lucide-react';
 import { ActionLabel, IconSwap } from '../../components/ActionLabel';
-import { DisclosureNote } from '../../components/Disclosure';
+import { Disclosure, DisclosureNote } from '../../components/Disclosure';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { formatLocalDateTime } from '../../utils/format';
@@ -60,37 +60,40 @@ export function ContentSampleSection({ id, read = contentSamplingApi.read }: Con
         <h3><FileText className="h-3.5 w-3.5" aria-hidden="true" />{t('requestLog.sample.title')}</h3>
         <span className="mw-chip is-info">{t('requestLog.sample.local')}</span>
         {sample && (
-          <button type="button" className="mw-btn is-ghost" aria-pressed={revealed} onClick={() => setRevealed((value) => !value)}>
+          <button type="button" className="mw-btn is-ghost tl-arrive" aria-pressed={revealed} onClick={() => setRevealed((value) => !value)}>
             <IconSwap icon={Eye} to={EyeOff} active={revealed} className="h-3.5 w-3.5" />
             {revealed ? t('requestLog.sample.hide') : t('requestLog.sample.reveal')}
           </button>
         )}
       </div>
-      {!sample ? (
-        <div className="mw-log-sample-empty">
-          <p>{t('requestLog.sample.lazy')}</p>
-          <button type="button" className="secondary-inline" disabled={loading} onClick={() => void load()}><ActionLabel now={loading && { text: t('requestLog.sample.reading') }}>{t('requestLog.sample.read')}</ActionLabel></button>
-          <DisclosureNote className="mw-caption is-danger" role="alert">{error}</DisclosureNote>
-        </div>
-      ) : (
-        <>
-          <p className="mw-caption">
-            {formatLocalDateTime(sample.createdAt)} · HTTP {sample.status} · {sample.stream ? t('requestLog.fact.stream') : t('requestLog.sample.nonStream')}
-            {sample.truncated && <> · {t('requestLog.sample.truncated')}</>}
-            {' · '}{revealed ? t('requestLog.sample.raw') : t('requestLog.sample.masked')}
-          </p>
-          <div className="mw-log-sample-content">
-            <div>
-              <h4>{t('requestLog.sample.request')}</h4>
-              <pre aria-label={t('requestLog.sample.requestAria')}>{request}</pre>
-            </div>
-            <div>
-              <h4>{t('requestLog.sample.response')}</h4>
-              <pre aria-label={t('requestLog.sample.responseAria')}>{response}</pre>
-            </div>
+      <div className="mw-log-sample-body">
+        <Disclosure open={!sample}>
+          <div className="mw-log-sample-empty">
+            <p>{t('requestLog.sample.lazy')}</p>
+            <button type="button" className="mw-btn is-ghost" disabled={loading} onClick={() => void load()}><ActionLabel now={loading && { text: t('requestLog.sample.reading') }}>{t('requestLog.sample.read')}</ActionLabel></button>
+            <DisclosureNote className="mw-caption is-danger" role="alert">{error}</DisclosureNote>
           </div>
-        </>
-      )}
+        </Disclosure>
+        <Disclosure open={sample !== null}>{() => sample && (
+          <>
+            <p className="mw-caption">
+              {formatLocalDateTime(sample.createdAt)} · HTTP {sample.status} · {sample.stream ? t('requestLog.fact.stream') : t('requestLog.sample.nonStream')}
+              {sample.truncated && <> · {t('requestLog.sample.truncated')}</>}
+              {' · '}{revealed ? t('requestLog.sample.raw') : t('requestLog.sample.masked')}
+            </p>
+            <div className="mw-log-sample-content">
+              <div>
+                <h4>{t('requestLog.sample.request')}</h4>
+                <pre aria-label={t('requestLog.sample.requestAria')}>{request}</pre>
+              </div>
+              <div>
+                <h4>{t('requestLog.sample.response')}</h4>
+                <pre aria-label={t('requestLog.sample.responseAria')}>{response}</pre>
+              </div>
+            </div>
+          </>
+        )}</Disclosure>
+      </div>
     </section>
   );
 }
