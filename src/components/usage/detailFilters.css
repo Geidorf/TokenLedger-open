@@ -104,7 +104,7 @@
 .logs-update {
   position: sticky;
   top: 12px;
-  z-index: 5;
+  z-index: calc(var(--z-raised) + 1);
   display: flex;
   justify-content: center;
   align-items: flex-start;

@@ -14,7 +14,7 @@ async function askToClean(preview: { affected: number; total: number } | Error, 
   });
   const confirm = vi.fn(async (_request: ConfirmationRequest) => answer);
   const showMessage = vi.fn();
-  const { result } = renderHook(() => useDataMaintenance({ showMessage, confirm, setBusy: vi.fn(), loadStats: async () => {} }));
+  const { result } = renderHook(() => useDataMaintenance({ showMessage, confirm, setBusy: vi.fn(), loadStats: async () => {}, currentTimezone: () => 'Asia/Shanghai' }));
   act(() => result.current.setCleanupDate('2026-12-01'));
   await act(() => result.current.runCleanup());
   const cleaned = vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'cleanup_db');
