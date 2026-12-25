@@ -1231,10 +1231,11 @@ test('Android quota windows and quota wall preserve long identities at every den
   // 熵治理 260（ADR-ARCH-235）：渲染 API 从 `localizedWindowLabel()` 换成 `renderWindowLabel(res, providerName)`，
   // 名字仍由 `name` 这个局部量承载，行数上限的断言不受影响。
   assert.match(quotaWindow, /val name = window\.renderWindowLabel\(androidRes, providerName\)/);
-  // ADR-ARCH-258：`quotaFullTimestamp` 变成可空，「未知」由这一行从资源补；
-  // 守的仍是「重置文案带完整时间戳」——先解析成 resetsAt，再拼进 resetText。
-  // ADR-ARCH-351：重置整句改走资源模板，`resetsAt` 作为占位符实参传入，不再字符串插值。
-  assert.match(quotaWindow, /val resetsAt = quotaFullTimestamp\(window\.resetsAt\)[\s\S]{0,400}?val resetText = [\s\S]{0,200}?resetsAt/);
+  // 重置时间整句说完（ADR-ARCH-592）：屏上与读屏是同一句，读屏不再念 UTC 时间戳；没有当前读数时说明是上次记录。
+  // 完整时间戳仍在「查看诊断信息」里，「未知」由调用点从资源补（ADR-ARCH-258）。
+  assert.match(quotaWindow, /val reset = v2RelativeReset\(window\.resetsAt,[\s\S]{0,120}?quota_reset_unknown\)[\s\S]{0,120}?val resetText = if \(value == null\) [^\n]*quota_reset_last_known, reset\) else reset/);
+  assert.match(quotaWindow, /contentDescription = quotaWindowAccessibilityDescription\([\s\S]{0,460}?\bresetText,/);
+  assert.match(androidDashboardUiFiles().map((file) => readSource(file)).join('\n'), /quota_resets_at, quotaFullTimestamp\(window\.resetsAt\)/);
   const narrowQuotaRow = between(quotaWindow, 'Column(verticalArrangement', '} else {');
   const regularQuotaRow = tailFrom(quotaWindow, '} else {');
   for (const row of [narrowQuotaRow, regularQuotaRow]) {
@@ -1254,7 +1255,7 @@ test('Android quota windows and quota wall preserve long identities at every den
   assert.match(headlineWithQualifier, /presentation\.qualifier\?\.let[\s\S]{0,180}?style = LedgerType\.caption/,
     '「可用」必须是小号次级标签');
   assert.doesNotMatch(headlineValue, /maxLines|TextOverflow/u, '额度数值又会被截断');
-  assert.match(quotaWindow, /FlowRow\([\s\S]{0,240}?severity\?\.let[\s\S]{0,260}?it\.label[\s\S]{0,260}?compactResetText/,
+  assert.match(quotaWindow, /FlowRow\([\s\S]{0,240}?severity\?\.let[\s\S]{0,260}?it\.label[\s\S]{0,340}?resetText/,
     '额度档位词与重置时间必须同处元数据行');
   // T10.130：外层只留一句相对说法（「3 天后」），完整时间戳进 contentDescription 与
   // 详情抽屉——详情里本来就有一份逐字相同的，此前两处并存。行数上限照旧要守。
@@ -1262,8 +1263,8 @@ test('Android quota windows and quota wall preserve long identities at every den
   // 直接读系统时钟就会让钉死绝对时间戳的截图夹具每过一小时自己变红一次。
   assert.match(quotaWindow,
     // 相对重置时间改为收文本通道（ADR-ARCH-351），锚点跟着改到三参数形式。
-    /val compactResetText =[\s\S]{0,400}?v2RelativeReset\(window\.resetsAt, LocalLedgerNow\.current\(\), \w+\)/u);
-  assert.match(regularQuotaRow, /Text\(\s*compactResetText,[\s\S]{0,220}?maxLines = 1, overflow = TextOverflow\.Ellipsis\s*\)/);
+    /val reset = v2RelativeReset\(window\.resetsAt, LocalLedgerNow\.current\(\), \w+\)/u);
+  assert.match(regularQuotaRow, /Text\(\s*if \(severity == null\) resetText\.atLineStart\(\) else resetText,[\s\S]{0,220}?maxLines = 1, overflow = TextOverflow\.Ellipsis\s*\)/);
   assert.match(quotaWindow, /contentDescription = quotaWindowAccessibilityDescription\([\s\S]{0,600}?resetText/);
 
   const quotaRing = androidUiDeclaration('V2AmbientQuotaRing');
@@ -6056,12 +6057,27 @@ test('安卓排名次的行按身份认：换了名次从原处滑过去，条�
   assert.equal(count(/val listBatch = rememberV2ListBatch\(/gu), 2);
 });
 
+test('安卓换页时旧的一页带着内容淡出：内容没到、读不到、没有数据都是那一页的样子，不换掉整个容器', () => {
+  const content = withoutComments(androidUiDeclaration('V2DestinationContent'));
+  const switching = anchorIndex(content, 'AnimatedContent(\n        targetState = page,');
+  assert.equal((content.match(/V2DestinationStateShell\(/gu) ?? []).length, 1);
+  assert.ok(anchorIndex(content, 'V2DestinationStateShell(') > switching, '状态壳回到了换页动画外面，旧的一页会一帧变空');
+  // 单日复盘的每一天是单独的一页，滚动位置各记各的：点开从顶上看，退回来时原来的列表没有动过。
+  assert.match(content, /if \(page\.day != null\) \{\s*dayListStates\.getOrPut\(/u);
+  // 换了范围或筛选，明细从头看；同一个查询的刷新不动。
+  assert.match(content, /if \(page\.day == null && detailsBatch\.query != shown\.query\) \{[\s\S]{0,120}?detailsListState\.requestScrollToItem\(0\)/u);
+  // 回去的入口只有一个名字、一个位置：内容没到时的状态壳、「请求」与「来源」两页都用同一张卡。
+  assert.match(androidUiDeclaration('V2DestinationStateShell'), /V2DayReviewSummary\(palette, day, stats = null, onReturnFromDay\)/u);
+  assert.equal((androidUiDeclaration('LazyListScope.v2InsightsItems').match(/v2DaySummaryItem\(/gu) ?? []).length, 2);
+});
+
 test('安卓换查询不清空：旧内容留在原位、按它自己的查询解释，过一阵才变淡，新的到了直接换上', () => {
   const content = androidUiDeclaration('V2DestinationContent');
   assert.match(content, /val held = rememberV2HeldFade\(palette, shown\.previous\)/u);
   // 解释这份数（有没有筛选、日历可不可信）按它回答的那个查询；只有控件看人刚换的那个。
   assert.match(content, /liveState\.copy\(query = pageShown\.query, calendarHeatmap = calendar\)/u);
-  const items = `${androidUiDeclaration('LazyListScope.v2OverviewItems')}\n${androidUiDeclaration('LazyListScope.v2InsightsItems')}`;
+  const items = ['v2OverviewItems', 'v2InsightsItems', 'v2DaySummaryItem']
+    .map((name) => androidUiDeclaration(`LazyListScope.${name}`)).join('\n');
   assert.match(items, /V2GlobalRangeControl\(palette, liveQuery,/u);
   assert.match(items, /V2DetailSearch\(palette, liveQuery\.search,/u);
   // 随查询变的卡一张不落地套上，同一拍变淡、同一拍亮回来；漏一张，它就会拿旧范围的数冒充新范围。
@@ -6139,7 +6155,7 @@ test('安卓选日期的两个对话框：写得出选中的日子，开着时�
   assert.match(day, /val latestAxis = rememberUpdatedState\(axis\)\s*val allowedDates = remember \{/u);
   assert.match(day, /val picker = rememberSaveable\(saver = saver\) \{/u);
   const range = androidUiDeclaration('V2CustomRangeDialog');
-  assert.match(range, /rememberSaveable\(initialStart, initialEnd, saver = RangePickerSaver\)/u);
+  assert.match(range, /rememberSaveable\(initialStart, initialEnd, saver = rangePickerSaver\(locale\)\)/u);
   // 日历下面那一句时有时无，位子一直占着；只点了一头是没选完，不标红。
   assert.match(range, /V2Reserved\(palette, visible = guidance != null\)/u);
   assert.match(range, /V2RangeGuidance\(error, wrong = startDate != null && endDate != null\)/u);
@@ -7232,12 +7248,12 @@ test('Android 额度窗口的重置与状态合成一行', () => {
   // T10.217 在同一 FlowRow 前置档位词，顺序为「档位 · 重置 · 状态」；窄屏或大字体由
   // FlowRow 自己折行，不能重新拆成彼此独立的固定行。
   assert.match(win,
-    /FlowRow\([\s\S]{0,240}?severity\?\.let[\s\S]{0,520}?Text\(\s*compactResetText[\s\S]{0,800}?presentation\.status\.renderLabel\(androidRes\)/u,
+    /FlowRow\([\s\S]{0,240}?severity\?\.let[\s\S]{0,520}?Text\(\s*if \(severity == null\) resetText\.atLineStart\(\) else resetText[\s\S]{0,800}?presentation\.status\.renderLabel\(androidRes\)/u,
     '档位、重置与状态又拆回不同布局');
   assert.match(win, /Text\(\s*if \(presentation\.status == QuotaWindowStatus\.Stale\)[\s\S]{0,320}?quota_history_observed[\s\S]{0,180}?presentation\.status\.renderLabel\(androidRes\)[\s\S]{0,120}?color = statusColor/u,
     '窗口状态不见了');
   // 两句仍分开着色：状态是琥珀色信号，不能被并进灰色注脚。
-  assert.match(win, /Text\(\s*compactResetText, color = palette\.faint/u, '重置时间不该用状态色');
+  assert.match(win, /resetText\.atLineStart\(\) else resetText, color = palette\.faint/u, '重置时间不该用状态色');
 });
 
 test('Android 空态不把「没有数据」说成「你条件设错了」', () => {

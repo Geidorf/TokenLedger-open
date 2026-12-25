@@ -135,8 +135,11 @@ internal object SharePosterRenderer {
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 968f, 56f, 271f, 339f, BLUE, fonts.hero, tracking = -8f, horizontalScale = 1.145f)
         textTop(canvas, resources.getString(R.string.poster_effective_token), 78f, 549f, 68f, WHITE, fonts.sans700, tracking = -0.8f)
         formatShareDelta(summary.deltaPercent)?.let {
-            textTop(canvas, resources.getString(R.string.poster_vs_previous), 82f, 625f, 48f, MUTED, fonts.sans500)
-            textTop(canvas, it, 255f, 625f, 48f, MINT, fonts.hero, tracking = -0.5f)
+            val baseline = resources.getString(R.string.poster_vs_previous)
+            textTop(canvas, baseline, 82f, 625f, 48f, MUTED, fonts.sans500)
+            // 「较上期」和「vs previous」长短不一：涨幅跟在字后面，不压上去。
+            val after = maxOf(255f, 82f + paint.measureText(baseline) + 24f)
+            textTop(canvas, it, after, 625f, 48f, MINT, fonts.hero, tracking = -0.5f)
         }
         text(canvas, resources.getString(R.string.poster_period_highlight), 36f, 82f, 764f, WHITE, fonts.sans700)
         rule(canvas, 240f, 746f, 996f, 746f, Color.rgb(42, 49, 72), 2f)

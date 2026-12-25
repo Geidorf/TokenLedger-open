@@ -454,7 +454,7 @@ internal fun V2WidgetPreview(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        if (onTokenDisplayModeChange != null) stringResource(R.string.widget_token_mode_hint, tokenDisplayMode.renderLabel(LocalContext.current.resources)) else tokenDisplayMode.renderTokensLabel(LocalContext.current.resources),
+                        if (onTokenDisplayModeChange != null) stringResource(R.string.widget_token_mode_hint, tokenDisplayMode.renderTokensLabel(LocalContext.current.resources)) else tokenDisplayMode.renderTokensLabel(LocalContext.current.resources),
                         color = palette.text,
                         fontSize = AmbientFont.small,
                         fontWeight = FontWeight.SemiBold

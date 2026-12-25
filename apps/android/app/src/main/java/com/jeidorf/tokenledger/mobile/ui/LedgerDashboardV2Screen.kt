@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
@@ -84,9 +86,12 @@ import com.jeidorf.tokenledger.mobile.dashboardContentBottomPaddingDp
 import com.jeidorf.tokenledger.mobile.dashboardLayoutMode
 import com.jeidorf.tokenledger.mobile.dashboardQuerySummary
 import com.jeidorf.tokenledger.mobile.share.SharePosterSheet
+import com.jeidorf.tokenledger.mobile.ui.details.spansDays
 import com.jeidorf.tokenledger.mobile.ui.dimensions.DimensionsFeed
 import com.jeidorf.tokenledger.mobile.ui.dimensions.rememberDimensionsFeed
 import com.jeidorf.tokenledger.mobile.ui.dimensions.v2DimensionItems
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Overdue
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageMotion
 import com.jeidorf.tokenledger.mobile.ui.rhythm.RhythmFeed
 import com.jeidorf.tokenledger.mobile.ui.rhythm.rememberRhythmFeed
 import com.jeidorf.tokenledger.mobile.ui.rhythm.v2RhythmItems
@@ -130,7 +135,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageTurn
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStats
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStatsTracker
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Arrival
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
@@ -145,7 +149,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageBelow
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2PageLayer
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2TopStatus
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
-import com.jeidorf.tokenledger.mobile.ui.foundation.v2SameTop
 import com.jeidorf.tokenledger.mobile.ui.hero.EmptyUsageFilterVerdict
 import com.jeidorf.tokenledger.mobile.ui.hero.V2HeroCard
 import com.jeidorf.tokenledger.mobile.ui.hero.render as renderUsageCaption
@@ -367,6 +370,11 @@ internal fun LedgerDashboardV2Screen(
     // 屏上这份数要按它自己回答的查询去解释：刚清掉筛选、新的还没到时，旧的一份仍是筛空的，不是云端没有数据。
     val answeredState = state.copy(query = shownStats.query)
     val desktopData = v2DesktopData(answeredState, displayedData)
+    // 新账户还没有任何桌面数据时没有可分享的内容。换到还在读的一页时分享留在原处，面板自己会说正在读。
+    val shareReady = rememberV2Held(
+        displayedData != null && desktopData != false,
+        keep = displayedData == null && state.dashboardLoading
+    )
     LaunchedEffect(desktopData, inspection) {
         if (!inspection && v2ShouldAutoOpenGuide(V2OnboardingStore.read(context), desktopData)) showGuide = true
     }
@@ -529,10 +537,8 @@ internal fun LedgerDashboardV2Screen(
                                 // 目的地那样带分享；旧版这里没按 destination 分支，额度页其实也在分享，
                                 // 顺手把这处也修了。
                                 // 「我的」是设置与展示入口，没有可分享的统计画面（重构 R5）。
-                                // 新账户还没有任何桌面数据时没有可分享的内容。
-                                onShare = displayedData
-                                    ?.takeIf { destination == MobileDestination.Usage && desktopData != false }
-                                    ?.let { { showSharePoster = true } },
+                                onShare = { showSharePoster = true }
+                                    .takeIf { destination == MobileDestination.Usage && shareReady },
                                 filtersActive = state.hasActiveFilters,
                                 onOpenFilters = { filterSheet = V2FilterSheet.All },
                                 identityColor = if (entityMode) {
@@ -801,8 +807,13 @@ internal fun V2DestinationContent(
     }
     fun companionListStateFor(pane: InsightPane): LazyListState = companionListStates.getValue(pane)
 
+    // 单日复盘的列表各用各的：点开某一天从头看，退回来时原来的列表还停在离开时的地方。
+    val dayListStates = rememberSaveable(saver = V2DayListStatesSaver) { mutableMapOf<String, LazyListState>() }
+
     fun listStateFor(page: V2ContentPage): LazyListState = when (page.destination) {
-        MobileDestination.Usage -> when (page.pane) {
+        MobileDestination.Usage -> if (page.day != null) {
+            dayListStates.getOrPut("${page.day} ${page.pane}") { LazyListState() }
+        } else when (page.pane) {
             InsightPane.Overview -> overviewListState
             InsightPane.Trend -> trendListState
             InsightPane.Sources -> sourcesListState
@@ -825,11 +836,18 @@ internal fun V2DestinationContent(
         destination = destination,
         pane = insightPane,
         // 双栏时左栏固定是「我的」根页，待机屏的列表状态归右栏。
-        mePage = if (destination == MobileDestination.Me && !twoPane) mePage else V2MePage.Root
+        mePage = if (destination == MobileDestination.Me && !twoPane) mePage else V2MePage.Root,
+        day = state.query.start.takeIf { destination == MobileDestination.Usage && state.dayReviewReturn != null }
     )
+    val stats = shown.stats
+    val waiting = stats == null && destination.v2ReadsUsage()
     // 双栏时待机屏常驻右栏，返回键不用先退子页；整屏正在离开时这一层不再接返回键。
     val pagePulled = rememberV2PageBackHandler(enabled = active && page.mePage != V2MePage.Root, palette, page) {
         mePage = V2MePage.Root
+    }
+    // 停在顶上时离最顶多少像素，滚开了就是 null；状态壳没有列表，总在最顶。
+    fun topOffset(page: V2ContentPage, waiting: Boolean): Int? = if (waiting) 0 else {
+        listStateFor(page).run { firstVisibleItemScrollOffset.takeIf { firstVisibleItemIndex == 0 } }
     }
     val turn = remember { V2ContentTurn(page) }
     if (turn.page != page) {
@@ -843,26 +861,34 @@ internal fun V2DestinationContent(
         }
         // 两页都停在顶上，页签条才在同一个位置；不然它跟着自己的列表一起换。
         turn.stripStays = withinUsage && Snapshot.withoutReadObservation {
-            listStateFor(from).v2SameTop(listStateFor(page))
+            val top = topOffset(from, turn.waiting)
+            top != null && top == topOffset(page, waiting)
         }
-        turn.companionStays = withinUsage && arrangementOf(page) == V2PaneArrangement.Split &&
-            from.pane.v2CompanionPane() == page.pane.v2CompanionPane()
+        // 状态壳没有右栏；两页都还没内容时是同一张壳，原地换页签，不进退。
+        turn.companionStays = withinUsage && !turn.waiting && !waiting &&
+            arrangementOf(page) == V2PaneArrangement.Split && from.pane.v2CompanionPane() == page.pane.v2CompanionPane()
+        turn.shellStays = withinUsage && turn.waiting && waiting && from.day == page.day
         turn.page = page
+        if (page.day == null) dayListStates.clear()
     }
+    turn.waiting = waiting
 
     // §4.1 顶栏 scroll-under：当前页（目的地 × 洞察页签）的列表是否已离开顶部，只在翻转时报告；
     // 没有数据、显示的是状态壳时列表不在屏上，一律算在顶部。
     val activeListState = listStateFor(page)
-    // 路由页与「我的」不依赖用量统计：统计还没到或读取失败时它们照常显示自己的内容。
-    val routingIndependent = destination == MobileDestination.Routing || destination == MobileDestination.Me
-    val stats = shown.stats
-    val listShown = stats != null || routingIndependent
     val reportScrolledUnder by rememberUpdatedState(onScrolledUnderChange)
-    LaunchedEffect(activeListState, listShown) {
-        snapshotFlow { listShown && activeListState.v2ScrolledUnder() }.collect { reportScrolledUnder(it) }
+    LaunchedEffect(activeListState, waiting) {
+        snapshotFlow { !waiting && activeListState.v2ScrolledUnder() }.collect { reportScrolledUnder(it) }
+    }
+    // 换了范围或筛选，明细就是另一批：从头看。刷新读回来的还是同一批，留在原处。
+    val detailsBatch = remember { V2DetailsBatch(shown.query) }
+    SideEffect {
+        if (page.day == null && detailsBatch.query != shown.query) {
+            detailsBatch.query = shown.query
+            detailsListState.requestScrollToItem(0)
+        }
     }
 
-    val arrival = rememberV2Arrival(palette, present = listShown)
     // 换了范围或筛选、新的还没到：旧内容留在原位，一阵之后变淡，到了亮回来。
     val held = rememberV2HeldFade(palette, shown.previous)
     // 会话页的两块各读各的，谁的新内容先到谁先亮。
@@ -870,115 +896,193 @@ internal fun V2DestinationContent(
     val dimensionsHeld = rememberV2HeldFade(palette, dimensionsFeed.previous)
     val emptyFilterVerdict = remember { EmptyUsageFilterVerdict() }
     val emptyFilter = stats != null && emptyFilterVerdict.of(state, stats)
-    // 失败后点「重试」：说明留在原处，由按钮自己说在忙；换成转圈、再失败又换回来只会闪。换了查询就是另一次读取。
-    val failure = key(state.query) {
-        rememberV2Held(
-            state.userVisibleError(LocalContext.current.resources),
-            keep = stats == null && state.dashboardLoading
-        )
-    }
-    when {
-        stats == null && !routingIndependent && state.dashboardLoading && failure == null -> V2DestinationStateShell(
-            palette, destination, insightPane, arrangementOf(page), state.query, state.dayReviewReturn != null,
-            onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
-        ) { V2LoadingState(palette = palette, showingCachedData = state.showingCachedData) }
-        stats == null && !routingIndependent && failure != null -> V2DestinationStateShell(
-            palette, destination, insightPane, arrangementOf(page), state.query, state.dayReviewReturn != null,
-            onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
-        ) {
-            V2FullState(
-                palette,
-                stringResource(R.string.dashboard_unavailable),
-                failure,
-                stringResource(R.string.common_retry),
-                onRefresh,
-                busyLabel = stringResource(R.string.common_loading),
-                busy = state.dashboardLoading
-            )
+    // 转圈只等一次：换页签时同一次读取还没完，不重新等、不闪一下。
+    val waitingLong = rememberV2Overdue(active = waiting && state.dashboardLoading, atStart = false)
+    AnimatedContent(
+        targetState = page,
+        modifier = Modifier.fillMaxSize(),
+        // 进退由每一页自己画（v2PageBelow）：只有换了页才走一遍，数据刷新时页没变，原地更新。
+        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+        label = "destinationReveal"
+    ) { target ->
+        val leaving = target != page
+        // 离开的一页带着自己的内容走完，不在淡出途中换成新一页的数。
+        val liveState = rememberV2Held(state, keep = leaving)
+        val pageShown = rememberV2Held(shown, keep = leaving)
+        val pageStats = pageShown.stats
+        val pageWaiting = pageStats == null && target.destination.v2ReadsUsage()
+        val arrival = rememberV2Arrival(palette, present = !pageWaiting)
+        val listBatch = rememberV2ListBatch(pageStats)
+        // 内容按这份数自己回答的查询去解释；只有控件（范围条、搜索框）看人刚换的那个。
+        val pageState = remember(liveState, pageShown.query, calendar) {
+            liveState.copy(query = pageShown.query, calendarHeatmap = calendar)
         }
-        stats == null && !routingIndependent -> V2DestinationStateShell(
-            palette, destination, insightPane, arrangementOf(page), state.query, state.dayReviewReturn != null,
-            onRangeChange, onRequestCustomRange, onInsightPaneChange, onReturnFromDay
-        ) {
-            if (state.hasActiveFilters) {
-                V2FullState(
-                    palette,
-                    stringResource(R.string.dashboard_no_match_title),
-                    stringResource(R.string.dashboard_no_match_body),
-                    stringResource(R.string.dashboard_clear_filters),
-                    onClearFilters
+        val motion = rememberV2PageMotion(palette, turn.move, leaving, pagePulled)
+        val targetDestination = target.destination
+        val targetPane = target.pane
+        // 离开的一页认着自己的那份列表走完，外面清掉了也不跳回顶上。
+        val targetList = remember { listStateFor(target) }
+        val arrangement = arrangementOf(target)
+        if (pageWaiting) {
+            // 内容还没到也是这一页的样子，跟着换页一起进退：旧的一页带着自己的内容淡出，不会一下子空掉。
+            var stripEdge by remember { mutableFloatStateOf(0f) }
+            V2DestinationStateShell(
+                palette = palette,
+                destination = targetDestination,
+                insightPane = targetPane,
+                arrangement = arrangement,
+                query = liveState.query,
+                day = target.day,
+                onRangeChange = onRangeChange,
+                onRequestCustomRange = onRequestCustomRange,
+                onInsightPaneChange = onInsightPaneChange,
+                onReturnFromDay = onReturnFromDay,
+                onStripPlaced = { stripEdge = it },
+                modifier = Modifier.v2Leaving(leaving).v2PageBelow(
+                    motion,
+                    fixedEdge = {
+                        when {
+                            turn.shellStays -> Float.MAX_VALUE
+                            turn.stripStays -> stripEdge
+                            else -> 0f
+                        }
+                    },
+                    drawFixed = !leaving
                 )
-            } else {
-                Box(Modifier.fillMaxSize().padding(14.dp)) {
-                    V2NoDesktopDataState(palette, destination == MobileDestination.Quota, onRefresh, state.dashboardLoading)
+            ) {
+                V2WaitingContent(
+                    palette, liveState, targetDestination, spinner = waitingLong, onRefresh, onClearFilters
+                )
+            }
+            return@AnimatedContent
+        }
+        val split = arrangement == V2PaneArrangement.Split
+        val spread = arrangement == V2PaneArrangement.Spread
+        val companionPane = if (split && targetDestination == MobileDestination.Usage) targetPane.v2CompanionPane() else null
+        // 右栏换了内容才跟着进退；两页配的是同一栏时它原地不动，只由新的一页画。
+        val companionMotion = Modifier
+            .v2Leaving(leaving)
+            .v2PageBelow(motion, fixedEdge = { if (turn.companionStays) Float.MAX_VALUE else 0f }, drawFixed = !leaving)
+            .v2PageBelow(arrival)
+        // 右栏（伴随栏）：用量子页配一个相关子页，「我的」配待机屏子页；没有统计时用量不拆栏。
+        val secondary: (@Composable (Modifier) -> Unit)? = when {
+            !split -> null
+            targetDestination == MobileDestination.Me -> @Composable { paneModifier: Modifier ->
+                LazyColumn(
+                    modifier = paneModifier.then(companionMotion),
+                    state = meStandbyListState,
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    v2MeItems(
+                        palette, V2MePage.Standby, { mePage = it }, pageState, pageStats, appearance, ambientMode,
+                        tokenDisplayMode, meActions, onAmbientModeChange, onTokenDisplayModeChange,
+                        onOpenLowPowerDisplay, onRefresh, embedded = true
+                    )
                 }
             }
-        }
-        else -> AnimatedContent(
-            targetState = page,
-            modifier = Modifier.fillMaxSize(),
-            // 进退由每一页自己画（v2PageBelow）：只有换了页才走一遍，数据刷新时页没变，原地更新。
-            transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-            label = "destinationReveal"
-        ) { target ->
-            val leaving = target != page
-            // 离开的一页带着自己的内容走完，不在淡出途中换成新一页的数。
-            val liveState = rememberV2Held(state, keep = leaving)
-            val pageShown = rememberV2Held(shown, keep = leaving)
-            val pageStats = pageShown.stats
-            val listBatch = rememberV2ListBatch(pageStats)
-            // 内容按这份数自己回答的查询去解释；只有控件（范围条、搜索框）看人刚换的那个。
-            val pageState = remember(liveState, pageShown.query, calendar) {
-                liveState.copy(query = pageShown.query, calendarHeatmap = calendar)
+            companionPane != null && pageStats != null -> @Composable { paneModifier: Modifier ->
+                LazyColumn(
+                    modifier = paneModifier.then(companionMotion),
+                    state = companionListStateFor(companionPane),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item(key = "companion-eyebrow", contentType = "eyebrow") {
+                        V2PaneEyebrow(palette, stringResource(companionPane.labelRes))
+                    }
+                    v2InsightsItems(
+                        palette,
+                        pageState,
+                        liveState.query,
+                        pageStats,
+                        held,
+                        companionPane,
+                        true,
+                        tokenDisplayMode,
+                        onInsightPaneChange,
+                        onTokenDisplayModeChange,
+                        onOpenTool,
+                        onOpenModel,
+                        onToolFilterChange,
+                        onSearchChange,
+                        onLoadMore,
+                        openCalendarDay,
+                        onReturnFromDay,
+                        calendarOpenedDate,
+                        trendMetric, trendCurrency,
+                        { trendMetric = it }, setTrendCurrency, onOpenTrendDay, calendarAxis, calendarHeld,
+                        onRefresh,
+                        showTabs = false,
+                        calendarFocusDate = calendarFocusDate,
+                        onCalendarFocusRestored = { calendarFocusPending = false }
+                    )
+                }
             }
-            val motion = rememberV2PageMotion(palette, turn.move, leaving, pagePulled)
-            val targetDestination = target.destination
-            val targetPane = target.pane
-            val targetList = listStateFor(target)
-            val arrangement = arrangementOf(target)
-            val split = arrangement == V2PaneArrangement.Split
-            val spread = arrangement == V2PaneArrangement.Spread
-            val companionPane = if (split && targetDestination == MobileDestination.Usage) targetPane.v2CompanionPane() else null
-            // 右栏换了内容才跟着进退；两页配的是同一栏时它原地不动，只由新的一页画。
-            val companionMotion = Modifier
-                .v2Leaving(leaving)
-                .v2PageBelow(motion, fixedEdge = { if (turn.companionStays) Float.MAX_VALUE else 0f }, drawFixed = !leaving)
-                .v2PageBelow(arrival)
-            // 右栏（伴随栏）：用量子页配一个相关子页，「我的」配待机屏子页；没有统计时用量不拆栏。
-            val secondary: (@Composable (Modifier) -> Unit)? = when {
-                !split -> null
-                targetDestination == MobileDestination.Me -> @Composable { paneModifier: Modifier ->
-                    LazyColumn(
-                        modifier = paneModifier.then(companionMotion),
-                        state = meStandbyListState,
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+            else -> null
+        }
+        V2AdaptivePanes(
+            arrangement = arrangement,
+            secondary = secondary,
+            primary = { paneModifier ->
+                LazyColumn(
+                    modifier = paneModifier
+                        .v2Leaving(leaving)
+                        .v2PageBelow(
+                            motion,
+                            fixedEdge = { if (turn.stripStays) targetList.v2FixedEdge(V2_STRIP_KEYS) else 0f },
+                            drawFixed = !leaving
+                        )
+                        .v2PageBelow(arrival, fixedEdge = { targetList.v2FixedEdge(V2_HEADER_KEYS) }),
+                    state = targetList,
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val meItems: () -> Unit = {
                         v2MeItems(
-                            palette, V2MePage.Standby, { mePage = it }, pageState, pageStats, appearance, ambientMode,
-                            tokenDisplayMode, meActions, onAmbientModeChange, onTokenDisplayModeChange,
-                            onOpenLowPowerDisplay, onRefresh, embedded = true
+                            palette, target.mePage, { mePage = it }, pageState, pageStats,
+                            appearance, ambientMode, tokenDisplayMode, meActions, onAmbientModeChange,
+                            onTokenDisplayModeChange, onOpenLowPowerDisplay, onRefresh
                         )
                     }
-                }
-                companionPane != null && pageStats != null -> @Composable { paneModifier: Modifier ->
-                    LazyColumn(
-                        modifier = paneModifier.then(companionMotion),
-                        state = companionListStateFor(companionPane),
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        item(key = "companion-eyebrow", contentType = "eyebrow") {
-                            V2PaneEyebrow(palette, stringResource(companionPane.labelRes))
+                    if (pageStats == null) {
+                        // 只有路由页与「我的」会在没有统计时走到这里。
+                        when (targetDestination) {
+                            MobileDestination.Routing -> v2RoutingItems(palette, routingFeed, spread)
+                            MobileDestination.Me -> meItems()
+                            else -> Unit
                         }
-                        v2InsightsItems(
+                        return@LazyColumn
+                    }
+                    when (targetDestination) {
+                        MobileDestination.Usage -> if (targetPane == InsightPane.Overview) v2OverviewItems(
                             palette,
                             pageState,
                             liveState.query,
                             pageStats,
                             held,
-                            companionPane,
-                            true,
+                            emptyFilter,
+                            tokenDisplayMode,
+                            onRangeChange,
+                            onTokenDisplayModeChange,
+                            onFilter,
+                            onOpenInsights,
+                            onOpenQuota,
+                            onOpenTool,
+                            onRequestCustomRange,
+                            onSearchChange,
+                            onClearFilters,
+                            onRefresh,
+                            // 双栏时右栏就是完整的来源，左栏不再重复「主要来源」前几名。
+                            showSources = companionPane != InsightPane.Sources
+                        ) else v2InsightsItems(
+                            palette,
+                            pageState,
+                            liveState.query,
+                            pageStats,
+                            held,
+                            targetPane,
+                            wide,
                             tokenDisplayMode,
                             onInsightPaneChange,
                             onTokenDisplayModeChange,
@@ -993,133 +1097,73 @@ internal fun V2DestinationContent(
                             trendMetric, trendCurrency,
                             { trendMetric = it }, setTrendCurrency, onOpenTrendDay, calendarAxis, calendarHeld,
                             onRefresh,
-                            showTabs = false,
+                            rhythmFeed = rhythmFeed,
+                            rhythmHeld = rhythmHeld,
+                            dimensionsFeed = dimensionsFeed,
+                            dimensionsHeld = dimensionsHeld,
+                            listBatch = listBatch,
                             calendarFocusDate = calendarFocusDate,
-                            onCalendarFocusRestored = { calendarFocusPending = false }
+                            onCalendarFocusRestored = { calendarFocusPending = false },
+                            arrival = arrival
                         )
+                        MobileDestination.Routing -> v2RoutingItems(palette, routingFeed, spread)
+                        MobileDestination.Quota -> v2QuotaItems(
+                            palette = palette,
+                            quota = pageState.quota,
+                            onRefresh = onRefresh,
+                            dashboardLoading = pageState.dashboardLoading,
+                            columns = if (spread) 2 else 1
+                        )
+                        MobileDestination.Me -> meItems()
                     }
                 }
-                else -> null
             }
-            V2AdaptivePanes(
-                arrangement = arrangement,
-                secondary = secondary,
-                primary = { paneModifier ->
-                    LazyColumn(
-                        modifier = paneModifier
-                            .v2Leaving(leaving)
-                            .v2PageBelow(
-                                motion,
-                                fixedEdge = { if (turn.stripStays) targetList.v2FixedEdge(V2_STRIP_KEYS) else 0f },
-                                drawFixed = !leaving
-                            )
-                            .v2PageBelow(arrival, fixedEdge = { targetList.v2FixedEdge(V2_HEADER_KEYS) }),
-                        state = targetList,
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = contentBottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        val meItems: () -> Unit = {
-                            v2MeItems(
-                                palette, target.mePage, { mePage = it }, pageState, pageStats,
-                                appearance, ambientMode, tokenDisplayMode, meActions, onAmbientModeChange,
-                                onTokenDisplayModeChange, onOpenLowPowerDisplay, onRefresh
-                            )
-                        }
-                        if (pageStats == null) {
-                            // 只有路由页与「我的」会在没有统计时走到这里。
-                            when (targetDestination) {
-                                MobileDestination.Routing -> v2RoutingItems(palette, routingFeed, spread)
-                                MobileDestination.Me -> meItems()
-                                else -> Unit
-                            }
-                            return@LazyColumn
-                        }
-                        when (targetDestination) {
-                            MobileDestination.Usage -> if (targetPane == InsightPane.Overview) v2OverviewItems(
-                                palette,
-                                pageState,
-                                liveState.query,
-                                pageStats,
-                                held,
-                                emptyFilter,
-                                tokenDisplayMode,
-                                onRangeChange,
-                                onTokenDisplayModeChange,
-                                onFilter,
-                                onOpenInsights,
-                                onOpenQuota,
-                                onOpenTool,
-                                onRequestCustomRange,
-                                onSearchChange,
-                                onClearFilters,
-                                onRefresh,
-                                // 双栏时右栏就是完整的来源，左栏不再重复「主要来源」前几名。
-                                showSources = companionPane != InsightPane.Sources
-                            ) else v2InsightsItems(
-                                palette,
-                                pageState,
-                                liveState.query,
-                                pageStats,
-                                held,
-                                targetPane,
-                                wide,
-                                tokenDisplayMode,
-                                onInsightPaneChange,
-                                onTokenDisplayModeChange,
-                                onOpenTool,
-                                onOpenModel,
-                                onToolFilterChange,
-                                onSearchChange,
-                                onLoadMore,
-                                openCalendarDay,
-                                onReturnFromDay,
-                                calendarOpenedDate,
-                                trendMetric, trendCurrency,
-                                { trendMetric = it }, setTrendCurrency, onOpenTrendDay, calendarAxis, calendarHeld,
-                                onRefresh,
-                                rhythmFeed = rhythmFeed,
-                                rhythmHeld = rhythmHeld,
-                                dimensionsFeed = dimensionsFeed,
-                                dimensionsHeld = dimensionsHeld,
-                                listBatch = listBatch,
-                                calendarFocusDate = calendarFocusDate,
-                                onCalendarFocusRestored = { calendarFocusPending = false }
-                            )
-                            MobileDestination.Routing -> v2RoutingItems(palette, routingFeed, spread)
-                            MobileDestination.Quota -> v2QuotaItems(
-                                palette = palette,
-                                quota = pageState.quota,
-                                onRefresh = onRefresh,
-                                dashboardLoading = pageState.dashboardLoading,
-                                columns = if (spread) 2 else 1
-                            )
-                            MobileDestination.Me -> meItems()
-                        }
-                    }
-                }
-            )
-        }
+        )
     }
 }
 
-/** 一级页内容区里的一页。「我的」单栏时根页与待机屏是两层，双栏时待机屏常驻右栏，只有根页一层。 */
+/**
+ * 一级页内容区里的一页。「我的」单栏时根页与待机屏是两层，双栏时待机屏常驻右栏，只有根页一层。
+ * [day] 是正在复盘的那一天：每一天是单独的一页，点开、换一天、退回来都按换页走。
+ */
 private data class V2ContentPage(
     val destination: MobileDestination,
     val pane: InsightPane,
-    val mePage: V2MePage
+    val mePage: V2MePage,
+    val day: String?
 )
 
-/** 最近一次换页，多记两件事：页签条与右栏在两页上是不是还是同一条。 */
+/** 最近一次换页，多记几件事：页签条、右栏、状态壳在两页上是不是还是同一个，当前页是不是还没有内容。 */
 private class V2ContentTurn(page: V2ContentPage) : V2PageTurn<V2ContentPage>(page) {
     var stripStays: Boolean = false
     var companionStays: Boolean = false
+    var shellStays: Boolean = false
+    var waiting: Boolean = false
 }
+
+/** 请求列表里放的是哪个查询的明细。 */
+private class V2DetailsBatch(var query: DashboardQuery)
+
+/** 路由页与「我的」不依赖用量统计：统计还没到或读取失败时照常显示自己的内容。 */
+private fun MobileDestination.v2ReadsUsage(): Boolean = this != MobileDestination.Routing && this != MobileDestination.Me
+
+/** 单日复盘各页的滚动位置，按日期与子页各记一份。 */
+private val V2DayListStatesSaver = listSaver<MutableMap<String, LazyListState>, Any>(
+    save = { lists ->
+        lists.flatMap { (page, list) -> listOf(page, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset) }
+    },
+    restore = { saved ->
+        saved.chunked(3).associateTo(mutableMapOf()) { (page, index, offset) ->
+            page as String to LazyListState(index as Int, offset as Int)
+        }
+    }
+)
 
 /** 页签条在各子页列表里的 key。 */
 private val V2_STRIP_KEYS = setOf("overview-tabs", "insights-tabs")
 
-/** 内容还没到时就已经在屏上的那几项：页签条，加上概览的范围条。 */
-private val V2_HEADER_KEYS = V2_STRIP_KEYS + "overview-range"
+/** 内容还没到时就已经在屏上的那几项：页签条，加上概览的范围条、单日复盘的那张卡。 */
+private val V2_HEADER_KEYS = V2_STRIP_KEYS + "overview-range" + "insights-day-summary"
 
 @Composable
 internal fun V2DestinationStateShell(
@@ -1128,14 +1172,16 @@ internal fun V2DestinationStateShell(
     insightPane: InsightPane,
     arrangement: V2PaneArrangement,
     query: DashboardQuery,
-    dayReviewActive: Boolean,
+    day: String?,
     onRangeChange: (RangeKey) -> Unit,
     onRequestCustomRange: () -> Unit,
     onInsightPaneChange: (InsightPane) -> Unit,
     onReturnFromDay: () -> Unit,
+    onStripPlaced: (Float) -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize()) {
         when (destination) {
             // 与内容到了以后的列表同宽、同位、同间距：等的时候和等到以后，页签条与范围条一动不动。
             MobileDestination.Usage -> Column(
@@ -1149,16 +1195,13 @@ internal fun V2DestinationStateShell(
                 }.padding(horizontal = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                V2InsightStrip(palette, insightPane, onInsightPaneChange)
+                Box(Modifier.onSizeChanged { onStripPlaced(it.height.toFloat()) }) {
+                    V2InsightStrip(palette, insightPane, onInsightPaneChange)
+                }
                 if (insightPane == InsightPane.Overview) {
                     V2GlobalRangeControl(palette, query, onRangeChange, onRequestCustomRange)
                 }
-                if (dayReviewActive) {
-                    V2TextButton(
-                        onClick = onReturnFromDay,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    ) { Text(stringResource(R.string.dashboard_back_to_overview)) }
-                }
+                if (day != null) V2DayReviewSummary(palette, day, stats = null, onReturnFromDay)
             }
             MobileDestination.Routing, MobileDestination.Quota, MobileDestination.Me -> Unit
         }
@@ -1168,6 +1211,44 @@ internal fun V2DestinationStateShell(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center
             ) { content() }
+        }
+    }
+}
+
+/** 状态壳里的那一块：在读、读不到、没有匹配、云端还没有数据，四样之一。[spinner] 是读了一阵还没到。 */
+@Composable
+private fun V2WaitingContent(
+    palette: MobileV2Palette,
+    state: DashboardUiState,
+    destination: MobileDestination,
+    spinner: Boolean,
+    onRefresh: () -> Unit,
+    onClearFilters: () -> Unit
+) {
+    // 失败后点「重试」：说明留在原处，由按钮自己说在忙；换成转圈、再失败又换回来只会闪。换了查询就是另一次读取。
+    val failure = key(state.query) {
+        rememberV2Held(state.userVisibleError(LocalContext.current.resources), keep = state.dashboardLoading)
+    }
+    when {
+        failure != null -> V2FullState(
+            palette,
+            stringResource(R.string.dashboard_unavailable),
+            failure,
+            stringResource(R.string.common_retry),
+            onRefresh,
+            busyLabel = stringResource(R.string.common_loading),
+            busy = state.dashboardLoading
+        )
+        state.dashboardLoading -> V2LoadingState(palette, state.showingCachedData, visible = spinner)
+        state.hasActiveFilters -> V2FullState(
+            palette,
+            stringResource(R.string.dashboard_no_match_title),
+            stringResource(R.string.dashboard_no_match_body),
+            stringResource(R.string.dashboard_clear_filters),
+            onClearFilters
+        )
+        else -> Box(Modifier.fillMaxSize().padding(14.dp)) {
+            V2NoDesktopDataState(palette, destination == MobileDestination.Quota, onRefresh, state.dashboardLoading)
         }
     }
 }
@@ -1264,6 +1345,24 @@ internal fun LazyListScope.v2OverviewItems(
     }
 }
 
+/** 正在复盘的那一天；这份数不是单日复盘时为空。 */
+private fun DashboardUiState.v2ReviewedDay(): String? =
+    query.start?.takeIf { dayReviewReturn != null && query.range == RangeKey.Custom && it == query.end }
+
+/** 单日复盘页顶上那张卡：内容没到时状态壳里已经有它，到了只在原处补上下面那行数。 */
+private fun LazyListScope.v2DaySummaryItem(
+    palette: MobileV2Palette,
+    day: String,
+    stats: StatsData,
+    held: State<Float>,
+    arrival: V2PageMotion?,
+    onReturnFromDay: () -> Unit
+) = item(key = "insights-day-summary", contentType = "context") {
+    V2HeldContent(held) {
+        V2DayReviewSummary(palette, day, stats, onReturnFromDay, countsShown = { arrival?.shown ?: 1f })
+    }
+}
+
 internal fun LazyListScope.v2InsightsItems(
     palette: MobileV2Palette,
     state: DashboardUiState,
@@ -1298,7 +1397,8 @@ internal fun LazyListScope.v2InsightsItems(
     listBatch: V2ListBatch = V2ListBatch(),
     showTabs: Boolean = true,
     calendarFocusDate: String? = null,
-    onCalendarFocusRestored: () -> Unit = {}
+    onCalendarFocusRestored: () -> Unit = {},
+    arrival: V2PageMotion? = null
 ) {
     if (showTabs) item(key = "insights-tabs", contentType = "controls") { V2InsightStrip(palette, pane, onPaneChange) }
     if (pane != InsightPane.Overview && v2HasDesktopData(stats, state.hasActiveFilters) == false) {
@@ -1326,9 +1426,7 @@ internal fun LazyListScope.v2InsightsItems(
             }
         }
         InsightPane.Sources -> {
-            if (state.dayReviewReturn != null) item(key = "source-day-return", contentType = "context") {
-                V2TextButton(onClick = onReturnFromDay) { Text(stringResource(R.string.dashboard_back_to_overview)) }
-            }
+            state.v2ReviewedDay()?.let { v2DaySummaryItem(palette, it, stats, held, arrival, onReturnFromDay) }
             item(key = "insights-sources", contentType = "sources") {
                 V2HeldContent(held) {
                     V2UsageSplitCard(
@@ -1360,12 +1458,8 @@ internal fun LazyListScope.v2InsightsItems(
             }
         }
         InsightPane.Details -> {
-            if (state.dayReviewReturn != null && state.query.range == RangeKey.Custom && state.query.start == state.query.end) {
-                item(key = "insights-day-summary", contentType = "context") {
-                    V2HeldContent(held) {
-                        V2DayReviewSummary(palette, state.query.start.orEmpty(), stats, onReturnFromDay)
-                    }
-                }
+            state.v2ReviewedDay()?.let { day ->
+                v2DaySummaryItem(palette, day, stats, held, arrival, onReturnFromDay)
                 item(key = "insights-day-trend", contentType = "chart") {
                     V2HeldContent(held) {
                         V2TrendInsightCard(
@@ -1412,6 +1506,7 @@ internal fun LazyListScope.v2InsightsItems(
                             detail,
                             tokenDisplayMode,
                             granularity = stats.detailsPage?.granularity ?: "hour",
+                            spansDays = state.query.spansDays(),
                             onFilterSession = { onSearchChange(it) }
                         )
                     }

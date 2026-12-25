@@ -89,7 +89,9 @@ internal fun quotaCardPresentation(provider: QuotaProviderEnvelope, now: Instant
  */
 internal fun quotaFullTimestamp(timestamp: String?): String? = timestamp?.let {
     runCatching {
+        // 写成手机所在地的时间：读屏、排障的人都不用自己换算。
         java.time.OffsetDateTime.parse(it)
+            .atZoneSameInstant(java.time.ZoneId.systemDefault())
             .format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss xxx", Locale.ROOT))
     }.getOrNull()
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.share.SharePosterPreviewHost
 import com.jeidorf.tokenledger.mobile.share.buildShareSummary
+import com.jeidorf.tokenledger.mobile.ui.controls.V2CustomRangeDialogPreviewContent
 import com.jeidorf.tokenledger.mobile.ui.me.V2MePage
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
@@ -82,7 +83,14 @@ fun EnglishRoutingScreenshot() {
 @PreviewTest
 @Preview(name = "English quota 360", device = "spec:width=360dp,height=1280dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = DARK, locale = "en")
 @Composable
-fun EnglishQuotaScreenshot() = LedgerDashboardPreviewHost(LedgerAppearance.Dark, destination = MobileDestination.Quota)
+fun EnglishQuotaScreenshot() = LedgerDashboardPreviewHost(
+    LedgerAppearance.Dark, state = ledgerFreshQuotaSnapshotFixture(), destination = MobileDestination.Quota
+)
+
+@PreviewTest
+@Preview(name = "English date range 360", device = "spec:width=360dp,height=640dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = DARK, locale = "en")
+@Composable
+fun EnglishDateRangeScreenshot() = V2CustomRangeDialogPreviewContent(LedgerAppearance.Dark)
 
 @PreviewTest
 @Preview(name = "English me 360", device = "spec:width=360dp,height=1100dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = DARK, locale = "en")

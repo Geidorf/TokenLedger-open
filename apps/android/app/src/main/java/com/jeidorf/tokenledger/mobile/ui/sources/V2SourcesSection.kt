@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.sources
 
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.toolDisplayName
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -53,7 +54,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
-import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
 import com.jeidorf.tokenledger.mobile.R
@@ -108,7 +108,7 @@ internal fun V2SourceAnalysis(
                 Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = res.getString(R.string.sources_switch_metric)) { showCost = !showCost },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (showCost) res.getString(R.string.sources_estimated_cost) else res.getString(R.string.sources_secondary_tokens, tokenDisplayMode.renderLabel(res)), color = palette.blue, fontSize = LedgerFont.caption)
+                Text(if (showCost) res.getString(R.string.sources_estimated_cost) else tokenDisplayMode.renderTokensLabel(res), color = palette.blue, fontSize = LedgerFont.caption)
                 Icon(Icons.Default.SwapHoriz, null, tint = palette.blue, modifier = Modifier.size(V2_ICON_INLINE))
             }
         }

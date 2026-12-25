@@ -157,13 +157,14 @@ internal fun V2TopStatus.render(res: Resources): String = when (this) {
 }
 
 /**
- * 整页还没有内容、正在读。转圈等忙满一阵才出现（[rememberV2Overdue]）：很快就读到的页不先闪一个圈。
+ * 整页还没有内容、正在读。转圈等忙满一阵才出现（[visible]，见 [rememberV2Overdue]）：很快就读到的页不先闪一个圈。
  * 关掉动画时（系统设置、墨水屏）转不起来的圈什么都没说，换成一句话。
  */
 @Composable
 internal fun V2LoadingState(
     palette: MobileV2Palette,
-    showingCachedData: Boolean
+    showingCachedData: Boolean,
+    visible: Boolean = rememberV2Overdue(active = true, atStart = false)
 ) {
     val description = dashboardLoadingAccessibilityDescription(
         showingCachedData,
@@ -177,7 +178,7 @@ internal fun V2LoadingState(
             },
         contentAlignment = Alignment.Center
     ) {
-        V2Reserved(palette, visible = rememberV2Overdue(active = true, atStart = false)) {
+        V2Reserved(palette, visible = visible) {
             if (ledgerMotionEnabled(palette.isEInk)) {
                 CircularProgressIndicator(
                     color = palette.tokens.primary,

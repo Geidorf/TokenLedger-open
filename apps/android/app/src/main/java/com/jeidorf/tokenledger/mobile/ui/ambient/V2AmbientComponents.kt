@@ -75,6 +75,7 @@ import com.jeidorf.tokenledger.mobile.deltaPresentation
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
 import com.jeidorf.tokenledger.mobile.orderedQuotaProvidersForDisplay
 import com.jeidorf.tokenledger.mobile.paddedChartMaximum
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.ui.charts.V2HeatmapChart
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendLegend
@@ -285,7 +286,7 @@ internal fun V2AmbientTokenBlock(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${LocalContext.current.resources.getString(state.query.range.labelRes)} · $tokenModeWord Token",
+                    "${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${tokenDisplayMode.renderTokensLabel(LocalContext.current.resources)}",
                     color = palette.muted,
                     fontSize = AmbientFont.bodyLarge,
                     letterSpacing = 0.6.sp

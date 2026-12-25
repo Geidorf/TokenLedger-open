@@ -15,7 +15,8 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.UsageDetailsPage
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
-import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.inSentence
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
@@ -64,7 +65,7 @@ internal fun V2DetailListHeader(palette: MobileV2Palette, summary: DetailListSum
         pluralQuantity(summary.records),
         v2FormatNumber(summary.records),
         summary.tokenCount,
-        summary.tokenMode.renderLabel(res)
+        summary.tokenMode.renderTokensLabel(res).inSentence()
     )
     val cacheReuse = summary.cacheReuseRate?.let { res.getString(R.string.detail_list_cache_reuse, it) }
     FlowRow(

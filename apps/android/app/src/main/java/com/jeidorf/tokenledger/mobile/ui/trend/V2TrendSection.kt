@@ -47,7 +47,9 @@ import com.jeidorf.tokenledger.mobile.TrendCoverage
 import com.jeidorf.tokenledger.mobile.costMaskActionLabel
 import com.jeidorf.tokenledger.mobile.costMaskStateDescription
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
+import com.jeidorf.tokenledger.mobile.inSentence
 import com.jeidorf.tokenledger.mobile.isLandscapeOrCompactHeight
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.trendAvailabilityMessage
 import com.jeidorf.tokenledger.mobile.trendCoverage
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
@@ -74,7 +76,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2SignedNumber
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.pluralQuantity
 import kotlin.math.abs
@@ -106,19 +107,26 @@ internal fun V2TrendInsightCard(
     val nextCurrency = if (currency == CurrencyUnit.CNY) CurrencyUnit.USD else CurrencyUnit.CNY
     val coverage = trendCoverage(comparison, stats.trends, metricMode)
 
+    // 按下去标题就变成它：说的是同一个名字。
+    val nextTitle = if (showTokens) {
+        resources.getString(R.string.trend_estimated_cost)
+    } else {
+        tokenDisplayMode.renderTokensLabel(resources)
+    }
+
     V2Card(palette) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
                 modifier = Modifier.weight(1f).heightIn(min = V2_TOUCH_TARGET).clip(V2_PRESS_SHAPE).clickable(
                     role = Role.Button,
-                    onClickLabel = resources.getString(R.string.trend_switch_to_metric, nextMetric.renderLabel(resources))
+                    onClickLabel = resources.getString(R.string.trend_switch_to_metric, nextTitle.inSentence())
                 ) { onMetricChange(nextMetric) },
                 horizontalArrangement = Arrangement.spacedBy(LedgerSpace.sm),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     if (showTokens) {
-                        resources.getString(R.string.sources_secondary_tokens, tokenDisplayMode.renderLabel(resources))
+                        tokenDisplayMode.renderTokensLabel(resources)
                     } else {
                         resources.getString(R.string.trend_estimated_cost)
                     },
@@ -129,7 +137,7 @@ internal fun V2TrendInsightCard(
                 Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = palette.blue, modifier = Modifier.size(V2_ICON_INLINE))
                     Spacer(Modifier.width(LedgerSpace.xs))
-                    Text(nextMetric.renderLabel(resources), color = palette.blue, style = LedgerType.labelS)
+                    Text(nextTitle, color = palette.blue, style = LedgerType.labelS)
                 }
             }
             // 眼睛只管费用。看 Token 时它隐去、位子还在：标题不会跟着变宽变窄，在原处再按一下也不会误把费用藏起来。
@@ -195,10 +203,7 @@ internal fun V2TrendInsightCard(
                     resources.getString(
                         R.string.trend_switch_to,
                         if (showTokens) {
-                            resources.getString(
-                                R.string.sources_secondary_tokens,
-                                nextTokenDisplayMode(tokenDisplayMode).renderLabel(resources)
-                            )
+                            nextTokenDisplayMode(tokenDisplayMode).renderTokensLabel(resources).inSentence()
                         } else {
                             resources.getString(nextCurrency.labelRes)
                         }

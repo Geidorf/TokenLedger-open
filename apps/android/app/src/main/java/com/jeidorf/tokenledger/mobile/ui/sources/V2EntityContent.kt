@@ -78,6 +78,7 @@ import com.jeidorf.tokenledger.mobile.ui.charts.V2LineLegend
 import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendChart
 import com.jeidorf.tokenledger.mobile.ui.controls.V2TokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.details.V2DetailRow
+import com.jeidorf.tokenledger.mobile.ui.details.spansDays
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
@@ -275,6 +276,7 @@ internal fun V2EntityContent(
                             detail,
                             tokenDisplayMode,
                             granularity = entity.historyPage.granularity,
+                            spansDays = state.query.spansDays(),
                             onFilterSession = onSearchChange?.let { fn -> { fn(it) } }
                         )
                     }

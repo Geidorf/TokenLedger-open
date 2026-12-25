@@ -13815,7 +13815,10 @@ pub fn get_local_stats_v2_impl(app: &AppContext, query: LocalStatsQuery) -> Resu
 - 名词跟着数目变的句子用 `<plurals>`，纯逻辑层走 `TextLookup.count`。门禁要求中文只写 `other`、英文写全 `one` 与 `other`，每一条的占位符都和中文一致。数目总大于 1 的句子（「近 12 周」）和 Token 数仍是普通句子。几张卡的汇总行由现成的短语拼成（`count_models`、`recordCountText`），不再各写一份整句模板。
 - 月份的名字按 `*_pattern` 资源取，英文写「Jul」，不拼「Month 7」。
 - 页签永远一行，放不下就横向滚动，和范围轨道共用 `V2ScrollTrack`。
+- 日期选择器跟界面这会儿说的语言走：界面取到哪一套资源（`interface_language`），控件就用哪种。`docs/DESIGN.md` 的「应用日期控件统一中文」写在有英文界面之前，防的是中文界面里冒出英文控件，这一点不变。
+- 口径名各有一句整的（`token_label_*`），不再用「%1$s tokens」去拼：英文会拼出「Incl. cache tokens」。放进句子中间用 `inSentence()`，单独起头用 `atLineStart()`。
+- 额度的重置时间整句说完，和小组件同用 `formatQuotaBarReset`；详情与读屏里的时间写成手机所在地的时间。
 - 筛选入口的动作名从资源取，收掉 ADR-ARCH-354 留下的字面量。那时一改就有五张顶栏预览起不来，原因是预览没指定语言、按英文取到「Open filters」，预览自己的检查却写死了「打开筛选」；现在检查和界面读同一条资源。
 - 主要页面各录一张英文截图（`EnglishScreensScreenshotTest`），壁纸另加三张。
 
-**代价**：截图基线多 23 张；壁纸原有的 8 张因为补了 `locale` 换了文件名。
+**代价**：截图基线多 24 张；壁纸原有的 8 张因为补了 `locale` 换了文件名。

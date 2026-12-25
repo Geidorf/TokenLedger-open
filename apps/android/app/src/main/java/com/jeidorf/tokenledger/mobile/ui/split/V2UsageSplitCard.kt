@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.split
 
+import com.jeidorf.tokenledger.mobile.inSentence
 import com.jeidorf.tokenledger.mobile.toolDisplayName
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,7 +58,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
-import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.pluralQuantity
@@ -89,7 +89,7 @@ internal fun V2UsageSplitCard(
     val masked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val context = LocalContext.current
-    val tokenTokenModeLabel = tokenDisplayMode.renderLabel(context.resources)
+    val tokensLabel = tokenDisplayMode.renderTokensLabel(context.resources)
     val result = splitUsage(stats, dimension, metric, tokenDisplayMode, machineFiltered)
     val hideCost = metric == SplitMetric.Cost && masked
 
@@ -115,7 +115,7 @@ internal fun V2UsageSplitCard(
             palette = palette,
             options = SplitDimension.entries.map {
                 val label = stringResource(it.labelRes)
-                V2Segment(it, label, contentDescription = stringResource(R.string.split_dimension_a11y, label))
+                V2Segment(it, label, contentDescription = stringResource(R.string.split_dimension_a11y, spacedLabel(label)).singleSpaced())
             },
             selected = dimension,
             onSelect = { dimension = it },
@@ -127,11 +127,11 @@ internal fun V2UsageSplitCard(
         V2SegmentedToggle(
             palette = palette,
             options = SplitMetric.entries.map {
-                val label = metricLabel(it, tokenTokenModeLabel, context)
+                val label = metricLabel(it, tokensLabel, context)
                 V2Segment(
                     it,
                     label,
-                    contentDescription = context.getString(R.string.split_metric_sort_a11y, label)
+                    contentDescription = context.getString(R.string.split_metric_sort_a11y, spacedLabel(label.inSentence())).singleSpaced()
                 )
             },
             selected = metric,
@@ -163,7 +163,7 @@ internal fun V2UsageSplitCard(
                                 context.getString(
                                     R.string.split_summary_unknown,
                                     result.unknownCount,
-                                    spacedLabel(metricLabel(metric, tokenTokenModeLabel, context))
+                                    spacedLabel(metricLabel(metric, tokensLabel, context).inSentence())
                                 )
                             )
                         }
@@ -173,11 +173,11 @@ internal fun V2UsageSplitCard(
                             } else {
                                 context.getString(
                                     R.string.split_summary_sorted,
-                                    spacedLabel(metricLabel(metric, tokenTokenModeLabel, context))
+                                    spacedLabel(metricLabel(metric, tokensLabel, context).inSentence())
                                 )
                             }
                         )
-                    }.replace("  ", " "),
+                    }.singleSpaced(),
                     color = palette.muted,
                     fontSize = LedgerFont.caption,
                     modifier = Modifier.padding(vertical = LedgerSpace.sm)
@@ -249,16 +249,18 @@ private fun splitColor(palette: MobileV2Palette, dimension: SplitDimension, name
 }
 
 /** Token 指标带上当前口径（有效 / 含缓存），与概览的口径开关一致。 */
-private fun metricLabel(metric: SplitMetric, tokenModeLabel: String, context: Context): String =
-    if (metric == SplitMetric.Tokens) {
-        context.getString(R.string.split_metric_tokens_with_mode, tokenModeLabel)
-    } else {
-        context.getString(metric.labelRes)
-    }
+private fun metricLabel(metric: SplitMetric, tokensLabel: String, context: Context): String =
+    if (metric == SplitMetric.Tokens) tokensLabel else context.getString(metric.labelRes)
 
-/** 拉丁文标签夹在中文里时两侧留空格（「按 Token 排序」）；中文标签原样。 */
-private fun spacedLabel(label: String): String =
-    if (label.first().code < 0x80) " $label " else label
+/** 名字夹在句子里：哪一头是拉丁字母，哪一头就空一格（「按有效 Token 排序」「按 Agent 拆分」）。 */
+private fun spacedLabel(label: String): String = buildString {
+    if (label.first().code < 0x80) append(' ')
+    append(label)
+    if (label.last().code < 0x80) append(' ')
+}
+
+/** 英文模板自己带了空格，和名字两边补的那格合成一个。 */
+private fun String.singleSpaced(): String = replace("  ", " ").trimEnd()
 
 /**
  * 拆分行：身份块 + 名称与占比 + 右侧数值，底部数据条；[onClick] 为 null 时只读。

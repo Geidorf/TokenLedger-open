@@ -42,7 +42,7 @@
     <string name="me_provider_keys_meta">Stored only on the desktop; never on the phone</string>
     <string name="me_live_wallpaper">Live lock-screen wallpaper</string>
     <string name="me_widget">Home screen widgets</string>
-    <string name="me_widget_meta_available">Today usage · quota · overview</string>
+    <string name="me_widget_meta_available">Today\'s usage · quota · overview</string>
     <string name="me_widget_meta_howto">Long-press an empty spot on the home screen to add</string>
     <string name="me_ambient_epaper_meta">%1$s · low refresh for e-ink</string>
     <string name="me_ambient_charging_meta">%1$s · stays lit while charging</string>
@@ -154,6 +154,9 @@
     <string name="settings_open_fullscreen">Open full screen</string>
     <string name="token_mode_effective">Effective</string>
     <string name="token_mode_all">Incl. cache</string>
+    <string name="token_label_effective">Effective tokens</string>
+    <string name="token_label_all">Tokens incl. cache</string>
+    <string name="interface_language">en</string>
     <string name="tool_unnamed">Unnamed tool</string>
     <string name="sources_tool_distribution">Tool distribution</string>
     <string name="sources_no_tools">No tool sources yet</string>
@@ -214,8 +217,8 @@
     <string name="entity_load_more_failed">Could not load more</string>
     <string name="entity_retry_load_more">Retry loading more</string>
     <string name="entity_estimated_cost">Estimated cost</string>
-    <string name="entity_legend_current">Current period · effective</string>
-    <string name="entity_legend_previous">Previous period · effective</string>
+    <string name="entity_legend_current">Current · effective</string>
+    <string name="entity_legend_previous">Previous · effective</string>
     <string name="entity_context">Key context</string>
     <string name="entity_active_days">Active days</string>
     <plurals name="entity_active_days_value">
@@ -280,8 +283,8 @@
     <string name="chart_legend_less">Less</string>
     <string name="chart_legend_more">More</string>
     <plurals name="detail_list_totals">
-        <item quantity="one">%1$s record · %2$s %3$s tokens</item>
-        <item quantity="other">%1$s records · %2$s %3$s tokens</item>
+        <item quantity="one">%1$s record · %2$s %3$s</item>
+        <item quantity="other">%1$s records · %2$s %3$s</item>
     </plurals>
     <string name="detail_list_cache_reuse">Cache reuse %1$s</string>
     <string name="detail_search_hint">Search tools, models, devices or sessions</string>
@@ -393,7 +396,7 @@
     <string name="quota_value_limit">Limit %1$s</string>
     <string name="quota_value_unlimited">Unlimited credits</string>
     <string name="quota_value_unknown">Quota value unknown</string>
-    <string name="quota_value_available_word">Available</string>
+    <string name="quota_value_available_word">left</string>
     <string name="quota_recovery_rate_limited">Wait for the rate limit to clear, then refresh and sync on the desktop and read again.</string>
     <string name="quota_recovery_secure_storage">Unlock secure storage on the desktop, refresh quota, sync, then read again.</string>
     <string name="quota_recovery_credentials">Finish the API credential setup on the desktop, sync, then read again.</string>
@@ -427,7 +430,7 @@
     <string name="rhythm_hours_prefix">"Hours with usage: "</string>
     <string name="rhythm_hour_usage">%1$d:00 %2$s</string>
     <string name="rhythm_hours_separator">", "</string>
-    <string name="rhythm_busiest_weekday">%1$s has the most usage · darker means more tokens</string>
+    <string name="rhythm_busiest_weekday">%1$s has the most usage · stronger color means more tokens</string>
     <string name="rhythm_weekday_total">"%1$s, %2$s effective tokens in total; "</string>
     <string name="rhythm_cloud_note">Activity rhythm is aggregated by hour. Sessions, accounts and average context need their own desktop sync; the cloud has no per-request content.</string>
     <string name="rhythm_title">Activity rhythm</string>
@@ -609,7 +612,7 @@
     <string name="top_status_previous_result">%1$s · previous result</string>
     <string name="top_status_compat">Compatibility mode · some insights unavailable</string>
     <string name="calendar_day_review">%1$s in review</string>
-    <string name="calendar_return_to_view">Back to the view</string>
+    <string name="calendar_return_to_view">Back to previous view</string>
     <string name="calendar_pick_day">Pick a day</string>
     <string name="hero_capsule_new">New</string>
     <string name="hero_capsule_missing">Baseline missing</string>
@@ -650,7 +653,7 @@
         <item quantity="other">%1$d more windows hidden</item>
     </plurals>
     <string name="ambient_quota_updated">Updated · %1$s</string>
-    <string name="ambient_period_same">same period</string>
+    <string name="ambient_period_same">vs same period</string>
     <string name="ambient_metric_input">Input</string>
     <string name="ambient_metric_output">Output</string>
     <string name="ambient_metric_cost">Cost</string>
@@ -674,7 +677,7 @@
     <string name="ambient_cadence_on_data_change">Updates on data change</string>
     <string name="ambient_cadence_quarter_hour">Refreshes every quarter hour</string>
     <string name="ambient_pending_sync">Not synced</string>
-    <string name="ambient_date_pattern">MMM d, EEEE</string>
+    <string name="ambient_date_pattern">EEEE, MMM d</string>
     <string name="delta_label_new">New this period</string>
     <string name="delta_label_no_baseline">No comparable baseline</string>
     <string name="delta_label_unavailable">Same period unavailable</string>
@@ -716,7 +719,7 @@
     <string name="widget_quota_empty">No quota window to draw · not synced does not mean 0%</string>
     <string name="widget_fullscreen_sources">%1$d sources on full screen · %2$d fit the preview</string>
     <string name="widget_range_snapshot">%1$s snapshot</string>
-    <string name="widget_token_mode_hint">%1$s tokens · tap to switch</string>
+    <string name="widget_token_mode_hint">%1$s · tap to switch</string>
     <plurals name="widget_quota_hidden_windows">
         <item quantity="one">%1$d more quota window hidden</item>
         <item quantity="other">%1$d more quota windows hidden</item>
@@ -893,7 +896,7 @@
     <string name="widget_range_month">This month</string>
     <string name="share_period_milestone">Milestone</string>
     <string name="ambient_glance_a11y">Glance mode. %1$s %2$s tokens %3$s, %4$s</string>
-    <string name="ambient_glance_caption">%1$s · %2$s tokens · updated %3$s</string>
+    <string name="ambient_glance_caption">%1$s · %2$s · updated %3$s</string>
     <string name="ambient_effective_change">effective %1$s</string>
     <string name="widget_usage_description">%1$s %2$s, estimated cost %3$s, updated %4$s</string>
     <string name="widget_available_value">%1$s available</string>
@@ -1011,8 +1014,7 @@
     <string name="dashboard_adjust_filters">Adjust filters</string>
     <string name="dashboard_clear_all_filters">Clear all filters</string>
     <string name="dashboard_clear_filters">Clear filters</string>
-    <string name="dashboard_back_to_overview">Back to the previous query and review</string>
-    <string name="dashboard_top_source">Top source</string>
+    <string name="dashboard_top_source">Top sources</string>
     <string name="sources_all">All sources</string>
     <string name="sources_view_all">View all sources</string>
     <string name="dashboard_cached_calendar">Showing cached calendar</string>
@@ -1103,8 +1105,8 @@
     </plurals>
     <string name="heatmap_color_by">colored by %1$s</string>
     <plurals name="heatmap_year_summary">
-        <item quantity="one">Year to date %1$s · %2$d active day\n%3$s to %4$s · %5$s</item>
-        <item quantity="other">Year to date %1$s · %2$d active days\n%3$s to %4$s · %5$s</item>
+        <item quantity="one">%1$s year to date · %2$d active day\n%3$s to %4$s · %5$s</item>
+        <item quantity="other">%1$s year to date · %2$d active days\n%3$s to %4$s · %5$s</item>
     </plurals>
     <string name="heatmap_peak_label">Peak %1$s</string>
     <string name="tile_signed_out">Signed out</string>
@@ -1216,7 +1218,6 @@
     <string name="split_dimension_account">Account</string>
     <string name="split_dimension_a11y">split by %1$s</string>
     <string name="split_metric_tokens">Token</string>
-    <string name="split_metric_tokens_with_mode">%1$s tokens</string>
     <string name="split_metric_sort_a11y">sort by %1$s</string>
     <plurals name="count_agents">
         <item quantity="one">%1$d agent</item>
@@ -1334,13 +1335,8 @@
     <string name="quota_pace_faster">spending fast</string>
     <string name="quota_pace_a11y_note">On pace %1$d%% left, %2$s</string>
     <string name="quota_pace_on_track">on pace</string>
-    <string name="quota_reset_expired">already reset</string>
-    <string name="quota_reset_minutes">in %1$d min</string>
-    <string name="quota_reset_hours">in %1$d h</string>
-    <string name="quota_reset_days">in %1$d d</string>
-    <string name="quota_reset_prefix">Reset</string>
-    <string name="quota_reset_last_known">Last seen reset</string>
-    <string name="quota_reset_full">%1$s %2$s</string>
+    <string name="quota_reset_expired">reset time passed</string>
+    <string name="quota_reset_last_known">Last known: %1$s</string>
     <string name="calendar_table_title">Recent active days</string>
     <string name="calendar_table_hint">Summarized from existing records, not priced per entry</string>
     <string name="calendar_table_no_daily_cost">This data has no daily cost; open the day review to see the summary.</string>
@@ -1439,10 +1435,10 @@
     <string name="entity_drill_down">Source drill-down</string>
     <string name="ambient_screen_motion">Screen stays on · subtle pixel shift</string>
     <string name="ambient_screen_static">Screen stays on · static drawing</string>
-    <string name="token_toggle_hint">%1$s tokens, double tap to switch to %2$s tokens</string>
-    <string name="token_toggle_hint_value">%1$s tokens %2$s, double tap to switch to %3$s tokens</string>
-    <string name="token_toggle_state">Currently %1$s tokens</string>
-    <string name="token_toggle_action">Switch to %1$s tokens</string>
+    <string name="token_toggle_hint">%1$s, double tap to switch to %2$s</string>
+    <string name="token_toggle_hint_value">%1$s %2$s, double tap to switch to %3$s</string>
+    <string name="token_toggle_state">Currently %1$s</string>
+    <string name="token_toggle_action">Switch to %1$s</string>
     <string name="model_segment_input_miss">Input miss</string>
     <string name="model_segment_output">Output</string>
     <string name="model_segment_cache_read">Cache read</string>

@@ -41,24 +41,30 @@ import android.content.res.Configuration
 import java.util.Locale
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import android.content.res.Resources
 
 /**
- * 看板文案固定为中文，日期控件也须采用同一应用语言，而不是随设备英文 locale 漂移。
- * 只覆盖 M3 日期控件所读的 Context/Configuration，不改系统语言、时区或查询日期。
+ * 界面这会儿说的是哪种语言，日期控件就跟着说哪种：手机是第三种语言时界面用的是中文或英文，控件不能自己另说一种。
+ * 英文沿用系统里那个英文地区的写法。
  */
+internal fun interfaceLocale(res: Resources): Locale {
+    if (res.getString(R.string.interface_language) != Locale.ENGLISH.language) return Locale.SIMPLIFIED_CHINESE
+    val system = res.configuration.locales
+    return (0 until system.size()).map(system::get).firstOrNull { it.language == Locale.ENGLISH.language } ?: Locale.ENGLISH
+}
+
+/** 只覆盖 M3 日期控件所读的 Context/Configuration，不改系统语言、时区或查询日期。 */
 @Composable
-internal fun ChineseDatePickerLocale(content: @Composable () -> Unit) {
+internal fun InterfaceDatePickerLocale(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val chineseConfiguration = remember(configuration) {
-        Configuration(configuration).apply { setLocale(Locale.SIMPLIFIED_CHINESE) }
+    val ownConfiguration = remember(context, configuration) {
+        Configuration(configuration).apply { setLocale(interfaceLocale(context.resources)) }
     }
-    val chineseContext = remember(context, chineseConfiguration) {
-        context.createConfigurationContext(chineseConfiguration)
-    }
+    val ownContext = remember(context, ownConfiguration) { context.createConfigurationContext(ownConfiguration) }
     CompositionLocalProvider(
-        LocalContext provides chineseContext,
-        LocalConfiguration provides chineseConfiguration,
+        LocalContext provides ownContext,
+        LocalConfiguration provides ownConfiguration,
         content = content
     )
 }
@@ -74,11 +80,12 @@ internal fun V2CustomRangeDialog(
     val today = remember { LocalDate.now() }
     val initialStart = remember(query.start) { runCatching { LocalDate.parse(query.start) }.getOrNull() ?: today }
     val initialEnd = remember(query.end) { runCatching { LocalDate.parse(query.end) }.getOrNull() ?: initialStart }
-    val pickerState = rememberSaveable(initialStart, initialEnd, saver = RangePickerSaver) {
+    val locale = interfaceLocale(LocalContext.current.resources)
+    val pickerState = rememberSaveable(initialStart, initialEnd, saver = rangePickerSaver(locale)) {
         DateRangePickerState(
             initialSelectedStartDateMillis = initialStart.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli(),
             initialSelectedEndDateMillis = initialEnd.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli(),
-            locale = Locale.SIMPLIFIED_CHINESE
+            locale = locale
         )
     }
     val startDate = pickerState.selectedStartDateMillis?.let {
@@ -116,7 +123,7 @@ internal fun V2CustomRangeDialog(
     ) {
         // M3 在 DateRangePicker 组合时从 Dialog 自己的 LocalConfiguration 创建
         // CalendarModel；外层 provider 无法穿过该 Dialog 的 composition 根节点。
-        ChineseDatePickerLocale {
+        InterfaceDatePickerLocale {
             Column {
                 DateRangePicker(
                     state = pickerState,
@@ -178,13 +185,13 @@ internal fun V2CustomRangeDialog(
 
 /** 转屏后已经点好的两头、翻到的月份、是点日历还是手输都还在；M3 自带的那份会把语言换回系统的。 */
 @OptIn(ExperimentalMaterial3Api::class)
-private val RangePickerSaver = listSaver<DateRangePickerState, Any?>(
+private fun rangePickerSaver(locale: Locale) = listSaver<DateRangePickerState, Any?>(
     save = {
         listOf(it.selectedStartDateMillis, it.selectedEndDateMillis, it.displayedMonthMillis, it.displayMode == DisplayMode.Input)
     },
     restore = { saved ->
         DateRangePickerState(
-            locale = Locale.SIMPLIFIED_CHINESE,
+            locale = locale,
             initialSelectedStartDateMillis = saved[0] as Long?,
             initialSelectedEndDateMillis = saved[1] as Long?,
             initialDisplayedMonthMillis = saved[2] as Long?,

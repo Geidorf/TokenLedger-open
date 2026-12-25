@@ -28,6 +28,7 @@ import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
 import com.jeidorf.tokenledger.mobile.QuotaSeverity
 import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.QuotaWindowSnapshot
+import com.jeidorf.tokenledger.mobile.atLineStart
 import com.jeidorf.tokenledger.mobile.displayValue
 import com.jeidorf.tokenledger.mobile.effectiveStatus
 import com.jeidorf.tokenledger.mobile.quotaAvailableAccessibilityLabel
@@ -209,7 +210,7 @@ internal fun V2QuotaSummaryRow(
         if (providerStatus == QuotaProviderStatus.Ok && severity != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    res.getString(severity.labelRes),
+                    res.getString(severity.labelRes).atLineStart(),
                     color = when (severity) {
                         QuotaSeverity.Warning -> palette.amber
                         QuotaSeverity.Critical -> palette.danger

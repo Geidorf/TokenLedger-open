@@ -238,8 +238,3 @@ internal fun Modifier.v2PageBelow(
 /** 列表里 [keys] 这几项（页签条、范围条）里最靠下那一项的下沿；都滚出去了就是 0。 */
 internal fun LazyListState.v2FixedEdge(keys: Set<String>): Float =
     layoutInfo.visibleItemsInfo.lastOrNull { it.key in keys }?.let { (it.offset + it.size).toFloat() } ?: 0f
-
-/** 两个列表是不是都停在同一个顶上：是的话第一项在屏上是同一个位置。 */
-internal fun LazyListState.v2SameTop(other: LazyListState): Boolean =
-    firstVisibleItemIndex == 0 && other.firstVisibleItemIndex == 0 &&
-        firstVisibleItemScrollOffset == other.firstVisibleItemScrollOffset

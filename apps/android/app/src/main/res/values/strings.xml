@@ -154,6 +154,9 @@
     <string name="settings_open_fullscreen">进入全屏摆件</string>
     <string name="token_mode_effective">有效</string>
     <string name="token_mode_all">含缓存</string>
+    <string name="token_label_effective">有效 Token</string>
+    <string name="token_label_all">含缓存 Token</string>
+    <string name="interface_language">zh</string>
     <string name="tool_unnamed">未命名工具</string>
     <string name="sources_tool_distribution">工具分布</string>
     <string name="sources_no_tools">暂无工具来源</string>
@@ -213,8 +216,8 @@
     <string name="entity_load_more_failed">加载更多失败</string>
     <string name="entity_retry_load_more">重试加载更多</string>
     <string name="entity_estimated_cost">预估费用</string>
-    <string name="entity_legend_current">当前周期 · 有效</string>
-    <string name="entity_legend_previous">上一周期 · 有效</string>
+    <string name="entity_legend_current">本期 · 有效</string>
+    <string name="entity_legend_previous">上期 · 有效</string>
     <string name="entity_context">关键上下文</string>
     <string name="entity_active_days">活跃日</string>
     <plurals name="entity_active_days_value">
@@ -264,9 +267,9 @@
     <string name="composition_a11y">%1$s Token 构成，%2$s</string>
     <string name="composition_empty">暂无 Token 构成</string>
     <string name="composition_legend">%1$s %2$s</string>
-    <string name="kpi_input">输入 Tokens</string>
-    <string name="kpi_output">输出 Tokens</string>
-    <string name="kpi_cached">缓存 Tokens</string>
+    <string name="kpi_input">输入 Token</string>
+    <string name="kpi_output">输出 Token</string>
+    <string name="kpi_cached">缓存 Token</string>
     <string name="kpi_share_of">占%1$s %2$s</string>
     <string name="kpi_share_of_all">占全部 %1$s</string>
     <string name="kpi_hit">%1$s 命中</string>
@@ -277,7 +280,7 @@
     <string name="chart_legend_less">少</string>
     <string name="chart_legend_more">多</string>
     <plurals name="detail_list_totals">
-        <item quantity="other">%1$s 条记录 · %2$s %3$s Token</item>
+        <item quantity="other">%1$s 条记录 · %2$s %3$s</item>
     </plurals>
     <string name="detail_list_cache_reuse">缓存复用 %1$s</string>
     <string name="detail_search_hint">搜索工具、模型、设备或会话</string>
@@ -421,7 +424,7 @@
     <string name="rhythm_hours_prefix">有用量的时段：</string>
     <string name="rhythm_hour_usage">%1$d 点 %2$s</string>
     <string name="rhythm_hours_separator">、</string>
-    <string name="rhythm_busiest_weekday">周%1$s用得最多 · 颜色越深 Token 越多</string>
+    <string name="rhythm_busiest_weekday">周%1$s用得最多 · 颜色越浓 Token 越多</string>
     <string name="rhythm_weekday_total">周%1$s，合计 %2$s 有效 Token；</string>
     <string name="rhythm_cloud_note">活动节律按小时汇总。会话、账号与平均 Context 构成需要在桌面开启对应同步；云端不包含逐条请求内容。</string>
     <string name="rhythm_title">活动节律</string>
@@ -693,7 +696,7 @@
     <string name="widget_quota_empty">暂无可绘制的额度窗口 · 未同步不代表 0%</string>
     <string name="widget_fullscreen_sources">全屏共 %1$d 个订阅来源 · 预览只放 %2$d 格</string>
     <string name="widget_range_snapshot">%1$s快照</string>
-    <string name="widget_token_mode_hint">%1$s Token · 点击切换</string>
+    <string name="widget_token_mode_hint">%1$s · 点击切换</string>
     <plurals name="widget_quota_hidden_windows">
         <item quantity="other">另有 %1$d 个额度窗口未显示</item>
     </plurals>
@@ -867,7 +870,7 @@
     <string name="widget_range_month">本月</string>
     <string name="share_period_milestone">里程碑</string>
     <string name="ambient_glance_a11y">一瞥模式。%1$s%2$s Token %3$s，%4$s</string>
-    <string name="ambient_glance_caption">%1$s · %2$s TOKEN · 更新 %3$s</string>
+    <string name="ambient_glance_caption">%1$s · %2$s · 更新 %3$s</string>
     <string name="ambient_effective_change">有效 %1$s</string>
     <string name="widget_usage_description">%1$s %2$s，预估费用 %3$s，更新于%4$s</string>
     <string name="widget_available_value">可用 %1$s</string>
@@ -978,7 +981,6 @@
     <string name="dashboard_adjust_filters">调整筛选</string>
     <string name="dashboard_clear_all_filters">清除全部筛选</string>
     <string name="dashboard_clear_filters">清除筛选</string>
-    <string name="dashboard_back_to_overview">返回原查询与复盘</string>
     <string name="dashboard_top_source">主要来源</string>
     <string name="sources_all">全部来源</string>
     <string name="sources_view_all">查看全部来源</string>
@@ -1176,7 +1178,6 @@
     <string name="split_dimension_account">账号</string>
     <string name="split_dimension_a11y">按%1$s拆分</string>
     <string name="split_metric_tokens">Token</string>
-    <string name="split_metric_tokens_with_mode">%1$s Token</string>
     <string name="split_metric_sort_a11y">按%1$s排序</string>
     <plurals name="count_agents">
         <item quantity="other">%1$d 个 Agent</item>
@@ -1288,13 +1289,8 @@
     <string name="quota_pace_faster">用得偏快</string>
     <string name="quota_pace_a11y_note">按时间匀速应剩 %1$d%%，%2$s</string>
     <string name="quota_pace_on_track">没有超出匀速</string>
-    <string name="quota_reset_expired">已到期</string>
-    <string name="quota_reset_minutes">%1$d 分钟后</string>
-    <string name="quota_reset_hours">%1$d 小时后</string>
-    <string name="quota_reset_days">%1$d 天后</string>
-    <string name="quota_reset_prefix">重置</string>
-    <string name="quota_reset_last_known">上次记录重置</string>
-    <string name="quota_reset_full">%1$s %2$s</string>
+    <string name="quota_reset_expired">已过重置时间</string>
+    <string name="quota_reset_last_known">上次记录：%1$s</string>
     <string name="calendar_table_title">最近活跃日期</string>
     <string name="calendar_table_hint">按已有记录汇总，未逐笔核价</string>
     <string name="calendar_table_no_daily_cost">当前数据未提供每日费用；可打开当天复盘查看汇总。</string>
@@ -1392,10 +1388,10 @@
     <string name="entity_drill_down">来源下钻</string>
     <string name="ambient_screen_motion">屏幕常亮 · 低频像素位移</string>
     <string name="ambient_screen_static">屏幕常亮 · 静态绘制</string>
-    <string name="token_toggle_hint">%1$s Token，双击切换为%2$s Token</string>
-    <string name="token_toggle_hint_value">%1$s Token %2$s，双击切换为%3$s Token</string>
-    <string name="token_toggle_state">当前为%1$s Token</string>
-    <string name="token_toggle_action">切换为%1$s Token</string>
+    <string name="token_toggle_hint">%1$s，双击切换为%2$s</string>
+    <string name="token_toggle_hint_value">%1$s %2$s，双击切换为%3$s</string>
+    <string name="token_toggle_state">当前为%1$s</string>
+    <string name="token_toggle_action">切换为%1$s</string>
     <string name="model_segment_input_miss">未命中输入</string>
     <string name="model_segment_output">输出</string>
     <string name="model_segment_cache_read">命中缓存读</string>
