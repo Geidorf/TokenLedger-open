@@ -33,17 +33,18 @@ pub(crate) async fn read_body(
     Ok(body)
 }
 
-/// 只读响应体的开头：`enough` 说够了、读到 `cap` 字节、对方结束、出错或某一段等过 `wait`
-/// 就停。余下的仍留在 `response` 里，由调用方接着转发；最多多出一个网络分段。
+/// 只读响应体的开头：`enough` 说够了、读到 `cap` 字节、对方结束、出错或总共等过 `wait`
+/// 就停（不是每段重新计时，否则一直发空白的上游能把请求拖住）。余下的仍留在 `response` 里，由调用方接着转发；最多多出一个网络分段。
 pub(crate) async fn read_head(
     response: &mut reqwest::Response,
     cap: usize,
     wait: std::time::Duration,
     enough: impl Fn(&[u8]) -> bool,
 ) -> Vec<u8> {
+    let deadline = tokio::time::Instant::now() + wait;
     let mut head = Vec::new();
     while head.len() < cap && !enough(&head) {
-        match tokio::time::timeout(wait, response.chunk()).await {
+        match tokio::time::timeout_at(deadline, response.chunk()).await {
             Ok(Ok(Some(chunk))) => head.extend_from_slice(&chunk),
             _ => break,
         }
@@ -144,6 +145,34 @@ mod tests {
         // 声明 9 字节却一个字节都不发：只有先看 Content-Length 才会报超限，而不是传输中断。
         let reply = "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n";
         assert!(matches!(serve(reply, 8), Err(BodyError::TooLarge)));
+    }
+
+    #[test]
+    fn a_trickling_body_cannot_stretch_the_wait_for_its_head() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0_u8; 1024]);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n");
+            // 每段间隔都短于总等待；客户端断开后写失败就停。
+            for _ in 0..60 {
+                if stream.write_all(b"1\r\n \r\n").is_err() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        });
+        let waited = tauri::async_runtime::block_on(async {
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            let mut response = client.get(url).send().await.unwrap();
+            let started = std::time::Instant::now();
+            let wait = std::time::Duration::from_millis(200);
+            read_head(&mut response, 1024, wait, |_| false).await;
+            started.elapsed()
+        });
+        server.join().unwrap();
+        assert!(waited < std::time::Duration::from_secs(2), "{waited:?}");
     }
 
     #[test]
