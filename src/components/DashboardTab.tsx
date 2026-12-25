@@ -693,6 +693,14 @@ export function DashboardTab({
             </button>
           </div>
         )}
+        {/* 同理，之前隐藏的额度卡片在空看板也要能就地放回来，不必先找到一段有记录的时间去「编辑布局」。 */}
+        {layoutCards.some(item => item.id === 'quota' && !item.visible) && (
+          <div className="flex justify-end">
+            <button type="button" className="ghost-inline" onClick={() => dashboardLayouts.setCardVisible('quota', true)}>
+              <CircleGauge className="h-3.5 w-3.5" aria-hidden="true" />{t('layoutGrid.showCard', { label: t('layout.card.quota') })}
+            </button>
+          </div>
+        )}
         {scope === 'local' && readingLocalLogs ? (
         <section className="panel empty-panel reading-logs-panel" role="status" aria-label={t('dashboard.reading.regionAria')}>
           <div className="empty-icon"><LoaderCircle className="h-5 w-5 animate-spin" /></div>

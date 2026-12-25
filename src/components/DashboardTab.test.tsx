@@ -443,6 +443,19 @@ describe('首屏额度与显示偏好', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('所选范围没有记录时，被隐藏的额度卡片能就地放回来', () => {
+    renderPopulated({stats: EMPTY_STATS, activeTools: [], topModels: [], allModels: [], ledgerHasRecords: true, quotaProviders:[quota]});
+    preferences([]);
+    expect(screen.queryByRole('button', {name:'显示卡片：额度详情'})).not.toBeInTheDocument();
+    preferences(['quota']);
+    const quotaCard = () => JSON.parse(localStorage.getItem('tokenledger:dashboard-layouts:v2')!).layouts[0].cards.find((card: {id: string}) => card.id === 'quota');
+    expect(quotaCard().visible).toBe(false);
+    fireEvent.click(screen.getByRole('button', {name:'显示卡片：额度详情'}));
+    expect(quotaCard().visible).toBe(true);
+    expect(screen.queryByRole('button', {name:'显示卡片：额度详情'})).not.toBeInTheDocument();
+    preferences([]);
+  });
+
   it('摘要位于趋势之前，详情按钮移交焦点；额度要点是独立卡片，可单独隐藏', () => {
     const scroll = vi.fn();
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {configurable:true, value:scroll});
