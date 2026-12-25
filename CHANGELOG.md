@@ -72,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Today, this week, this month and this year now switch over when the period changes, including a custom start of day. Previously the dashboard could keep showing yesterday's figures as today's for up to ten minutes.
 - A failed dashboard load or scan no longer shows a toast on top of the error card that already explains it and offers a retry.
 - Dismissing a dialog with Esc no longer leaves a focus ring around the whole content area.
 - Estimated costs in the records table line up on the decimal point.

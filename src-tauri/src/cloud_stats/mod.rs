@@ -16,7 +16,7 @@ pub(crate) use scoped::{get_entity_dashboard_for_scope, get_usage_details_for_sc
 
 // 小组件与缓存节省的测试直接核对请求体、归类与后处理。
 #[cfg(test)]
-pub(crate) use cached::cloud_cache_identity;
+pub(crate) use cached::{cloud_cache_identity, get_cached_stats_query_at};
 #[cfg(test)]
 pub(crate) use queries::{
     get_cloud_stats_for_query_impl, resolve_cloud_dashboard_v2_result,

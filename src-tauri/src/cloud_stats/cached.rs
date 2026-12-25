@@ -1,4 +1,4 @@
-use chrono::Local;
+use chrono::{DateTime, Local};
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
@@ -6,8 +6,8 @@ use crate::cloud_session::{acquire_current_cloud_session, CloudSessionUseLease};
 use crate::cloud_stats::queries::get_cloud_stats_for_query_impl;
 use crate::cloud_stats::rpc::{CloudRpcContext, CloudRpcFailure};
 use crate::usage::{
-    gateway_overlay, get_local_stats_v2_snapshot_at, LocalStatsQuery, NormalizedStatsQuery,
-    StatsScope,
+    gateway_overlay, get_local_stats_v2_snapshot_at, query_bounds, DayStart, LocalStatsQuery,
+    NormalizedStatsQuery, StatsScope,
 };
 use crate::{cache, settings};
 
@@ -92,6 +92,16 @@ pub(crate) async fn get_cached_stats_query_impl(
     scope: String,
     raw_query: LocalStatsQuery,
 ) -> Result<Value, String> {
+    get_cached_stats_query_at(app, scope, raw_query, Local::now()).await
+}
+
+/// 同上，时刻由调用方给：缓存键里的本期起点与统计用的是同一刻。
+pub(crate) async fn get_cached_stats_query_at(
+    app: &AppContext,
+    scope: String,
+    raw_query: LocalStatsQuery,
+    now: DateTime<Local>,
+) -> Result<Value, String> {
     const LOCAL_STATS_REPRESENTATION_VERSION: &str = "cache-split-proof-v1";
 
     let scope = StatsScope::parse(Some(&scope))?;
@@ -133,6 +143,13 @@ pub(crate) async fn get_cached_stats_query_impl(
     } else {
         scope.as_str().to_string()
     };
+    // 「今日」这类范围过了日界线就是另一段时间，缓存键带上本期起点。云端按日历日切。
+    let day_start = DayStart::from_hour(rollover_hour);
+    let fingerprint =
+        match query_bounds(query.range, now.with_timezone(&query.tz), day_start)?.current_start {
+            Some(start) => format!("{fingerprint}:from:{}", start.to_rfc3339()),
+            None => fingerprint,
+        };
     let key = cache::CacheKey::for_query(&cache_scope, query.range.as_str(), &fingerprint);
 
     if let Some(cached) = cache::read(&db_path, &key) {
@@ -147,7 +164,7 @@ pub(crate) async fn get_cached_stats_query_impl(
         StatsScope::Local => {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || {
-                Ok::<_, String>(get_local_stats_v2_snapshot_at(&app, query, Local::now())?.stats)
+                Ok::<_, String>(get_local_stats_v2_snapshot_at(&app, query, now)?.stats)
             })
             .await
             .map_err(|error| format!("cached local stats task panicked: {error}"))??
