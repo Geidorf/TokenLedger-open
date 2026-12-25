@@ -757,6 +757,7 @@
     <string name="share_generate_subtitle">Renders a high-resolution poster at screen ratio.</string>
     <string name="share_export_dimensions">High res %1$d × %2$d (%3$s)</string>
     <string name="share_reading_range">Reading %1$s data…</string>
+    <string name="share_read_failed">Couldn\'t read %1$s data</string>
     <string name="share_open_fullscreen">Open full-screen preview</string>
     <string name="share_open_fullscreen_hint">Tap the poster for a full view; pinch to zoom and drag</string>
     <string name="share_choose_layout">Choose layout</string>

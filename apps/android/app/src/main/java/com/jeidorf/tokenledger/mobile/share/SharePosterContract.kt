@@ -4,8 +4,9 @@ import android.graphics.Typeface
 
 internal const val SHARE_POSTER_WIDTH = 1080
 internal const val SHARE_POSTER_HEIGHT = 1920
-internal const val SHARE_POSTER_PREVIEW_WIDTH = 216
-internal const val SHARE_POSTER_PREVIEW_HEIGHT = 384
+/** 面板里的预览按它在屏上的像素宽画；再宽就看不出差别，只多占内存。 */
+internal const val SHARE_POSTER_PREVIEW_MIN_WIDTH = 216
+internal const val SHARE_POSTER_PREVIEW_MAX_WIDTH = 540
 
 /**
  * Poster text is intentionally specified in the 1080×1920 coordinate space.  The renderer

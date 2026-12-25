@@ -1179,7 +1179,7 @@ test('Android share poster announces generation failures assertively', () => {
     path.join(process.cwd(), 'apps', 'android', 'app', 'src', 'main', 'java', 'com', 'jeidorf', 'tokenledger', 'mobile', 'share', 'SharePosterUi.kt'));
   // 错误收起途中仍显示最后一条，所以画的是留住的 shownError，不是已经清空的 generationError。
   assert.match(shareUi, /val shownError = rememberV2Held\(generationError, keep = generationError == null\)/u);
-  const errorBlock = between(shareUi, 'shownError?.let', '\n                    Button(');
+  const errorBlock = between(shareUi, 'shownError?.let', '\n                V2PrimaryButton(');
   // 这条断言原来用 `slice(indexOf(a), indexOf(b))`，而 b 的缩进写错了 4 个空格：`indexOf` 返回 -1，
   // 切片取到倒数第二个字符，等于「整份文件」，`assert.match` 永远能过。现在两端都是硬锚点，
   // 再加一条范围断言，避免以后又被放大成整文件。
@@ -5885,7 +5885,7 @@ test('安卓的面板、按钮、选中态各只有一种样子：面板按按�
   const usedIn = (pattern) => files.filter(({ code }) => pattern.test(code)).map(({ rel }) => rel).sort();
 
   // 面板：按钮要关它只能走 close，收完才移走；停在半屏的话，底下那排按钮得先往上拖才看得见。
-  assert.deepEqual(usedIn(/\bModalBottomSheet\(/u), ['share/SharePosterUi.kt', 'ui/foundation/V2BottomSheet.kt'], '底部面板应使用 V2BottomSheet');
+  assert.deepEqual(usedIn(/\bModalBottomSheet\(/u), ['ui/foundation/V2BottomSheet.kt'], '底部面板应使用 V2BottomSheet');
   const sheet = androidUiDeclaration('V2BottomSheet');
   assert.match(sheet, /rememberModalBottomSheetState\(skipPartiallyExpanded = true\)/u, '面板又会先停在半屏');
   assert.match(sheet, /if \(motion\) sheet\.hide\(\)\s*closed\(\)\s*then\(\)/u, '按按钮关闭面板时没有先收下去');
@@ -5895,7 +5895,7 @@ test('安卓的面板、按钮、选中态各只有一种样子：面板按按�
 
   // 按钮：填色和描边的各一种，深浅、圆角、忙和停用的样子都由它们定。
   assert.deepEqual(usedIn(/(?<![A-Za-z0-9])(?:Button|OutlinedButton|FilledTonalButton|ElevatedButton)\(/u),
-    ['share/SharePosterUi.kt', 'ui/foundation/V2Buttons.kt'], '带边界的按钮应使用 V2PrimaryButton / V2SecondaryButton');
+    ['ui/foundation/V2Buttons.kt'], '带边界的按钮应使用 V2PrimaryButton / V2SecondaryButton');
   const primary = androidUiDeclaration('V2PrimaryButton');
   assert.match(primary, /enabled = enabled && !busy,/u);
   assert.match(primary, /V2BusyLabel\(/u);

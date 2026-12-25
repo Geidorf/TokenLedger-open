@@ -653,11 +653,13 @@ internal fun LedgerDashboardV2Screen(
         }
         if (showSharePoster) {
             SharePosterSheet(
-                // 切换查询后可能仍显示旧筛选的结果，不能作为新报表的分享数据。
-                stats = state.visibleData.takeUnless { state.dashboardLoading },
+                // 换了查询，屏上可能还是旧筛选的结果，不能当作新战报的数据；同一个查询在后台刷新时照样能分享。
+                stats = displayedData.takeUnless { shownStats.previous },
+                loading = state.dashboardLoading,
                 range = state.query.range,
                 appearance = appearance,
                 onRangeChange = onRangeChange,
+                onRetry = onRefresh,
                 onDismiss = { showSharePoster = false }
             )
         }

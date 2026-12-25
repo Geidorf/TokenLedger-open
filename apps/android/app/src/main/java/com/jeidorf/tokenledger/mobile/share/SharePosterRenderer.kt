@@ -25,8 +25,6 @@ import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
 internal object SharePosterRenderer {
     const val POSTER_WIDTH = SHARE_POSTER_WIDTH
     const val POSTER_HEIGHT = SHARE_POSTER_HEIGHT
-    const val PREVIEW_WIDTH = SHARE_POSTER_PREVIEW_WIDTH
-    const val PREVIEW_HEIGHT = SHARE_POSTER_PREVIEW_HEIGHT
 
     @Synchronized
     fun render(
