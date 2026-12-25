@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -33,15 +34,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.jeidorf.tokenledger.mobile.InsightCalendarAxis
 import com.jeidorf.tokenledger.mobile.LedgerType
+import com.jeidorf.tokenledger.mobile.ui.controls.interfaceLocale
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
-import com.jeidorf.tokenledger.mobile.ui.controls.ChineseDatePickerLocale
+import com.jeidorf.tokenledger.mobile.ui.controls.InterfaceDatePickerLocale
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
@@ -80,8 +81,9 @@ internal fun V2SingleDayDialog(
             override fun isSelectableYear(year: Int): Boolean = year in years
         }
     }
+    val locale = interfaceLocale(LocalContext.current.resources)
     fun pickerAt(selected: Long?, month: Long?, typing: Boolean) = DatePickerState(
-        locale = Locale.SIMPLIFIED_CHINESE,
+        locale = locale,
         initialSelectedDateMillis = selected,
         initialDisplayedMonthMillis = month,
         yearRange = years,
@@ -109,7 +111,7 @@ internal fun V2SingleDayDialog(
             properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         // DatePicker 读取 Dialog composition 内的 LocalConfiguration 创建 CalendarModel。
-        ChineseDatePickerLocale {
+        InterfaceDatePickerLocale {
             Surface(
             modifier = Modifier
                 .padding(horizontal = LedgerSpace.sm)

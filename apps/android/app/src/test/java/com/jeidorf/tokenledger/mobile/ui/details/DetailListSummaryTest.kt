@@ -39,7 +39,7 @@ class DetailListSummaryTest {
     fun effectiveModeCountsInputPlusOutput() {
         val result = detailListSummary(page(split), TokenDisplayMode.Effective)!!
         // ADR-ARCH-247：这里只断数据与口径，句子由 `V2DetailListHeader` 用资源渲染。
-        assertEquals("412", result.recordCount)
+        assertEquals(412L, result.records)
         assertEquals(v2FormatTokens(250_000), result.tokenCount)
         assertEquals(TokenDisplayMode.Effective, result.tokenMode)
         assertEquals("80.0%", result.cacheReuseRate)
@@ -48,7 +48,7 @@ class DetailListSummaryTest {
     @Test
     fun allModeAddsCachedTokens() {
         val result = detailListSummary(page(split), TokenDisplayMode.All)!!
-        assertEquals("412", result.recordCount)
+        assertEquals(412L, result.records)
         assertEquals(v2FormatTokens(1_050_000), result.tokenCount)
         assertEquals(TokenDisplayMode.All, result.tokenMode)
     }
@@ -72,7 +72,7 @@ class DetailListSummaryTest {
     fun allModeDoesNotWrapIntoNegativeTokens() {
         val extreme = split.copy(inputTokens = Long.MAX_VALUE, outputTokens = 0, cachedTokens = 1)
         val result = detailListSummary(page(extreme), TokenDisplayMode.All)!!
-        assertEquals("412", result.recordCount)
+        assertEquals(412L, result.records)
         assertEquals(v2FormatTokens(Long.MAX_VALUE), result.tokenCount)
         assertEquals(TokenDisplayMode.All, result.tokenMode)
     }

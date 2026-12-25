@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
 import android.content.res.Resources
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 
 /**
@@ -18,21 +19,39 @@ internal interface TextLookup {
     fun text(@StringRes id: Int): String
 
     fun text(@StringRes id: Int, vararg args: Any): String
+
+    /** 名词跟着数目变的句子（英文「1 day / 2 days」）：[quantity] 只用来挑句式，要写出来的数照常放进 [args]。 */
+    fun count(@PluralsRes id: Int, quantity: Int, vararg args: Any): String
 }
+
+/** 账本里的数是 [Long]，挑句式只要分得清是不是一个。 */
+internal fun pluralQuantity(value: Long): Int = value.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
 /** 生产实现：直接转发到 [Resources]。 */
 internal class ResourceTextLookup(private val res: Resources) : TextLookup {
     override fun text(id: Int): String = res.getString(id)
 
     override fun text(id: Int, vararg args: Any): String = res.getString(id, *args)
+
+    override fun count(id: Int, quantity: Int, vararg args: Any): String = res.getQuantityString(id, quantity, *args)
 }
 
-/** 测试实现：id → 模板。占位符按 `%1$s` / `%2$d` 的序号代入，够这些函数用。 */
-internal class MapTextLookup(private val entries: Map<Int, String>) : TextLookup {
-    override fun text(id: Int): String = collapsePercent(requireNotNull(entries[id]) { "missing fixture text for resource id=$id" })
+/**
+ * 测试实现：id → 模板。占位符按 `%1$s` / `%2$d` 的序号代入，够这些函数用。
+ * 带数目的句子中文只有一种，和普通句子放在一起；英文的单数写法另放在 [singular]。
+ */
+internal class MapTextLookup(
+    private val entries: Map<Int, String>,
+    private val singular: Map<Int, String> = emptyMap()
+) : TextLookup {
+    override fun text(id: Int): String = collapsePercent(template(id))
 
-    override fun text(id: Int, vararg args: Any): String =
-        collapsePercent(fill(requireNotNull(entries[id]) { "missing fixture text for resource id=$id" }, args))
+    override fun text(id: Int, vararg args: Any): String = collapsePercent(fill(template(id), args))
+
+    override fun count(id: Int, quantity: Int, vararg args: Any): String =
+        collapsePercent(fill(singular[id]?.takeIf { quantity == 1 } ?: template(id), args))
+
+    private fun template(id: Int): String = requireNotNull(entries[id]) { "missing fixture text for resource id=$id" }
 
     /** `getString` 会把 `%%` 还原成一个百分号（ADR-ARCH-290），替身必须一致。 */
     private fun collapsePercent(value: String): String = value.replace("%%", "%")

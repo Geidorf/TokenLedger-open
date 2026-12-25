@@ -145,9 +145,9 @@ class LedgerUiLogicTest {
 
     @Test
     fun entityKindUsesLocalizedCopyWithoutExposingTransportEnum() {
-        assertEquals("工具", entityKindLabel("tool"))
-        assertEquals("模型", entityKindLabel("MODEL"))
-        assertEquals("来源", entityKindLabel("future-kind"))
+        assertEquals("工具", entityKindLabel("tool", resourceTexts()))
+        assertEquals("模型", entityKindLabel("MODEL", resourceTexts()))
+        assertEquals("来源", entityKindLabel("future-kind", resourceTexts()))
     }
 
     @Test

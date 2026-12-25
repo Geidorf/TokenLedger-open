@@ -122,7 +122,7 @@ class StatsV2Test {
             """.trimIndent()
         )
 
-        assertEquals("codex", entity.entity.label)
+        assertEquals("codex", entity.entity.id)
         assertEquals("gpt-5", entity.composition.models.single().value)
         assertEquals(1, entity.activity.activeDays)
         assertEquals(100, entity.summary.effectiveTokens)

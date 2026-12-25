@@ -34,12 +34,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.jeidorf.tokenledger.mobile.LedgerEasing
 import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
+import com.jeidorf.tokenledger.mobile.inSentence
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 
 /**
  * 离散对象（按钮、卡片、分段、图标按钮）的按压反馈：缩到 97%（§3.9 `PRESS`，桌面 `--press-scale`）。
@@ -196,8 +198,8 @@ internal fun Modifier.tokenModeToggle(
 ): Modifier {
     val next = nextTokenDisplayMode(current)
     val look = ResourceTextLookup(resources)
-    val currentLabel = current.renderLabel(resources)
-    val nextLabel = next.renderLabel(resources)
+    val currentLabel = current.renderTokensLabel(resources)
+    val nextLabel = next.renderTokensLabel(resources).inSentence()
     return toggleable(
         value = current == TokenDisplayMode.All,
         role = Role.Switch,
@@ -210,7 +212,7 @@ internal fun Modifier.tokenModeToggle(
         } else {
             look.text(R.string.token_toggle_hint_value, currentLabel, displayedValue, nextLabel)
         }
-        stateDescription = look.text(R.string.token_toggle_state, currentLabel)
+        stateDescription = look.text(R.string.token_toggle_state, currentLabel.inSentence())
         onClick(look.text(R.string.token_toggle_action, nextLabel), null)
     }
 }

@@ -47,11 +47,12 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import androidx.compose.ui.platform.LocalContext
-import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import java.util.Locale
 
 /**
  * D5 墨水日报：等宽排版的全文本版面，无实心色块、无环形进度。
@@ -146,7 +147,7 @@ internal fun V2AmbientLedger(
                 maxLines = 1
             )
             Text(
-                "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} TOKEN",
+                tokenDisplayMode.renderTokensLabel(LocalContext.current.resources).uppercase(Locale.ROOT),
                 color = palette.muted,
                 fontSize = AmbientFont.body,
                 fontFamily = FontFamily.Monospace,
@@ -296,7 +297,7 @@ internal fun V2AmbientLedgerLandscape(
                         maxLines = 1
                     )
                     Text(
-                        "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} TOKEN",
+                        tokenDisplayMode.renderTokensLabel(LocalContext.current.resources).uppercase(Locale.ROOT),
                         color = palette.muted,
                         fontSize = AmbientFont.small,
                         fontFamily = FontFamily.Monospace,

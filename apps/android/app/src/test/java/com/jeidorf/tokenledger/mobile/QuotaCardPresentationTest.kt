@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile
 
 import java.io.File
 import java.time.Instant
+import java.time.ZoneId
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -63,8 +64,12 @@ class QuotaCardPresentationTest {
     }
 
     @Test fun detailTimesRetainDateSecondsAndTimezoneAndNeverEchoInvalidInput() {
-        assertEquals("2026-09-07 10:00:03 +08:00", quotaFullTimestamp("2026-09-07T10:00:03+08:00"))
-        assertEquals("2026-09-07 02:00:00 +00:00", quotaCacheTimestamp(now.toEpochMilli()))
+        // 云端给的是 UTC，写出来的是手机所在地的时间；带别的时区的也换算过来。
+        val shanghai = ZoneId.of("Asia/Shanghai")
+        assertEquals("2026-09-07 10:00:03 +08:00", quotaFullTimestamp("2026-09-07T10:00:03+08:00", shanghai))
+        assertEquals("2026-09-07 10:00:03 +08:00", quotaFullTimestamp("2026-09-07T02:00:03Z", shanghai))
+        assertEquals("2026-09-06 22:00:03 -04:00", quotaFullTimestamp("2026-09-07T10:00:03+08:00", ZoneId.of("America/New_York")))
+        assertEquals("2026-09-07 10:00:00 +08:00", quotaCacheTimestamp(now.toEpochMilli(), shanghai))
         // ADR-ARCH-258：不可得时返回 null，「未知」这两个字由调用点从资源取。
         assertNull(quotaCacheTimestamp(0))
         assertNull(quotaFullTimestamp(null))

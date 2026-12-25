@@ -37,6 +37,10 @@ private fun widgetString(@StringRes id: Int, vararg args: Any): String =
     LocalContext.current.resources.getString(id, *args)
 
 @Composable
+private fun hiddenSourcesText(count: Int): String =
+    LocalContext.current.resources.getQuantityString(R.plurals.widget_hidden_sources, count, count)
+
+@Composable
 internal fun MultiRingQuotaCard(
     providers: List<WidgetQuotaProvider>,
     size: DpSize,
@@ -113,7 +117,7 @@ internal fun MultiRingQuotaCard(
             }
         }
         if (hidden > 0 && !plan.compactOverflow) WidgetText(
-            widgetString(R.string.widget_hidden_sources, hidden),
+            hiddenSourcesText(hidden),
             LocalWidgetColors.current.muted,
             11.sp
         )
@@ -272,7 +276,7 @@ internal fun MultiBarQuotaCard(
         val hiddenCount = providers.size - visibleProviders.size
         if (hiddenCount > 0) {
             Spacer(GlanceModifier.height(2.dp))
-            WidgetText(widgetString(R.string.widget_hidden_sources, hiddenCount), LocalWidgetColors.current.muted, 8.sp)
+            WidgetText(hiddenSourcesText(hiddenCount), LocalWidgetColors.current.muted, 8.sp)
         }
         providers.firstOrNull { it.status == QuotaProviderStatus.Stale }?.let { stale ->
             Spacer(GlanceModifier.height(2.dp))

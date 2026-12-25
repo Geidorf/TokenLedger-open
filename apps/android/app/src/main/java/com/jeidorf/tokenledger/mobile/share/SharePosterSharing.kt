@@ -12,6 +12,7 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.TextLookup
 
 internal data class PosterShareIntentSpec(
@@ -132,7 +133,7 @@ internal object SharePosterFileStore {
         cleanup(directory, nowMillis, protectedFile = finalFile)
         val authority = "${context.packageName}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, finalFile)
-        val intent = buildPosterShareIntent(uri, summary.shareCaption)
+        val intent = buildPosterShareIntent(uri, summary.shareCaption(ResourceTextLookup(context.resources)))
         return PosterSharePayload(finalFile, uri, intent)
     }
 
@@ -153,7 +154,7 @@ internal object SharePosterFileStore {
             type = spec.mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             spec.extraText?.let { putExtra(Intent.EXTRA_TEXT, it) }
-            clipData = ClipData.newRawUri("TokenLedger 周期总结", uri)
+            clipData = ClipData.newRawUri("TokenLedger", uri)
             addFlags(spec.flags)
         }
     }

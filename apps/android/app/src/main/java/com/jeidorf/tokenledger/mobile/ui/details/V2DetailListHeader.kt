@@ -15,10 +15,12 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
 import com.jeidorf.tokenledger.mobile.UsageDetailsPage
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
-import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.inSentence
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
+import com.jeidorf.tokenledger.mobile.pluralQuantity
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 
@@ -29,7 +31,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
  * 而它的 JVM 测试也只能断言中文。现在文本由 `V2DetailListHeader` 用资源渲染。
  */
 internal data class DetailListSummary(
-    val recordCount: String,
+    val records: Long,
     val tokenCount: String,
     val tokenMode: TokenDisplayMode,
     val cacheReuseRate: String?
@@ -47,7 +49,7 @@ internal fun detailListSummary(page: UsageDetailsPage?, mode: TokenDisplayMode):
     // 不可证明时 `cacheReuseRateLabel` 返回 null（ADR-ARCH-255），不再靠比对占位符。
     val rate = cacheReuseRateLabel(summary)
     return DetailListSummary(
-        recordCount = v2FormatNumber(summary.totalRequests),
+        records = summary.totalRequests,
         tokenCount = v2FormatTokens(tokens),
         tokenMode = mode,
         cacheReuseRate = rate
@@ -58,11 +60,12 @@ internal fun detailListSummary(page: UsageDetailsPage?, mode: TokenDisplayMode):
 @Composable
 internal fun V2DetailListHeader(palette: MobileV2Palette, summary: DetailListSummary) {
     val res = LocalContext.current.resources
-    val totals = res.getString(
-        R.string.detail_list_totals,
-        summary.recordCount,
+    val totals = res.getQuantityString(
+        R.plurals.detail_list_totals,
+        pluralQuantity(summary.records),
+        v2FormatNumber(summary.records),
         summary.tokenCount,
-        summary.tokenMode.renderLabel(res)
+        summary.tokenMode.renderTokensLabel(res).inSentence()
     )
     val cacheReuse = summary.cacheReuseRate?.let { res.getString(R.string.detail_list_cache_reuse, it) }
     FlowRow(

@@ -111,7 +111,7 @@ private fun desktopStep(facts: V2OnboardingFacts, look: TextLookup): V2Onboardin
             title,
             V2OnboardingStatus.Done,
             if (facts.machineCount > 0) {
-                look.text(R.string.onboarding_desktop_done_machines, facts.machineCount)
+                look.count(R.plurals.onboarding_desktop_done_machines, facts.machineCount, facts.machineCount)
             } else {
                 look.text(R.string.onboarding_desktop_done)
             }
@@ -160,7 +160,7 @@ private fun widgetStep(facts: V2OnboardingFacts, look: TextLookup): V2Onboarding
             V2OnboardingStepId.Widget,
             title,
             V2OnboardingStatus.Done,
-            look.text(R.string.onboarding_widget_done, facts.placedWidgets)
+            look.count(R.plurals.onboarding_widget_done, facts.placedWidgets, facts.placedWidgets)
         )
         facts.canPinWidget -> V2OnboardingStep(
             V2OnboardingStepId.Widget,

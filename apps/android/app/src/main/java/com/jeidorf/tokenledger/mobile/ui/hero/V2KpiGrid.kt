@@ -44,6 +44,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.inSentence
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 
@@ -158,14 +159,14 @@ internal fun V2KpiGrid(
         V2KpiSpec(
             res.getString(R.string.kpi_input),
             v2FormatTokens(summary.inputTokens),
-            res.getString(R.string.kpi_share_of, denominatorLabel, v2Share(summary.inputTokens, displayedTokens)),
+            res.getString(R.string.kpi_share_of, denominatorLabel.inSentence(), v2Share(summary.inputTokens, displayedTokens)),
             palette.blue,
             if (displayedTokens > 0L) (summary.inputTokens.toFloat() / safeDisplayed).coerceIn(0f, 1f) else 0f
         ),
         V2KpiSpec(
             res.getString(R.string.kpi_output),
             v2FormatTokens(summary.outputTokens),
-            res.getString(R.string.kpi_share_of, denominatorLabel, v2Share(summary.outputTokens, displayedTokens)),
+            res.getString(R.string.kpi_share_of, denominatorLabel.inSentence(), v2Share(summary.outputTokens, displayedTokens)),
             palette.green,
             if (displayedTokens > 0L) (summary.outputTokens.toFloat() / safeDisplayed).coerceIn(0f, 1f) else 0f
         ),
@@ -184,7 +185,7 @@ internal fun V2KpiGrid(
         V2KpiSpec(
             res.getString(R.string.kpi_active_models),
             v2FormatNumber(stats.models.size.toLong()),
-            res.getString(R.string.kpi_tools_in_use, stats.tools.size),
+            res.getQuantityString(R.plurals.kpi_tools_in_use, stats.tools.size, stats.tools.size),
             palette.violet
         )
     )

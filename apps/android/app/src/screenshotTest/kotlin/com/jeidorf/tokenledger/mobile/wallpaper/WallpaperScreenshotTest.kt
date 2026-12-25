@@ -8,9 +8,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.routing.RoutingReadFailure
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
 
@@ -43,8 +46,8 @@ private val LIVE_FLOWS = """
 internal enum class WallpaperPreviewKind { Playing, Lit, Offline, NoSnapshot, SignedOut, NotDeployed }
 
 /** 按场景喂给壁纸状态机，返回要画的一帧与「此刻」。 */
-private fun previewFrame(kind: WallpaperPreviewKind): Pair<WallpaperFrame, Long> {
-    val model = WallpaperModel()
+private fun previewFrame(kind: WallpaperPreviewKind, look: TextLookup): Pair<WallpaperFrame, Long> {
+    val model = WallpaperModel(look)
     fun ok(json: String) = WallpaperRead.Ok(RoutingSnapshots.parse(json), readAtElapsedMs = 0L, account = ACCOUNT)
     return when (kind) {
         WallpaperPreviewKind.Playing -> {
@@ -82,49 +85,72 @@ private fun previewFrame(kind: WallpaperPreviewKind): Pair<WallpaperFrame, Long>
 @Composable
 private fun Wallpaper(kind: WallpaperPreviewKind, dark: Boolean = true) {
     val density = LocalDensity.current.density
-    val renderer = remember(density, dark) { RoutingWallpaperRenderer(density).apply { setDark(dark) } }
-    val (frame, now) = remember(kind) { previewFrame(kind) }
+    val look = ResourceTextLookup(LocalContext.current.resources)
+    val renderer = remember(density, dark) { RoutingWallpaperRenderer(density, look).apply { setDark(dark) } }
+    val (frame, now) = remember(kind) { previewFrame(kind, look) }
     Canvas(Modifier.fillMaxSize()) {
         drawIntoCanvas { renderer.draw(it.nativeCanvas, frame, now) }
     }
 }
 
 @PreviewTest
-@Preview(name = "Wallpaper playing failover", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Wallpaper playing failover", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun WallpaperPlayingScreenshot() = Wallpaper(WallpaperPreviewKind.Playing)
 
 @PreviewTest
-@Preview(name = "Wallpaper lit reduced motion", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Wallpaper lit reduced motion", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun WallpaperLitScreenshot() = Wallpaper(WallpaperPreviewKind.Lit)
 
 @PreviewTest
-@Preview(name = "Wallpaper lit light", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7)
+@Preview(name = "Wallpaper lit light", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true, backgroundColor = 0xFFF4F5F7, locale = "zh-rCN")
 @Composable
 fun WallpaperLitLightScreenshot() = Wallpaper(WallpaperPreviewKind.Lit, dark = false)
 
 @PreviewTest
-@Preview(name = "Wallpaper lit 320", device = "spec:width=320dp,height=720dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Wallpaper lit 320", device = "spec:width=320dp,height=720dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun WallpaperLitNarrowScreenshot() = Wallpaper(WallpaperPreviewKind.Lit)
 
 @PreviewTest
-@Preview(name = "Wallpaper desktop offline", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Wallpaper desktop offline", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun WallpaperOfflineScreenshot() = Wallpaper(WallpaperPreviewKind.Offline)
 
 @PreviewTest
-@Preview(name = "Wallpaper no snapshot", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Wallpaper no snapshot", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun WallpaperNoSnapshotScreenshot() = Wallpaper(WallpaperPreviewKind.NoSnapshot)
 
 @PreviewTest
-@Preview(name = "Wallpaper signed out", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Wallpaper signed out", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun WallpaperSignedOutScreenshot() = Wallpaper(WallpaperPreviewKind.SignedOut)
 
 @PreviewTest
-@Preview(name = "Wallpaper not deployed", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C)
+@Preview(name = "Wallpaper not deployed", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
 @Composable
 fun WallpaperNotDeployedScreenshot() = Wallpaper(WallpaperPreviewKind.NotDeployed)
+
+// 平板：三列不跟着屏幕越拉越开，舞台收在正中。
+@PreviewTest
+@Preview(name = "Wallpaper lit tablet", device = "spec:width=800dp,height=1280dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "zh-rCN")
+@Composable
+fun WallpaperLitTabletScreenshot() = Wallpaper(WallpaperPreviewKind.Lit)
+
+// 英文系统：标题、状态、说明和统计都换成英文；最窄的屏上长句换行，不挤进时钟和解锁区。
+@PreviewTest
+@Preview(name = "Wallpaper lit English", device = "spec:width=390dp,height=844dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "en")
+@Composable
+fun WallpaperLitEnglishScreenshot() = Wallpaper(WallpaperPreviewKind.Lit)
+
+@PreviewTest
+@Preview(name = "Wallpaper desktop offline English 320", device = "spec:width=320dp,height=720dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "en")
+@Composable
+fun WallpaperOfflineEnglishScreenshot() = Wallpaper(WallpaperPreviewKind.Offline)
+
+@PreviewTest
+@Preview(name = "Wallpaper not deployed English 320", device = "spec:width=320dp,height=720dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = 0xFF08090C, locale = "en")
+@Composable
+fun WallpaperNotDeployedEnglishScreenshot() = Wallpaper(WallpaperPreviewKind.NotDeployed)

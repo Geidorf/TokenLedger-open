@@ -135,8 +135,11 @@ internal object SharePosterRenderer {
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 968f, 56f, 271f, 339f, BLUE, fonts.hero, tracking = -8f, horizontalScale = 1.145f)
         textTop(canvas, resources.getString(R.string.poster_effective_token), 78f, 549f, 68f, WHITE, fonts.sans700, tracking = -0.8f)
         formatShareDelta(summary.deltaPercent)?.let {
-            textTop(canvas, resources.getString(R.string.poster_vs_previous), 82f, 625f, 48f, MUTED, fonts.sans500)
-            textTop(canvas, it, 255f, 625f, 48f, MINT, fonts.hero, tracking = -0.5f)
+            val baseline = resources.getString(R.string.poster_vs_previous)
+            textTop(canvas, baseline, 82f, 625f, 48f, MUTED, fonts.sans500)
+            // 「较上期」和「vs previous」长短不一：涨幅跟在字后面，不压上去。
+            val after = maxOf(255f, 82f + paint.measureText(baseline) + 24f)
+            textTop(canvas, it, after, 625f, 48f, MINT, fonts.hero, tracking = -0.5f)
         }
         text(canvas, resources.getString(R.string.poster_period_highlight), 36f, 82f, 764f, WHITE, fonts.sans700)
         rule(canvas, 240f, 746f, 996f, 746f, Color.rgb(42, 49, 72), 2f)
@@ -196,7 +199,7 @@ internal object SharePosterRenderer {
         dashedRule(canvas, 72f, 300f, 1008f, 300f, Color.rgb(80, 80, 80), 2f, 7f)
         val active = summary.activeDays?.toString() ?: "—"
         textFitTop(canvas, active, 300f, 192f, 344f, 198f, INDIGO, fonts.hero, tracking = -5f, horizontalScale = 1.19f)
-        text(canvas, resources.getString(R.string.poster_active_days_suffix), 42f, 145f, 535f, INDIGO)
+        text(canvas, resources.getQuantityString(R.plurals.poster_active_days_suffix, summary.activeDays ?: 0), 42f, 145f, 535f, INDIGO)
         dashedRule(canvas, 455f, 315f, 455f, 555f, Color.rgb(95, 95, 95), 2f, 8f)
         textFitTop(canvas, formatCompactTokens(summary.effectiveTokens), 451f, 543f, 346f, 188f, INDIGO, fonts.hero, tracking = -5f)
         text(canvas, resources.getString(R.string.poster_effective_token), 42f, 632f, 535f, INDIGO)

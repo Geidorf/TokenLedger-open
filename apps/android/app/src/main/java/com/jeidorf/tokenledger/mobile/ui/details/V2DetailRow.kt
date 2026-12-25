@@ -1,6 +1,9 @@
 package com.jeidorf.tokenledger.mobile.ui.details
 
+import com.jeidorf.tokenledger.mobile.DashboardQuery
 import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
+import com.jeidorf.tokenledger.mobile.RangeKey
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.toolDisplayName
 import android.content.res.Resources
 
@@ -32,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -46,10 +50,9 @@ import com.jeidorf.tokenledger.mobile.LogHistoryItem
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
-import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.detailRequestCountLabel
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
-import com.jeidorf.tokenledger.mobile.formatCostForDisplay
+import com.jeidorf.tokenledger.mobile.formatCostForDisplayOrNull
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.shortTime
 import com.jeidorf.tokenledger.mobile.shouldStackDashboardHeroValues
@@ -123,9 +126,35 @@ internal fun v2DetailRowClickLabel(kind: V2DetailDialogKind, res: Resources): St
 internal fun v2DetailOpenLabel(template: String, title: String): String =
     String.format(java.util.Locale.ROOT, template, title)
 
+/** 这个查询是不是跨了几天：跨了，记录要带上日期才分得清是哪一天的。 */
+internal fun DashboardQuery.spansDays(): Boolean =
+    range != RangeKey.Today && (range != RangeKey.Custom || start != end)
+
+private val RECORD_TIME = Regex("^(\\d{4}-(\\d{2}-\\d{2}))[T ](\\d{2}:\\d{2})(?::\\d{2}(?:\\.\\d+)?)?(.*)$")
+
+/** 一行记录的时间：只看一天时写钟点，跨了几天就带上日期。照云端记的写，不换算成手机时间。 */
+internal fun recordTime(timestamp: String, spansDays: Boolean, fallback: String): String =
+    RECORD_TIME.find(timestamp.trim())?.takeIf { spansDays }?.let { "${it.groupValues[2]} ${it.groupValues[3]}" }
+        ?: shortTime(timestamp, fallback)
+
+/** 详情里的完整时间：日期与钟点，云端带了时区就跟着写出来；认不出的原样给。 */
+internal fun recordFullTime(timestamp: String): String =
+    RECORD_TIME.find(timestamp.trim())?.let { match ->
+        val (_, day, _, clock, zone) = match.groupValues
+        listOf(day, clock, zone.trim()).filter(String::isNotEmpty).joinToString(" ")
+    } ?: timestamp
+
 // 列表与弹窗共用一份可见文本。隐藏时连读屏树都不构造费用节点。
-internal fun detailCostText(cost: Double?, masked: Boolean, currency: CurrencyUnit, exchangeRate: Double): String? =
-    if (masked) null else formatCostForDisplay(cost, exchangeRate, currency = currency, precision = CostPrecision.Record)
+internal fun detailCostText(
+    cost: Double?,
+    masked: Boolean,
+    currency: CurrencyUnit,
+    exchangeRate: Double,
+    unavailable: String
+): String? = when {
+    masked -> null
+    else -> formatCostForDisplayOrNull(cost, exchangeRate, currency = currency, precision = CostPrecision.Record) ?: unavailable
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -134,6 +163,7 @@ internal fun V2DetailRow(
     detail: LogHistoryItem,
     tokenDisplayMode: TokenDisplayMode,
     granularity: String = "hour",
+    spansDays: Boolean = false,
     onFilterSession: ((String) -> Unit)? = null
 ) {
     val res = LocalContext.current.resources
@@ -142,7 +172,9 @@ internal fun V2DetailRow(
     val costMasked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val exchangeRate = LocalCnyExchangeRate.current
-    val cost = remember(detail.cost, costMasked, currency, exchangeRate) { detailCostText(detail.cost, costMasked, currency, exchangeRate) }
+    val cost = remember(detail.cost, costMasked, currency, exchangeRate, res) {
+        detailCostText(detail.cost, costMasked, currency, exchangeRate, res.getString(R.string.common_unavailable))
+    }
     val total = displayedHistoryTokenCount(tokenDisplayMode, detail)
     val compactTotal = remember(total) { v2FormatTokens(total) }
     val requestLabel = remember(detail.requests, res) {
@@ -166,7 +198,7 @@ internal fun V2DetailRow(
                     }
                     Column(Modifier.semantics(mergeDescendants = true) { }) {
                         Text(
-                            res.getString(R.string.sources_secondary_tokens, tokenDisplayMode.renderLabel(res)),
+                            tokenDisplayMode.renderTokensLabel(res),
                             color = palette.muted,
                             style = LedgerType.meta
                         )
@@ -189,7 +221,7 @@ internal fun V2DetailRow(
                     cost?.let { DetailField(palette, res.getString(R.string.detail_field_cost), it) }
                     HorizontalDivider(color = palette.divider)
                     // 保留原始桶日期和时区；不把云端时间无提示地换算成手机时间。
-                    DetailField(palette, res.getString(R.string.detail_field_time), detail.timestamp)
+                    DetailField(palette, res.getString(R.string.detail_field_time), recordFullTime(detail.timestamp))
                     DetailField(palette, res.getString(R.string.detail_field_tool), toolName)
                     DetailField(palette, res.getString(R.string.detail_field_model), detail.model)
                     DetailField(palette, res.getString(R.string.detail_field_device), detail.machineId)
@@ -255,7 +287,7 @@ internal fun V2DetailRow(
                 Text(
                     res.getString(
                         R.string.detail_time_and_device,
-                        shortTime(detail.timestamp, res.getString(R.string.detail_current_progress)),
+                        recordTime(detail.timestamp, spansDays, res.getString(R.string.detail_current_progress)),
                         detail.machineId
                     ),
                     color = palette.muted,
@@ -335,6 +367,6 @@ private fun DetailField(palette: MobileV2Palette, label: String, value: String) 
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, modifier = Modifier.padding(end = LedgerSpace.sm), color = palette.muted, style = LedgerType.body)
-        Text(value.ifBlank { VALUE_UNAVAILABLE }, color = palette.text, style = LedgerType.label)
+        Text(value.ifBlank { stringResource(R.string.common_unavailable) }, color = palette.text, style = LedgerType.label)
     }
 }

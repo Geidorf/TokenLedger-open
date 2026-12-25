@@ -110,8 +110,12 @@ internal fun quickTileContent(
  * 看得见的两行，免得念两遍；更早的系统没有 `stateDescription`，就把完整的那段（含今日费用，
  * 已按「隐藏费用」处理）放在这里，否则副行不再带的费用在这些系统上就读不到了。
  */
-internal fun quickTileContentDescription(content: QuickTileContent, sdkInt: Int): String =
-    if (sdkInt >= 30) listOfNotNull(content.label, content.subtitle).joinToString("，") else content.stateDescription
+internal fun quickTileContentDescription(content: QuickTileContent, sdkInt: Int, look: TextLookup): String =
+    if (sdkInt >= 30) {
+        listOfNotNull(content.label, content.subtitle).joinToString(look.text(R.string.a11y_list_separator))
+    } else {
+        content.stateDescription
+    }
 
 /** 最紧的窗口：行已经最紧的在前（[WidgetQuotaBarRow] 的列表顺序），先取正常窗口，没有再取历史窗口。 */
 internal fun tightestQuotaRow(rows: List<WidgetQuotaBarRow>): WidgetQuotaBarRow? =

@@ -46,7 +46,20 @@ internal fun TokenDisplayMode.renderLabel(res: android.content.res.Resources): S
     }
 )
 
+/** 「有效 Token」「含缓存 Token」：口径名连着单位说。英文两种说法语序不同，所以各有一句整的，不在代码里接。 */
+internal fun TokenDisplayMode.renderTokensLabel(res: android.content.res.Resources): String = res.getString(
+    when (this) {
+        TokenDisplayMode.Effective -> R.string.token_label_effective
+        TokenDisplayMode.All -> R.string.token_label_all
+    }
+)
 
+/** 名字放进句子中间：英文首字母小写（「Switch to effective tokens」），USD 这类缩写原样；中文没有这回事。 */
+internal fun String.inSentence(): String =
+    if (length > 1 && this[0].isUpperCase() && this[1].isLowerCase()) replaceFirstChar { it.lowercaseChar() } else this
+
+/** 词单独起头时首字母大写；跟在「·」后面或句子里照资源里的小写。 */
+internal fun String.atLineStart(): String = replaceFirstChar { it.uppercaseChar() }
 
 
 internal enum class DashboardLayoutMode { Compact, Standard }

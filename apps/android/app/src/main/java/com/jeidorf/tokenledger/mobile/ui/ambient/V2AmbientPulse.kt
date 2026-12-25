@@ -35,7 +35,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
-import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
@@ -164,7 +164,7 @@ internal fun V2AmbientPulse(
         }
         V2AmbientMetricTriple(palette, stats, profile, Modifier.fillMaxWidth())
         Text(
-            "${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
+            "${LocalContext.current.resources.getString(state.query.range.labelRes)} · ${tokenDisplayMode.renderTokensLabel(LocalContext.current.resources)} · ${ambientCadenceLabel(profile, LocalContext.current.resources)}",
             color = palette.faint,
             fontSize = AmbientFont.small
         )

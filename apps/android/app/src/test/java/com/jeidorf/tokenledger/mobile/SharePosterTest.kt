@@ -232,6 +232,26 @@ class SharePosterTest {
         assertEquals(listOf("22:00", "23:00"), summary.points.map { it.bucket })
         assertFalse(summary.points.last().inProgress)
         assertEquals("2026年7月14日—2026年7月14日", summary.periodLabel)
+        val english = buildShareSummary(custom, RangeKey.Custom, costMasked = false, generatedAt, look = resourceTexts("values-en"))
+        assertEquals("7/14/2026 – 7/14/2026", english.periodLabel)
+    }
+
+    /** 年月日的次序各语言不同，由资源里的占位符序号决定：英文是月、日、年，每一种周期都要对。 */
+    @Test
+    fun periodDatesFollowTheOrderOfTheLanguage() {
+        fun periods(dir: String) = listOf(RangeKey.Today, RangeKey.Week, RangeKey.Month, RangeKey.Year, RangeKey.All).map { range ->
+            val stats = requireNotNull(ledgerSnapshotFixture(range).data)
+            buildShareSummary(stats, range, costMasked = false, generatedAt, look = resourceTexts(dir)).periodLabel
+        }
+
+        assertEquals(
+            listOf("2026年7月15日", "7月13日—7月15日", "2026年7月 · 截至15日", "2026年 · 截至7月15日", "累计至 2026年7月15日"),
+            periods("values")
+        )
+        assertEquals(
+            listOf("7/15/2026", "7/13 – 7/15", "7/2026 · through 7/15", "2026 · through 7/15", "All time through 7/15/2026"),
+            periods("values-en")
+        )
     }
 
     @Test

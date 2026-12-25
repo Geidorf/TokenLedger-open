@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -15,7 +16,9 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.toSize
 import com.android.tools.screenshot.PreviewTest
 import java.time.Instant
 
@@ -38,9 +41,17 @@ private fun ControlStateFixture(state: ChartQuotaControlState) {
                     (node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.contains(label) ||
                         node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == label })
             }
-            val b = node.boundsInRoot
+            // 页签条放不下就横向滚动（§4.3）：没滚到的那几格不必在屏上，够大、滚得过去就按得着；别的一律整个在视口里。
+            val scrollable = (node.parent?.config?.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f
+            val b = if (scrollable) Rect(node.positionInRoot, node.size.toSize()) else node.boundsInRoot
+            val viewport = Rect(0f, 0f, 320 * density.density, 640 * density.density)
             check(b.width >= 48 * density.density - .5f && b.height >= 48 * density.density - .5f) { "$label $b" }
-            check(b.left >= 0 && b.top >= 0 && b.right <= 320 * density.density && b.bottom <= 640 * density.density) { "$label outside viewport: $b" }
+            check(b.top >= 0 && b.bottom <= viewport.bottom && (scrollable || b.left >= 0 && b.right <= viewport.right)) {
+                "$label outside viewport: $b"
+            }
+            if (scrollable && node.config.getOrNull(SemanticsProperties.Selected) == true) {
+                check(b == node.boundsInRoot) { "$label 选中了却没整个滚进来: $b / ${node.boundsInRoot}" }
+            }
             println("C_R2_ROOT|${state.name}|$scale|$index|${b.left},${b.top},${b.width},${b.height}")
         }
     }) {
@@ -95,9 +106,9 @@ private fun SemanticFixture(kind: String) {
                 val old = windows.single { it.contains("，每周额度，") }
                 // A-Q2：额度一律整数，可用 = 100 − round(已用 27.5) = 72。
                 check(fresh.startsWith("Codex 订阅额度，") && fresh.contains("数据新鲜") && fresh.contains("可用 72%") &&
-                    fresh.contains("更新于 2026-09-07 09:59:50 +08:00")) { all.toString() }
+                    fresh.contains("4 小时后重置，更新于 09-07 09:59")) { all.toString() }
                 check(old.startsWith("Codex 订阅额度，") && old.contains("历史数据") && old.contains("可用 72%") &&
-                    old.contains("更新于 2026-09-06 09:00:00 +08:00")) { all.toString() }
+                    old.contains("4 小时后重置，更新于 09-06 09:00")) { all.toString() }
             }
             "normal" -> {
                 check(text.contains("预估费用") && text.contains("本期") && text.contains("上期"))
@@ -138,10 +149,10 @@ private fun SemanticFixture(kind: String) {
                 check((text + unmergedText + all + unmergedDescriptions).none { it.contains("12.34") || it.contains("6.78") })
             }
             "details" -> {
-                listOf("重置 4 小时后",
+                listOf("4 小时后重置",
                     "查看诊断信息").forEach { expected -> check(unmergedText.any { it.contains(expected) }) { "$expected / $unmergedText" } }
-                // 精简后的详情把完整时间集中到诊断展开，窗口读屏仍保留观测时间。
-                check(all.any { it.startsWith("Codex 订阅额度，") && it.contains("09:59") }) { all.toString() }
+                // 精简后的详情把完整时间集中到诊断展开；窗口读屏和屏上同一句重置时间，仍保留观测时间。
+                check(all.any { it.startsWith("Codex 订阅额度，") && it.contains("4 小时后重置，更新于 09-07 09:59") }) { all.toString() }
                 check(unmergedText.none { it.contains("抓取／读取") || it.contains("本机缓存") })
                 check(all.contains("Codex 订阅额度 详情"))
                 check((text + unmergedText + all + unmergedDescriptions).none { it.contains("/Users/private") || it.contains("token-secret") })
@@ -159,7 +170,7 @@ private fun SemanticFixture(kind: String) {
             else -> ChartQuotaPreviewSurface.Quota
         }
         // 额度重置写的是相对时间，夹具写的是绝对时间戳——不把「现在」钉死，同一份夹具
-        // 每过一小时就渲染出不同的字（实测 `重置 4 小时后` → `3 小时后`），参考图会自己变红。
+        // 每过一小时就渲染出不同的字（实测 `4 小时后重置` → `3 小时后重置`），参考图会自己变红。
         CompositionLocalProvider(LocalLedgerNow provides { FIXED_NOW }) {
             V2ChartQuotaPreviewContent(surface, stats,
                 metric = if(kind in listOf("trend", "normal", "empty", "missing", "masked")) ReportMetricMode.Cost else ReportMetricMode.Tokens,

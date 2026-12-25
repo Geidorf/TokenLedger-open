@@ -44,6 +44,15 @@ class WallpaperTimelineTest {
     }
 
     @Test
+    fun theDotFadesInAndOutInsteadOfPopping() {
+        assertEquals(0f, WallpaperTimeline.dotAlpha(0f, failed = false), 0f)
+        assertEquals(1f, WallpaperTimeline.dotAlpha(0.5f, failed = false), 0f)
+        assertEquals(1f, WallpaperTimeline.dotAlpha(0.85f, failed = false), 0f)
+        assertEquals(0f, WallpaperTimeline.dotAlpha(1f, failed = false), 0f)
+        assertEquals("a refused one is gone by the time it has bounced back", 0.5f, WallpaperTimeline.dotAlpha(0.9f, failed = true), 0.001f)
+    }
+
+    @Test
     fun lingerLastsTwelveSeconds() {
         assertTrue(WallpaperTimeline.lit(1_000, 1_000))
         assertTrue(WallpaperTimeline.lit(1_000, 12_999))
@@ -57,6 +66,7 @@ class WallpaperTimelineTest {
         assertNull(FramePacer.nextFrameDelay(idle))
         assertEquals(FramePacer.PLAYING_FRAME_MS, FramePacer.nextFrameDelay(idle.copy(playing = true, inflight = true)))
         assertEquals(FramePacer.INFLIGHT_FRAME_MS, FramePacer.nextFrameDelay(idle.copy(inflight = true)))
+        assertEquals("nodes slide at the full rate", FramePacer.MOVING_FRAME_MS, FramePacer.nextFrameDelay(idle.copy(moving = true, inflight = true)))
         assertEquals(5_001L, FramePacer.nextFrameDelay(idle.copy(nextLingerEndMs = 5_000)))
         assertNull("hidden never schedules", FramePacer.nextFrameDelay(idle.copy(visible = false, playing = true)))
         assertEquals(

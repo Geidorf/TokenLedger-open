@@ -154,6 +154,9 @@
     <string name="settings_open_fullscreen">进入全屏摆件</string>
     <string name="token_mode_effective">有效</string>
     <string name="token_mode_all">含缓存</string>
+    <string name="token_label_effective">有效 Token</string>
+    <string name="token_label_all">含缓存 Token</string>
+    <string name="interface_language">zh</string>
     <string name="tool_unnamed">未命名工具</string>
     <string name="sources_tool_distribution">工具分布</string>
     <string name="sources_no_tools">暂无工具来源</string>
@@ -169,16 +172,13 @@
     <string name="sources_switch_metric">切换排序指标</string>
     <string name="sources_estimated_cost">预估费用</string>
     <string name="sources_switch_currency">切换币种</string>
-    <string name="sources_kind_models">模型</string>
-    <string name="sources_kind_tools">工具</string>
-    <string name="sources_summary">%1$d 个%2$s · %3$s 条记录 · %4$s</string>
+    <string name="entity_kind_source">来源</string>
     <string name="sources_summary_masked">费用已隐藏 · 按名称列出</string>
     <string name="sources_summary_sorted_cost">按费用排序</string>
     <string name="sources_summary_sorted_usage">按用量排序</string>
     <string name="sources_empty">当前范围没有来源数据</string>
     <string name="sources_collapse">收起</string>
     <string name="sources_show_all_count">查看全部 %1$d 项</string>
-    <string name="sources_row_note">%1$s · %2$s 条记录</string>
     <string name="sources_secondary_tokens">%1$s Token</string>
     <string name="models_distribution">模型分布</string>
     <string name="models_sources">模型来源 ⇄</string>
@@ -189,9 +189,10 @@
     <string name="models_current_tool">当前工具：%1$s</string>
     <string name="models_reset">重置</string>
     <string name="models_cache_extra">缓存另计 %1$s</string>
-    <string name="models_row_note">%1$s · %2$s · %3$s 条记录</string>
     <string name="models_accessibility_tokens">%1$s 有效 Token</string>
-    <string name="models_accessibility_note">%1$s，缓存另计 %2$s，%3$s 条记录</string>
+    <plurals name="models_accessibility_note">
+        <item quantity="other">%1$s，缓存另计 %2$s，%3$s 条记录</item>
+    </plurals>
     <string name="models_empty">当前范围没有模型数据。</string>
     <string name="models_show_all">查看全部 %1$d 个模型</string>
     <string name="share_hidden">占比已隐藏</string>
@@ -215,11 +216,13 @@
     <string name="entity_load_more_failed">加载更多失败</string>
     <string name="entity_retry_load_more">重试加载更多</string>
     <string name="entity_estimated_cost">预估费用</string>
-    <string name="entity_legend_current">当前周期 · 有效</string>
-    <string name="entity_legend_previous">上一周期 · 有效</string>
+    <string name="entity_legend_current">本期 · 有效</string>
+    <string name="entity_legend_previous">上期 · 有效</string>
     <string name="entity_context">关键上下文</string>
     <string name="entity_active_days">活跃日</string>
-    <string name="entity_active_days_value">%1$d 天</string>
+    <plurals name="entity_active_days_value">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
     <string name="entity_peak">峰值</string>
     <string name="entity_devices">设备</string>
     <string name="entity_peak_time">峰值时间</string>
@@ -227,7 +230,6 @@
     <string name="entity_last_seen">最近记录</string>
     <string name="entity_machine_label">设备 · %1$s</string>
     <string name="common_unavailable">不可得</string>
-    <string name="entity_records">%1$s 条记录</string>
     <string name="entity_tokens_unavailable">Token 不可得</string>
     <string name="quota_details_expanded">详情已展开</string>
     <string name="quota_details_collapsed">详情已收起</string>
@@ -265,17 +267,21 @@
     <string name="composition_a11y">%1$s Token 构成，%2$s</string>
     <string name="composition_empty">暂无 Token 构成</string>
     <string name="composition_legend">%1$s %2$s</string>
-    <string name="kpi_input">输入 Tokens</string>
-    <string name="kpi_output">输出 Tokens</string>
-    <string name="kpi_cached">缓存 Tokens</string>
+    <string name="kpi_input">输入 Token</string>
+    <string name="kpi_output">输出 Token</string>
+    <string name="kpi_cached">缓存 Token</string>
     <string name="kpi_share_of">占%1$s %2$s</string>
     <string name="kpi_share_of_all">占全部 %1$s</string>
     <string name="kpi_hit">%1$s 命中</string>
     <string name="kpi_active_models">活跃模型</string>
-    <string name="kpi_tools_in_use">%1$d 个工具在用</string>
+    <plurals name="kpi_tools_in_use">
+        <item quantity="other">%1$d 个工具在用</item>
+    </plurals>
     <string name="chart_legend_less">少</string>
     <string name="chart_legend_more">多</string>
-    <string name="detail_list_totals">%1$s 条记录 · %2$s %3$s Token</string>
+    <plurals name="detail_list_totals">
+        <item quantity="other">%1$s 条记录 · %2$s %3$s</item>
+    </plurals>
     <string name="detail_list_cache_reuse">缓存复用 %1$s</string>
     <string name="detail_search_hint">搜索工具、模型、设备或会话</string>
     <string name="detail_search_a11y">搜索消耗明细，支持工具、模型、设备或会话</string>
@@ -300,7 +306,9 @@
     <string name="me_account_title_restoring">正在恢复登录</string>
     <string name="me_account_title_signed_out">未登录</string>
     <string name="me_account_status_signed_in">已登录</string>
-    <string name="me_account_status_devices">已登录 · %1$d 台设备</string>
+    <plurals name="me_account_status_devices">
+        <item quantity="other">已登录 · %1$d 台设备</item>
+    </plurals>
     <string name="me_account_status_restoring">稍候</string>
     <string name="me_account_status_signed_out">登录后读取桌面端同步的数据</string>
     <string name="me_sync_loading">正在读取</string>
@@ -322,6 +330,7 @@
     <string name="me_widget_placed">%1$d 个</string>
     <string name="me_widget_add">添加</string>
     <string name="nav_all_devices">全部设备</string>
+    <string name="nav_open_filter">打开筛选</string>
     <string name="capability_stable">稳定来源</string>
     <string name="capability_plan_dependent">计划相关</string>
     <string name="capability_experimental">增强来源</string>
@@ -353,7 +362,9 @@
     <string name="trend_switch_to">切换为%1$s</string>
     <string name="trend_switch_currency_to">切换币种为%1$s</string>
     <string name="trend_cost_a11y">当前预估费用 %1$s，点击切换币种</string>
-    <string name="trend_comparison_with_records">%1$s · 记录数 %2$s</string>
+    <plurals name="trend_comparison_with_records">
+        <item quantity="other">%1$s · 记录数 %2$s</item>
+    </plurals>
     <string name="trend_current">本期</string>
     <string name="trend_previous">上期</string>
     <string name="trend_current_range">本期 %1$s → %2$s</string>
@@ -394,6 +405,7 @@
     <string name="common_unknown">未知</string>
     <string name="quota_a11y_updated">更新于 %1$s</string>
     <string name="a11y_list_separator">，</string>
+    <string name="list_name_separator">、</string>
     <string name="rhythm_state_loading">正在读取活动节律…</string>
     <string name="rhythm_state_signed_out">登录后可查看活动节律。</string>
     <string name="rhythm_failure_not_deployed">云端还没开通活动节律，更新云端数据库后这里会显示。</string>
@@ -412,23 +424,35 @@
     <string name="rhythm_hours_prefix">有用量的时段：</string>
     <string name="rhythm_hour_usage">%1$d 点 %2$s</string>
     <string name="rhythm_hours_separator">、</string>
-    <string name="rhythm_busiest_weekday">周%1$s用得最多 · 颜色越深 Token 越多</string>
+    <string name="rhythm_busiest_weekday">周%1$s用得最多 · 颜色越浓 Token 越多</string>
     <string name="rhythm_weekday_total">周%1$s，合计 %2$s 有效 Token；</string>
     <string name="rhythm_cloud_note">活动节律按小时汇总。会话、账号与平均 Context 构成需要在桌面开启对应同步；云端不包含逐条请求内容。</string>
-    <string name="rhythm_models">模型</string>
     <string name="rhythm_title">活动节律</string>
     <string name="rhythm_range">%1$s – %2$s</string>
     <string name="rhythm_range_truncated">%1$s – %2$s · 仅统计最近 731 天</string>
     <string name="rhythm_effective_tokens">有效 Token</string>
-    <string name="rhythm_summary_counts">%1$s 条记录 · 活跃 %2$d 天 · %3$d 个 Agent · %4$d 个模型</string>
+    <plurals name="rhythm_active_days">
+        <item quantity="other">活跃 %1$d 天</item>
+    </plurals>
     <string name="rhythm_hour_a11y">24 小时分布，最忙 %1$d 点到 %2$d 点，%3$s 有效 Token；%4$s</string>
     <string name="rhythm_hour_title">一天里的时段</string>
     <string name="rhythm_busiest_hour">最忙 %1$s:%2$s–%3$s:%4$s · %5$s Token</string>
     <string name="rhythm_weekday_title">星期 × 时段</string>
-    <string name="rhythm_ranking_by">按%1$s</string>
-    <string name="rhythm_ranking_count">%1$d 个%2$s · 有效 Token</string>
+    <string name="rhythm_by_agent">按 Agent</string>
+    <string name="rhythm_by_model">按模型</string>
+    <plurals name="rhythm_agents_count">
+        <item quantity="other">%1$d 个 Agent · 有效 Token</item>
+    </plurals>
+    <plurals name="rhythm_models_count">
+        <item quantity="other">%1$d 个模型 · 有效 Token</item>
+    </plurals>
     <string name="rhythm_ranking_row_a11y">%1$s，%2$s 有效 Token，占 %3$s</string>
-    <string name="rhythm_ranking_more">另有 %1$d 个%2$s</string>
+    <plurals name="rhythm_agents_more">
+        <item quantity="other">另有 %1$d 个 Agent</item>
+    </plurals>
+    <plurals name="rhythm_models_more">
+        <item quantity="other">另有 %1$d 个模型</item>
+    </plurals>
     <string name="dimensions_failure_not_deployed">云端还没开通会话与构成数据，更新云端数据库后这里会显示。</string>
     <string name="dimensions_failure_unauthorized">登录已过期，回到概览下拉刷新后再看。</string>
     <string name="dimensions_failure_bad_format">云端返回的会话数据格式不对，暂时无法显示。</string>
@@ -437,9 +461,15 @@
     <string name="dimensions_desktop_hint">在桌面「设置 › 数据与帮助」打开对应的云端同步后，这里会显示。</string>
     <string name="dimensions_sessions_title">会话排行</string>
     <string name="dimensions_metric_effective">按有效 Token</string>
-    <string name="dimensions_sessions_count">%1$s 个会话 · 按有效 Token</string>
-    <string name="dimensions_sessions_hidden">另有 %1$s 个会话</string>
-    <string name="dimensions_sessions_truncated">有 %1$d 天会话太多，只上传了当天最大的 500 个</string>
+    <plurals name="dimensions_sessions_count">
+        <item quantity="other">%1$s 个会话 · 按有效 Token</item>
+    </plurals>
+    <plurals name="dimensions_sessions_hidden">
+        <item quantity="other">另有 %1$s 个会话</item>
+    </plurals>
+    <plurals name="dimensions_sessions_truncated">
+        <item quantity="other">有 %1$d 天会话太多，只上传了当天最大的 500 个</item>
+    </plurals>
     <string name="dimensions_sessions_multi_device">同一会话在不同设备上分开计</string>
     <string name="dimensions_notes_separator">；</string>
     <string name="dimensions_notice_filtered_accounts">云端的账号数据没有按工具或模型拆分，当前工具或模型筛选下不可得，清除筛选后可见。</string>
@@ -449,10 +479,11 @@
     <string name="dimensions_date_pattern">M月d日</string>
     <string name="dimensions_accounts_label">账号数据</string>
     <string name="dimensions_other">其他</string>
-    <string name="dimensions_session_records">%1$s 条</string>
     <string name="dimensions_providers_title">账号用量</string>
     <string name="dimensions_providers_metric">按有效 Token（输入 + 输出）</string>
-    <string name="dimensions_providers_count">%1$s 条经网关记录 · 按有效 Token（输入 + 输出）</string>
+    <plurals name="dimensions_providers_count">
+        <item quantity="other">%1$s 条经网关记录 · 按有效 Token（输入 + 输出）</item>
+    </plurals>
     <string name="dimensions_providers_empty">云端还没有可显示的账号数据。</string>
     <string name="dimensions_accounts_retention">云端只保留最近 %1$d 天，%2$s之前没有数据</string>
     <string name="dimensions_accounts_retention_short">云端保留最近 %1$d 天</string>
@@ -460,7 +491,6 @@
     <string name="dimensions_cost_unavailable">费用不可得</string>
     <string name="dimensions_cost_hidden">费用已隐藏</string>
     <string name="dimensions_cost">费用 %1$s</string>
-    <string name="dimensions_records">%1$s 条记录</string>
     <string name="dimensions_tokens_input">输入 %1$s</string>
     <string name="dimensions_tokens_output">输出 %1$s</string>
     <string name="dimensions_cache_read">缓存读 %1$s</string>
@@ -472,7 +502,9 @@
     <string name="context_slice_tool_results">工具结果</string>
     <string name="context_slice_attachments">附件</string>
     <string name="dimensions_context_title">平均 Context 构成</string>
-    <string name="dimensions_context_subtitle">%1$s 条经网关记录 · 平均输入约 %2$s Token</string>
+    <plurals name="dimensions_context_subtitle">
+        <item quantity="other">%1$s 条经网关记录 · 平均输入约 %2$s Token</item>
+    </plurals>
     <string name="dimensions_context_empty">这些请求没有记下构成大小。</string>
     <string name="dimensions_context_slice_a11y">%1$s，平均 %2$s，占 %3$s</string>
     <string name="dimensions_context_footnote">只统计经桌面网关、记下了构成的请求；大小按字节，Token 为估算</string>
@@ -514,10 +546,14 @@
     <string name="common_selected">已选择</string>
     <string name="nav_switch_to">切换到%1$s</string>
     <string name="onboarding_view_steps">查看接入步骤</string>
-    <string name="calendar_month_value">%1$d月</string>
+    <string name="calendar_month_pattern">M月</string>
     <string name="ambient_waiting_snapshot">等待可验证的看板快照</string>
-    <string name="heatmap_global_active_a11y">全局活跃日历，%1$d 个活跃日期</string>
-    <string name="heatmap_consumption_a11y">消耗日历热力图，最近 %1$d 周，%2$d 个活跃日期，峰值 %3$s</string>
+    <plurals name="heatmap_global_active_a11y">
+        <item quantity="other">全局活跃日历，%1$d 个活跃日期</item>
+    </plurals>
+    <plurals name="heatmap_consumption_a11y">
+        <item quantity="other">消耗日历热力图，最近 %1$d 周，%2$d 个活跃日期，峰值 %3$s</item>
+    </plurals>
     <string name="heatmap_active_tokens">%1$s · 活跃</string>
     <string name="heatmap_no_consumption">无消耗</string>
     <string name="heatmap_open_day">查看当天</string>
@@ -538,7 +574,9 @@
     <string name="quota_observed_unknown">观测时间未知</string>
     <string name="quota_history_expanded">历史数据已展开</string>
     <string name="quota_history_collapsed">历史数据已收起</string>
-    <string name="quota_history_a11y">历史数据，%1$d 个来源，最近观测 %2$s</string>
+    <plurals name="quota_history_a11y">
+        <item quantity="other">历史数据，%1$d 个来源，最近观测 %2$s</item>
+    </plurals>
     <string name="quota_history_title">历史数据 · %1$d</string>
     <string name="quota_last_observed_at">最近观测 %1$s</string>
     <string name="quota_pace_note">竖线是按时间匀速用完时此刻应剩的位置，条比它短就是用快了。</string>
@@ -556,7 +594,6 @@
     <string name="top_status_compat">兼容模式 · 部分洞察不可用</string>
     <string name="calendar_day_review">%1$s 当天复盘</string>
     <string name="calendar_return_to_view">返回原视图</string>
-    <string name="calendar_review_counts">%1$s 条记录 · %2$d 个模型 · %3$d 个工具</string>
     <string name="calendar_pick_day">查看某一天</string>
     <string name="hero_capsule_new">新增</string>
     <string name="hero_capsule_missing">基线缺失</string>
@@ -572,7 +609,9 @@
     <string name="hero_unit_hours">%1$s 小时</string>
     <string name="hero_unit_days">%1$s 天</string>
     <string name="hero_note_streak">连续 %1$d 天</string>
-    <string name="hero_note_streak_open">≥ %1$d 天</string>
+    <plurals name="hero_note_streak_open">
+        <item quantity="other">≥ %1$d 天</item>
+    </plurals>
     <string name="hero_note_cache_read">缓存读 %1$s</string>
     <string name="hero_note_baseline">%1$s %2$s</string>
     <string name="ambient_quota_available">可用</string>
@@ -581,12 +620,16 @@
     <string name="ambient_quota_history_updated">历史数据 · 更新于 %1$s</string>
     <string name="ambient_quota_status_updated">%1$s · 更新于 %2$s</string>
     <string name="ambient_quota_label">额度</string>
-    <string name="ambient_quota_label_hidden">额度 · 另有 %1$d 个来源</string>
+    <plurals name="ambient_quota_label_hidden">
+        <item quantity="other">额度 · 另有 %1$d 个来源</item>
+    </plurals>
     <string name="ambient_quota_pending">额度待同步</string>
     <string name="ambient_quota_unsynced_note">未同步不代表 0%</string>
     <string name="ambient_quota_loading">额度加载中</string>
     <string name="ambient_quota_empty">暂无可绘制的额度窗口</string>
-    <string name="ambient_quota_hidden_windows">另有 %1$d 个窗口未显示</string>
+    <plurals name="ambient_quota_hidden_windows">
+        <item quantity="other">另有 %1$d 个窗口未显示</item>
+    </plurals>
     <string name="ambient_quota_updated">更新 · %1$s</string>
     <string name="ambient_period_same">同期</string>
     <string name="ambient_metric_input">输入</string>
@@ -647,12 +690,16 @@
     <string name="widget_form_eink_a11y">墨水屏预览</string>
     <string name="widget_date_pattern">M 月 d 日 EEEE</string>
     <string name="widget_quota_unsynced">额度未同步 · 不代表 0%</string>
-    <string name="widget_more_sources">另有 %1$d 个订阅来源</string>
+    <plurals name="widget_more_sources">
+        <item quantity="other">另有 %1$d 个订阅来源</item>
+    </plurals>
     <string name="widget_quota_empty">暂无可绘制的额度窗口 · 未同步不代表 0%</string>
     <string name="widget_fullscreen_sources">全屏共 %1$d 个订阅来源 · 预览只放 %2$d 格</string>
     <string name="widget_range_snapshot">%1$s快照</string>
-    <string name="widget_token_mode_hint">%1$s Token · 点击切换</string>
-    <string name="widget_quota_hidden_windows">另有 %1$d 个额度窗口未显示</string>
+    <string name="widget_token_mode_hint">%1$s · 点击切换</string>
+    <plurals name="widget_quota_hidden_windows">
+        <item quantity="other">另有 %1$d 个额度窗口未显示</item>
+    </plurals>
     <string name="widget_percent_available">%1$d%% 可用</string>
     <string name="widget_available_percent">可用 %1$d%%</string>
     <string name="widget_mode_multi_ring">额度圆环</string>
@@ -682,7 +729,9 @@
     <string name="widget_enlarge">请放大</string>
     <string name="widget_enlarge_for_combo">请放大以同时显示消耗与额度</string>
     <string name="widget_enlarge_for_bars">请放大以显示额度条</string>
-    <string name="widget_hidden_sources">+%1$d 来源</string>
+    <plurals name="widget_hidden_sources">
+        <item quantity="other">+%1$d 来源</item>
+    </plurals>
     <string name="widget_range_effective_tokens">%1$s有效 Token</string>
     <string name="widget_dated_effective_tokens">%1$s 有效 Token</string>
     <string name="widget_usage_until">截至 %1$s</string>
@@ -752,6 +801,7 @@
     <string name="share_poster_preview_916_a11y">%1$s完整 9 比 16 预览</string>
     <string name="share_fullscreen_preview_a11y">%1$s全屏大图预览，可双指或双击缩放并拖动</string>
     <string name="share_fullscreen_caption">%1$s · %2$d × %3$d · %4$s×</string>
+    <string name="share_caption">%1$s · %2$s 有效 Token · 来自 TokenLedger</string>
     <string name="share_chooser_title">分享 TokenLedger 周期总结</string>
     <string name="share_generate_title">生成周期总结</string>
     <string name="share_generate_subtitle">按屏幕比例生成高清海报。</string>
@@ -781,7 +831,9 @@
     <string name="poster_period_highlight">本期高光</string>
     <string name="poster_active">活跃</string>
     <string name="poster_days_value">%1$d 天</string>
-    <string name="poster_active_days_suffix">个活跃日</string>
+    <plurals name="poster_active_days_suffix">
+        <item quantity="other">个活跃日</item>
+    </plurals>
     <string name="poster_net_cache_saved">缓存净节省</string>
     <string name="poster_top_tool">主力工具</string>
     <string name="poster_top_model">主力模型</string>
@@ -818,6 +870,8 @@
     <string name="widget_range_month">本月</string>
     <string name="share_period_milestone">里程碑</string>
     <string name="ambient_glance_a11y">一瞥模式。%1$s%2$s Token %3$s，%4$s</string>
+    <string name="ambient_glance_caption">%1$s · %2$s · 更新 %3$s</string>
+    <string name="ambient_effective_change">有效 %1$s</string>
     <string name="widget_usage_description">%1$s %2$s，预估费用 %3$s，更新于%4$s</string>
     <string name="widget_available_value">可用 %1$s</string>
     <string name="widget_stale_value">历史 %1$s</string>
@@ -856,17 +910,27 @@
     <string name="share_period_custom_span">%1$d年%2$d月%3$d日—%4$d年%5$d月%6$d日</string>
     <string name="share_highlight_today_peak">今天的协作峰值出现在 %1$s</string>
     <string name="share_highlight_today_trace">今天留下了一段可验证的 AI 协作轨迹</string>
-    <string name="share_highlight_week_days">这周，我和 AI 并肩协作了 %1$d 天</string>
+    <plurals name="share_highlight_week_days">
+        <item quantity="other">这周，我和 AI 并肩协作了 %1$d 天</item>
+    </plurals>
     <string name="share_highlight_week_peak">本周高光落在 %1$s</string>
     <string name="share_highlight_week_trace">这周留下了一段可验证的 AI 协作轨迹</string>
-    <string name="share_highlight_month_days">这个月已有 %1$d 天留下协作记录</string>
+    <plurals name="share_highlight_month_days">
+        <item quantity="other">这个月已有 %1$d 天留下协作记录</item>
+    </plurals>
     <string name="share_highlight_month_trace">这个月留下了一段可验证的 AI 协作轨迹</string>
     <string name="share_highlight_year_streak">今年最长连续记录 %1$d 天</string>
-    <string name="share_highlight_year_days">今年已有 %1$d 个活跃协作日</string>
+    <plurals name="share_highlight_year_days">
+        <item quantity="other">今年已有 %1$d 个活跃协作日</item>
+    </plurals>
     <string name="share_highlight_year_trace">今年的 AI 协作记录仍在积累</string>
-    <string name="share_highlight_all_days">已有 %1$d 天写入我的 AI 协作账本</string>
+    <plurals name="share_highlight_all_days">
+        <item quantity="other">已有 %1$d 天写入我的 AI 协作账本</item>
+    </plurals>
     <string name="share_highlight_all_trace">每一次协作，都在累积成个人里程碑</string>
-    <string name="share_highlight_custom_days">这段区间有 %1$d 个活跃协作日</string>
+    <plurals name="share_highlight_custom_days">
+        <item quantity="other">这段区间有 %1$d 个活跃协作日</item>
+    </plurals>
     <string name="share_highlight_custom_peak">区间高光落在 %1$s</string>
     <string name="share_highlight_custom_trace">这段区间留下了一段可验证的 AI 协作轨迹</string>
     <string name="share_highlight_unknown">时间洞察不可得，核心用量仍按来源数据展示</string>
@@ -886,7 +950,9 @@
     <string name="onboarding_account_todo">用电脑上 TokenLedger 云端同步的那个账户登录。</string>
     <string name="onboarding_desktop_title">在桌面开启云端同步</string>
     <string name="onboarding_desktop_reading">正在读取云端数据…</string>
-    <string name="onboarding_desktop_done_machines">已收到 %1$d 台设备的用量。</string>
+    <plurals name="onboarding_desktop_done_machines">
+        <item quantity="other">已收到 %1$d 台设备的用量。</item>
+    </plurals>
     <string name="onboarding_desktop_done">已收到桌面端同步的用量。</string>
     <string name="onboarding_desktop_todo">在电脑上打开 TokenLedger，到「设置 › 云端同步」登录同一个账户并完成首次同步，用量就会出现在这里。</string>
     <string name="onboarding_desktop_recheck">重新检查</string>
@@ -896,7 +962,9 @@
     <string name="onboarding_wallpaper_todo">锁屏显示网关的近实时路由动画。桌面还要在「设置 › 桌面挂件」打开「把实时路由同步到手机」。</string>
     <string name="onboarding_wallpaper_action">设为壁纸</string>
     <string name="onboarding_widget_title">添加桌面小组件</string>
-    <string name="onboarding_widget_done">桌面上已有 %1$d 个小组件。</string>
+    <plurals name="onboarding_widget_done">
+        <item quantity="other">桌面上已有 %1$d 个小组件。</item>
+    </plurals>
     <string name="onboarding_widget_todo">今日用量、额度、综合看板，不打开应用也能一眼看到。</string>
     <string name="onboarding_widget_action">添加</string>
     <string name="onboarding_widget_manual">这台手机的桌面不支持应用内添加：在桌面长按空白处，选「小组件」里的 TokenLedger。</string>
@@ -913,7 +981,6 @@
     <string name="dashboard_adjust_filters">调整筛选</string>
     <string name="dashboard_clear_all_filters">清除全部筛选</string>
     <string name="dashboard_clear_filters">清除筛选</string>
-    <string name="dashboard_back_to_overview">返回原查询与复盘</string>
     <string name="dashboard_top_source">主要来源</string>
     <string name="sources_all">全部来源</string>
     <string name="sources_view_all">查看全部来源</string>
@@ -935,7 +1002,9 @@
     <string name="share_title_journal_month">我的 AI 协作月记</string>
     <string name="share_title_journal_year">我的 AI 协作年记</string>
     <string name="share_title_journal_custom">我的 AI 协作复盘</string>
-    <string name="detail_record_count">%1$s 条记录</string>
+    <plurals name="detail_record_count">
+        <item quantity="other">%1$s 条记录</item>
+    </plurals>
     <string name="dashboard_loading_a11y_refreshing">正在刷新看板，当前仍显示上一次可验证快照</string>
     <string name="dashboard_loading_a11y_loading">正在加载看板</string>
     <string name="daily_amount_masked_accessibility">预估费用已隐藏</string>
@@ -986,16 +1055,22 @@
     <string name="heatmap_empty_tokens">无消耗</string>
     <string name="heatmap_empty_requests">无记录</string>
     <string name="heatmap_empty_cost">无费用</string>
-    <string name="heatmap_requests_value">%1$s 条</string>
-    <string name="heatmap_day_date">%1$d月%2$d日</string>
+    <plurals name="record_count_short">
+        <item quantity="other">%1$s 条</item>
+    </plurals>
+    <string name="heatmap_day_pattern">M月d日</string>
     <string name="heatmap_day_future">未来</string>
     <string name="heatmap_day_not_queried">未查询</string>
     <string name="heatmap_day_a11y">%1$s，%2$s</string>
-    <string name="heatmap_month_label">%1$d月</string>
+    <string name="heatmap_month_pattern">M月</string>
     <string name="heatmap_month_peak">，最高 %1$d 日</string>
-    <string name="heatmap_month_summary">%1$s：合计 %2$s，活跃 %3$d 天%4$s。双击选择日期</string>
+    <plurals name="heatmap_month_summary">
+        <item quantity="other">%1$s：合计 %2$s，活跃 %3$d 天%4$s。双击选择日期</item>
+    </plurals>
     <string name="heatmap_color_by">按%1$s着色</string>
-    <string name="heatmap_year_summary">年度累计%1$s · %2$d 天活跃\n%3$s 至 %4$s · %5$s</string>
+    <plurals name="heatmap_year_summary">
+        <item quantity="other">年度累计%1$s · %2$d 天活跃\n%3$s 至 %4$s · %5$s</item>
+    </plurals>
     <string name="heatmap_peak_label">峰值 %1$s</string>
     <string name="tile_signed_out">未登录</string>
     <string name="tile_signed_out_a11y">未登录，点按打开 TokenLedger 登录</string>
@@ -1021,10 +1096,12 @@
     <string name="routing_hub_gateway">网关</string>
     <string name="routing_hub_disconnected">未连接</string>
     <string name="routing_node_more">更多</string>
-    <string name="trend_peak_a11y">当前峰值时段 %1$s，%2$s，%3$s 条记录</string>
+    <plurals name="trend_peak_a11y">
+        <item quantity="other">当前峰值时段 %1$s，%2$s，%3$s 条记录</item>
+    </plurals>
     <string name="trend_clause_separator">；</string>
-    <string name="trend_smooth_prefix">平滑 %1$s 曲线图，当前期 </string>
-    <string name="trend_points_suffix"> 个数据点</string>
+    <string name="trend_smooth_prefix">"平滑 %1$s 曲线图，当前期 "</string>
+    <string name="trend_points_suffix">" 个数据点"</string>
     <string name="trend_previous_points">，上一期 %1$d 个数据点</string>
     <string name="trend_peak_suffix">，当前峰值 %1$s</string>
     <string name="trend_whole_day_data">整天数据</string>
@@ -1069,7 +1146,9 @@
     <string name="quota_wall_switch_hint">点击切换为%1$s</string>
     <string name="quota_wall_a11y">额度墙，当前为%1$s</string>
     <string name="quota_wall_sources_partial">%1$d/%2$d 个来源 · 点击切换%3$s</string>
-    <string name="quota_wall_sources_all">%1$d 个来源 · 点击切换%2$s</string>
+    <plurals name="quota_wall_sources_all">
+        <item quantity="other">%1$d 个来源 · 点击切换%2$s</item>
+    </plurals>
     <string name="widget_routing_reading">路由 · 正在读取…</string>
     <string name="widget_routing_not_synced">路由 · 在电脑端「桌面挂件 › 手机动态壁纸」打开同步后显示</string>
     <string name="widget_routing_not_deployed">路由 · 云端尚未部署实时路由同步</string>
@@ -1082,7 +1161,9 @@
     <string name="widget_routing_rerouted">路由 · %1$s → %2$s（已切换）· %3$s</string>
     <string name="widget_routing_normal">路由 · %1$s → %2$s · %3$s</string>
     <string name="widget_reset_unavailable">重置时间不可用</string>
-    <string name="widget_hidden_windows">+%1$d 个窗口</string>
+    <plurals name="widget_hidden_windows">
+        <item quantity="other">+%1$d 个窗口</item>
+    </plurals>
     <string name="widget_hidden_not_shown">；%1$s未在卡片上显示</string>
     <string name="widget_reset_within_minute">1 分钟内重置</string>
     <string name="widget_reset_days_hours">%1$d 天 %2$d 小时后重置</string>
@@ -1097,13 +1178,25 @@
     <string name="split_dimension_account">账号</string>
     <string name="split_dimension_a11y">按%1$s拆分</string>
     <string name="split_metric_tokens">Token</string>
-    <string name="split_metric_tokens_with_mode">%1$s Token</string>
     <string name="split_metric_sort_a11y">按%1$s排序</string>
-    <string name="split_rows_count">%1$s 条</string>
-    <string name="split_summary_rows">%1$d 个%2$s</string>
-    <string name="split_summary_unknown"> · %1$d 项%2$s不可得</string>
-    <string name="split_summary_hidden"> · 费用已隐藏 · 按名称列出</string>
-    <string name="split_summary_sorted"> · 按%1$s排序</string>
+    <plurals name="count_agents">
+        <item quantity="other">%1$d 个 Agent</item>
+    </plurals>
+    <plurals name="count_models">
+        <item quantity="other">%1$d 个模型</item>
+    </plurals>
+    <plurals name="count_tools">
+        <item quantity="other">%1$d 个工具</item>
+    </plurals>
+    <plurals name="count_devices">
+        <item quantity="other">%1$d 台设备</item>
+    </plurals>
+    <plurals name="count_accounts">
+        <item quantity="other">%1$d 个账号</item>
+    </plurals>
+    <string name="split_summary_unknown">" · %1$d 项%2$s不可得"</string>
+    <string name="split_summary_hidden">" · 费用已隐藏 · 按名称列出"</string>
+    <string name="split_summary_sorted">" · 按%1$s排序"</string>
     <string name="split_empty">当前范围没有数据</string>
     <string name="split_collapse">收起</string>
     <string name="split_expand_all">查看全部 %1$d 项</string>
@@ -1121,7 +1214,9 @@
     <string name="widget_size_too_small_rings">；尺寸不足，请放大小组件</string>
     <string name="widget_size_too_small_usage">；尺寸不足，请放大以同时显示消耗与额度</string>
     <string name="widget_size_too_small_bars">；尺寸不足，请放大以显示额度条</string>
-    <string name="widget_extra_sources">；+%1$d 来源</string>
+    <plurals name="widget_extra_sources">
+        <item quantity="other">；+%1$d 来源</item>
+    </plurals>
     <string name="widget_countdown_days_hours">%1$d天%2$dh 后重置</string>
     <string name="widget_countdown_hours_minutes">%1$dh%2$dm 后重置</string>
     <string name="widget_countdown_minutes">%1$dm 后重置</string>
@@ -1139,7 +1234,9 @@
     <string name="filter_find_in">在现有%1$s中查找</string>
     <string name="filter_none">暂无可选%1$s</string>
     <string name="filter_no_match">没有匹配的%1$s</string>
+    <string name="filter_devices">设备</string>
     <string name="filter_tools">工具</string>
+    <string name="filter_models">模型</string>
     <string name="filter_clear">清除</string>
     <string name="filter_more">横向查看更多</string>
     <string name="routing_node_busy">应答中…</string>
@@ -1192,13 +1289,8 @@
     <string name="quota_pace_faster">用得偏快</string>
     <string name="quota_pace_a11y_note">按时间匀速应剩 %1$d%%，%2$s</string>
     <string name="quota_pace_on_track">没有超出匀速</string>
-    <string name="quota_reset_expired">已到期</string>
-    <string name="quota_reset_minutes">%1$d 分钟后</string>
-    <string name="quota_reset_hours">%1$d 小时后</string>
-    <string name="quota_reset_days">%1$d 天后</string>
-    <string name="quota_reset_prefix">重置</string>
-    <string name="quota_reset_last_known">上次记录重置</string>
-    <string name="quota_reset_full">%1$s %2$s</string>
+    <string name="quota_reset_expired">已过重置时间</string>
+    <string name="quota_reset_last_known">上次记录：%1$s</string>
     <string name="calendar_table_title">最近活跃日期</string>
     <string name="calendar_table_hint">按已有记录汇总，未逐笔核价</string>
     <string name="calendar_table_no_daily_cost">当前数据未提供每日费用；可打开当天复盘查看汇总。</string>
@@ -1228,6 +1320,27 @@
     <string name="routing_ago_hours">%1$d 小时前</string>
     <string name="routing_footer_recent_prefix">最近：</string>
     <string name="routing_announce_again_prefix">又一条：</string>
+    <string name="routing_source_builtin">自带网关</string>
+    <string name="routing_source_external">外部网关</string>
+    <string name="routing_flow_who_unknown">请求</string>
+    <string name="routing_flow_who_agent">%1$s 的请求</string>
+    <string name="routing_flow_wait_slot">排队等空位</string>
+    <string name="routing_flow_wait_rpm">等速率限制</string>
+    <string name="routing_flow_wait_upstream">等上游回复</string>
+    <string name="routing_flow_wait_other">处理中</string>
+    <string name="routing_flow_inflight_target">%1$s正发往 %2$s，%3$s</string>
+    <string name="routing_flow_inflight_routing">%1$s正在选路，%2$s</string>
+    <string name="routing_flow_hop_status">%1$s 返回 %2$d</string>
+    <string name="routing_flow_hop_failed">%1$s 失败</string>
+    <string name="routing_flow_switched">%1$s，已切换到 %2$s</string>
+    <string name="routing_flow_failed_all">%1$s（%2$s）依次试了 %3$d 个成员都没成功</string>
+    <string name="routing_flow_failed_status">%1$s（%2$s）失败：%3$d</string>
+    <string name="routing_flow_failed">%1$s（%2$s）失败</string>
+    <string name="routing_flow_routed_switched">%1$s（%2$s）：%3$s，已接通</string>
+    <string name="routing_flow_routed">%1$s（%2$s）已接通 %3$s</string>
+    <string name="routing_flow_done_switched">%1$s：%2$s，已完成</string>
+    <string name="routing_flow_done">%1$s由 %2$s 完成</string>
+    <string name="routing_flow_handled">%1$s（%2$s）已处理</string>
     <string name="quota_summary_loading">额度快照读取中…</string>
     <string name="quota_summary_no_progress_windows">当前快照没有可绘制的百分比窗口</string>
     <string name="quota_summary_percent_available">%1$d%% 可用</string>
@@ -1255,7 +1368,9 @@
     <string name="ambient_peak_now">峰值 %1$s</string>
     <string name="ambient_current_hour">当前 %1$s</string>
     <string name="widget_value_stale_suffix">%1$s 历史</string>
-    <string name="widget_extra_sources_compact"> · +%1$d 来源</string>
+    <plurals name="widget_extra_sources_compact">
+        <item quantity="other">" · +%1$d 来源"</item>
+    </plurals>
     <string name="quota_group_attention">需关注</string>
     <string name="quota_group_available">可用</string>
     <string name="quota_group_history">历史</string>
@@ -1273,10 +1388,10 @@
     <string name="entity_drill_down">来源下钻</string>
     <string name="ambient_screen_motion">屏幕常亮 · 低频像素位移</string>
     <string name="ambient_screen_static">屏幕常亮 · 静态绘制</string>
-    <string name="token_toggle_hint">%1$s Token，双击切换为%2$s Token</string>
-    <string name="token_toggle_hint_value">%1$s Token %2$s，双击切换为%3$s Token</string>
-    <string name="token_toggle_state">当前为%1$s Token</string>
-    <string name="token_toggle_action">切换为%1$s Token</string>
+    <string name="token_toggle_hint">%1$s，双击切换为%2$s</string>
+    <string name="token_toggle_hint_value">%1$s %2$s，双击切换为%3$s</string>
+    <string name="token_toggle_state">当前为%1$s</string>
+    <string name="token_toggle_action">切换为%1$s</string>
     <string name="model_segment_input_miss">未命中输入</string>
     <string name="model_segment_output">输出</string>
     <string name="model_segment_cache_read">命中缓存读</string>
@@ -1306,9 +1421,13 @@
     <string name="calendar_notice_failed">日历数据加载失败</string>
     <string name="heatmap_open_insight">打开日历洞察</string>
     <string name="heatmap_view_active_days">查看活跃日历</string>
-    <string name="heatmap_card_a11y">活跃日历，%1$d 天有记录，峰值 %2$s，%3$s</string>
+    <plurals name="heatmap_card_a11y">
+        <item quantity="other">活跃日历，%1$d 天有记录，峰值 %2$s，%3$s</item>
+    </plurals>
     <string name="heatmap_recent_weeks">近 %1$d 周活跃</string>
-    <string name="heatmap_active_days">%1$d 天有记录</string>
+    <plurals name="heatmap_active_days">
+        <item quantity="other">%1$d 天有记录</item>
+    </plurals>
     <string name="login_hide_password">隐藏密码</string>
     <string name="login_show_password">显示密码</string>
     <string name="session_error_restore_failed">无法恢复登录状态</string>
@@ -1327,6 +1446,7 @@
     <string name="dashboard_error_network">网络不可用</string>
     <string name="dashboard_error_service">云端暂时不可用</string>
     <string name="dashboard_error_load_failed">加载失败</string>
+    <string name="dashboard_error_session_expired">会话已过期，请重新登录</string>
     <string name="dashboard_error_suffix_none"></string>
     <string name="dashboard_error_suffix_cached">，继续显示上次成功的数据</string>
     <string name="dashboard_error_suffix_stale">，正在显示 %1$s 的数据</string>

@@ -45,8 +45,11 @@ import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.pluralQuantity
+import com.jeidorf.tokenledger.mobile.recordCountText
 
 /** 首屏显示的会话行数；其余写「另有 N 个」。 */
 private const val SESSIONS_SHOWN = 20
@@ -165,7 +168,7 @@ private fun V2CloudSessionsContent(
     V2DimensionHeader(
         palette,
         stringResource(R.string.dimensions_sessions_title),
-        stringResource(R.string.dimensions_sessions_count, v2FormatNumber(sessions.sessionCount)),
+        pluralStringResource(R.plurals.dimensions_sessions_count, pluralQuantity(sessions.sessionCount), v2FormatNumber(sessions.sessionCount)),
         lastResult
     )
     HorizontalDivider(color = palette.divider)
@@ -176,9 +179,9 @@ private fun V2CloudSessionsContent(
     }
     val hidden = sessions.sessionCount - shown.size
     val notes = buildList {
-        if (hidden > 0) add(stringResource(R.string.dimensions_sessions_hidden, v2FormatNumber(hidden)))
+        if (hidden > 0) add(pluralStringResource(R.plurals.dimensions_sessions_hidden, pluralQuantity(hidden), v2FormatNumber(hidden)))
         if (sessions.truncatedDays > 0) {
-            add(stringResource(R.string.dimensions_sessions_truncated, sessions.truncatedDays))
+            add(pluralStringResource(R.plurals.dimensions_sessions_truncated, pluralQuantity(sessions.truncatedDays), sessions.truncatedDays))
         }
         add(stringResource(R.string.dimensions_sessions_multi_device))
         retention?.let(::add)
@@ -201,7 +204,7 @@ private fun V2CloudSessionRow(palette: MobileV2Palette, session: CloudSession, f
     val detail = listOfNotNull(
         session.machine,
         dates,
-        LocalContext.current.resources.getString(R.string.dimensions_session_records, v2FormatNumber(session.requests)),
+        pluralStringResource(R.plurals.record_count_short, pluralQuantity(session.requests), v2FormatNumber(session.requests)),
         session.topModel,
         cost
     ).joinToString(" · ")
@@ -267,7 +270,7 @@ private fun V2CloudProvidersContent(
     V2DimensionHeader(
         palette,
         stringResource(R.string.dimensions_providers_title),
-        stringResource(R.string.dimensions_providers_count, v2FormatNumber(requests))
+        pluralStringResource(R.plurals.dimensions_providers_count, pluralQuantity(requests), v2FormatNumber(requests))
     )
     HorizontalDivider(color = palette.divider)
     if (providers.isEmpty()) {
@@ -320,7 +323,7 @@ private fun V2CloudProviderRow(
     val visibleCost = costText
     val accessibleCost = if (masked) res.getString(R.string.dimensions_cost_hidden) else costText
     val detail = listOf(
-        res.getString(R.string.dimensions_records, v2FormatNumber(provider.requests)),
+        recordCountText(provider.requests, res),
         res.getString(R.string.dimensions_tokens_input, v2FormatTokens(provider.input)),
         res.getString(R.string.dimensions_tokens_output, v2FormatTokens(provider.output)),
         res.getString(R.string.dimensions_cache_read, v2FormatTokens(provider.cacheRead)),
@@ -409,8 +412,9 @@ private fun V2CloudContextCard(palette: MobileV2Palette, dimensions: UsageDimens
                 V2DimensionHeader(
                     palette,
                     stringResource(R.string.dimensions_context_title),
-                    stringResource(
-                        R.string.dimensions_context_subtitle,
+                    pluralStringResource(
+                        R.plurals.dimensions_context_subtitle,
+                        pluralQuantity(context.requests),
                         v2FormatNumber(context.requests),
                         v2FormatTokens(context.promptTokens / context.requests)
                     )

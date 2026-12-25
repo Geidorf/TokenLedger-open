@@ -263,9 +263,7 @@ data class EntityDescriptor(
     val tool: String?,
     val model: String?,
     val id: String = model ?: tool ?: ""
-) {
-    val label: String get() = id.ifBlank { model ?: tool ?: "未知来源" }
-}
+)
 
 
 data class CompositionEntry(

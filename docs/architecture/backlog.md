@@ -50,13 +50,15 @@
 
 | 类别 | 主要位置 | 处置 |
 |---|---|---|
-| 需产品拍板 | 安卓 `DailyQuote`、`WallpaperModel`、`RoutingWallpaperRenderer`；桌面原生壁纸 | 见下一节 |
-| 数据而非文案 | `settingsNavigation`（检索同义词）、安卓 `QuotaLabels` 与 `RoutingSnapshots`（要认出的上游标签） | 不翻译，翻掉就认不出来 |
+| 需产品拍板 | 安卓 `DailyQuote`；桌面原生壁纸 | 见下一节 |
+| 数据而非文案 | `settingsNavigation`（检索同义词）、安卓 `QuotaLabels`（要认出的上游标签） | 不翻译，翻掉就认不出来 |
 | 契约校验文案 | `src/utils/contracts/` | 供日志与开发看，不翻译；英文界面遇到时由 `errorText` 换成英文原因加原文详情 |
 | 遗留与预览 | 安卓 `LedgerFormatting` 的兼容常量（ADR-ARCH-329）、预览夹具、开发期断言 | 不迁 |
 
-安卓改文案时两条容易踩的规则：资源首尾空白会被去掉，分隔符要留在整段模板里（ADR-ARCH-254）；
+安卓改文案时两条容易踩的规则：资源首尾空白会被去掉，要保留就整句加双引号（ADR-ARCH-254，`check:architecture` 会拦）；
 截图预览默认英文，含中文的预览要补 `locale` 后重录（ADR-ARCH-283）。
+
+桌面英文界面的数目还不分单复数（`{count} devices` 一类约 170 条）：`t()` 没有按数目挑句子的写法，要先加上再逐条改；安卓已用 `<plurals>`（ADR-ARCH-592）。
 
 ## 已知不稳定用例（不是回归）
 

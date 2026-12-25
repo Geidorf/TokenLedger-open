@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile
 
 import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 
 // 额度卡的呈现模型：状态、标题、窗口行、时间戳、引导文案、金额。
@@ -87,18 +88,20 @@ internal fun quotaCardPresentation(provider: QuotaProviderEnvelope, now: Instant
  * 完整时间戳（排障用）。**解析不出来时返回 `null`**（ADR-ARCH-258），由调用点渲染「未知」——
  * 这个函数以前把「未知」这两个字焊在自己身上，于是它属于纯计算却带着界面文案。
  */
-internal fun quotaFullTimestamp(timestamp: String?): String? = timestamp?.let {
+internal fun quotaFullTimestamp(timestamp: String?, zone: ZoneId = ZoneId.systemDefault()): String? = timestamp?.let {
     runCatching {
+        // 写成手机所在地的时间：读屏、排障的人都不用自己换算。
         java.time.OffsetDateTime.parse(it)
+            .atZoneSameInstant(zone)
             .format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss xxx", Locale.ROOT))
     }.getOrNull()
 }
 
-internal fun quotaCacheTimestamp(savedAtEpochMillis: Long): String? =
+internal fun quotaCacheTimestamp(savedAtEpochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String? =
     if (savedAtEpochMillis <= 0L) {
         null
     } else {
-        quotaFullTimestamp(runCatching { Instant.ofEpochMilli(savedAtEpochMillis).toString() }.getOrNull())
+        quotaFullTimestamp(runCatching { Instant.ofEpochMilli(savedAtEpochMillis).toString() }.getOrNull(), zone)
     }
 
 /**

@@ -32,6 +32,7 @@ import com.android.tools.screenshot.PreviewTest
 import com.jeidorf.tokenledger.mobile.routing.RoutingFlowPhase
 import com.jeidorf.tokenledger.mobile.routing.RoutingHopOutcome
 import com.jeidorf.tokenledger.mobile.routing.RoutingNodeState
+import com.jeidorf.tokenledger.mobile.routing.RoutingSourceId
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
@@ -63,14 +64,14 @@ private val busySnapshot = RoutingLiveSnapshot(
     ),
     flows = listOf(
         RoutingLiveFlow("Claude Code", RoutingFlowPhase.Done, listOf(hop("anthropic/sonnet", RoutingHopOutcome.Ok)),
-            20_000, "Claude Code 的请求由 anthropic/sonnet 完成"),
+            20_000, via = "auto", source = RoutingSourceId.TokenLedger),
         RoutingLiveFlow(
             "Codex", RoutingFlowPhase.Done,
             listOf(hop("relay-a/gpt-5", RoutingHopOutcome.Failed, 429), hop("openai/gpt-5", RoutingHopOutcome.Ok)),
-            2 * 60_000, "Codex 的请求：relay-a/gpt-5 返回 429，已切换到 openai/gpt-5，已完成"
+            2 * 60_000, via = "gpt-5", source = RoutingSourceId.TokenLedger
         ),
         RoutingLiveFlow("Cursor", RoutingFlowPhase.Failed, listOf(hop("deepseek/chat", RoutingHopOutcome.Failed, 500)),
-            6 * 60_000, "Cursor 的请求（default）失败：500")
+            6 * 60_000, via = "default", source = RoutingSourceId.External)
     ),
     inflight = 1
 )

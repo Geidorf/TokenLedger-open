@@ -77,6 +77,7 @@ import com.jeidorf.tokenledger.mobile.ui.navigation.TodayReviewAction
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
 /**
@@ -115,7 +116,7 @@ internal fun V2HeroCard(
         V2Card(palette, contentPadding = PaddingValues(0.dp)) {
             val tokenCell: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier.padding(LedgerSpace.lg), verticalArrangement = Arrangement.spacedBy(LedgerSpace.xs)) {
-                    Text("${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token", color = palette.muted, style = LedgerType.caption)
+                    Text(tokenDisplayMode.renderTokensLabel(LocalContext.current.resources), color = palette.muted, style = LedgerType.caption)
                     V2HeroTokenValueRow(
                         palette = palette,
                         displayedTokens = displayedTokens,

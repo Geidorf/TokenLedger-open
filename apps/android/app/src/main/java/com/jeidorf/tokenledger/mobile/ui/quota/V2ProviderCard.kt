@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.jeidorf.tokenledger.mobile.atLineStart
 import com.jeidorf.tokenledger.mobile.toolChartSlot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LastBaseline
@@ -279,16 +280,11 @@ internal fun V2ProviderWindowRow(
     val androidRes = LocalContext.current.resources
     val providerName = provider.renderDisplayName(androidRes)
     val name = window.renderWindowLabel(androidRes, providerName)
-    val resetsAt = quotaFullTimestamp(window.resetsAt) ?: androidRes.getString(R.string.common_unknown)
     val cardLook = ResourceTextLookup(androidRes)
-    val resetPrefixRes = if (value == null) R.string.quota_reset_last_known else R.string.quota_reset_prefix
-    val resetText = cardLook.text(R.string.quota_reset_full, cardLook.text(resetPrefixRes), resetsAt)
-    val compactResetText = cardLook.text(
-        R.string.quota_reset_full,
-        cardLook.text(resetPrefixRes),
-        v2RelativeReset(window.resetsAt, LocalLedgerNow.current(), cardLook)
-            ?: androidRes.getString(R.string.common_unknown)
-    )
+    val reset = v2RelativeReset(window.resetsAt, LocalLedgerNow.current(), cardLook)
+        ?: androidRes.getString(R.string.quota_reset_unknown)
+    // 这次没有读数时，时间是上次记下的，前面说明一句。
+    val resetText = if (value == null) androidRes.getString(R.string.quota_reset_last_known, reset) else reset
     val severity = (value as? QuotaDisplayValue.Progress)
         ?.let { quotaSeverityForFraction(v2QuotaRemainingFraction(it)) }
     val now = LocalLedgerNow.current()
@@ -321,9 +317,9 @@ internal fun V2ProviderWindowRow(
                     providerName, name, presentation.status.renderLabel(androidRes),
                     quotaValueLabel(value, androidRes)?.let { label -> severity?.let { androidRes.getString(R.string.quota_value_with_severity, label, androidRes.getString(it.labelRes)) } ?: label },
                     resetText,
-                    quotaFullTimestamp(window.observedAt) ?: androidRes.getString(R.string.common_unknown),
+                    v2ShortDateTime(window.observedAt, androidRes),
                     res = androidRes
-                ) + paceNote?.let { "，$it" }.orEmpty()
+                ) + paceNote?.let { androidRes.getString(R.string.a11y_list_separator) + it }.orEmpty()
             },
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -366,14 +362,14 @@ internal fun V2ProviderWindowRow(
         ) {
             severity?.let {
                 Text(
-                    androidRes.getString(it.labelRes),
+                    androidRes.getString(it.labelRes).atLineStart(),
                     color = statusColor,
                     style = LedgerType.caption
                 )
                 Text("·", color = palette.faint, style = LedgerType.caption)
             }
             Text(
-                compactResetText, color = palette.faint, style = LedgerType.caption,
+                if (severity == null) resetText.atLineStart() else resetText, color = palette.faint, style = LedgerType.caption,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             if (value != null && presentation.status != QuotaWindowStatus.Ok) {

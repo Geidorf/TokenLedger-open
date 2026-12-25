@@ -151,19 +151,23 @@ class Milestone3DenoisingChallengerStressTest {
 
         // Elapsed reset date -> "已到期"
         val past = now.minus(Duration.ofMinutes(15)).toString()
-        assertEquals("已到期", v2RelativeReset(past, now, widgetFixtures()))
+        assertEquals("已过重置时间", v2RelativeReset(past, now, widgetFixtures()))
 
         // Minutes scale
         val in45m = now.plus(Duration.ofMinutes(45)).toString()
-        assertEquals("45 分钟后", v2RelativeReset(in45m, now, widgetFixtures()))
+        assertEquals("45 分钟后重置", v2RelativeReset(in45m, now, widgetFixtures()))
 
         // Hours scale
         val in4h = now.plus(Duration.ofHours(4)).toString()
-        assertEquals("4 小时后", v2RelativeReset(in4h, now, widgetFixtures()))
+        assertEquals("4 小时后重置", v2RelativeReset(in4h, now, widgetFixtures()))
+        // 不到两小时不能写成「1 小时后」：差的那 59 分钟也说出来。
+        val almostTwoHours = now.plus(Duration.ofMinutes(119)).toString()
+        assertEquals("1 小时 59 分钟后重置", v2RelativeReset(almostTwoHours, now, widgetFixtures()))
+        assertEquals("1 分钟内重置", v2RelativeReset(now.plusSeconds(20).toString(), now, widgetFixtures()))
 
         // Days scale
         val in3d = now.plus(Duration.ofDays(3)).toString()
-        assertEquals("3 天后", v2RelativeReset(in3d, now, widgetFixtures()))
+        assertEquals("3 天后重置", v2RelativeReset(in3d, now, widgetFixtures()))
     }
 
     @Test

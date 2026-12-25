@@ -10,9 +10,7 @@ sealed interface DashboardSessionState {
 
     data class Authenticated(val session: MobileSession) : DashboardSessionState
 
-    data class Expired(
-        val message: String = "会话已过期，请重新登录"
-    ) : DashboardSessionState
+    data object Expired : DashboardSessionState
 }
 
 enum class DashboardLoadingMode {
@@ -284,10 +282,9 @@ data class DashboardUiState(
     val loginLoading: Boolean
         get() = loadingMode == DashboardLoadingMode.SigningIn
 
-    fun userVisibleError(res: android.content.res.Resources): String? = when (val currentSession = sessionState) {
-        is DashboardSessionState.Expired -> error?.let { dashboardErrorText(it, res) } ?: currentSession.message
-        else -> error?.let { dashboardErrorText(it, res) }
-    }
+    fun userVisibleError(res: android.content.res.Resources): String? =
+        error?.let { dashboardErrorText(it, res) }
+            ?: if (sessionState == DashboardSessionState.Expired) res.getString(R.string.dashboard_error_session_expired) else null
 
     val hasActiveFilters: Boolean
         get() = query.hasFilters

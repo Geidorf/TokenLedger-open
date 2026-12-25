@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
+import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,18 +25,28 @@ import kotlinx.coroutines.withContext
  *
  * 省电：
  * - 只在壁纸可见时每 [POLL_MS] 读一次云端；不可见时不读、不画。
- * - 只有光点在跑或有在途请求时才逐帧重画（[FramePacer]），其余时间画一次就停。
+ * - 只有节点在换位、光点在跑或有在途请求时才逐帧重画（[FramePacer]），其余时间画一次就停。
  * - 系统关闭动画（减少动态效果）或开着省电模式时只显示点亮状态与说明，不逐帧重画。
  */
 class RoutingWallpaperService : WallpaperService() {
+    /** 桌面、锁屏与选壁纸时的预览各有一个。 */
+    private val engines = mutableSetOf<RoutingEngine>()
+
     override fun onCreateEngine(): Engine = RoutingEngine()
+
+    /** 系统换了深浅色或语言：正看着的壁纸当场换过来，不等下次亮屏。 */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        engines.forEach { it.restyle() }
+    }
 
     private inner class RoutingEngine : Engine() {
         private val handler = Handler(Looper.getMainLooper())
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        private val model = WallpaperModel()
+        private val look = ResourceTextLookup(resources)
+        private val model = WallpaperModel(look)
         private val reader by lazy { WallpaperReader(applicationContext) }
-        private val renderer = RoutingWallpaperRenderer(resources.displayMetrics.density)
+        private val renderer = RoutingWallpaperRenderer(resources.displayMetrics.density, look)
         private var pollJob: Job? = null
         private var visible = false
         private val powerManager by lazy { getSystemService(PowerManager::class.java) }
@@ -45,6 +56,7 @@ class RoutingWallpaperService : WallpaperService() {
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
+            engines += this
             setTouchEventsEnabled(false)
             applyTheme()
         }
@@ -53,6 +65,7 @@ class RoutingWallpaperService : WallpaperService() {
             this.visible = visible
             if (visible) {
                 applyTheme()
+                model.appear()
                 refreshPowerSave()
                 startPolling()
                 drawFrame()
@@ -75,9 +88,15 @@ class RoutingWallpaperService : WallpaperService() {
         }
 
         override fun onDestroy() {
+            engines -= this
             handler.removeCallbacks(drawRunnable)
             scope.cancel()
             super.onDestroy()
+        }
+
+        fun restyle() {
+            applyTheme()
+            drawFrame()
         }
 
         private fun applyTheme() {
@@ -130,8 +149,9 @@ class RoutingWallpaperService : WallpaperService() {
                     visible = visible,
                     reduceMotion = reduceMotion,
                     powerSave = powerSave,
+                    moving = frame.moving,
                     playing = frame.playing,
-                    inflight = frame.inflight,
+                    inflight = frame.waiting.isNotEmpty(),
                     nextLingerEndMs = frame.nextLingerEndMs,
                 )
             )

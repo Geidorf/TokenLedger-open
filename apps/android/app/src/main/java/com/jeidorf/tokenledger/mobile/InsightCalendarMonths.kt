@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile
 
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 internal data class InsightCalendarMonth(
@@ -150,7 +151,7 @@ internal fun monthAccessibilitySummary(
 ): String {
     val days = cells.filterNotNull()
     val covered = days.filter(InsightCalendarCell::selectable)
-    val monthLabel = look.text(R.string.heatmap_month_label, yearMonth.monthValue)
+    val monthLabel = yearMonth.format(DateTimeFormatter.ofPattern(look.text(R.string.heatmap_month_pattern)))
     // 与日节点同一口径：查询高亮只画在可信日上；不可选又不是未来的日子读「未查询」（见 dayAccessibilityLabel）。
     val rangeNotes = buildString {
         dayRunsPhrase(covered.filter(InsightCalendarCell::inQueryRange), look)?.let {
@@ -167,8 +168,9 @@ internal fun monthAccessibilitySummary(
     val activeDays = covered.count { (it.knownTokens ?: 0L) > 0L }
     val peak = covered.filter { (it.knownTokens ?: 0L) > 0L }.maxByOrNull { it.knownTokens ?: 0L }
     val peakPhrase = peak?.let { look.text(R.string.heatmap_month_peak, it.date.dayOfMonth) } ?: ""
-    return look.text(
-        R.string.heatmap_month_summary,
+    return look.count(
+        R.plurals.heatmap_month_summary,
+        activeDays,
         monthLabel,
         format.format(total, look),
         activeDays,
@@ -193,8 +195,7 @@ private fun dayRunsPhrase(days: List<InsightCalendarCell>, look: TextLookup): St
         }
     }
     runs += start..end
-    val separator = "、"
-    return runs.joinToString(separator) { run ->
+    return runs.joinToString(look.text(R.string.list_name_separator)) { run ->
         if (run.first == run.last) {
             look.text(R.string.heatmap_day_run_single, run.first)
         } else {
@@ -209,7 +210,7 @@ internal fun dayAccessibilityLabel(
     look: TextLookup,
     format: HeatmapValueFormat = HeatmapValueFormat()
 ): String {
-    val dateLabel = look.text(R.string.heatmap_day_date, cell.date.monthValue, cell.date.dayOfMonth)
+    val dateLabel = cell.date.format(DateTimeFormatter.ofPattern(look.text(R.string.heatmap_day_pattern)))
     val state = when {
         cell.isFuture -> look.text(R.string.heatmap_day_future)
         !cell.selectable -> look.text(R.string.heatmap_day_not_queried)

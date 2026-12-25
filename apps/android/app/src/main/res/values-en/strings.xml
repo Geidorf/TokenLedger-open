@@ -22,7 +22,7 @@
     <string name="quick_tile_label">TokenLedger quota</string>
     <string name="me_standby_title">Standby / e-ink</string>
     <string name="me_standby_empty_title">Nothing to show yet</string>
-    <string name="me_standby_empty_body">The standby screen shows usage synced from your desktop. Once the desktop completes its first cloud sync, you can preview the standby screen here and open the full-screen ornament.</string>
+    <string name="me_standby_empty_body">The standby screen shows usage synced from your desktop. Once the desktop completes its first cloud sync, you can preview the standby screen here and open it full screen.</string>
     <string name="me_section_sync">Sync</string>
     <string name="me_section_display">Display</string>
     <string name="me_section_prefs">Preferences</string>
@@ -41,12 +41,12 @@
     <string name="me_provider_keys">Provider keys</string>
     <string name="me_provider_keys_meta">Stored only on the desktop; never on the phone</string>
     <string name="me_live_wallpaper">Live lock-screen wallpaper</string>
-    <string name="me_widget">Desktop widgets</string>
-    <string name="me_widget_meta_available">Today usage · quota · overview</string>
-    <string name="me_widget_meta_howto">Long-press the desktop background to add</string>
+    <string name="me_widget">Home screen widgets</string>
+    <string name="me_widget_meta_available">Today\'s usage · quota · overview</string>
+    <string name="me_widget_meta_howto">Long-press an empty spot on the home screen to add</string>
     <string name="me_ambient_epaper_meta">%1$s · low refresh for e-ink</string>
     <string name="me_ambient_charging_meta">%1$s · stays lit while charging</string>
-    <string name="me_widget_picker_title">Add a desktop widget</string>
+    <string name="me_widget_picker_title">Add a home screen widget</string>
     <string name="me_onboarding_steps">Setup steps</string>
     <string name="me_onboarding_steps_meta">Sign-in, desktop sync, lock-screen wallpaper, widgets</string>
     <string name="me_appearance">Appearance</string>
@@ -71,11 +71,11 @@
     <string name="me_follow_system_orientation">Follow system orientation</string>
     <string name="me_token_mode_effective">Effective (input + output)</string>
     <string name="me_token_mode_with_cache">Including cache (cache read/write listed separately)</string>
-    <string name="me_budget_meta_off">Turn on "Sync to phone" under Budget alerts on the desktop to get notified near or over budget</string>
+    <string name="me_budget_meta_off">Turn on “Sync to phone” under Budget alerts on the desktop to get notified near or over budget</string>
     <string name="me_budget_meta_no_permission">Notifications are off. Allow TokenLedger to send them in system settings</string>
     <string name="me_budget_meta_signed_out">Sign in first, with the same account as the desktop</string>
     <string name="me_budget_meta_not_deployed">Budget sync is not deployed in the cloud yet; it starts on its own once it is</string>
-    <string name="me_budget_meta_no_desktop">No budget synced from the desktop yet. Turn on "Sync to phone" on the desktop</string>
+    <string name="me_budget_meta_no_desktop">No budget synced from the desktop yet. Turn on “Sync to phone” on the desktop</string>
     <string name="me_budget_meta_failed">Could not read. Retrying automatically</string>
     <string name="me_budget_meta_ok">Checks about every 30 minutes; each budget alerts once near and once over per period</string>
     <string name="me_budget_alerts">Budget alerts</string>
@@ -144,16 +144,19 @@
     <string name="settings_display_mode">Display mode</string>
     <string name="settings_section_contract">Data and contracts</string>
     <string name="settings_cache_meta">Read and write listed separately; never counted twice</string>
-    <string name="settings_section_standby">Ornament and power</string>
-    <string name="settings_live_widget">Polished ornament</string>
+    <string name="settings_section_standby">Standby and power</string>
+    <string name="settings_live_widget">Color screen</string>
     <string name="settings_live_widget_meta">Updates when data changes</string>
     <string name="settings_eink">E-ink</string>
     <string name="settings_eink_meta">Static mono · refreshes every 15 minutes</string>
     <string name="settings_system_constraints">System constraints</string>
     <string name="settings_system_constraints_meta">Respects battery saver, thermals and animation scale</string>
-    <string name="settings_open_fullscreen">Open full-screen ornament</string>
+    <string name="settings_open_fullscreen">Open full screen</string>
     <string name="token_mode_effective">Effective</string>
     <string name="token_mode_all">Incl. cache</string>
+    <string name="token_label_effective">Effective tokens</string>
+    <string name="token_label_all">Tokens incl. cache</string>
+    <string name="interface_language">en</string>
     <string name="tool_unnamed">Unnamed tool</string>
     <string name="sources_tool_distribution">Tool distribution</string>
     <string name="sources_no_tools">No tool sources yet</string>
@@ -169,16 +172,13 @@
     <string name="sources_switch_metric">Switch sort metric</string>
     <string name="sources_estimated_cost">Estimated cost</string>
     <string name="sources_switch_currency">Switch currency</string>
-    <string name="sources_kind_models">models</string>
-    <string name="sources_kind_tools">tools</string>
-    <string name="sources_summary">%1$d %2$s · %3$s records · %4$s</string>
+    <string name="entity_kind_source">Source</string>
     <string name="sources_summary_masked">Costs hidden · sorted by name</string>
     <string name="sources_summary_sorted_cost">sorted by cost</string>
     <string name="sources_summary_sorted_usage">sorted by usage</string>
     <string name="sources_empty">No source data in this range</string>
     <string name="sources_collapse">Collapse</string>
     <string name="sources_show_all_count">Show all %1$d</string>
-    <string name="sources_row_note">%1$s · %2$s records</string>
     <string name="sources_secondary_tokens">%1$s tokens</string>
     <string name="models_distribution">Model distribution</string>
     <string name="models_sources">Model sources ⇄</string>
@@ -189,9 +189,11 @@
     <string name="models_current_tool">Current tool: %1$s</string>
     <string name="models_reset">Reset</string>
     <string name="models_cache_extra">%1$s cached separately</string>
-    <string name="models_row_note">%1$s · %2$s · %3$s records</string>
     <string name="models_accessibility_tokens">%1$s effective tokens</string>
-    <string name="models_accessibility_note">%1$s, %2$s cached separately, %3$s records</string>
+    <plurals name="models_accessibility_note">
+        <item quantity="one">%1$s, %2$s cached separately, %3$s record</item>
+        <item quantity="other">%1$s, %2$s cached separately, %3$s records</item>
+    </plurals>
     <string name="models_empty">No model data in this range.</string>
     <string name="models_show_all">Show all %1$d models</string>
     <string name="share_hidden">Share hidden</string>
@@ -207,7 +209,7 @@
     <string name="entity_calendar_heading">Activity calendar</string>
     <string name="entity_calendar_subtitle">12 weeks of history · keeps the source filter</string>
     <string name="entity_details_heading">Recent details</string>
-    <string name="entity_details_subtitle">%1$s · shows real bucket time</string>
+    <string name="entity_details_subtitle">%1$s · shows actual times</string>
     <string name="entity_offline_title">Offline snapshot</string>
     <string name="entity_offline_body">Reconnect and refresh to keep loading source details.</string>
     <string name="common_loading">Loading…</string>
@@ -215,11 +217,14 @@
     <string name="entity_load_more_failed">Could not load more</string>
     <string name="entity_retry_load_more">Retry loading more</string>
     <string name="entity_estimated_cost">Estimated cost</string>
-    <string name="entity_legend_current">Current period · effective</string>
-    <string name="entity_legend_previous">Previous period · effective</string>
+    <string name="entity_legend_current">Current · effective</string>
+    <string name="entity_legend_previous">Previous · effective</string>
     <string name="entity_context">Key context</string>
     <string name="entity_active_days">Active days</string>
-    <string name="entity_active_days_value">%1$d days</string>
+    <plurals name="entity_active_days_value">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
     <string name="entity_peak">Peak</string>
     <string name="entity_devices">Devices</string>
     <string name="entity_peak_time">Peak time</string>
@@ -227,7 +232,6 @@
     <string name="entity_last_seen">Last seen</string>
     <string name="entity_machine_label">Device · %1$s</string>
     <string name="common_unavailable">Unavailable</string>
-    <string name="entity_records">%1$s records</string>
     <string name="entity_tokens_unavailable">Token count unavailable</string>
     <string name="quota_details_expanded">Details expanded</string>
     <string name="quota_details_collapsed">Details collapsed</string>
@@ -272,10 +276,16 @@
     <string name="kpi_share_of_all">%1$s of all</string>
     <string name="kpi_hit">%1$s hit rate</string>
     <string name="kpi_active_models">Active models</string>
-    <string name="kpi_tools_in_use">%1$d tools in use</string>
+    <plurals name="kpi_tools_in_use">
+        <item quantity="one">%1$d tool in use</item>
+        <item quantity="other">%1$d tools in use</item>
+    </plurals>
     <string name="chart_legend_less">Less</string>
     <string name="chart_legend_more">More</string>
-    <string name="detail_list_totals">%1$s records · %2$s %3$s tokens</string>
+    <plurals name="detail_list_totals">
+        <item quantity="one">%1$s record · %2$s %3$s</item>
+        <item quantity="other">%1$s records · %2$s %3$s</item>
+    </plurals>
     <string name="detail_list_cache_reuse">Cache reuse %1$s</string>
     <string name="detail_search_hint">Search tools, models, devices or sessions</string>
     <string name="detail_search_a11y">Search usage details by tool, model, device or session</string>
@@ -300,7 +310,10 @@
     <string name="me_account_title_restoring">Restoring sign-in</string>
     <string name="me_account_title_signed_out">Not signed in</string>
     <string name="me_account_status_signed_in">Signed in</string>
-    <string name="me_account_status_devices">Signed in · %1$d devices</string>
+    <plurals name="me_account_status_devices">
+        <item quantity="one">Signed in · %1$d device</item>
+        <item quantity="other">Signed in · %1$d devices</item>
+    </plurals>
     <string name="me_account_status_restoring">One moment</string>
     <string name="me_account_status_signed_out">Sign in to read data synced from your desktop</string>
     <string name="me_sync_loading">Reading</string>
@@ -310,7 +323,7 @@
     <string name="me_sync_offline_cached">Offline · showing cached data</string>
     <string name="me_sync_connected">Connected</string>
     <string name="me_sync_synced">Synced · %1$s</string>
-    <string name="me_ago_just_now">Just now</string>
+    <string name="me_ago_just_now">just now</string>
     <string name="me_ago_minutes">%1$d min ago</string>
     <string name="me_ago_hours">%1$d h ago</string>
     <string name="me_wallpaper_meta_unavailable">Gateway animation · coming soon</string>
@@ -322,6 +335,7 @@
     <string name="me_widget_placed">%1$d placed</string>
     <string name="me_widget_add">Add</string>
     <string name="nav_all_devices">All devices</string>
+    <string name="nav_open_filter">Open filters</string>
     <string name="capability_stable">Stable source</string>
     <string name="capability_plan_dependent">Plan dependent</string>
     <string name="capability_experimental">Enhanced source</string>
@@ -353,21 +367,24 @@
     <string name="trend_switch_to">Switch to %1$s</string>
     <string name="trend_switch_currency_to">Switch currency to %1$s</string>
     <string name="trend_cost_a11y">Estimated cost %1$s, tap to switch currency</string>
-    <string name="trend_comparison_with_records">%1$s · %2$s records</string>
+    <plurals name="trend_comparison_with_records">
+        <item quantity="one">%1$s · %2$s record</item>
+        <item quantity="other">%1$s · %2$s records</item>
+    </plurals>
     <string name="trend_current">Current</string>
     <string name="trend_previous">Previous</string>
     <string name="trend_current_range">Current %1$s → %2$s</string>
     <string name="trend_period_range">%1$s %2$s → %3$s</string>
     <string name="trend_table_expanded">Expanded</string>
     <string name="trend_table_collapsed">Collapsed</string>
-    <string name="trend_table_collapse">Collapse bucket details</string>
-    <string name="trend_table_expand">Expand bucket details</string>
-    <string name="trend_table_heading">Bucket details · %1$d</string>
+    <string name="trend_table_collapse">Collapse details by time</string>
+    <string name="trend_table_expand">Expand details by time</string>
+    <string name="trend_table_heading">Details by time · %1$d</string>
     <string name="trend_table_unit_tokens">Unit: effective tokens</string>
     <string name="trend_table_unit_cost">Unit: %1$s · estimated cost</string>
     <string name="trend_table_empty">No trend data in this range</string>
-    <string name="trend_table_bucket">Bucket</string>
-    <string name="trend_table_bucket_a11y">Current bucket %1$s, %2$s; previous bucket %3$s, %4$s</string>
+    <string name="trend_table_bucket">Time</string>
+    <string name="trend_table_bucket_a11y">Current %1$s, %2$s; previous %3$s, %4$s</string>
     <string name="quota_amount_percent">%1$s%%</string>
     <string name="quota_amount_credits">%1$s Credits</string>
     <string name="quota_amount_tokens">%1$s tokens</string>
@@ -379,7 +396,7 @@
     <string name="quota_value_limit">Limit %1$s</string>
     <string name="quota_value_unlimited">Unlimited credits</string>
     <string name="quota_value_unknown">Quota value unknown</string>
-    <string name="quota_value_available_word">Available</string>
+    <string name="quota_value_available_word">left</string>
     <string name="quota_recovery_rate_limited">Wait for the rate limit to clear, then refresh and sync on the desktop and read again.</string>
     <string name="quota_recovery_secure_storage">Unlock secure storage on the desktop, refresh quota, sync, then read again.</string>
     <string name="quota_recovery_credentials">Finish the API credential setup on the desktop, sync, then read again.</string>
@@ -393,7 +410,8 @@
     <string name="quota_recovery_default">Follow the guidance on the desktop quota page, refresh and sync, then read again.</string>
     <string name="common_unknown">Unknown</string>
     <string name="quota_a11y_updated">updated %1$s</string>
-    <string name="a11y_list_separator">, </string>
+    <string name="a11y_list_separator">", "</string>
+    <string name="list_name_separator">", "</string>
     <string name="rhythm_state_loading">Reading activity rhythm…</string>
     <string name="rhythm_state_signed_out">Sign in to see activity rhythm.</string>
     <string name="rhythm_failure_not_deployed">Activity rhythm is not enabled in the cloud yet; it appears after the database update.</string>
@@ -409,50 +427,78 @@
     <string name="rhythm_weekday_sun">Sun</string>
     <string name="rhythm_date_pattern">MMM d</string>
     <string name="rhythm_hours_empty">No usage in any hour</string>
-    <string name="rhythm_hours_prefix">Hours with usage: </string>
+    <string name="rhythm_hours_prefix">"Hours with usage: "</string>
     <string name="rhythm_hour_usage">%1$d:00 %2$s</string>
-    <string name="rhythm_hours_separator">, </string>
-    <string name="rhythm_busiest_weekday">%1$s has the most usage · darker means more tokens</string>
-    <string name="rhythm_weekday_total">%1$s, %2$s effective tokens in total; </string>
+    <string name="rhythm_hours_separator">", "</string>
+    <string name="rhythm_busiest_weekday">%1$s has the most usage · stronger color means more tokens</string>
+    <string name="rhythm_weekday_total">"%1$s, %2$s effective tokens in total; "</string>
     <string name="rhythm_cloud_note">Activity rhythm is aggregated by hour. Sessions, accounts and average context need their own desktop sync; the cloud has no per-request content.</string>
-    <string name="rhythm_models">models</string>
     <string name="rhythm_title">Activity rhythm</string>
     <string name="rhythm_range">%1$s – %2$s</string>
     <string name="rhythm_range_truncated">%1$s – %2$s · last 731 days only</string>
     <string name="rhythm_effective_tokens">Effective tokens</string>
-    <string name="rhythm_summary_counts">%1$s records · active %2$d days · %3$d agents · %4$d models</string>
+    <plurals name="rhythm_active_days">
+        <item quantity="one">%1$d active day</item>
+        <item quantity="other">%1$d active days</item>
+    </plurals>
     <string name="rhythm_hour_a11y">24-hour distribution, busiest %1$d:00–%2$d:00 with %3$s effective tokens; %4$s</string>
     <string name="rhythm_hour_title">Hours of the day</string>
     <string name="rhythm_busiest_hour">Busiest %1$s:%2$s–%3$s:%4$s · %5$s tokens</string>
     <string name="rhythm_weekday_title">Weekday × hour</string>
-    <string name="rhythm_ranking_by">By %1$s</string>
-    <string name="rhythm_ranking_count">%1$d %2$s · effective tokens</string>
+    <string name="rhythm_by_agent">By agent</string>
+    <string name="rhythm_by_model">By model</string>
+    <plurals name="rhythm_agents_count">
+        <item quantity="one">%1$d agent · effective tokens</item>
+        <item quantity="other">%1$d agents · effective tokens</item>
+    </plurals>
+    <plurals name="rhythm_models_count">
+        <item quantity="one">%1$d model · effective tokens</item>
+        <item quantity="other">%1$d models · effective tokens</item>
+    </plurals>
     <string name="rhythm_ranking_row_a11y">%1$s, %2$s effective tokens, %3$s</string>
-    <string name="rhythm_ranking_more">%1$d more %2$s</string>
+    <plurals name="rhythm_agents_more">
+        <item quantity="one">%1$d more agent</item>
+        <item quantity="other">%1$d more agents</item>
+    </plurals>
+    <plurals name="rhythm_models_more">
+        <item quantity="one">%1$d more model</item>
+        <item quantity="other">%1$d more models</item>
+    </plurals>
     <string name="dimensions_failure_not_deployed">Sessions and composition data are not enabled in the cloud yet; they appear after the database update.</string>
     <string name="dimensions_failure_unauthorized">Your session expired. Pull to refresh on Overview and come back.</string>
     <string name="dimensions_failure_bad_format">The cloud returned an unexpected session format, so it cannot be shown.</string>
     <string name="dimensions_failure_unavailable">Session data cannot be read right now; try again later.</string>
     <string name="dimensions_state_loading">Reading sessions…</string>
-    <string name="dimensions_desktop_hint">Turn on the matching cloud sync under Settings › Data and help on the desktop, then it appears here.</string>
+    <string name="dimensions_desktop_hint">Turn on the matching cloud sync under Settings › Data &amp; help on the desktop, then it appears here.</string>
     <string name="dimensions_sessions_title">Session ranking</string>
     <string name="dimensions_metric_effective">by effective tokens</string>
-    <string name="dimensions_sessions_count">%1$s sessions · by effective tokens</string>
-    <string name="dimensions_sessions_hidden">%1$s more sessions</string>
-    <string name="dimensions_sessions_truncated">On %1$d days the session count was too high; only the 500 largest were uploaded</string>
+    <plurals name="dimensions_sessions_count">
+        <item quantity="one">%1$s session · by effective tokens</item>
+        <item quantity="other">%1$s sessions · by effective tokens</item>
+    </plurals>
+    <plurals name="dimensions_sessions_hidden">
+        <item quantity="one">%1$s more session</item>
+        <item quantity="other">%1$s more sessions</item>
+    </plurals>
+    <plurals name="dimensions_sessions_truncated">
+        <item quantity="one">On %1$d day the session count was too high; only the 500 largest were uploaded</item>
+        <item quantity="other">On %1$d days the session count was too high; only the 500 largest were uploaded</item>
+    </plurals>
     <string name="dimensions_sessions_multi_device">The same session on different devices counts separately</string>
-    <string name="dimensions_notes_separator">; </string>
+    <string name="dimensions_notes_separator">"; "</string>
     <string name="dimensions_notice_filtered_accounts">Account data in the cloud is not split by tool or model, so it is unavailable under a tool or model filter; clear the filter to see it.</string>
     <string name="dimensions_notice_filtered">%1$s in the cloud is not split by model (and accounts/composition are not split by agent), so it cannot be shown under the current filter; clear the filter to see it.</string>
-    <string name="dimensions_notice_missing">The cloud has no %1$s yet. %2$s</string>
+    <string name="dimensions_notice_missing">%1$s is not in the cloud yet. %2$s</string>
     <string name="dimensions_retention_note">The cloud keeps the last %1$d days only; nothing before %2$s.</string>
     <string name="dimensions_date_pattern">MMM d</string>
     <string name="dimensions_accounts_label">Account data</string>
     <string name="dimensions_other">Other</string>
-    <string name="dimensions_session_records">%1$s requests</string>
     <string name="dimensions_providers_title">Account usage</string>
     <string name="dimensions_providers_metric">by effective tokens (input + output)</string>
-    <string name="dimensions_providers_count">%1$s gateway requests · by effective tokens (input + output)</string>
+    <plurals name="dimensions_providers_count">
+        <item quantity="one">%1$s gateway request · by effective tokens (input + output)</item>
+        <item quantity="other">%1$s gateway requests · by effective tokens (input + output)</item>
+    </plurals>
     <string name="dimensions_providers_empty">The cloud has no account data to show yet.</string>
     <string name="dimensions_accounts_retention">The cloud keeps the last %1$d days only; nothing before %2$s</string>
     <string name="dimensions_accounts_retention_short">The cloud keeps the last %1$d days</string>
@@ -460,7 +506,6 @@
     <string name="dimensions_cost_unavailable">Cost unavailable</string>
     <string name="dimensions_cost_hidden">Cost hidden</string>
     <string name="dimensions_cost">Cost %1$s</string>
-    <string name="dimensions_records">%1$s records</string>
     <string name="dimensions_tokens_input">Input %1$s</string>
     <string name="dimensions_tokens_output">Output %1$s</string>
     <string name="dimensions_cache_read">Cache read %1$s</string>
@@ -472,7 +517,10 @@
     <string name="context_slice_tool_results">Tool results</string>
     <string name="context_slice_attachments">Attachments</string>
     <string name="dimensions_context_title">Average context composition</string>
-    <string name="dimensions_context_subtitle">%1$s gateway requests · average input about %2$s tokens</string>
+    <plurals name="dimensions_context_subtitle">
+        <item quantity="one">%1$s gateway request · average input about %2$s tokens</item>
+        <item quantity="other">%1$s gateway requests · average input about %2$s tokens</item>
+    </plurals>
     <string name="dimensions_context_empty">These requests did not record composition sizes.</string>
     <string name="dimensions_context_slice_a11y">%1$s, average %2$s, %3$s</string>
     <string name="dimensions_context_footnote">Counts only gateway requests that recorded composition; sizes are bytes and token counts are estimates</string>
@@ -514,10 +562,16 @@
     <string name="common_selected">Selected</string>
     <string name="nav_switch_to">Switch to %1$s</string>
     <string name="onboarding_view_steps">View setup steps</string>
-    <string name="calendar_month_value">Month %1$d</string>
+    <string name="calendar_month_pattern">MMM</string>
     <string name="ambient_waiting_snapshot">Waiting for a verifiable dashboard snapshot</string>
-    <string name="heatmap_global_active_a11y">Global activity calendar, %1$d active days</string>
-    <string name="heatmap_consumption_a11y">Consumption heatmap, last %1$d weeks, %2$d active days, peak %3$s</string>
+    <plurals name="heatmap_global_active_a11y">
+        <item quantity="one">Global activity calendar, %1$d active day</item>
+        <item quantity="other">Global activity calendar, %1$d active days</item>
+    </plurals>
+    <plurals name="heatmap_consumption_a11y">
+        <item quantity="one">Consumption heatmap, last %1$d weeks, %2$d active day, peak %3$s</item>
+        <item quantity="other">Consumption heatmap, last %1$d weeks, %2$d active days, peak %3$s</item>
+    </plurals>
     <string name="heatmap_active_tokens">%1$s · active</string>
     <string name="heatmap_no_consumption">No consumption</string>
     <string name="heatmap_open_day">Open that day</string>
@@ -538,7 +592,10 @@
     <string name="quota_observed_unknown">Observation time unknown</string>
     <string name="quota_history_expanded">Historical data expanded</string>
     <string name="quota_history_collapsed">Historical data collapsed</string>
-    <string name="quota_history_a11y">Historical data, %1$d sources, last observed %2$s</string>
+    <plurals name="quota_history_a11y">
+        <item quantity="one">Historical data, %1$d source, last observed %2$s</item>
+        <item quantity="other">Historical data, %1$d sources, last observed %2$s</item>
+    </plurals>
     <string name="quota_history_title">Historical data · %1$d</string>
     <string name="quota_last_observed_at">Last observed %1$s</string>
     <string name="quota_pace_note">The vertical line is where the bar would be if usage were spread evenly over time; a shorter bar means it is being used faster.</string>
@@ -555,8 +612,7 @@
     <string name="top_status_previous_result">%1$s · previous result</string>
     <string name="top_status_compat">Compatibility mode · some insights unavailable</string>
     <string name="calendar_day_review">%1$s in review</string>
-    <string name="calendar_return_to_view">Back to the view</string>
-    <string name="calendar_review_counts">%1$s records · %2$d models · %3$d tools</string>
+    <string name="calendar_return_to_view">Back to previous view</string>
     <string name="calendar_pick_day">Pick a day</string>
     <string name="hero_capsule_new">New</string>
     <string name="hero_capsule_missing">Baseline missing</string>
@@ -572,7 +628,10 @@
     <string name="hero_unit_hours">%1$s h</string>
     <string name="hero_unit_days">%1$s d</string>
     <string name="hero_note_streak">%1$d-day streak</string>
-    <string name="hero_note_streak_open">≥ %1$d days</string>
+    <plurals name="hero_note_streak_open">
+        <item quantity="one">≥ %1$d day</item>
+        <item quantity="other">≥ %1$d days</item>
+    </plurals>
     <string name="hero_note_cache_read">cache read %1$s</string>
     <string name="hero_note_baseline">%1$s %2$s</string>
     <string name="ambient_quota_available">Available</string>
@@ -581,14 +640,20 @@
     <string name="ambient_quota_history_updated">Historical · updated %1$s</string>
     <string name="ambient_quota_status_updated">%1$s · updated %2$s</string>
     <string name="ambient_quota_label">Quota</string>
-    <string name="ambient_quota_label_hidden">Quota · %1$d more sources</string>
+    <plurals name="ambient_quota_label_hidden">
+        <item quantity="one">Quota · %1$d more source</item>
+        <item quantity="other">Quota · %1$d more sources</item>
+    </plurals>
     <string name="ambient_quota_pending">Quota not synced</string>
     <string name="ambient_quota_unsynced_note">Not synced does not mean 0%</string>
     <string name="ambient_quota_loading">Loading quota</string>
     <string name="ambient_quota_empty">No quota window to draw</string>
-    <string name="ambient_quota_hidden_windows">%1$d more windows hidden</string>
+    <plurals name="ambient_quota_hidden_windows">
+        <item quantity="one">%1$d more window hidden</item>
+        <item quantity="other">%1$d more windows hidden</item>
+    </plurals>
     <string name="ambient_quota_updated">Updated · %1$s</string>
-    <string name="ambient_period_same">same period</string>
+    <string name="ambient_period_same">vs same period</string>
     <string name="ambient_metric_input">Input</string>
     <string name="ambient_metric_output">Output</string>
     <string name="ambient_metric_cost">Cost</string>
@@ -599,20 +664,20 @@
     <string name="ambient_board_time_cached">Board · %1$s · cached locally</string>
     <string name="ambient_quota_unsynced_reference">Quota · not synced (not 0%)</string>
     <string name="ambient_quota_cached_label">Quota from local cache</string>
-    <string name="ambient_metric_effective_tokens">Effective token</string>
+    <string name="ambient_metric_effective_tokens">Effective tokens</string>
     <string name="ambient_period_current_short">Now</string>
     <string name="ambient_period_previous_short">Prior</string>
     <string name="ambient_row_a11y">%1$s, now %2$s, prior %3$s, %4$s</string>
     <string name="ambient_signature_a11y">Jeidorf signature wordmark</string>
     <string name="ambient_quote_a11y">Quote of the day: %1$s, %2$s</string>
-    <string name="ambient_hero_a11y">%1$s %2$s token, %3$s, prior %4$s</string>
+    <string name="ambient_hero_a11y">%1$s %2$s tokens, %3$s, prior %4$s</string>
     <string name="ambient_series_points">, %1$d data points this period</string>
     <string name="ambient_series_prev_points">, %1$s %2$d data points</string>
     <string name="ambient_series_peak">, peak %1$s</string>
     <string name="ambient_cadence_on_data_change">Updates on data change</string>
     <string name="ambient_cadence_quarter_hour">Refreshes every quarter hour</string>
     <string name="ambient_pending_sync">Not synced</string>
-    <string name="ambient_date_pattern">MMM d, EEEE</string>
+    <string name="ambient_date_pattern">EEEE, MMM d</string>
     <string name="delta_label_new">New this period</string>
     <string name="delta_label_no_baseline">No comparable baseline</string>
     <string name="delta_label_unavailable">Same period unavailable</string>
@@ -632,8 +697,8 @@
     <string name="ambient_mode_ledger_summary">Monospace full text · newspaper layout</string>
     <string name="ambient_mode_ledger_eink">E-ink: designed for 1-bit; on color screens it is still a newspaper</string>
     <string name="widget_preview_a11y">%1$s widget preview, %2$s%3$s</string>
-    <string name="widget_preview_form_eink">e-ink form. </string>
-    <string name="widget_preview_form_color">color form. </string>
+    <string name="widget_preview_form_eink">"e-ink form. "</string>
+    <string name="widget_preview_form_color">"color form. "</string>
     <string name="ambient_ledger_title">TOKENLEDGER journal</string>
     <string name="ambient_ledger_date_pattern">EEEE, MMM d, yyyy</string>
     <string name="ambient_comparison_title">Same-period comparison</string>
@@ -647,20 +712,26 @@
     <string name="widget_form_eink_a11y">E-ink preview</string>
     <string name="widget_date_pattern">EEE, MMM d</string>
     <string name="widget_quota_unsynced">Quota not synced · not 0%</string>
-    <string name="widget_more_sources">%1$d more sources</string>
+    <plurals name="widget_more_sources">
+        <item quantity="one">%1$d more source</item>
+        <item quantity="other">%1$d more sources</item>
+    </plurals>
     <string name="widget_quota_empty">No quota window to draw · not synced does not mean 0%</string>
     <string name="widget_fullscreen_sources">%1$d sources on full screen · %2$d fit the preview</string>
     <string name="widget_range_snapshot">%1$s snapshot</string>
-    <string name="widget_token_mode_hint">%1$s token · tap to switch</string>
-    <string name="widget_quota_hidden_windows">%1$d more quota windows hidden</string>
+    <string name="widget_token_mode_hint">%1$s · tap to switch</string>
+    <plurals name="widget_quota_hidden_windows">
+        <item quantity="one">%1$d more quota window hidden</item>
+        <item quantity="other">%1$d more quota windows hidden</item>
+    </plurals>
     <string name="widget_percent_available">%1$d%% available</string>
     <string name="widget_available_percent">%1$d%% available</string>
     <string name="widget_mode_multi_ring">Quota rings</string>
     <string name="widget_mode_multi_ring_description">Codex, Claude and Antigravity side by side, for 4×2</string>
     <string name="widget_mode_single_usage">Single line usage</string>
-    <string name="widget_mode_single_usage_description">Effective token, estimated cost and data time, for 4×1</string>
+    <string name="widget_mode_single_usage_description">Effective tokens, estimated cost and data time, for 4×1</string>
     <string name="widget_mode_bar_usage">Quota and usage</string>
-    <string name="widget_mode_bar_usage_description">Quota bar plus effective token and estimated cost, for 4×2</string>
+    <string name="widget_mode_bar_usage_description">Quota bar plus effective tokens and estimated cost, for 4×2</string>
     <string name="widget_mode_quota_bars">Quota bars</string>
     <string name="widget_mode_quota_bars_description">One row per quota window: available percent and reset countdown, optional live routing, for 4×3</string>
     <string name="widget_mode_multi_bar">Legacy quota bar</string>
@@ -682,9 +753,12 @@
     <string name="widget_enlarge">Make it larger</string>
     <string name="widget_enlarge_for_combo">Make it larger to show usage and quota</string>
     <string name="widget_enlarge_for_bars">Make it larger to show quota bars</string>
-    <string name="widget_hidden_sources">+%1$d sources</string>
-    <string name="widget_range_effective_tokens">%1$s effective token</string>
-    <string name="widget_dated_effective_tokens">%1$s effective token</string>
+    <plurals name="widget_hidden_sources">
+        <item quantity="one">+%1$d source</item>
+        <item quantity="other">+%1$d sources</item>
+    </plurals>
+    <string name="widget_range_effective_tokens">%1$s · effective tokens</string>
+    <string name="widget_dated_effective_tokens">%1$s · effective tokens</string>
     <string name="widget_usage_until">As of %1$s</string>
     <string name="widget_usage_outdated">Outdated</string>
     <string name="widget_range_usage_line">%1$s %2$s · %3$s</string>
@@ -711,18 +785,18 @@
     <string name="routing_blocked_unavailable_title">Cloud unreachable for now</string>
     <string name="routing_blocked_unavailable_body">The network or cloud service is temporarily unavailable; this retries automatically.</string>
     <string name="routing_empty_no_snapshot_title">No routing data yet</string>
-    <string name="routing_empty_no_snapshot_body">Turn on “sync live routing to phone” in the desktop settings; each request the gateway handles appears here within seconds: which agent sent it, which account it went to, which is answering, which is rate limited.</string>
+    <string name="routing_empty_no_snapshot_body">Turn on “Sync live routing to my phone” in the desktop settings; each request the gateway handles appears here within seconds: which agent sent it, which account it went to, which is answering, which is rate limited.</string>
     <string name="routing_empty_offline_title">Desktop offline for %1$d min</string>
     <string name="routing_empty_offline_body">Once the desktop is back online with sync still on, this keeps showing.</string>
     <string name="routing_empty_idle_title">Gateway idle</string>
     <string name="routing_empty_idle_body">The desktop is online; no request went through the gateway in the last 10 minutes.</string>
-    <string name="routing_stale_suffix">(read failed, showing last result)</string>
+    <string name="routing_stale_suffix">" (read failed, showing last result)"</string>
     <string name="routing_status_live">Live · updated %1$s%2$s</string>
     <string name="routing_status_offline">Desktop offline for %1$d min%2$s</string>
     <string name="routing_status_never_opened">Desktop routing sync off</string>
     <string name="routing_status_failed">Read failed</string>
     <string name="routing_status_reading">Reading</string>
-    <string name="routing_open_guide">See setup steps</string>
+    <string name="routing_open_guide">View setup steps</string>
     <string name="routing_recent_calls">Recent calls</string>
     <string name="routing_stat_requests">Requests</string>
     <string name="routing_stat_rerouted">Rerouted</string>
@@ -746,18 +820,19 @@
     <string name="share_layout_receipt">Collaboration receipt</string>
     <string name="share_layout_receipt_description">Item by item for this period</string>
     <string name="share_layout_signal">Minimal signal</string>
-    <string name="share_layout_signal_description">Effective token, input and output only</string>
+    <string name="share_layout_signal_description">Effective tokens, input and output only</string>
     <string name="share_layout_option_a11y">%1$s, %2$s</string>
     <string name="share_poster_preview_a11y">%1$s poster preview, tap for a zoomable full view</string>
     <string name="share_poster_preview_916_a11y">%1$s full 9:16 preview</string>
     <string name="share_fullscreen_preview_a11y">%1$s full-screen preview, pinch or double tap to zoom and drag</string>
     <string name="share_fullscreen_caption">%1$s · %2$d × %3$d · %4$s×</string>
+    <string name="share_caption">%1$s · %2$s effective tokens · from TokenLedger</string>
     <string name="share_chooser_title">Share TokenLedger period summary</string>
     <string name="share_generate_title">Generate period summary</string>
     <string name="share_generate_subtitle">Renders a high-resolution poster at screen ratio.</string>
     <string name="share_export_dimensions">High res %1$d × %2$d (%3$s)</string>
-    <string name="share_reading_range">Reading %1$s data…</string>
-    <string name="share_read_failed">Couldn\'t read %1$s data</string>
+    <string name="share_reading_range">%1$s: reading data…</string>
+    <string name="share_read_failed">%1$s: could not read the data</string>
     <string name="share_open_fullscreen">Open full-screen preview</string>
     <string name="share_open_fullscreen_hint">Tap the poster for a full view; pinch to zoom and drag</string>
     <string name="share_choose_layout">Choose layout</string>
@@ -776,12 +851,15 @@
     <string name="share_zoom_hint">Pinch or double tap to zoom · drag to inspect</string>
     <string name="share_period_title">Summary period</string>
     <string name="share_custom_range_note">This poster uses the loaded custom range; you can switch to a preset below.</string>
-    <string name="poster_effective_token">Effective token</string>
+    <string name="poster_effective_token">Effective tokens</string>
     <string name="poster_vs_previous">vs previous</string>
     <string name="poster_period_highlight">Period highlight</string>
     <string name="poster_active">Active</string>
     <string name="poster_days_value">%1$d d</string>
-    <string name="poster_active_days_suffix">active days</string>
+    <plurals name="poster_active_days_suffix">
+        <item quantity="one">active day</item>
+        <item quantity="other">active days</item>
+    </plurals>
     <string name="poster_net_cache_saved">Net cache saved</string>
     <string name="poster_top_tool">Top tool</string>
     <string name="poster_top_model">Top model</string>
@@ -817,7 +895,9 @@
     <string name="widget_range_week">This week</string>
     <string name="widget_range_month">This month</string>
     <string name="share_period_milestone">Milestone</string>
-    <string name="ambient_glance_a11y">Glance mode. %1$s%2$s token %3$s, %4$s</string>
+    <string name="ambient_glance_a11y">Glance mode. %1$s %2$s tokens %3$s, %4$s</string>
+    <string name="ambient_glance_caption">%1$s · %2$s · updated %3$s</string>
+    <string name="ambient_effective_change">effective %1$s</string>
     <string name="widget_usage_description">%1$s %2$s, estimated cost %3$s, updated %4$s</string>
     <string name="widget_available_value">%1$s available</string>
     <string name="widget_stale_value">%1$s (cached)</string>
@@ -825,7 +905,7 @@
     <string name="widget_a11y_need_login">TokenLedger, sign-in needed</string>
     <string name="widget_a11y_no_data">TokenLedger, no data yet</string>
     <string name="widget_a11y_provider_clause">%1$s, %2$s</string>
-    <string name="widget_a11y_clause_separator">; </string>
+    <string name="widget_a11y_clause_separator">"; "</string>
     <string name="widget_pinned_source_missing">Pinned source unreadable</string>
     <string name="widget_a11y_open_app_suffix">; double tap to open TokenLedger</string>
     <string name="cost_mask_hidden_hint">Estimated cost hidden, double tap to show</string>
@@ -847,31 +927,46 @@
     <string name="share_period_unknown_year">This year · source cutoff unavailable</string>
     <string name="share_period_unknown_all">All time · source cutoff unavailable</string>
     <string name="share_period_unknown_custom">Custom range · source cutoff unavailable</string>
-    <string name="share_period_week_span">%3$d/%4$d – %1$d/%2$d</string>
-    <string name="share_period_until_date">as of %1$s</string>
-    <string name="share_period_month_span">%2$d/%1$d · through %3$d</string>
+    <string name="share_period_week_span">%1$d/%2$d – %3$d/%4$d</string>
+    <string name="share_period_until_date">Through %1$s</string>
+    <string name="share_period_month_span">%2$d/%1$d · through %2$d/%3$d</string>
     <string name="share_period_month">%2$d/%1$d</string>
     <string name="share_period_year">%1$d · through %2$d/%3$d</string>
-    <string name="share_period_all">cumulative to %1$s</string>
-    <string name="share_period_custom_span">%4$d/%5$d/%6$d – %1$d/%2$d/%3$d</string>
+    <string name="share_period_all">All time through %1$s</string>
+    <string name="share_period_custom_span">%2$d/%3$d/%1$d – %5$d/%6$d/%4$d</string>
     <string name="share_highlight_today_peak">Today\'s collaboration peak was at %1$s</string>
     <string name="share_highlight_today_trace">Today left a verifiable AI collaboration trail</string>
-    <string name="share_highlight_week_days">This week I worked alongside AI on %1$d days</string>
+    <plurals name="share_highlight_week_days">
+        <item quantity="one">This week I worked alongside AI on %1$d day</item>
+        <item quantity="other">This week I worked alongside AI on %1$d days</item>
+    </plurals>
     <string name="share_highlight_week_peak">This week\'s highlight landed on %1$s</string>
     <string name="share_highlight_week_trace">This week left a verifiable AI collaboration trail</string>
-    <string name="share_highlight_month_days">%1$d days this month carry collaboration records</string>
+    <plurals name="share_highlight_month_days">
+        <item quantity="one">%1$d day this month carries collaboration records</item>
+        <item quantity="other">%1$d days this month carry collaboration records</item>
+    </plurals>
     <string name="share_highlight_month_trace">This month left a verifiable AI collaboration trail</string>
     <string name="share_highlight_year_streak">Longest streak this year: %1$d days</string>
-    <string name="share_highlight_year_days">%1$d active collaboration days this year</string>
+    <plurals name="share_highlight_year_days">
+        <item quantity="one">%1$d active collaboration day this year</item>
+        <item quantity="other">%1$d active collaboration days this year</item>
+    </plurals>
     <string name="share_highlight_year_trace">This year\'s AI collaboration records are still accumulating</string>
-    <string name="share_highlight_all_days">%1$d days written into my AI collaboration ledger</string>
+    <plurals name="share_highlight_all_days">
+        <item quantity="one">%1$d day written into my AI collaboration ledger</item>
+        <item quantity="other">%1$d days written into my AI collaboration ledger</item>
+    </plurals>
     <string name="share_highlight_all_trace">Every collaboration accumulates into a personal milestone</string>
-    <string name="share_highlight_custom_days">%1$d active collaboration days in this range</string>
+    <plurals name="share_highlight_custom_days">
+        <item quantity="one">%1$d active collaboration day in this range</item>
+        <item quantity="other">%1$d active collaboration days in this range</item>
+    </plurals>
     <string name="share_highlight_custom_peak">The range highlight landed on %1$s</string>
     <string name="share_highlight_custom_trace">This range left a verifiable AI collaboration trail</string>
     <string name="share_highlight_unknown">Time insights unavailable; core usage still follows source data</string>
-    <string name="share_data_source">synced ledger</string>
-    <string name="share_data_source_stale">synced ledger · historical snapshot</string>
+    <string name="share_data_source">Synced ledger</string>
+    <string name="share_data_source_stale">Synced ledger · historical snapshot</string>
     <string name="share_peak_weekday_tokens">%1$s · %2$s</string>
     <string name="share_peak_in_progress">%1$s (in progress)</string>
     <string name="share_weekday_mon">Mon</string>
@@ -886,17 +981,23 @@
     <string name="onboarding_account_todo">Use the same account your desktop TokenLedger syncs with.</string>
     <string name="onboarding_desktop_title">Turn on cloud sync on the desktop</string>
     <string name="onboarding_desktop_reading">Reading cloud data…</string>
-    <string name="onboarding_desktop_done_machines">Usage received from %1$d devices.</string>
+    <plurals name="onboarding_desktop_done_machines">
+        <item quantity="one">Usage received from %1$d device.</item>
+        <item quantity="other">Usage received from %1$d devices.</item>
+    </plurals>
     <string name="onboarding_desktop_done">Usage from the desktop sync received.</string>
     <string name="onboarding_desktop_todo">Open TokenLedger on the computer, sign in to the same account under Settings › Cloud sync and finish the first sync; usage shows up here.</string>
     <string name="onboarding_desktop_recheck">Check again</string>
     <string name="onboarding_wallpaper_title">Set the lock screen live wallpaper</string>
     <string name="onboarding_wallpaper_unavailable">This build does not include the lock screen live wallpaper yet.</string>
-    <string name="onboarding_wallpaper_done">The lock screen is showing the gateway routing animation. On the desktop, turn on “sync live routing to phone” under Settings › Desktop widgets.</string>
-    <string name="onboarding_wallpaper_todo">The lock screen shows near-live gateway routing. On the desktop, also turn on “sync live routing to phone” under Settings › Desktop widgets.</string>
+    <string name="onboarding_wallpaper_done">The lock screen is showing the gateway routing animation. On the desktop, turn on “Sync live routing to my phone” under Settings › Desktop widgets.</string>
+    <string name="onboarding_wallpaper_todo">The lock screen shows near-live gateway routing. On the desktop, also turn on “Sync live routing to my phone” under Settings › Desktop widgets.</string>
     <string name="onboarding_wallpaper_action">Set as wallpaper</string>
     <string name="onboarding_widget_title">Add a home screen widget</string>
-    <string name="onboarding_widget_done">%1$d widgets are already on the home screen.</string>
+    <plurals name="onboarding_widget_done">
+        <item quantity="one">%1$d widget is already on the home screen.</item>
+        <item quantity="other">%1$d widgets are already on the home screen.</item>
+    </plurals>
     <string name="onboarding_widget_todo">Today\'s usage, quota and the combined board, visible without opening the app.</string>
     <string name="onboarding_widget_action">Add</string>
     <string name="onboarding_widget_manual">This phone\'s home screen does not support adding from inside an app: long press an empty spot and pick TokenLedger under widgets.</string>
@@ -913,8 +1014,7 @@
     <string name="dashboard_adjust_filters">Adjust filters</string>
     <string name="dashboard_clear_all_filters">Clear all filters</string>
     <string name="dashboard_clear_filters">Clear filters</string>
-    <string name="dashboard_back_to_overview">Back to the previous query and review</string>
-    <string name="dashboard_top_source">Top source</string>
+    <string name="dashboard_top_source">Top sources</string>
     <string name="sources_all">All sources</string>
     <string name="sources_view_all">View all sources</string>
     <string name="dashboard_cached_calendar">Showing cached calendar</string>
@@ -935,7 +1035,10 @@
     <string name="share_title_journal_month">My AI collaboration monthly</string>
     <string name="share_title_journal_year">My AI collaboration yearly</string>
     <string name="share_title_journal_custom">My AI collaboration retrospective</string>
-    <string name="detail_record_count">%1$s records</string>
+    <plurals name="detail_record_count">
+        <item quantity="one">%1$s record</item>
+        <item quantity="other">%1$s records</item>
+    </plurals>
     <string name="dashboard_loading_a11y_refreshing">Refreshing the dashboard; the last verifiable snapshot is still shown</string>
     <string name="dashboard_loading_a11y_loading">Loading the dashboard</string>
     <string name="daily_amount_masked_accessibility">Estimated cost hidden</string>
@@ -958,7 +1061,7 @@
     <string name="insight_calendar_data_invalid">Response calendar data invalid</string>
     <string name="insight_calendar_no_cutoff">Response did not include a trusted cutoff</string>
     <string name="insight_calendar_custom_range_invalid">Custom range dates invalid</string>
-    <string name="insight_calendar_requests_unavailable">The cloud has no daily request counts yet (deploy the latest cloud function); effective token is shown instead</string>
+    <string name="insight_calendar_requests_unavailable">The cloud has no daily record counts yet (deploy the latest cloud function); effective tokens are shown instead</string>
     <string name="insight_calendar_cost_unavailable">Some days in this range lack a cost estimate, or the cloud has no daily cost function yet; the cost heatmap stays off so missing data is not read as zero</string>
     <string name="heatmap_calendar_unavailable">Calendar unavailable in this range</string>
     <string name="comparison_day_window">Today vs yesterday</string>
@@ -982,38 +1085,47 @@
     <string name="guide_status_blocked">Unavailable</string>
     <string name="guide_status_reading">Reading</string>
     <string name="guide_checking">Checking…</string>
-    <string name="heatmap_metric_tokens">Effective token</string>
+    <string name="heatmap_metric_tokens">Effective tokens</string>
     <string name="heatmap_empty_tokens">No usage</string>
     <string name="heatmap_empty_requests">No records</string>
     <string name="heatmap_empty_cost">No cost</string>
-    <string name="heatmap_requests_value">%1$s records</string>
-    <string name="heatmap_day_date">%1$d/%2$d</string>
+    <plurals name="record_count_short">
+        <item quantity="one">%1$s record</item>
+        <item quantity="other">%1$s records</item>
+    </plurals>
+    <string name="heatmap_day_pattern">MMMM d</string>
     <string name="heatmap_day_future">future</string>
     <string name="heatmap_day_not_queried">not queried</string>
     <string name="heatmap_day_a11y">%1$s, %2$s</string>
-    <string name="heatmap_month_label">month %1$d</string>
+    <string name="heatmap_month_pattern">MMMM</string>
     <string name="heatmap_month_peak">, peak day %1$d</string>
-    <string name="heatmap_month_summary">%1$s: total %2$s, %3$d active days%4$s. Double tap to pick a date</string>
+    <plurals name="heatmap_month_summary">
+        <item quantity="one">%1$s: total %2$s, %3$d active day%4$s. Double tap to pick a date</item>
+        <item quantity="other">%1$s: total %2$s, %3$d active days%4$s. Double tap to pick a date</item>
+    </plurals>
     <string name="heatmap_color_by">colored by %1$s</string>
-    <string name="heatmap_year_summary">Year to date %1$s · %2$d active days\n%3$s to %4$s · %5$s</string>
+    <plurals name="heatmap_year_summary">
+        <item quantity="one">%1$s year to date · %2$d active day\n%3$s to %4$s · %5$s</item>
+        <item quantity="other">%1$s year to date · %2$d active days\n%3$s to %4$s · %5$s</item>
+    </plurals>
     <string name="heatmap_peak_label">Peak %1$s</string>
     <string name="tile_signed_out">Signed out</string>
     <string name="tile_signed_out_a11y">Signed out, tap to open TokenLedger and sign in</string>
-    <string name="tile_today_cost">today %1$s</string>
-    <string name="tile_stale_percent">cached %1$d%%</string>
+    <string name="tile_today_cost">Today %1$s</string>
+    <string name="tile_stale_percent">%1$d%% cached</string>
     <string name="tile_available_percent">%1$d%% left</string>
     <string name="tile_pending_refresh">pending refresh</string>
     <string name="tile_stale_a11y">Cached data, %1$d%% left</string>
-    <string name="tile_clause_separator">; </string>
+    <string name="tile_clause_separator">"; "</string>
     <string name="tile_quota_unsynced">Quota not synced</string>
     <string name="tile_quota_unsynced_a11y">%1$s, quota not synced</string>
     <string name="tile_cost_hidden_a11y">Today\'s estimated cost hidden</string>
     <string name="tile_cost_a11y">Today\'s estimated cost %1$s</string>
     <string name="tile_no_data">No data</string>
     <string name="tile_no_data_a11y">No data, tap to open TokenLedger and sync</string>
-    <string name="trend_tokens_value">%1$s effective token</string>
+    <string name="trend_tokens_value">%1$s effective tokens</string>
     <string name="trend_cost_value">Estimated cost %1$s</string>
-    <string name="routing_stage_title">Gateway routing:</string>
+    <string name="routing_stage_title">"Gateway routing: "</string>
     <string name="routing_stage_no_agents">No agents</string>
     <string name="routing_stage_agents">Agents %1$s</string>
     <string name="routing_stage_status_returned">returned %1$s</string>
@@ -1021,10 +1133,13 @@
     <string name="routing_hub_gateway">Gateway</string>
     <string name="routing_hub_disconnected">Disconnected</string>
     <string name="routing_node_more">more</string>
-    <string name="trend_peak_a11y">Peak period %1$s, %2$s, %3$s records</string>
-    <string name="trend_clause_separator">; </string>
-    <string name="trend_smooth_prefix">Smoothed %1$s chart, current period </string>
-    <string name="trend_points_suffix"> data points</string>
+    <plurals name="trend_peak_a11y">
+        <item quantity="one">Peak period %1$s, %2$s, %3$s record</item>
+        <item quantity="other">Peak period %1$s, %2$s, %3$s records</item>
+    </plurals>
+    <string name="trend_clause_separator">"; "</string>
+    <string name="trend_smooth_prefix">"Smoothed %1$s chart, current period "</string>
+    <string name="trend_points_suffix">" data points"</string>
     <string name="trend_previous_points">, previous period %1$d data points</string>
     <string name="trend_peak_suffix">, current peak %1$s</string>
     <string name="trend_whole_day_data">Whole-day data</string>
@@ -1042,7 +1157,7 @@
     <string name="widget_config_section_source_hint">Show all available sources, or pin one.</string>
     <string name="widget_config_all_sources">All available sources (recommended)</string>
     <string name="widget_config_section_range">Reporting range</string>
-    <string name="widget_config_section_range_hint">Affects effective token and estimated cost.</string>
+    <string name="widget_config_section_range_hint">Affects effective tokens and estimated cost.</string>
     <string name="widget_config_section_routing">Live routing</string>
     <string name="widget_config_section_routing_hint">Data comes from the routing snapshot the desktop publishes to the cloud and updates with the widget; it is not a live view.</string>
     <string name="widget_config_show_routing">Show the latest gateway call at the bottom</string>
@@ -1069,12 +1184,15 @@
     <string name="quota_wall_switch_hint">tap to switch to %1$s</string>
     <string name="quota_wall_a11y">Quota wall, currently %1$s</string>
     <string name="quota_wall_sources_partial">%1$d/%2$d sources · tap to switch to %3$s</string>
-    <string name="quota_wall_sources_all">%1$d sources · tap to switch to %2$s</string>
+    <plurals name="quota_wall_sources_all">
+        <item quantity="one">%1$d source · tap to switch to %2$s</item>
+        <item quantity="other">%1$d sources · tap to switch to %2$s</item>
+    </plurals>
     <string name="widget_routing_reading">Routing · reading…</string>
     <string name="widget_routing_not_synced">Routing · turn on sync under Desktop widgets › Phone live wallpaper</string>
     <string name="widget_routing_not_deployed">Routing · cloud has not deployed live routing yet</string>
     <string name="widget_routing_unauthorized">Routing · sign-in expired, open TokenLedger to sign in again</string>
-    <string name="widget_routing_offline_idle">Routing · no requests · desktop online %1$s ago</string>
+    <string name="widget_routing_offline_idle">Routing · no requests · desktop last seen %1$s</string>
     <string name="widget_routing_online_idle">Routing · desktop online · no requests</string>
     <string name="widget_routing_request">request</string>
     <string name="widget_routing_failed">Routing · %1$s failed · %2$s</string>
@@ -1082,7 +1200,10 @@
     <string name="widget_routing_rerouted">Routing · %1$s → %2$s (rerouted) · %3$s</string>
     <string name="widget_routing_normal">Routing · %1$s → %2$s · %3$s</string>
     <string name="widget_reset_unavailable">Reset time unavailable</string>
-    <string name="widget_hidden_windows">+%1$d windows</string>
+    <plurals name="widget_hidden_windows">
+        <item quantity="one">+%1$d window</item>
+        <item quantity="other">+%1$d windows</item>
+    </plurals>
     <string name="widget_hidden_not_shown">; %1$s not shown on the card</string>
     <string name="widget_reset_within_minute">resets within a minute</string>
     <string name="widget_reset_days_hours">resets in %1$d d %2$d h</string>
@@ -1097,13 +1218,30 @@
     <string name="split_dimension_account">Account</string>
     <string name="split_dimension_a11y">split by %1$s</string>
     <string name="split_metric_tokens">Token</string>
-    <string name="split_metric_tokens_with_mode">%1$s token</string>
     <string name="split_metric_sort_a11y">sort by %1$s</string>
-    <string name="split_rows_count">%1$s rows</string>
-    <string name="split_summary_rows">%1$d %2$s</string>
-    <string name="split_summary_unknown"> · %1$d %2$s unavailable</string>
-    <string name="split_summary_hidden"> · cost hidden · listed by name</string>
-    <string name="split_summary_sorted"> · sorted by %1$s</string>
+    <plurals name="count_agents">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
+    <plurals name="count_models">
+        <item quantity="one">%1$d model</item>
+        <item quantity="other">%1$d models</item>
+    </plurals>
+    <plurals name="count_tools">
+        <item quantity="one">%1$d tool</item>
+        <item quantity="other">%1$d tools</item>
+    </plurals>
+    <plurals name="count_devices">
+        <item quantity="one">%1$d device</item>
+        <item quantity="other">%1$d devices</item>
+    </plurals>
+    <plurals name="count_accounts">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
+    <string name="split_summary_unknown">" · %2$s unavailable for %1$d"</string>
+    <string name="split_summary_hidden">" · cost hidden · listed by name"</string>
+    <string name="split_summary_sorted">" · sorted by %1$s"</string>
     <string name="split_empty">No data in this range</string>
     <string name="split_collapse">Collapse</string>
     <string name="split_expand_all">Show all %1$d</string>
@@ -1117,11 +1255,14 @@
     <string name="widget_center_need_login_title">! Sign-in needed</string>
     <string name="widget_center_need_login_subtitle">Open TokenLedger to sign in</string>
     <string name="widget_center_no_data_title">— No data yet</string>
-    <string name="widget_center_no_data_subtitle">open the app to sync</string>
+    <string name="widget_center_no_data_subtitle">Open the app to sync</string>
     <string name="widget_size_too_small_rings">; too small, enlarge the widget</string>
     <string name="widget_size_too_small_usage">; too small, enlarge to show usage and quota</string>
     <string name="widget_size_too_small_bars">; too small, enlarge to show quota bars</string>
-    <string name="widget_extra_sources">; +%1$d sources</string>
+    <plurals name="widget_extra_sources">
+        <item quantity="one">; +%1$d source</item>
+        <item quantity="other">; +%1$d sources</item>
+    </plurals>
     <string name="widget_countdown_days_hours">resets in %1$dd %2$dh</string>
     <string name="widget_countdown_hours_minutes">resets in %1$dh %2$dm</string>
     <string name="widget_countdown_minutes">resets in %1$dm</string>
@@ -1139,7 +1280,9 @@
     <string name="filter_find_in">Find in current %1$s</string>
     <string name="filter_none">No %1$s to choose</string>
     <string name="filter_no_match">No matching %1$s</string>
+    <string name="filter_devices">Devices</string>
     <string name="filter_tools">Tools</string>
+    <string name="filter_models">Models</string>
     <string name="filter_clear">Clear</string>
     <string name="filter_more">Swipe for more</string>
     <string name="routing_node_busy">answering…</string>
@@ -1152,7 +1295,7 @@
     <string name="routing_live_status_reading">reading…</string>
     <string name="routing_live_empty_reading">Reading live routing</string>
     <string name="routing_live_status_unsynced">not synced</string>
-    <string name="routing_live_empty_unsynced">Turn on sync in Desktop widget › Live wallpaper on your computer</string>
+    <string name="routing_live_empty_unsynced">Turn on sync under Desktop widgets › Phone live wallpaper on your computer</string>
     <string name="routing_live_status_not_deployed">not deployed</string>
     <string name="routing_live_empty_not_deployed">Live routing sync is not deployed yet</string>
     <string name="routing_live_status_unauthorized">sign in again</string>
@@ -1192,15 +1335,10 @@
     <string name="quota_pace_faster">spending fast</string>
     <string name="quota_pace_a11y_note">On pace %1$d%% left, %2$s</string>
     <string name="quota_pace_on_track">on pace</string>
-    <string name="quota_reset_expired">already reset</string>
-    <string name="quota_reset_minutes">in %1$d min</string>
-    <string name="quota_reset_hours">in %1$d h</string>
-    <string name="quota_reset_days">in %1$d d</string>
-    <string name="quota_reset_prefix">Reset</string>
-    <string name="quota_reset_last_known">Last seen reset</string>
-    <string name="quota_reset_full">%1$s %2$s</string>
+    <string name="quota_reset_expired">reset time passed</string>
+    <string name="quota_reset_last_known">Last known: %1$s</string>
     <string name="calendar_table_title">Recent active days</string>
-    <string name="calendar_table_hint">Summarised from existing records, not priced per entry</string>
+    <string name="calendar_table_hint">Summarized from existing records, not priced per entry</string>
     <string name="calendar_table_no_daily_cost">This data has no daily cost; open the day review to see the summary.</string>
     <string name="calendar_table_cost">Cost %1$s</string>
     <string name="calendar_table_tokens">Effective tokens %1$s</string>
@@ -1226,8 +1364,29 @@
     <string name="routing_ago_seconds">%1$d s ago</string>
     <string name="routing_ago_minutes">%1$d min ago</string>
     <string name="routing_ago_hours">%1$d h ago</string>
-    <string name="routing_footer_recent_prefix">Recent: </string>
-    <string name="routing_announce_again_prefix">Another one: </string>
+    <string name="routing_footer_recent_prefix">"Recent: "</string>
+    <string name="routing_announce_again_prefix">"Another one: "</string>
+    <string name="routing_source_builtin">Built-in</string>
+    <string name="routing_source_external">External</string>
+    <string name="routing_flow_who_unknown">A request</string>
+    <string name="routing_flow_who_agent">A request from %1$s</string>
+    <string name="routing_flow_wait_slot">waiting for a free slot</string>
+    <string name="routing_flow_wait_rpm">waiting on the rate limit</string>
+    <string name="routing_flow_wait_upstream">waiting for the upstream</string>
+    <string name="routing_flow_wait_other">in progress</string>
+    <string name="routing_flow_inflight_target">%1$s is going to %2$s, %3$s</string>
+    <string name="routing_flow_inflight_routing">%1$s is being routed, %2$s</string>
+    <string name="routing_flow_hop_status">%1$s returned %2$d</string>
+    <string name="routing_flow_hop_failed">%1$s failed</string>
+    <string name="routing_flow_switched">%1$s; switched to %2$s</string>
+    <string name="routing_flow_failed_all">%1$s (%2$s) tried %3$d members and none succeeded</string>
+    <string name="routing_flow_failed_status">%1$s (%2$s) failed: %3$d</string>
+    <string name="routing_flow_failed">%1$s (%2$s) failed</string>
+    <string name="routing_flow_routed_switched">%1$s (%2$s): %3$s, connected</string>
+    <string name="routing_flow_routed">%1$s (%2$s) connected to %3$s</string>
+    <string name="routing_flow_done_switched">%1$s: %2$s, done</string>
+    <string name="routing_flow_done">%1$s was served by %2$s</string>
+    <string name="routing_flow_handled">%1$s (%2$s) was handled</string>
     <string name="quota_summary_loading">Reading the quota snapshot…</string>
     <string name="quota_summary_no_progress_windows">This snapshot has no percentage windows to draw</string>
     <string name="quota_summary_percent_available">%1$d%% left</string>
@@ -1239,7 +1398,7 @@
     <string name="quota_transport_visible">%1$s · %2$s</string>
     <string name="login_step_sync">Turn on cloud sync with the same account on your computer</string>
     <string name="login_step_wallpaper">Set your lock screen to the gateway routing animation</string>
-    <string name="login_step_widget">Add a usage widget to your desktop</string>
+    <string name="login_step_widget">Add a usage widget to your home screen</string>
     <string name="login_intro_heading">This is step 1 · Next</string>
     <string name="login_intro_private">The phone reads the cloud summary only: no provider keys, no direct WebDAV access.</string>
     <string name="heatmap_month_query_note">; current query %1$s</string>
@@ -1255,7 +1414,10 @@
     <string name="ambient_peak_now">Peak %1$s</string>
     <string name="ambient_current_hour">Now %1$s</string>
     <string name="widget_value_stale_suffix">%1$s cached</string>
-    <string name="widget_extra_sources_compact"> · +%1$d sources</string>
+    <plurals name="widget_extra_sources_compact">
+        <item quantity="one">" · +%1$d source"</item>
+        <item quantity="other">" · +%1$d sources"</item>
+    </plurals>
     <string name="quota_group_attention">Needs attention</string>
     <string name="quota_group_available">Available</string>
     <string name="quota_group_history">History</string>
@@ -1273,10 +1435,10 @@
     <string name="entity_drill_down">Source drill-down</string>
     <string name="ambient_screen_motion">Screen stays on · subtle pixel shift</string>
     <string name="ambient_screen_static">Screen stays on · static drawing</string>
-    <string name="token_toggle_hint">%1$s tokens, double tap to switch to %2$s tokens</string>
-    <string name="token_toggle_hint_value">%1$s tokens %2$s, double tap to switch to %3$s tokens</string>
-    <string name="token_toggle_state">Currently %1$s tokens</string>
-    <string name="token_toggle_action">Switch to %1$s tokens</string>
+    <string name="token_toggle_hint">%1$s, double tap to switch to %2$s</string>
+    <string name="token_toggle_hint_value">%1$s %2$s, double tap to switch to %3$s</string>
+    <string name="token_toggle_state">Currently %1$s</string>
+    <string name="token_toggle_action">Switch to %1$s</string>
     <string name="model_segment_input_miss">Input miss</string>
     <string name="model_segment_output">Output</string>
     <string name="model_segment_cache_read">Cache read</string>
@@ -1285,11 +1447,11 @@
     <string name="budget_period_day">today</string>
     <string name="budget_period_week">this week</string>
     <string name="budget_period_month">this month</string>
-    <string name="budget_metric_cost">cost</string>
+    <string name="budget_metric_cost">Cost</string>
     <string name="budget_metric_tokens">Token</string>
     <string name="budget_notification_over">%1$s went over budget</string>
     <string name="budget_notification_used">%1$s budget is %2$d%% used</string>
-    <string name="budget_notification_body">%1$s %2$s budget is %3$d%% used</string>
+    <string name="budget_notification_body">%2$s budget for %1$s: %3$d%% used</string>
     <string name="pagination_session_changed">Your session changed, sign in again</string>
     <string name="pagination_load_more_failed">Could not load more</string>
     <string name="quota_severity_healthy">quota healthy</string>
@@ -1306,9 +1468,15 @@
     <string name="calendar_notice_failed">Could not load calendar data</string>
     <string name="heatmap_open_insight">Open calendar insights</string>
     <string name="heatmap_view_active_days">View active days</string>
-    <string name="heatmap_card_a11y">Active calendar, %1$d days with records, peak %2$s, %3$s</string>
+    <plurals name="heatmap_card_a11y">
+        <item quantity="one">Active calendar, %1$d day with records, peak %2$s, %3$s</item>
+        <item quantity="other">Active calendar, %1$d days with records, peak %2$s, %3$s</item>
+    </plurals>
     <string name="heatmap_recent_weeks">Active in the last %1$d weeks</string>
-    <string name="heatmap_active_days">%1$d days with records</string>
+    <plurals name="heatmap_active_days">
+        <item quantity="one">%1$d day with records</item>
+        <item quantity="other">%1$d days with records</item>
+    </plurals>
     <string name="login_hide_password">Hide password</string>
     <string name="login_show_password">Show password</string>
     <string name="session_error_restore_failed">Could not restore your session</string>
@@ -1327,6 +1495,7 @@
     <string name="dashboard_error_network">Network unavailable</string>
     <string name="dashboard_error_service">Cloud temporarily unavailable</string>
     <string name="dashboard_error_load_failed">Loading failed</string>
+    <string name="dashboard_error_session_expired">Your session expired. Sign in again.</string>
     <string name="dashboard_error_suffix_none"></string>
     <string name="dashboard_error_suffix_cached">, still showing the last successful data</string>
     <string name="dashboard_error_suffix_stale">, showing data from %1$s</string>

@@ -36,6 +36,7 @@ import com.jeidorf.tokenledger.mobile.ScrubReadout
 import com.jeidorf.tokenledger.mobile.formatScrubBucketLabel
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
+import com.jeidorf.tokenledger.mobile.recordCountText
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
@@ -165,7 +166,7 @@ private fun V2TrendReadoutContent(
                 )
             }
             Text(
-                look.text(R.string.detail_record_count, v2FormatNumber(readout.requests)),
+                recordCountText(readout.requests, look),
                 color = palette.muted,
                 fontSize = LedgerFont.caption
             )

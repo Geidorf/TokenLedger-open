@@ -16,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.resourceTexts
 
 /** 实时路由小组件：快照 → 一帧、按年龄往后推、点亮规则、版面、刷新节奏与存取。 */
 class RoutingLiveWidgetTest {
@@ -222,8 +223,10 @@ class RoutingLiveWidgetTest {
         assertEquals(bare, decodeRoutingLiveSnapshot(encodeRoutingLiveSnapshot(bare)))
         assertNull(decodeRoutingLiveSnapshot(null))
         assertNull(decodeRoutingLiveSnapshot("not json"))
-        assertNull(decodeRoutingLiveSnapshot("""{"v":2,"userId":"u1","state":"ok","capturedAt":1}"""))
-        assertNull(decodeRoutingLiveSnapshot("""{"v":1,"userId":"","state":"ok","capturedAt":1}"""))
+        // 旧版存的是写死中文的句子：当没存过，下一次读取再补上。
+        assertNull(decodeRoutingLiveSnapshot("""{"v":1,"userId":"u1","state":"ok","capturedAt":1}"""))
+        assertNull(decodeRoutingLiveSnapshot("""{"v":3,"userId":"u1","state":"ok","capturedAt":1}"""))
+        assertNull(decodeRoutingLiveSnapshot("""{"v":2,"userId":"","state":"ok","capturedAt":1}"""))
         // 存下来的不含设备标识。
         assertFalse(encodeRoutingLiveSnapshot(snapshot).contains("d1"))
     }
@@ -239,4 +242,4 @@ class RoutingLiveWidgetTest {
 }
 
 /** 路由预览与模型测试共用的文本通道（ADR-ARCH-343）。 */
-private fun routingLook(): TextLookup = com.jeidorf.tokenledger.mobile.widgetFixtures()
+private fun routingLook(): TextLookup = resourceTexts()

@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.split
 
+import com.jeidorf.tokenledger.mobile.inSentence
 import com.jeidorf.tokenledger.mobile.toolDisplayName
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,8 +58,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
-import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.pluralQuantity
+import com.jeidorf.tokenledger.mobile.recordCountText
 import androidx.compose.ui.res.stringResource
 import android.content.Context
 
@@ -86,7 +89,7 @@ internal fun V2UsageSplitCard(
     val masked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val context = LocalContext.current
-    val tokenTokenModeLabel = tokenDisplayMode.renderLabel(context.resources)
+    val tokensLabel = tokenDisplayMode.renderTokensLabel(context.resources)
     val result = splitUsage(stats, dimension, metric, tokenDisplayMode, machineFiltered)
     val hideCost = metric == SplitMetric.Cost && masked
 
@@ -96,7 +99,7 @@ internal fun V2UsageSplitCard(
     fun format(metricValue: Double?, target: SplitMetric): String = when {
         metricValue == null -> unavailable
         target == SplitMetric.Tokens -> v2FormatTokens(metricValue.toLong())
-        target == SplitMetric.Requests -> context.getString(R.string.split_rows_count, v2FormatNumber(metricValue.toLong()))
+        target == SplitMetric.Requests -> context.resources.getQuantityString(R.plurals.record_count_short, pluralQuantity(metricValue.toLong()), v2FormatNumber(metricValue.toLong()))
         else -> v2FormatMoney(context, metricValue, masked, currency)
     }
 
@@ -112,7 +115,7 @@ internal fun V2UsageSplitCard(
             palette = palette,
             options = SplitDimension.entries.map {
                 val label = stringResource(it.labelRes)
-                V2Segment(it, label, contentDescription = stringResource(R.string.split_dimension_a11y, label))
+                V2Segment(it, label, contentDescription = stringResource(R.string.split_dimension_a11y, spacedLabel(label)).singleSpaced())
             },
             selected = dimension,
             onSelect = { dimension = it },
@@ -124,11 +127,11 @@ internal fun V2UsageSplitCard(
         V2SegmentedToggle(
             palette = palette,
             options = SplitMetric.entries.map {
-                val label = metricLabel(it, tokenTokenModeLabel, context)
+                val label = metricLabel(it, tokensLabel, context)
                 V2Segment(
                     it,
                     label,
-                    contentDescription = context.getString(R.string.split_metric_sort_a11y, label)
+                    contentDescription = context.getString(R.string.split_metric_sort_a11y, spacedLabel(label.inSentence())).singleSpaced()
                 )
             },
             selected = metric,
@@ -154,19 +157,13 @@ internal fun V2UsageSplitCard(
                 }
                 Text(
                     buildString {
-                        append(
-                            context.getString(
-                                R.string.split_summary_rows,
-                                rows.size,
-                                spacedLabel(context.getString(dimension.labelRes))
-                            )
-                        )
+                        append(context.resources.getQuantityString(dimension.countRes, rows.size, rows.size))
                         if (result.unknownCount > 0) {
                             append(
                                 context.getString(
                                     R.string.split_summary_unknown,
                                     result.unknownCount,
-                                    spacedLabel(metricLabel(metric, tokenTokenModeLabel, context))
+                                    spacedLabel(metricLabel(metric, tokensLabel, context).inSentence())
                                 )
                             )
                         }
@@ -176,11 +173,11 @@ internal fun V2UsageSplitCard(
                             } else {
                                 context.getString(
                                     R.string.split_summary_sorted,
-                                    spacedLabel(metricLabel(metric, tokenTokenModeLabel, context))
+                                    spacedLabel(metricLabel(metric, tokensLabel, context).inSentence())
                                 )
                             }
                         )
-                    }.replace("  ", " "),
+                    }.singleSpaced(),
                     color = palette.muted,
                     fontSize = LedgerFont.caption,
                     modifier = Modifier.padding(vertical = LedgerSpace.sm)
@@ -191,9 +188,9 @@ internal fun V2UsageSplitCard(
                     val value = row.value(metric)
                     val share = result.sharePercent(row, metric)
                     val secondary = if (metric == SplitMetric.Tokens) {
-                        context.getString(R.string.detail_record_count, v2FormatNumber(row.requests))
+                        recordCountText(row.requests, context.resources)
                     } else {
-                        "${row.tokens?.let(::v2FormatTokens) ?: unavailable} ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token"
+                        "${row.tokens?.let(::v2FormatTokens) ?: unavailable} ${tokenDisplayMode.renderTokensLabel(LocalContext.current.resources)}"
                     }
                     V2SplitRow(
                         palette = palette,
@@ -252,16 +249,18 @@ private fun splitColor(palette: MobileV2Palette, dimension: SplitDimension, name
 }
 
 /** Token 指标带上当前口径（有效 / 含缓存），与概览的口径开关一致。 */
-private fun metricLabel(metric: SplitMetric, tokenModeLabel: String, context: Context): String =
-    if (metric == SplitMetric.Tokens) {
-        context.getString(R.string.split_metric_tokens_with_mode, tokenModeLabel)
-    } else {
-        context.getString(metric.labelRes)
-    }
+private fun metricLabel(metric: SplitMetric, tokensLabel: String, context: Context): String =
+    if (metric == SplitMetric.Tokens) tokensLabel else context.getString(metric.labelRes)
 
-/** 拉丁文标签夹在中文里时两侧留空格（「按 Token 排序」）；中文标签原样。 */
-private fun spacedLabel(label: String): String =
-    if (label.first().code < 0x80) " $label " else label
+/** 名字夹在句子里：哪一头是拉丁字母，哪一头就空一格（「按有效 Token 排序」「按 Agent 拆分」）。 */
+private fun spacedLabel(label: String): String = buildString {
+    if (label.first().code < 0x80) append(' ')
+    append(label)
+    if (label.last().code < 0x80) append(' ')
+}
+
+/** 英文模板自己带了空格，和名字两边补的那格合成一个。 */
+private fun String.singleSpaced(): String = replace("  ", " ").trimEnd()
 
 /**
  * 拆分行：身份块 + 名称与占比 + 右侧数值，底部数据条；[onClick] 为 null 时只读。
@@ -277,8 +276,13 @@ private fun V2SplitRow(
     barFraction: Float,
     onClick: (() -> Unit)?
 ) {
+    val res = LocalContext.current.resources
     val clickModifier = if (onClick != null) {
-        Modifier.clickable(role = Role.Button, onClickLabel = "打开 $label 专属看板", onClick = onClick)
+        Modifier.clickable(
+            role = Role.Button,
+            onClickLabel = res.getString(R.string.sources_open_tool_dashboard, label),
+            onClick = onClick
+        )
     } else {
         Modifier
     }
@@ -288,7 +292,9 @@ private fun V2SplitRow(
             .heightIn(min = 48.dp)
             .v2DataBarBackground(palette, color, barFraction)
             .then(clickModifier)
-            .semantics(mergeDescendants = true) { contentDescription = "$label，$value，$note" }
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOf(label, value, note).joinToString(res.getString(R.string.a11y_list_separator))
+            }
             .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 10.dp)
     ) {
         val stacked = maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f

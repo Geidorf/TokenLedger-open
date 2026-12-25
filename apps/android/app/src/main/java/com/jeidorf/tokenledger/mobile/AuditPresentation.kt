@@ -7,7 +7,7 @@ internal const val LEDGER_CHART_SLOT_OTHER = 0
 
 internal fun dashboardQuerySummary(query: DashboardQuery, look: TextLookup): String = buildList {
     add(dashboardRangeLabel(query, look))
-    val separator = "、"
+    val separator = look.text(R.string.list_name_separator)
     add(
         if (query.machines.isEmpty()) {
             look.text(R.string.nav_all_devices)

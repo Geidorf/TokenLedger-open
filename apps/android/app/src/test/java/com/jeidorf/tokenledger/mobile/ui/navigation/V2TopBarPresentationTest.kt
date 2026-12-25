@@ -124,14 +124,14 @@ class V2TopBarPresentationTest {
             "工具 · codex · 今日 · 全部设备",
             v2TopBarSubtitle(
                 showSettings = false, entityMode = true, destination = MobileDestination.Usage,
-                entityKind = "tool", entityLabel = "codex", querySummary = "今日 · 全部设备"
+                entityKind = "工具", entityLabel = "codex", querySummary = "今日 · 全部设备"
             )
         )
         assertEquals(
             "模型 · gpt-5 · 本周 · 全部设备",
             v2TopBarSubtitle(
                 showSettings = false, entityMode = true, destination = MobileDestination.Usage,
-                entityKind = "model", entityLabel = "gpt-5", querySummary = "本周 · 全部设备"
+                entityKind = "模型", entityLabel = "gpt-5", querySummary = "本周 · 全部设备"
             )
         )
     }
@@ -159,7 +159,7 @@ class V2TopBarPresentationTest {
             "工具 · codex · 今日 · 全部设备",
             v2TopBarSubtitle(
                 showSettings = false, entityMode = true, destination = MobileDestination.Quota,
-                entityKind = "tool", entityLabel = "codex", querySummary = "今日 · 全部设备"
+                entityKind = "工具", entityLabel = "codex", querySummary = "今日 · 全部设备"
             )
         )
     }

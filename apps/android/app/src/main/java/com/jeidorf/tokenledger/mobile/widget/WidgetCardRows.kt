@@ -122,7 +122,7 @@ internal fun ComboQuotaRow(provider: WidgetQuotaProvider, heightDp: Float, hidde
         createBarBitmap(fraction ?: 0f, colors.trackArgb, providerAccentArgb(colors, provider))
     }
     Column(GlanceModifier.fillMaxWidth().height(heightDp.dp)
-        .semantics { contentDescription = providerAccessibilityDescription(provider, widgetLook) + "，" + widgetQuotaCaption(provider, widgetLook) }) {
+        .semantics { contentDescription = widgetLook.text(R.string.widget_a11y_provider_clause, providerAccessibilityDescription(provider, widgetLook), widgetQuotaCaption(provider, widgetLook)) }) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             WidgetText("${widgetQuotaStatusSymbol(provider)} ${provider.compactName}",
                 colors.text, 11.sp, FontWeight.Bold, modifier = GlanceModifier.defaultWeight())
@@ -131,7 +131,7 @@ internal fun ComboQuotaRow(provider: WidgetQuotaProvider, heightDp: Float, hidde
         WidgetText(
             widgetQuotaCaption(provider, widgetLook) +
                 (if (hiddenSources > 0) {
-                    widgetLook.text(R.string.widget_extra_sources_compact, hiddenSources)
+                    widgetLook.count(R.plurals.widget_extra_sources_compact, hiddenSources, hiddenSources)
                 } else {
                     ""
                 }),

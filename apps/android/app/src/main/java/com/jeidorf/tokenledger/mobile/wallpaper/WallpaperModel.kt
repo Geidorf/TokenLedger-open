@@ -1,5 +1,10 @@
 package com.jeidorf.tokenledger.mobile.wallpaper
 
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.LedgerMotion
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.routing.RoutingCaption
 import com.jeidorf.tokenledger.mobile.routing.RoutingEmptyReason
 import com.jeidorf.tokenledger.mobile.routing.RoutingFlow
 import com.jeidorf.tokenledger.mobile.routing.RoutingFlowPhase
@@ -32,28 +37,33 @@ internal data class StatusLine(val text: String, val tone: StatusTone)
 /** 正在播放的一条流：光点在第 [segment] 段，走到 [progress]。 */
 internal data class ActivePlay(val flow: RoutingFlow, val segment: Int, val progress: Float)
 
-/** 播完后按结果点亮的连线。 */
-internal data class LitFlow(val flow: RoutingFlow, val ok: Boolean)
-
 /** 画一帧需要的一切；渲染器只读它，不做决定。 */
 internal data class WallpaperFrame(
     val status: StatusLine,
     /** null：还没读到过数据，或读不到（未登录、未部署）。 */
     val scene: RoutingScene?,
+    /** 左右两列节点此刻画在哪、多亮，连同正在淡出的。 */
+    val agents: List<PlacedNode>,
+    val targets: List<PlacedNode>,
+    /** 最下面的节点离舞台正中几行；说明跟在它下面，增减节点时一起滑。 */
+    val lastRow: Float,
     val active: ActivePlay?,
-    val lit: List<LitFlow>,
-    /** 有在途请求且桌面在线：虚线流动、网关脉冲。 */
-    val inflight: Boolean,
-    val caption: String?,
-    /** 最近一条点亮连线还要多久熄灭。 */
+    /** 播完后按结果点亮的连线。 */
+    val lit: List<FlowWires>,
+    /** 桌面在线时的在途请求：虚线流动、网关脉冲。 */
+    val waiting: List<FlowWires>,
+    val caption: RoutingCaption?,
+    /** 最近一条点亮连线还要多久开始熄灭。 */
     val nextLingerEndMs: Long?,
     /** 还有一条流没播完；段与段之间的间隔里 [active] 为 null，但仍要继续排帧。 */
     val playing: Boolean,
+    /** 有节点在换位，或有东西在淡入淡出。 */
+    val moving: Boolean,
 )
 
 /**
  * 壁纸的状态机：吃进每次读取的结果，按契约 §5 决定播放什么，再按需要吐出一帧。
- * 纯 Kotlin，时间全部由调用方传入，便于单测。
+ * 纯 Kotlin，时间全部由调用方传入，便于单测；要说的话从 [look] 取，跟着系统语言。
  *
  * 诚实规则：
  * - 每条光点都对应快照里一条真实记录，且只在它第一次出现时播一次（[RoutingPlaybackTracker]）。
@@ -62,10 +72,11 @@ internal data class WallpaperFrame(
  * - 说明里写「N 秒前」，不把几秒到一分钟后的回放说成实时。
  */
 internal class WallpaperModel(
+    private val look: TextLookup,
     private val tracker: RoutingPlaybackTracker = RoutingPlaybackTracker(),
 ) {
     private data class Playing(val flow: RoutingFlow, val startMs: Long, val plan: WallpaperTimeline.Plan)
-    private data class Lit(val flow: RoutingFlow, val ok: Boolean, val finishedAtMs: Long)
+    private data class Lit(val flow: RoutingFlow, val finishedAtMs: Long)
 
     private var latest: WallpaperRead? = null
     private var account: String? = null
@@ -73,6 +84,19 @@ internal class WallpaperModel(
     private var queue = RoutingPlaybackQueue()
     private var playing: Playing? = null
     private val lit = LinkedHashMap<String, Lit>()
+
+    private val agents = NodeColumn()
+    private val targets = NodeColumn()
+    private val lastRow = Glide(0f)
+    private val litWires = FadingWires()
+    private val waitingWires = FadingWires()
+    /** 上一帧之后没有熄过屏：有变化就从上一帧的样子过渡过来。 */
+    private var onScreen = false
+
+    /** 刚亮屏：下一帧直接画成此刻的样子，不从熄屏前的样子滑过来。 */
+    fun appear() {
+        onScreen = false
+    }
 
     fun accept(read: WallpaperRead, nowElapsedMs: Long) {
         latest = read
@@ -106,6 +130,11 @@ internal class WallpaperModel(
         queue = RoutingPlaybackQueue()
         playing = null
         lit.clear()
+        // 旧账号的东西当场拿掉，不淡出。
+        agents.clear()
+        targets.clear()
+        litWires.clear()
+        waitingWires.clear()
     }
 
     private fun serverNow(nowElapsedMs: Long): Long {
@@ -119,30 +148,46 @@ internal class WallpaperModel(
     fun frame(nowElapsedMs: Long, reduceMotion: Boolean): WallpaperFrame {
         val scene = sceneAt(nowElapsedMs)
         val serverNow = serverNow(nowElapsedMs)
+        val animate = onScreen && !reduceMotion
+        onScreen = true
         advance(nowElapsedMs, reduceMotion, scene, serverNow)
+        arrange(scene, nowElapsedMs, animate)
         val active = playing?.let { current ->
             WallpaperTimeline.cursor(current.plan, nowElapsedMs - current.startMs)
                 ?.let { ActivePlay(current.flow, it.segment, it.progress) }
         }
-        val litFlows = lit.values.map { LitFlow(it.flow, it.ok) }
-        val inflight = scene?.playable == true && scene.stats.inflight > 0
-        val nextLingerEnd = lit.values.minOfOrNull { it.finishedAtMs + WallpaperTimeline.LINGER_MS - nowElapsedMs }
         return WallpaperFrame(
             status = status(scene),
             scene = scene,
+            agents = agents.placed(nowElapsedMs),
+            targets = targets.placed(nowElapsedMs),
+            lastRow = lastRow.at(nowElapsedMs),
             active = active,
-            lit = litFlows,
-            inflight = inflight,
-            caption = caption(scene, active, serverNow),
-            nextLingerEndMs = nextLingerEnd,
+            lit = litWires.shown(nowElapsedMs),
+            waiting = waitingWires.shown(nowElapsedMs),
+            caption = caption(scene, serverNow),
+            nextLingerEndMs = lit.values.minOfOrNull { it.finishedAtMs + WallpaperTimeline.LINGER_MS - nowElapsedMs },
             playing = playing != null,
+            moving = agents.moving(nowElapsedMs) || targets.moving(nowElapsedMs) || lastRow.moving(nowElapsedMs) ||
+                litWires.moving(nowElapsedMs) || waitingWires.moving(nowElapsedMs),
         )
+    }
+
+    /** 把舞台摆成这一刻的样子；[animate] 时从上一帧的样子走过来。 */
+    private fun arrange(scene: RoutingScene?, nowMs: Long, animate: Boolean) {
+        agents.arrange(scene?.agents.orEmpty(), scene?.agentSlots.orEmpty(), nowMs, animate)
+        targets.arrange(scene?.targets.orEmpty(), emptyMap(), nowMs, animate)
+        val longest = maxOf(scene?.agents?.size ?: 0, scene?.targets?.size ?: 0)
+        lastRow.aim(NodeColumn.lastRow(longest), nowMs, LedgerMotion.UPDATE_MILLIS, animate)
+        litWires.update(lit.values.map { it.flow }, nowMs, animate)
+        val waiting = scene?.takeIf { it.playable }?.flows.orEmpty().filter { it.phase == RoutingFlowPhase.Inflight }
+        waitingWires.update(waiting, nowMs, animate)
     }
 
     private fun advance(nowMs: Long, reduceMotion: Boolean, scene: RoutingScene?, serverNow: Long) {
         playing?.let { current ->
             if (nowMs - current.startMs >= current.plan.totalMs) {
-                lit[current.flow.id] = Lit(current.flow, current.flow.phase != RoutingFlowPhase.Failed, current.startMs + current.plan.totalMs)
+                lit[current.flow.id] = Lit(current.flow, current.startMs + current.plan.totalMs)
                 playing = null
             }
         }
@@ -150,11 +195,11 @@ internal class WallpaperModel(
         fun nextPlayable(): RoutingFlow? = scene?.let { queue.next(it, serverNow) }
         if (reduceMotion) {
             // 减少动态效果：不跑光点，直接按结果点亮。
-            playing?.let { lit[it.flow.id] = Lit(it.flow, it.flow.phase != RoutingFlowPhase.Failed, nowMs) }
+            playing?.let { lit[it.flow.id] = Lit(it.flow, nowMs) }
             playing = null
             while (true) {
                 val flow = nextPlayable() ?: break
-                lit[flow.id] = Lit(flow, flow.phase != RoutingFlowPhase.Failed, nowMs)
+                lit[flow.id] = Lit(flow, nowMs)
             }
         } else if (playing == null) {
             nextPlayable()?.let { flow ->
@@ -165,47 +210,51 @@ internal class WallpaperModel(
     }
 
     private fun status(scene: RoutingScene?): StatusLine {
+        fun says(@StringRes id: Int, tone: StatusTone) = StatusLine(look.text(id), tone)
         return when (val read = latest) {
-            null -> StatusLine("正在读取实时路由…", StatusTone.Neutral)
-            WallpaperRead.NotConfigured -> StatusLine("这个版本没有配置云同步，无法显示实时路由", StatusTone.Warning)
-            WallpaperRead.SignedOut -> StatusLine("在 TokenLedger 里登录云端账户后显示实时路由", StatusTone.Warning)
+            null -> says(R.string.routing_live_empty_reading, StatusTone.Neutral)
+            WallpaperRead.NotConfigured -> says(R.string.routing_wallpaper_not_configured, StatusTone.Warning)
+            WallpaperRead.SignedOut -> says(R.string.routing_live_empty_signed_out, StatusTone.Warning)
             is WallpaperRead.Failed -> when {
                 read.reason == RoutingReadFailure.NotDeployed ->
-                    StatusLine("云端尚未部署实时路由同步", StatusTone.Warning)
+                    says(R.string.routing_live_empty_not_deployed, StatusTone.Warning)
                 read.reason == RoutingReadFailure.Unauthorized ->
-                    StatusLine("登录已过期，打开 TokenLedger 重新登录", StatusTone.Warning)
-                scene != null -> StatusLine("暂时读不到云端，稍后重试 · ${livenessText(scene)}", StatusTone.Warning)
-                else -> StatusLine("暂时读不到云端，稍后重试", StatusTone.Warning)
+                    says(R.string.routing_live_empty_unauthorized, StatusTone.Warning)
+                read.reason == RoutingReadFailure.BadFormat ->
+                    says(R.string.routing_blocked_bad_format_body, StatusTone.Warning)
+                scene == null || scene.liveness == RoutingLiveness.NoSnapshot ->
+                    says(R.string.routing_blocked_unavailable_body, StatusTone.Warning)
+                else -> StatusLine(RoutingSnapshots.freshness(scene.liveness, stale = true, look), StatusTone.Warning)
             }
-            is WallpaperRead.Ok -> when {
-                scene == null -> StatusLine("正在读取实时路由…", StatusTone.Neutral)
-                scene.liveness is RoutingLiveness.Live -> StatusLine(livenessText(scene), StatusTone.Live)
-                else -> StatusLine(livenessText(scene), StatusTone.Neutral)
+            is WallpaperRead.Ok -> when (val liveness = scene?.liveness) {
+                null -> says(R.string.routing_live_empty_reading, StatusTone.Neutral)
+                // 路由页有整张卡片教怎么打开，这里只有一行，直接说去哪里开。
+                RoutingLiveness.NoSnapshot -> says(R.string.routing_live_empty_unsynced, StatusTone.Neutral)
+                is RoutingLiveness.Live -> StatusLine(
+                    if (scene.empty == RoutingEmptyReason.Idle) {
+                        look.text(R.string.routing_live_online, look.text(R.string.routing_live_empty_no_requests))
+                    } else {
+                        RoutingSnapshots.freshness(liveness, stale = false, look)
+                    },
+                    StatusTone.Live
+                )
+                is RoutingLiveness.Offline ->
+                    StatusLine(RoutingSnapshots.freshness(liveness, stale = false, look), StatusTone.Neutral)
             }
         }
     }
 
-    private fun livenessText(scene: RoutingScene): String = when (val liveness = scene.liveness) {
-        RoutingLiveness.NoSnapshot -> "在电脑端「桌面挂件 › 手机动态壁纸」打开同步后显示"
-        is RoutingLiveness.Offline -> "桌面已离线 ${liveness.minutes} 分钟"
-        is RoutingLiveness.Live -> {
-            val seconds = (liveness.ageMs / 1000L).coerceAtLeast(0L)
-            if (scene.empty == RoutingEmptyReason.Idle) "桌面在线 · 暂无请求" else "近实时 · 数据 $seconds 秒前"
-        }
-    }
-
-    private fun caption(scene: RoutingScene?, active: ActivePlay?, serverNow: Long): String? {
+    /** 舞台下面那句话：正在播的、在途的、刚播完的、最近的一条，依次找；桌面在线但还没有请求时说清这里会出现什么。 */
+    private fun caption(scene: RoutingScene?, serverNow: Long): RoutingCaption? {
         if (scene == null) return null
-        fun ago(flow: RoutingFlow): String {
-            val seconds = ((serverNow - flow.atServerMs) / 1000L).coerceAtLeast(0L)
-            return if (seconds < 60) "$seconds 秒前" else "${seconds / 60} 分钟前"
+        val flow = playing?.flow
+            ?: scene.flows.firstOrNull { scene.playable && it.phase == RoutingFlowPhase.Inflight }
+            ?: lit.values.maxByOrNull { it.finishedAtMs }?.flow
+            ?: scene.flows.firstOrNull { it.phase != RoutingFlowPhase.Inflight }
+        return when {
+            flow != null -> RoutingSnapshots.caption(flow, serverNow, look)
+            scene.playable -> RoutingCaption(look.text(R.string.routing_wallpaper_idle_hint), null)
+            else -> null
         }
-        active?.let { return "${RoutingSnapshots.describe(it.flow)} · ${ago(it.flow)}" }
-        if (scene.playable) {
-            scene.flows.firstOrNull { it.phase == RoutingFlowPhase.Inflight }?.let { return RoutingSnapshots.describe(it) }
-        }
-        lit.values.maxByOrNull { it.finishedAtMs }?.let { return "最近：${RoutingSnapshots.describe(it.flow)} · ${ago(it.flow)}" }
-        return scene.flows.firstOrNull { it.phase != RoutingFlowPhase.Inflight }
-            ?.let { "最近：${RoutingSnapshots.describe(it)} · ${ago(it)}" }
     }
 }

@@ -93,10 +93,12 @@ import java.time.format.DateTimeFormatter
 import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Bar
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 
@@ -366,8 +368,9 @@ internal fun V2AmbientPreviewCapsules(palette: MobileV2Palette, state: Dashboard
             }
             if (shown.size == 1) Spacer(Modifier.weight(1f))
         }
-        if (all.size > shown.size) {
-            Text(stringResource(R.string.widget_more_sources, all.size - shown.size), color = palette.faint, fontSize = AmbientFont.small)
+        val more = all.size - shown.size
+        if (more > 0) {
+            Text(pluralStringResource(R.plurals.widget_more_sources, more, more), color = palette.faint, fontSize = AmbientFont.small)
         }
     }
 }
@@ -451,7 +454,7 @@ internal fun V2WidgetPreview(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        if (onTokenDisplayModeChange != null) stringResource(R.string.widget_token_mode_hint, tokenDisplayMode.renderLabel(LocalContext.current.resources)) else "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token",
+                        if (onTokenDisplayModeChange != null) stringResource(R.string.widget_token_mode_hint, tokenDisplayMode.renderTokensLabel(LocalContext.current.resources)) else tokenDisplayMode.renderTokensLabel(LocalContext.current.resources),
                         color = palette.text,
                         fontSize = AmbientFont.small,
                         fontWeight = FontWeight.SemiBold
@@ -466,14 +469,10 @@ internal fun V2WidgetPreview(
             if (newspaperRules) HorizontalDivider(color = palette.divider)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(v2FormatTokens(displayedTokens), color = palette.text, fontSize = AmbientFont.display, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                val change = v2FormatPercent(stats.comparison?.delta?.tokens?.percent, LocalContext.current.resources)
                 Text(
-                    if (tokenDisplayMode == TokenDisplayMode.All) "有效 ${v2FormatPercent(
-                    stats.comparison?.delta?.tokens?.percent,
-                    LocalContext.current.resources
-                )}" else v2FormatPercent(
-                    stats.comparison?.delta?.tokens?.percent,
-                    LocalContext.current.resources
-                ),
+                    // 大数含缓存时，涨跌仍按有效 Token 算，要写出来。
+                    if (tokenDisplayMode == TokenDisplayMode.All) stringResource(R.string.ambient_effective_change, change) else change,
                     color = palette.text,
                     fontSize = AmbientFont.bodyLarge,
                     fontWeight = FontWeight.Bold,
@@ -515,7 +514,7 @@ internal fun V2WidgetPreview(
                     if (windows.size == 1) Spacer(Modifier.weight(1f))
                 }
                 if (hiddenWindows > 0) {
-                    Text(stringResource(R.string.widget_quota_hidden_windows, hiddenWindows), color = palette.faint, fontSize = AmbientFont.small)
+                    Text(pluralStringResource(R.plurals.widget_quota_hidden_windows, hiddenWindows, hiddenWindows), color = palette.faint, fontSize = AmbientFont.small)
                 }
             } else {
                 Text(stringResource(R.string.widget_quota_unsynced), color = palette.muted, fontSize = AmbientFont.body)

@@ -1,5 +1,8 @@
 package com.jeidorf.tokenledger.mobile.routing
 
+import androidx.annotation.StringRes
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.OffsetDateTime
@@ -8,15 +11,15 @@ import java.time.OffsetDateTime
  * 实时路由快照（契约 docs/contracts/routing-snapshot-v1.md）的 Android 侧模型：解析
  * `get_routing_snapshots_v1` 的返回体，合并多台桌面的快照，再按设计文档
  * docs/design/routing-animation-v1.md 的场景结构算出节点与统计。路由页与锁屏动态壁纸共用，
- * 这里只有纯 Kotlin，不碰 Android 与 Compose，便于单测。
+ * 这里只有纯 Kotlin，不碰 Android 与 Compose，便于单测；要说的话从 [TextLookup] 取，跟着系统语言。
  *
  * 诚实规则与桌面一致：每条流都对应桌面上的一条真实记录；没有快照、快照过期时只给出原因，
  * 不编流量；`routed` 只表示已接通（可能仍在流式），不算完成。
  */
 
-enum class RoutingSourceId(val wire: String, val label: String) {
-    TokenLedger("tokenledger", "自带网关"),
-    External("external", "外部网关");
+enum class RoutingSourceId(val wire: String, @StringRes val labelRes: Int) {
+    TokenLedger("tokenledger", R.string.routing_source_builtin),
+    External("external", R.string.routing_source_external);
 
     companion object {
         fun fromWire(value: String): RoutingSourceId? = entries.firstOrNull { it.wire == value }
@@ -146,13 +149,19 @@ data class RoutingScene(
 
 enum class RoutingEmptyReason { NoSnapshot, Offline, Idle }
 
+/** 一条请求的说明：[sentence] 说它怎么样了，[ago] 是多久以前；在途的没有 [ago]。 */
+internal data class RoutingCaption(val sentence: String, val ago: String?) {
+    /** 写成一行。 */
+    val text: String get() = if (ago == null) sentence else "$sentence · $ago"
+}
+
 object RoutingSnapshots {
     /** 快照超过这个年龄就算桌面离线（契约 §5）。 */
     const val OFFLINE_AFTER_MS = 90_000L
     /** 早于这个年龄的流不播放（契约 §5）。 */
     const val PLAYABLE_WITHIN_MS = 10 * 60_000L
-    /** 播放后连线按结果保持点亮的时长（设计文档「停留」）。 */
-    const val FLOW_LINGER_MS = 12_000L
+    /** 结束后这么久以内算刚刚发生：路由页上连线还按结果亮着，说明前面不加「最近：」。 */
+    const val RECENT_LIT_MS = 30_000L
     const val MAX_AGENTS = 4
     const val MAX_TARGETS = 5
     const val UNKNOWN_AGENT = "Agent"
@@ -338,35 +347,88 @@ object RoutingSnapshots {
     const val FOLDED_AGENTS = "+agents"
     const val FOLDED_TARGETS = "+targets"
 
-    /** 一句话说明（与桌面 `describeFlow` 同一措辞），用于舞台下方说明与读屏。 */
-    fun describe(flow: RoutingFlow): String {
-        val who = if (flow.agent == UNKNOWN_AGENT) "请求" else "${flow.agent} 的请求"
-        val via = flow.via.ifEmpty { flow.source.label }
+    /** 一句话说明（与桌面 `describeFlow` 同一措辞），用于舞台下方说明、动态壁纸与读屏。 */
+    internal fun describe(flow: RoutingFlow, look: TextLookup): String {
+        val who = if (flow.agent == UNKNOWN_AGENT) {
+            look.text(R.string.routing_flow_who_unknown)
+        } else {
+            look.text(R.string.routing_flow_who_agent, flow.agent)
+        }
+        val via = flow.via.ifEmpty { look.text(flow.source.labelRes) }
         if (flow.phase == RoutingFlowPhase.Inflight) {
+            val wait = look.text(
+                when (flow.waitingOn) {
+                    "slot" -> R.string.routing_flow_wait_slot
+                    "rpm" -> R.string.routing_flow_wait_rpm
+                    "upstream" -> R.string.routing_flow_wait_upstream
+                    else -> R.string.routing_flow_wait_other
+                }
+            )
             val target = flow.hops.firstOrNull()?.target
-            val wait = when (flow.waitingOn) {
-                "slot" -> "排队等空位"
-                "rpm" -> "等速率限制"
-                "upstream" -> "等上游回复"
-                else -> "处理中"
-            }
-            return if (target != null) "${who}正发往 $target，$wait" else "${who}正在选路，$wait"
+                ?: return look.text(R.string.routing_flow_inflight_routing, who, wait)
+            return look.text(R.string.routing_flow_inflight_target, who, target, wait)
         }
         val last = flow.hops.lastOrNull()
-        if (last == null) return if (flow.phase == RoutingFlowPhase.Failed) "$who（$via）失败" else "$who（$via）已处理"
-        val failedHops = flow.hops.filter { it.outcome != RoutingHopOutcome.Ok }
-        val switched = if (failedHops.isNotEmpty() && flow.phase != RoutingFlowPhase.Failed) {
-            failedHops.joinToString("，") { hop -> "${hop.target}${hop.status?.let { " 返回 $it" } ?: " 失败"}" } +
-                "，已切换到 ${last.target}"
-        } else null
-        return when (flow.phase) {
-            RoutingFlowPhase.Failed -> if (flow.hops.size > 1) {
-                "$who（$via）依次试了 ${flow.hops.size} 个成员都没成功"
-            } else {
-                "$who（$via）失败${last.status?.let { "：$it" } ?: ""}"
+        if (flow.phase == RoutingFlowPhase.Failed) {
+            return when {
+                flow.hops.size > 1 -> look.text(R.string.routing_flow_failed_all, who, via, flow.hops.size)
+                last?.status != null -> look.text(R.string.routing_flow_failed_status, who, via, last.status)
+                else -> look.text(R.string.routing_flow_failed, who, via)
             }
-            RoutingFlowPhase.Routed -> if (switched != null) "$who（$via）：$switched，已接通" else "$who（$via）已接通 ${last.target}"
-            else -> if (switched != null) "$who：$switched，已完成" else "${who}由 ${last.target} 完成"
+        }
+        if (last == null) return look.text(R.string.routing_flow_handled, who, via)
+        val failedHops = flow.hops.filter { it.outcome != RoutingHopOutcome.Ok }
+        if (failedHops.isEmpty()) {
+            return if (flow.phase == RoutingFlowPhase.Routed) {
+                look.text(R.string.routing_flow_routed, who, via, last.target)
+            } else {
+                look.text(R.string.routing_flow_done, who, last.target)
+            }
+        }
+        val switched = look.text(
+            R.string.routing_flow_switched,
+            failedHops.joinToString(look.text(R.string.a11y_list_separator)) { describeHop(it, look) },
+            last.target
+        )
+        return if (flow.phase == RoutingFlowPhase.Routed) {
+            look.text(R.string.routing_flow_routed_switched, who, via, switched)
+        } else {
+            look.text(R.string.routing_flow_done_switched, who, switched)
+        }
+    }
+
+    /** 没走通的一跳：「openai/gpt-5 返回 429」；没有状态码就说失败。 */
+    private fun describeHop(hop: RoutingHop, look: TextLookup): String =
+        hop.status?.let { look.text(R.string.routing_flow_hop_status, hop.target, it) }
+            ?: look.text(R.string.routing_flow_hop_failed, hop.target)
+
+    /** 说明这条请求的一句话；过了 [RECENT_LIT_MS] 前面加「最近：」。路由页与动态壁纸共用。 */
+    internal fun caption(flow: RoutingFlow, nowServerMs: Long, look: TextLookup): RoutingCaption {
+        val sentence = describe(flow, look)
+        if (flow.phase == RoutingFlowPhase.Inflight) return RoutingCaption(sentence, null)
+        val age = nowServerMs - flow.atServerMs
+        val prefix = if (age >= RECENT_LIT_MS) look.text(R.string.routing_footer_recent_prefix) else ""
+        return RoutingCaption(prefix + sentence, ago(age, look))
+    }
+
+    /** 数据有多新；[stale] 时说明这一次没读到、显示的是上次的。路由页页首与动态壁纸共用。 */
+    internal fun freshness(liveness: RoutingLiveness, stale: Boolean, look: TextLookup): String {
+        val suffix = if (stale) look.text(R.string.routing_stale_suffix) else ""
+        return when (liveness) {
+            is RoutingLiveness.Live -> look.text(R.string.routing_status_live, ago(liveness.ageMs, look), suffix)
+            is RoutingLiveness.Offline -> look.text(R.string.routing_status_offline, liveness.minutes, suffix)
+            RoutingLiveness.NoSnapshot -> look.text(R.string.routing_status_never_opened)
+        }
+    }
+
+    /** 「N 秒前」：快照有延迟，不把回放说成此刻。 */
+    internal fun ago(ageMs: Long, look: TextLookup): String {
+        val seconds = (ageMs / 1_000L).coerceAtLeast(0L)
+        return when {
+            seconds < 5 -> look.text(R.string.routing_ago_just_now)
+            seconds < 60 -> look.text(R.string.routing_ago_seconds, seconds)
+            seconds < 3_600 -> look.text(R.string.routing_ago_minutes, seconds / 60)
+            else -> look.text(R.string.routing_ago_hours, seconds / 3_600)
         }
     }
 

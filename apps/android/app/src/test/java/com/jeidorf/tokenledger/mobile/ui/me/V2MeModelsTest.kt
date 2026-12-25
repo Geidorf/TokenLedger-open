@@ -40,10 +40,8 @@ class V2MeModelsTest {
             V2MeAccountKind.SignedOut,
             v2MeAccount(signedIn.copy(sessionState = DashboardSessionState.SignedOut)).kind
         )
-        val expired = v2MeAccount(signedIn.copy(sessionState = DashboardSessionState.Expired()))
+        val expired = v2MeAccount(signedIn.copy(sessionState = DashboardSessionState.Expired))
         assertEquals(V2MeAccountKind.Expired, expired.kind)
-        // 过期原因来自后端：模型原样带着它，渲染层不翻译外部原文。
-        assertEquals("会话已过期，请重新登录", expired.detail)
         assertFalse(expired.signedIn)
     }
 

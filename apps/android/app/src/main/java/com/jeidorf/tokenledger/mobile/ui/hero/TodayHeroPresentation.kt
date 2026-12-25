@@ -114,7 +114,7 @@ internal data class TodaySecondaryMetric(
                 else -> res.getString(R.string.hero_unit_days, note.amount)
             }
             is HeroMetricNote.Streak -> if (note.openEnded) {
-                res.getString(R.string.hero_note_streak_open, note.count)
+                res.getQuantityString(R.plurals.hero_note_streak_open, note.count, note.count)
             } else {
                 res.getString(R.string.hero_note_streak, note.count)
             }
