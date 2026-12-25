@@ -202,6 +202,8 @@ pub struct RowCounts {
     /// 原设备尚未上传的行。它们只恢复到本机账本，仍归原设备，不由本机
     /// 代为上传。
     pub other_computer_pending: usize,
+    /// New rows from before the last clean-up here; restoring brings them back.
+    pub cleaned_up: usize,
     pub first: Option<String>,
     pub last: Option<String>,
 }
@@ -395,6 +397,12 @@ fn ledger_counts(
     let conn = db::get_connection(db_path).map_err(|error| error.to_string())?;
     let shared = shared_cumulative_sources(&conn, cumulative)?;
     let provenance = Provenance::new(&conn, &table.columns, bundle_machine)?;
+    // An unreadable clean-up date only leaves this note out of the preview.
+    let retention = crate::ledger_retention::load(db_path).ok().flatten();
+    let time = table
+        .columns
+        .iter()
+        .position(|column| column == "timestamp");
     let mut stmt = conn
         .prepare(&format!(
             "SELECT 1 FROM {LEDGER_TABLE} WHERE unique_key = ?1"
@@ -413,14 +421,15 @@ fn ledger_counts(
                 .map_err(|error| error.to_string())?
         {
             counts.known += 1;
+        } else if let (Some(retention), Some(timestamp)) = (
+            &retention,
+            time.and_then(|at| row.get(at)).and_then(Value::as_str),
+        ) {
+            counts.cleaned_up += usize::from(retention.drops(timestamp));
         }
     }
     counts.new = counts.total - counts.known;
-    if let Some(at) = table
-        .columns
-        .iter()
-        .position(|column| column == "timestamp")
-    {
+    if let Some(at) = time {
         let times = table
             .rows
             .iter()
@@ -438,6 +447,7 @@ fn gateway_counts(gateway: &Gateway, records: &[LedgerRecord]) -> Result<RowCoun
         new: records.len().saturating_sub(known),
         known,
         other_computer_pending: 0,
+        cleaned_up: 0,
         first: records.iter().map(|record| record.ts.clone()).min(),
         last: records.iter().map(|record| record.ts.clone()).max(),
     })

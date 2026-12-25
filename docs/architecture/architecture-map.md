@@ -202,6 +202,7 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 | `wallpaper_update/` | 取数、渲染、设置桌面与锁屏、清理旧图（画面本身在 `wallpaper/`） |
 | `background_scheduler.rs` | 什么时候做上面这些事；怎么做都在各自模块里 |
 | `account_sign_out.rs` | 退出登录跨多个模块的先后顺序：停额度同步、吊销远端会话、最后清本机会话 |
+| `ledger_retention.rs` | 「清理旧数据」的截止时间：扫描落库与旧账本导入据此跳过更早的记录 |
 | `ledger_maintenance.rs` | 本机数据库的维护：按日期清理、回收空间、清除本地同步状态 |
 | `gateway_request_log.rs` | 网关请求日志页的查询 |
 | `tray_status.rs` | 托盘文字跟随今日统计，顺带复查预算与异常 |

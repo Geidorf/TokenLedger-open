@@ -351,6 +351,19 @@ pub async fn export_usage_csv(
 }
 
 #[tauri::command]
+pub async fn preview_cleanup_db(
+    state: tauri::State<'_, Arc<AppContext>>,
+    before_date: String,
+) -> Result<Value, String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        ledger_maintenance::cleanup_preview_impl(&app, &before_date)
+    })
+    .await
+    .map_err(|error| format!("preview_cleanup_db task panicked: {error}"))?
+}
+
+#[tauri::command]
 pub async fn cleanup_db(
     state: tauri::State<'_, Arc<AppContext>>,
     before_date: String,

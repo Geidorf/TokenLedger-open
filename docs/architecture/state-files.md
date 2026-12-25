@@ -58,6 +58,7 @@
 | `route-decisions-v1.jsonl` | `src-tauri\src\gateway\request_log.rs` | 路由决策流水（只看最近若干条） |  |
 | `routing-v1.json` | `src-tauri\src\gateway\routing.rs` | 路由组与成员的配置 |  |
 | `providers-v1.json` | `src-tauri\src\gateway\store.rs` | 网关供应商表（密钥另存钥匙串） |  |
+| `ledger-retention-v1.json` | `src-tauri\src\ledger_retention.rs` | 「清理旧数据」的截止时间；扫描据此不再记入更早的用量 | 放在库外，账本重建后仍有效；读不出时停止扫描 |
 | `local-backup-v1.json` | `src-tauri\src\local_backup\auto.rs` | 自动备份的配置与轮转状态 |  |
 | `db-repair-pending-v1.json` | `src-tauri\src\local_backup\health.rs` | 数据库修复的待办 |  |
 | `db-repair-v1.json` | `src-tauri\src\local_backup\health.rs` | 数据库修复结果提示 |  |
@@ -109,6 +110,7 @@
 - `db-repair-v1.json`
 - `device-id`
 - `health-probe-v1.json`
+- `ledger-retention-v1.json`
 - `local-backup-v1.json`
 - `external-ledger-import-v1.json`
 - `external-ledger-usage-v1.jsonl`

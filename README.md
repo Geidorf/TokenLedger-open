@@ -69,6 +69,8 @@ npm run build            # 桌面安装包（先跑版本一致性检查，再�
 
 ### 数据库迁移（当前 schema v16）
 
+「清理旧数据」的截止时间存账本旁的 `ledger-retention-v1.json`，不在库里、不占 schema 编号。旧版本不认识这个文件，降级后扫描可能把清理过的记录带回来；升回来后不会自动删除它们，再清理一次即可。
+
 - `token_logs` 新增 `cache_write_tokens` 列，并新增 `(timestamp)`、`(tool, timestamp)` 索引加速统计聚合。
 - `PRAGMA user_version` 升到 2 时，会删除旧版按内容块重复计数的 `tool='claude'` 历史行（下次扫描按新去重键重建），并向 `pending_cloud_purges` 写入一次性云端清理标记，由下次云同步删除云端对应的旧聚合行后再按修正口径重推。
 - `PRAGMA user_version` 升到 4 时，会把 Claude、Codex、Trae、Zcode 这类没有供应商原始成本的历史估算值清空并标为待同步；Token 原始记录不会删除，后续看板/同步会按新版价格与缓存公式重新估算。其他工具提供的原始 `cost_usd` 保持不变。

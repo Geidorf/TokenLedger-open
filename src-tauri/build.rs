@@ -136,6 +136,7 @@ fn main() {
         "get_db_info",
         "export_db_csv",
         "export_usage_csv",
+        "preview_cleanup_db",
         "cleanup_db",
         "reset_local_sync",
         "refresh_scan",

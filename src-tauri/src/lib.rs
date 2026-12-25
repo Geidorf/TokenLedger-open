@@ -53,6 +53,7 @@ mod gateway;
 mod gateway_request_log;
 mod ledger_identity;
 mod ledger_maintenance;
+mod ledger_retention;
 mod ledger_scan;
 mod local_backup;
 mod machine_report;
@@ -506,6 +507,7 @@ pub fn run() {
             commands::get_db_info,
             commands::export_db_csv,
             commands::export_usage_csv,
+            commands::preview_cleanup_db,
             commands::cleanup_db,
             commands::reset_local_sync,
             commands::refresh_scan,

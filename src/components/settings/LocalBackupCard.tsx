@@ -55,6 +55,8 @@ export interface LocalBackupRowCounts {
   known: number;
   /** 另一台电脑还没上传云端的行：照常恢复，但本机上传时可能覆盖那台电脑之后上传的同小时总量。 */
   otherComputerPending: number;
+  /** 新增的行里早于上次「清理旧数据」日期的，恢复会把它们带回来。 */
+  cleanedUp: number;
   first: string | null;
   last: string | null;
 }
@@ -310,9 +312,11 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
         }
         if (counts.total === 0) return t('backup.preview.none');
         const rows = t('backup.preview.rows', { total: formatNum(counts.total), added: formatNum(counts.new), known: formatNum(counts.known) });
-        return counts.otherComputerPending > 0
-          ? `${rows}${t('backup.preview.otherComputerPending', { count: formatNum(counts.otherComputerPending) })}`
-          : rows;
+        return [
+          rows,
+          counts.cleanedUp > 0 && t('backup.preview.cleanedUp', { count: formatNum(counts.cleanedUp) }),
+          counts.otherComputerPending > 0 && t('backup.preview.otherComputerPending', { count: formatNum(counts.otherComputerPending) }),
+        ].filter(Boolean).join('');
       }
       case 'providers':
       case 'routingGroups':

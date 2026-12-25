@@ -2,10 +2,40 @@ import { useCallback, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { DbInfo } from '../types';
 import { t } from '../i18n';
+import type { ConfirmationRequest } from '../utils/confirmation';
+import { formatNum } from '../utils/format';
 import { useBusyTask, type BusyTaskProps } from './useBusyTask';
 
 interface UseDataMaintenanceProps extends BusyTaskProps {
   loadStats: () => Promise<void>;
+}
+
+interface CleanupPreview {
+  /** 会删掉的条数。 */
+  affected: number;
+  total: number;
+}
+
+/** 按实际会删掉的条数措辞；全部删光时单独警告。 */
+function cleanupConfirmation(date: string, { affected, total }: CleanupPreview): ConfirmationRequest {
+  if (affected === 0) {
+    return {
+      title: t('settingsHook.cleanup.title', { date }),
+      description: t('settingsHook.cleanup.nothing', { date }),
+      confirmLabel: t('settingsHook.cleanup.continue'),
+      tone: 'primary',
+    };
+  }
+  const counts = { date, affected: formatNum(affected), kept: formatNum(total - affected), total: formatNum(total) };
+  const everything = affected >= total;
+  return {
+    title: everything ? t('settingsHook.cleanup.allTitle', counts) : t('settingsHook.cleanup.title', counts),
+    description: `${everything
+      ? t('settingsHook.cleanup.allDescription', counts)
+      : t('settingsHook.cleanup.description', counts)}${t('settingsHook.cleanup.permanent')}`,
+    confirmLabel: everything ? t('settingsHook.cleanup.allConfirm') : t('settingsHook.cleanup.confirm'),
+    tone: 'danger',
+  };
 }
 
 /** 设置页「数据」分区：本机账本信息、导出、清理、回收空间与重置同步标记。 */
@@ -61,16 +91,16 @@ export function useDataMaintenance({ showMessage, confirm, setBusy, loadStats }:
       showMessage('error', t('settingsHook.cleanup.noDate'));
       return;
     }
-    const earliest = dbInfo?.earliest ? dbInfo.earliest.slice(0, 10) : t('settingsHook.cleanup.unknown');
-    const latest = dbInfo?.latest ? dbInfo.latest.slice(0, 10) : t('settingsHook.cleanup.unknown');
+    let preview: CleanupPreview;
+    try {
+      preview = await invoke<CleanupPreview>('preview_cleanup_db', { beforeDate: cleanupDate });
+    } catch (error) {
+      showMessage('error', t('settingsHook.cleanup.failed', { error: String(error) }));
+      return;
+    }
     await runBusy({
       busy: 'db',
-      confirm: {
-        title: t('settingsHook.cleanup.title', { date: cleanupDate }),
-        description: t('settingsHook.cleanup.description', { earliest, date: cleanupDate, latest }),
-        confirmLabel: t('settingsHook.cleanup.confirm'),
-        tone: 'danger',
-      },
+      confirm: cleanupConfirmation(cleanupDate, preview),
       cancelled: t('settingsHook.cleanup.cancelled'),
       failure: (error) => t('settingsHook.cleanup.failed', { error: String(error) }),
       run: async () => {
@@ -80,7 +110,7 @@ export function useDataMaintenance({ showMessage, confirm, setBusy, loadStats }:
         await loadStats();
       },
     });
-  }, [cleanupDate, dbInfo?.earliest, dbInfo?.latest, loadDbInfo, loadStats, runBusy, showMessage]);
+  }, [cleanupDate, loadDbInfo, loadStats, runBusy, showMessage]);
 
   const reclaimDbSpace = useCallback(async () => {
     const reclaimableMb = ((dbInfo?.reclaimableBytes ?? 0) / 1_048_576).toFixed(1);
