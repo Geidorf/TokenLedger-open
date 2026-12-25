@@ -2,14 +2,18 @@ import { useCallback, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { DbInfo } from '../types';
 import { t } from '../i18n';
+import { normalizeStatsQuery } from '../utils/frontendContracts';
+import { errorMessage } from '../utils/errorText';
+import { announceUsageCsv, exportUsageCsv } from './usageCsvExport';
 import { useBusyTask, type BusyTaskProps } from './useBusyTask';
 
 interface UseDataMaintenanceProps extends BusyTaskProps {
   loadStats: () => Promise<void>;
+  currentTimezone: () => string;
 }
 
 /** 设置页「数据」分区：本机账本信息、导出、清理、回收空间与重置同步标记。 */
-export function useDataMaintenance({ showMessage, confirm, setBusy, loadStats }: UseDataMaintenanceProps) {
+export function useDataMaintenance({ showMessage, confirm, setBusy, loadStats, currentTimezone }: UseDataMaintenanceProps) {
   const runBusy = useBusyTask({ showMessage, confirm, setBusy });
   const [dbInfo, setDbInfo] = useState<DbInfo | null>(null);
   const [dbInfoError, setDbInfoError] = useState('');
@@ -29,13 +33,12 @@ export function useDataMaintenance({ showMessage, confirm, setBusy, loadStats }:
   const exportCsv = useCallback(async () => {
     await runBusy({
       busy: 'db',
-      failure: (error) => t('settingsHook.export.failed', { error: String(error) }),
+      failure: (error) => t('settingsHook.export.failed', { error: errorMessage(error) }),
       run: async () => {
-        const result = await invoke<{ message: string; path: string }>('export_db_csv');
-        showMessage('success', `${result.message} → ${result.path}`);
+        announceUsageCsv(showMessage, await exportUsageCsv({ scope: 'local', ...normalizeStatsQuery({ range: 'all', timezone: currentTimezone() }) }));
       },
     });
-  }, [runBusy, showMessage]);
+  }, [currentTimezone, runBusy, showMessage]);
 
   const resetSyncStatus = useCallback(async () => {
     await runBusy({

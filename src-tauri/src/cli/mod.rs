@@ -537,6 +537,12 @@ fn run_export(app: &AppContext, export: &ExportArgs, json_mode: bool) -> Result<
             },
         );
     };
+    // 文件给表格软件打开，CSV 带 BOM；标准输出多半接着进脚本，不带。
+    let body = if export.format == LedgerExportFormat::Csv {
+        format!("{}{body}", crate::usage::CSV_BOM)
+    } else {
+        body
+    };
     std::fs::write(path, body.as_bytes()).map_err(|error| format!("写入 {path} 失败：{error}"))?;
     Ok(if json_mode {
         to_json_text(&json!({

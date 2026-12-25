@@ -189,6 +189,13 @@ pub(crate) struct CloudDetailsRequest {
 pub(super) fn normalize_details_request(
     query: &UsageDetailsQuery,
 ) -> Result<CloudDetailsRequest, String> {
+    if query
+        .providers
+        .as_ref()
+        .is_some_and(|values| !values.is_empty())
+    {
+        return Err("providers filter is only available for local usage details".to_string());
+    }
     let normalized = NormalizedStatsQuery::from_query(LocalStatsQuery {
         range: query.range.clone(),
         start: query.start.clone(),

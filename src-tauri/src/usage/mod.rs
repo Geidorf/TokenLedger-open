@@ -40,8 +40,8 @@ pub(crate) use entity::{
 pub(crate) use gateway_overlay::refresh_query_snapshot;
 pub(crate) use ledger::QueryLedger;
 pub(crate) use ledger_export::{
-    csv_field, export_db_csv_impl, export_ledger_impl, export_usage_csv_impl, get_db_info_impl,
-    LedgerExportFormat,
+    csv_field, export_ledger_impl, export_local_usage_csv, get_db_info_impl, write_cloud_usage_csv,
+    LedgerExportFormat, CSV_BOM,
 };
 use query::MAX_CUSTOM_RANGE_DAYS;
 pub(crate) use query::{

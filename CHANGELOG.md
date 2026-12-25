@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CSV export has one definition for Settings, the records page and `tokenledger-cli export`. **Breaking for scripts:** the column `cost_usd` is now `reported_cost_usd` (same position, same meaning: the cost the source itself reported); `estimated_cost_usd` is unchanged. New columns are appended at the end, including `timezone`, cache reads and gateway latency. Rows now match the dashboard, so gateway requests are included and never counted twice, and CSV files written with `--output` start with a UTF-8 BOM (standard output does not).
 - Online price table updates now come from a separate release channel (the repository's `prices` branch) that maintainers publish to by hand, instead of from every change merged into `main`. Until a table has been published there, the app keeps using its built-in table without showing an error.
 - When the local gateway is already handling its maximum of 8 requests, the `503` it returns now carries `Retry-After: 1`, so clients and SDKs that honour it retry on their own. The gateway status also reports how many requests are in progress and the limit.
 - The desktop crate's package metadata now states the MIT licence, the project as author and the repository address instead of template placeholders.
@@ -72,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Exporting records no longer stops at 50,000 rows, takes minutes, or gets cancelled because a scan found something new. The app writes the whole filtered list in one go, saves it to Downloads with the date range in the name, never overwrites an earlier file, and offers to show it in its folder.
 - Expensive sessions can now be found: the session ranking switches between cost and tokens and ranks every session before cutting the list, and "most expensive sessions" in reports uses that cost ranking. Previously only the top 100 by tokens were ever considered.
 - When reading quota fails, the app no longer falls back to a reading older than the last saved one (a Claude window could jump from 30% back to 66% left). It shows the newest saved value, marked outdated, with the actual reason for the failure.
 - A failed dashboard load or scan no longer shows a toast on top of the error card that already explains it and offers a retry.

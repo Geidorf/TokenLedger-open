@@ -992,3 +992,146 @@ fn usage_details_provider_filter_without_a_gateway_ledger_is_empty() {
     assert_eq!(details["filteredSummary"]["totalRequests"], json!(0));
     let _ = fs::remove_dir_all(root);
 }
+
+/// 导出与列表必须是同一批行：逐个筛选把列表翻到底，与导出文件逐行对照。
+#[test]
+fn a_csv_export_holds_exactly_the_rows_the_list_pages_through() {
+    let (app, root) = test_app("gw_overlay_export");
+    let conn = db::get_connection(&app.db_path()).unwrap();
+    insert_scan(&conn, "a", "s9", "2026-10-04 09:00:00", 7, 3);
+    insert_scan(&conn, "b", "s8", "2026-10-04 08:00:00", 11, 5);
+    insert_scan(&conn, "c", "s7", "2026-10-03 08:00:00", 13, 5);
+    // 与网关 g1 是同一次请求：列表里只有网关那一行，导出也一样。
+    insert_scan(&conn, "d", "s1", "2026-10-04 10:00:10", 200, 80);
+    conn.execute(
+        "UPDATE token_logs SET tool = 'claude', model = 'claude-sonnet-5', machine_id = 'other'
+         WHERE session_id = 's8'",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let mut relay = ledger_line("g3", Some("s3"), local_ts(11, 30, 0), 30, 10);
+    relay["provider"] = json!("relay");
+    write_ledger(
+        &app,
+        &[
+            ledger_line("g1", Some("s1"), local_ts(10, 0, 10), 200, 80),
+            relay,
+        ],
+    );
+    let now = local_ts(12, 0, 0);
+    let cases = [
+        (json!({ "range": "today" }), 4, "2026-10-04"),
+        (json!({ "range": "all" }), 5, "all"),
+        (
+            json!({ "range": "custom", "start": "2026-10-03", "end": "2026-10-03" }),
+            1,
+            "2026-10-03",
+        ),
+        (
+            json!({ "range": "custom", "start": "2026-10-03", "end": "2026-10-04", "byDayStart": true }),
+            5,
+            "2026-10-03_2026-10-04",
+        ),
+        (json!({ "range": "all", "tools": ["claude"] }), 1, "all"),
+        (
+            json!({ "range": "all", "models": ["claude-sonnet-5"] }),
+            1,
+            "all",
+        ),
+        (json!({ "range": "all", "machines": ["other"] }), 1, "all"),
+        (json!({ "range": "all", "search": "s9" }), 1, "all"),
+        (json!({ "range": "all", "providers": ["relay"] }), 1, "all"),
+        (
+            json!({ "range": "all", "tools": ["claude"], "machines": ["missing"] }),
+            0,
+            "all",
+        ),
+    ];
+    for (filters, expected, label) in cases {
+        let query = |cursor: Option<&str>| {
+            let mut value = filters.clone();
+            value["timezone"] = json!("Asia/Tokyo");
+            if filters["range"] == "today" || filters["range"] == "custom" {
+                value["timezone"] = json!(iana_time_zone::get_timezone().unwrap());
+            }
+            value["cursor"] = json!(cursor);
+            value["limit"] = json!(2);
+            serde_json::from_value::<crate::usage::UsageDetailsQuery>(value).unwrap()
+        };
+        let mut listed = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let page = crate::usage::get_usage_details_impl_at(&app, query(cursor.as_deref()), now)
+                .unwrap();
+            listed.extend(page["items"].as_array().unwrap().iter().map(|item| {
+                (
+                    item["id"].to_string(),
+                    item["cost"].as_f64().unwrap().to_string(),
+                    item["source"].as_str().unwrap().to_string(),
+                    item["timestamp"].as_str().unwrap()[..19].replace('T', " "),
+                )
+            }));
+            cursor = page["nextCursor"].as_str().map(str::to_string);
+            if cursor.is_none() {
+                break;
+            }
+        }
+        let result =
+            crate::usage::ledger_export::export_local_usage_csv_at(&app, query(None), now).unwrap();
+        let text = fs::read_to_string(result["path"].as_str().unwrap()).unwrap();
+        let mut lines = text.trim_start_matches('\u{feff}').lines();
+        let header: Vec<&str> = lines.next().unwrap().split(',').collect();
+        let at = |name: &str| header.iter().position(|column| *column == name).unwrap();
+        let exported: Vec<_> = lines
+            .map(|line| {
+                let cells: Vec<&str> = line.split(',').collect();
+                assert_eq!(cells.len(), header.len(), "{filters}: {line}");
+                (
+                    cells[at("id")].to_string(),
+                    cells[at("estimated_cost_usd")].to_string(),
+                    cells[at("source")].to_string(),
+                    cells[at("timestamp")].to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(exported, listed, "{filters}");
+        assert_eq!(exported.len(), expected, "{filters}");
+        assert_eq!(result["records"], json!(expected), "{filters}");
+        let name = result["fileName"].as_str().unwrap();
+        assert!(
+            name.starts_with(&format!("tokenledger-records-{label}")) && name.ends_with(".csv"),
+            "{name}"
+        );
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+/// 命令行读快照、桌面读账本，同一范围导出的正文逐字相同（文件多一个 BOM）。
+#[test]
+fn the_command_line_export_matches_the_desktop_file() {
+    use crate::usage::ledger_export::{export_ledger_at, export_local_usage_csv_at};
+    let (app, root) = test_app("gw_overlay_export_cli");
+    let conn = db::get_connection(&app.db_path()).unwrap();
+    insert_scan(&conn, "a", "s9", "2026-10-04 09:00:00", 7, 3);
+    drop(conn);
+    write_ledger(
+        &app,
+        &[ledger_line("g1", Some("s1"), local_ts(10, 0, 10), 200, 80)],
+    );
+    publish_query_snapshot(&app).unwrap();
+    let now = local_ts(12, 0, 0);
+    let (cli, count) =
+        export_ledger_at(&app, None, crate::usage::LedgerExportFormat::Csv, now).unwrap();
+    let desktop = export_local_usage_csv_at(
+        &app,
+        serde_json::from_value(json!({ "range": "all" })).unwrap(),
+        now,
+    )
+    .unwrap();
+    let file = fs::read_to_string(desktop["path"].as_str().unwrap()).unwrap();
+    assert_eq!(count, 2);
+    assert_eq!(file, format!("\u{feff}{cli}"));
+    assert!(cli.contains(",openai,gateway,request,1,false,"), "{cli}");
+    let _ = fs::remove_dir_all(root);
+}

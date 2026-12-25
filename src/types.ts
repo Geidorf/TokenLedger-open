@@ -930,9 +930,16 @@ export interface BehaviorAnalysisResponse {
 }
 export type ToastType = 'success' | 'warning' | 'error' | 'info';
 
+/** 提示里的一个按钮，如「打开所在文件夹」。 */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface ToastMessage {
   type: ToastType;
   text: string;
+  action?: ToastAction;
 }
 
 /**
@@ -944,7 +951,7 @@ export interface ToastMessage {
  * 只在运行时少传一个参数。放在 contract 层而不是 `features/gateway/`：hooks 禁止依赖 ui
  * （`FORBIDDEN_EDGES.hooks` 含 `ui`），而 `src/types.ts` 是两边都能依赖的权威位置。
  */
-export type ShowMessage = (type: ToastType, text: string, options?: { transient?: boolean }) => void;
+export type ShowMessage = (type: ToastType, text: string, options?: { transient?: boolean; action?: ToastAction }) => void;
 
 /**
  * 「改一项设置」的回调签名：键与值保持 `AppSettings` 的对应关系。

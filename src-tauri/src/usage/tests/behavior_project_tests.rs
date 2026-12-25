@@ -14,7 +14,7 @@ use super::*;
 use crate::cloud_sync::RAW_SYNC_LOGS_SQL;
 use crate::project_index::behavior_view::test_support as index;
 use crate::project_index::behavior_view::test_support::Outcome;
-use crate::usage::{export_db_csv_impl, local_behavior_analysis_at, SessionSort};
+use crate::usage::{export_local_usage_csv, local_behavior_analysis_at, SessionSort};
 
 const DAY_ONE: &str = "2026-09-01";
 const DAY_TWO: &str = "2026-09-02";
@@ -1026,9 +1026,13 @@ fn the_aggregation_only_reads_the_index_and_nothing_reaches_sync_or_export() {
         seen += 1;
     }
     assert_eq!(seen, 2, "both rows wait for sync");
-    let export = export_db_csv_impl(&app).unwrap();
+    let export = export_local_usage_csv(
+        &app,
+        serde_json::from_value(serde_json::json!({ "range": "all" })).unwrap(),
+    )
+    .unwrap();
     assert!(!leaks(&export.to_string()));
-    let csv = fs::read_to_string(app.app_data_dir().join("tokenledger_export.csv")).unwrap();
+    let csv = fs::read_to_string(export["path"].as_str().unwrap()).unwrap();
     assert!(!leaks(&csv), "csv export");
     let stats = get_local_stats_v2_impl_at(&app, query(DAY_ONE, DAY_TWO, SHANGHAI), now()).unwrap();
     assert!(!leaks(&stats.to_string()), "stats v2");

@@ -49,6 +49,7 @@ pub use cli::run_cli;
 mod commands;
 pub(crate) mod db;
 mod device_identity;
+mod export_files;
 mod gateway;
 mod gateway_request_log;
 mod ledger_identity;
@@ -504,7 +505,7 @@ pub fn run() {
             commands::set_price_table_auto_update,
             models_dev::search_models_dev_prices,
             commands::get_db_info,
-            commands::export_db_csv,
+            commands::reveal_exported_file,
             commands::export_usage_csv,
             commands::cleanup_db,
             commands::reset_local_sync,

@@ -2495,13 +2495,14 @@ export function installDevMockTauri() {
       }
       case 'save_cloud_config':
         return { message: 'Supabase 配置已保存' };
-      case 'export_db_csv':
-        return { message: '已导出 CSV', path: 'dev/tokenledger-export.csv' };
       case 'export_usage_csv': {
-        const content = typeof payload.content === 'string' ? payload.content : '';
-        const rows = Math.max(0, content.split('\n').filter(Boolean).length - 1);
-        return { message: `已导出 ${rows} 条记录`, path: 'dev/tokenledger_requests.csv' };
+        const query = (payload.query ?? {}) as { range?: string; start?: string; end?: string };
+        const label = query.range === 'custom' ? `${query.start}_${query.end}` : query.range === 'all' ? 'all' : new Date().toLocaleDateString('sv');
+        const fileName = `tokenledger-records-${label}.csv`;
+        return { fileName, path: `/home/dev/Downloads/${fileName}`, records: 1240 };
       }
+      case 'reveal_exported_file':
+        return null;
       case 'reset_local_sync':
         return { message: '同步状态已重置' };
       case 'cleanup_db': {

@@ -9,7 +9,7 @@
 | `budget` | 预算页的同一次评估 |
 | `gateway` | 本机网关的配置文件与用量账本 |
 | `scan` | 桌面端同一个扫描器 |
-| `export` | 设置页「导出 CSV」的同一组列与逐行估价 |
+| `export` | 与桌面「导出 CSV」同一份列、同一批行与逐行估价 |
 
 额度查询仅读取桌面端为已授权来源保存的本机快照，沿用原观测时间。快照不可读时请先启动桌面端并刷新额度。扫描只入本机账本，新记录由桌面端下一轮同步带上。
 
@@ -81,7 +81,7 @@ tokenledger-cli status            # 今日 1.23M · ≈$4.56 | 预算 82% | Code
 
 ## 与桌面端同时运行
 
-- 用量、预算、状态和导出读取桌面端发布的统计快照，桌面退出后仍可读取最后一份。桌面启动、手动刷新及运行期间约每 5 分钟发布一次。实际时间还受扫描、休眠和磁盘影响。快照时间表示复制时间，源记录的新鲜度取决于最近一次扫描或同步。超过 15 分钟时用量、预算和状态标记过期并提示刷新。快照缺失、损坏或格式不兼容时请启动桌面端并刷新用量。显式指定 `export --output` 时写入导出目标，导出数据保留原有列。
+- 用量、预算、状态和导出读取桌面端发布的统计快照，桌面退出后仍可读取最后一份。桌面启动、手动刷新及运行期间约每 5 分钟发布一次。实际时间还受扫描、休眠和磁盘影响。快照时间表示复制时间，源记录的新鲜度取决于最近一次扫描或同步。超过 15 分钟时用量、预算和状态标记过期并提示刷新。快照缺失、损坏或格式不兼容时请启动桌面端并刷新用量。显式指定 `export --output` 时写入导出目标。
 - 快照保存在本机应用数据目录，桌面端以同目录临时文件构建、同步后原子替换。只复制统计和导出所需的用量元数据，凭据与采样正文留在各自的存储中。Unix 快照权限为 `0600`，Windows 继承应用数据目录的权限。查询使用独立只读快照，SQLite 临时计算在内存中完成。
 - 同一份快照包含主账本行和网关会计账本的统计数据，用量、预算和状态沿用桌面统计的跨账本去重。网关账号分组也来自这份快照。导出保留主账本原始记录，方便逐行对账。
 - `scan` 与桌面端的后台扫描可能同时进行。写入走同一个 SQLite 文件的事务，记录按唯一键去重，所以不会重复计数（`src-tauri/tests/cli_concurrent_scan.rs` 用多个真实进程同时扫描验证）；桌面端界面在它下一次刷新时显示新记录。桌面端与命令行的扫描还共用一把跨进程文件锁（数据目录里的 `tokenboard.scan.lock`），同一时刻只有一个进程在读源和落库，流式更新中的记录不会被另一个进程读到的旧快照覆盖。还没有账本时（桌面端从没启动过）两个进程同时首次建库，其中一个可能报 `database is locked`，重跑即可。
@@ -148,7 +148,23 @@ tokenledger-cli status            # 今日 1.23M · ≈$4.56 | 预算 82% | Code
 
 ### export
 
-不带 `--output` 时，标准输出就是导出内容本身：CSV 带表头；JSON 是数组，每项的键与 CSV 表头相同（`id`、`tool`、`model`、`input_tokens`、`output_tokens`、`cached_tokens`、`cache_write_tokens`、`timestamp`、`session_id`、`unique_key`、`cost_usd`、`estimated_cost_usd`、`machine_id`、`sync_status`、`cloud_user_id`、`synced_at`），费用不可得为 `null`。CSV 对以 `=`、`+`、`-`、`@` 开头的单元格加 `'` 防公式注入，JSON 保留原值。
+不带 `--output` 时，标准输出就是导出内容本身：CSV 带表头；JSON 是数组，每项的键与 CSV 表头相同。不可得的值 CSV 写空、JSON 写 `null`。CSV 对以 `=`、`+`、`-`、`@` 开头的单元格加 `'` 防公式注入，JSON 保留原值。写到文件的 CSV 带 BOM，方便 Excel 直接打开；标准输出不带，免得脚本读到的第一个列名多出不可见字符。
+
+| 列 | 含义 |
+|---|---|
+| `id`、`unique_key`、`sync_status`、`cloud_user_id`、`synced_at` | 账本内部标识；网关记录的 `id` 为负，后四项为空 |
+| `tool`、`model`、`session_id`、`machine_id` | 工具、模型、会话、设备 |
+| `input_tokens`、`output_tokens`、`cached_tokens`、`cache_write_tokens` | Token；缓存是读写合计，`cache_write_tokens` 是其中的写入 |
+| `cache_read_tokens`、`cache_hit_rate` | 只在读写拆分可证明时有值 |
+| `timestamp`、`timezone` | 当地时间 `YYYY-MM-DD HH:MM:SS` 与它的时区，如 `UTC+08:00` |
+| `estimated_cost_usd` | 预估费用，相加等于看板 |
+| `reported_cost_usd` | 来源自己报的费用，多数工具没有 |
+| `provider`、`source` | 账号与来源（`scan`、`gateway` 等） |
+| `granularity`、`requests` | 一行代表什么、多少次；本机恒为 `request` 与 1，桌面导出的云端明细是 `hour` |
+| `usage_estimated` | Token 用量是否为约数 |
+| `latency_ms`、`output_tokens_per_sec`、`context_*_bytes` | 只有网关记录才有的耗时、速度与上下文构成 |
+
+`reported_cost_usd` 原名 `cost_usd`，位置没变，读旧列名的脚本要改。导出的行与看板相同：经网关的请求也在内，同一次请求不会算两遍。
 
 带 `--output` 时写文件，标准输出是 `{ "schemaVersion": 1, "command": "export", "path": "…", "records": 3 }`（`--json`）或一行提示。
 

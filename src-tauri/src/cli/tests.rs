@@ -190,7 +190,10 @@ fn export_csv_and_json_share_columns_and_window() {
     let (csv, count) =
         crate::usage::export_ledger_impl(&app, None, LedgerExportFormat::Csv).unwrap();
     assert_eq!(count, 3);
-    assert!(csv.starts_with("id,tool,model,input_tokens"));
+    assert!(
+        csv.starts_with("id,tool,model,input_tokens"),
+        "standard output feeds scripts, so it has no BOM"
+    );
     assert_eq!(csv.lines().count(), 4);
 
     let today = stats_query(&RangeArg::Named("today".into()), &[], &[]);
@@ -213,7 +216,12 @@ fn export_csv_and_json_share_columns_and_window() {
     let export = invocation(&["export", "today", "--output", output.to_str().unwrap()]);
     let text = execute(&app, &export).unwrap();
     assert!(text.contains("已导出 2 条记录"));
-    assert_eq!(fs::read_to_string(&output).unwrap().lines().count(), 3);
+    let file = fs::read_to_string(&output).unwrap();
+    assert!(
+        file.starts_with("\u{feff}id,"),
+        "saved CSV opens correctly in Excel"
+    );
+    assert_eq!(file.lines().count(), 3);
     let _ = fs::remove_dir_all(root);
 }
 

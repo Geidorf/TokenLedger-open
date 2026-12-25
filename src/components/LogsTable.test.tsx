@@ -584,14 +584,11 @@ describe('LogsTable 导出与缓存复用率', () => {
     expect(screen.getAllByRole('button', { name: /relay/ })).toHaveLength(1);
   });
 
-  it('describes export scope, truncation and identifiers before downloading', () => {
+  it('describes export scope and identifiers before downloading', () => {
     const props = { ...baseProps, onExportCsv: vi.fn() };
-    const view = render(<LogsTable {...props} details={{ ...details, totalCount: 50_000 }} />);
-    const button = screen.getByRole('button', { name: '导出 CSV' });
-    expect(button).toHaveAccessibleDescription(/导出全部 50,000 行.*费用.*会话.*设备/);
-    view.rerender(<LogsTable {...props} details={{ ...details, totalCount: 50_001 }} />);
-    expect(button).toHaveAccessibleDescription(/仅导出前 50,000 行.*缩小范围/);
-    expect(button.title).not.toContain('全部行');
+    render(<LogsTable {...props} details={{ ...details, totalCount: 303_210 }} />);
+    expect(screen.getByRole('button', { name: '导出 CSV' }))
+      .toHaveAccessibleDescription(/导出全部 303,210 行.*费用.*会话.*设备/);
     expect(props.onExportCsv).not.toHaveBeenCalled();
   });
 

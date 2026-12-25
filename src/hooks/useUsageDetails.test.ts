@@ -250,116 +250,52 @@ describe('useUsageDetails 导出 CSV', () => {
     };
   }
 
-  it('pages through every row of the current filter and hands the CSV to the backend', async () => {
-    invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown>; content?: string }) => {
-      if (cmd === 'export_usage_csv') return { message: '已导出 2 条记录', path: 'x/tokenledger_requests.csv' };
-      const { scope: _scope, cursor, limit: _limit, ...echo } = args.query!;
-      return detailsPage(cursor ? 2 : 1, cursor ? null : 'c1', echo);
-    });
-    const { result } = renderHook((props) => useUsageDetails(props), {
-      initialProps: { ...cloudMonthProps, dataScope: 'local' as DataScope, stats: null as StatsData | null },
-    });
-    await act(async () => {
-      await result.current.loadDetails();
-    });
-    let exported: { message: string; path: string } | undefined;
-    await act(async () => {
-      exported = await result.current.exportDetailsCsv();
-    });
-    expect(exported?.message).toBe('已导出 2 条记录');
-    const pageCalls = invokeMock.mock.calls.filter(([cmd]) => cmd === 'get_usage_details').slice(1);
-    expect(pageCalls.map(([, args]) => (args as { query: { cursor: unknown; limit: unknown } }).query))
-      .toMatchObject([{ cursor: null, limit: 100 }, { cursor: 'c1', limit: 100 }]);
-    const exportCall = invokeMock.mock.calls.find(([cmd]) => cmd === 'export_usage_csv');
-    expect(((exportCall?.[1] as { content: string }).content).trimEnd().split('\n')).toHaveLength(3);
-    expect(result.current.detailsExporting).toBe(false);
-  });
+  const saved = { fileName: 'tokenledger-records-2026-07.csv', path: '/d/tokenledger-records-2026-07.csv', records: 2 };
+  const localProps = { ...cloudMonthProps, dataScope: 'local' as DataScope, stats: null as StatsData | null };
 
-  it.each(['local', 'cloud'] as const)('%s: a repeated cursor never writes a partial file and retry starts fresh', async (dataScope) => {
-    let repeat = true;
+  it('把列表当前的查询原样交给后端，一次写完、不逐页取', async () => {
     invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {
-      if (cmd === 'export_usage_csv') return { message: 'ok', path: 'requests.csv' };
-      const { scope: _scope, cursor, limit: _limit, ...echo } = args.query!;
-      return detailsPage(cursor ? 2 : 1, cursor && !repeat ? null : 'c1', echo);
+      if (cmd === 'export_usage_csv') return saved;
+      const { scope: _scope, cursor: _cursor, limit: _limit, ...echo } = args.query!;
+      return detailsPage(1, 'c1', echo);
     });
-    const { result } = renderHook(() => useUsageDetails({ ...cloudMonthProps, dataScope }));
-    await act(async () => {
-      await result.current.loadDetails();
-    });
-    await act(async () => {
-      await expect(result.current.exportDetailsCsv()).rejects.toThrow('已取消导出');
-    });
-    const writes = () => invokeMock.mock.calls.filter(([cmd]) => cmd === 'export_usage_csv');
-    expect(writes()).toHaveLength(0);
-    expect(result.current.detailsExporting).toBe(false);
-
-    repeat = false;
-    await act(async () => {
-      await expect(result.current.exportDetailsCsv()).resolves.toMatchObject({ path: 'requests.csv' });
-    });
-    expect(writes()).toHaveLength(1);
-    expect((writes()[0][1] as { content: string }).content.trimEnd().split('\n')).toHaveLength(3);
-    expect(result.current.detailsExporting).toBe(false);
-  });
-
-  it('abandons the export without writing when sign-out or a new query invalidates it mid-way', async () => {
-    let hookRef: { current: ReturnType<typeof useUsageDetails> } | null = null;
-    invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {
-      if (cmd === 'export_usage_csv') return { message: 'x', path: 'x' };
-      const { scope: _scope, cursor, limit: _limit, ...echo } = args.query!;
-      // 第二页返回前模拟退出登录：App 会作废在途读取。
-      if (cursor === 'c1') hookRef!.current.invalidateDetails();
-      return detailsPage(cursor ? 2 : 1, cursor ? null : 'c1', echo);
-    });
-    const { result } = renderHook((props) => useUsageDetails(props), {
-      initialProps: { ...cloudMonthProps, dataScope: 'local' as DataScope, stats: null as StatsData | null },
-    });
-    hookRef = result;
-    await act(async () => {
-      await result.current.loadDetails();
-    });
-    await act(async () => {
-      await expect(result.current.exportDetailsCsv()).rejects.toThrow('已取消导出');
-    });
-    expect(invokeMock.mock.calls.some(([cmd]) => cmd === 'export_usage_csv')).toBe(false);
-    expect(result.current.detailsExporting).toBe(false);
-  });
-
-  it.each(['local', 'cloud'] as const)('never calls the writer for %s when a later response repeats its cursor', async (scope) => {
-    const padded = '\t c1 \r\n';
-    invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {
-      if (cmd === 'export_usage_csv') return { message: 'unexpected write', path: 'forbidden' };
-      const { scope: _scope, cursor, limit, ...echo } = args.query!;
-      if (limit === 50) return detailsPage(1, null, echo);
-      if (!cursor) return detailsPage(1, padded, echo);
-      if (cursor === padded) return detailsPage(2, 'c1', echo);
-      return detailsPage(99, null, echo);
-    });
-    const { result } = renderHook((props) => useUsageDetails(props), {
-      initialProps: { ...cloudMonthProps, dataScope: scope as DataScope, stats: scope === 'local' ? null : cloudCapableStats() },
-    });
+    const { result } = renderHook(() => useUsageDetails(localProps));
+    act(() => result.current.setDetailFilters({ tools: ['codex'], models: ['gpt-5'], machines: ['Studio'], search: 'abc', providers: ['relay'] }));
     await act(async () => { await result.current.loadDetails(); });
-    await act(async () => { await expect(result.current.exportDetailsCsv()).rejects.toThrow('已取消导出'); });
-    const attempted = invokeMock.mock.calls.filter(([cmd]) => cmd === 'get_usage_details').slice(1);
-    expect(attempted.map(([, args]) => (args as { query: { cursor: unknown } }).query.cursor)).toEqual([null, padded]);
-    expect(invokeMock.mock.calls.some(([cmd]) => cmd === 'export_usage_csv')).toBe(false);
+    await act(async () => { await expect(result.current.exportDetailsCsv()).resolves.toEqual(saved); });
+    const query = (cmd: string) => (invokeMock.mock.calls.find(([name]) => name === cmd)?.[1] as { query: Record<string, unknown> }).query;
+    const { cursor: _cursor, limit: _limit, ...listed } = query('get_usage_details');
+    expect(query('export_usage_csv')).toEqual(listed);
+    expect(listed).toMatchObject({ scope: 'local', range: 'month', tools: ['codex'], models: ['gpt-5'], machines: ['Studio'], search: 'abc', providers: ['relay'] });
+    expect(invokeMock.mock.calls.map(([cmd]) => cmd)).toEqual(['get_usage_details', 'export_usage_csv']);
     expect(result.current.detailsExporting).toBe(false);
   });
 
-  it('accepts the cloud terminal page without nextCursor and calls the writer only once', async () => {
+  it('导出途中扫描入库不作废这次导出', async () => {
+    let finish: (value: unknown) => void = () => {};
     invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {
-      if (cmd === 'export_usage_csv') return { message: '已导出 2 条记录', path: 'x' };
-      const { scope: _scope, cursor, limit: _limit, ...echo } = args.query!;
-      if (!cursor) return detailsPage(1, 'c1', echo);
-      const { nextCursor: _missing, ...terminal } = detailsPage(2, null, echo);
-      return terminal;
+      if (cmd === 'export_usage_csv') return new Promise((resolve) => { finish = resolve; });
+      const { scope: _scope, cursor: _cursor, limit: _limit, ...echo } = args.query!;
+      return detailsPage(1, null, echo);
     });
+    const { result } = renderHook(() => useUsageDetails(localProps));
+    await act(async () => { await result.current.loadDetails(); });
+    let exported: Promise<unknown> = Promise.resolve();
+    act(() => { exported = result.current.exportDetailsCsv(); });
+    await act(async () => { await result.current.loadDetails(); });
+    await act(async () => { finish(saved); await expect(exported).resolves.toEqual(saved); });
+  });
+
+  it.each([
+    ['export_session_changed', '云端账号已变化'],
+    ['export_pages_inconsistent', '明细分页异常'],
+    ['export_unsupported', '不支持完整消耗明细'],
+    ['disk full', 'disk full'],
+  ])('后端原因 %s 说成人话', async (reason, text) => {
+    invokeMock.mockRejectedValue(reason);
     const { result } = renderHook(() => useUsageDetails(cloudMonthProps));
-    await act(async () => { await result.current.loadDetails(); });
-    await act(async () => { await expect(result.current.exportDetailsCsv()).resolves.toEqual({ message: '已导出 2 条记录', path: 'x' }); });
-    const writes = invokeMock.mock.calls.filter(([cmd]) => cmd === 'export_usage_csv');
-    expect(writes).toHaveLength(1);
-    expect((writes[0]?.[1] as { content: string }).content.trimEnd().split('\n')).toHaveLength(3);
+    await act(async () => { await expect(result.current.exportDetailsCsv()).rejects.toThrow(text); });
+    expect(result.current.detailsExporting).toBe(false);
   });
 
   describe('翻页途中时间窗变了，后端不认旧游标', () => {
@@ -413,21 +349,6 @@ describe('useUsageDetails 导出 CSV', () => {
       expect(cursors()).toEqual([null, 'old', null]);
       expect(result.current.detailsError).toBe('database is locked');
       expect(result.current.details?.items.map((item) => item.id)).toEqual([1]);
-    });
-
-    it('导出途中遇到时按「数据范围已变化」取消', async () => {
-      const result = await firstPage();
-      windowMoved = false;
-      const answer = invokeMock.getMockImplementation()!;
-      invokeMock.mockImplementation(async (cmd: string, args: { query?: Record<string, unknown> }) => {
-        const page = await answer(cmd, args);
-        windowMoved = true;
-        return page;
-      });
-      await act(async () => {
-        await expect(result.current.exportDetailsCsv()).rejects.toThrow('导出期间数据范围或登录状态已变化');
-      });
-      expect(invokeMock.mock.calls.some(([cmd]) => cmd === 'export_usage_csv')).toBe(false);
     });
   });
 });

@@ -20,7 +20,6 @@ import { ContextComposition } from './usage/ContextComposition';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
 import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
-import { REQUESTS_CSV_MAX_ROWS } from '../utils/requestsCsv';
 import { getLang, t, useLang } from '../i18n';
 import { prefersReducedMotion } from '../utils/motion';
 
@@ -595,10 +594,6 @@ export function LogsTable({
     onFilterChange(key, value);
   };
   const exportCount = details?.totalCount ?? 0;
-  const truncated = exportCount > REQUESTS_CSV_MAX_ROWS;
-  const exportScope = t(truncated ? 'logs.details.exportLimit' : 'logs.details.exportAll', {
-    rows: formatNum(Math.min(exportCount, REQUESTS_CSV_MAX_ROWS)),
-  });
   const accountFilter = filters.providers ?? [];
   const activeFilterCount = filters.tools.length + filters.models.length + filters.machines.length + accountFilter.length + (filters.search ? 1 : 0);
   // Same-view collision-shift for the tool dot: ranked by each tool's summed
@@ -813,8 +808,8 @@ export function LogsTable({
             <div className="logs-result-count">
               <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
               {onExportCsv && exportCount > 0 && (
-                <span id={exportHintId} className="logs-export-scope" data-truncated={truncated || undefined}>
-                  <strong>{exportScope}</strong> {t('logs.details.exportFields')}
+                <span id={exportHintId} className="logs-export-scope">
+                  <strong>{t('logs.details.exportAll', { rows: formatNum(exportCount) })}</strong> {t('logs.details.exportFields')}
                 </span>
               )}
             </div>
@@ -827,7 +822,7 @@ export function LogsTable({
               disabled={!details || details.totalCount === 0 || exporting || loading}
               aria-busy={exporting || undefined}
               aria-describedby={exportCount > 0 ? exportHintId : undefined}
-              title={truncated ? exportScope : t('logs.export.title')}
+              title={t('logs.export.title')}
             >
               {exporting ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
               {exporting ? t('logs.export.busy') : t('logs.export.action')}

@@ -99,7 +99,6 @@
 }
 .logs-export-scope { color: var(--color-text-secondary); }
 .logs-export-scope strong { margin-inline-end: 8px; color: var(--color-text-primary); }
-.logs-export-scope[data-truncated] strong { color: var(--color-warning-text); }
 
 @media (min-width: 1000px) {
   .details-page .detail-filter-grid {

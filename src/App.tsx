@@ -26,6 +26,7 @@ import {
   BusyState,
   isModelTab,
   Tab,
+  ToastAction,
   ToastMessage,
   ToastType,
   UsageDetailsResponse,
@@ -40,6 +41,7 @@ import { useQuota } from './hooks/useQuota';
 import { useSettings } from './hooks/useSettings';
 import { usePriceEditor } from './hooks/usePriceEditor';
 import { useDataMaintenance } from './hooks/useDataMaintenance';
+import { announceUsageCsv } from './hooks/usageCsvExport';
 import { useTokenMode } from './hooks/useTokenMode';
 import { useAppVersion } from './hooks/useAppVersion';
 import { EMPTY_DETAIL_FILTERS, useUsageDetails } from './hooks/useUsageDetails';
@@ -124,9 +126,9 @@ function MainApp() {
   const [toastPaused, setToastPaused] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null);
   const confirmationResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
-  const showMessage = useCallback((type: ToastType, text: string, options?: { transient?: boolean }) => {
+  const showMessage = useCallback((type: ToastType, text: string, options?: { transient?: boolean; action?: ToastAction }) => {
     const id = ++toastSeqRef.current;
-    setToastQueue((current) => enqueueToast(current, { id, type, text, transient: options?.transient }));
+    setToastQueue((current) => enqueueToast(current, { id, type, text, transient: options?.transient, action: options?.action }));
   }, []);
   const setToastMessage = useCallback((next: ToastMessage | null) => {
     if (!next) {
@@ -223,7 +225,7 @@ function MainApp() {
 
   const reloadStats = () => statsHook.loadStats();
   const prices = usePriceEditor({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats });
-  const maintenance = useDataMaintenance({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats });
+  const maintenance = useDataMaintenance({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats, currentTimezone });
   const { showTotalTokens, toggleTokenMode } = useTokenMode();
   const appVersion = useAppVersion();
 
@@ -430,7 +432,7 @@ function MainApp() {
     const activeId = message.id;
     const timer = window.setTimeout(() => {
       setToastQueue((current) => dismissActiveToast(current, activeId));
-    }, toastAutoDismissMs(message.type));
+    }, toastAutoDismissMs(message));
     return () => window.clearTimeout(timer);
   }, [message, toastPaused]);
 
@@ -698,7 +700,7 @@ function MainApp() {
                   exporting={usageDetails.detailsExporting}
                   onExportCsv={() => {
                     usageDetails.exportDetailsCsv()
-                      .then((result) => showMessage('success', `${result.message} → ${result.path}`))
+                      .then((file) => announceUsageCsv(showMessage, file))
                       .catch((err) => showMessage('error', t('app.error.exportCsv', { error: errorMessage(err) })));
                   }}
                 />

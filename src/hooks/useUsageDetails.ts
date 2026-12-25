@@ -15,7 +15,7 @@ import { compareUnsignedUtf8, trimAsciiQueryEdges } from '../utils/contracts/sta
 import { isRecord } from '../utils/typeGuards';
 import { errorMessage } from '../utils/errorText';
 export { EMPTY_DETAIL_FILTERS };
-import { collectAllDetails, REQUESTS_CSV_MAX_ROWS, requestsToCsv } from '../utils/requestsCsv';
+import { exportUsageCsv } from './usageCsvExport';
 import {
   CustomDateRange,
   DataScope,
@@ -27,8 +27,7 @@ import {
   UsageDetailsQuery,
   UsageDetailsResponse,
 } from '../types';
-import { getLang, localized, t } from '../i18n';
-import { localeForLang } from '../utils/format';
+import { localized, t } from '../i18n';
 
 /** 与后端相同的规范形：去掉首尾空白与空值，去重并排序。 */
 export function canonicalProviders(values: readonly string[] | undefined): string[] {
@@ -58,6 +57,8 @@ export function unavailableMessage(value: unknown, fallback: string) {
   const message = unavailable && typeof unavailable.message === 'string' ? unavailable.message : '';
   return BACKEND_REASON_LABELS[reason] || BACKEND_REASON_LABELS[code] || message || reason || code || fallback;
 }
+
+const DETAILS_PAGE_ROWS = 50;
 
 export interface UseUsageDetailsProps {
   dataScope: DataScope;
@@ -90,8 +91,8 @@ export function useUsageDetails({
   const [detailsError, setDetailsError] = useState('');
   const [detailsExporting, setDetailsExporting] = useState(false);
   const detailRequestId = useRef(0);
-
-  const fetchDetailsPage = useCallback(async (cursor: string | null, limit: number): Promise<UsageDetailsResponse> => {
+  /** 列表与导出共用的查询，保证导出的就是列表能翻到的那些行。 */
+  const buildQuery = useCallback(() => {
     const inheritedMachines = detailFilters.machines.length === 0
       && dataScope === 'cloud'
       && deviceFilter !== 'all_cloud'
@@ -114,10 +115,13 @@ export function useUsageDetails({
       scope: dataScope,
       ...canonicalQuery,
       ...(providers.length > 0 ? { providers } : {}),
-      cursor,
-      limit,
     };
-    const response = await invoke<UsageDetailsEnvelope>('get_usage_details', { query });
+    return { canonicalQuery, providers, query };
+  }, [currentTimezone, customRange, dataScope, detailFilters, deviceFilter, range]);
+
+  const fetchDetailsPage = useCallback(async (cursor: string | null): Promise<UsageDetailsResponse> => {
+    const { canonicalQuery, providers, query } = buildQuery();
+    const response = await invoke<UsageDetailsEnvelope>('get_usage_details', { query: { ...query, cursor, limit: DETAILS_PAGE_ROWS } });
     const unavailable = unavailableMessage(response, t('detailsMsg.unsupported'));
     if (isUnavailableEnvelope(response)) throw new Error(unavailable || t('detailsMsg.unsupported'));
     if (!queryEchoMatches(response.meta?.query, canonicalQuery, response.meta?.entity)
@@ -125,7 +129,7 @@ export function useUsageDetails({
       throw new Error(t('detailsMsg.mismatch'));
     }
     return response;
-  }, [currentTimezone, customRange, dataScope, detailFilters.machines, detailFilters.models, detailFilters.providers, detailFilters.search, detailFilters.tools, deviceFilter, range]);
+  }, [buildQuery]);
 
   const loadDetails = useCallback(async (cursor: string | null = null, append = false) => {
     const requestId = beginRequest(detailRequestId);
@@ -154,11 +158,11 @@ export function useUsageDetails({
     }
     try {
       let continued = append;
-      const response = await fetchDetailsPage(cursor, 50).catch((err: unknown) => {
+      const response = await fetchDetailsPage(cursor).catch((err: unknown) => {
         // 游标作废后再试多少次都一样：从第一页重读，读到再整份换掉。
         if (!append || !isDeadDetailCursor(err) || !isCurrentRequest(detailRequestId, requestId)) throw err;
         continued = false;
-        return fetchDetailsPage(null, 50);
+        return fetchDetailsPage(null);
       });
       if (!isCurrentRequest(detailRequestId, requestId)) return;
       setDetails((previous) => mergeUsageDetails(previous, response, continued));
@@ -175,39 +179,17 @@ export function useUsageDetails({
     }
   }, [dataScope, fetchDetailsPage, stats, statsError]);
 
-  /**
-   * 用量 · 请求的「导出 CSV」：沿当前范围与筛选逐页取完（不只是已加载的行），生成 CSV 交给后端写文件。
-   * 与列表共用同一份查询，导出的就是列表能翻到的全部行。
-   */
-  const exportDetailsCsv = useCallback(async (): Promise<{ message: string; path: string }> => {
-    if (!details) throw new Error(t('detailsMsg.notLoaded'));
-    // 退出登录、切换数据源或改筛选都会让 `detailRequestId` 前进；导出途中一旦变了就放弃，
-    // 不把旧账号或旧筛选的数据写到磁盘。
-    const generation = detailRequestId.current;
-    const assertCurrent = () => {
-      if (detailRequestId.current !== generation) throw new Error(t('detailsMsg.changed'));
-    };
+  /** 「导出 CSV」：把列表当前的查询交给后端一次写完，不分页、不限行数。 */
+  const exportDetailsCsv = useCallback(async () => {
     setDetailsExporting(true);
     try {
-      const { items, truncated } = await collectAllDetails(async (cursor) => {
-        assertCurrent();
-        const page = await fetchDetailsPage(cursor, 100).catch((err: unknown) => {
-          throw isDeadDetailCursor(err) ? new Error(t('detailsMsg.changed')) : err;
-        });
-        assertCurrent();
-        return page;
-      });
-      assertCurrent();
-      const result = await invoke<{ message: string; path: string }>('export_usage_csv', { content: requestsToCsv(items, dataScope) });
-      return truncated
-        ? { ...result, message: t('detailsMsg.truncated', { message: result.message, max: REQUESTS_CSV_MAX_ROWS.toLocaleString(localeForLang(getLang())) }) }
-        : result;
+      return await exportUsageCsv(buildQuery().query);
     } finally {
       setDetailsExporting(false);
     }
-  }, [dataScope, details, fetchDetailsPage]);
+  }, [buildQuery]);
 
-  /** 作废在途读取与导出，已显示的明细不动。 */
+  /** 作废在途读取，已显示的明细不动。 */
   const invalidateDetails = useCallback(() => invalidateRequest(detailRequestId), []);
 
   /** 云端身份变了：作废在途读取并清掉显示中的明细；筛选留着。 */
