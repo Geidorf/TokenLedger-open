@@ -44,13 +44,14 @@ internal class MapTextLookup(
     private val entries: Map<Int, String>,
     private val singular: Map<Int, String> = emptyMap()
 ) : TextLookup {
-    override fun text(id: Int): String = collapsePercent(requireNotNull(entries[id]) { "missing fixture text for resource id=$id" })
+    override fun text(id: Int): String = collapsePercent(template(id))
 
-    override fun text(id: Int, vararg args: Any): String =
-        collapsePercent(fill(requireNotNull(entries[id]) { "missing fixture text for resource id=$id" }, args))
+    override fun text(id: Int, vararg args: Any): String = collapsePercent(fill(template(id), args))
 
     override fun count(id: Int, quantity: Int, vararg args: Any): String =
-        singular[id]?.takeIf { quantity == 1 }?.let { collapsePercent(fill(it, args)) } ?: text(id, *args)
+        collapsePercent(fill(singular[id]?.takeIf { quantity == 1 } ?: template(id), args))
+
+    private fun template(id: Int): String = requireNotNull(entries[id]) { "missing fixture text for resource id=$id" }
 
     /** `getString` 会把 `%%` 还原成一个百分号（ADR-ARCH-290），替身必须一致。 */
     private fun collapsePercent(value: String): String = value.replace("%%", "%")
