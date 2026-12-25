@@ -106,9 +106,9 @@ private fun SemanticFixture(kind: String) {
                 val old = windows.single { it.contains("，每周额度，") }
                 // A-Q2：额度一律整数，可用 = 100 − round(已用 27.5) = 72。
                 check(fresh.startsWith("Codex 订阅额度，") && fresh.contains("数据新鲜") && fresh.contains("可用 72%") &&
-                    fresh.contains("更新于 2026-09-07 09:59:50 +08:00")) { all.toString() }
+                    fresh.contains("4 小时后重置，更新于 09-07 09:59")) { all.toString() }
                 check(old.startsWith("Codex 订阅额度，") && old.contains("历史数据") && old.contains("可用 72%") &&
-                    old.contains("更新于 2026-09-06 09:00:00 +08:00")) { all.toString() }
+                    old.contains("4 小时后重置，更新于 09-06 09:00")) { all.toString() }
             }
             "normal" -> {
                 check(text.contains("预估费用") && text.contains("本期") && text.contains("上期"))
@@ -149,10 +149,10 @@ private fun SemanticFixture(kind: String) {
                 check((text + unmergedText + all + unmergedDescriptions).none { it.contains("12.34") || it.contains("6.78") })
             }
             "details" -> {
-                listOf("重置 4 小时后",
+                listOf("4 小时后重置",
                     "查看诊断信息").forEach { expected -> check(unmergedText.any { it.contains(expected) }) { "$expected / $unmergedText" } }
-                // 精简后的详情把完整时间集中到诊断展开，窗口读屏仍保留观测时间。
-                check(all.any { it.startsWith("Codex 订阅额度，") && it.contains("09:59") }) { all.toString() }
+                // 精简后的详情把完整时间集中到诊断展开；窗口读屏和屏上同一句重置时间，仍保留观测时间。
+                check(all.any { it.startsWith("Codex 订阅额度，") && it.contains("4 小时后重置，更新于 09-07 09:59") }) { all.toString() }
                 check(unmergedText.none { it.contains("抓取／读取") || it.contains("本机缓存") })
                 check(all.contains("Codex 订阅额度 详情"))
                 check((text + unmergedText + all + unmergedDescriptions).none { it.contains("/Users/private") || it.contains("token-secret") })
@@ -170,7 +170,7 @@ private fun SemanticFixture(kind: String) {
             else -> ChartQuotaPreviewSurface.Quota
         }
         // 额度重置写的是相对时间，夹具写的是绝对时间戳——不把「现在」钉死，同一份夹具
-        // 每过一小时就渲染出不同的字（实测 `重置 4 小时后` → `3 小时后`），参考图会自己变红。
+        // 每过一小时就渲染出不同的字（实测 `4 小时后重置` → `3 小时后重置`），参考图会自己变红。
         CompositionLocalProvider(LocalLedgerNow provides { FIXED_NOW }) {
             V2ChartQuotaPreviewContent(surface, stats,
                 metric = if(kind in listOf("trend", "normal", "empty", "missing", "masked")) ReportMetricMode.Cost else ReportMetricMode.Tokens,
