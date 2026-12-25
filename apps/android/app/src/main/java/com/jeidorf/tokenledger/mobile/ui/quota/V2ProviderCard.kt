@@ -172,7 +172,8 @@ internal fun V2ProviderCard(
             Text(quotaRecoveryGuide(provider).render(androidRes), color = palette.muted, fontSize = LedgerFont.label)
         }
         V2Disclosure(palette, expanded) {
-            HorizontalDivider(color = palette.divider)
+            // 窗口行自带下留白，原因那两句没有：线不贴着字。
+            HorizontalDivider(Modifier.padding(top = if (reasonOnCard) LedgerSpace.sm else 0.dp), color = palette.divider)
             V2QuotaProviderDetails(palette, provider, available, showReason = !reasonOnCard)
         }
     }
