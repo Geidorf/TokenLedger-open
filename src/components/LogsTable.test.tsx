@@ -760,8 +760,21 @@ describe('LogsTable 后台更新', () => {
     main.id = 'main-content';
     main.scrollTo = vi.fn() as unknown as typeof main.scrollTo;
     document.body.append(main);
+    sizeWindow(860);
   });
-  afterEach(() => main.remove());
+  afterEach(() => {
+    main.remove();
+    vi.restoreAllMocks();
+  });
+
+  /** 滚动区这么高；卡片从页面 500px 处开始，记录再往下 120px。 */
+  function sizeWindow(height: number) {
+    Object.defineProperty(main, 'clientHeight', { configurable: true, value: height });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const top = this.matches('.logs-panel') ? 500 : this.matches('.log-table > tbody') ? 620 : main.scrollTop;
+      return new DOMRect(0, top - main.scrollTop, 100, 40);
+    });
+  }
 
   function renderTable(shown: UsageDetailsResponse = details) {
     const onApplyUpdate = vi.fn();
@@ -792,6 +805,16 @@ describe('LogsTable 后台更新', () => {
     fireEvent.click(screen.getByRole('button', { name: '有 3 条新记录' }));
     expect(onApplyUpdate).toHaveBeenCalledTimes(1);
     expect(main.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+  });
+
+  it('窗口矮到在页首看不见记录时，点了停在表格开头，焦点也在表格上', () => {
+    sizeWindow(480);
+    const { arrive } = renderTable();
+    main.scrollTop = 900;
+    arrive();
+    fireEvent.click(screen.getByRole('button', { name: '有 3 条新记录' }));
+    expect(main.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 488 }));
+    expect(screen.getByRole('region', { name: /明细记录表格/ })).toHaveFocus();
   });
 
   it('展开着一行时不动，展开的行留着', () => {

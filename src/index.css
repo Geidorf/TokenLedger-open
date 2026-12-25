@@ -3914,11 +3914,15 @@
 
   .log-table th:last-child {
     z-index: calc(var(--z-raised) + 2);
-    background: var(--color-table-head-bg);
   }
 
   .log-table td:last-child {
     z-index: calc(var(--z-raised) + 1);
+  }
+
+  /* It covers what scrolls under it, so a new row's see-through tint stops short of it. */
+  .log-table tr.is-fresh > td:last-child {
+    animation: none;
   }
 }
 

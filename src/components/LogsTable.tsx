@@ -474,6 +474,10 @@ function AppliedFilters({
 /** 离顶部这么近就算没滚动。 */
 const AT_TOP_PX = 8;
 
+/** 露出这么高才算看得见第一条记录；停在卡片开头时，上方留一点空。 */
+const FIRST_ROW_PX = 64;
+const PANEL_MARGIN_PX = 12;
+
 /** 页面的滚动容器在外壳里，见 App.tsx。 */
 function scroller(): HTMLElement | null {
   return document.getElementById('main-content');
@@ -541,8 +545,14 @@ export function LogsTable({
     setExpandedKey(null);
     takeUpdate();
     const box = scroller();
-    box?.scrollTo({ top: 0, behavior: prefersReducedMotion() || isFar(box.scrollTop) ? 'auto' : 'smooth' });
-    filterPanelRef.current?.focus({ preventScroll: true });
+    const rows = rowsRef.current;
+    const panel = rows?.closest('section');
+    if (!box || !rows || !panel) return;
+    const topOf = (element: Element) => box.scrollTop + element.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    // 窄窗里回到页首还看不到记录，就停在表格这张卡的开头：按下去要看的是新到的行。
+    const top = topOf(rows) + FIRST_ROW_PX <= box.clientHeight ? 0 : topOf(panel) - PANEL_MARGIN_PX;
+    box.scrollTo({ top, behavior: prefersReducedMotion() || isFar(box.scrollTop - top) ? 'auto' : 'smooth' });
+    (top ? tableWrapRef : filterPanelRef).current?.focus({ preventScroll: true });
   };
   const undisturbed = useRef(false);
   undisturbed.current = expandedKey === null

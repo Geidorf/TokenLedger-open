@@ -100,7 +100,6 @@
   --color-toggle-off-hover: #54545d;
   --color-icon-soft-bg: #2b2c47;
   --color-row-divider: #2c2c32;
-  --color-table-head-bg: #1f1f23;
 
   --color-scroll-track: transparent;
   --color-scroll-thumb: rgba(255, 255, 255, 0.16);
@@ -286,7 +285,6 @@
   --color-toggle-off-hover: #b9b9c1;
   --color-icon-soft-bg: #eeedfd;
   --color-row-divider: #ececf0;
-  --color-table-head-bg: #f9f9fb;
 
   /* Brand material and ambient light (T10.150). */
   --color-brand-1: #4f46e5;
@@ -711,7 +709,6 @@
     --color-toggle-off-hover: GrayText;
     --color-icon-soft-bg: Canvas;
     --color-row-divider: ButtonText;
-    --color-table-head-bg: Canvas;
     --color-scroll-track: Canvas;
     --color-scroll-thumb: ButtonText;
     --color-scroll-thumb-hover: Highlight;
