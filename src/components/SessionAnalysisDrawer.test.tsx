@@ -48,6 +48,24 @@ describe('本机会话逐轮抽屉', () => {
     trigger.remove();
   });
 
+  it('关掉时真抽屉立刻离开，原位留一份不能操作的副本滑出去', async () => {
+    Object.defineProperty(Element.prototype, 'getAnimations', { configurable: true, value: () => [] });
+    try {
+      const view = render(<SessionAnalysisDrawer record={record} onClose={vi.fn()} />);
+      expect(await screen.findByText('200')).toBeInTheDocument();
+      view.unmount();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await act(async () => { await Promise.resolve(); });
+      const leaving = document.querySelector('dialog[data-leaving]')!;
+      expect(leaving.parentElement).toBe(document.body);
+      expect(leaving).toHaveAttribute('inert');
+      act(() => { leaving.dispatchEvent(new Event('animationend')); });
+      expect(document.querySelector('dialog')).toBeNull();
+    } finally {
+      delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+    }
+  });
+
   it('记录身份不匹配时拒绝结果，不回显原始错误内容', async () => {
     vi.mocked(invoke).mockResolvedValue({ ...response, recordId: 999 });
     render(<SessionAnalysisDrawer record={record} onClose={vi.fn()} />);

@@ -111,6 +111,15 @@ describe('退出动效的副本（评审 V1）', () => {
     expect(ghost.querySelector('p')).not.toHaveAttribute('style');
   });
 
+  it('副本不再算一层弹窗，下面那层当场就能接着操作', () => {
+    withAnimationEngine();
+    const node = mount('<div class="modal-overlay" data-gateway-modal><section class="modal-content" role="dialog" aria-modal="true">确认</section></div>');
+    const { ghost } = snapshotForLeave(node, node.parentNode, null)!;
+    expect(ghost.querySelector('[aria-modal]')).toBeNull();
+    // 样式仍按原来的标记取，画面不变。
+    expect(ghost).toHaveAttribute('data-gateway-modal');
+  });
+
   it('容器已经不在文档里时不放副本', () => {
     withAnimationEngine();
     const node = mount('<div id="host"><div class="toast">已保存</div></div>').firstElementChild as HTMLElement;

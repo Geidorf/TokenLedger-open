@@ -100,6 +100,8 @@ export function snapshotForLeave(node: HTMLElement, parent: Node | null, next: N
   const ghost = node.cloneNode(true) as HTMLElement;
   ghost.removeAttribute('id');
   ghost.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+  // 叠着的弹窗按最后一个 aria-modal 认谁在最上面；副本不算，下面那层当场就能接着操作。
+  [ghost, ...ghost.querySelectorAll('[aria-modal]')].forEach((element) => element.removeAttribute('aria-modal'));
   ghost.setAttribute(LEAVING_ATTRIBUTE, '');
   ghost.setAttribute('aria-hidden', 'true');
   ghost.setAttribute('inert', '');

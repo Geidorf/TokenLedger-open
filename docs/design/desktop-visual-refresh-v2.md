@@ -63,9 +63,17 @@
 | `tl-enter-up` | enter 200ms，expo，上移 8px | 切页时的页面根 `.app-content > *` |
 | `tl-enter-subtle` / `.tl-arrive` | pop 150ms，quart，上移 4px | 等来的内容补上空位 |
 | `tl-enter-fade` / `.tl-late` | pop 150ms，quart | 只淡入；`.tl-late` 先等 120ms，「正在读取」只在真的等久了才说 |
-| `tl-pop-in` | pop 150ms，quart | 菜单、弹层、气泡 |
+| `tl-pop-in` | pop 150ms，quart | 菜单、弹层 |
 | `tl-enter-scale` / `-sheet` / `-toast` | modal 220ms，expo | 弹窗 / 侧边抽屉 / 提示 |
 | `tl-grow-x` | enter 200ms，expo，从 `translateX(-100%)` 滑到读数 | 只有额度页和模型费用的数据条 |
+
+离开比出现快一拍，都是 150ms、quart，从哪边来就回哪边去：
+
+| 关掉的东西 | 怎么走 |
+|---|---|
+| 弹窗、提示、菜单、弹层 | `useExitTransition`：真节点立刻卸载、焦点当场归还，原位留一份不能操作的副本淡出（`src/utils/exitGhost.ts`），弹窗面板落回 8px，菜单收向触发它的按钮 |
+| 侧边抽屉（模型接入的侧栏、会话逐轮抽屉） | 同一个 hook，往右退 24px。原生 `<dialog>` 的副本不在顶层里，遮罩用它自己的阴影代替 |
+| ⓘ 说明气泡（`InfoTip`） | 常驻 DOM，来去都走过渡，半路反向从眼前的样子接着走 |
 
 同一个关键帧只配一种时长和曲线。放在正在展开的一块里的内容不再单独播一次。`tl-pulse-ring`、`tl-pulse`、`tl-shimmer`、`.animate-spin` 只表示「还在进行」，空闲时静止。
 

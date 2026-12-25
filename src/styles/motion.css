@@ -136,7 +136,7 @@
     transform: var(--tl-leave-transform, none);
   }
   to {
-    transform: translate3d(0, 8px, 0) scale(0.98);
+    transform: var(--tl-leave-to, translate3d(0, 8px, 0) scale(0.98));
   }
 }
 
@@ -594,9 +594,22 @@ tr.tl-drawer.tl-drawer > td {
   transition: none !important;
 }
 
-[data-leaving] > :is(.modal-content, .share-modal-surface, .onboarding-dialog) {
+[data-leaving] > :is(.modal-content, .share-modal-surface, .onboarding-dialog, .mw-sheet) {
   opacity: var(--tl-leave-opacity, 1);
   animation: tl-exit-settle var(--motion-pop) var(--ease-out-quart) both !important;
+}
+
+/* Side sheets go back out the way they came in. The copy of a native dialog is
+   not in the top layer and has no ::backdrop, so its shadow stands in for the
+   scrim. */
+.mw-sheet-layer[data-leaving] > .mw-sheet,
+.session-analysis-drawer[data-leaving] {
+  --tl-leave-to: translate3d(24px, 0, 0);
+}
+
+.session-analysis-drawer[data-leaving] {
+  z-index: var(--z-modal);
+  box-shadow: 0 0 0 100vmax var(--color-bg-scrim);
 }
 
 /* Menus and popovers lift back toward their trigger. */

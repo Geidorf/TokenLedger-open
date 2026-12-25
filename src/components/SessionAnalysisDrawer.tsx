@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { RefreshCw, X } from 'lucide-react';
 import { formatNum, formatTokens, localeForLang } from '../utils/format';
 import { effectiveTokenTotal } from '../types';
 import { sessionAnalysisReason, type SessionAnalysis, type SessionAnalysisRecord, type SessionTurn } from '../types/sessionAnalysis';
 import { useAwaited } from '../hooks/useAwaited';
+import { useExitTransition } from '../hooks/useExitTransition';
 import { SpinIcon } from './ActionLabel';
 import { DisclosureChevron, DisclosureDetails } from './Disclosure';
 import '../styles/sessionAnalysis.css';
@@ -53,6 +55,7 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
   useLang();
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  useExitTransition(dialog);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   // 读到的结果记着是哪条记录的：重新读取时留着这条记录上一次的内容，换了记录就不再算数。
@@ -100,7 +103,8 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
   const turns = analysis?.turns || [];
   const totals = turns.reduce((sum, turn) => ({ tokens: sum.tokens + effectiveTokenTotal(turn.inputTokens, turn.outputTokens), requests: sum.requests + turn.requestCount }), { tokens: 0, requests: 0 });
   const ready = analysis && analysis.status !== 'unavailable';
-  return <dialog ref={dialog} className="session-analysis-drawer" aria-labelledby="session-analysis-title">
+  // 挂到 body：退场的那份副本不在顶层里，留在页面中间会被顶栏盖住。
+  return createPortal(<dialog ref={dialog} className="session-analysis-drawer" aria-labelledby="session-analysis-title">
     <header className="session-analysis-header">
       <div><span className="session-analysis-eyebrow">{t('session.eyebrow', { tool: record.tool })}</span><h2 id="session-analysis-title">{t('session.title')}</h2></div>
       <button ref={closeButton} type="button" className="modal-close" onClick={onClose} aria-label={t('session.close')}><X aria-hidden="true" /></button>
@@ -124,5 +128,5 @@ export default function SessionAnalysisDrawer({ record, onClose }: { record: Ses
       </div>}
     </div>
     <footer className="session-analysis-footer"><span>{ready ? t('session.readAt', { time: timeLabel(analysis.observedAt) }) : t('session.onDemand')}</span><button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><SpinIcon icon={RefreshCw} busy={loading} late={!settled} />{t('session.reread')}</button></footer>
-  </dialog>;
+  </dialog>, document.body);
 }

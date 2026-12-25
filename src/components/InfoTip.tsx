@@ -21,7 +21,7 @@ interface InfoTipProps {
 
 /**
  * 报表的 ⓘ 悬停提示（U-102）：解释性文字不再铺在卡片上。按钮可 Tab 聚焦，悬停或聚焦时显示，
- * Escape 收起；提示收起时以 `hidden` 留在 DOM 里，`aria-describedby` 引用隐藏节点照样能算出描述，
+ * Escape 收起；提示收起时以 `visibility: hidden` 留在 DOM 里，`aria-describedby` 引用隐藏节点照样能算出描述，
  * 读屏聚焦按钮即可读到。
  * 提示按视口定位（fixed），不会被卡片的 overflow 裁掉。
  */
@@ -40,10 +40,8 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
   const hide = useCallback(() => setMode('closed'), []);
 
   useLayoutEffect(() => {
-    if (!open) {
-      setPlacement(undefined);
-      return undefined;
-    }
+    // 收起时位置留着：它在原处淡出，下次打开前会重新量。
+    if (!open) return undefined;
     const place = () => {
       const button = buttonRef.current;
       const tip = tipRef.current;
@@ -108,9 +106,9 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
         id={tipId}
         role="tooltip"
         className="tl-info-bubble info-tip-bubble"
-        hidden={!open}
         data-open={open && placement ? 'true' : undefined}
-        style={placement}
+        // 不用 hidden 属性：它一步到 display: none，收起时就没有淡出可言。
+        style={{ ...placement, visibility: open ? 'visible' : 'hidden' }}
       >
         {children}
       </span>

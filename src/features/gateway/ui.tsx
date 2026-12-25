@@ -7,6 +7,7 @@ import '../../styles/model-workspace.css';
 import './gateway.css';
 import { ActionLabel, IconSwap } from '../../components/ActionLabel';
 import { DisclosureNote } from '../../components/Disclosure';
+import { useExitTransition } from '../../hooks/useExitTransition';
 import { BrandIcon } from '../../components/kit';
 import { presetFor } from './presets';
 import { t, useLang } from '../../i18n';
@@ -19,11 +20,13 @@ export function ProviderIcon({ provider, size }: { provider: { id: string; baseU
 
 export function Sheet({ title, subtitle, icon, onClose, children }: { title: string; subtitle: string; icon: ReactNode; onClose: () => void; children: ReactNode }) {
   useLang();
+  const layer = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLElement>(null);
   const titleId = useId();
+  useExitTransition(layer);
   useModalFocus(dialog, onClose);
   return createPortal(
-    <div className="mw-sheet-layer" data-gateway-modal role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div ref={layer} className="mw-sheet-layer" data-gateway-modal role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <aside ref={dialog} tabIndex={-1} className="mw-sheet mw-add-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="mw-sheet-head">
           {icon}

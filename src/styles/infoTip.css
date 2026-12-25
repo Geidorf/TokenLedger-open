@@ -84,12 +84,16 @@
   text-transform: none;
   white-space: normal;
   pointer-events: none;
-  visibility: hidden;
+  opacity: 0;
+  transform: translate3d(0, -4px, 0) scale(0.97);
+  transition: opacity var(--motion-pop) var(--ease-out-quart), transform var(--motion-pop) var(--ease-out-quart), visibility var(--motion-pop);
 }
 
+/* 常驻 DOM，所以来去都走过渡：指针一路扫过几个 ⓘ，半路收起也从眼前的样子接着淡出。
+   `visibility` 由组件写在元素上。 */
 .info-tip-bubble[data-open='true'] {
-  visibility: visible;
-  animation: tl-pop-in var(--motion-pop) var(--ease-out-quart) backwards;
+  opacity: 1;
+  transform: none;
 }
 
 .info-tip-bubble > span {
