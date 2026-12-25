@@ -79,6 +79,8 @@ describe('ProvidersPage', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /添加供应商/ }));
     fireEvent.click(screen.getByRole('button', { name: /DeepSeek/ }));
+    // 预设已经填好名称和地址，光标直接停在 key 那一格。
+    await waitFor(() => expect(screen.getByPlaceholderText('sk-…')).toHaveFocus());
     fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'sk-secret-1234' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(api.setProviderKey).toHaveBeenCalledWith('deepseek', 'sk-secret-1234'));

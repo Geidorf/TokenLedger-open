@@ -1,4 +1,4 @@
-import { LoaderCircle, RefreshCw, type LucideIcon } from 'lucide-react';
+import { Check, LoaderCircle, RefreshCw, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
@@ -49,18 +49,23 @@ export function IconSwap({ icon: Icon, to, active, tone, className = 'h-4 w-4' }
   return (
     <span className="tl-swap" data-active={active ? (to ? 'set' : 'busy') : undefined} data-tone={other.current.tone} aria-hidden="true">
       <Icon className={className} />
-      {Other ? <Other className={className} /> : <SpinIcon busy={active} className={className} />}
+      {Other ? <Other className={`tl-swap-to ${className}`} /> : <SpinIcon busy={active} className={className} />}
     </span>
   );
+}
+
+/** 选中的勾：选上时在原地长出来，取消时原地淡掉。没选上也占着位置，旁边的字不动。 */
+export function Tick({ on, className = 'h-3.5 w-3.5', strokeWidth }: { on: boolean; className?: string; strokeWidth?: number }) {
+  return <Check className={`tl-tick ${className}`} data-on={on || undefined} strokeWidth={strokeWidth} aria-hidden="true" />;
 }
 
 interface ActionLabelProps {
   icon?: LucideIcon;
   /**
    * 此刻要换成的说法，不需要时给假值。`icon` 不写是忙的转圈，写 `null` 是没有图标，
-   * 完成、失败时给对应的图标与 `tone`。
+   * 完成、失败时给对应的图标与 `tone`。忙着但旁边已经有东西在动的，写 `icon: null` 与 `busy`。
    */
-  now?: { text: string; icon?: LucideIcon | null; tone?: Outcome } | false | null;
+  now?: { text: string; icon?: LucideIcon | null; tone?: Outcome; busy?: boolean } | false | null;
   /** 开关类按钮的文字靠左换，其余居中。 */
   align?: 'start';
   iconClassName?: string;
@@ -72,9 +77,9 @@ interface ActionLabelProps {
  * 旁边的按钮不会被拉过来推过去；放不下整句时只显示图标，读屏仍读整句。
  */
 export function ActionLabel({ icon: Icon, now, align, iconClassName = 'h-4 w-4', children }: ActionLabelProps) {
-  const busy = Boolean(now && now.icon === undefined);
+  const busy = Boolean(now && (now.busy ?? now.icon === undefined));
   // 刷新按钮转的就是它自己的图标。
-  const NowIcon = !now ? null : busy ? (Icon === RefreshCw ? RefreshCw : LoaderCircle) : now.icon;
+  const NowIcon = !now || now.icon === null ? null : busy ? (Icon === RefreshCw ? RefreshCw : LoaderCircle) : now.icon;
   return (
     <span className="tl-action" data-now={now ? (busy ? 'busy' : 'set') : undefined} data-align={align}>
       <span className="tl-action-idle" aria-hidden={now ? true : undefined}>

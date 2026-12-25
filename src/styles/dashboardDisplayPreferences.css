@@ -6,15 +6,12 @@
 .dashboard-preferences-dialog section { display: grid; gap: 8px; }
 .dashboard-preferences-panel { min-height: 0; overflow-y: auto; padding-right: 2px; align-content: start; }
 .dashboard-preference-list { border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
-.dashboard-preference-row { min-height: 52px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 8px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-panel); }
+.dashboard-preference-row { min-height: 52px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-panel); }
 .dashboard-preference-row:last-child { border-bottom: 0; }
 /* 两行互换时要盖得住对方，淡色叠在不透明的面板色上。 */
 .dashboard-preference-row:hover { background: linear-gradient(var(--color-bg-hover-soft), var(--color-bg-hover-soft)), var(--color-bg-panel); }
-.dashboard-preferences-dialog .dashboard-preference-toggle { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius-button); background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: 12px; }
-.dashboard-preference-toggle[aria-checked='true'] { color: var(--color-primary); }
-.dashboard-preferences-dialog .dashboard-preference-toggle:hover:not(:disabled) { background: var(--shell-hover); }
-.dashboard-preference-label { overflow-wrap: anywhere; grid-column: 2; }
-.dashboard-preference-move { display: flex; gap: 2px; grid-column: 4; }
+.dashboard-preference-label { overflow-wrap: anywhere; }
+.dashboard-preference-move { display: flex; gap: 2px; }
 .dashboard-preference-move button { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-secondary); }
 .dashboard-preference-move button:not(:disabled):hover { background: var(--shell-hover); color: var(--color-text-primary); }
 .dashboard-preference-move svg { width: 17px; height: 17px; }

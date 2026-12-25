@@ -1,6 +1,6 @@
 import { StrictMode, useRef, useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useExitTransition } from './useExitTransition';
 
 function Popover() {
@@ -19,6 +19,17 @@ function Conditional() {
   const ref = useRef<HTMLDivElement>(null);
   useExitTransition(ref, open);
   return <><button onClick={() => setOpen((value) => !value)}>切换</button>{open && <div ref={ref} className="menu" id="live">菜单</div>}</>;
+}
+
+function Segment() {
+  const ref = useRef<HTMLElement>(null);
+  useExitTransition(ref, true, { pinned: true });
+  return <nav ref={ref} className="strip">页签</nav>;
+}
+
+function Bar() {
+  const [open, setOpen] = useState(true);
+  return <header><button onClick={() => setOpen((value) => !value)}>切换</button>{open && <Segment />}<span>设置</span></header>;
 }
 
 const flush = () => act(async () => { await Promise.resolve(); });
@@ -50,6 +61,21 @@ describe('useExitTransition（评审 V1）', () => {
     act(() => { ghost.dispatchEvent(new Event('animationend')); });
     expect(document.querySelectorAll('[data-leaving]')).toHaveLength(0);
     expect(document.querySelectorAll('.toast')).toHaveLength(1);
+  });
+
+  it('排在一行里的东西离开时，副本钉在它原来的位置，不占位', async () => {
+    // jsdom 不排版：真节点在 (151, 4)；副本放进去时 left、top 从 (16, 2) 算起。
+    const where = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: Element) {
+      return this.matches('[data-leaving]') ? new DOMRect(16, 2, 259, 44) : new DOMRect(151, 4, 259, 44);
+    });
+    render(<Bar />);
+    fireEvent.click(screen.getByRole('button', { name: '切换' }));
+    await flush();
+    const ghost = document.querySelector<HTMLElement>('.strip[data-leaving]')!;
+    expect(ghost).toHaveTextContent('页签');
+    expect(ghost).toHaveStyle({ position: 'absolute', left: '135px', top: '2px', width: '259px', height: '44px', margin: '0px' });
+    expect(ghost.nextElementSibling).toHaveTextContent('设置');
+    where.mockRestore();
   });
 
   it('同一个组件里按条件渲染的浮层也有副本', async () => {

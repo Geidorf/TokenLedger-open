@@ -45,11 +45,10 @@ export function UsageToolbar({
         <CloudDeviceSelect deviceFilter={deviceFilter} deviceList={deviceList} onDeviceFilterChange={onDeviceFilterChange} />
       )}
       {variant === 'overview' && (
-        <>
-          <span className="usage-flex" />
+        <div className="usage-toolbar-end">
           <TokenModeToggle showTotalTokens={showTotalTokens} onToggleTokenMode={onToggleTokenMode} cachedTokens={cachedTokens} />
           {onOpenShareCard && <ShareCardButton onOpenShareCard={onOpenShareCard} />}
-        </>
+        </div>
       )}
     </div>
   );

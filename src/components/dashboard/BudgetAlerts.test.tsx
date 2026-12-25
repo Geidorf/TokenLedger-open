@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { BudgetLevel, BudgetRule } from '../../utils/contracts/budget';
@@ -21,7 +21,7 @@ beforeEach(() => {
     command === 'get_budget_settings' ? { notify: false, rules } : { generatedAt: '', statuses }
   ));
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.mocked(invoke).mockClear(); });
 
 const settled = () => waitFor(() => expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'get_budget_status').length).toBeGreaterThan(1));
 
@@ -47,5 +47,23 @@ describe('概览上接近或超出的预算', () => {
     expect(rows[2]).toMatch(/接近上限.*Grok.*90%/);
     fireEvent.click(screen.getByRole('button', { name: '还有 1 条' }));
     expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it('预算卡片摆上来就收起，期间不读数；卡片拿掉后重新读', async () => {
+    rules = [rule('claude', 'claude')];
+    statuses = [status('claude', 102, 'over')];
+    const reads = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'get_budget_status').length;
+    const { container, rerender } = render(<BudgetAlerts scope="local" covered />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('get_budget_settings'));
+    await act(async () => {});
+    expect(reads()).toBe(0);
+    expect(container).toBeEmptyDOMElement();
+
+    rerender(<BudgetAlerts scope="local" covered={false} />);
+    await screen.findByRole('region', { name: '接近或超出的预算' });
+    const before = reads();
+    rerender(<BudgetAlerts scope="local" covered />);
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(reads()).toBe(before);
   });
 });

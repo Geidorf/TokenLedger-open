@@ -92,6 +92,8 @@ test.describe('画面稳定', () => {
         skeletons: document.querySelectorAll('.app-content [class*="skeleton"]').length,
         // 数字卡片上方的摘要一缩一涨或者没了，整页就跟着跳。
         top: Math.round(edge('.metric-card') - edge('.usage-summary')),
+        // 页头的「更新于」改口说「正在更新」时，也不跟着一缩一涨。
+        freshness: Math.round(document.querySelector('.toolbar-health')?.getBoundingClientRect().width ?? NaN),
       };
     }, async () => {
       await page.getByRole('button', { name: '本周', exact: true }).click();
@@ -100,6 +102,7 @@ test.describe('画面稳定', () => {
     expect(new Set(seen.map(({ values }) => values))).toEqual(new Set([4]));
     expect(new Set(seen.map(({ skeletons }) => skeletons))).toEqual(new Set([0]));
     expect(new Set(seen.map(({ top }) => top)).size).toBe(1);
+    expect(new Set(seen.map(({ freshness }) => freshness)).size).toBe(1);
   });
 
   test('专属看板与战报：弹窗从出现到读完一样大', async ({ page }) => {
@@ -292,6 +295,52 @@ test.describe('画面稳定', () => {
     });
     await openWidget(page);
     expect(await page.evaluate(() => (window as unknown as Watched).__watch())).toEqual(['14, 17, 22']);
+  });
+
+  for (const width of [800, 1280]) {
+    test(`关掉模型接入：离开的页签在原处淡掉，顶栏不为它多出一行（${width}px）`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 620 });
+      await presetModelAccess(page, true);
+      await openPage(page, 'settings-model-access');
+      const strip = page.getByRole('navigation', { name: '主要页面导航' });
+      const at = (await strip.boundingBox())!;
+      const seen = await watch(page, () => {
+        const box = (part: string) => document.querySelector(part)?.getBoundingClientRect();
+        const leaving = box('.topbar-nav[data-leaving]');
+        return [Math.round(box('.app-topbar')!.height), leaving && [Math.round(leaving.left), Math.round(leaving.top)]];
+      }, async () => {
+        await page.getByRole('switch', { name: '模型接入' }).click();
+        await expect(strip).toHaveCount(0);
+      });
+      expect(new Set(seen.map(([height]) => height)).size).toBe(1);
+      expect(seen.flatMap(([, leaving]) => (leaving ? [leaving] : []))).toEqual([[Math.round(at.x), Math.round(at.y)]]);
+    });
+  }
+
+  test('路由规则：移除名字最长的成员，别的下拉框宽度不变；换条件折行时第一行不动', async ({ page }) => {
+    await openPage(page, 'routing');
+    await page.getByRole('button', { name: '编辑 编码主力' }).click();
+    const sheet = page.getByRole('dialog', { name: '编码主力' });
+    const sizes = await watch(page, () => Array.from(document.querySelectorAll('.mw-editor .is-fluid, .mw-rule-edit'), (item) => {
+      const { width, height } = item.getBoundingClientRect();
+      return [Math.round(width), Math.round(height)];
+    }), async () => {
+      await sheet.getByRole('button', { name: /^移除 openrouter/ }).click();
+      await expect(sheet.getByRole('listitem')).toHaveCount(2);
+    });
+    expect(sizes).toHaveLength(1);
+
+    const condition = sheet.getByLabel('规则条件').first();
+    const firstLine = await watch(page, () => {
+      const row = document.querySelector('.mw-rule-edit')!;
+      return Math.round(row.querySelector('select')!.getBoundingClientRect().top - row.getBoundingClientRect().top);
+    }, async () => {
+      for (const kind of ['timeWindow', 'hasImage']) {
+        await condition.selectOption(kind);
+        await page.waitForTimeout(300);
+      }
+    });
+    expect(firstLine).toHaveLength(1);
   });
 
   test('关闭模型接入：逐个工具报结果时弹窗大小不变', async ({ page }) => {

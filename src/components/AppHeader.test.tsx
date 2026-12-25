@@ -20,6 +20,12 @@ const FIXTURE_LOCAL_STAMP =
   `${fixtureDate.getMonth() + 1}/${fixtureDate.getDate()} `
   + fixtureDate.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 
+interface HeaderNow {
+  dataScope: DataScope;
+  loading: boolean;
+  lastRefreshedAt: string | null;
+}
+
 function renderHeader({
   stale = false,
   // 范围、口径与战报在页内工具行（T10.276）；控件类用例把请求子页的工具行接在顶栏后面，
@@ -28,7 +34,7 @@ function renderHeader({
   dataScope = 'local',
   range = 'today',
   customRange = null,
-  now,
+  now: clock,
   afterHeader,
   unsyncedRecords = 0,
   loading = false,
@@ -46,19 +52,19 @@ function renderHeader({
 } = {}) {
   const onThemeChange = vi.fn();
   const onRangeChange = vi.fn();
-  render(<>
+  const header = (now: HeaderNow) => <>
     <AppHeader
       activeTab={activeTab}
-      dataScope={dataScope}
+      dataScope={now.dataScope}
       cloudStatus={{ configured: true, authenticated: true, email: 'user@example.invalid', userId: 'user-1' }}
       onScopeChange={vi.fn()}
       onCloudScope={vi.fn()}
       themeMode="auto"
       onThemeChange={onThemeChange}
       dataStatus={{
-        loading,
+        loading: now.loading,
         stale,
-        lastRefreshedAt: FIXTURE_REFRESHED_AT,
+        lastRefreshedAt: now.lastRefreshedAt,
         unsyncedRecords,
         cloudCapabilityVerified: true,
         cloudFirstSyncCompleted: true,
@@ -77,10 +83,12 @@ function renderHeader({
       showTotalTokens={false}
       onToggleTokenMode={vi.fn()}
       onOpenShareCard={vi.fn()}
-      now={now}
+      now={clock}
     />}
-  </>);
-  return { onThemeChange, onRangeChange };
+  </>;
+  const first: HeaderNow = { dataScope, loading, lastRefreshedAt: FIXTURE_REFRESHED_AT };
+  const { rerender } = render(header(first));
+  return { onThemeChange, onRangeChange, update: (next: Partial<HeaderNow>) => rerender(header({ ...first, ...next })) };
 }
 
 describe('AppHeader', () => {
@@ -250,6 +258,20 @@ describe('AppHeader', () => {
     renderHeader({ stale: true });
 
     expect(screen.getByRole('status')).toHaveTextContent(`最近可信 ${FIXTURE_LOCAL_STAMP}`);
+  });
+
+  it('重读时留着上一次的说法，等得久了才改口；换到另一份数据时不拿这一份的时间去说', () => {
+    const { update } = renderHeader();
+    const label = () => document.querySelector('.toolbar-health-label .tl-action')!;
+    expect(label()).not.toHaveAttribute('data-now');
+    // 换到还没读过的范围：手里暂时没有时间。
+    update({ loading: true, lastRefreshedAt: null });
+    expect(label()).toHaveAttribute('data-now', 'busy');
+    expect(label().querySelector('.tl-action-idle')).toHaveTextContent(`更新于 ${FIXTURE_LOCAL_STAMP}`);
+    expect(label().querySelector('.tl-action-now')).toHaveTextContent('正在更新');
+    update({ loading: true, lastRefreshedAt: null, dataScope: 'cloud' });
+    expect(label()).toHaveAttribute('data-now', 'set');
+    expect(label()).not.toHaveTextContent('更新于');
   });
 
   it('labels a cloud snapshot timestamp as a data cutoff, not a sync completion time', () => {

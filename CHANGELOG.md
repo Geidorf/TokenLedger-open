@@ -101,6 +101,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Switching between the light and dark theme happens at once instead of fading piece by piece.
 - Cards that sit above one another now start on the same left edge on the overview, requests, gateway and settings pages, headings on the sessions page look like those on the other pages, and labels that were smaller than 11px are now 11px.
 - The dashboard of a single tool or model shows its four key figures in one row at a 1200px window (they used to take two half-empty rows), and the facts below them in one row as well. The view switch of its trend chart stays beside the chart's title, and the label that says what kind of dashboard it is sits right after the name.
+- A result that arrives after you confirm in a dialog no longer covers the button that opened the dialog, for example after saving prices. In the top bar only the button you pressed shows that it is working, and it stays at full strength while it does.
+- "Quota sources" uses the same switches as Settings, instead of a button that read "Show" next to a source that was already shown.
+- In a narrow window the Share button no longer drops to a line of its own, the update time disappears as a whole when it does not fit instead of ending in half a word, and model names in the records table stay on one line.
+- The "Updated" time at the top of the window no longer blinks every time you switch the range.
+- Adding a provider: once you pick a preset, the cursor is already in the API key field. In a routing group, adding or removing a member no longer changes the width of the other lists or wraps the rules differently.
 - Copy buttons all show their result the same way: green once copied, red when it did not work. They used to differ from page to page, and some turned back to the normal colour under the mouse pointer.
 - Charts on the sessions page start right below their titles instead of after a blank strip, weekday letters in the year calendar are readable, and the calendar breaks into two half-years in a narrow window instead of shrinking its days.
 - Android: the quota bars widget, the home quota card, quota rings and the standby display now put the tightest quota first, using the same order as the desktop overview. They no longer favour a fixed window per source, and the "Substitute" label is gone.

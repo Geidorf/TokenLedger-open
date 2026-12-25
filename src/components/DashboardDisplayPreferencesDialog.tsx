@@ -10,6 +10,7 @@ import { useMovedItems } from '../hooks/useMovedItems';
 import { ActionLabel } from './ActionLabel';
 import { useExitTransition } from '../hooks/useExitTransition';
 import { MoveButtons } from './MoveButtons';
+import { Switch } from './Switch';
 
 export interface DisplayPreferenceItem {
   id: string;
@@ -39,23 +40,21 @@ function PreferenceRows({ items, onVisible, onMove }: {
   const visibleCount = items.filter(item => item.visible).length;
   const keep = t('displayPref.keepOne.source');
   return <div ref={listRef} className="dashboard-preference-list" aria-label={t('displayPref.listAria')}>
-    {items.map((item, index) => <div className="dashboard-preference-row" key={item.id}>
-      <button type="button" className="dashboard-preference-toggle" role="switch" aria-checked={item.visible}
-        disabled={item.visible && visibleCount === 1}
-        title={item.visible && visibleCount === 1 ? keep : undefined}
-        aria-label={item.visible && visibleCount === 1
-          ? t('displayPref.onlyOne', { keep, label: item.label })
-          : t('displayPref.visibilityToggle', { action: item.visible ? t('displayPref.hide') : t('displayPref.show'), label: item.label })}
-        onClick={() => onVisible(item.id, !item.visible)}>
-        <span aria-hidden="true">{item.visible ? t('displayPref.show') : t('displayPref.hide')}</span>
-      </button>
-      <span className="dashboard-preference-label">{item.label}</span>
-      <div className="dashboard-preference-move">
-        <MoveButtons index={index} count={items.length} onMove={(by) => onMove(item.id, by)}
-          up={t('displayPref.moveUp', { label: item.label })}
-          down={t('displayPref.moveDown', { label: item.label })} />
-      </div>
-    </div>)}
+    {items.map((item, index) => {
+      const last = item.visible && visibleCount === 1;
+      return <div className="dashboard-preference-row" key={item.id}>
+        <span className="dashboard-preference-label">{item.label}</span>
+        <div className="dashboard-preference-move">
+          <MoveButtons index={index} count={items.length} onMove={(by) => onMove(item.id, by)}
+            up={t('displayPref.moveUp', { label: item.label })}
+            down={t('displayPref.moveDown', { label: item.label })} />
+        </div>
+        <Switch checked={item.visible} disabled={last} ready
+          title={last ? keep : undefined}
+          aria-label={last ? t('displayPref.onlyOne', { keep, label: item.label }) : t('displayPref.showSource', { label: item.label })}
+          onChange={(visible) => onVisible(item.id, visible)} />
+      </div>;
+    })}
   </div>;
 }
 

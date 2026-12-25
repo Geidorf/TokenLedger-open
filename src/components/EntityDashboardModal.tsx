@@ -287,7 +287,7 @@ export function EntityDashboardModal({
         aria-busy={loading}
       >
         <header className="modal-header entity-modal-header">
-          {history.length > 0 && (
+          <Disclosure className="entity-breadcrumb-fold" open={history.length > 0}>{() => (
             <nav className="entity-breadcrumb-nav" aria-label={t('entity.historyNav')}>
               <button
                 type="button"
@@ -318,7 +318,7 @@ export function EntityDashboardModal({
                 </li>
               </ol>
             </nav>
-          )}
+          )}</Disclosure>
           <div className="entity-modal-heading">
             <span className="entity-kind-icon"><IconSwap icon={selection.kind === 'tool' ? Layers3 : Activity} active={held} className="h-5 w-5" /></span>
             <div>
@@ -337,7 +337,7 @@ export function EntityDashboardModal({
           <div className="entity-modal-actions">
             {selection.kind === 'model' && (
               <button
-                className="ghost-inline entity-copy-action"
+                className="ghost-inline entity-copy-action tl-arrive"
                 type="button"
                 aria-label={t(copying ? 'entity.copy.copyingAria' : copyFailed ? 'entity.copy.failedAria' : copied ? 'entity.copy.copiedAria' : 'entity.copy.action')}
                 title={copying ? t('entity.copy.copyingAria') : copyFailed ? t('entity.copy.failedTitle') : selection.name}

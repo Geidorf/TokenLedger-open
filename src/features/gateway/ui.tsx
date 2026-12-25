@@ -1,5 +1,5 @@
 import { errorText } from '../../utils/errorText';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocus } from './useModalFocus';
 import { AlertCircle, Check, Copy, X } from 'lucide-react';
@@ -18,8 +18,20 @@ export function ProviderIcon({ provider, size }: { provider: { id: string; baseU
   return <BrandIcon id={preset?.icon} fallback={preset?.monogram ?? provider.name.slice(0, 2).toUpperCase()} size={size} />;
 }
 
-export function Sheet({ title, subtitle, icon, onClose, children }: { title: string; subtitle: string; icon: ReactNode; onClose: () => void; children: ReactNode }) {
+interface SheetProps {
+  title: string;
+  subtitle: string;
+  icon: ReactNode;
+  /** 一个抽屉里分几步走时，写明现在是第几步：往下走的从右边接上来，退回去的从左边。 */
+  step?: number;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+export function Sheet({ title, subtitle, icon, step = 0, onClose, children }: SheetProps) {
   useLang();
+  const turn = useRef<{ step: number; way?: 'next' | 'back' }>({ step });
+  if (turn.current.step !== step) turn.current = { step, way: step > turn.current.step ? 'next' : 'back' };
   const layer = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLElement>(null);
   const titleId = useId();
@@ -27,10 +39,12 @@ export function Sheet({ title, subtitle, icon, onClose, children }: { title: str
   useModalFocus(dialog, onClose);
   return createPortal(
     <div ref={layer} className="mw-sheet-layer" data-gateway-modal role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <aside ref={dialog} tabIndex={-1} className="mw-sheet mw-add-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <aside ref={dialog} tabIndex={-1} className="mw-sheet mw-add-sheet" data-turn={turn.current.way} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="mw-sheet-head">
-          {icon}
-          <div className="mw-card-title"><strong id={titleId}>{title}</strong><span>{subtitle}</span></div>
+          <Fragment key={step}>
+            {icon}
+            <div className="mw-card-title"><strong id={titleId}>{title}</strong><span>{subtitle}</span></div>
+          </Fragment>
           <button type="button" className="modal-close" aria-label={t('ui.close')} onClick={onClose}><X aria-hidden="true" /></button>
         </header>
         {children}

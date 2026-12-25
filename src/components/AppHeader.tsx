@@ -19,6 +19,7 @@ import { localeForLang } from '../utils/format';
 import { prefersReducedMotion } from '../utils/motion';
 import { useUpdateNoticeVisible } from '../hooks/useUpdateCheck';
 import { UpdateNotice } from './UpdateNotice';
+import { ActionLabel } from './ActionLabel';
 
 const THEME_LABELS: Record<ThemeMode, string> = localized({
   auto: 'header.theme.auto',
@@ -160,6 +161,29 @@ export function formatHeaderFreshnessLabel(
   return dataScope === 'cloud'
     ? t('header.fresh.cloud', { date: refreshDate, time: refreshTime })
     : t('header.fresh.local', { date: refreshDate, time: refreshTime });
+}
+
+function BackToUsage({ onBack }: { onBack: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useExitTransition(button, true, { pinned: true });
+  return (
+    <button ref={button} type="button" className="toolbar-back" data-window-drag-block onClick={onBack}>
+      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+      {t('header.backToUsage')}
+    </button>
+  );
+}
+
+/** 设置页头。「模型接入」在这一页里开关时，「用量」这枚返回来了又走，标题滑过去让位。 */
+function SettingsHeading({ title, onBack }: { title: string; onBack?: () => void }) {
+  const line = useRef<HTMLDivElement>(null);
+  useMovedItems(line, String(Boolean(onBack)));
+  return (
+    <div ref={line} className="contents">
+      {onBack && <BackToUsage onBack={onBack} />}
+      <div className="toolbar-title truncate">{title}</div>
+    </div>
+  );
 }
 
 export function AppHeader({
@@ -438,19 +462,18 @@ export function AppHeader({
   const staleLabel = hasRefreshTimestamp
     ? t('header.stale', { date: refreshDate ?? '', time: refreshTime ?? '' })
     : t('header.staleUnknown');
-  const healthLabel = dataStatus.loading
-    ? t('header.health.loading')
-    : dataScope === 'cloud' && !dataStatus.cloudCapabilityVerified
-      ? t('header.health.unverified')
-      : dataScope === 'cloud' && !dataStatus.cloudFirstSyncCompleted
-        ? t('header.health.unsynced')
-        : dataScope === 'cloud' && dataStatus.unsyncedRecords === null
-          ? t('header.health.pendingUnknown')
-          : dataScope === 'cloud' && dataStatus.unsyncedRecords !== null && dataStatus.unsyncedRecords > 0
-            ? t('header.health.pending', { count: dataStatus.unsyncedRecords })
-            : dataStatus.stale
-              ? staleLabel
-              : refreshLabel;
+  const settledLabel = dataScope === 'cloud' && !dataStatus.cloudCapabilityVerified
+    ? t('header.health.unverified')
+    : dataScope === 'cloud' && !dataStatus.cloudFirstSyncCompleted
+      ? t('header.health.unsynced')
+      : dataScope === 'cloud' && dataStatus.unsyncedRecords === null
+        ? t('header.health.pendingUnknown')
+        : dataScope === 'cloud' && dataStatus.unsyncedRecords !== null && dataStatus.unsyncedRecords > 0
+          ? t('header.health.pending', { count: dataStatus.unsyncedRecords })
+          : dataStatus.stale
+            ? staleLabel
+            : refreshLabel;
+  const healthLabel = dataStatus.loading ? t('header.health.loading') : settledLabel;
   const healthTone = dataStatus.loading
     || dataStatus.stale
     || (dataScope === 'cloud' && dataStatus.unsyncedRecords === null)
@@ -459,7 +482,14 @@ export function AppHeader({
     : dataScope === 'cloud' && (!dataStatus.cloudCapabilityVerified || !dataStatus.cloudFirstSyncCompleted)
       ? 'is-warning'
       : 'is-ready';
-  const healthHasTimestamp = hasRefreshTimestamp && (healthLabel === refreshLabel || healthLabel === staleLabel);
+  // 换到还没读过的范围，手里就没有时间了：读的途中留着上一次的说法，不先换成「刷新时间未知」。
+  // 本机与云端各说各的，不拿一边的时间给另一边用。
+  const settled = useRef<{ scope: DataScope; label: string; at: string | null } | null>(null);
+  if (!dataStatus.loading) {
+    const timed = hasRefreshTimestamp && (settledLabel === refreshLabel || settledLabel === staleLabel);
+    settled.current = { scope: dataScope, label: settledLabel, at: (timed && dataStatus.lastRefreshedAt) || null };
+  }
+  const freshness = settled.current?.scope === dataScope ? settled.current : null;
 
   const viewMenuScope = t(dataScope === 'cloud' ? 'header.scope.cloud' : 'header.scope.localButton');
   const viewMenuLabel = updateNoticeVisible
@@ -475,13 +505,7 @@ export function AppHeader({
       onDoubleClick={handleWindowDragDoubleClick}
     >
       <div className="toolbar-brand min-w-0">
-        {isSettingsSurface && onBackToUsage && (
-          <button type="button" className="toolbar-back" data-window-drag-block onClick={onBackToUsage}>
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            {t('header.backToUsage')}
-          </button>
-        )}
-        {usageSurface && onTabChange ? (
+        {isSettingsSurface ? <SettingsHeading title={headerTitle} onBack={onBackToUsage} /> : usageSurface && onTabChange ? (
           <nav ref={usageIndicatorRef} className="usage-subnav tl-seg" data-window-drag-block aria-label={t('header.subnav')}>
             {USAGE_SUB_OPTIONS.map((option) => {
               const tab = USAGE_SUB_TABS[option.id];
@@ -523,9 +547,10 @@ export function AppHeader({
           <span className={`toolbar-health-dot${dataStatus.loading ? ' tl-live-dot' : ''}`} aria-hidden="true" />
           <span>{t(dataScope === 'cloud' ? 'header.scope.cloud' : 'header.scope.local')}</span>
           <span className="toolbar-health-label">
-            {healthHasTimestamp ? (
-              <time dateTime={dataStatus.lastRefreshedAt || undefined}>{healthLabel}</time>
-            ) : healthLabel}
+            {/* 换一次范围就重读一次，多半眨眼就完：读得久了才改口，不来回闪。 */}
+            <ActionLabel align="start" now={dataStatus.loading && { text: healthLabel, icon: null, busy: freshness !== null }}>
+              {freshness?.at ? <time dateTime={freshness.at}>{freshness.label}</time> : freshness?.label ?? settledLabel}
+            </ActionLabel>
           </span>
         </div>}
       </div>

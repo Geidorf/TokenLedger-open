@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, Copy, Download, FileText, Image as ImageIcon, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import '../styles/shareCardModal.css';
-import { ActionLabel } from './ActionLabel';
+import { ActionLabel, Tick } from './ActionLabel';
 import { DisclosureNote } from './Disclosure';
 import { Switch } from './Switch';
 import { TokenLedgerIcon } from './brand/TokenLedgerIcon';
@@ -360,7 +360,7 @@ export function ShareCardModal({
                       ref={(element) => { layoutButtonRefs.current[index] = element; }}
                       disabled={exporting}
                     >
-                      <span className="share-layout-index" aria-hidden="true">{active ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : index + 1}</span>
+                      <span className="share-layout-index" aria-hidden="true"><span>{index + 1}</span><Tick on={active} strokeWidth={3} /></span>
                       <span className="share-layout-copy">
                         <strong>{shareLayoutText(key).name}</strong>
                         <small>{shareLayoutText(key).description}</small>

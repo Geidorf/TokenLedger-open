@@ -1,9 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { ChevronDown, Search, X } from 'lucide-react';
 import type { FacetOption } from '../types';
 import { formatNum } from '../utils/format';
 import { t, useLang } from '../i18n';
 import { useExitTransition } from '../hooks/useExitTransition';
+import { Tick } from './ActionLabel';
+import { CountBadge } from './CountBadge';
 
 interface FilterMultiSelectProps {
   label: string;
@@ -321,7 +323,7 @@ export function FilterMultiSelect({
         onClick={() => (open ? cancelPopover() : openPopover())}
       >
         <span title={values.join(t('multiselect.joiner'))}>{summary}</span>
-        {values.length > 0 && <span className="detail-multiselect-count">{values.length}</span>}
+        <CountBadge count={values.length} className="detail-multiselect-count" />
         <ChevronDown className="h-4 w-4" aria-hidden="true" />
       </button>
       {open && (
@@ -400,7 +402,7 @@ export function FilterMultiSelect({
                       : [...draftValues, option.value]);
                   }}
                 >
-                  <span className="detail-option-check" aria-hidden="true">{checked && <Check className="h-3.5 w-3.5" />}</span>
+                  <span className="detail-option-check"><Tick on={checked} /></span>
                   <span className="detail-option-name" title={option.value}>{option.value}</span>
                   {option.count > 0 && <span className="detail-option-count">{formatNum(option.count)}</span>}
                 </button>

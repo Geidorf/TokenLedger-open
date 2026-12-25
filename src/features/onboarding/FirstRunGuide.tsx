@@ -21,6 +21,7 @@ import {
   type OnboardingVisibility,
 } from './onboardingState';
 import { useExitTransition } from '../../hooks/useExitTransition';
+import { IconSwap } from '../../components/ActionLabel';
 
 const STEP_COPY: Record<OnboardingStepId, { title: MessageKey; icon: LucideIcon; optional: boolean }> = {
   scan: { title: 'onboarding.step.scan.title', icon: FolderSearch, optional: false },
@@ -327,7 +328,7 @@ function StepRow({ step, index, current, busy, onAction }: {
   return (
     <li className={`onboarding-step is-${step.status}${current ? ' is-current' : ''}`} aria-labelledby={titleId}>
       <span className="onboarding-step-badge" aria-hidden="true">
-        {step.status === 'done' ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+        <IconSwap icon={Icon} to={Check} active={step.status === 'done'} />
       </span>
       <div className="onboarding-step-copy">
         <strong id={titleId}>

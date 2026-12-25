@@ -74,6 +74,26 @@ function ConditionFields({ condition, onChange }: { condition: RuleCondition; on
   }
 }
 
+/** 一条规则。换了条件，要填的格数跟着变：放不下就折行，后面的几格滑过去，这一框的高度一起走。 */
+function RuleRow({ rule, members, onChange, onRemove }: { rule: RoutingRule; members: string[]; onChange: (next: RoutingRule) => void; onRemove: () => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  useMovedItems(row, rule.condition.kind, { follow: true });
+  return (
+    <div ref={row} className="mw-rule-edit">
+      <span>{t('routing.editor.when')}</span>
+      <Select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleCondition')} value={rule.condition.kind} onChange={(event) => onChange({ ...rule, condition: defaultCondition(event.target.value as RuleKind) })}>
+        {RULE_KINDS.map((kind) => <option key={kind} value={kind}>{RULE_KIND_LABEL[kind]}</option>)}
+      </Select>
+      <ConditionFields condition={rule.condition} onChange={(condition) => onChange({ ...rule, condition })} />
+      <span>{t('routing.editor.useFirst')}</span>
+      <Select className="mw-native-select is-compact is-fluid" aria-label={t('routing.editor.ruleMember')} value={rule.member} onChange={(event) => onChange({ ...rule, member: event.target.value })}>
+        {members.map((member) => <option key={member} value={member}>{member}</option>)}
+      </Select>
+      <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.deleteRule')} onClick={onRemove}><Trash2 className="h-3.5 w-3.5" /></button>
+    </div>
+  );
+}
+
 function GroupEditor({ initial, isNew, options, busy, saveError, onSave }: {
   initial: RoutingGroup;
   isNew: boolean;
@@ -166,7 +186,7 @@ function GroupEditor({ initial, isNew, options, busy, saveError, onSave }: {
           </DisclosureList>
         </ol>
         <div className="mw-editor-row">
-          <Select className="mw-native-select is-compact" aria-label={t('routing.editor.pickMember')} value={candidate} onChange={(event) => setCandidate(event.target.value)}>
+          <Select className="mw-native-select is-compact is-fluid" aria-label={t('routing.editor.pickMember')} value={candidate} onChange={(event) => setCandidate(event.target.value)}>
             <option value="">{t('routing.editor.pickMemberPlaceholder')}</option>
             {available.map((option) => <option key={option.value} value={option.value}>{option.value}</option>)}
           </Select>
@@ -179,18 +199,7 @@ function GroupEditor({ initial, isNew, options, busy, saveError, onSave }: {
         <small>{t('routing.editor.rulesHint')}</small>
         <DisclosureList items={group.rules} idOf={ruleId}>
           {(rule, index) => (
-            <div className="mw-rule-edit">
-              <span>{t('routing.editor.when')}</span>
-              <Select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleCondition')} value={rule.condition.kind} onChange={(event) => setRule(index, { ...rule, condition: defaultCondition(event.target.value as RuleKind) })}>
-                {RULE_KINDS.map((kind) => <option key={kind} value={kind}>{RULE_KIND_LABEL[kind]}</option>)}
-              </Select>
-              <ConditionFields condition={rule.condition} onChange={(condition) => setRule(index, { ...rule, condition })} />
-              <span>{t('routing.editor.useFirst')}</span>
-              <Select className="mw-native-select is-compact" aria-label={t('routing.editor.ruleMember')} value={rule.member} onChange={(event) => setRule(index, { ...rule, member: event.target.value })}>
-                {group.members.map((member) => <option key={member} value={member}>{member}</option>)}
-              </Select>
-              <button type="button" className="mw-icon-btn" aria-label={t('routing.editor.deleteRule')} onClick={() => set({ rules: group.rules.filter((_, i) => i !== index) })}><Trash2 className="h-3.5 w-3.5" /></button>
-            </div>
+            <RuleRow rule={rule} members={group.members} onChange={(next) => setRule(index, next)} onRemove={() => set({ rules: group.rules.filter((_, i) => i !== index) })} />
           )}
         </DisclosureList>
         <div className="mw-editor-row">

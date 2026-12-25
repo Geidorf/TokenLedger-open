@@ -197,6 +197,8 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
     onSubmit({ ...form, id: normalizedId });
   };
   const saveBlockedByList = isNew && !listReady;
+  // 选了预设，必填的名称和地址都已经有了：直接停在 key 那一格，贴上就能存。
+  const keyIsLeft = isNew && Boolean(initial.name && initial.baseUrl);
   return (
     <form className="mw-add-form" onSubmit={submit}>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'contents' }}>
@@ -214,7 +216,7 @@ function ProviderForm({ target, initial, baseSlug, isNew, takenIds = [], listRea
       <Disclosure open={form.authMode !== 'none'}>
         <label className="mw-field">
           <span>API key {hasKey && <span className="mw-chip is-success">{t('providers.form.keySet')}</span>}</span>
-          <input type="password" autoComplete="off" value={form.key} onChange={(event) => set({ key: event.target.value })} placeholder={hasKey ? t('providers.form.keyKeep') : 'sk-…'} />
+          <input data-initial-focus={keyIsLeft || undefined} type="password" autoComplete="off" value={form.key} onChange={(event) => set({ key: event.target.value })} placeholder={hasKey ? t('providers.form.keyKeep') : 'sk-…'} />
           <small>{t('providers.form.keyHint')}</small>
         </label>
       </Disclosure>
@@ -547,6 +549,7 @@ export function ProvidersPage({ onNotify, onConfirm, onChanged }: PageProps) {
           title={adding === 'pick' ? t('providers.add') : adding.name}
           subtitle={adding === 'pick' ? t('providers.add.subtitle') : adding.custom ? t('providers.add.customSubtitle', { wire: adding.wire === 'anthropic' ? 'Anthropic' : 'OpenAI' }) : hostOf(adding.baseUrl)}
           icon={adding === 'pick' ? <span className="mw-head-icon"><Plus className="h-4 w-4" /></span> : <BrandIcon id={adding.icon} fallback={adding.monogram} size={36} />}
+          step={adding === 'pick' ? 0 : 1}
           onClose={() => { nextSession(); setAdding(null); }}
         >
           {adding === 'pick' ? <PresetPicker onPick={setAdding} /> : (

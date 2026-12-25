@@ -217,6 +217,19 @@
   font-weight: 700;
 }
 
+/* 编号和勾叠在同一格里换，格子不动。 */
+.share-layout-index > * {
+  grid-area: 1 / 1;
+}
+
+.share-layout-index > span {
+  transition: opacity var(--motion-hover) var(--ease-out-quart);
+}
+
+.share-layout-btn.is-active .share-layout-index > span {
+  opacity: 0;
+}
+
 .share-layout-btn.is-scorecard .share-layout-index {
   background: #ff1f1f;
   border-color: #ff1f1f;

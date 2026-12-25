@@ -37,6 +37,23 @@ describe('共享 Sheet 键盘与背景隔离', () => {
   });
 });
 
+it('分两步走的 Sheet：往下走和退回去各有方向，刚打开时没有；换步后停在写明的那一处', async () => {
+  const sheet = (step: number) => (
+    <Sheet title="添加" subtitle="" icon={null} step={step} onClose={() => {}}>
+      {step ? <div key="form"><input aria-label="名称" /><input aria-label="key" data-initial-focus /></div> : <button key="pick">OpenAI</button>}
+    </Sheet>
+  );
+  const { rerender } = render(sheet(0));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).not.toHaveAttribute('data-turn');
+  screen.getByRole('button', { name: 'OpenAI' }).focus();
+  rerender(sheet(1));
+  expect(dialog).toHaveAttribute('data-turn', 'next');
+  await waitFor(() => expect(screen.getByLabelText('key')).toHaveFocus());
+  rerender(sheet(0));
+  expect(dialog).toHaveAttribute('data-turn', 'back');
+});
+
 function NestedHarness() {
   const [confirming, setConfirming] = useState(false);
   return <Sheet title="编辑" subtitle="" icon={null} onClose={() => {}}><button onClick={() => setConfirming(true)}>删除</button>{confirming && <ConfirmDialog title="确认删除" description="确认" onCancel={() => setConfirming(false)} onConfirm={() => setConfirming(false)} />}</Sheet>;

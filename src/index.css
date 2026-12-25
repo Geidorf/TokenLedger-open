@@ -307,6 +307,7 @@
     flex: 0 0 auto;
     border-radius: var(--radius-full);
     background: var(--color-text-tertiary);
+    transition: background-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .toolbar-health.is-ready .toolbar-health-dot {
@@ -3898,7 +3899,6 @@
     right: 0;
     min-width: 44px;
     background: var(--color-bg-panel);
-    box-shadow: -8px 0 12px -10px var(--color-border-strong);
   }
 
   .log-table th:last-child {
@@ -4362,6 +4362,9 @@
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-full);
   color: var(--color-text-on-primary);
+  transition:
+    background-color var(--motion-hover) var(--ease-out-quart),
+    border-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .models-dev-candidate.selected .models-dev-candidate-check {
@@ -5592,6 +5595,9 @@
     border: 1px solid var(--color-border-strong);
     border-radius: 5px;
     color: white;
+    transition:
+      background-color var(--motion-hover) var(--ease-out-quart),
+      border-color var(--motion-hover) var(--ease-out-quart);
   }
 
   .detail-option-row[aria-checked='true'] .detail-option-check {
@@ -5814,9 +5820,9 @@
   }
 
   .table-entity-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-  /* 窄窗口里表格可以横向滚动，模型名不必挤成一两个字一行。 */
-  @media (max-width: 860px) {
-    .log-desktop-context .table-model-link { min-width: 128px; text-align: left; }
+  /* 窄窗口里模型名的列先占够十六个字符，不把「-1」「5」单独挤到第二行；放不下时表格横向滚动。 */
+  @media (max-width: 1100px) {
+    .log-desktop-context .table-model-link { min-width: 128px; }
   }
 
   .table-model-link {
@@ -5830,6 +5836,7 @@
     font-size: var(--font-size-md);
     font-weight: 500;
     line-height: 1.3;
+    text-align: left;
     text-overflow: clip;
     white-space: normal;
   }
@@ -6040,10 +6047,17 @@
     padding: calc(var(--space-6) - 10px) var(--space-6) 12px;
   }
 
-  /* 行距写在每一行自己身上，不用 `gap`：复制失败时展开的那一行才能从 0 高长出来，不先空出一道。 */
+  /* 行距写在每一行自己身上，不用 `gap`：展开的那一行（往下钻时的路径、复制失败的说明）
+     才能从 0 高长出来，不先空出一道。 */
   .entity-modal-header > :not(.tl-fold),
+  .entity-breadcrumb-nav,
   .entity-copy-fallback {
     margin-top: 10px;
+  }
+
+  .entity-breadcrumb-fold {
+    flex: 0 0 100%;
+    min-width: 0;
   }
 
   .entity-breadcrumb-nav {
@@ -7074,13 +7088,11 @@
 
 @media (min-width: 600px) and (max-width: 860px) {
   .detail-filter-heading {
-    align-items: flex-start;
     flex-direction: row;
   }
 
   .detail-filter-heading-actions > .ghost-inline {
     flex: none;
-    margin-top: 2px;
   }
 }
 
@@ -7318,6 +7330,7 @@
   height: 7px;
   border-radius: var(--radius-full);
   background: var(--color-text-tertiary);
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
 }
 
 .sidebar-status-dot.is-online {
@@ -8082,6 +8095,7 @@
   }
 
   .tl-held[data-held],
+  .tl-live-dot,
   .tl-swap[data-active="busy"] > svg,
   .tl-action[data-now="busy"] > .tl-action-idle,
   :where(button, input, select, textarea):where(:disabled),
