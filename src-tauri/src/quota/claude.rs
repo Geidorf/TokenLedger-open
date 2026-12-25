@@ -606,7 +606,10 @@ pub(crate) fn sanitize_fallback_cli_label(value: &str) -> Option<String> {
 
 pub(crate) fn resolve_fallback_cli_executables() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
-    if let Some(explicit) = env::var_os("TOKENLEDGER_CODEXBAR_BIN") {
+    // 后一个是旧名，已有用户在用；两个都设时以现名为准。
+    if let Some(explicit) = env::var_os("TOKENLEDGER_FALLBACK_CLI_BIN")
+        .or_else(|| env::var_os("TOKENLEDGER_CODEXBAR_BIN"))
+    {
         let explicit = PathBuf::from(explicit);
         if explicit.is_absolute() {
             candidates.push(explicit);

@@ -18,6 +18,8 @@
    `settings.json` / `manifest.json` 属于别的应用，我们读它、最多在用户明确操作后备份再改。
 5. **schema 版本写在文件里**（`schema_version` 字段或 `-v1`/`-v2` 文件名后缀），
    升级时读旧写新，不做原地修改。
+6. **已发布的字段改名**：读时以新名为准、缺失才取旧名；写时两个都写，用户换回旧版本不丢选择。
+   `app_settings.json` 的改名登记在 `settings.rs` 的 `RENAMED_FIELDS`。
 
 ## 清单
 

@@ -12,7 +12,8 @@
 |---|---|
 | `TOKENLEDGER_APPDATA` | 覆盖数据目录位置（默认用系统 AppData/XDG 路径）。测试与便携部署用。 |
 | `TOKENLEDGER_CODEX_BIN` | 指定 Codex 可执行文件路径，跳过 PATH 与打包布局探测。 |
-| `TOKENLEDGER_CODEXBAR_BIN` | 指定兜底状态栏 CLI 的路径。 |
+| `TOKENLEDGER_FALLBACK_CLI_BIN` | 指定兜底状态栏 CLI 的路径。 |
+| `TOKENLEDGER_CODEXBAR_BIN` | 上一项的旧名，只在新名没设时读取。 |
 | `TOKENLEDGER_ANTIGRAVITY_CLI_BIN` | 指定 Antigravity CLI（`agy`）路径。 |
 | `TOKENLEDGER_LOG` | 日志级别：`trace` / `debug` / `info` / `warn` / `error` / `off`，默认 `warn`。只在排查时临时抬高，不写进设置页——日志落盘量大，不该成为一个「点了就忘」的开关。 |
 | `CODEX_HOME` | Codex 自己的会话目录约定；我们只读，用于本地额度与会话扫描。 |
@@ -121,6 +122,7 @@ TokenLedger 的原则是**按各工具自己的约定找数据**，不发明新�
 - `TOKENLEDGER_CODEX_BIN`
 - `TOKENLEDGER_CODEX_REBUILD_DB_COPY`
 - `TOKENLEDGER_DSH_REAL_SESSIONS`
+- `TOKENLEDGER_FALLBACK_CLI_BIN`
 - `TOKENLEDGER_FUZZ_ITERS`
 - `TOKENLEDGER_FUZZ_REPLAY`
 - `TOKENLEDGER_FUZZ_SEED`
