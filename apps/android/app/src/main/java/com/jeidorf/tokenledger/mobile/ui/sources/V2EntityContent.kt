@@ -94,6 +94,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Arrival
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2ListBatch
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2DataBarBackground
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
@@ -172,6 +173,7 @@ internal fun V2EntityContent(
     val arrival = rememberV2Arrival(palette, present = stats != null)
     // 换了范围或筛选、新的还没到：旧内容留在原位，一阵之后变淡，到了亮回来。
     val held = rememberV2HeldFade(palette, shown.previous)
+    val listBatch = rememberV2ListBatch(stats)
     // 失败后点「重试」：说明留在原处，由按钮自己说在忙。
     val failure = key(state.query) {
         rememberV2Held(
@@ -264,7 +266,7 @@ internal fun V2EntityContent(
                     key = { "entity-detail-${it.timestamp}|${it.id}" },
                     contentType = { "detail" }
                 ) { detail ->
-                    V2ListRow(palette, held) {
+                    V2ListRow(palette, held, listBatch) {
                         V2DetailRow(
                             palette,
                             detail,

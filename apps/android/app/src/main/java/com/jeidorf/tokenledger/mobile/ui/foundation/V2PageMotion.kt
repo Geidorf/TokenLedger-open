@@ -4,7 +4,6 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Transition
@@ -88,7 +87,6 @@ private fun <T> Transition.Segment<EnterExitState>.pageSpec(motion: Boolean): Fi
  *
  * [pulled] 是返回手势把当前这一页拖开了几成（[rememberV2PageBackHandler]）；离开的一页带着自己的那份走。
  */
-@OptIn(ExperimentalAnimationApi::class)
 @Composable
 internal fun AnimatedVisibilityScope.rememberV2PageMotion(
     palette: MobileV2Palette,

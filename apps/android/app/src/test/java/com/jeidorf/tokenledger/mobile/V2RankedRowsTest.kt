@@ -1,11 +1,14 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ListBatch
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankSlide
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 名次变了的那一帧：每一行先停在人刚才看到的位置，再滑过去。只看摆放那一刻，不等动画走。 */
@@ -76,5 +79,19 @@ class V2RankedRowsTest {
         slide.settleAt(2, 0, 96, null)
         assertEquals(0f, slide.offsetY, 0f)
         assertEquals(1f, slide.shown, 0f)
+    }
+
+    @Test
+    fun aLongListTellsNewcomersApartOnlyOnTheFrameItsDataChanges() {
+        val batch = V2ListBatch()
+        val first = listOf("a")
+        batch.take(first)
+        assertFalse("第一次打开，没有谁是新来的", batch.fresh)
+        batch.take(first)
+        assertFalse("滚动、重组时还是同一份", batch.fresh)
+        batch.take(listOf("b", "a"))
+        assertTrue(batch.fresh)
+        batch.settle()
+        assertFalse("下一帧起露出来的行都不算新来", batch.fresh)
     }
 }

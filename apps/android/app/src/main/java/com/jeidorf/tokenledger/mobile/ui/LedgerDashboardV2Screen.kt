@@ -123,6 +123,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2CoveringPage
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FullState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2HeldContent
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ListBatch
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2ListRow
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageMove
@@ -133,6 +134,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStatsTracker
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Arrival
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2HeldFade
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2ListBatch
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageBackHandler
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageMotion
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
@@ -919,6 +921,7 @@ internal fun V2DestinationContent(
             val liveState = rememberV2Held(state, keep = leaving)
             val pageShown = rememberV2Held(shown, keep = leaving)
             val pageStats = pageShown.stats
+            val listBatch = rememberV2ListBatch(pageStats)
             // 内容按这份数自己回答的查询去解释；只有控件（范围条、搜索框）看人刚换的那个。
             val pageState = remember(liveState, pageShown.query, calendar) {
                 liveState.copy(query = pageShown.query, calendarHeatmap = calendar)
@@ -1073,6 +1076,7 @@ internal fun V2DestinationContent(
                                 rhythmHeld = rhythmHeld,
                                 dimensionsFeed = dimensionsFeed,
                                 dimensionsHeld = dimensionsHeld,
+                                listBatch = listBatch,
                                 calendarFocusDate = calendarFocusDate,
                                 onCalendarFocusRestored = { calendarFocusPending = false }
                             )
@@ -1286,6 +1290,7 @@ internal fun LazyListScope.v2InsightsItems(
     rhythmHeld: State<Float> = held,
     dimensionsFeed: DimensionsFeed = DimensionsFeed(signedIn = false),
     dimensionsHeld: State<Float> = held,
+    listBatch: V2ListBatch = V2ListBatch(),
     showTabs: Boolean = true,
     calendarFocusDate: String? = null,
     onCalendarFocusRestored: () -> Unit = {}
@@ -1396,7 +1401,7 @@ internal fun LazyListScope.v2InsightsItems(
                 }
             } else {
                 items(details, key = { "${it.timestamp}|${it.id}" }, contentType = { "detail" }) { detail ->
-                    V2ListRow(palette, held) {
+                    V2ListRow(palette, held, listBatch) {
                         V2DetailRow(
                             palette,
                             detail,

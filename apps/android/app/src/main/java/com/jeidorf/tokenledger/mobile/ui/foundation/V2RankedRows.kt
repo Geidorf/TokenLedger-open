@@ -5,14 +5,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonSkippableComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
@@ -137,15 +141,66 @@ private fun <T> V2Ranked(
 }
 
 /**
- * 长列表（请求明细）里的一行：筛掉的淡出，新来的淡入，留下的滑到新位置。滚进屏幕的不算新来，第一次打开也不演。
+ * 长列表手里的数据换没换：换上新的一份时 [fresh] 为真，摆放完就收，第一份不算换。是不是同一份，按是不是同一个对象算。
+ *
+ * 行认新旧只认这一刻（[V2ListRow]）。列表自己分不清「新来的」和「刚露出来的」：离开这一页再回来，
+ * 或者屏上原先一行都没有、滚到第一行时，它会把露出来的每一行都当成新来的，再淡入一遍。
+ */
+internal class V2ListBatch {
+    private var data: Any? = null
+
+    /** 换过几回：每换一回都要等摆放完再收，见 [rememberV2ListBatch]。 */
+    var turn = 0
+        private set
+    var fresh by mutableStateOf(false)
+        private set
+
+    fun take(next: Any?) {
+        if (next === data) return
+        if (data != null) {
+            fresh = true
+            turn++
+        }
+        data = next
+    }
+
+    fun settle() {
+        fresh = false
+    }
+}
+
+@Composable
+internal fun rememberV2ListBatch(data: Any?): V2ListBatch {
+    val batch = remember { V2ListBatch() }
+    batch.take(data)
+    LaunchedEffect(batch.turn) {
+        // 多等一帧再收：数据从上层传下来时，屏上原有的几项要到下一帧才换上新内容，那一帧挪的位也算这一次的。
+        withFrameNanos { }
+        batch.settle()
+    }
+    return batch
+}
+
+/**
+ * 长列表（请求明细）里的一行：数据换了，筛掉的淡出，新来的淡入，留下的滑到新位置。
+ * 滚进屏幕的、回到这一页时已经在的都直接就位，上面的卡片长高时也只是跟着让位，见 [batch]。
  * 换查询时先跟着 [held] 变淡，见 [V2HeldContent]。要直接写在 `items(…) { }` 里，那一项的 key 得稳定。
+ *
+ * 不能跳过重组：谁挪了位在数据换了的当帧就认，而这一行的参数一个都没变，光靠 [V2ListBatch.fresh] 通知要晚一帧
+ * （整页在测量途中重组，读它的行在另一个组合里）。挪了位的行当帧一定会重走一遍列表项，跟着就读到新的。
  */
 @Composable
-internal fun LazyItemScope.V2ListRow(palette: MobileV2Palette, held: State<Float>, content: @Composable () -> Unit) {
-    // 关掉动画时整个不挂：时长归零的淡入仍会空一帧。
+@NonSkippableComposable
+internal fun LazyItemScope.V2ListRow(
+    palette: MobileV2Palette,
+    held: State<Float>,
+    batch: V2ListBatch,
+    content: @Composable () -> Unit
+) {
+    // 关掉动画时整个不挂：时长归零的淡入仍会空一帧。淡出要一直备着：一行被筛掉的那一帧，它自己已经不在了。
     val moves = if (!ledgerMotionEnabled(palette.isEInk)) Modifier else Modifier.animateItem(
-        fadeInSpec = ledgerTween(LedgerMotion.UPDATE_MILLIS),
-        placementSpec = ledgerTween(LedgerMotion.UPDATE_MILLIS),
+        fadeInSpec = if (batch.fresh) ledgerTween(LedgerMotion.UPDATE_MILLIS) else null,
+        placementSpec = if (batch.fresh) ledgerTween(LedgerMotion.UPDATE_MILLIS) else null,
         fadeOutSpec = ledgerTween(LedgerMotion.FAST_MILLIS)
     )
     Box(moves) { V2HeldContent(held, content) }

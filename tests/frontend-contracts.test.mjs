@@ -5995,8 +5995,14 @@ test('安卓排名次的行按身份认：换了名次从原处滑过去，条�
   assert.match(androidUiDeclaration('routingAgentColor'), /scene\.agentSlots\[agent\]/u);
   // 请求明细在长列表里：同一件事交给列表自己做，写法只有一处；关掉动画时整个不挂，不然每一行都会空一帧。
   assert.equal(count(/\.animateItem\(/gu), 1, '长列表的行应使用 V2ListRow');
-  assert.match(androidUiDeclaration('LazyItemScope.V2ListRow'), /if \(!ledgerMotionEnabled\(palette\.isEInk\)\) Modifier else Modifier\.animateItem\(/u);
-  assert.equal(count(/V2ListRow\(palette, held\) \{\s*V2DetailRow\(/gu), 2);
+  const listRow = androidUiDeclaration('LazyItemScope.V2ListRow');
+  assert.match(listRow, /if \(!ledgerMotionEnabled\(palette\.isEInk\)\) Modifier else Modifier\.animateItem\(/u);
+  // 新旧只在数据换了的那一帧认：离开这一页再回来、滚到第一行时，列表会把早就在的行也当新来的，再淡入一遍。
+  assert.match(listRow, /fadeInSpec = if \(batch\.fresh\)[^\n]*else null,\s*placementSpec = if \(batch\.fresh\)[^\n]*else null,/u);
+  // 行的参数没变就会被跳过，等到下一帧才知道数据换了，那时已经摆好，没有什么可滑的。
+  assert.match(androidUi, /@NonSkippableComposable\s+internal fun LazyItemScope\.V2ListRow\(/u);
+  assert.equal(count(/V2ListRow\(palette, held, listBatch\) \{\s*V2DetailRow\(/gu), 2);
+  assert.equal(count(/val listBatch = rememberV2ListBatch\(/gu), 2);
 });
 
 test('安卓换查询不清空：旧内容留在原位、按它自己的查询解释，过一阵才变淡，新的到了直接换上', () => {
