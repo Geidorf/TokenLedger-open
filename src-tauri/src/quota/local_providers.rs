@@ -44,9 +44,9 @@ impl LocalQuotaSwitches {
         Self {
             codex: settings.quota_codex_local_enabled,
             claude_statusline: settings.quota_claude_statusline_enabled,
-            claude_native: settings.quota_claude_codexbar_enabled,
+            claude_native: settings.quota_claude_fallback_cli_enabled,
             antigravity: settings.quota_antigravity_local_enabled,
-            antigravity_fallback_cli: settings.quota_antigravity_codexbar_enabled,
+            antigravity_fallback_cli: settings.quota_antigravity_fallback_cli_enabled,
         }
     }
 }

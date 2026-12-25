@@ -770,7 +770,7 @@ describe('内置来源的手动读取', () => {
   }
 
   it.each([
-    ['anthropic-claude-consumer', 'quota_claude_codexbar_enabled', 'authorize_claude_native_quota'],
+    ['anthropic-claude-consumer', 'quota_claude_fallback_cli_enabled', 'authorize_claude_native_quota'],
     ['google-antigravity-consumer', 'quota_antigravity_local_enabled', 'authorize_antigravity_quota'],
   ] as const)('%s 打开读取开关并保存成功后立即读一次', async (providerId, settingKey, command) => {
     const { result, saveSettings } = renderQuota();
@@ -783,7 +783,7 @@ describe('内置来源的手动读取', () => {
     const { result, saveSettings } = renderQuota();
     await act(() => result.current.changeLocalQuotaReading('google-antigravity-consumer', false));
     expect(saveSettings).toHaveBeenCalledWith({
-      quota_antigravity_local_enabled: false, quota_antigravity_codexbar_enabled: false,
+      quota_antigravity_local_enabled: false, quota_antigravity_fallback_cli_enabled: false,
     });
     expect(invokeMock).not.toHaveBeenCalledWith('authorize_antigravity_quota');
   });
