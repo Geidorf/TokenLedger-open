@@ -51,7 +51,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -433,21 +432,10 @@ private fun V2MeDisplayCard(
     // 那个名字会撞上包名 `androidx.compose.ui.res`（编译器报「expression expected, but package name found」）。
     val resources = context.resources
     val inspection = LocalInspectionMode.current
-    var wallpaper by remember { mutableStateOf(V2WallpaperState.Unavailable) }
-    var placedWidgets by remember { mutableIntStateOf(0) }
-    var canPin by remember { mutableStateOf(false) }
+    val device = rememberV2DeviceFacts()
+    val wallpaper = device.wallpaper
+    val canPin = device.canPinWidget
     var showWidgetPicker by rememberSaveable { mutableStateOf(false) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    if (!inspection) {
-        // 从系统壁纸页、桌面添加小组件回来时状态会变，每次回到前台重读一次。
-        LaunchedEffect(lifecycleOwner, context) {
-            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                wallpaper = V2SystemLinks.wallpaperState(context)
-                placedWidgets = V2SystemLinks.placedWidgetCount(context)
-                canPin = V2SystemLinks.canPinWidget(context)
-            }
-        }
-    }
     V2RowGroup(palette) {
         V2MeRow(
             palette,
@@ -466,7 +454,7 @@ private fun V2MeDisplayCard(
             title = stringResource(R.string.me_widget),
             icon = Icons.Default.Widgets,
             meta = if (canPin || inspection) stringResource(R.string.me_widget_meta_available) else stringResource(R.string.me_widget_meta_howto),
-            value = v2MeWidgetValue(placedWidgets).render(resources),
+            value = v2MeWidgetValue(device.placedWidgets).render(resources),
             chevron = canPin,
             onClick = if (canPin) { { showWidgetPicker = true } } else null
         )

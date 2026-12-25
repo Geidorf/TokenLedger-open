@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import android.content.res.Resources
@@ -26,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.LayoutDirection
 import com.jeidorf.tokenledger.mobile.LedgerEasing
 import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
@@ -128,6 +131,32 @@ internal fun Modifier.v2DataBarBackground(
                     cornerRadius = cornerRadius
                 )
             }
+        }
+    }
+}
+
+/**
+ * 一条从行首往行尾填的细条（占比、几步做完了几步）：底是 [track]，填到 [fraction]。填到哪变了就滑过去，
+ * 第一次出现直接就位，与 [v2DataBarBackground] 同一拍；长度在绘制阶段读。宽度由调用方给。
+ * 墨水屏没有浅底可用，空着的那截只留一圈边，和填满的分得开。
+ */
+@Composable
+internal fun Modifier.v2FillBar(palette: MobileV2Palette, fraction: Float, color: Color, track: Color): Modifier {
+    val filled = animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = ledgerTween(
+            LedgerMotion.GROW_MILLIS,
+            ledgerMotionEnabled(palette.isEInk),
+            easing = LedgerEasing.EaseOutExpo
+        ),
+        label = "fillBar"
+    )
+    val empty = if (palette.isEInk) Modifier.border(LedgerStroke.hairline, palette.text, CircleShape) else Modifier.background(track)
+    return height(LedgerSpace.xs).clip(CircleShape).then(empty).drawBehind {
+        val width = size.width * filled.value
+        if (width > 0f) {
+            val left = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
+            drawRoundRect(color, Offset(left, 0f), Size(width, size.height), CornerRadius(size.height / 2f))
         }
     }
 }

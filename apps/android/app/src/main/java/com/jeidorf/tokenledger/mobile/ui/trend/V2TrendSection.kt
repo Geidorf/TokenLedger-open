@@ -57,10 +57,12 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
@@ -127,7 +129,8 @@ internal fun V2TrendInsightCard(
                     Text(nextMetric.renderLabel(resources), color = palette.blue, style = LedgerType.labelS)
                 }
             }
-            if (metricMode == ReportMetricMode.Cost) {
+            // 眼睛只管费用。看 Token 时它隐去、位子还在：标题不会跟着变宽变窄，在原处再按一下也不会误把费用藏起来。
+            V2Reserved(palette, visible = !showTokens) {
                 val toggleMask = LocalToggleCostMask.current
                 IconButton(
                     onClick = toggleMask,
@@ -199,8 +202,12 @@ internal fun V2TrendInsightCard(
                     style = LedgerType.labelS
                 )
             }
-            if (comparison != null && (showTokens || !isCostMasked)) {
-                HeroChangeCapsuleView(palette, heroChangeCapsule(comparison, delta))
+            if (comparison != null) {
+                // 藏起费用时胶囊只隐去、位子还在；淡出途中仍是它原来那句，不会先露出费用的变化。
+                val hidden = !showTokens && isCostMasked
+                V2Reserved(palette, visible = !hidden) {
+                    HeroChangeCapsuleView(palette, rememberV2Held(heroChangeCapsule(comparison, delta), keep = hidden))
+                }
             }
         }
         // 「 · 记录数 X」整段进模板，而不是只把后缀成键：**Android 字符串资源会去掉首尾空白**，

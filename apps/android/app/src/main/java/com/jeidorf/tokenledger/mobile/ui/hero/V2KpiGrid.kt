@@ -34,6 +34,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2FittedValueText
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2FillBar
 import com.jeidorf.tokenledger.mobile.cacheReuseRateLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Share
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
@@ -174,18 +175,21 @@ internal fun V2KpiGrid(
         }
     } else if (wide) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            values.forEach { spec -> V2KpiCard(palette, spec, Modifier.weight(1f)) }
+            values.forEach { spec -> V2KpiCard(palette, spec, Modifier.weight(1f), keepBarSpace = true) }
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             values.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    row.forEach { spec -> V2KpiCard(palette, spec, Modifier.weight(1f)) }
+                    row.forEach { spec -> V2KpiCard(palette, spec, Modifier.weight(1f), keepBarSpace = true) }
                 }
             }
         }
     }
 }
+
+/** 占比再小也留一小截，看得出有这一条。 */
+private const val KPI_SHARE_MINIMUM = 0.04f
 
 internal data class V2KpiSpec(
     val label: String,
@@ -199,9 +203,10 @@ internal data class V2KpiSpec(
  * KPI 格（§4.5）：8dp 身份点 + `caption` 标签 → `numM` 数值 → `meta` `faint` 副行 + 可选底部微缩占比条。
  * 不再有彩色左边条与副行底块（D5「盒中盒」）；数据参数（哪几格、什么颜色）A0 之后归 A5。
  * 两列布局要到 1.5 倍字体才改堆叠，320dp、1.3 倍时 7 位以上的金额会放不下，数值因此同样逐档缩小（评审 P3-14）。
+ * [keepBarSpace]：并排摆时没有占比的那一格也空着条的位置，同一行的卡片一样高。
  */
 @Composable
-internal fun V2KpiCard(palette: MobileV2Palette, spec: V2KpiSpec, modifier: Modifier = Modifier) {
+internal fun V2KpiCard(palette: MobileV2Palette, spec: V2KpiSpec, modifier: Modifier = Modifier, keepBarSpace: Boolean = false) {
     V2Card(palette, modifier = modifier) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -219,18 +224,10 @@ internal fun V2KpiCard(palette: MobileV2Palette, spec: V2KpiSpec, modifier: Modi
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(LedgerSpace.xs)
-                    .clip(CircleShape)
-                    .background(palette.surfaceContainerHigh)
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(spec.fraction.coerceIn(0.04f, 1f))
-                        .height(LedgerSpace.xs)
-                        .clip(CircleShape)
-                        .background(spec.color)
-                )
-            }
+                    .v2FillBar(palette, spec.fraction.coerceAtLeast(KPI_SHARE_MINIMUM), spec.color, palette.surfaceContainerHigh)
+            )
+        } else if (!palette.isEInk && keepBarSpace) {
+            Spacer(Modifier.height(LedgerSpace.sm + LedgerSpace.xs))
         }
     }
 }

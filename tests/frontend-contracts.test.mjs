@@ -5823,6 +5823,10 @@ test('Compose 主看板的动效走统一时长，并且墨水屏与系统关动
   assert.match(androidUi, /AnimatedVisibility\([\s\S]{0,300}?expandVertically\(\s*ledgerTween/u, '展开收起缺少动画');
   assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "dataBar"/u, '数据条长度变化缺少过渡');
   assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "quotaProgress"/u, '额度进度缺少过渡');
+  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "fillBar"/u, '占比条、步骤条缺少过渡');
+  for (const name of ['V2KpiCard', 'V2OnboardingProgress']) {
+    assert.match(androidUiDeclaration(name), /\.v2FillBar\(/u, `${name} 的条应使用 v2FillBar`);
+  }
 
   // 每一处动效都必须经过 ledgerTween；直接写 tween(...) 就绕过了墨水屏开关。
   const rawTween = androidUi.match(/(?<!ledger)\btween\(/gu) ?? [];
@@ -6039,7 +6043,11 @@ test('安卓趋势图：换了数据旧图盖着淡出，读数跟手而不挡�
   assert.match(chart, /if \(dragging && next != null\) \{\s*runCatching \{ haptic\.performHapticFeedback\(/u);
   // 同一个查询的后台刷新接着读原来那一格；换了查询或指标才收起来（DESIGN §6）。
   assert.match(chart, /remember\(readingKey, metricMode\) \{ mutableStateOf<TrendReading\?>\(null\) \}/u);
-  assert.match(androidUiDeclaration('V2TrendInsightCard'), /readingKey = stats\.meta\?\.query/u);
+  const card = androidUiDeclaration('V2TrendInsightCard');
+  assert.match(card, /readingKey = stats\.meta\?\.query/u);
+  // 切指标时眼睛与变化胶囊只隐去、位子还在；藏着费用时胶囊里仍是原来那句，淡出途中不会先露出费用的变化。
+  assert.match(card, /V2Reserved\(palette, visible = !showTokens\)/u);
+  assert.match(card, /V2Reserved\(palette, visible = !hidden\) \{\s*HeroChangeCapsuleView\(palette, rememberV2Held\([\s\S]*?keep = hidden\)\)/u);
 });
 
 test('安卓选日期的两个对话框：写得出选中的日子，开着时后台刷新和转屏都不抹掉手上点好的', () => {
@@ -6065,6 +6073,22 @@ test('安卓选日期的两个对话框：写得出选中的日子，开着时�
   // 日历下面那一句时有时无，位子一直占着；只点了一头是没选完，不标红。
   assert.match(range, /V2Reserved\(palette, visible = guidance != null\)/u);
   assert.match(range, /V2RangeGuidance\(error, wrong = startDate != null && endDate != null\)/u);
+});
+
+test('安卓会话节律的两张图：钟点正对着自己的柱子，星期名再宽也不压到格子上', () => {
+  // 五等分摆 0/6/12/18/23，18 会落到 16 点那根柱子下面；标签按柱子的中线放，靠边的往里收。
+  assert.match(androidUiDeclaration('V2RhythmHourAxis'), /constraints\.maxWidth \* \(hours\[index\] \+ 0\.5f\) \/ RHYTHM_HOURS/u);
+  // 星期那一列取最宽的名字，七行一起量，格子仍上下对齐。
+  assert.match(
+    androidUiDeclaration('V2RhythmWeekdayRows'),
+    /val nameWidth = maxOf\(RHYTHM_WEEKDAY_WIDTH\.roundToPx\(\), names\.maxOf \{ it\.width \}/u
+  );
+  // 画布里的圆角、线宽和缝都从 dp 换算：直接写像素，密度越高的屏越细，三倍屏上只剩三分之一。
+  const rawPixels = androidDashboardUiFiles().flatMap((file) =>
+    [...readSource(file).matchAll(/(?:CornerRadius\(|Stroke\((?:width = )?|strokeWidth = |val gap = )\d[\d.]*f/gu)]
+      .map((match) => `${path.basename(file)}: ${match[0]}`)
+  );
+  assert.deepEqual(rawPixels, [], `画布里直接写了像素：${rawPixels.join('；')}`);
 });
 
 /** WCAG 相对亮度；入参是 Kotlin 里 `Color(0xAARRGGBB)` 的八位十六进制。 */

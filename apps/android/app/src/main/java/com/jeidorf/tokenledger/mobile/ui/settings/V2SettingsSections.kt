@@ -41,6 +41,7 @@ import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.QuotaUiState
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
@@ -70,7 +71,7 @@ internal fun V2OrientationSettings(
         }
         // 开关本身与它旁边的状态行已经说清了这是什么；此前下面还挂着一整段两行小字，
         // 开、关各一版。只保留一条界面上看不出来的约束：多窗口下系统说了算。
-        if (forceLandscape) {
+        V2Disclosure(palette, forceLandscape) {
             Text(
                 res.getString(R.string.me_force_landscape_meta),
                 color = palette.faint,

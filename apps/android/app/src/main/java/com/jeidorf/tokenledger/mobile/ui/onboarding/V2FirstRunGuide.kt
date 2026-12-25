@@ -1,6 +1,5 @@
 package com.jeidorf.tokenledger.mobile.ui.onboarding
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -37,9 +35,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
@@ -49,22 +44,18 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.jeidorf.tokenledger.mobile.DashboardUiState
-import com.jeidorf.tokenledger.mobile.LedgerEasing
-import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.StatsData
 import com.jeidorf.tokenledger.mobile.ui.controls.V2ChoiceDialog
 import com.jeidorf.tokenledger.mobile.ui.controls.V2GroupEyebrow
 import com.jeidorf.tokenledger.mobile.ui.controls.V2RowDivider
 import com.jeidorf.tokenledger.mobile.ui.controls.V2RowGroup
-import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
@@ -76,30 +67,28 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2FillBar
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
-import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
-import com.jeidorf.tokenledger.mobile.ledgerTween
 
 /** 截图夹具钉死系统事实用；正式运行时为 null，照常读系统。 */
 internal val LocalV2DeviceFactsOverride = staticCompositionLocalOf<V2DeviceFacts?> { null }
 
-/** 从系统壁纸页、桌面添加小组件回来时状态会变，每次回到前台重读一次；预览里不碰系统服务。 */
+/**
+ * 从系统壁纸页、桌面添加小组件回来时状态会变，每次回到前台重读一次；预览里不碰系统服务。
+ * 第一帧就是真的（[V2SystemLinks.knownDeviceFacts]）：引导里早就做完的几步不会被当成刚做完，再演一遍。
+ */
 @Composable
 internal fun rememberV2DeviceFacts(): V2DeviceFacts {
     LocalV2DeviceFactsOverride.current?.let { return it }
     val context = LocalContext.current
     val inspection = LocalInspectionMode.current
-    var facts by remember { mutableStateOf(V2DeviceFacts()) }
+    var facts by remember { mutableStateOf(if (inspection) V2DeviceFacts() else V2SystemLinks.knownDeviceFacts(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     if (!inspection) {
         LaunchedEffect(lifecycleOwner, context) {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                facts = V2DeviceFacts(
-                    wallpaper = V2SystemLinks.wallpaperState(context),
-                    placedWidgets = V2SystemLinks.placedWidgetCount(context),
-                    canPinWidget = V2SystemLinks.canPinWidget(context)
-                )
+                facts = V2SystemLinks.readDeviceFacts(context)
             }
         }
     }
@@ -226,25 +215,17 @@ private fun V2OnboardingProgress(palette: MobileV2Palette, steps: List<V2Onboard
             .clearAndSetSemantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
     ) {
-        val motion = ledgerMotionEnabled(palette.isEInk)
         steps.forEach { step ->
             // 从系统设置回来、这一步刚做完时，这一段从左往右填满。
-            val fill = animateFloatAsState(
-                targetValue = if (step.status == V2OnboardingStatus.Done) 1f else 0f,
-                animationSpec = ledgerTween(LedgerMotion.GROW_MILLIS, motion, easing = LedgerEasing.EaseOutExpo),
-                label = "guideProgress"
-            )
             Box(
                 Modifier
                     .weight(1f)
-                    .height(LedgerSpace.xs)
-                    .clip(RoundedCornerShape(LedgerRadius.xs))
-                    .background(palette.divider)
-                    .drawBehind {
-                        val width = size.width * fill.value
-                        val left = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
-                        drawRect(if (palette.isEInk) palette.text else palette.blue, Offset(left, 0f), Size(width, size.height))
-                    }
+                    .v2FillBar(
+                        palette,
+                        fraction = if (step.status == V2OnboardingStatus.Done) 1f else 0f,
+                        color = if (palette.isEInk) palette.text else palette.blue,
+                        track = palette.divider
+                    )
             )
         }
     }

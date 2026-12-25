@@ -186,7 +186,7 @@ internal fun V2TopBar(
     val subtitleIsFilterEntry = showSubtitle && onOpenFilters != null
     val subtitleMaxLines = if (compact) Int.MAX_VALUE else 1
     // 长筛选摘要不应把小屏正文挤出屏幕。保留完整文字与展开筛选操作，多于三行可滚动查看。
-    val subtitleViewport = with(LocalDensity.current) { 14.sp.toDp() * 3 + 4.dp }
+    val subtitleViewport = with(LocalDensity.current) { 14.sp.toDp() * 3 + 8.dp }
     val motion = ledgerMotionEnabled(palette.isEInk)
     // 底色与底边线是同一件事（内容滚到下面了），用一个量推两样；绘制时才读，滚动中不重组顶栏。
     val lifted = animateFloatAsState(

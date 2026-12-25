@@ -530,6 +530,7 @@ internal fun V2EntityMachineRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(Modifier.width(8.dp))
         Text(value, color = palette.text, fontSize = LedgerFont.caption, fontWeight = FontWeight.Medium)
     }
 }

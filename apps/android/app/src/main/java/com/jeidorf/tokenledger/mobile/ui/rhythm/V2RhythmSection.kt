@@ -2,7 +2,6 @@ package com.jeidorf.tokenledger.mobile.ui.rhythm
 
 import com.jeidorf.tokenledger.mobile.toolDisplayName
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,10 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.rhythm.ActivityRhythm
@@ -44,6 +44,11 @@ import java.time.format.DateTimeFormatter
 import androidx.compose.ui.platform.LocalContext
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.res.stringResource
+import kotlin.math.roundToInt
+
+private const val RHYTHM_HOURS = 24
+/** 星期那一列至少这么宽；更宽的名字按名字来。 */
+private val RHYTHM_WEEKDAY_WIDTH = 18.dp
 
 /** 星期标签（周一起）：文案在资源里，取哪一种语言由调用点决定（ADR-ARCH-260）。 */
 private val WEEKDAY_LABEL_RES = listOf(
@@ -206,12 +211,12 @@ private fun V2RhythmHourCard(palette: MobileV2Palette, rhythm: ActivityRhythm) {
                 .height(96.dp)
                 .semantics { contentDescription = description }
         ) {
-            val slot = size.width / 24f
-            val width = (slot * 0.64f).coerceAtLeast(1f)
+            val slot = size.width / RHYTHM_HOURS
+            val width = (slot * 0.64f).coerceAtLeast(1.dp.toPx())
             hours.forEachIndexed { hour, bucket ->
                 val x = slot * hour + (slot - width) / 2f
                 val fraction = bucket.tokens.toFloat() / maximum
-                val height = (size.height * fraction).coerceAtLeast(if (bucket.tokens > 0) 2f else 1f)
+                val height = (size.height * fraction).coerceAtLeast(if (bucket.tokens > 0) 2.dp.toPx() else 1.dp.toPx())
                 drawRoundRect(
                     color = if (bucket.tokens > 0) bar else track,
                     topLeft = Offset(x, size.height - height),
@@ -220,19 +225,25 @@ private fun V2RhythmHourCard(palette: MobileV2Palette, rhythm: ActivityRhythm) {
                 )
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = LedgerSpace.xs)) {
-            listOf("0", "6", "12", "18", "23").forEachIndexed { index, label ->
-                Text(
-                    label,
-                    color = palette.faint,
-                    fontSize = LedgerFont.caption,
-                    textAlign = when (index) {
-                        0 -> TextAlign.Start
-                        4 -> TextAlign.End
-                        else -> TextAlign.Center
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+        V2RhythmHourAxis(palette, hours = listOf(0, 6, 12, 18, 23), Modifier.padding(top = LedgerSpace.xs))
+    }
+}
+
+/** 柱图下面的钟点：每个数字正对着它那一根柱子，靠边的往里收，不出图。 */
+@Composable
+private fun V2RhythmHourAxis(palette: MobileV2Palette, hours: List<Int>, modifier: Modifier = Modifier) {
+    Layout(
+        content = {
+            hours.forEach { Text(it.toString(), color = palette.faint, fontSize = LedgerFont.caption, maxLines = 1) }
+        },
+        modifier = modifier.fillMaxWidth()
+    ) { measurables, constraints ->
+        val labels = measurables.map { it.measure(Constraints()) }
+        layout(constraints.maxWidth, labels.maxOf { it.height }) {
+            labels.forEachIndexed { index, label ->
+                val center = constraints.maxWidth * (hours[index] + 0.5f) / RHYTHM_HOURS
+                val last = (constraints.maxWidth - label.width).coerceAtLeast(0)
+                label.place((center - label.width / 2f).roundToInt().coerceIn(0, last), 0)
             }
         }
     }
@@ -254,36 +265,65 @@ private fun V2RhythmWeekdayCard(palette: MobileV2Palette, rhythm: ActivityRhythm
         Spacer(Modifier.height(LedgerSpace.md))
         val hot = palette.blue
         val empty = palette.divider
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            grid.forEachIndexed { day, row ->
-                Row {
-                    Text(weekdayLabel(day, res), color = palette.faint, fontSize = LedgerFont.caption, modifier = Modifier.width(18.dp))
-                    Canvas(
-                        Modifier
-                            .weight(1f)
-                            .height(14.dp)
-                            .semantics {
-                                contentDescription = res.getString(
-                                    R.string.rhythm_weekday_total,
-                                    weekdayLabel(day, res),
-                                    v2FormatTokens(row.sum())
-                                ) +
-                                    rhythmHourBreakdown(row.toList(), res)
-                            }
-                    ) {
-                        val slot = size.width / 24f
-                        val gap = 2f
-                        row.forEachIndexed { hour, tokens ->
-                            val alpha = if (tokens <= 0L) 0f else 0.18f + 0.82f * (tokens.toFloat() / maximum)
-                            drawRoundRect(
-                                color = if (tokens <= 0L) empty else hot.copy(alpha = alpha),
-                                topLeft = Offset(slot * hour + gap / 2f, 0f),
-                                size = Size((slot - gap).coerceAtLeast(1f), size.height),
-                                cornerRadius = CornerRadius(3f)
-                            )
-                        }
+        V2RhythmWeekdayRows(palette, labels = grid.indices.map { weekdayLabel(it, res) }) { day ->
+            val row = grid[day]
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .semantics {
+                        contentDescription = res.getString(
+                            R.string.rhythm_weekday_total,
+                            weekdayLabel(day, res),
+                            v2FormatTokens(row.sum())
+                        ) +
+                            rhythmHourBreakdown(row.toList(), res)
                     }
+            ) {
+                val slot = size.width / RHYTHM_HOURS
+                val gap = LedgerSpace.hairline.toPx()
+                val corner = CornerRadius(3.dp.toPx())
+                row.forEachIndexed { hour, tokens ->
+                    val alpha = if (tokens <= 0L) 0f else 0.18f + 0.82f * (tokens.toFloat() / maximum)
+                    drawRoundRect(
+                        color = if (tokens <= 0L) empty else hot.copy(alpha = alpha),
+                        topLeft = Offset(slot * hour + gap / 2f, 0f),
+                        size = Size((slot - gap).coerceAtLeast(1f), size.height),
+                        cornerRadius = corner
+                    )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 「星期 + 24 格」的七行一起量：标签列取最宽的那个，英文星期名、放大字号时都不压到格子上，七行的格子仍上下对齐；
+ * 每一行里标签与格子居中对齐。
+ */
+@Composable
+private fun V2RhythmWeekdayRows(palette: MobileV2Palette, labels: List<String>, cells: @Composable (day: Int) -> Unit) {
+    Layout(
+        content = {
+            labels.forEachIndexed { day, label ->
+                Text(label, color = palette.faint, fontSize = LedgerFont.caption, maxLines = 1)
+                cells(day)
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { measurables, constraints ->
+        val names = measurables.filterIndexed { index, _ -> index % 2 == 0 }.map { it.measure(Constraints()) }
+        val nameWidth = maxOf(RHYTHM_WEEKDAY_WIDTH.roundToPx(), names.maxOf { it.width } + LedgerSpace.xs.roundToPx())
+        val rowConstraints = Constraints.fixedWidth((constraints.maxWidth - nameWidth).coerceAtLeast(0))
+        val rows = measurables.filterIndexed { index, _ -> index % 2 == 1 }.map { it.measure(rowConstraints) }
+        val heights = names.zip(rows) { name, row -> maxOf(name.height, row.height) }
+        val gap = LedgerSpace.hairline.roundToPx()
+        layout(constraints.maxWidth, heights.sum() + gap * (heights.size - 1)) {
+            var top = 0
+            heights.forEachIndexed { day, height ->
+                names[day].place(0, top + (height - names[day].height) / 2)
+                rows[day].place(nameWidth, top + (height - rows[day].height) / 2)
+                top += height + gap
             }
         }
     }
@@ -330,6 +370,7 @@ private fun V2RhythmRanking(
                     Text(label, color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.Medium, maxLines = 2)
                     Text(share, color = palette.faint, fontSize = LedgerFont.caption)
                 }
+                Spacer(Modifier.width(LedgerSpace.sm))
                 Text(v2FormatTokens(tokens), color = palette.text, fontSize = LedgerFont.label, fontWeight = FontWeight.SemiBold)
             }
         }
