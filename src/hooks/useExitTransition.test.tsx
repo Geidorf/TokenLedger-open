@@ -64,22 +64,18 @@ describe('useExitTransition（评审 V1）', () => {
   });
 
   it('排在一行里的东西离开时，副本钉在它原来的位置，不占位', async () => {
+    // jsdom 不排版：真节点在 (151, 4)；副本放进去时 left、top 从 (16, 2) 算起。
     const where = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: Element) {
-      return this.matches('.strip') ? new DOMRect(151, 4, 259, 44) : new DOMRect(0, 0, 800, 52);
-    });
-    // jsdom 不排版，offsetParent 恒为 null；浏览器里顶栏就是它的定位祖先。
-    const frame = vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function parent(this: HTMLElement) {
-      return this.isConnected ? this.closest('header') : null;
+      return this.matches('[data-leaving]') ? new DOMRect(16, 2, 259, 44) : new DOMRect(151, 4, 259, 44);
     });
     render(<Bar />);
     fireEvent.click(screen.getByRole('button', { name: '切换' }));
     await flush();
     const ghost = document.querySelector<HTMLElement>('.strip[data-leaving]')!;
     expect(ghost).toHaveTextContent('页签');
-    expect(ghost).toHaveStyle({ position: 'absolute', left: '151px', top: '4px', width: '259px', height: '44px', margin: '0px' });
+    expect(ghost).toHaveStyle({ position: 'absolute', left: '135px', top: '2px', width: '259px', height: '44px', margin: '0px' });
     expect(ghost.nextElementSibling).toHaveTextContent('设置');
     where.mockRestore();
-    frame.mockRestore();
   });
 
   it('同一个组件里按条件渲染的浮层也有副本', async () => {

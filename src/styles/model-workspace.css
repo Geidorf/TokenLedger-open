@@ -116,6 +116,14 @@
   animation: tl-enter-sheet var(--motion-modal) var(--ease-out-expo) backwards;
 }
 .mw-add-sheet { width: min(520px, 100%); }
+/* A sheet with more than one step: only the close button stays where it is. */
+.mw-sheet[data-turn] > .mw-sheet-head > :not(.modal-close),
+.mw-sheet[data-turn] > :not(.mw-sheet-head) {
+  --sheet-enter-offset: 16px;
+  animation: tl-enter-sheet var(--motion-modal) var(--ease-out-expo) backwards;
+}
+.mw-sheet[data-turn="back"] > .mw-sheet-head > :not(.modal-close),
+.mw-sheet[data-turn="back"] > :not(.mw-sheet-head) { --sheet-enter-offset: -16px; }
 .mw-sheet-head { display: flex; align-items: center; gap: 12px; }
 .mw-head-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 11px; background: var(--color-primary-soft-bg); color: var(--color-primary-soft-icon); }
 .mw-preset-groups h3 { color: var(--color-text-label); font-size: var(--font-size-xs); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-label); }

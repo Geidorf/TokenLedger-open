@@ -18,6 +18,8 @@ interface LeaveSnapshot {
   parent: Node;
   next: Node | null;
   scroll: Array<[number, number, number]>;
+  /** 本来就在排版里的（传了 `pinned`）：离开前在窗口里的位置。 */
+  at: DOMRect | null;
 }
 
 function supportsAnimations(node: Element): boolean {
@@ -91,21 +93,15 @@ function applyScroll(ghost: Element, offsets: Array<[number, number, number]>): 
   }
 }
 
-/** 把副本钉在真节点此刻的位置上，不再参加排版：它在的一行、一栏已经按没有它的样子排好了。 */
-function pinInPlace(node: HTMLElement, ghost: HTMLElement): void {
-  const frame = node.isConnected ? node.offsetParent : null;
-  if (!frame) return;
-  const rect = node.getBoundingClientRect();
-  const origin = frame.getBoundingClientRect();
-  Object.assign(ghost.style, {
-    position: 'absolute',
-    gridArea: 'auto',
-    margin: '0',
-    left: `${rect.left - origin.left - frame.clientLeft + frame.scrollLeft}px`,
-    top: `${rect.top - origin.top - frame.clientTop + frame.scrollTop}px`,
-    width: `${rect.width}px`,
-    height: `${rect.height}px`,
-  });
+/**
+ * 把放好的副本对到真节点刚才的位置上，不再参加排版：它在的一行、一栏已经按没有它的样子排好了。
+ * 放进去以后才量得准：外面那一层可能正带着它滑，那时 left、top 从哪里算起和平时不一样。
+ */
+function pinInPlace(ghost: HTMLElement, at: DOMRect): void {
+  Object.assign(ghost.style, { position: 'absolute', gridArea: 'auto', margin: '0', left: '0', top: '0', width: `${at.width}px`, height: `${at.height}px` });
+  const now = ghost.getBoundingClientRect();
+  ghost.style.left = `${at.left - now.left}px`;
+  ghost.style.top = `${at.top - now.top}px`;
 }
 
 /**
@@ -132,15 +128,15 @@ export function snapshotForLeave(node: HTMLElement, parent: Node | null, next: N
     if (child instanceof HTMLElement) carryMotionState(sourceChildren[index], child);
   }
   carryRenderedState(node, ghost);
-  if (pinned) pinInPlace(node, ghost);
-  return { ghost, parent, next, scroll: readScroll(node) };
+  return { ghost, parent, next, scroll: readScroll(node), at: pinned && node.isConnected ? node.getBoundingClientRect() : null };
 }
 
 /** 放出副本并在动效结束后移除；兜底定时器保证没有收到 `animationend` 时也不留残影。 */
 export function playLeave(snapshot: LeaveSnapshot): void {
-  const { ghost, parent, next, scroll } = snapshot;
+  const { ghost, parent, next, scroll, at } = snapshot;
   if (!parent.isConnected) return;
   parent.insertBefore(ghost, next && next.parentNode === parent ? next : null);
+  if (at) pinInPlace(ghost, at);
   applyScroll(ghost, scroll);
   let timer = 0;
   const remove = () => {

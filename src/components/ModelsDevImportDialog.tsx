@@ -2,13 +2,13 @@ import { userFacingErrorText } from '../utils/errorText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { AlertTriangle, Check, Database, LoaderCircle, RefreshCw, Search, X } from 'lucide-react';
+import { AlertTriangle, Database, LoaderCircle, RefreshCw, Search, X } from 'lucide-react';
 import type { ModelsDevCandidate, ModelsDevSearchResponse } from '../types';
 import { useAwaited } from '../hooks/useAwaited';
 import { useModalDialogFocus } from '../hooks/useModalDialogFocus';
 import { t } from '../i18n';
 import { formatLocalDateTime } from '../utils/format';
-import { ActionLabel } from './ActionLabel';
+import { ActionLabel, Tick } from './ActionLabel';
 import { DisclosureNote } from './Disclosure';
 import { useExitTransition } from '../hooks/useExitTransition';
 
@@ -203,9 +203,7 @@ export function ModelsDevImportDialog({
                   onClick={() => setSelectedIndex(index)}
                   disabled={saving}
                 >
-                  <span className="models-dev-candidate-check">
-                    {selectedIndex === index && <Check className="h-3.5 w-3.5" />}
-                  </span>
+                  <span className="models-dev-candidate-check"><Tick on={selectedIndex === index} /></span>
                   <span className="models-dev-candidate-main">
                     <span className="models-dev-candidate-title">
                       <strong title={candidate.modelName}>{candidate.modelName}</strong>
@@ -254,23 +252,23 @@ export function ModelsDevImportDialog({
                     );
                   })}
                 </div>
-                {estimatedFields.length > 0 && (
-                  <div className="models-dev-inline-warning">
-                    <AlertTriangle className="h-4 w-4" />
-                    {t('modelsDev.missingFields', { fields: estimatedFields.join(t('modelsDev.missingFieldSeparator')) })}
-                  </div>
-                )}
-                {selected.hasTieredPricing && (
-                  <div className="models-dev-inline-warning">
-                    <AlertTriangle className="h-4 w-4" />
-                    {t('modelsDev.tieredOnly')}
-                  </div>
-                )}
-                {!selected.importable && (
-                  <div className="models-dev-inline-warning danger">
-                    {t('modelsDev.notImportable')}
-                  </div>
-                )}
+                <DisclosureNote className="models-dev-inline-warning">
+                  {estimatedFields.length > 0 && (
+                    <>
+                      <AlertTriangle className="h-4 w-4" />
+                      {t('modelsDev.missingFields', { fields: estimatedFields.join(t('modelsDev.missingFieldSeparator')) })}
+                    </>
+                  )}
+                </DisclosureNote>
+                <DisclosureNote className="models-dev-inline-warning">
+                  {selected.hasTieredPricing && (
+                    <>
+                      <AlertTriangle className="h-4 w-4" />
+                      {t('modelsDev.tieredOnly')}
+                    </>
+                  )}
+                </DisclosureNote>
+                <DisclosureNote className="models-dev-inline-warning danger">{!selected.importable && t('modelsDev.notImportable')}</DisclosureNote>
               </div>
             ) : !firstRead && (
               <div className="models-dev-empty">{t('modelsDev.pickCandidate')}</div>

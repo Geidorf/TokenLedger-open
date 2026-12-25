@@ -25,6 +25,7 @@ import SessionAnalysisDrawer from './SessionAnalysisDrawer';
 import type { SessionAnalysisRecord } from '../types/sessionAnalysis';
 import { ContextComposition } from './usage/ContextComposition';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
+import { CountBadge } from './CountBadge';
 import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
 import { getLang, t, useLang } from '../i18n';
@@ -764,7 +765,7 @@ export function LogsTable({
             <div className="panel-title">
               <Filter className="h-4 w-4 text-primary" />
               {t('logs.filter.title')}
-              {activeFilterCount > 0 && <span className="filter-count-badge">{activeFilterCount}</span>}
+              <CountBadge count={activeFilterCount} className="filter-count-badge" />
             </div>
           </div>
           <div className="detail-filter-heading-actions">

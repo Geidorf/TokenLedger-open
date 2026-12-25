@@ -7,6 +7,7 @@ import { isUsageTab } from '../types';
 import { showsWindowsLockscreenControls } from '../utils/frontendContracts';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { useExitTransition } from '../hooks/useExitTransition';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { handleWindowDragDoubleClick, handleWindowDragMouseDown } from './AppHeader';
 import { t, useLang } from '../i18n';
 
@@ -129,6 +130,28 @@ function PageSwitch({ activeTab, onTabChange }: Pick<SidebarProps, 'activeTab' |
   );
 }
 
+/** 同步还差哪一步。办完了它在原处淡掉，左边的云端状态滑过来补位。 */
+function SyncRecovery({ hint, label, action, onClick }: { hint: string; label: string; action: string; onClick: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useExitTransition(button, true, { pinned: true });
+  return (
+    <>
+      <span id="sidebar-sync-recovery-hint" className="sr-only">{hint}</span>
+      <button
+        ref={button}
+        className="topbar-text-btn"
+        type="button"
+        aria-label={action}
+        data-tooltip={label}
+        title={action}
+        onClick={onClick}
+      >
+        {label}
+      </button>
+    </>
+  );
+}
+
 /**
  * Only a real macOS Tauri window has the NSVisualEffectView behind the
  * webview. Browser fixtures (including mockIPC, which has no window
@@ -219,9 +242,16 @@ export function Sidebar({
     : t('shell.sync.recoverVerify');
   const syncRecoveryLabel = t(!cloudStatusKnown ? 'shell.sync.recoverCheckShort' : !cloudAuthenticated ? 'shell.sync.recoverSignInShort' : 'shell.sync.recoverVerifyShort');
   const settingsActive = activeTab === 'settings';
+  // 云端走到哪一步，右边这一组就有多宽；窄窗里它一变，中间的页签也得让一让。
+  const cloudStanding = [compactCloudStatusLabel, syncRecoveryHint && syncRecoveryLabel].join();
+  const bar = useRef<HTMLElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  useMovedItems(bar, cloudStanding);
+  useMovedItems(actions, cloudStanding, { nested: true });
 
   return (
     <header
+      ref={bar}
       className="app-topbar window-drag-surface"
       data-vibrancy={nativeVibrancy ? 'native' : undefined}
       data-nav={showNav ? 'pages' : 'none'}
@@ -235,7 +265,7 @@ export function Sidebar({
 
       {showNav && <PageSwitch activeTab={activeTab} onTabChange={onTabChange} />}
 
-      <div className="topbar-actions" data-window-drag-block>
+      <div ref={actions} className="topbar-actions" data-window-drag-block>
         <div
           className="topbar-status"
           id="sidebar-cloud-status"
@@ -252,25 +282,18 @@ export function Sidebar({
           <span className="topbar-status-label" aria-hidden="true">{compactCloudStatusLabel}</span>
         </div>
         {syncRecoveryHint && (
-          <>
-            <span id="sidebar-sync-recovery-hint" className="sr-only">{syncRecoveryHint}</span>
-            <button
-              className="topbar-text-btn"
-              type="button"
-              aria-label={syncRecoveryAriaLabel}
-              data-tooltip={syncRecoveryLabel}
-              title={syncRecoveryAriaLabel}
-              onClick={() => {
-                if (!cloudStatusKnown && onCheckCloudStatus) {
-                  onCheckCloudStatus();
-                } else {
-                  onTabChange('settings');
-                }
-              }}
-            >
-              {syncRecoveryLabel}
-            </button>
-          </>
+          <SyncRecovery
+            hint={syncRecoveryHint}
+            label={syncRecoveryLabel}
+            action={syncRecoveryAriaLabel}
+            onClick={() => {
+              if (!cloudStatusKnown && onCheckCloudStatus) {
+                onCheckCloudStatus();
+              } else {
+                onTabChange('settings');
+              }
+            }}
+          />
         )}
         <button
           type="button"

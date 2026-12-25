@@ -79,11 +79,12 @@
   }
 }
 
-/* Side sheets slide in from the trailing edge. */
+/* Side sheets slide in from the trailing edge, and so does the next step inside
+   one; the step before comes back from the other side. */
 @keyframes tl-enter-sheet {
   from {
     opacity: 0;
-    transform: translate3d(24px, 0, 0);
+    transform: translate3d(var(--sheet-enter-offset, 24px), 0, 0);
   }
   to {
     opacity: 1;
@@ -144,6 +145,14 @@
 @keyframes tl-grow-x {
   from {
     transform: translateX(-100%);
+  }
+}
+
+/* An icon taking another's place. It ends on whatever the element is by then. */
+@keyframes tl-swap-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
   }
 }
 
@@ -335,6 +344,26 @@
     transition-delay: var(--motion-hover);
   }
 
+  /* The icon of an outcome is only made once the outcome is known, so it has no
+     earlier state to come from. */
+  .tl-swap > .tl-swap-to {
+    animation: tl-swap-in var(--motion-hover) var(--ease-out-quart);
+  }
+
+  /* The tick of a chosen option. What it sits in keeps its size either way. */
+  .tl-tick {
+    opacity: 0;
+    transform: scale(0.8);
+    transition:
+      opacity var(--motion-hover) var(--ease-out-quart),
+      transform var(--motion-hover) var(--ease-out-quart);
+  }
+
+  .tl-tick[data-on] {
+    opacity: 1;
+    transform: none;
+  }
+
   /* A button's icon and text. What it says while busy or done lies over the
      resting label, which keeps the width. The overlay is one line high: when the
      sentence does not fit next to the icon it wraps out of sight. */
@@ -446,8 +475,10 @@
     animation: tl-grow-x var(--motion-enter) var(--ease-out-expo) backwards;
   }
 
+  /* Work that is over at once changes neither the dot nor its colour. */
   .tl-live-dot {
-    animation: tl-pulse-ring var(--motion-live) var(--ease-out-quart) infinite;
+    animation: tl-pulse-ring var(--motion-live) var(--ease-out-quart) var(--motion-hover) infinite;
+    transition-delay: var(--motion-hover);
   }
 }
 

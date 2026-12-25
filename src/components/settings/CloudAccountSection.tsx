@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Cloud, Eye, EyeOff, KeyRound, LogOut, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { BusyState, CloudConfig, CloudStatus } from '../../types';
+import { useExitTransition } from '../../hooks/useExitTransition';
 import { isMacPlatform } from '../../utils/contracts/statsQuery';
 import { scrollToElement } from '../../utils/scrollToElement';
 import {
@@ -78,6 +79,13 @@ export function secureStorageAuthorizationHint(userAgent?: string): string {
   return isMacPlatform(userAgent)
     ? t('cloud.keychain.mac')
     : t('cloud.keychain.other');
+}
+
+/** 首次同步还差哪一步。办完了就用不上它了，在原处淡掉，右边的按钮不受它牵动。 */
+function FirstSyncHint({ id, children }: { id?: string; children: React.ReactNode }) {
+  const hint = useRef<HTMLSpanElement>(null);
+  useExitTransition(hint, true, { pinned: true });
+  return <span ref={hint} className="settings-action-note" id={id}>{children}</span>;
 }
 
 type AuthAction = 'sign-in' | 'sign-up' | 'sign-out';
@@ -218,7 +226,7 @@ export function CloudAccountSection(props: CloudAccountSectionProps) {
             ))}
           </ol>
           <SettingsActionRow busy={capabilityBusy || props.busy.sync}>
-            {firstSyncHint && <span className="settings-action-note" id={firstSyncHintId}>{!props.busy.sync && <b>{t('cloud.hint.next')}</b>}{firstSyncHint}</span>}
+            {firstSyncHint && <FirstSyncHint id={firstSyncHintId}>{!props.busy.sync && <b>{t('cloud.hint.next')}</b>}{firstSyncHint}</FirstSyncHint>}
             {props.onCheckStatus && (
               <button
                 key="recheck"

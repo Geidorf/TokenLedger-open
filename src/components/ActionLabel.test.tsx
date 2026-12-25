@@ -28,6 +28,11 @@ describe('ActionLabel', () => {
     expect(container.querySelector('.tl-action-now')).toHaveAttribute('data-tone', 'success');
     expect(container.querySelector('.animate-spin')).not.toBeInTheDocument();
     rerender(button({ text: '请手动复制', icon: null }));
+    expect(container.querySelector('.tl-action')).toHaveAttribute('data-now', 'set');
+    expect(container.querySelector('.tl-action-now svg')).not.toBeInTheDocument();
+    // 旁边已经有东西在动的忙：同样晚一点才改口，只是不再转一个圈。
+    rerender(button({ text: '正在更新', icon: null, busy: true }));
+    expect(container.querySelector('.tl-action')).toHaveAttribute('data-now', 'busy');
     expect(container.querySelector('.tl-action-now svg')).not.toBeInTheDocument();
   });
 });
