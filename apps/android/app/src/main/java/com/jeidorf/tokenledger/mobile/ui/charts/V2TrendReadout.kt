@@ -153,13 +153,13 @@ private fun V2TrendReadoutContent(
             )
             val deltaPct = if (metricMode == ReportMetricMode.Tokens) readout.tokenDeltaPercent else readout.costDeltaPercent
             if (deltaPct != null) {
-                val deltaColor = if (deltaPct >= 0) palette.amber else palette.green
+                // 涨跌不论好坏，和卡头的变化胶囊一样用中性色；这里的琥珀只表示费用。
                 Text(
                     look.text(
                         R.string.trend_vs_previous,
                         v2FormatPercent(deltaPct, LocalContext.current.resources)
                     ),
-                    color = deltaColor,
+                    color = palette.muted,
                     fontSize = LedgerFont.caption,
                     fontWeight = FontWeight.SemiBold
                 )

@@ -122,7 +122,12 @@ internal fun V2SingleDayDialog(
                 DatePicker(
                     state = picker,
                     modifier = Modifier.scaleDownToFitWidth(DATE_PICKER_GRID_WIDTH),
-                    title = { Text(stringResource(R.string.calendar_pick_day), modifier = Modifier.padding(16.dp).semantics { heading() }) },
+                    title = {
+                        Text(
+                            stringResource(R.string.calendar_pick_day),
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp).semantics { heading() }
+                        )
+                    },
                     headline = {
                         // 这个槽默认取 titleLarge（英文月份名 + 年份），320dp × 200% 字号下一行放不下、
                         // 旧的 maxLines = 1 会把年份整段裁掉（本任务 P3-13 新增截图才发现，同类根因见

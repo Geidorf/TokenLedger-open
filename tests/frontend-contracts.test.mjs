@@ -6056,6 +6056,11 @@ test('安卓趋势图：换了数据旧图盖着淡出，读数跟手而不挡�
   // 切指标时眼睛与变化胶囊只隐去、位子还在；藏着费用时胶囊里仍是原来那句，淡出途中不会先露出费用的变化。
   assert.match(card, /V2Reserved\(palette, visible = !showTokens\b/u);
   assert.match(card, /V2Reserved\(palette, visible = !hidden\b[^\n]*\{\s*HeroChangeCapsuleView\(palette, rememberV2Held\([\s\S]*?keep = hidden\)\)/u);
+  // 涨跌不论好坏：读数里的变化值和卡头的胶囊一样是中性色，琥珀在这张图上只表示费用。
+  assert.match(
+    withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'charts', 'V2TrendReadout.kt'))),
+    /R\.string\.trend_vs_previous,[\s\S]{0,160}?color = palette\.muted,/u
+  );
 });
 
 test('安卓选日期的两个对话框：写得出选中的日子，开着时后台刷新和转屏都不抹掉手上点好的', () => {
@@ -6099,7 +6104,7 @@ test('安卓会话节律的两张图：钟点正对着自己的柱子，星期�
   assert.deepEqual(rawPixels, [], `画布里直接写了像素：${rawPixels.join('；')}`);
 });
 
-test('安卓一排数字落在同一条基线上，同一级的大数与面板标题各处一个样子', () => {
+test('安卓版面对齐：一排数字落在同一条基线上，两栏与卡里的内容从同一处起，同一级的大数与标题一个样子', () => {
   // 数字后面跟着中文单位时，中文字面高，整行会被往下推几个像素；缩了档的字也会浮起来。一律按首选字号的基线摆。
   assert.match(androidUiDeclaration('V2FittedValueText'), /ruler\[FirstBaseline\] - chosen\[FirstBaseline\]/u);
   // 大数写死字号就没有等宽数字：后台刷新时每个数都会左右晃；字距、行高也各处不一样。
@@ -6121,6 +6126,14 @@ test('安卓一排数字落在同一条基线上，同一级的大数与面板�
   assert.match(
     androidUiDeclaration('Modifier.v2DataBarBackground'),
     /return drawWithCache \{[\s\S]*\}\.clip\(RoundedCornerShape\(LedgerRadius\.sm\)\)/u
+  );
+  // 双栏：右栏的眉题和左栏的页签条一样高，两栏下面的内容从同一处起。
+  assert.match(androidUiDeclaration('V2PaneEyebrow'), /Modifier\.heightIn\(min = V2_TOUCH_TARGET\)/u);
+  // 今天的一句和同列别的内容左边对齐；和左右两栏隔开的空只在横屏三栏里有。
+  assert.doesNotMatch(androidUiDeclaration('V2LandscapeDailyQuote'), /horizontal = 22\.dp/u);
+  assert.match(
+    androidUiDeclaration('V2LandscapeWidgetContent'),
+    /V2LandscapeDailyQuote\([^\n]*\.padding\(horizontal = 22\.dp\)\)/u
   );
 });
 

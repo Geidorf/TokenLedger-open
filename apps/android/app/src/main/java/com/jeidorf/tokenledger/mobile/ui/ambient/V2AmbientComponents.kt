@@ -133,6 +133,7 @@ internal fun ambientUpdatedTime(state: DashboardUiState): String? =
 internal fun ambientUpdatedTime(state: DashboardUiState, res: Resources): String =
     ambientUpdatedTime(state) ?: res.getString(R.string.ambient_pending_sync)
 
+/** 今天的一句。左右与同列别的内容对齐；横屏三栏里和左右两栏隔开的空由那一处自己加。 */
 @Composable
 internal fun V2LandscapeDailyQuote(
     palette: MobileV2Palette,
@@ -156,7 +157,7 @@ internal fun V2LandscapeDailyQuote(
         )
         Column(
             modifier = modifier
-                .padding(horizontal = 22.dp, vertical = 8.dp)
+                .padding(vertical = 8.dp)
                         .semantics { contentDescription = quoteA11y },
         verticalArrangement = Arrangement.Center
     ) {
@@ -373,7 +374,7 @@ internal fun V2LandscapeWidgetContent(
                 onTokenDisplayModeChange,
                 Modifier.weight(5f).fillMaxHeight()
             )
-            V2LandscapeDailyQuote(palette, state.dailyQuote, Modifier.weight(4f).fillMaxHeight())
+            V2LandscapeDailyQuote(palette, state.dailyQuote, Modifier.weight(4f).fillMaxHeight().padding(horizontal = 22.dp))
             V2AmbientQuotaCluster(palette, state, profile, policy, Modifier.weight(3f).fillMaxHeight())
         }
         Column(Modifier.fillMaxWidth().weight(viewport.consoleChartWeight)) {
