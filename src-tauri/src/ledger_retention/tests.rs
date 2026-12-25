@@ -104,3 +104,12 @@ fn an_unreadable_cutoff_is_an_error_until_the_next_clean_up() {
     clean_before(&dir.db(), date("2026-06-01"), || Ok(())).unwrap();
     assert!(load(&dir.db()).unwrap().is_some());
 }
+
+#[test]
+fn a_failed_delete_after_an_unreadable_cutoff_keeps_scans_stopped() {
+    let dir = Dir::new("unreadable-rollback");
+    std::fs::write(dir.0.join(RETENTION_FILE), b"{\"cutoff\":").unwrap();
+    let fail = || Err::<(), _>("database is locked".to_string());
+    assert!(clean_before(&dir.db(), date("2026-06-01"), fail).is_err());
+    assert!(load(&dir.db()).is_err());
+}

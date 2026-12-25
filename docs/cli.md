@@ -170,7 +170,7 @@ tokenledger-cli status            # 今日 1.23M · ≈$4.56 | 预算 82% | Code
 |---|---|
 | `id`、`unique_key`、`sync_status`、`cloud_user_id`、`synced_at` | 账本内部标识；网关记录的 `id` 为负，后四项为空 |
 | `tool`、`model`、`session_id`、`machine_id` | 工具、模型、会话、设备 |
-| `input_tokens`、`output_tokens`、`cached_tokens`、`cache_write_tokens` | Token；缓存是读写合计，`cache_write_tokens` 是其中的写入 |
+| `input_tokens`、`output_tokens`、`cached_tokens`、`cache_write_tokens` | Token；缓存是读写合计，`cache_write_tokens` 是其中的写入，来源没说清读写各多少时留空，不写 0 |
 | `cache_read_tokens`、`cache_hit_rate` | 只在读写拆分可证明时有值 |
 | `timestamp`、`timezone` | 当地时间 `YYYY-MM-DD HH:MM:SS` 与它的时区，如 `UTC+08:00` |
 | `estimated_cost_usd` | 预估费用，相加等于看板 |

@@ -23,6 +23,8 @@ use crate::private_app_data;
 
 const RETENTION_FILE: &str = "ledger-retention-v1.json";
 const MAX_BYTES: usize = 4 * 1024;
+/// 清理过、但界线已经读不出来：没有 `cutoff`，`load` 会报错。
+const UNKNOWN: &[u8] = b"{}";
 const LEDGER_TIME: &str = "%Y-%m-%d %H:%M:%S";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,7 +128,8 @@ fn store(db_path: &Path, retention: &Retention) -> Result<(), String> {
         .map_err(|_| "保存清理截止日期失败，没有删除任何记录。".to_string())
 }
 
-/// 记下「`date` 之前的都清理掉」，再执行 `delete`；`delete` 失败就放回原来的界线。
+/// 记下「`date` 之前的都清理掉」，再执行 `delete`；`delete` 失败就回到原来的状态：
+/// 原来的界线、没清理过，或者读不出来（扫描继续停着，不当成没清理过）。
 ///
 /// 先记后删：中途退出时最多是「界线已生效、行还没删」，再清理一次即可；反过来就会出现
 /// 「行删了、下次扫描又回来」。调用方要先拿到账本写锁，正在落库的扫描才不会夹在中间。
@@ -136,21 +139,22 @@ pub(crate) fn clean_before<T>(
     delete: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
     // 读不出来的旧文件由这次清理重写。
-    let previous = load(db_path).unwrap_or_default();
-    let next = Retention::after_cleanup(previous.as_ref(), date, Utc::now(), &Local)
+    let previous = load(db_path);
+    let known = previous.as_ref().ok().and_then(Option::as_ref);
+    let next = Retention::after_cleanup(known, date, Utc::now(), &Local)
         .ok_or_else(|| "无法识别这个日期。".to_string())?;
     store(db_path, &next)?;
     let deleted = delete();
     if deleted.is_err() {
-        match &previous {
-            Some(previous) => {
-                if let Err(error) = store(db_path, previous) {
-                    log::warn!("restoring the previous ledger retention failed: {error}");
-                }
-            }
-            None => {
-                private_app_data::remove_private_app_data_file(data_dir(db_path), RETENTION_FILE)
-            }
+        let dir = data_dir(db_path);
+        let restored = match &previous {
+            Ok(Some(previous)) => store(db_path, previous),
+            Ok(None) => private_app_data::remove_private_app_data_file_checked(dir, RETENTION_FILE),
+            Err(_) => private_app_data::write_private_app_data_file(dir, RETENTION_FILE, UNKNOWN)
+                .map_err(|error| error.to_string()),
+        };
+        if let Err(error) = restored {
+            log::warn!("restoring the previous ledger retention failed: {error}");
         }
     }
     deleted

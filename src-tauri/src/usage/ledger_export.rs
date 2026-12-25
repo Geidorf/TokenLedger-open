@@ -361,7 +361,7 @@ fn for_each_ledger_row(
             input_tokens: log.input_tokens,
             output_tokens: log.output_tokens,
             cached_tokens: log.cached_tokens,
-            cache_write_tokens: Some(log.cache_write_tokens),
+            cache_write_tokens: split.then_some(log.cache_write_tokens),
             cache_read_tokens: split.then(|| log.cache_read_tokens()),
             timestamp,
             timezone,
@@ -894,6 +894,31 @@ mod csv_export_tests {
             row[11],
             estimate_cost(&prices, "codex", "odd,\"model\"", 100, 20, 0, 0).to_string()
         );
+    }
+
+    #[test]
+    fn csv_cache_split_is_blank_when_the_source_did_not_tell_reads_from_writes() {
+        let ledger = test_ledger("cache-split");
+        ledger
+            .log("unknown", ("codex", "gpt-5"), (100, 20), (70, 0), None)
+            .log(
+                "proven",
+                ("claude", "claude-opus-4-1"),
+                (100, 20),
+                (70, 30),
+                None,
+            )
+            .log("none", ("codex", "gpt-5"), (100, 20), (0, 0), None);
+        let records = csv_records(&ledger.export());
+        let [key, write, read] = ["unique_key", "cache_write_tokens", "cache_read_tokens"]
+            .map(|name| column(&records[0], name));
+        let split: HashMap<_, _> = records[1..]
+            .iter()
+            .map(|row| (row[key].as_str(), (row[write].as_str(), row[read].as_str())))
+            .collect();
+        assert_eq!(split["unknown"], ("", ""));
+        assert_eq!(split["proven"], ("30", "40"));
+        assert_eq!(split["none"], ("0", "0"));
     }
 
     #[test]
