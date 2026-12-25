@@ -54,6 +54,10 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
             null, System.currentTimeMillis() - freshnessAgeMillis, status == QuotaProviderStatus.Stale,
             hiddenWindowCount = if(realRingFixture && index == 0) 1 else 0)
     }
+    @Composable fun ringValue(provider: WidgetQuotaProvider): String =
+        if (status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale)
+            requireNotNull(provider.primary).value.render(ResourceTextLookup(LocalContext.current.resources))
+        else "—"
     val usage = WidgetUsage(WidgetRange.Month, 987_600_000, 128640.34, 123, System.currentTimeMillis() - freshnessAgeMillis, null)
     val cost = formatWidgetCost(usage.cost, usage.currency, masked)
     @Composable fun Label(text: String, size: Int = 11, color: Color = ink, bold: Boolean = false, lines: Int = 1) {
@@ -111,9 +115,9 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                                     if(sweep > 0) drawArc(accent, -90f, sweep, false, topLeft = origin, size = bounds,
                                         style = Stroke(stroke, cap = StrokeCap.Round))
                                 }
-                                Label(if(status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale)
-                                    requireNotNull(provider.primary).value.render(com.jeidorf.tokenledger.mobile.ResourceTextLookup(androidx.compose.ui.platform.LocalContext.current.resources)) else "—",
-                                    if(plan.diameterDp >= 56) 17 else 14, if(status == QuotaProviderStatus.Ok) ink else accent, true)
+                                val value = ringValue(provider)
+                                Label(value, widgetRingValueSp(value, plan.diameterDp, scale),
+                                    if(status == QuotaProviderStatus.Ok) ink else accent, true)
                             }
                             Spacer(Modifier.width(6.dp))
                             Column() {
@@ -148,8 +152,8 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                                         else if(status == QuotaProviderStatus.Error) drawArc(accent, -90f, 360f, false, style = Stroke(stroke, cap = StrokeCap.Round))
                                         }
                                     }
-                                    Label(if(status == QuotaProviderStatus.Ok || status == QuotaProviderStatus.Stale) requireNotNull(provider.primary).value.render(com.jeidorf.tokenledger.mobile.ResourceTextLookup(androidx.compose.ui.platform.LocalContext.current.resources)) else "—",
-                                        if(plan.diameterDp >= 56) 17 else 14,
+                                    val value = ringValue(provider)
+                                    Label(value, widgetRingValueSp(value, plan.diameterDp, scale),
                                         if(status == QuotaProviderStatus.Ok) ink else accent, true)
                                 }
                                 Label(provider.name + if(plan.compactOverflow && providers.size > plan.visibleCount)

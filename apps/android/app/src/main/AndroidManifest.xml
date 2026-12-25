@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 预算提醒本地通知（budget-snapshot-v1 §5），只在「我的」页打开开关时请求。 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 返回手势：Android 16 默认就按「边拖边看」派发，13–15 要在这里声明才走同一条路，
+         页面才跟得上手指（ui/foundation/V2PageMotion.kt）。更早的系统不认识这一项，忽略即可。 -->
     <application
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="TokenLedger"
-        android:theme="@style/Theme.TokenLedger">
+        android:theme="@style/Theme.TokenLedger"
+        tools:targetApi="33">
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

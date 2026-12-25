@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -20,7 +22,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,7 +34,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.CurrencyUnit
 import com.jeidorf.tokenledger.mobile.LedgerFont
@@ -55,10 +55,15 @@ import com.jeidorf.tokenledger.mobile.ui.charts.V2TrendLegend
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_ACTION
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_PRESS_SHAPE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.nextTokenDisplayMode
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.tokenModeToggle
 import com.jeidorf.tokenledger.mobile.ui.foundation.comparisonKindText
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
@@ -83,7 +88,6 @@ internal fun V2TrendInsightCard(
     currency: CurrencyUnit,
     onMetricChange: (ReportMetricMode) -> Unit,
     onCurrencyChange: (CurrencyUnit) -> Unit,
-    controlsEnabled: Boolean = true,
     includeDetails: Boolean = false,
     onOpenBucket: ((String, InsightPane) -> Unit)? = null
 ) {
@@ -103,8 +107,7 @@ internal fun V2TrendInsightCard(
     V2Card(palette) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
-                modifier = Modifier.weight(1f).heightIn(min = V2_TOUCH_TARGET).clickable(
-                    enabled = controlsEnabled,
+                modifier = Modifier.weight(1f).heightIn(min = V2_TOUCH_TARGET).clip(V2_PRESS_SHAPE).clickable(
                     role = Role.Button,
                     onClickLabel = resources.getString(R.string.trend_switch_to_metric, nextMetric.renderLabel(resources))
                 ) { onMetricChange(nextMetric) },
@@ -127,20 +130,28 @@ internal fun V2TrendInsightCard(
                     Text(nextMetric.renderLabel(resources), color = palette.blue, style = LedgerType.labelS)
                 }
             }
-            if (metricMode == ReportMetricMode.Cost) {
+            // 眼睛只管费用。看 Token 时它隐去、位子还在：标题不会跟着变宽变窄，在原处再按一下也不会误把费用藏起来。
+            V2Reserved(palette, visible = !showTokens, modifier = Modifier.offset(x = LedgerSpace.md)) {
                 val toggleMask = LocalToggleCostMask.current
-                IconButton(onClick = toggleMask, modifier = Modifier.size(V2_TOUCH_TARGET).semantics { stateDescription = costMaskStateDescription(isCostMasked, costMaskLook) }) {
-                    Icon(if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = costMaskActionLabel(isCostMasked, costMaskLook), tint = palette.muted, modifier = Modifier.size(V2_ICON_ACTION))
+                V2IconButton(
+                    onClick = toggleMask,
+                    modifier = Modifier.size(V2_TOUCH_TARGET).semantics {
+                        contentDescription = costMaskActionLabel(isCostMasked, costMaskLook)
+                        stateDescription = costMaskStateDescription(isCostMasked, costMaskLook)
+                    }
+                ) {
+                    V2IconSwap(palette, if (isCostMasked) Icons.Default.VisibilityOff else Icons.Default.Visibility, palette.muted)
                 }
             }
         }
-        if (metricMode == ReportMetricMode.Tokens && tokenDisplayMode == TokenDisplayMode.All) {
+        V2Disclosure(palette, metricMode == ReportMetricMode.Tokens && tokenDisplayMode == TokenDisplayMode.All) {
             Text(resources.getString(R.string.trend_incl_cache_note), color = palette.muted, fontSize = LedgerFont.caption)
         }
         Spacer(Modifier.height(4.dp))
         val formattedTokens = v2FormatTokens(displayedTokens)
         val formattedCost = v2FormatMoney(context, stats.summary.totalCost, isCostMasked, currency)
+        // 变化胶囊占和大数字那一行一样的高、居中摆，两个就对得齐；大字号放不下时它换到下一行。
+        val headlineHeight = with(LocalDensity.current) { LedgerType.numL.lineHeight.toDp() }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -173,11 +184,11 @@ internal fun V2TrendInsightCard(
                         }
                     )
             ) {
-                if (metricMode == ReportMetricMode.Tokens) {
-                    Text(formattedTokens, color = palette.text, fontSize = LedgerFont.displaySmall, fontWeight = FontWeight.SemiBold)
-                } else {
-                    Text(formattedCost, color = palette.text, fontSize = LedgerFont.displaySmall, fontWeight = FontWeight.SemiBold)
-                }
+                Text(
+                    if (metricMode == ReportMetricMode.Tokens) formattedTokens else formattedCost,
+                    color = palette.text,
+                    style = LedgerType.numL
+                )
                 Text(
                     resources.getString(
                         R.string.trend_switch_to,
@@ -194,8 +205,12 @@ internal fun V2TrendInsightCard(
                     style = LedgerType.labelS
                 )
             }
-            if (comparison != null && (showTokens || !isCostMasked)) {
-                HeroChangeCapsuleView(palette, heroChangeCapsule(comparison, delta))
+            if (comparison != null) {
+                // 藏起费用时胶囊只隐去、位子还在；淡出途中仍是它原来那句，不会先露出费用的变化。
+                val hidden = !showTokens && isCostMasked
+                V2Reserved(palette, visible = !hidden, modifier = Modifier.heightIn(min = headlineHeight).wrapContentHeight()) {
+                    HeroChangeCapsuleView(palette, rememberV2Held(heroChangeCapsule(comparison, delta), keep = hidden))
+                }
             }
         }
         // 「 · 记录数 X」整段进模板，而不是只把后缀成键：**Android 字符串资源会去掉首尾空白**，
@@ -221,6 +236,7 @@ internal fun V2TrendInsightCard(
             currency = currency,
             interactive = true,
             honestEmptyState = true,
+            readingKey = stats.meta?.query,
             onOpenBucket = onOpenBucket
         )
         if (coverage != TrendCoverage.Empty) {

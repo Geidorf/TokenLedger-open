@@ -1,19 +1,29 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
+import android.graphics.drawable.ColorDrawable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.LocalTonalElevationEnabled
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import android.view.View
 import android.view.Window
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.DialogWindowProvider
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LedgerType
@@ -27,7 +37,11 @@ import com.jeidorf.tokenledger.mobile.LedgerType
  *
  * 本项目不用色调抬升：`surfaceTint` = 页面底，且整棵树关闭 `LocalTonalElevationEnabled`，
  * 纵深只靠 §3.3 的边、内高光与短柔阴影。
+ *
+ * 可点的行、卡片、分段按下时用 M3 的水波纹；墨水屏换成不扩散的 [V2StillPress]。
+ * M3 自己的按钮和芯片不看 `LocalIndication`，墨水屏上另外关掉它们的水波纹，按下由 [v2StillPress] 补。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LedgerMaterialTheme(
     appearance: LedgerAppearance,
@@ -38,12 +52,38 @@ internal fun LedgerMaterialTheme(
         shapes = LedgerShapes,
         typography = LedgerTypography
     ) {
-        CompositionLocalProvider(LocalTonalElevationEnabled provides false, content = content)
+        val ripple = LocalIndication.current
+        val press = remember(appearance, ripple) {
+            val colors = LedgerPalettes.of(appearance)
+            if (colors.isEInk) V2StillPress(colors.text.copy(alpha = EINK_PRESS_ALPHA)) else ripple
+        }
+        CompositionLocalProvider(
+            LocalTonalElevationEnabled provides false,
+            LocalIndication provides press,
+            LocalRippleConfiguration provides
+                if (LedgerPalettes.of(appearance).isEInk) EINK_LIBRARY_RIPPLE else RippleConfiguration(),
+            content = content
+        )
     }
 }
 
+/** 墨水屏按下那一层的浓淡：叠在白底上看得出，字也读得清。 */
+private const val EINK_PRESS_ALPHA = 0.12f
+
+/** 墨水屏上 M3 控件自带的反馈：键盘和翻页键走到时照样标出来；按下的水波纹会扩散，不画。 */
+@OptIn(ExperimentalMaterial3Api::class)
+private val EINK_LIBRARY_RIPPLE = RippleConfiguration(
+    rippleAlpha = RippleAlpha(
+        draggedAlpha = EINK_PRESS_ALPHA,
+        focusedAlpha = EINK_PRESS_ALPHA,
+        hoveredAlpha = EINK_PRESS_ALPHA,
+        pressedAlpha = 0f
+    )
+)
+
 /**
- * 按当前外观设置系统栏图标的深浅：状态栏与导航栏一起跟随主题。
+ * 按当前外观设置窗口：状态栏与导航栏图标的深浅、窗口底色一起跟随主题。
+ * 窗口底色在页面画出来之前、转屏和拖动分屏的那几帧会露出来。
  *
  * `MainActivity` 与 `WidgetConfigureActivity` 此前各写一份逐字相同的 `SideEffect` 块。
  * 这段必须与主题**同批**生效：漏掉一处，那块表面就会在深色主题下用浅色图标
@@ -55,12 +95,28 @@ internal fun LedgerMaterialTheme(
 @Composable
 internal fun SystemBarsForAppearance(window: Window, appearance: LedgerAppearance) {
     val view = LocalView.current
+    val colors = LedgerPalettes.of(appearance)
     SideEffect {
-        val lightBars = appearance != LedgerAppearance.Dark
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = lightBars
-            isAppearanceLightNavigationBars = lightBars
-        }
+        window.matchSystemBars(view, colors)
+        window.setBackgroundDrawable(ColorDrawable(colors.page.toArgb()))
+    }
+}
+
+/**
+ * 底部面板有自己的窗口，M3 按**系统**的深浅给它挑状态栏图标的颜色。应用外观可以和系统不一样：
+ * 系统浅色、应用深色时，面板一开，状态栏上的时间和电量就黑得看不见。
+ */
+@Composable
+internal fun SystemBarsForSheet(palette: MobileV2Palette) {
+    val view = LocalView.current
+    val window = (view.parent as? DialogWindowProvider)?.window ?: return
+    SideEffect { window.matchSystemBars(view, palette.tokens) }
+}
+
+private fun Window.matchSystemBars(view: View, colors: LedgerColors) {
+    WindowCompat.getInsetsController(this, view).apply {
+        isAppearanceLightStatusBars = !colors.isDark
+        isAppearanceLightNavigationBars = !colors.isDark
     }
 }
 

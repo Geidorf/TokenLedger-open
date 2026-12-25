@@ -44,6 +44,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedRows
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import androidx.compose.ui.res.stringResource
@@ -60,7 +61,7 @@ internal fun V2QuotaSummaryCard(
     val summaryCardLook = LocalContext.current.resources
     V2Card(
         palette = palette,
-        modifier = Modifier
+        action = Modifier
             .clickable(
                 role = Role.Button,
                 onClickLabel = summaryCardLook.getString(R.string.quota_summary_open_details),
@@ -89,14 +90,16 @@ internal fun V2QuotaSummaryCard(
                         fontSize = LedgerFont.label
                     )
                 } else {
-                    windows.forEachIndexed { index, (provider, window) ->
-                        if (index > 0) HorizontalDivider(color = palette.divider)
-                        V2QuotaSummaryRow(
-                            palette = palette,
-                            provider = provider,
-                            window = window,
-                            forceStale = quota.showingCachedData
-                        )
+                    V2RankedRows(palette, windows, identity = { (provider, _) -> provider.stableKey }) { index, (provider, window) ->
+                        Column {
+                            if (index > 0) HorizontalDivider(color = palette.divider)
+                            V2QuotaSummaryRow(
+                                palette = palette,
+                                provider = provider,
+                                window = window,
+                                forceStale = quota.showingCachedData
+                            )
+                        }
                     }
                 }
             }
@@ -175,10 +178,15 @@ internal fun V2QuotaSummaryRow(
             }
             if (availablePercent != null) {
                 // 数字不染色（§4.9）。档位写在下面那一行，颜色不再是唯一线索。
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("$availablePercent%", color = palette.text, style = LedgerType.numS)
+                Row {
+                    Text("$availablePercent%", color = palette.text, style = LedgerType.numS, modifier = Modifier.alignByBaseline())
                     Spacer(Modifier.width(LedgerSpace.xs))
-                    Text(res.getString(R.string.quota_summary_available), color = palette.muted, style = LedgerType.caption)
+                    Text(
+                        res.getString(R.string.quota_summary_available),
+                        color = palette.muted,
+                        style = LedgerType.caption,
+                        modifier = Modifier.alignByBaseline()
+                    )
                 }
             } else {
                 Text(

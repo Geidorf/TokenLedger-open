@@ -25,7 +25,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
  */
 internal class RoutingWallpaperRenderer(private val density: Float) {
     private var colors: LedgerColors = LedgerPalettes.Dark
-    private var agentColors: IntArray = intArrayOf()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -37,8 +36,6 @@ internal class RoutingWallpaperRenderer(private val density: Float) {
 
     fun setDark(dark: Boolean) {
         colors = if (dark) LedgerPalettes.Dark else LedgerPalettes.Light
-        // 设计文档：Agent 用 chart-1/2/7/3，避开红绿琥珀以免和状态混淆。
-        agentColors = intArrayOf(0, 1, 6, 2).map { colors.chart[it].toArgb() }.toIntArray()
     }
 
     init {
@@ -46,6 +43,9 @@ internal class RoutingWallpaperRenderer(private val density: Float) {
     }
 
     private fun dp(value: Float) = value * density
+
+    /** Agent 的身份色（[RoutingScene.agentSlots]）；折叠进 `+N` 的没有。 */
+    private fun agentColor(scene: RoutingScene, agent: String): Int? = scene.agentSlots[agent]?.let { colors.chart[it].toArgb() }
 
     private data class Layout(
         val hubX: Float,
@@ -140,9 +140,9 @@ internal class RoutingWallpaperRenderer(private val density: Float) {
         }
 
         drawHub(canvas, layout.hubX, layout.hubY, layout.hubRadius)
-        scene.agents.forEachIndexed { index, node ->
+        scene.agents.forEach { node ->
             val (x, y) = layout.agents.getValue(node.id)
-            drawNode(canvas, node, x, y, layout, if (node.more == null) agentColors[index % agentColors.size] else colors.faint.toArgb())
+            drawNode(canvas, node, x, y, layout, agentColor(scene, node.id) ?: colors.faint.toArgb())
         }
         scene.targets.forEach { node ->
             val (x, y) = layout.targets.getValue(node.id)
@@ -252,8 +252,7 @@ internal class RoutingWallpaperRenderer(private val density: Float) {
 
     private fun drawDot(canvas: Canvas, layout: Layout, scene: RoutingScene, active: ActivePlay) {
         val flow = active.flow
-        val agentColor = scene.agents.indexOfFirst { it.id == flow.agent }
-            .takeIf { it >= 0 }?.let { agentColors[it % agentColors.size] } ?: colors.primary.toArgb()
+        val agentColor = agentColor(scene, flow.agent) ?: colors.primary.toArgb()
         var progress = active.progress
         val color: Int
         if (active.segment == 0) {

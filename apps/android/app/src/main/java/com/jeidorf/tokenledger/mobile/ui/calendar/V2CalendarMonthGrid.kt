@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile.ui.calendar
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSize
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PressLayer
 import java.time.YearMonth
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -104,21 +106,26 @@ internal fun V2CalendarMonthGrid(
                             onFocusRestored()
                         }
                     }
-                    Column(
+                    val press = remember(month.yearMonth) { MutableInteractionSource() }
+                    Box(
                         Modifier
                             .focusProperties { canFocus = true }
                             .focusRequester(focusRequester)
-                            .clickable(role = Role.Button) { onOpenMonth(month.yearMonth) }
+                            .clickable(press, indication = null, role = Role.Button) { onOpenMonth(month.yearMonth) }
                             .semantics(mergeDescendants = true) { contentDescription = summary }
                     ) {
-                        Text(
-                            stringResource(R.string.calendar_month_value, month.yearMonth.monthValue),
-                            color = palette.text,
-                            fontSize = LedgerFont.caption,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(bottom = LedgerSpace.xs).semantics { heading() }
-                        )
-                        V2MiniMonthCanvas(palette, month.cells, thresholds)
+                        Column {
+                            Text(
+                                stringResource(R.string.calendar_month_value, month.yearMonth.monthValue),
+                                color = palette.text,
+                                fontSize = LedgerFont.caption,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = LedgerSpace.xs).semantics { heading() }
+                            )
+                            V2MiniMonthCanvas(palette, month.cells, thresholds)
+                        }
+                        // 格子顶着边，连着裁会切掉四角的日子。
+                        V2PressLayer(press)
                     }
                 }
                 repeat(monthsPerRow - row.size) { Spacer(Modifier.width(monthWidth)) }

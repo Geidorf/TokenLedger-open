@@ -199,6 +199,7 @@
     <string name="entity_error_title">无法读取来源看板</string>
     <string name="entity_no_data_body">当前来源暂时没有可用数据。</string>
     <string name="common_retry">重试</string>
+    <string name="common_showing_last_result">读取失败，显示上次结果</string>
     <string name="entity_unsupported_title">来源下钻暂不可用</string>
     <string name="entity_unsupported_body">当前云端尚未返回 V2 来源看板能力，概览统计不会受影响。</string>
     <string name="entity_models_heading">模型组成</string>
@@ -508,8 +509,8 @@
     <string name="controls_view_suffix">%1$s视图</string>
     <string name="controls_currency_suffix">%1$s币种</string>
     <string name="common_unselected">未选择</string>
-    <string name="range_start">开始：%1$s</string>
-    <string name="range_end">结束：%1$s</string>
+    <string name="range_dialog_start">开始：%1$s</string>
+    <string name="range_dialog_end">结束：%1$s</string>
     <string name="common_selected">已选择</string>
     <string name="nav_switch_to">切换到%1$s</string>
     <string name="onboarding_view_steps">查看接入步骤</string>
@@ -552,7 +553,6 @@
     <string name="top_status_updating_previous">更新中 · 仍是上次结果</string>
     <string name="top_status_offline_short">离线快照 %1$s</string>
     <string name="top_status_previous_result">%1$s · 上次结果</string>
-    <string name="top_action_share_after_update">数据更新后可分享</string>
     <string name="top_status_compat">兼容模式 · 部分洞察不可用</string>
     <string name="calendar_day_review">%1$s 当天复盘</string>
     <string name="calendar_return_to_view">返回原视图</string>
@@ -589,8 +589,6 @@
     <string name="ambient_quota_hidden_windows">另有 %1$d 个窗口未显示</string>
     <string name="ambient_quota_updated">更新 · %1$s</string>
     <string name="ambient_period_same">同期</string>
-    <string name="ambient_period_current">当前周期</string>
-    <string name="ambient_period_previous">上一周期</string>
     <string name="ambient_metric_input">输入</string>
     <string name="ambient_metric_output">输出</string>
     <string name="ambient_metric_cost">费用</string>
@@ -759,6 +757,7 @@
     <string name="share_generate_subtitle">按屏幕比例生成高清海报。</string>
     <string name="share_export_dimensions">高清 %1$d × %2$d（%3$s）</string>
     <string name="share_reading_range">正在读取%1$s数据…</string>
+    <string name="share_read_failed">%1$s数据读取失败</string>
     <string name="share_open_fullscreen">打开全屏大图预览</string>
     <string name="share_open_fullscreen_hint">点击海报查看大图，可双指缩放和拖动</string>
     <string name="share_choose_layout">选择布局</string>
@@ -1234,8 +1233,6 @@
     <string name="quota_summary_percent_available">%1$d%% 可用</string>
     <string name="quota_summary_available">可用</string>
     <string name="quota_summary_open_details">打开额度详情</string>
-    <string name="quota_refresh_idle">重新读取</string>
-    <string name="quota_refresh_reading">读取中…</string>
     <string name="quota_refresh_action">重新读取额度</string>
     <string name="quota_refresh_action_busy">正在重新读取额度</string>
     <string name="quota_transport_a11y">%1$s，云端投影 %2$s</string>

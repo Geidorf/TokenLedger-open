@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -82,6 +81,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricDivider
+import com.jeidorf.tokenledger.mobile.ui.hero.V2MetricRow
 import com.jeidorf.tokenledger.mobile.ui.hero.V2MiniMetric
 import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaStatusColor
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
@@ -94,6 +94,7 @@ import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Bar
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -166,7 +167,8 @@ internal fun V2AmbientModePreviewCard(
                         AmbientElement.DeltaBadge -> Unit
                         AmbientElement.Sparkline -> V2TrendChart(
                             palette, stats.comparison, stats.trends,
-                            Modifier.fillMaxWidth().height(54.dp), compact = true, normalizeRange = true
+                            Modifier.fillMaxWidth().height(54.dp), compact = true, normalizeRange = true,
+                            animateChanges = false
                         )
                         AmbientElement.RhythmChart -> V2AmbientRhythmChart(
                             palette,
@@ -478,8 +480,11 @@ internal fun V2WidgetPreview(
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
             }
-            V2TrendChart(palette, stats.comparison, stats.trends, Modifier.fillMaxWidth().height(92.dp), compact = true)
-            Row {
+            V2TrendChart(
+                palette, stats.comparison, stats.trends,
+                Modifier.fillMaxWidth().height(92.dp), compact = true, animateChanges = false
+            )
+            V2MetricRow {
                 V2MiniMetric(stringResource(R.string.ambient_metric_cost), v2FormatMoney(LocalContext.current, stats.summary.totalCost, costMasked, currency), palette, Modifier.weight(1f))
                 V2MetricDivider(palette)
                 V2MiniMetric(stringResource(R.string.hero_metric_records), v2FormatNumber(stats.summary.totalRequests), palette, Modifier.weight(1f))
@@ -597,19 +602,22 @@ internal fun V2WidgetQuotaPill(
             )
         }
         if (remainingFraction != null) {
-            LinearProgressIndicator(
-                progress = { remainingFraction },
-                modifier = Modifier.fillMaxWidth().height(if (palette.isEInk) 4.dp else 5.dp).clip(RoundedCornerShape(999.dp)),
-                color = if (status == QuotaProviderStatus.Ok) {
-                    when (widgetAvailabilityBand(remainingFraction)) {
-                        WidgetThresholdBand.Danger -> palette.danger
-                        WidgetThresholdBand.Warn -> palette.amber
-                        WidgetThresholdBand.Normal -> palette.blue
-                    }
-                } else {
-                    palette.amber
-                },
-                trackColor = if (palette.isEInk) Color(0xFFE0E0E0) else palette.surface
+            val color = if (status == QuotaProviderStatus.Ok) {
+                when (widgetAvailabilityBand(remainingFraction)) {
+                    WidgetThresholdBand.Danger -> palette.danger
+                    WidgetThresholdBand.Warn -> palette.amber
+                    WidgetThresholdBand.Normal -> palette.blue
+                }
+            } else {
+                palette.amber
+            }
+            Box(
+                Modifier.fillMaxWidth().v2Bar(
+                    height = if (palette.isEInk) 4.dp else 5.dp,
+                    track = { if (palette.isEInk) Color(0xFFE0E0E0) else palette.surface },
+                    color = { color },
+                    fraction = { remainingFraction }
+                )
             )
         }
     }

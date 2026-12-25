@@ -22,10 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +58,8 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.platform.LocalContext
@@ -362,12 +362,12 @@ internal fun V2HeatmapChart(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (onOpenDay != null) {
-                            TextButton(
+                            V2TextButton(
                                 onClick = { onOpenDay(selectedCell!!.date) },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) { Text(res.getString(R.string.heatmap_open_day), color = palette.blue, fontSize = LedgerFont.caption) }
                         }
-                        IconButton(onClick = { selectedCell = null }, modifier = Modifier.size(V2_TOUCH_TARGET)) {
+                        V2IconButton(onClick = { selectedCell = null }, modifier = Modifier.size(V2_TOUCH_TARGET)) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = res.getString(R.string.heatmap_close_day),

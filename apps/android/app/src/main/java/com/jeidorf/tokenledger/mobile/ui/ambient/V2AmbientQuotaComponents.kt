@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -66,6 +62,7 @@ import com.jeidorf.tokenledger.mobile.rankedQuotaWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Bar
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaStatusColor
@@ -83,6 +80,10 @@ import android.content.res.Resources
 // 对比表、水印互不相干；拆开后「改额度在环境屏上的样子」只需打开这一个文件。
 //
 // 同包 internal 组件之间不需要 import，调用方零改动。
+
+/** 半环占 220°，开口朝下：从左下绕过顶上走到右下，环里那行小字坐在开口里。 */
+private const val GAUGE_SWEEP = 220f
+private const val GAUGE_START = 270f - GAUGE_SWEEP / 2f
 
 /**
  * 单个额度窗口的 220° 半环仪表盘。
@@ -154,10 +155,9 @@ internal fun V2AmbientQuotaRing(
         val verticalGap = (gaugeSize * 0.035f).coerceIn(2.dp, 5.dp)
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 "$displayName · $compactWindowLabel",
@@ -202,8 +202,8 @@ internal fun V2AmbientQuotaRing(
                             onDrawBehind {
                                 drawArc(
                                     color = trackColor,
-                                    startAngle = 70f,
-                                    sweepAngle = 220f,
+                                    startAngle = GAUGE_START,
+                                    sweepAngle = GAUGE_SWEEP,
                                     useCenter = false,
                                     topLeft = topLeft,
                                     size = arcSize,
@@ -212,8 +212,8 @@ internal fun V2AmbientQuotaRing(
                                 remainingFraction?.let { safeFraction ->
                                     drawArc(
                                         color = accent,
-                                        startAngle = 70f,
-                                        sweepAngle = 220f * safeFraction,
+                                        startAngle = GAUGE_START,
+                                        sweepAngle = GAUGE_SWEEP * safeFraction,
                                         useCenter = false,
                                         topLeft = topLeft,
                                         size = arcSize,
@@ -283,41 +283,37 @@ internal fun V2AmbientQuotaCluster(
     val allWindows = quotaProgressWindowsForDisplay(providers, Int.MAX_VALUE)
     val windows = allWindows.take(policy.visibleQuotaWindowLimit.coerceIn(0, 2))
     val hiddenWindows = allWindows.size - windows.size
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (hiddenWindows > 0) {
-                    stringResource(R.string.ambient_quota_label_hidden, hiddenWindows)
-                } else {
-                    stringResource(R.string.ambient_quota_label)
-                },
-                color = palette.faint,
-                fontSize = AmbientFont.micro,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.8.sp
-            )
-            Spacer(Modifier.weight(1f))
-        }
+    // 和左边两栏一样整块居中：标题贴着它说的那几个窗口，不单独浮在顶上。
+    Column(modifier, verticalArrangement = Arrangement.Center) {
+        Text(
+            if (hiddenWindows > 0) {
+                stringResource(R.string.ambient_quota_label_hidden, hiddenWindows)
+            } else {
+                stringResource(R.string.ambient_quota_label)
+            },
+            color = palette.faint,
+            fontSize = AmbientFont.micro,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.8.sp
+        )
         Spacer(Modifier.height(8.dp))
         if (windows.isEmpty()) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text(
-                    stringResource(R.string.ambient_quota_pending),
-                    color = palette.muted,
-                    fontSize = AmbientFont.title
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.ambient_quota_unsynced_note),
-                    color = palette.faint,
-                    fontSize = AmbientFont.small
-                )
-            }
+            Text(
+                stringResource(R.string.ambient_quota_pending),
+                color = palette.muted,
+                fontSize = AmbientFont.title
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.ambient_quota_unsynced_note),
+                color = palette.faint,
+                fontSize = AmbientFont.small
+            )
         } else if (profile.progressStyle == ProgressStyle.Ring ||
             profile.progressStyle == ProgressStyle.DitheredRing
         ) {
             Row(
-                Modifier.fillMaxWidth().weight(1f),
+                Modifier.fillMaxWidth().weight(1f, fill = false),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -328,13 +324,13 @@ internal fun V2AmbientQuotaCluster(
                         window = window,
                         forceStale = quota?.showingCachedData == true,
                         profile = profile,
-                        modifier = Modifier.fillMaxHeight().weight(1f)
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
         } else {
             Column(
-                Modifier.fillMaxWidth().weight(1f),
+                Modifier.fillMaxWidth().weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 windows.forEach { (provider, window) ->
@@ -352,7 +348,6 @@ internal fun V2AmbientQuotaCluster(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun V2AmbientQuotaBoard(
     palette: MobileV2Palette,
@@ -406,22 +401,21 @@ internal fun V2AmbientQuotaBoard(
                 fontSize = AmbientFont.body
             )
         } else {
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                maxItemsInEachRow = columns.coerceAtLeast(1)
-            ) {
-                val fraction = if (columns >= 2) 0.485f else 1f
-                shown.forEach { (provider, window) ->
-                    V2AmbientQuotaRow(
-                        palette = palette,
-                        provider = provider,
-                        window = window,
-                        forceStale = quota.showingCachedData,
-                        profile = profile,
-                        modifier = Modifier.fillMaxWidth(fraction)
-                    )
+            // 每列一样宽，最右一列贴齐上下的分隔线；末行不满时空着的位置留着。
+            val perRow = columns.coerceAtLeast(1)
+            shown.chunked(perRow).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (provider, window) ->
+                        V2AmbientQuotaRow(
+                            palette = palette,
+                            provider = provider,
+                            window = window,
+                            forceStale = quota.showingCachedData,
+                            profile = profile,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -591,13 +585,13 @@ internal fun V2AmbientProgressTrack(
         )
         return
     }
-    LinearProgressIndicator(
-        progress = { safe },
-        modifier = modifier
-            .height(if (palette.isEInk) 6.dp else 5.dp)
-            .clip(RoundedCornerShape(999.dp)),
-        color = accent,
-        trackColor = if (palette.isEInk) Color(0xFFE0E0E0) else palette.raised
+    Box(
+        modifier.v2Bar(
+            height = if (palette.isEInk) 6.dp else 5.dp,
+            track = { if (palette.isEInk) Color(0xFFE0E0E0) else palette.raised },
+            color = { accent },
+            fraction = { safe }
+        )
     )
 }
 
@@ -667,11 +661,13 @@ internal fun V2AmbientQuotaBarCard(
         )
         if (remainingFraction != null) {
             Spacer(Modifier.height(12.dp))
-            LinearProgressIndicator(
-                progress = { remainingFraction },
-                modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(999.dp)),
-                color = accent,
-                trackColor = palette.raised
+            Box(
+                Modifier.fillMaxWidth().v2Bar(
+                    height = 12.dp,
+                    track = { palette.raised },
+                    color = { accent },
+                    fraction = { remainingFraction }
+                )
             )
         }
         Spacer(Modifier.height(8.dp))

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  启动窗口的另外两套颜色：应用外观选了浅色或墨水屏时，下次打开先出现的那一屏也用它的页面底色。
+  清单里写的是默认外观（深色）；换主题由 AppearanceStore.kt 的 keepLaunchWindowIn 告诉系统，Android 12 起有效。
+  色值等于 LedgerTokens 同一外观的 page，由 LedgerTokensTest 比对。
+-->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="tl_paper_light">#F5F5F7</color>
+    <color name="tl_paper_eink">#FFFFFF</color>
+
+    <style name="Theme.TokenLedger.Light">
+        <item name="android:windowBackground">@color/tl_paper_light</item>
+        <item name="android:statusBarColor">@color/tl_paper_light</item>
+        <item name="android:navigationBarColor">@color/tl_paper_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+
+    <style name="Theme.TokenLedger.EInk" parent="Theme.TokenLedger.Light">
+        <item name="android:windowBackground">@color/tl_paper_eink</item>
+        <item name="android:statusBarColor">@color/tl_paper_eink</item>
+        <item name="android:navigationBarColor">@color/tl_paper_eink</item>
+    </style>
+</resources>

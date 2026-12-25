@@ -1,12 +1,12 @@
 package com.jeidorf.tokenledger.mobile.ui.quota
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -16,16 +16,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jeidorf.tokenledger.mobile.LedgerFont
+import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2Card
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2StableChoiceText
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.observeChoiceBounds
 import com.jeidorf.tokenledger.mobile.ui.navigation.V2IconAction
@@ -38,6 +36,8 @@ internal fun V2QuotaStateCard(
     title: String,
     body: String,
     actionLabel: String? = null,
+    busyLabel: String? = null,
+    busy: Boolean = false,
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
     onBounds: ((String, List<Int>) -> Unit)? = null
@@ -57,27 +57,16 @@ internal fun V2QuotaStateCard(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
         if (actionLabel != null && onAction != null) {
-            OutlinedButton(
+            Spacer(Modifier.height(LedgerSpace.md))
+            V2SecondaryButton(
+                palette = palette,
+                label = actionLabel,
                 onClick = onAction,
-                enabled = actionEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .observeChoiceBounds("refresh", onBounds),
-                border = BorderStroke(1.dp, palette.divider)
-            ) {
-        val stateRes = LocalContext.current.resources
-                V2StableChoiceText(
-                    listOf(
-                        stateRes.getString(R.string.quota_refresh_idle),
-                        stateRes.getString(R.string.quota_refresh_reading),
-                        actionLabel
-                    ),
-                    actionLabel,
-                    TextStyle(fontSize = LedgerFont.body, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center),
-                    palette.text
-                )
-            }
+                modifier = Modifier.fillMaxWidth().observeChoiceBounds("refresh", onBounds),
+                busyLabel = busyLabel ?: actionLabel,
+                busy = busy,
+                enabled = actionEnabled
+            )
         }
     }
 }
@@ -123,7 +112,8 @@ internal fun V2QuotaTransportLine(
                 if (refreshing) R.string.quota_refresh_action_busy else R.string.quota_refresh_action
             ),
             onClick = onRefresh,
-            enabled = !refreshing
+            enabled = !refreshing,
+            spinning = refreshing
         )
     }
 }

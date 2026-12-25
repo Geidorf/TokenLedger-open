@@ -8,7 +8,6 @@ import com.jeidorf.tokenledger.mobile.LocalCnyExchangeRate
 import com.jeidorf.tokenledger.mobile.DEFAULT_CNY_EXCHANGE_RATE
 import com.jeidorf.tokenledger.mobile.CnyExchangeRateInput
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Key
@@ -50,7 +50,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -100,6 +99,10 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2BusyLabel
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.onboarding.LocalOpenFirstRunGuide
@@ -276,11 +279,11 @@ internal fun V2MeRow(
             trailing()
         }
         if (chevron) {
-            Text(
-                "›",
-                color = palette.muted,
-                style = LedgerType.titleM,
-                modifier = Modifier.padding(start = 6.dp).clearAndSetSemantics { }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.faint,
+                modifier = Modifier.size(V2_ICON_INLINE)
             )
         }
     }
@@ -386,7 +389,16 @@ private fun V2MeSyncCard(palette: MobileV2Palette, state: DashboardUiState, onRe
             icon = Icons.Default.Cloud,
             meta = sync.state.render(resources),
             metaDot = dot,
-            value = if (state.dashboardLoading) stringResource(R.string.me_refreshing) else stringResource(R.string.me_refresh),
+            trailing = {
+                V2BusyLabel(
+                    idle = stringResource(R.string.me_refresh),
+                    busy = stringResource(R.string.me_refreshing),
+                    active = state.dashboardLoading,
+                    style = LedgerType.meta,
+                    color = palette.muted,
+                    alignment = Alignment.CenterEnd
+                )
+            },
             onClick = if (state.dashboardLoading) null else onRefresh
         )
         V2RowDivider(palette)
@@ -420,21 +432,10 @@ private fun V2MeDisplayCard(
     // 那个名字会撞上包名 `androidx.compose.ui.res`（编译器报「expression expected, but package name found」）。
     val resources = context.resources
     val inspection = LocalInspectionMode.current
-    var wallpaper by remember { mutableStateOf(V2WallpaperState.Unavailable) }
-    var placedWidgets by remember { mutableIntStateOf(0) }
-    var canPin by remember { mutableStateOf(false) }
+    val device = rememberV2DeviceFacts()
+    val wallpaper = device.wallpaper
+    val canPin = device.canPinWidget
     var showWidgetPicker by rememberSaveable { mutableStateOf(false) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    if (!inspection) {
-        // 从系统壁纸页、桌面添加小组件回来时状态会变，每次回到前台重读一次。
-        LaunchedEffect(lifecycleOwner, context) {
-            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                wallpaper = V2SystemLinks.wallpaperState(context)
-                placedWidgets = V2SystemLinks.placedWidgetCount(context)
-                canPin = V2SystemLinks.canPinWidget(context)
-            }
-        }
-    }
     V2RowGroup(palette) {
         V2MeRow(
             palette,
@@ -453,7 +454,7 @@ private fun V2MeDisplayCard(
             title = stringResource(R.string.me_widget),
             icon = Icons.Default.Widgets,
             meta = if (canPin || inspection) stringResource(R.string.me_widget_meta_available) else stringResource(R.string.me_widget_meta_howto),
-            value = v2MeWidgetValue(placedWidgets).render(resources),
+            value = v2MeWidgetValue(device.placedWidgets).render(resources),
             chevron = canPin,
             onClick = if (canPin) { { showWidgetPicker = true } } else null
         )
@@ -469,6 +470,7 @@ private fun V2MeDisplayCard(
     }
     if (showWidgetPicker) {
         V2ChoiceDialog(
+            palette = palette,
             title = stringResource(R.string.me_widget_picker_title),
             options = V2SystemLinks.WidgetKind.entries,
             selected = null,
@@ -525,7 +527,7 @@ private fun V2MePreferencesCard(
         V2MeRow(palette, title = stringResource(R.string.me_currency), value = "${currency.code} · ${stringResource(currency.labelRes)}", chevron = true, onClick = { dialog = V2MePreferenceDialog.Currency })
         V2RowDivider(palette)
         // 只有显示人民币时才有换算：这时把汇率、它从哪来、以及「这是估算」摆在币种下面，可以点开改（P5-b）。
-        if (currency == CurrencyUnit.CNY) {
+        V2Disclosure(palette, currency == CurrencyUnit.CNY) {
             V2MeRow(
                 palette,
                 title = stringResource(R.string.me_cny_rate),
@@ -552,12 +554,12 @@ private fun V2MePreferencesCard(
     }
     when (dialog) {
         V2MePreferenceDialog.Appearance -> V2ChoiceDialog(
-            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
+            palette, stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; actions.onAppearanceChange(it) }
         )
         V2MePreferenceDialog.Currency -> V2ChoiceDialog(
-            stringResource(R.string.me_currency), CurrencyUnit.entries, currency, { "${it.code} · ${stringResource(it.labelRes)}" },
+            palette, stringResource(R.string.me_currency), CurrencyUnit.entries, currency, { "${it.code} · ${stringResource(it.labelRes)}" },
             onDismiss = { dialog = null },
             onSelect = { dialog = null; setCurrency(it) }
         )
@@ -568,7 +570,7 @@ private fun V2MePreferencesCard(
             onSave = { rate -> dialog = null; setCnyRate(rate) }
         )
         V2MePreferenceDialog.TokenMode -> V2ChoiceDialog(
-            stringResource(R.string.me_token_mode), TokenDisplayMode.entries, tokenDisplayMode, {
+            palette, stringResource(R.string.me_token_mode), TokenDisplayMode.entries, tokenDisplayMode, {
                 if (it == TokenDisplayMode.Effective) stringResource(R.string.me_token_mode_effective) else stringResource(R.string.me_token_mode_with_cache)
             },
             onDismiss = { dialog = null },
@@ -602,14 +604,9 @@ private fun V2CnyExchangeRateDialog(
     var attempted by rememberSaveable { mutableStateOf(false) }
     val parsed = parseCnyExchangeRateInput(text)
     val errorRes = if (attempted) cnyExchangeRateErrorRes(parsed) else null
-    val supporting: (@Composable () -> Unit)? = if (errorRes != null) {
-        { Text(stringResource(errorRes), color = palette.danger) }
-    } else {
-        null
-    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = palette.surface,
+        containerColor = palette.tokens.popover,
         title = {
             Text(stringResource(R.string.me_cny_rate), color = palette.text, style = LedgerType.titleM)
         },
@@ -628,23 +625,30 @@ private fun V2CnyExchangeRateDialog(
                     singleLine = true,
                     isError = errorRes != null,
                     label = { Text(stringResource(R.string.me_cny_rate_field_label)) },
-                    supportingText = supporting,
+                    // 错误这一行一直占位：点「保存」才发现写错时，对话框不变高，手下的按钮不挪走。
+                    supportingText = {
+                        Text(
+                            errorRes?.let { stringResource(it) } ?: " ",
+                            color = palette.danger,
+                            modifier = if (errorRes == null) Modifier.clearAndSetSemantics { } else Modifier
+                        )
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
             }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { onSave(null) }) {
+                V2TextButton(onClick = { onSave(null) }) {
                     Text(stringResource(R.string.me_cny_rate_reset), color = palette.muted)
                 }
-                TextButton(onClick = onDismiss) {
+                V2TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.me_cancel), color = palette.text)
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            V2TextButton(
                 onClick = {
                     attempted = true
                     (parsed as? CnyExchangeRateInput.Valid)?.let { onSave(it.rate) }

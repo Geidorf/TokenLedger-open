@@ -128,6 +128,11 @@ data class RoutingScene(
 ) {
     val playable: Boolean get() = liveness is RoutingLiveness.Live
 
+    /** 每个 Agent 的身份色是第几个图表色，见 [RoutingSnapshots.agentChartSlots]；折叠的 `+N` 没有。 */
+    val agentSlots: Map<String, Int> by lazy {
+        RoutingSnapshots.agentChartSlots(agents.filter { it.more == null }.map { it.id })
+    }
+
     /**
      * 这条流能不能播放：整体在线之外，它所属的设备自己也得在线。另一台设备在线不能让已离线设备的旧记录重新播放；
      * 没标设备的流（单机预览、测试）只看整体。
@@ -310,6 +315,24 @@ object RoutingSnapshots {
             stats = stats,
             empty = if (flows.isEmpty()) RoutingEmptyReason.Idle else null
         )
+    }
+
+    /** Agent 身份色能用的图表色（`LedgerColors.chart` 的下标）：不用红绿琥珀，免得和状态混淆；与桌面同序。 */
+    private val AGENT_CHART_SLOTS = intArrayOf(0, 1, 6, 2)
+
+    /**
+     * 每个 Agent 的身份色是第几个图表色，路由页、动态壁纸、小组件共用。
+     * 名次每来一条请求就会变，颜色跟着名次发的话，同一个 Agent 一会儿一个色；所以按名字算：
+     * 与桌面舞台同一个算法，撞上的往后找空的，谁先挑按名字排，与谁最近用过无关。
+     */
+    fun agentChartSlots(agents: Collection<String>): Map<String, Int> {
+        val taken = LinkedHashMap<String, Int>()
+        for (agent in agents.toSortedSet()) {
+            val first = agent.hashCode().mod(AGENT_CHART_SLOTS.size)
+            val order = AGENT_CHART_SLOTS.indices.map { AGENT_CHART_SLOTS[(first + it) % AGENT_CHART_SLOTS.size] }
+            taken[agent] = order.firstOrNull { it !in taken.values } ?: order.first()
+        }
+        return taken
     }
 
     const val FOLDED_AGENTS = "+agents"

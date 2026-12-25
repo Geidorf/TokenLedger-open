@@ -1,18 +1,17 @@
 package com.jeidorf.tokenledger.mobile.ui.onboarding
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -20,14 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,34 +56,40 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2ChoiceDialog
 import com.jeidorf.tokenledger.mobile.ui.controls.V2GroupEyebrow
 import com.jeidorf.tokenledger.mobile.ui.controls.V2RowDivider
 import com.jeidorf.tokenledger.mobile.ui.controls.V2RowGroup
-import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Disclosure
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Reserved
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SecondaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2TextButton
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2FillBar
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
 
 /** 截图夹具钉死系统事实用；正式运行时为 null，照常读系统。 */
 internal val LocalV2DeviceFactsOverride = staticCompositionLocalOf<V2DeviceFacts?> { null }
 
-/** 从系统壁纸页、桌面添加小组件回来时状态会变，每次回到前台重读一次；预览里不碰系统服务。 */
+/**
+ * 从系统壁纸页、桌面添加小组件回来时状态会变，每次回到前台重读一次；预览里不碰系统服务。
+ * 第一帧就是真的（[V2SystemLinks.knownDeviceFacts]）：引导里早就做完的几步不会被当成刚做完，再演一遍。
+ */
 @Composable
 internal fun rememberV2DeviceFacts(): V2DeviceFacts {
     LocalV2DeviceFactsOverride.current?.let { return it }
     val context = LocalContext.current
     val inspection = LocalInspectionMode.current
-    var facts by remember { mutableStateOf(V2DeviceFacts()) }
+    var facts by remember { mutableStateOf(if (inspection) V2DeviceFacts() else V2SystemLinks.knownDeviceFacts(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     if (!inspection) {
         LaunchedEffect(lifecycleOwner, context) {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                facts = V2DeviceFacts(
-                    wallpaper = V2SystemLinks.wallpaperState(context),
-                    placedWidgets = V2SystemLinks.placedWidgetCount(context),
-                    canPinWidget = V2SystemLinks.canPinWidget(context)
-                )
+                facts = V2SystemLinks.readDeviceFacts(context)
             }
         }
     }
@@ -125,6 +127,7 @@ internal fun V2FirstRunGuide(
     )
     if (showWidgetPicker) {
         V2ChoiceDialog(
+            palette = palette,
             title = stringResource(R.string.onboarding_widget_title),
             options = V2SystemLinks.WidgetKind.entries,
             selected = null,
@@ -166,8 +169,9 @@ internal fun V2FirstRunGuideContent(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 V2GroupEyebrow(palette, stringResource(R.string.guide_eyebrow_progress, done, steps.size))
                 Spacer(Modifier.weight(1f))
-                if (!allDone) {
-                    TextButton(onClick = onClose, modifier = Modifier.heightIn(min = V2_TOUCH_TARGET)) {
+                // 四步都完成后没有「以后再说」了，但位子留着，下面的内容不上移。
+                V2Reserved(palette, visible = !allDone, modifier = Modifier.offset(x = LedgerSpace.md)) {
+                    V2TextButton(onClick = onClose, modifier = Modifier.heightIn(min = V2_TOUCH_TARGET)) {
                         Text(stringResource(R.string.guide_later), style = LedgerType.label, color = palette.muted)
                     }
                 }
@@ -190,12 +194,11 @@ internal fun V2FirstRunGuideContent(
                     V2OnboardingStepRow(palette, index + 1, step, refreshing, onAction)
                 }
             }
-            V2EmptyPrimaryButton(
+            V2PrimaryButton(
                 palette,
-                V2EmptyAction(
-                    if (allDone) stringResource(R.string.guide_done_action) else stringResource(R.string.guide_enter_dashboard),
-                    onClick = onClose
-                )
+                stringResource(if (allDone) R.string.guide_done_action else R.string.guide_enter_dashboard),
+                onClose,
+                Modifier.fillMaxWidth()
             )
             V2EmptyFootnote(palette, stringResource(R.string.guide_footnote))
             Spacer(Modifier.height(LedgerSpace.lg))
@@ -214,18 +217,15 @@ private fun V2OnboardingProgress(palette: MobileV2Palette, steps: List<V2Onboard
         horizontalArrangement = Arrangement.spacedBy(LedgerSpace.xs)
     ) {
         steps.forEach { step ->
-            val filled = step.status == V2OnboardingStatus.Done
+            // 从系统设置回来、这一步刚做完时，这一段从左往右填满。
             Box(
                 Modifier
                     .weight(1f)
-                    .height(LedgerSpace.xs)
-                    .clip(RoundedCornerShape(LedgerRadius.xs))
-                    .background(
-                        when {
-                            !filled -> palette.divider
-                            palette.isEInk -> palette.text
-                            else -> palette.blue
-                        }
+                    .v2FillBar(
+                        palette,
+                        fraction = if (step.status == V2OnboardingStatus.Done) 1f else 0f,
+                        color = if (palette.isEInk) palette.text else palette.blue,
+                        track = palette.divider
                     )
             )
         }
@@ -285,23 +285,20 @@ private fun V2OnboardingStepRow(
                 color = palette.muted,
                 modifier = Modifier.padding(top = LedgerSpace.hairline)
             )
-            val action = step.action
-            if (action != null && step.actionLabel != null && step.status == V2OnboardingStatus.Todo) {
-                val busy = action == V2OnboardingAction.Recheck && refreshing
-                OutlinedButton(
-                    onClick = { onAction(action) },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(LedgerRadius.md),
-                    border = BorderStroke(LedgerStroke.hairline, palette.outline),
-                    contentPadding = PaddingValues(horizontal = LedgerSpace.lg),
-                    modifier = Modifier
-                        .padding(top = LedgerSpace.sm)
-                        .heightIn(min = V2_TOUCH_TARGET)
-                ) {
-                    Text(
-                        if (busy) stringResource(R.string.guide_checking) else step.actionLabel,
-                        style = LedgerType.label,
-                        color = palette.text
+            // 做完了按钮就收走；收的途中字还是原来那句。
+            val pending = step.takeIf { it.action != null && it.actionLabel != null && it.status == V2OnboardingStatus.Todo }
+            val shown = rememberV2Held(pending, keep = pending == null)
+            V2Disclosure(palette, pending != null) {
+                shown?.action?.let { action ->
+                    val label = shown.actionLabel.orEmpty()
+                    val recheck = action == V2OnboardingAction.Recheck
+                    V2SecondaryButton(
+                        palette = palette,
+                        label = label,
+                        onClick = { onAction(action) },
+                        modifier = Modifier.padding(top = LedgerSpace.sm),
+                        busyLabel = if (recheck) stringResource(R.string.guide_checking) else label,
+                        busy = recheck && refreshing
                     )
                 }
             }
@@ -309,40 +306,37 @@ private fun V2OnboardingStepRow(
     }
 }
 
-/** 步骤号圆标：完成是实心对勾，待完成是描边数字，做不了或读取中是淡色数字。 */
+/** 步骤号圆标：完成是实心对勾，待完成是描边数字，做不了或读取中是淡色数字。换状态时旧的淡出、新的淡入。 */
 @Composable
 private fun V2OnboardingBadge(palette: MobileV2Palette, number: Int, status: V2OnboardingStatus) {
-    val size = 28.dp
-    val modifier = Modifier
-        .size(size)
-        .clip(CircleShape)
-        .clearAndSetSemantics { }
-    if (status == V2OnboardingStatus.Done) {
-        Box(
-            modifier.background(if (palette.isEInk) palette.text else palette.blue),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Default.Check,
-                contentDescription = null,
-                tint = if (palette.isEInk) palette.background else palette.onBlue,
-                modifier = Modifier.size(V2_ICON_TEXT)
-            )
-        }
-    } else {
-        Box(
-            modifier.border(
-                LedgerStroke.hairline,
-                if (status == V2OnboardingStatus.Todo) palette.outline else palette.divider,
-                CircleShape
-            ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "$number",
-                style = LedgerType.caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.em),
-                color = if (status == V2OnboardingStatus.Todo) palette.text else palette.faint
-            )
+    V2Swap(palette, status, Modifier.size(28.dp).clip(CircleShape)) { shown ->
+        if (shown == V2OnboardingStatus.Done) {
+            Box(
+                Modifier.fillMaxSize().background(if (palette.isEInk) palette.text else palette.blue),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = null,
+                    tint = if (palette.isEInk) palette.background else palette.onBlue,
+                    modifier = Modifier.size(V2_ICON_TEXT)
+                )
+            }
+        } else {
+            Box(
+                Modifier.fillMaxSize().border(
+                    LedgerStroke.hairline,
+                    if (shown == V2OnboardingStatus.Todo) palette.outline else palette.divider,
+                    CircleShape
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "$number",
+                    style = LedgerType.caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.em),
+                    color = if (shown == V2OnboardingStatus.Todo) palette.text else palette.faint
+                )
+            }
         }
     }
 }

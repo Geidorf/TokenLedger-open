@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
@@ -17,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerType
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.navigation.InsightPane
 import com.jeidorf.tokenledger.mobile.ui.navigation.MobileDestination
 
@@ -121,16 +123,22 @@ internal fun V2AdaptivePanes(
     }
 }
 
-/** 右栏顶上的小节眉题：告诉人这一栏是哪个子页，和左栏的页签对得上。 */
+/**
+ * 右栏顶上的小节眉题：告诉人这一栏是哪个子页。和左栏的页签条一样高、字在同一条线上，
+ * 两栏下面的内容就从同一处起。
+ */
 @Composable
 internal fun V2PaneEyebrow(palette: MobileV2Palette, text: String) {
-    Text(
-        text,
-        color = palette.muted,
-        style = LedgerType.caption,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .padding(top = 14.dp, bottom = 2.dp, start = 2.dp)
-            .semantics { heading() }
-    )
+    Box(
+        modifier = Modifier.heightIn(min = V2_TOUCH_TARGET).padding(start = 2.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Text(
+            text,
+            color = palette.muted,
+            style = LedgerType.caption,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() }
+        )
+    }
 }

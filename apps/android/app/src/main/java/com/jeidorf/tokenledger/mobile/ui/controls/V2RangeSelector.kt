@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,10 +68,14 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerRadius
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2SegmentPress
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_SEGMENT_GAP
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_SEGMENT_INSET
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_TOUCH_TARGET
 import com.jeidorf.tokenledger.mobile.ui.foundation.drawV2SelectionPill
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Lit
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2SegmentTrackHeight
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -88,7 +94,7 @@ internal val V2_RANGE_EDGE_FADE: Dp = LedgerSpace.xxxl - LedgerSpace.xs
  * **首帧就对（R-67 修复 P1-3）：** 各项的位置由下面的 `Layout` 在测量时写进 [V2RangeTrack]
  * （普通数组，不是快照状态），同一帧稍后的绘制（胶囊）与摆放之前的滚入（[V2RangeTrack.reveal]）
  * 直接读——不再等 `onGloballyPositioned` 写回快照状态、下一帧才出胶囊。胶囊坐标就是各项在轨道
- * 内容里的坐标，左右与各项对齐、上下内缩 4（轨道 12 − 4 = 胶囊 8 的同心关系，§3.4）。
+ * 内容里的坐标，左右与各项对齐、上下内缩 4（轨道 10 − 4 = 胶囊 6 的同心关系，§3.4）。
  * 渐隐在绘制阶段读滚动位置：内容不溢出时一侧也不画（P2-3，首帧不再有「幽灵渐隐」）。
  */
 @Composable
@@ -114,11 +120,13 @@ internal fun V2GlobalRangeControl(
     val track = remember(options) { V2RangeTrack(options.size) }
     val measurePolicy = remember(track, trackHeight) { track.measurePolicy(trackHeight) }
 
+    // 选中的从轨道换到「自定义」按钮、或换回来，中间没有路可滑：胶囊在原处淡掉，按钮同一拍亮起来。
+    val customLit = rememberV2Lit(palette, on = customActive)
     // 胶囊按「第几项」做动画（与 V2SegmentedToggle 同一手法），绘制时在相邻两项的实际位置之间插值。
     // 第一帧的目标就是当前项，直接落位；从「自定义」切回常规项时 heldSelection 仍为假，也直接落位不滑。
     var heldSelection by remember { mutableStateOf(selectedIndex >= 0) }
     val pillSlot = animateFloatAsState(
-        targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
+        targetValue = rememberV2Held(selectedIndex, keep = customActive).coerceAtLeast(0).toFloat(),
         animationSpec = ledgerTween(
             LedgerMotion.INDICATOR_MILLIS,
             motion && heldSelection && selectedIndex >= 0,
@@ -191,11 +199,12 @@ internal fun V2GlobalRangeControl(
                     else Modifier
                 )
                 .drawBehind {
-                    if (customActive) return@drawBehind
+                    val shown = 1f - customLit.value
+                    if (shown <= 0f) return@drawBehind
                     val pill = track.pillRect(pillSlot.value, size.height, V2_SEGMENT_INSET.toPx())
                         ?: return@drawBehind
                     val left = if (layoutDirection == LayoutDirection.Ltr) pill.left else size.width - pill.right
-                    drawV2SelectionPill(tokens, Offset(left, pill.top), pill.size, tokens.selected)
+                    drawV2SelectionPill(tokens, Offset(left, pill.top), pill.size, alpha = shown, fill = tokens.selected)
                 },
             measurePolicy = measurePolicy
         )
@@ -205,6 +214,7 @@ internal fun V2GlobalRangeControl(
         // 同款、只换了视觉：契约「Android dashboard range and insight selectors expose one
         // selected radio option」按字面核对这一段。
         val customShape = RoundedCornerShape(LedgerRadius.segmentTrack)
+        val custom = customLit.value
         // `semantics { }` 不是 composable 上下文（ADR-ARCH-272）。
         val selectedWord = LocalContext.current.resources.getString(R.string.common_selected)
         val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
@@ -212,14 +222,14 @@ internal fun V2GlobalRangeControl(
             modifier = Modifier
                 .size(48.dp)
                 .clip(customShape)
-                .background(if (customActive) tokens.primaryContainer else tokens.raised)
+                .background(v2Blend(tokens.raised, tokens.primaryContainer, custom))
                 .then(
                     when {
                         // 墨水屏：不分选中态、常驻 1.5dp 黑边（与轨道同款），本身就是非颜色线索。
                         tokens.isEInk -> Modifier.border(LedgerStroke.einkCard, tokens.outline, customShape)
                         // 选中的非颜色线索（root 决定 R-18）：旧实现是 IconButton 外挂 1dp `palette.blue`
                         // 描边，这里换成同色的直角描边——按钮本身不参与滑动胶囊，仍要单独钉住这一条。
-                        customActive -> Modifier.border(LedgerStroke.hairline, tokens.primary, customShape)
+                        custom > 0f -> Modifier.border(LedgerStroke.hairline, tokens.primary.copy(alpha = custom), customShape)
                         else -> Modifier
                     }
                 )
@@ -234,7 +244,7 @@ internal fun V2GlobalRangeControl(
             Icon(
                 Icons.Default.CalendarMonth,
                 contentDescription = stringResource(R.string.range_custom),
-                tint = if (customActive) tokens.primary else tokens.muted
+                tint = v2Blend(tokens.muted, tokens.primary, custom)
             )
         }
     }
@@ -378,29 +388,37 @@ internal fun V2RangeOption(
     val unselectedWord = LocalContext.current.resources.getString(R.string.common_unselected)
     val tokens = palette.tokens
     val motion = ledgerMotionEnabled(tokens.isEInk)
-    val content by animateColorAsState(
-        targetValue = if (active) tokens.onSelected else tokens.muted,
-        animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
-        label = "rangeOptionContent"
-    )
+    val content by key(palette) {
+        animateColorAsState(
+            targetValue = if (active) tokens.onSelected else tokens.muted,
+            animationSpec = ledgerTween(LedgerMotion.FAST_MILLIS, motion),
+            label = "rangeOptionContent"
+        )
+    }
+    val press = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .widthIn(min = V2_TOUCH_TARGET)
             .heightIn(min = minHeight)
-            .clickable(onClickLabel = if (active) null else LocalContext.current.resources.getString(
-                R.string.range_switch_to,
-                LocalContext.current.resources.getString(range.labelRes)
-            )) { onSelect(range) }
+            .clickable(
+                press,
+                indication = null,
+                onClickLabel = if (active) null else LocalContext.current.resources.getString(
+                    R.string.range_switch_to,
+                    LocalContext.current.resources.getString(range.labelRes)
+                )
+            ) { onSelect(range) }
             .semantics {
                 this.selected = active
                 role = Role.RadioButton
                 stateDescription = if (active) selectedWord else unselectedWord
-            }
-            .padding(horizontal = LedgerSpace.sm),
+            },
         contentAlignment = Alignment.Center
     ) {
+        V2SegmentPress(press)
         Text(
             LocalContext.current.resources.getString(range.labelRes),
+            modifier = Modifier.padding(horizontal = LedgerSpace.sm),
             color = content,
             fontSize = LedgerFont.label,
             fontWeight = FontWeight.Medium,

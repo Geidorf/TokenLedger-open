@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -19,8 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,7 +51,8 @@ import com.jeidorf.tokenledger.mobile.ui.controls.V2RowGroup
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerSpace
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
-import com.jeidorf.tokenledger.mobile.ui.foundation.V2_CONTROL_HEIGHT
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2Swap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_INLINE
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_ICON_TEXT
 import androidx.compose.ui.res.stringResource
@@ -86,7 +82,10 @@ internal fun LazyListScope.v2MeStandbyItems(
         V2MeStandbyStage(palette, state, stats, appearance, ambientMode, tokenDisplayMode, onTokenDisplayModeChange)
     }
     item(key = "me-standby-launch", contentType = "action") {
-        V2MeStandbyLaunchButton(palette, onOpenLowPowerDisplay)
+        V2PrimaryButton(
+            palette, stringResource(R.string.settings_open_fullscreen), onOpenLowPowerDisplay, Modifier.fillMaxWidth(),
+            icon = Icons.Default.Fullscreen
+        )
     }
     item(key = "me-standby-modes-label", contentType = "eyebrow") { V2GroupEyebrow(palette, stringResource(R.string.me_standby_display_modes)) }
     item(key = "me-standby-modes", contentType = "group") {
@@ -113,7 +112,7 @@ private fun V2MeStandbyStage(
     val largeText = LocalDensity.current.fontScale >= 1.5f
     Column(verticalArrangement = Arrangement.spacedBy(LedgerSpace.sm)) {
         val title: @Composable () -> Unit = {
-            Column {
+            Column(Modifier.padding(horizontal = 2.dp)) {
                 Text(
                     stringResource(R.string.me_standby_preview),
                     color = palette.muted,
@@ -152,20 +151,6 @@ private fun V2MeStandbyStage(
 }
 
 @Composable
-private fun V2MeStandbyLaunchButton(palette: MobileV2Palette, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = V2_CONTROL_HEIGHT),
-        colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
-        shape = CircleShape
-    ) {
-        Icon(Icons.Default.Fullscreen, contentDescription = null, modifier = Modifier.size(V2_ICON_INLINE))
-        Spacer(Modifier.width(LedgerSpace.sm))
-        Text(stringResource(R.string.settings_open_fullscreen), style = LedgerType.label.copy(fontWeight = FontWeight.SemiBold))
-    }
-}
-
-@Composable
 private fun V2MeStandbyModeGroup(
     palette: MobileV2Palette,
     appearance: LedgerAppearance,
@@ -189,28 +174,28 @@ private fun V2MeStandbyModeGroup(
     }
 }
 
-/** 单选标记：选中是实心圆加对勾，未选是一圈发丝线；墨水屏只用黑白。 */
+/** 单选标记：选中是实心圆加对勾，未选是一圈发丝线；墨水屏只用黑白。换选时旧的淡出、新的淡入。 */
 @Composable
 private fun V2MeRadioMark(palette: MobileV2Palette, selected: Boolean) {
     val fill = if (palette.isEInk) palette.text else palette.blue
-    Box(
-        Modifier
-            .size(V2_ICON_INLINE)
-            .clip(CircleShape)
-            .then(
-                if (selected) Modifier.background(fill)
-                else Modifier.border(LedgerStroke.hairline, palette.faint, CircleShape)
-            )
-            .clearAndSetSemantics { },
-        contentAlignment = Alignment.Center
-    ) {
-        if (selected) {
-            Icon(
-                Icons.Default.Check,
-                contentDescription = null,
-                tint = if (palette.isEInk) palette.surface else palette.onBlue,
-                modifier = Modifier.size(V2_ICON_TEXT)
-            )
+    V2Swap(palette, selected, Modifier.size(V2_ICON_INLINE).clip(CircleShape)) { on ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (on) Modifier.background(fill)
+                    else Modifier.border(LedgerStroke.hairline, palette.faint, CircleShape)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (on) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = null,
+                    tint = if (palette.isEInk) palette.surface else palette.onBlue,
+                    modifier = Modifier.size(V2_ICON_TEXT)
+                )
+            }
         }
     }
 }
@@ -267,7 +252,7 @@ private fun V2MeStandbyScreenGroup(
     }
     if (pickAppearance) {
         V2ChoiceDialog(
-            stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
+            palette, stringResource(R.string.me_appearance), LedgerAppearance.entries, appearance, { stringResource(it.labelRes) },
             onDismiss = { pickAppearance = false },
             onSelect = { pickAppearance = false; actions.onAppearanceChange(it) }
         )
