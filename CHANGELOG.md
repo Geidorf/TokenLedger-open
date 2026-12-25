@@ -60,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android: panels open in one go and slide down when closed with a button. Buttons, selected items and press feedback look the same on every page; on the e-ink look, pressing a row, a card, a button or a chip shows a still highlight instead of a spreading ripple.
 - Android: numbers, names, units and bars that belong to one row now sit on one line, and headings, icons and cards start on the same edge. Quota bars no longer have a gap and an unexplained dot at the end.
 - Android: the first screen shown when the app opens matches the light or e-ink look chosen in the app (Android 12 and later; it takes effect the next time the app starts).
+- Android: the live wallpaper follows the system language and changes gently: agents and models slide to their new place, lines fade in and out, and the age of a request ("12 s ago") is never cut off. On tablets the picture stays together in the middle.
+- Android: the Usage tabs always stay on one line. When they do not fit, as in English on a narrow phone or with large text, the row scrolls sideways and keeps the selected tab in view instead of breaking a word in two.
 - The built-in model gateway now starts off on a fresh install instead of listening as soon as a
   provider exists, and Settings › Model access gains a runtime section: pause the listener without
   touching the master switch, change the listen port (1024–65535, listener restarts), and restore any
@@ -140,6 +142,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Android: on tablets, the landscape standby screen shows the unit of the main number again (1.28M could read 1.28), and its chart legend has labels.
 - Android: in the live routing widget, nodes no longer cover one another when there are many of them, the widget is short or the text is large; those that do not fit are counted as "+N". The number inside a quota ring no longer touches the ring.
 - Android: with large text, two-letter badges, the status words in the routing view and long dashboard titles are no longer cut off.
+- Android: with the system set to English, no Chinese is left in the routing view and its widget, the split card, the standby display and the text shared with a poster; words no longer run together in subtitles and in what TalkBack reads; and dates on share posters are in English order.
 - A stale local row can no longer be overwritten by a late upload acknowledgement, which previously caused locally corrected usage to be lost.
 - Quota percentages are computed from a single shared function, so the overview card, quota page, wallpaper, and widget report the same number for the same window. The quota page and settings now colour low readings like the overview does.
 - Settings deep links no longer land on the wrong tab.
