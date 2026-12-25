@@ -87,6 +87,7 @@ fun EnglishQuotaScreenshot() = LedgerDashboardPreviewHost(
     LedgerAppearance.Dark, state = ledgerFreshQuotaSnapshotFixture(), destination = MobileDestination.Quota
 )
 
+// 看的是星期、月份和按钮都说英文。预览画布只给弹窗 320dp，右边缺一截；真机会按内容把窗口放宽到 360dp，不缺。
 @PreviewTest
 @Preview(name = "English date range 360", device = "spec:width=360dp,height=640dp,dpi=160", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, backgroundColor = DARK, locale = "en")
 @Composable
