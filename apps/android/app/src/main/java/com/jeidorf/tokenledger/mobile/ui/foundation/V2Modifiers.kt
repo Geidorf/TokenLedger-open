@@ -166,7 +166,7 @@ internal fun Modifier.v2FillBar(palette: MobileV2Palette, fraction: Float, color
     val filled = rememberV2Fill(palette, fraction)
     val edge = if (palette.isEInk) Modifier.border(LedgerStroke.hairline, palette.text, CircleShape) else Modifier
     val empty = if (palette.isEInk) Color.Transparent else track
-    return then(edge).v2Bar(LedgerSize.dataBar, { empty }, { color }, { filled.value })
+    return this.then(edge).v2Bar(LedgerSize.dataBar, { empty }, { color }, { filled.value })
 }
 
 internal fun nextTokenDisplayMode(current: TokenDisplayMode): TokenDisplayMode = when (current) {
