@@ -4,11 +4,11 @@ import { InfoTip } from './InfoTip';
 
 describe('InfoTip', () => {
   it('按钮可聚焦，并经 aria-describedby 关联常驻 DOM 的提示', () => {
-    render(<InfoTip label="趋势口径说明">Token 口径为输入 + 输出</InfoTip>);
+    render(<InfoTip label="趋势口径说明"><span>Token 口径为输入 + 输出</span><span>缓存单列</span></InfoTip>);
     const button = screen.getByRole('button', { name: '趋势口径说明' });
     const tip = screen.getByRole('tooltip', { hidden: true });
     expect(button.getAttribute('aria-describedby')).toBe(tip.id);
-    expect(button).toHaveAccessibleDescription('Token 口径为输入 + 输出');
+    expect(button).toHaveAccessibleDescription(/输入 \+ 输出.*缓存单列/);
     expect(tip).not.toBeVisible();
   });
 
