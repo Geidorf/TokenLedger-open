@@ -3548,7 +3548,8 @@ test('disabled settings actions remove the primary affordance and explain the ne
     path.join(process.cwd(), 'src', 'components', 'settings', 'CloudAccountSection.tsx'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(cloud, /aria-describedby=\{firstSyncHintId\}/);
-  assert.match(cloud, /className="settings-action-note" id=\{firstSyncHintId\}/);
+  assert.match(cloud, /<FirstSyncHint id=\{firstSyncHintId\}>/);
+  assert.match(cloud, /className="settings-action-note" id=\{id\}/);
   assert.match(css, /\.primary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);[\s\S]*color: var\(--color-text-tertiary\);/);
   assert.match(css, /\.secondary-inline:disabled \{[\s\S]*background: var\(--color-bg-elevated\);/);
   // 「下一步：」前缀走文案表（英文界面也要有），不再写死在 CSS 的 content 里。
@@ -3695,7 +3696,8 @@ test('top bar segments and icon actions preserve a 44px target (GLB-03)', () => 
   assert.match(sidebar, /className="topbar-status-label" aria-hidden="true"/);
   assert.match(sidebar, /title=\{cloudStatusLabel\}/);
   assert.match(sidebar, /aria-label=\{syncActionAriaLabel\}[\s\S]*data-tooltip=\{syncActionTitle\}/);
-  assert.match(sidebar, /aria-label=\{syncRecoveryAriaLabel\}[\s\S]*data-tooltip=\{syncRecoveryLabel\}/);
+  assert.match(sidebar, /label=\{syncRecoveryLabel\}\s*action=\{syncRecoveryAriaLabel\}/);
+  assert.match(sidebar, /aria-label=\{action\}\s*data-tooltip=\{label\}/);
   assert.match(sidebar, /id="sidebar-sync-recovery-hint"/);
 });
 
