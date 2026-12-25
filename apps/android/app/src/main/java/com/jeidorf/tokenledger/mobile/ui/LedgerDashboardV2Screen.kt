@@ -222,6 +222,7 @@ internal fun LedgerDashboardV2Screen(
     onOpenDay: (String) -> Boolean = { false },
     onOpenTrendBucket: (String, DashboardSection) -> Boolean = { _, _ -> false },
     onReturnFromDay: () -> Unit = {},
+    shownStatsTracker: V2ShownStatsTracker = remember { V2ShownStatsTracker() },
     initialDestination: MobileDestination = MobileDestination.Usage,
     initialInsightPane: InsightPane = InsightPane.Overview,
     initialSettingsVisible: Boolean = false,
@@ -256,7 +257,7 @@ internal fun LedgerDashboardV2Screen(
     }
     LaunchedEffect(dataRetentionKey) { entityScrolledUnder = false }
     // 查询先换、数据后到：屏上放哪一份由它定，上一页的数不拿来充当这一页的。
-    val shownStats = remember { V2ShownStatsTracker() }.frame(
+    val shownStats = shownStatsTracker.frame(
         page = dataRetentionKey,
         query = state.query,
         visible = state.visibleData,

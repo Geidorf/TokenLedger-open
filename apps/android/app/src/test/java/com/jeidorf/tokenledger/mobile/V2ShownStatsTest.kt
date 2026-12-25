@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile
 
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStatsHolder
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStatsTracker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,8 +127,33 @@ class V2ShownStatsTest {
         assertNull(tracker.frame(TOOL, today, null, loading = true).stats)
     }
 
+    @Test
+    fun aScreenRebuiltHalfwayStillKnowsWhichQueryTheOldNumbersAnswer() {
+        val holder = V2ShownStatsHolder()
+        val old = stats(100)
+        holder.trackerFor(ACCOUNT).frame(ROOT, today, old, loading = false)
+        holder.trackerFor(ACCOUNT).frame(ROOT, week, old, loading = true)
+
+        // 读到一半转了屏：重建后的第一帧，手里仍是上一个范围的数。
+        val rebuilt = holder.trackerFor(ACCOUNT).frame(ROOT, week, old, loading = true)
+        assertSame(old, rebuilt.stats)
+        assertTrue(rebuilt.previous)
+        assertEquals(today, rebuilt.query)
+    }
+
+    @Test
+    fun signingOutLeavesNoNumbersForTheNextAccountOrTheNextSignIn() {
+        val holder = V2ShownStatsHolder()
+        holder.trackerFor(ACCOUNT).frame(ROOT, today, stats(100), loading = false)
+
+        assertNull(holder.trackerFor("another-account").frame(ROOT, today, null, loading = true).stats)
+        holder.trackerFor(null)
+        assertNull(holder.trackerFor(ACCOUNT).frame(ROOT, today, null, loading = true).stats)
+    }
+
     private companion object {
         const val ROOT = "dashboard-root:global"
+        const val ACCOUNT = "account"
         const val TOOL = "tool:codex:global"
         const val MODEL = "model:gpt-5:global"
     }

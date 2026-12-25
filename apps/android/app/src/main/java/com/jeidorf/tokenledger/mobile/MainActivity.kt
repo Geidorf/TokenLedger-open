@@ -88,6 +88,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.V2IconSwap
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2LoadingState
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PageMove
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2PrimaryButton
+import com.jeidorf.tokenledger.mobile.ui.foundation.V2ShownStatsHolder
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageBackHandler
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2PageMotion
@@ -104,6 +105,9 @@ class MainActivity : ComponentActivity() {
             this,
             DashboardViewModel.factory(applicationContext)
         )[DashboardViewModel::class.java]
+    }
+    private val shownStats: V2ShownStatsHolder by lazy {
+        ViewModelProvider(this)[V2ShownStatsHolder::class.java]
     }
 
     private var clockReceiverRegistered = false
@@ -179,6 +183,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             TokenLedgerApp(
                                 viewModel = dashboardViewModel,
+                                shownStats = shownStats,
                                 appearance = appearance,
                                 eInkDisplay = eInkDisplay,
                                 forceLandscape = forceLandscape,
@@ -260,6 +265,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TokenLedgerApp(
     viewModel: DashboardViewModel,
+    shownStats: V2ShownStatsHolder,
     appearance: LedgerAppearance,
     eInkDisplay: Boolean,
     forceLandscape: Boolean,
@@ -271,6 +277,7 @@ private fun TokenLedgerApp(
     onAppearanceChange: (LedgerAppearance) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val shownStatsTracker = shownStats.trackerFor(state.session?.userId)
     // 全屏摆件会暂时替换看板组合树。保留看板的 saveable 状态，系统返回后才能回到
     // 原一级目的地、复盘页签和对应的 LazyList 滚动位置。
     val dashboardStateHolder = rememberSaveableStateHolder()
@@ -313,6 +320,7 @@ private fun TokenLedgerApp(
         val leaving = shown != stage
         // 离开途中外面已经是下一屏的状态了（登出后没有会话、看板数据清空），淡出的要是人刚才看到的那一屏。
         @Suppress("NAME_SHADOWING") val state = rememberV2Held(state, keep = leaving)
+        @Suppress("NAME_SHADOWING") val shownStatsTracker = rememberV2Held(shownStatsTracker, keep = leaving)
         val pulled = rememberV2PageBackHandler(
             enabled = shown == AppStage.Standby && !leaving, palette, shown, viewModel::closeLowPowerDisplay
         )
@@ -362,6 +370,7 @@ private fun TokenLedgerApp(
                             onOpenDay = viewModel::openDayDetails,
                             onOpenTrendBucket = viewModel::openTrendBucket,
                             onReturnFromDay = viewModel::returnFromDayDetails,
+                            shownStatsTracker = shownStatsTracker,
                             onMachineChange = { machine ->
                                 if (machine == DashboardQuery.ALL_MACHINES) viewModel.selectMachine(machine)
                                 else viewModel.toggleMachine(machine)

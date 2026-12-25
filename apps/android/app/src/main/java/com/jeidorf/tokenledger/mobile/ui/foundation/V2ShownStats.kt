@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
+import androidx.lifecycle.ViewModel
 import com.jeidorf.tokenledger.mobile.DashboardQuery
 import com.jeidorf.tokenledger.mobile.StatsData
 
@@ -49,5 +50,23 @@ internal class V2ShownStatsTracker {
         if (at < 0) return V2RetainedDataHolder().also { trail += page to it }
         while (trail.lastIndex > at) trail.removeAt(trail.lastIndex)
         return trail[at].second
+    }
+}
+
+/**
+ * [V2ShownStatsTracker] 放在这里，转屏、从待机屏回来时界面重建也不丢。查询和数据都留在 ViewModel 里，
+ * 只有它要重新记的话，重建后的第一帧会把上一个查询的数认成新查询的。
+ * 换了账号、退出登录就换一本新的，不拿上一个账号的数顶着。
+ */
+internal class V2ShownStatsHolder : ViewModel() {
+    private var account: String? = null
+    private var tracker = V2ShownStatsTracker()
+
+    fun trackerFor(account: String?): V2ShownStatsTracker {
+        if (account != this.account) {
+            this.account = account
+            tracker = V2ShownStatsTracker()
+        }
+        return tracker
     }
 }
