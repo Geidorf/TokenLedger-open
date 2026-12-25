@@ -183,6 +183,9 @@ test.describe('画面稳定', () => {
     await page.getByLabel('预算上限').fill('50');
     const add = page.getByRole('button', { name: '添加预算' });
     const reason = page.getByRole('alert').filter({ hasText: '预算设置未保存' });
+    // 等预算读完、页面入场落定再按，量到的才只是这一按引起的。
+    await expect(add).toBeEnabled();
+    await add.scrollIntoViewIfNeeded();
     const seen = await watch(page, () => {
       const form = document.querySelector('[aria-label="预算上限"]')!.closest('form')!;
       return Math.round(form.querySelector('[type="submit"]')!.getBoundingClientRect().top);
