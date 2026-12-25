@@ -133,3 +133,57 @@ fn disabled_sources_keep_their_order_and_authorization_reasons() {
         ]
     );
 }
+
+/// 命令行只读盘：状态栏脚本写得比 last-good 勤，取较新的；关掉 Claude 来源后两份都不读。
+#[test]
+fn saved_claude_quota_takes_the_newer_of_both_files_and_respects_revocation() {
+    let directory = env::temp_dir().join(format!(
+        "tokenledger-saved-claude-{}-{}",
+        std::process::id(),
+        ATOMIC_FILE_COUNTER.fetch_add(1, AtomicOrdering::Relaxed)
+    ));
+    let app = crate::app_paths::AppContext::for_test(directory.clone());
+    let allow = |enabled: bool| {
+        let settings = crate::settings::AppSettings {
+            quota_claude_enabled: enabled,
+            ..Default::default()
+        };
+        crate::settings::save_settings_file(&app, &settings).unwrap();
+    };
+    let now = Utc::now();
+    let observe = |used: f64, minutes_ago: i64| {
+        let at = now - chrono::Duration::minutes(minutes_ago);
+        let input = serde_json::json!({ "rate_limits": { "five_hour": {
+            "used_percentage": used, "resets_at": (now + chrono::Duration::hours(2)).timestamp(),
+        }}});
+        process_claude_statusline_input(input.to_string().as_bytes(), &directory, at).unwrap();
+        at
+    };
+    let keep_as_last_good = |at| {
+        let envelope = claude_envelope_from_app_data(&directory, at);
+        persist_last_good(&directory, CLAUDE_LAST_GOOD_FILE, &envelope, at).unwrap();
+    };
+    let used = || {
+        let providers = get_local_quota_snapshots_only(&app);
+        let window = &providers[0].windows[0];
+        (window.used.unwrap(), window.status)
+    };
+
+    allow(true);
+    keep_as_last_good(observe(40.0, 30));
+    observe(98.0, 1);
+    assert_eq!(used(), (98.0, QuotaWindowStatus::Ok));
+    // 两份都过期：last-good 落盘时写的是「正常」，不能因此压过更新的状态栏读数。
+    observe(97.0, 20);
+    assert_eq!(used(), (97.0, QuotaWindowStatus::Stale));
+    // last-good 更新时用 last-good。
+    keep_as_last_good(observe(50.0, 2));
+    observe(60.0, 10);
+    assert_eq!(used(), (50.0, QuotaWindowStatus::Ok));
+
+    // 撤销授权后文件即使还在也不读。
+    allow(false);
+    assert!(directory.join(CLAUDE_STATUSLINE_FILE).exists());
+    assert!(get_local_quota_snapshots_only(&app).is_empty());
+    let _ = fs::remove_dir_all(directory);
+}

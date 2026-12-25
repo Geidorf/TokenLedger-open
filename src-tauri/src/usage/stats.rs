@@ -1,4 +1,4 @@
-use chrono::{DateTime, Duration, Local, NaiveDateTime};
+use chrono::{DateTime, Duration, Local, NaiveDateTime, Utc};
 use chrono_tz::Tz;
 use serde_json::{json, Value};
 
@@ -303,7 +303,10 @@ pub(super) fn get_local_stats_v2_snapshot_with_entity_at_mode(
     insert_stats_v2_fields(
         &mut stats, &rows, &bounds, &query, &prices, zoned_now, entity,
     );
-    if let Some(freshness) = snapshot.map(|snapshot| &snapshot.freshness) {
+    if let Some(snapshot) = snapshot {
+        let freshness = snapshot
+            .freshness
+            .for_period(bounds.current_start.map(|start| start.with_timezone(&Utc)));
         stats["meta"]["snapshot"] = json!(freshness);
         stats["meta"]["snapshotMessage"] = json!(freshness.text());
     }
@@ -364,7 +367,20 @@ pub(super) fn get_local_stats_v2_snapshot_with_entity_at_mode(
     })
 }
 
+/// 快照停在所查周期开始之前：这段用量没人记过，合计写 `null`，拆分整组去掉，不当成 0。
+fn forget_unknown_usage(stats: &mut Value) {
+    if let Some(summary) = stats["summary"].as_object_mut() {
+        summary.values_mut().for_each(|value| *value = Value::Null);
+    }
+    if let Some(stats) = stats.as_object_mut() {
+        for group in ["tools", "models", "providers"] {
+            stats.remove(group);
+        }
+    }
+}
+
 impl QueryLedger {
+    /// 只读快照里的统计；快照早于本期起点时用量是 `null`，见 `meta.snapshot.coversPeriod`。
     pub(crate) fn stats(
         &self,
         app: &AppContext,
@@ -372,10 +388,18 @@ impl QueryLedger {
         now: DateTime<Local>,
     ) -> Result<Value, String> {
         let query = NormalizedStatsQuery::from_query(query)?;
-        Ok(
-            get_local_stats_v2_snapshot_with_entity_at_mode(app, query, None, now, Some(self))?
-                .stats,
-        )
+        let read =
+            get_local_stats_v2_snapshot_with_entity_at_mode(app, query, None, now, Some(self))?;
+        let mut stats = read.stats;
+        let start = read.bounds.current_start;
+        if self
+            .freshness
+            .for_period(start.map(|start| start.with_timezone(&Utc)))
+            .period_is_unknown()
+        {
+            forget_unknown_usage(&mut stats);
+        }
+        Ok(stats)
     }
 }
 

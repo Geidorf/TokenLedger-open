@@ -12,6 +12,11 @@ pub(crate) struct QueryLedger {
     pub(super) gateway: bool,
 }
 
+pub(crate) struct RecordedNames {
+    pub(crate) tools: Vec<String>,
+    pub(crate) models: Vec<String>,
+}
+
 impl QueryLedger {
     pub(crate) fn open(app: &AppContext) -> Result<Self, String> {
         let (connection, freshness, gateway) =
@@ -23,5 +28,24 @@ impl QueryLedger {
             freshness,
             gateway,
         })
+    }
+
+    /// 账本里出现过的 Agent 与模型，写法与账本里相同，按名称排序。
+    pub(crate) fn recorded_names(&self) -> Result<RecordedNames, String> {
+        let distinct = |column: &str| {
+            self.connection
+                .prepare(&format!(
+                    "SELECT DISTINCT {column} FROM token_logs ORDER BY 1"
+                ))?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()
+        };
+        let read = || {
+            Ok(RecordedNames {
+                tools: distinct("tool")?,
+                models: distinct("model")?,
+            })
+        };
+        read().map_err(|error: rusqlite::Error| error.to_string())
     }
 }

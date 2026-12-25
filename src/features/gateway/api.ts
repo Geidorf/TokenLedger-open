@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppSettings } from '../../types';
-import type { AgentApplyResult, AgentInspection, AgentPreview, AgentRestoreResult, CodexInspection, CoolingMember, GatewayStatus, HealthReport, LedgerRecord, ProbeSettings, ProviderRecord, ProviderView, RequestLogPage, RequestLogQuery, RouteDecision, RoutingGroup } from './types';
+import type { AgentApplyResult, AgentInspection, AgentPreview, AgentRestoreResult, CodexInspection, CoolingMember, GatewayPortChange, GatewayStatus, HealthReport, LedgerRecord, ProbeSettings, ProviderRecord, ProviderView, RequestLogPage, RequestLogQuery, RouteDecision, RoutingGroup } from './types';
 
 export const gatewayStatus = () => invoke<GatewayStatus>('gateway_status');
 
@@ -11,8 +11,14 @@ export const setModelAccess = (enabled: boolean) => invoke<AppSettings>('gateway
 export const setGatewayPaused = (paused: boolean) =>
   invoke<AppSettings>('gateway_set_paused', { paused });
 
-/** 改端口：落盘并重启监听，返回落盘后的设置（`gateway_port` 即实际端口）；被占用时抛错。 */
-export const setGatewayPort = (port: number) => invoke<AppSettings>('gateway_set_port', { port });
+/** 改端口：落盘、重启监听，并把已接管的 Agent 换到新地址；被占用时抛错。同一端口再存一次会重试没换成的。 */
+export const setGatewayPort = (port: number) => invoke<GatewayPortChange>('gateway_set_port', { port });
+
+/** 已接手原生侧发来的退出询问；不应答它会自己退出。 */
+export const quitPromptReady = () => invoke<void>('app_quit_prompt_ready');
+
+/** 立即退出应用。 */
+export const quitApp = () => invoke<void>('app_quit');
 
 /** 把仍有网关备份清单的 Agent 配置恢复原样，返回恢复的个数。 */
 export const restoreConnectedAgents = () => invoke<number>('gateway_restore_connected_agents');

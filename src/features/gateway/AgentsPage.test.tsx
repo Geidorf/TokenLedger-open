@@ -63,6 +63,12 @@ describe('AgentsPage', () => {
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ tone: 'danger' }));
   });
 
+  it('改端口后没跟上的配置标出来，不冒充正常', async () => {
+    const adapter = makeAdapter({ ...base, pointsToGateway: true, addressOutdated: true, model: 'group/coding' });
+    render(<AgentsPage onNotify={vi.fn()} onConfirm={vi.fn()} supported={[adapter]} pending={[]} />);
+    expect(await screen.findByText('还是旧端口')).toBeInTheDocument();
+  });
+
   it('取消确认不恢复；未支持的 Agent 显示即将支持', async () => {
     const adapter = makeAdapter({ ...base, backup: { createdAt: 'x', originalExisted: true, restorableWithoutForce: true } });
     render(<AgentsPage onNotify={vi.fn()} onConfirm={vi.fn().mockResolvedValue(false)} supported={[adapter]} pending={[{ id: 'gemini-cli', name: 'Gemini CLI', icon: null, monogram: 'GM', note: '' }]} />);

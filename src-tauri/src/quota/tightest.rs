@@ -5,8 +5,8 @@ use std::sync::{Mutex, OnceLock};
 
 use chrono::{DateTime, Utc};
 
-use super::alerts::{fresh_percent_reading, source_name, window_name};
-use super::{QuotaProviderEnvelope, QuotaStatus, QuotaWindowSnapshot};
+use super::alerts::{fresh_percent_reading, percent_reading, source_name, window_name};
+use super::{QuotaProviderEnvelope, QuotaStatus, QuotaWindowSnapshot, QuotaWindowStatus};
 use crate::poisoned_lock;
 
 /// 公司额度来源只看「今日」「本月」两条，与看板和挂件同一组（Key 日额度不在桌面展示）。
@@ -52,6 +52,77 @@ pub(crate) struct TightestQuota {
     pub(crate) window: String,
 }
 
+/// 参与挑选的窗口：公司来源只看固定两条，其余全看。
+fn offered_windows(provider: &QuotaProviderEnvelope) -> impl Iterator<Item = &QuotaWindowSnapshot> {
+    let company = provider.provider_id.starts_with(COMPANY_PROVIDER_PREFIX);
+    provider
+        .windows
+        .iter()
+        .filter(move |window| !company || COMPANY_WINDOWS.contains(&window.window_id.as_str()))
+}
+
+/// 已经过期的额度读数：现在还剩多少未知，只能说最后一次看到什么。
+pub(crate) struct ExpiredReading<'a> {
+    pub(crate) provider: &'a QuotaProviderEnvelope,
+    pub(crate) window: &'a QuotaWindowSnapshot,
+    pub(crate) remaining: u8,
+    pub(crate) observed_at: DateTime<Utc>,
+    /// 给人看的名字，与提醒、托盘相同。
+    pub(crate) label: String,
+}
+
+/// 读到过、但现在一条新鲜百分比窗口都没有的来源，每个来源一条：先取还没到重置时间的，
+/// 再取最近读到的，同一次读数里取剩余最少的。
+pub(crate) fn expired_readings(
+    providers: &[QuotaProviderEnvelope],
+    now: DateTime<Utc>,
+) -> Vec<ExpiredReading<'_>> {
+    providers
+        .iter()
+        .filter(|provider| matches!(provider.status, QuotaStatus::Ok | QuotaStatus::Stale))
+        .filter(|provider| {
+            offered_windows(provider).all(|window| fresh_percent_reading(window, now).is_none())
+        })
+        .filter_map(|provider| {
+            offered_windows(provider)
+                .filter(|window| {
+                    matches!(
+                        window.status,
+                        QuotaWindowStatus::Ok | QuotaWindowStatus::Stale
+                    )
+                })
+                .filter_map(|window| {
+                    let remaining = percent_reading(window)?;
+                    let time = |value: &str| {
+                        DateTime::parse_from_rfc3339(value)
+                            .ok()
+                            .map(|time| time.with_timezone(&Utc))
+                    };
+                    let observed_at = time(&window.observed_at)?;
+                    let was_reset = window
+                        .resets_at
+                        .as_deref()
+                        .and_then(time)
+                        .is_some_and(|at| at <= now);
+                    let order = (was_reset, std::cmp::Reverse(observed_at), remaining);
+                    Some((order, window, remaining, observed_at))
+                })
+                .min_by_key(|(order, ..)| *order)
+                .map(|(_, window, remaining, observed_at)| ExpiredReading {
+                    provider,
+                    window,
+                    remaining,
+                    observed_at,
+                    label: format!(
+                        "{} {}",
+                        source_name(provider, providers),
+                        window_name(window)
+                    ),
+                })
+        })
+        .collect()
+}
+
 /// 按「可用比例升序、同比例重置更早者优先」挑第一条，与 `collectQuotaHighlights` 同一排序。
 /// 托盘、命令行与 MCP 都从这里挑，所以说的总是同一条窗口。
 pub(crate) fn tightest_window(
@@ -62,16 +133,7 @@ pub(crate) fn tightest_window(
         .iter()
         // 与 `collectQuotaHighlights` 一致：部分窗口过期时整条来源标 Stale，但新鲜窗口仍要算，逐窗口交给 fresh_percent_reading 过滤。
         .filter(|provider| matches!(provider.status, QuotaStatus::Ok | QuotaStatus::Stale))
-        .flat_map(|provider| {
-            let company = provider.provider_id.starts_with(COMPANY_PROVIDER_PREFIX);
-            provider
-                .windows
-                .iter()
-                .filter(move |window| {
-                    !company || COMPANY_WINDOWS.contains(&window.window_id.as_str())
-                })
-                .map(move |window| (provider, window))
-        })
+        .flat_map(|provider| offered_windows(provider).map(move |window| (provider, window)))
         .filter_map(|(provider, window)| {
             let (remaining, resets_at) = fresh_percent_reading(window, now)?;
             let resets_at = resets_at.unwrap_or(DateTime::<Utc>::MAX_UTC);
@@ -104,9 +166,7 @@ pub(crate) fn current_tightest_quota() -> Option<TightestQuota> {
 mod tests {
     use super::*;
     use crate::quota::local_providers::account_suffix;
-    use crate::quota::{
-        QuotaCapability, QuotaMode, QuotaScope, QuotaSource, QuotaUnit, QuotaWindowStatus,
-    };
+    use crate::quota::{QuotaCapability, QuotaMode, QuotaScope, QuotaSource, QuotaUnit};
 
     fn now() -> DateTime<Utc> {
         DateTime::parse_from_rfc3339("2026-10-24T03:00:00Z")

@@ -24,10 +24,10 @@
     },
     {
       "file": "src-tauri/src/db.rs",
-      "statement": "DELETE FROM token_logs WHERE tool = 'codex' AND (machine_id = ?1 OR machine_id = '') AND session_id IN (SELECT session_id FROM temp.codex_rebuild_session_ids)",
+      "statement": "DELETE FROM token_logs WHERE tool = 'codex' AND (machine_id = ?1 OR machine_id = '') AND session_id IN (SELECT session_id FROM temp.codex_rebuild_session_ids) AND timestamp >= ?2",
       "count": 1,
       "kind": "rebuilt-in-transaction",
-      "reason": "Staged Codex rebuild (schema v9): only sessions the completed rescan can rebuild are replaced, in the transaction that writes the new rows; orphan rows without source files stay."
+      "reason": "Staged Codex rebuild (schema v9): only sessions the completed rescan can rebuild are replaced, in the transaction that writes the new rows; orphan rows without source files stay, and so do rows from before a clean-up date (they were restored from a backup)."
     },
     {
       "file": "src-tauri/src/ledger_maintenance.rs",

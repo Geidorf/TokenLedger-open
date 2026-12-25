@@ -47,12 +47,13 @@ import { mockWallpaperPreview } from './devMockWallpaperPreview';
 import { SESSION_DETAIL_FIXTURE_ID, sessionDetailFixtureRows } from './devMockSessionDetail';
 import { attachE2eHarness, resolveE2eOverride, e2eHold, e2eInitialModelAccess } from './devMockE2e';
 import type { BudgetRule, BudgetSettings } from './utils/contracts/budget';
+import type { LocalBackupHold } from './components/settings/LocalBackupCard';
 
 const MOCK_BACKUP_DIR = '~/Documents/TokenLedger Backups';
 let mockBackupAuto = {
   enabled: false, dir: MOCK_BACKUP_DIR, intervalHours: 24, keep: 7,
   lastRunAt: null as string | null, lastFile: null as string | null, lastError: null as string | null,
-  hasPassphrase: false, nextDue: null as string | null,
+  hasPassphrase: false, nextDue: null as string | null, hold: null as LocalBackupHold | null,
 };
 
 // Fixed local wall-clock time keeps visual review, range boundaries and screenshots deterministic.
@@ -1098,6 +1099,8 @@ export interface MockBehaviorProjectOptions {
    * and a filter fails with `project_dimension_unavailable`.
    */
   unreadable?: boolean;
+  /** The request's optional `sessionSort`; anything but `cost` ranks by tokens. */
+  sessionSort?: unknown;
 }
 
 // Browser preview uses the same mock ledger rows as the dashboard. The native
@@ -1251,7 +1254,10 @@ export function behaviorAnalysisForQuery(
   for (const session of sessions.values()) {
     if (session.place) totalsFor(session.place).sessionCount += 1;
   }
-  const orderedSessions = [...sessions.values()].sort((a, b) => b.tokens - a.tokens
+  const sessionSort = projectOptions.sessionSort === 'cost' ? 'cost' : 'tokens';
+  const byCost = (a: MockBehaviorSession, b: MockBehaviorSession) => (a.cost === null || b.cost === null
+    ? Number(a.cost === null) - Number(b.cost === null) : b.cost - a.cost);
+  const orderedSessions = [...sessions.values()].sort((a, b) => (sessionSort === 'cost' && byCost(a, b)) || b.tokens - a.tokens
     || compareMockCodeUnits(a.tool, b.tool) || compareMockCodeUnits(a.id, b.id));
   const requestSizes = [...modelSizes.entries()].map(([model, values]) => {
     const sorted = values.sort((a, b) => a - b);
@@ -1274,7 +1280,7 @@ export function behaviorAnalysisForQuery(
       timezone: query.timezone, recordCount: rows.length,
       firstRecordAt: oldestRow ? formatMockWallTimestamp(mockWallClock(new Date(oldestRow.timestamp), timeZone)) : null,
       lastRecordAt: newestRow ? formatMockWallTimestamp(mockWallClock(new Date(newestRow.timestamp), timeZone)) : null,
-      sessionLimit: 100, sessionsTruncated: orderedSessions.length > 100,
+      sessionLimit: 100, sessionsTruncated: orderedSessions.length > 100, sessionSort,
       rangeDayLimit: MOCK_BEHAVIOR_RANGE_DAY_LIMIT, rangeTruncated, ...(projectUnreadable ? {} : { projectDimension }) },
     summary: { tokens: inputTokens + outputTokens, inputTokens, outputTokens, cachedTokens,
       requests: rows.length, activeDays: activeDays.size, toolCount: tools.size,
@@ -2157,7 +2163,7 @@ export function installDevMockTauri() {
           throw new Error('端口必须大于等于 1024');
         }
         mockSettings = { ...mockSettings, gateway_port: port };
-        return mockSettings;
+        return { settings: mockSettings, agents: [] };
       }
       case 'gateway_set_paused':
         mockSettings = { ...mockSettings, gateway_paused: Boolean(payload.paused) };
@@ -2420,6 +2426,7 @@ export function installDevMockTauri() {
             index: projectState === 'unavailable' ? undefined : mockProjectIndex(projectState, ledger),
             projects: payload.projects,
             unreadable: projectState === 'unavailable',
+            sessionSort: payload.sessionSort,
           });
         } catch (cause) {
           // The native command rejects with the bare error code.
@@ -2494,15 +2501,18 @@ export function installDevMockTauri() {
       }
       case 'save_cloud_config':
         return { message: 'Supabase 配置已保存' };
-      case 'export_db_csv':
-        return { message: '已导出 CSV', path: 'dev/tokenledger-export.csv' };
       case 'export_usage_csv': {
-        const content = typeof payload.content === 'string' ? payload.content : '';
-        const rows = Math.max(0, content.split('\n').filter(Boolean).length - 1);
-        return { message: `已导出 ${rows} 条记录`, path: 'dev/tokenledger_requests.csv' };
+        const query = (payload.query ?? {}) as { range?: string; start?: string; end?: string };
+        const label = query.range === 'custom' ? `${query.start}_${query.end}` : query.range === 'all' ? 'all' : new Date().toLocaleDateString('sv');
+        const fileName = `tokenledger-records-${label}.csv`;
+        return { fileName, path: `/home/dev/Downloads/${fileName}`, records: 1240 };
       }
+      case 'reveal_exported_file':
+        return null;
       case 'reset_local_sync':
         return { message: '同步状态已重置' };
+      case 'preview_cleanup_db':
+        return { affected: 1_204, total: 48_210 };
       case 'cleanup_db': {
         const beforeDate = typeof payload.beforeDate === 'string' ? payload.beforeDate : '未知日期';
         return { message: `已清理 ${beforeDate} 之前的记录` };
@@ -2624,7 +2634,13 @@ export function installDevMockTauri() {
         return { imported: peerIds, keysSaved: peerIds.length, skipped: [] };
       }
       case 'local_backup_status':
-        return { defaultDir: MOCK_BACKUP_DIR, auto: mockBackupAuto, repair: null };
+        return { defaultDir: MOCK_BACKUP_DIR, auto: mockBackupAuto };
+      case 'local_backup_repair_notice':
+      case 'local_backup_dismiss_repair':
+        return null;
+      case 'local_backup_resume_pruning':
+        mockBackupAuto = { ...mockBackupAuto, hold: null };
+        return mockBackupAuto;
       case 'local_backup_export': {
         const name = `TokenLedger-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}.tlbackup`;
         return { path: `${MOCK_BACKUP_DIR}/${name}`, bytes: 2_310_144, ledgerRows: 48_210, gatewayRequests: 1_904, providers: 3, routingGroups: 2 };
@@ -2637,8 +2653,8 @@ export function installDevMockTauri() {
       case 'local_backup_preview':
         return {
           digest: 'mock-digest', created: '2026-10-23T01:00:00Z', appVersion: '2.0.0', machine: 'old-laptop', sameMachine: false, gatewayRequestsRestorable: false,
-          ledger: { total: 48_210, new: 46_977, known: 1_233, otherComputerPending: 0, first: '2025-11-02 09:14:00', last: '2026-10-23 08:59:41' },
-          gatewayRequests: { total: 1_904, new: 1_904, known: 0, otherComputerPending: 0, first: '2026-09-01T02:00:00Z', last: '2026-10-23T00:58:00Z' },
+          ledger: { total: 48_210, new: 46_977, known: 1_233, otherComputerPending: 0, cleanedUp: 0, first: '2025-11-02 09:14:00', last: '2026-10-23 08:59:41' },
+          gatewayRequests: { total: 1_904, new: 1_904, known: 0, otherComputerPending: 0, cleanedUp: 0, first: '2026-09-01T02:00:00Z', last: '2026-10-23T00:58:00Z' },
           providers: [
             { id: 'deepseek', name: 'DeepSeek', status: 'new' },
             { id: 'openrouter', name: 'OpenRouter', status: 'differs' },
@@ -2647,13 +2663,14 @@ export function installDevMockTauri() {
           providersWithoutKey: ['deepseek', 'openrouter'],
           routingGroups: [{ id: 'coding', name: 'coding', status: 'new' }, { id: 'cheap', name: 'cheap', status: 'new' }],
           budgets: [{ id: 'daily-cost', name: 'daily-cost', status: 'new' }],
-          settings: 'differs', prices: 'same', quotaAlerts: 'differs',
+          settings: 'differs', settingDiffs: { changedHere: 2, untouchedHere: 5 }, prices: 'same',
+          quotaAlerts: 'differs', quotaAlertDiffs: { changedHere: 0, untouchedHere: 1 }, fillUntouched: true,
         };
       case 'local_backup_apply':
         return {
           snapshot: '<app data>/backups/pre-restore-20261024-123000-000', ledgerAdded: 46_977, gatewayAdded: 1_904,
           providersAdded: 1, providersReplaced: 0, providersNeedKey: ['deepseek'], groupsAdded: 2, groupsReplaced: 0, groupsSkipped: [],
-          budgetsAdded: 1, budgetsReplaced: 0, settingsRestored: true, pricesRestored: false, quotaAlertsRestored: true, restartSuggested: true,
+          budgetsAdded: 1, budgetsReplaced: 0, settings: { changed: 5, kept: 2 }, pricesRestored: false, quotaAlerts: { changed: 1, kept: 0 }, restartSuggested: true,
         };
       case 'local_backup_save_auto': {
         const input = (payload.input ?? {}) as Record<string, unknown>;
@@ -2679,6 +2696,8 @@ export function installDevMockTauri() {
       case 'local_backup_db_repair':
         return null;
       case 'local_backup_quit':
+      case 'app_quit':
+      case 'app_quit_prompt_ready':
         return null;
       default: {
         const gatewayResult = handleGatewayMock(cmd, payload);

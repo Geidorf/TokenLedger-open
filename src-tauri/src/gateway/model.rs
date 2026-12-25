@@ -31,6 +31,22 @@ pub struct GatewayStatus {
     pub max_active_requests: usize,
 }
 
+/// 改端口的结果：落盘后的设置，以及跟着换了地址（或没换成）的 Agent。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GatewayPortChange {
+    pub settings: crate::settings::AppSettings,
+    pub agents: Vec<AgentReaddress>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentReaddress {
+    pub agent: String,
+    /// 没换成的原因；`None` 是换好了。
+    pub error: Option<String>,
+}
+
 /// Read-only routing view for the live routing stage in the widget windows.
 /// Carries only what the stage draws: no session ids, error bodies, decision
 /// details, token counts or endpoints.

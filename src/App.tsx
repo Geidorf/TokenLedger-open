@@ -4,6 +4,7 @@ import { t, useLang } from './i18n';
 import { reportError } from './utils/reportError';
 
 import { AppHeader } from './components/AppHeader';
+import { LedgerRebuiltNotice } from './components/LedgerRebuiltNotice';
 import { DashboardTab, dashboardQueryIdentity } from './components/DashboardTab';
 import { BehaviorAnalysisView } from './components/BehaviorAnalysisView';
 import { UsagePage } from './components/usage/UsagePage';
@@ -27,6 +28,7 @@ import {
   BusyState,
   isModelTab,
   Tab,
+  ToastAction,
   ToastMessage,
   ToastType,
   UsageDetailsResponse,
@@ -41,6 +43,7 @@ import { useQuota } from './hooks/useQuota';
 import { useSettings } from './hooks/useSettings';
 import { usePriceEditor } from './hooks/usePriceEditor';
 import { useDataMaintenance } from './hooks/useDataMaintenance';
+import { announceUsageCsv } from './hooks/usageCsvExport';
 import { useTokenMode } from './hooks/useTokenMode';
 import { useAppVersion } from './hooks/useAppVersion';
 import { EMPTY_DETAIL_FILTERS, useUsageDetails } from './hooks/useUsageDetails';
@@ -62,6 +65,7 @@ const EntityDashboardModal = lazy(() => import('./components/EntityDashboardModa
 const SessionDetailPage = lazy(() => import('./features/sessionDetail/SessionDetailPage'));
 const LiveWallpaperView = lazy(() => import('./components/LiveWallpaperView').then((module) => ({ default: module.LiveWallpaperView })));
 const LogsTable = lazy(() => import('./components/LogsTable'));
+const GatewayQuitGuard = lazy(() => import('./features/gateway/GatewayQuitGuard'));
 const ModelWorkspaceContent = lazy(() => import('./features/gateway/ModelWorkspace'));
 const ModelWorkspaceHeader = lazy(() => import('./features/gateway/ModelWorkspace').then((module) => ({ default: module.ModelWorkspaceHeader })));
 const SettingsTab = lazy(() => import('./components/SettingsTab'));
@@ -128,9 +132,9 @@ function MainApp() {
   const [toastPaused, setToastPaused] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null);
   const confirmationResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
-  const showMessage = useCallback((type: ToastType, text: string, options?: { transient?: boolean }) => {
+  const showMessage = useCallback((type: ToastType, text: string, options?: { transient?: boolean; action?: ToastAction }) => {
     const id = ++toastSeqRef.current;
-    setToastQueue((current) => enqueueToast(current, { id, type, text, transient: options?.transient }));
+    setToastQueue((current) => enqueueToast(current, { id, type, text, transient: options?.transient, action: options?.action }));
   }, []);
   const setToastMessage = useCallback((next: ToastMessage | null) => {
     if (!next) {
@@ -227,7 +231,7 @@ function MainApp() {
 
   const reloadStats = () => statsHook.loadStats();
   const prices = usePriceEditor({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats });
-  const maintenance = useDataMaintenance({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats });
+  const maintenance = useDataMaintenance({ showMessage, confirm: requestConfirmation, setBusy, loadStats: reloadStats, currentTimezone });
   const { showTotalTokens, toggleTokenMode } = useTokenMode();
   const appVersion = useAppVersion();
 
@@ -243,11 +247,11 @@ function MainApp() {
   // 4. Stats Hook. Declared before the detail hooks so they can consume its
   // real query context; the detail/entity callbacks useStats needs from them
   // are forwarded through refs to break the declaration cycle.
-  const loadDetailsRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const refreshDetailsRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const setDetailFiltersRef = useRef<React.Dispatch<React.SetStateAction<DetailFilters>>>(() => {});
   const setDetailsRef = useRef<React.Dispatch<React.SetStateAction<UsageDetailsResponse | null>>>(() => {});
   const setEntitySelectionRef = useRef<React.Dispatch<React.SetStateAction<EntitySelection | null>>>(() => {});
-  const forwardLoadDetails = useCallback(() => loadDetailsRef.current(), []);
+  const forwardRefreshDetails = useCallback(() => refreshDetailsRef.current(), []);
   const forwardSetDetailFilters = useCallback<React.Dispatch<React.SetStateAction<DetailFilters>>>(
     (value) => setDetailFiltersRef.current(value),
     [],
@@ -273,7 +277,7 @@ function MainApp() {
     loadQuotaSyncStatus: quota.loadQuotaSyncStatus,
     loadSettings: async () => { await settings.loadSettings(); },
     activeTab,
-    loadDetails: forwardLoadDetails,
+    refreshDetails: forwardRefreshDetails,
     setDetailFilters: forwardSetDetailFilters,
     setDetails: forwardSetDetails,
     setEntitySelection: forwardSetEntitySelection,
@@ -361,7 +365,7 @@ function MainApp() {
 
   // Keep the forwarders pointed at the latest hook instances.
   useEffect(() => {
-    loadDetailsRef.current = usageDetails.loadDetails;
+    refreshDetailsRef.current = usageDetails.refreshDetails;
     setDetailFiltersRef.current = usageDetails.setDetailFilters;
     setDetailsRef.current = usageDetails.setDetails;
     setEntitySelectionRef.current = entityDashboard.setEntitySelection;
@@ -402,6 +406,8 @@ function MainApp() {
   // rather than the stats object so periodic stats refreshes don't reset the
   // user's pagination position.
   const cloudDetailsCapable = hasCloudCapability(statsHook.stats, 'detailPagination');
+  // 只有云端明细要等统计；别的时候后台刷新统计失败，不该清掉正在看的明细。
+  const detailsBlockedBy = statsHook.dataScope === 'cloud' && !cloudDetailsCapable ? statsHook.statsError : '';
   useEffect(() => {
     if (activeTab !== 'logs') return;
     void usageDetails.loadDetails();
@@ -417,7 +423,7 @@ function MainApp() {
     // 云端 stats 从「未到达」转为「失败」时 cloudDetailsCapable 两端都是 false，
     // 不会变化；没有这一项，明细会一直卡在“读取中”，看不到真实错误也没有重试
     // 入口（T10.180 独立评审 P2-1）。
-    statsHook.statsError,
+    detailsBlockedBy,
   ]);
 
   useEffect(() => {
@@ -436,7 +442,7 @@ function MainApp() {
     const activeId = message.id;
     const timer = window.setTimeout(() => {
       setToastQueue((current) => dismissActiveToast(current, activeId));
-    }, toastAutoDismissMs(message.type));
+    }, toastAutoDismissMs(message));
     return () => window.clearTimeout(timer);
   }, [message, toastPaused]);
 
@@ -630,6 +636,7 @@ function MainApp() {
         />}
         <ToastRegion message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message?.id)} onPauseChange={setToastPaused} />
         <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
+          {activeTab === 'dashboard' && <LedgerRebuiltNotice onOpenBackup={() => openSettings('settings-backup')} />}
           {isUsageTab(activeTab) && (
             <UsagePage
               sub={usageSubForTab(activeTab) ?? 'overview'}
@@ -723,6 +730,8 @@ function MainApp() {
                   onClearFilters={() => usageDetails.setDetailFilters(EMPTY_DETAIL_FILTERS)}
                   onRetry={() => void usageDetails.loadDetails()}
                   onLoadMore={() => void usageDetails.loadDetails(usageDetails.details?.nextCursor || null, true)}
+                  update={usageDetails.detailsUpdate}
+                  onApplyUpdate={usageDetails.applyDetailsUpdate}
                   onOpenEntity={entityDashboard.openEntity}
                   dayDrill={dayDrill.dayDrill ? dayDrillCopy(dayDrill.dayDrill) : null}
                   onReturnFromDayDrill={dayDrill.returnFromDayDrill}
@@ -733,7 +742,7 @@ function MainApp() {
                   exporting={usageDetails.detailsExporting}
                   onExportCsv={() => {
                     usageDetails.exportDetailsCsv()
-                      .then((result) => showMessage('success', `${result.message} → ${result.path}`))
+                      .then((file) => announceUsageCsv(showMessage, file))
                       .catch((err) => showMessage('error', t('app.error.exportCsv', { error: errorMessage(err) })));
                   }}
                 />
@@ -829,6 +838,7 @@ function MainApp() {
                   onNotify: (text) => showMessage('error', text),
                   // 运行时三件套要区分「已保存/已恢复」与「失败」，否则成功也弹红条。
                   onNotifyResult: (type, text) => showMessage(type, text),
+                  quitProtection: { value: settings.appSettings.gateway_quit_protection, onChange: (value) => settings.updateSetting('gateway_quit_protection', value) },
                 }}
                 settingsAnchor={settingsAnchor}
                 onSettingsAnchorHandled={() => setSettingsAnchor(null)}
@@ -992,6 +1002,7 @@ function MainApp() {
           />
         )}
       </Suspense>
+      <Suspense fallback={null}><GatewayQuitGuard onNotify={(text) => showMessage('error', text)} /></Suspense>
       <FirstRunGuide
         facts={{
           totalRecords: localRecordCount,

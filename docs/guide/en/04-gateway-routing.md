@@ -14,7 +14,7 @@ All of TokenLedger's usage tracking works without the gateway. If you already ma
 
 **Settings › Model access (模型接入) › Main switch**. Once it is on, the Agents, Providers, Gateway and Routing pages appear in the top bar. The usual order is Providers, then Agents, then Routing.
 
-When you turn model access off while some agents still point at the local gateway, TokenLedger lists them and offers "Restore original configs and turn off" so those agents keep working.
+When you turn model access off while some agents still point at the local gateway, TokenLedger lists them and offers "Restore original configs and turn off" so those agents keep working. [Pausing and quitting](#pause-change-the-port-quit) ask the same way.
 
 ## Providers
 
@@ -63,6 +63,14 @@ Lists the agents on this computer that can use the gateway (Codex, Claude Code, 
 
 The gateway only listens on the local address, so other computers on your network cannot reach it. If the port is taken, the Gateway page shows the error.
 
+### Pause, change the port, quit
+
+Under **Settings › Model access › Gateway runtime**:
+
+- **Pause temporarily**: the gateway stops while the main switch stays on, and the Gateway page says "Paused". If agents are using it, they are listed first and you choose "Pause only" (they work again when you resume) or "Restore and pause".
+- **Listen port**: agents that TokenLedger connected move to the new address with it; anything you edited yourself is left alone. Reopen sessions that are already running. If one can't be updated, you are told which and why; press **Save port** again to retry. The Agents page also marks it "Old port". Addresses you filled in through **Manual setup** are yours to change.
+- **When quitting the app**: quitting stops the gateway too. By default you are asked first; you can choose "Restore configs, then quit" or "Just quit" instead. Shutting down or signing out never asks.
+
 **No double counting**: a request can show up both in the agent's own log and in the gateway ledger. TokenLedger merges the two on this computer by time window and counts it once.
 
 ## Routing
@@ -93,7 +101,9 @@ You can also:
 - **Add rules**, such as "request has images → prefer a vision model" or "input over 120,000 characters → prefer a long-context model". A matching rule goes first; if that member fails, the strategy continues.
 - **Keep sessions** on the same member for a while (for example 1 hour), which helps hit the provider's cache.
 - **Nest** groups: a routing group can be a member of another. Cycles are rejected.
-- **Cool down** failing members: after a failure (for example, rate limiting) a member is skipped for 30 seconds, longer after repeated failures, up to 5 minutes, and comes back after that or once it answers again. Cards mark members that are cooling down.
+- **Automatic failover**: the next member is tried when one can't be reached, is rate limited (429), has an error (5xx), rejects the key (401/403), is out of balance (402), doesn't have the model (404), or returns something that isn't a model result (for example, a relay answering with a web page). Problems with the request itself (400, 413, 422 and so on) don't switch; the agent gets that answer as is. An answer that breaks off after it has started doesn't switch either.
+- **Cool down**: a failed member moves to the end of the line for a while. Rate limits and errors start at 30 seconds and grow with repeated failures, or last as long as the provider asks for, up to 5 minutes. Problems that waiting won't fix (bad key, no balance, missing model, web page) go straight to 5 minutes. The member comes back after that, once it answers again, or when you change that provider's settings or key. Cards mark members that are cooling down.
+- When **every member fails**, the error lists why each one didn't work.
 - Use the switch on a group's card to pause the whole group.
 - The dot before each member is its provider's [health](#health). Nested-group members have no dot.
 

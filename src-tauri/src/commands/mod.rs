@@ -12,7 +12,8 @@ use crate::cloud_session::{
     supabase_sign_up_impl, AuthRequest, CloudConfig,
 };
 use crate::cloud_stats::{
-    get_cached_stats_query_impl, get_entity_dashboard_for_scope, get_usage_details_for_scope,
+    export_usage_csv_for_scope, get_cached_stats_query_impl, get_entity_dashboard_for_scope,
+    get_usage_details_for_scope,
 };
 use crate::cloud_sync::{background_sync_to_supabase_impl, sync_to_supabase_impl};
 use crate::device_identity::local_machine_id;
@@ -23,8 +24,8 @@ use crate::pricing::{
 use crate::quota::claude_setup;
 use crate::settings;
 use crate::usage::{
-    export_db_csv_impl, export_usage_csv_impl, get_db_info_impl, get_local_behavior_analysis_impl,
-    EntityDashboardQuery, LocalStatsQuery, UsageDetailsQuery,
+    get_db_info_impl, get_local_behavior_analysis_impl, EntityDashboardQuery, LocalStatsQuery,
+    SessionSort, UsageDetailsQuery,
 };
 use crate::wallpaper_update::{cleanup_history_files_strict, perform_wallpaper_update};
 use crate::{account_sign_out, ledger_maintenance, ledger_scan};
@@ -330,25 +331,32 @@ pub async fn get_db_info(state: tauri::State<'_, Arc<AppContext>>) -> Result<Val
         .map_err(|error| format!("get_db_info task panicked: {error}"))?
 }
 
-#[tauri::command]
-pub async fn export_db_csv(state: tauri::State<'_, Arc<AppContext>>) -> Result<Value, String> {
-    let app = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || export_db_csv_impl(&app))
-        .await
-        .map_err(|error| format!("export_db_csv task panicked: {error}"))?
-}
-
-/// 用量 · 请求的「导出 CSV」：正文由前端按当前筛选逐页取完后生成（本地与云端同一条路径），
-/// 这里只负责写到应用数据目录下的固定文件名，前端给不了路径。
+/// 导出 CSV：设置页发「全部」，明细页发列表当前的查询。存到哪里由后端决定，前端给不了路径。
 #[tauri::command]
 pub async fn export_usage_csv(
     state: tauri::State<'_, Arc<AppContext>>,
-    content: String,
+    query: UsageDetailsQuery,
+) -> Result<Value, String> {
+    export_usage_csv_for_scope(state.inner().clone(), query).await
+}
+
+/// 打开导出文件所在的文件夹；`path` 只能是本次运行里导出过的文件。
+#[tauri::command]
+pub fn reveal_exported_file(path: std::path::PathBuf) -> Result<(), String> {
+    crate::export_files::reveal(&path)
+}
+
+#[tauri::command]
+pub async fn preview_cleanup_db(
+    state: tauri::State<'_, Arc<AppContext>>,
+    before_date: String,
 ) -> Result<Value, String> {
     let app = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || export_usage_csv_impl(&app, &content))
-        .await
-        .map_err(|error| format!("export_usage_csv task panicked: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        ledger_maintenance::cleanup_preview_impl(&app, &before_date)
+    })
+    .await
+    .map_err(|error| format!("preview_cleanup_db task panicked: {error}"))?
 }
 
 #[tauri::command]
@@ -467,16 +475,22 @@ pub async fn get_usage_details(
 }
 
 /// `projects` 是行为契约 v1.2 新增的可选顶层参数（项目筛选）；只发 `query` 的旧客户端
-/// 照旧得到完整区间聚合。
+/// 照旧得到完整区间聚合。`sessionSort` 不传时按有效 Token 排会话。
 #[tauri::command]
 pub async fn get_local_behavior_analysis(
     state: tauri::State<'_, Arc<AppContext>>,
     query: LocalStatsQuery,
     projects: Option<Vec<String>>,
+    session_sort: Option<SessionSort>,
 ) -> Result<Value, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        get_local_behavior_analysis_impl(&app, query, projects.as_deref())
+        get_local_behavior_analysis_impl(
+            &app,
+            query,
+            projects.as_deref(),
+            session_sort.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|error| format!("local behavior analysis task panicked: {error}"))?

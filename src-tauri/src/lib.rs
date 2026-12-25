@@ -27,6 +27,7 @@ mod alert_throttle;
 mod alert_webhook;
 mod app_events;
 mod app_paths;
+mod app_quit;
 mod app_windows;
 mod autostart;
 mod background_scheduler;
@@ -49,10 +50,12 @@ pub use cli::run_cli;
 mod commands;
 pub(crate) mod db;
 mod device_identity;
+mod export_files;
 mod gateway;
 mod gateway_request_log;
 mod ledger_identity;
 mod ledger_maintenance;
+mod ledger_retention;
 mod ledger_scan;
 mod local_backup;
 mod machine_report;
@@ -286,6 +289,7 @@ pub fn run() {
         .manage(main_window::TrayWindowState::new())
         .manage(Arc::new(WidgetPopoverState::new()))
         .manage(Arc::new(DesktopWidgetState::new()))
+        .manage(app_quit::QuitPrompt::default())
         .on_window_event(on_window_event)
         .setup(move |app| {
             // Only the primary instance gets here, before the scheduler or any
@@ -318,6 +322,9 @@ pub fn run() {
                     tray_status::refresh(ctx.inner(), &tray_app);
                 }
             });
+            if cfg!(target_os = "macos") {
+                app_quit::install_menu(app.handle())?;
+            }
             tray::install(app.handle())?;
 
             // Keep the window hidden while the native shell and tray are
@@ -416,6 +423,9 @@ pub fn run() {
             local_backup::local_backup_run_auto_now,
             local_backup::local_backup_db_check,
             local_backup::local_backup_db_repair,
+            local_backup::local_backup_repair_notice,
+            local_backup::local_backup_dismiss_repair,
+            local_backup::local_backup_resume_pruning,
             local_backup::local_backup_quit,
             peer_live::peer_live_snapshot,
             routing_publish::routing_publish_status,
@@ -514,8 +524,9 @@ pub fn run() {
             update_check::check_app_update_now,
             update_check::open_update_release_page,
             commands::get_db_info,
-            commands::export_db_csv,
+            commands::reveal_exported_file,
             commands::export_usage_csv,
+            commands::preview_cleanup_db,
             commands::cleanup_db,
             commands::reset_local_sync,
             commands::refresh_scan,
@@ -545,6 +556,8 @@ pub fn run() {
             widget_window::set_desktop_widget_enabled,
             tray_panel::tray_panel_status,
             tray_panel::tray_panel_toggle,
+            app_quit::app_quit,
+            app_quit::app_quit_prompt_ready,
             main_window::focus_main_window,
             main_window::open_main_settings,
         ])

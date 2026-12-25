@@ -110,17 +110,19 @@ describe('buildPeriodReport', () => {
     expect(generatePeriodReportHtml(report)).toContain('不可得');
   });
 
-  it('orders sessions by known cost and keeps unpriced ones last', () => {
+  it('takes the leading sessions of the cost ranking in the order they were read', () => {
     const behavior = {
       meta: { sessionsTruncated: false, sessionLimit: 100 },
       sessions: [
-        { id: 'a', tool: 'claude-code', tokens: 900, requests: 3, cost: null },
-        { id: 'b', tool: 'claude', tokens: 10, requests: 1, cost: 4 },
         { id: 'c', tool: 'codex', tokens: 50, requests: 2, cost: 7 },
+        { id: 'b', tool: 'claude', tokens: 10, requests: 1, cost: 4 },
+        { id: 'a', tool: 'claude-code', tokens: 900, requests: 3, cost: null },
       ],
     } as unknown as BehaviorAnalysisResponse;
     const report = buildPeriodReport({ period, scope: 'local', current: stats(10, 10), previous: null, behavior });
     expect(report.sessions?.map((session) => session.id)).toEqual(['c', 'b', 'a']);
+    expect(report.sessionsNote).toBeNull();
+    expect(buildPeriodReport({ period, scope: 'local', current: stats(10, 10), previous: null, behavior, sessionLimit: 2 }).sessions).toHaveLength(2);
     expect(report.sessions?.find((session) => session.id === 'a')).toMatchObject({ toolId: 'claude-code', tool: 'Claude-code' });
     expect(report.deltas.tokens).toEqual({ kind: 'unavailable' });
     const cloud = buildPeriodReport({ period, scope: 'cloud', current: stats(10, 10), previous: null, behavior });
@@ -132,8 +134,8 @@ describe('buildPeriodReport', () => {
     const behavior = {
       meta: { sessionsTruncated: false, sessionLimit: 100 },
       sessions: [
-        { id: 'same-id', tool: 'codex', tokens: 10, requests: 1, cost: 1 },
         { id: 'same-id', tool: 'claude', tokens: 10, requests: 1, cost: 1 },
+        { id: 'same-id', tool: 'codex', tokens: 10, requests: 1, cost: 1 },
       ],
     } as unknown as BehaviorAnalysisResponse;
     const report = buildPeriodReport({ period, scope: 'local', current: stats(10, 10), previous: null, behavior });

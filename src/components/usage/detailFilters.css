@@ -99,7 +99,36 @@
 }
 .logs-export-scope { color: var(--color-text-secondary); }
 .logs-export-scope strong { margin-inline-end: 8px; color: var(--color-text-primary); }
-.logs-export-scope[data-truncated] strong { color: var(--color-warning-text); }
+
+/* 新记录提示：停在滚动区顶部，自己不占高度，出现时不推动下面的行。 */
+.logs-update {
+  position: sticky;
+  top: 12px;
+  z-index: calc(var(--z-raised) + 1);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  height: 0;
+  /* 抵掉 .content-stack 多给这一格的间距。 */
+  margin-block-end: -18px;
+}
+.logs-update-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-elevated);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-label);
+  box-shadow: var(--shadow-toast);
+  cursor: pointer;
+}
+.logs-update-button:hover { background: linear-gradient(var(--color-bg-hover-mid), var(--color-bg-hover-mid)), var(--color-bg-elevated); }
+.logs-update-button:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 1px; }
 
 @media (min-width: 1000px) {
   .details-page .detail-filter-grid {

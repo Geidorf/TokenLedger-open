@@ -6,6 +6,7 @@
 const {
   formatClock,
   formatCount,
+  formatDataTime,
   formatEstimatedUsd,
   formatPercent,
   formatResetsAt,
@@ -203,8 +204,34 @@ function gatewaySummary(gateway) {
 }
 
 /**
+ * 统计快照的新旧，由命令行判断，这里不另算。`unknown`：快照早于今天开始，今日用量是未知，不是 0。
+ * 旧版命令行没有 `snapshot`，按新鲜处理。
+ */
+function usageFreshness(report) {
+  const snapshot = (report && report.snapshot) || {};
+  return {
+    capturedAt: snapshot.capturedAt || null,
+    stale: snapshot.stale === true,
+    unknown: snapshot.coversPeriod === false,
+    message: (report && report.snapshotMessage) || '用量数据已过期。',
+  };
+}
+
+function hasExpiredQuota(status) {
+  return Boolean(status && Array.isArray(status.quotaExpired) && status.quotaExpired.length > 0);
+}
+
+/** 页脚：写数据截止时间；命令行没给时退回这次刷新的时间。 */
+function updatedText(state, now) {
+  const { capturedAt, stale } = usageFreshness(valueOf(state && state.snapshot && state.snapshot.status));
+  const dataTime = formatDataTime(capturedAt, now);
+  if (dataTime) return `数据到 ${dataTime}${stale ? '，已过期' : ''}`;
+  return state && state.updatedAt ? `更新于 ${formatClock(state.updatedAt)}` : null;
+}
+
+/**
  * 状态栏文字。`metric`：`cost` 今日预估费用（与托盘、菜单栏标题一致），`quota` 最紧额度
- * 的可用%（读不到额度时退回费用），`both` 两个都显示。
+ * 的可用%（没有额度来源时退回费用），`both` 两个都显示。用量或额度过期时图标换成警告。
  */
 function statusBarModel(state, metric) {
   const status = valueOf(state && state.snapshot && state.snapshot.status);
@@ -221,17 +248,22 @@ function statusBarModel(state, metric) {
   const remaining = quota ? availablePercent(100 - quota.remainingPercent) : null;
   const name = quota ? tightestProviderName(status, valueOf(state.snapshot.quota)) : '';
   const quotaText = quota ? `${name} ${formatPercent(remaining)}`.trim() : null;
-  let text;
-  if (metric === 'quota' && quotaText) text = `$(dashboard) ${quotaText}`;
-  else if (metric === 'both' && quotaText) text = `$(graph) ${cost}  $(dashboard) ${quotaText}`;
-  else text = `$(graph) ${cost}`;
+  const freshness = usageFreshness(status);
+  const costPart = `${freshness.stale ? '$(warning)' : '$(graph)'} ${freshness.unknown ? '今日未知' : cost}`;
+  const quotaPart = quotaText ? `$(dashboard) ${quotaText}` : hasExpiredQuota(status) ? '$(warning) 额度未知' : null;
+  const showsQuota = metric !== 'cost' && quotaPart !== null;
+  const showsCost = metric !== 'quota' || quotaPart === null;
+  const text = [showsCost ? costPart : null, showsQuota ? quotaPart : null].filter(Boolean).join('  ');
 
   let severity = null;
   const budgetLevel = status.budget ? status.budget.level : null;
   if (budgetLevel === 'over') severity = 'error';
   else if (budgetLevel === 'warn' || (quota && quotaLevel(remaining) === 'critical')) severity = 'warning';
+  else if ((showsCost && freshness.stale) || (showsQuota && !quotaText)) severity = 'warning';
 
-  const parts = [`TokenLedger 今日预估费用 ${cost}`];
+  const parts = [freshness.unknown ? 'TokenLedger 今日用量未知' : `TokenLedger 今日预估费用 ${cost}`];
+  if (freshness.stale) parts.push('用量数据已过期');
+  if (!quota && hasExpiredQuota(status)) parts.push('额度数据已过期');
   if (quota) parts.push(`${name} ${quota.window || ''} 可用 ${formatPercent(remaining)}`);
   if (status.budget && typeof status.budget.percent === 'number') parts.push(`预算已用 ${formatPercent(status.budget.percent)}`);
   return { text, severity, accessibility: parts.join('，') };
@@ -269,8 +301,10 @@ function tooltipMarkdown(state, options = {}) {
   }
 
   const status = valueOf(snapshot.status);
+  const freshness = usageFreshness(status);
   push('**TokenLedger · 今日**');
-  if (status && status.today) {
+  if (freshness.stale) push(`$(warning) ${escapeMarkdown(freshness.message)}`);
+  if (status && status.today && !freshness.unknown) {
     const today = status.today;
     push(`预估费用 **${escapeMarkdown(formatEstimatedUsd(today.totalCost))}** · ${escapeMarkdown(formatTokens(today.totalTokens))} 有效 Token · ${escapeMarkdown(formatCount(today.totalRequests))} 次请求`);
   } else {
@@ -299,6 +333,7 @@ function tooltipMarkdown(state, options = {}) {
         out.push(`$(circle-slash) ${name} · ${escapeMarkdown(row.note)}`);
       }
     }
+    if (hasExpiredQuota(status) && status.quotaMessage) out.push(`$(warning) ${escapeMarkdown(status.quotaMessage)}`);
     if (rows.pending > 0) {
       out.push(`${rows.length > 0 ? '另有 ' : ''}${rows.pending} 个来源未授权，可在桌面端「设置 · 订阅额度」里开启。`);
     }
@@ -309,7 +344,7 @@ function tooltipMarkdown(state, options = {}) {
   const usage = valueOf(snapshot.usage);
   const agents = agentRows(usage);
   const usageOut = ['**今日拆分**'];
-  if (agents.length === 0) usageOut.push(sectionErrorLine(snapshot.usage, '今日拆分') || '今天还没有记录。');
+  if (agents.length === 0) usageOut.push(sectionErrorLine(snapshot.usage, '今日拆分') || (usageFreshness(usage).unknown ? '今天的用量未知。' : '今天还没有记录。'));
   for (const row of agents) {
     usageOut.push(`${escapeMarkdown(row.name)} · ${escapeMarkdown(formatEstimatedUsd(row.cost))} · ${escapeMarkdown(formatTokens(row.totalTokens))}`);
   }
@@ -344,7 +379,8 @@ function tooltipMarkdown(state, options = {}) {
   push(gatewayOut.join('  \n'));
 
   const footer = [];
-  if (state && state.updatedAt) footer.push(`更新于 ${formatClock(state.updatedAt)}`);
+  const updated = updatedText(state, now);
+  if (updated) footer.push(updated);
   if (state && state.lastError) footer.push(`$(warning) 最近一次刷新失败：${escapeMarkdown(state.lastError)}`);
   footer.push('[$(refresh) 刷新](command:tokenledger.refresh)', '[$(open-preview) 详情](command:tokenledger.showDetails)');
   push(footer.join(' · '));
@@ -377,11 +413,12 @@ function detailsHtml(state, { nonce, cspSource, now = new Date(), quotaEnabled =
     sections.push('<section><h2>找不到命令行工具</h2><p>装好 TokenLedger 桌面端后，把 <code>tokenledger-cli</code> 加进 PATH，或在设置 <code>tokenledger.cliPath</code> 里填它的完整路径。</p><p><button data-command="openSettings">打开设置</button></p></section>');
   } else {
     const today = status && status.today;
+    const freshness = usageFreshness(status);
     sections.push(`<section class="hero">
   <div><div class="label">今日预估费用</div><div class="big">${escapeHtml(formatEstimatedUsd(today ? today.totalCost : null))}</div></div>
   <div><div class="label">有效 Token</div><div class="big">${escapeHtml(formatTokens(today ? today.totalTokens : null))}</div></div>
   <div><div class="label">请求</div><div class="big">${escapeHtml(formatCount(today ? today.totalRequests : null))}</div></div>
-</section>${today ? '' : errorBlock(snapshot.status, '今日用量')}`);
+</section>${freshness.stale ? `<p class="warn small">${escapeHtml(freshness.message)}</p>` : ''}${today ? '' : errorBlock(snapshot.status, '今日用量')}`);
 
     let quotaBody;
     if (!quotaEnabled) {
@@ -390,6 +427,9 @@ function detailsHtml(state, { nonce, cspSource, now = new Date(), quotaEnabled =
       const rows = quotaRows(valueOf(snapshot.quota));
       const pendingNote = rows.pending > 0
         ? `<p class="muted small">${rows.length > 0 ? '另有 ' : ''}${rows.pending} 个来源未授权，可在桌面端「设置 · 订阅额度」里开启。</p>`
+        : '';
+      const expiredNote = hasExpiredQuota(status) && status.quotaMessage
+        ? `<p class="warn small">${escapeHtml(status.quotaMessage)}</p>`
         : '';
       quotaBody = rows.length === 0
         ? (errorBlock(snapshot.quota, '额度') || pendingNote || '<p class="muted">还没有可用的额度来源，可在桌面端「设置 · 订阅额度」里授权。</p>')
@@ -400,13 +440,13 @@ function detailsHtml(state, { nonce, cspSource, now = new Date(), quotaEnabled =
             return `<div class="row"><div class="line">${name}<span class="value ${row.level}">可用 ${escapeHtml(formatPercent(row.remainingPercent))}</span></div>${htmlBar(row.remainingPercent, row.level)}<div class="muted small">${escapeHtml(reset)}${row.stale ? ' · 过期' : ''}</div></div>`;
           }
           return `<div class="row"><div class="line">${name}<span class="value">${escapeHtml(row.amount || row.note)}</span></div></div>`;
-        }).join('') + pendingNote;
+        }).join('') + expiredNote + pendingNote;
     }
     sections.push(`<section><h2>额度</h2>${quotaBody}</section>`);
 
     const agents = agentRows(valueOf(snapshot.usage));
     sections.push(`<section><h2>今日拆分</h2>${agents.length === 0
-      ? (errorBlock(snapshot.usage, '今日拆分') || '<p class="muted">今天还没有记录。</p>')
+      ? (errorBlock(snapshot.usage, '今日拆分') || `<p class="muted">${usageFreshness(valueOf(snapshot.usage)).unknown ? '今天的用量未知。' : '今天还没有记录。'}</p>`)
       : `<table><thead><tr><th>Agent</th><th class="num">预估费用</th><th class="num">有效 Token</th></tr></thead><tbody>${agents.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td class="num">${escapeHtml(formatEstimatedUsd(row.cost))}</td><td class="num">${escapeHtml(formatTokens(row.totalTokens))}</td></tr>`).join('')}</tbody></table>`}</section>`);
 
     const budgets = budgetRows(valueOf(snapshot.budget), valueOf(snapshot.usage));
@@ -422,7 +462,8 @@ function detailsHtml(state, { nonce, cspSource, now = new Date(), quotaEnabled =
   }
 
   const footer = [];
-  if (state && state.updatedAt) footer.push(`更新于 ${formatClock(state.updatedAt)}`);
+  const updated = updatedText(state, now);
+  if (updated) footer.push(updated);
   if (state && state.lastError) footer.push(`最近一次刷新失败：${escapeHtml(state.lastError)}`);
 
   return `<!DOCTYPE html>

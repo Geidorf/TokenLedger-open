@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { useSessionSort } from './useSessionSort';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -87,6 +88,26 @@ describe('useBehaviorAnalysis', () => {
     expect(invoke).toHaveBeenLastCalledWith('get_local_behavior_analysis', {
       query: expect.objectContaining({ range: 'custom', start: '2026-09-01', end: '2026-09-23' }),
     });
+  });
+
+  it('re-ranks sessions by cost in the backend and keeps the shown result until it arrives', async () => {
+    const byCost = deferred<BehaviorAnalysisResponse>();
+    vi.mocked(invoke).mockResolvedValueOnce(response(1)).mockReturnValueOnce(byCost.promise);
+    const { result } = renderHook(() => ({
+      analysis: useBehaviorAnalysis({ scope: 'local', range: 'today', customRange: null, timezone: 'Asia/Shanghai' }),
+      ranking: useSessionSort(),
+    }));
+    await waitFor(() => expect(result.current.analysis.data).not.toBeNull());
+    act(() => result.current.ranking.setSort('cost'));
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+    expect(invoke).toHaveBeenLastCalledWith('get_local_behavior_analysis', expect.objectContaining({ sessionSort: 'cost' }));
+    expect(result.current.analysis).toMatchObject({ loading: false, refreshing: true, data: { summary: { tokens: 1 } } });
+    const ranked = response(1);
+    ranked.meta.sessionSort = 'cost';
+    await act(async () => { byCost.resolve(ranked); });
+    expect(result.current.analysis.data?.meta.sessionSort).toBe('cost');
+    expect(window.localStorage.getItem('tokenledger.sessionSort.v1')).toBe('"cost"');
+    act(() => result.current.ranking.setSort('tokens'));
   });
 
   it('ignores a local response after switching to cloud scope', async () => {

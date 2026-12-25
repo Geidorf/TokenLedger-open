@@ -1182,13 +1182,16 @@ pub fn codex_rebuild_pending(conn: &Connection, machine_id: &str) -> Result<bool
 
 /// Starts the destructive half of a Codex rebuild inside the scanner's write
 /// transaction. Only sessions proven present in the parsed inventory are
-/// replaced; orphan history whose rollout is gone is deliberately retained.
+/// replaced; orphan history whose rollout is gone is deliberately retained, and
+/// so are rows before `cleaned_before` (ledger time): the scan does not write
+/// those again, so any that exist were restored from a backup on purpose.
 /// New rows and checkpoints must be persisted in this same transaction before
 /// calling `complete_codex_rebuild_swap`.
 pub fn prepare_codex_rebuild_swap(
     tx: &Transaction<'_>,
     machine_id: &str,
     plan: &CodexRebuildPlan,
+    cleaned_before: Option<&str>,
 ) -> Result<usize> {
     if !codex_rebuild_pending(tx, machine_id)? {
         return Err(rusqlite::Error::InvalidParameterName(
@@ -1227,8 +1230,9 @@ pub fn prepare_codex_rebuild_swap(
         "DELETE FROM token_logs
          WHERE tool = 'codex'
            AND (machine_id = ?1 OR machine_id = '')
-           AND session_id IN (SELECT session_id FROM temp.codex_rebuild_session_ids)",
-        [machine_id],
+           AND session_id IN (SELECT session_id FROM temp.codex_rebuild_session_ids)
+           AND timestamp >= ?2",
+        params![machine_id, cleaned_before.unwrap_or("")],
     )?;
 
     // A whole-machine cloud purge will remove both rebuilt sessions and any
@@ -1487,6 +1491,10 @@ fn migrate_legacy_db_from(
     };
 
     let machine_id = crate::device_identity::for_db_or_unknown(new_db_path);
+    // This runs at every start: rows the user cleaned up must not come back.
+    let cleaned_before = crate::ledger_retention::load(new_db_path)?
+        .map(|retention| retention.local_cutoff())
+        .unwrap_or_default();
     let mut new_conn = Connection::open(new_db_path)?;
     new_conn.execute("ATTACH DATABASE ? AS old_db", [source_uri])?;
     let transaction = new_conn.transaction()?;
@@ -1530,10 +1538,10 @@ fn migrate_legacy_db_from(
              (tool, model, input_tokens, output_tokens, cached_tokens, timestamp, session_id, unique_key, cost_usd, machine_id, sync_status)
              SELECT tool, model, input_tokens, output_tokens, cached_tokens, timestamp, session_id, unique_key, {cost_expr}, {machine_expr}, 0
              FROM old_db.token_logs
-             WHERE tool NOT IN ('claude', 'codex')"
+             WHERE tool NOT IN ('claude', 'codex') AND timestamp >= ?2"
     );
 
-    transaction.execute(&insert_sql, params![machine_id])?;
+    transaction.execute(&insert_sql, params![machine_id, cleaned_before])?;
     transaction.commit()?;
     Ok(())
 }

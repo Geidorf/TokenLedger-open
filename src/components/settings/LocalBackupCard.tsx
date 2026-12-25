@@ -6,9 +6,19 @@ import { Archive, FolderSearch, LogOut, RefreshCw, RotateCcw, Save, ShieldCheck 
 import { getLang, useT, type MessageKey } from '../../i18n';
 import { formatLocalDateTime, formatNum } from '../../utils/format';
 import { invalidateRequest, isCurrentRequest } from '../../utils/contracts/statsQuery';
+import { consumeBackupRestoreFocus } from '../../utils/ledgerRepair';
 import { DisclosurePanel, SettingsActionRow, SettingsCard, SettingsGroup, SettingsSubmitNote } from './SettingsPrimitives';
 import { Select } from '../Select';
 import { PathPickerButton } from '../PathPickerButton';
+
+/** 账本少了记录，旧的自动备份先不清理（契约 local-backup-v1 §5）。 */
+export interface LocalBackupHold {
+  reason: 'rebuilt' | 'fewerRows';
+  since: string;
+  before: string;
+  /** 数得出来时缺的行数。 */
+  missing: number | null;
+}
 
 export interface LocalBackupAutoView {
   enabled: boolean;
@@ -20,6 +30,7 @@ export interface LocalBackupAutoView {
   lastError: string | null;
   hasPassphrase: boolean;
   nextDue: string | null;
+  hold: LocalBackupHold | null;
 }
 
 export interface LocalBackupStatus {
@@ -57,8 +68,21 @@ export interface LocalBackupRowCounts {
   known: number;
   /** 另一台电脑还没上传云端的行：照常恢复，但本机上传时可能覆盖那台电脑之后上传的同小时总量。 */
   otherComputerPending: number;
+  /** 新增的行里早于上次「清理旧数据」日期的，恢复会把它们带回来。 */
+  cleanedUp: number;
   first: string | null;
   last: string | null;
+}
+
+/** 与备份不同的设置项数：本机改过的，和仍是默认值的。 */
+export interface LocalBackupSettingDiffs {
+  changedHere: number;
+  untouchedHere: number;
+}
+
+export interface LocalBackupSettingChanges {
+  changed: number;
+  kept: number;
 }
 
 export interface LocalBackupPreview {
@@ -77,8 +101,12 @@ export interface LocalBackupPreview {
   routingGroups: LocalBackupItemDiff[];
   budgets: LocalBackupItemDiff[];
   settings: LocalBackupItemStatus | null;
+  settingDiffs: LocalBackupSettingDiffs;
   prices: LocalBackupItemStatus | null;
   quotaAlerts: LocalBackupItemStatus | null;
+  quotaAlertDiffs: LocalBackupSettingDiffs;
+  /** 「本机没改过的用备份里的补上」默认是否勾选：在用的电脑默认不勾。 */
+  fillUntouched: boolean;
 }
 
 export interface LocalBackupApplyResult {
@@ -93,16 +121,17 @@ export interface LocalBackupApplyResult {
   groupsSkipped: string[];
   budgetsAdded: number;
   budgetsReplaced: number;
-  settingsRestored: boolean;
+  /** `null` 表示没有选这一块。 */
+  settings: LocalBackupSettingChanges | null;
   pricesRestored: boolean;
-  quotaAlertsRestored: boolean;
+  quotaAlerts: LocalBackupSettingChanges | null;
   restartSuggested: boolean;
 }
 
 type SectionKey = 'ledger' | 'gatewayRequests' | 'providers' | 'routingGroups' | 'budgets' | 'settings' | 'prices' | 'quotaAlerts';
 type Sections = Record<SectionKey, boolean>;
 type Conflict = 'keepLocal' | 'useBackup';
-type Busy = 'export' | 'list' | 'preview' | 'apply' | 'saveAuto' | 'runAuto' | 'quit';
+type Busy = 'export' | 'list' | 'preview' | 'apply' | 'saveAuto' | 'runAuto' | 'resumePruning' | 'quit';
 type MessageGroup = 'export' | 'restore' | 'auto';
 const MESSAGE_GROUP: Record<Busy, MessageGroup> = {
   export: 'export',
@@ -112,6 +141,7 @@ const MESSAGE_GROUP: Record<Busy, MessageGroup> = {
   quit: 'restore',
   saveAuto: 'auto',
   runAuto: 'auto',
+  resumePruning: 'auto',
 };
 
 const SECTION_ORDER: SectionKey[] = ['ledger', 'gatewayRequests', 'providers', 'routingGroups', 'budgets', 'settings', 'prices', 'quotaAlerts'];
@@ -129,6 +159,11 @@ const STATUS_LABEL: Record<LocalBackupItemStatus, MessageKey> = {
   new: 'backup.status.new',
   same: 'backup.status.same',
   differs: 'backup.status.differs',
+};
+const SETTING_SECTIONS = ['settings', 'quotaAlerts'] as const;
+const SETTING_DIFFS: Record<typeof SETTING_SECTIONS[number], (preview: LocalBackupPreview) => LocalBackupSettingDiffs> = {
+  settings: (preview) => preview.settingDiffs,
+  quotaAlerts: (preview) => preview.quotaAlertDiffs,
 };
 const INTERVALS: { hours: number; label: MessageKey }[] = [
   { hours: 24, label: 'backup.auto.daily' },
@@ -179,6 +214,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   const [preview, setPreview] = useState<LocalBackupPreview | null>(null);
   const [sections, setSections] = useState<Sections | null>(null);
   const [conflict, setConflict] = useState<Conflict>('keepLocal');
+  const [fillUntouched, setFillUntouched] = useState(false);
   const [result, setResult] = useState<LocalBackupApplyResult | null>(null);
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [autoDir, setAutoDir] = useState('');
@@ -200,6 +236,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     </>
   ) : null);
   const restoreGeneration = useRef(0);
+  const restoreFileRef = useRef<HTMLInputElement>(null);
   // 路径字段的「浏览…」不放进 <label>：否则按钮上的字会并进文本框的可访问名称。
   const dirId = useId();
   const fileId = useId();
@@ -239,6 +276,15 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
   }, [refresh]);
 
 
+  // 从概览的重建提示过来：等分区自己的聚焦做完，再滚到「恢复」。
+  useEffect(() => {
+    if (!isActive || !status || !consumeBackupRestoreFocus()) return;
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      restoreFileRef.current?.closest('.settings-group')?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+      restoreFileRef.current?.focus({ preventScroll: true });
+    }));
+  }, [isActive, status]);
+
   const exportReady = exportPass.length >= MIN_PASSPHRASE && exportPass === exportConfirm && dir.trim() !== '';
   const doExport = () => run('export', async () => {
     setExportPass('');
@@ -268,6 +314,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
       // 确认恢复仍需同一口令；仅在同一次分区访问内保留到确认。
       setPreview(next);
       setSections(defaultSections(next));
+      setFillUntouched(next.fillUntouched);
       setResult(null);
     } catch (cause) {
       if (!isCurrentRequest(restoreGeneration, generation)) return;
@@ -281,7 +328,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     setRestorePass('');
     try {
       const done = await invoke<LocalBackupApplyResult>('local_backup_apply', {
-        input: { path, passphrase: restorePass, digest: preview.digest, sections, conflict },
+        input: { path, passphrase: restorePass, digest: preview.digest, sections, conflict, fillUntouched },
       });
       setResult(done);
     } finally {
@@ -314,6 +361,12 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     if (view.lastError) setError(view.lastError);
   });
 
+  const resumePruning = () => run('resumePruning', async () => {
+    const view = await invoke<LocalBackupAutoView>('local_backup_resume_pruning');
+    setStatus((current) => (current ? { ...current, auto: view } : current));
+    setNote(t('backup.hold.resumed'));
+  });
+
   const quit = () => run('quit', async () => {
     await invoke('local_backup_quit');
   });
@@ -339,19 +392,26 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
         }
         if (counts.total === 0) return t('backup.preview.none');
         const rows = t('backup.preview.rows', { total: formatNum(counts.total), added: formatNum(counts.new), known: formatNum(counts.known) });
-        return counts.otherComputerPending > 0
-          ? `${rows}${t('backup.preview.otherComputerPending', { count: formatNum(counts.otherComputerPending) })}`
-          : rows;
+        return [
+          rows,
+          counts.cleanedUp > 0 && t('backup.preview.cleanedUp', { count: formatNum(counts.cleanedUp) }),
+          counts.otherComputerPending > 0 && t('backup.preview.otherComputerPending', { count: formatNum(counts.otherComputerPending) }),
+        ].filter(Boolean).join('');
       }
       case 'providers':
       case 'routingGroups':
       case 'budgets':
         return itemSummary(preview[key]);
-      default: {
-        const value = preview[key];
-        return value === null ? t('backup.preview.none') : statusLabel(value);
+      case 'settings':
+      case 'quotaAlerts': {
+        if (preview[key] !== 'differs') break;
+        const { changedHere, untouchedHere } = SETTING_DIFFS[key](preview);
+        return t('backup.preview.settings', { differs: changedHere + untouchedHere, changed: changedHere });
       }
+      default:
     }
+    const value = preview[key];
+    return value === null ? t('backup.preview.none') : statusLabel(value);
   };
   const sectionAvailable = (key: SectionKey) => {
     if (!preview) return false;
@@ -369,6 +429,9 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
     }
   };
 
+  const untouchedPicked = preview && sections
+    ? SETTING_SECTIONS.reduce((sum, key) => sum + (sections[key] ? SETTING_DIFFS[key](preview).untouchedHere : 0), 0)
+    : 0;
   const anyPicked = sections !== null && SECTION_ORDER.some((key) => sections[key]);
   const auto = status?.auto;
   return (
@@ -421,6 +484,7 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             <span className="settings-path-field">
               <input
                 id={fileId}
+                ref={restoreFileRef}
                 className="settings-input"
                 type="text"
                 value={path}
@@ -507,6 +571,16 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
                 {t('backup.conflict.useBackup')}
               </label>
             </div>
+            {conflict === 'keepLocal' && untouchedPicked > 0 && (
+              <ul className="settings-peer-list">
+                <li>
+                  <label>
+                    <input type="checkbox" checked={fillUntouched} onChange={(e) => setFillUntouched(e.target.checked)} />
+                    <span>{t('backup.conflict.fillUntouched', { n: untouchedPicked })}</span>
+                  </label>
+                </li>
+              </ul>
+            )}
             <SettingsActionRow busy={busy !== null}>
               <button className="primary-inline" type="button" onClick={() => void doApply()} disabled={!anyPicked || busy !== null}>
                 {busy === 'apply' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
@@ -527,6 +601,14 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
                 budgets: result.budgetsAdded + result.budgetsReplaced,
               })}
             </p>
+            {(result.settings || result.quotaAlerts) && (
+              <p className="settings-project-note">
+                {[
+                  result.settings && t('backup.result.settings', { ...result.settings }),
+                  result.quotaAlerts && t('backup.result.quotaAlerts', { ...result.quotaAlerts }),
+                ].filter(Boolean).join(' ')}
+              </p>
+            )}
             {result.providersNeedKey.length > 0 && (
               <p className="settings-project-note">{t('backup.result.needKeys', { ids: result.providersNeedKey.join(', ') })}</p>
             )}
@@ -597,6 +679,14 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             {auto.nextDue && ` ${t('backup.auto.next', { at: shortTime(auto.nextDue) })}`}
           </p>
         )}
+        {auto?.hold && (
+          <p className="settings-project-note" role="status">
+            {auto.hold.missing === null
+              ? t('backup.hold.rebuilt')
+              : t('backup.hold.missing', { rows: formatNum(auto.hold.missing) })}
+            {t('backup.hold.rule')}
+          </p>
+        )}
         <SettingsActionRow busy={busy !== null}>
           <SettingsSubmitNote>{t('backup.auto.submitNote')}</SettingsSubmitNote>
           <button className="secondary-inline" type="button" onClick={() => void saveAuto()} disabled={autoDir.trim() === '' || busy !== null}>
@@ -607,6 +697,11 @@ export function LocalBackupCard({ isActive = true }: { isActive?: boolean }) {
             {busy === 'runAuto' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />}
             {t('backup.auto.runNow')}
           </button>
+          {auto?.hold && (
+            <button className="secondary-inline" type="button" onClick={() => void resumePruning()} disabled={busy !== null}>
+              {t('backup.hold.resume')}
+            </button>
+          )}
         </SettingsActionRow>
 
         {messages('auto')}

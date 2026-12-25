@@ -35,7 +35,8 @@ All tools are read-only and return JSON. Effective tokens = input + output; cach
 reported separately and never added to the effective total. Costs are estimates in USD. \
 Call get_status for a quick overview (today's usage, the tightest budget and quota window); \
 call get_quota before starting a long or expensive task. Usage and quota reflect the snapshots \
-saved by the TokenLedger desktop app; start it and refresh if a snapshot is unavailable.";
+saved by the TokenLedger desktop app or by `tokenledger-cli scan`. A null number means unknown, \
+never zero: check `snapshot.stale` and `snapshotMessage`, and report the data time to the user.";
 
 /// 服务入口：读标准输入直到 EOF，返回进程退出码。
 pub fn run_stdio() -> i32 {
@@ -183,15 +184,21 @@ impl<'a> Server<'a> {
             Value::Null => &empty,
             _ => return Err((INVALID_PARAMS, "arguments must be an object".to_string())),
         };
-        let outcome = match name {
+        let Some(definition) = tool_definitions()
+            .into_iter()
+            .find(|tool| tool["name"] == name)
+        else {
+            return Err((INVALID_PARAMS, format!("unknown tool: {name}")));
+        };
+        let outcome = reject_unknown_arguments(&definition, arguments).and_then(|()| match name {
             "get_status" => self.status(arguments),
             "get_usage" => self.usage(arguments),
             "get_quota" => Ok(quota_view(&(self.sources.quota)(self.app))),
             "get_budget" => crate::machine_report::budget_json(self.app),
             "get_gateway" => self.gateway(arguments),
             "get_anomalies" => (self.sources.anomalies)(self.app),
-            _ => return Err((INVALID_PARAMS, format!("unknown tool: {name}"))),
-        };
+            _ => Err(format!("tool not implemented: {name}")),
+        });
         // 参数不对与执行失败都作为工具结果返回，Agent 能读到原因并自己改正。
         Ok(match outcome {
             Ok(value) => tool_result(value),
@@ -368,13 +375,13 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
         json!({
             "name": "get_status",
             "title": "Usage overview",
-            "description": "One-call overview: today's effective tokens and estimated cost, the budget closest to its limit, and the quota window with the least remaining.",
+            "description": "One-call overview: today's effective tokens and estimated cost, the budget closest to its limit, and the quota window with the least remaining. Null means unknown, not zero.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "includeQuota": {
                         "type": "boolean",
-                        "description": "Also read quota sources (default true). Set false for a faster answer.",
+                        "description": "Also report quota (default true).",
                     },
                 },
                 "additionalProperties": false,
@@ -384,7 +391,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
         json!({
             "name": "get_usage",
             "title": "Token usage",
-            "description": "Token usage totals for a period (today by default), optionally broken down by agent, model or account. Effective tokens = input + output; cached tokens are separate.",
+            "description": "Token usage totals for a period (today by default), optionally broken down by agent, model or account. Effective tokens = input + output; cached tokens are separate. Null means unknown, not zero.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -400,8 +407,8 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
                         "enum": ["agent", "model", "account"],
                         "description": "Break down the totals. account only covers requests through the local gateway and imports.",
                     },
-                    "agents": { "type": "array", "items": { "type": "string" }, "description": "Only these agent ids, e.g. codex, claude." },
-                    "models": { "type": "array", "items": { "type": "string" }, "description": "Only these model names." },
+                    "agents": { "type": "array", "items": { "type": "string" }, "description": "Only these agents, by id or display name, case-insensitive, e.g. codex, claude. A name that was never recorded is an error listing the recorded ones." },
+                    "models": { "type": "array", "items": { "type": "string" }, "description": "Only these model names, case-insensitive. A name that was never recorded is an error listing the recorded ones." },
                 },
                 "additionalProperties": false,
             },
@@ -453,16 +460,41 @@ pub(crate) fn prompt_definitions() -> Vec<Value> {
     vec![json!({
         "name": "pace_usage",
         "title": "Pace usage by quota",
-        "description": "Reads the current quota and budget and tells the agent whether to work normally or conserve tokens.",
+        "description": "Reads the current quota and budget and tells the agent whether to work normally, conserve tokens, or check first because the remaining quota is unknown.",
         "arguments": [{
             "name": "threshold",
-            "description": "Remaining quota percent below which to conserve (default 20). Below 50% the level is watch.",
+            "description": "Remaining quota percent below which to conserve (default 20). Below 50% the level is watch; with no current reading it is unknown.",
             "required": false,
         }],
     })]
 }
 
 // ---------------------------------------------------------------- 参数
+
+/// 多余的键照工具声明的 `inputSchema` 拒绝：写错的参数若被忽略，返回的就是另一个问题的答案。
+fn reject_unknown_arguments(
+    definition: &Value,
+    arguments: &Map<String, Value>,
+) -> Result<(), String> {
+    let accepted = definition["inputSchema"]["properties"].as_object();
+    let is_accepted = |key: &str| accepted.is_some_and(|accepted| accepted.contains_key(key));
+    let Some(unknown) = arguments.keys().find(|key| !is_accepted(key)) else {
+        return Ok(());
+    };
+    let tool = definition["name"].as_str().unwrap_or_default();
+    let keys: Vec<&str> = accepted
+        .into_iter()
+        .flat_map(|accepted| accepted.keys().map(String::as_str))
+        .collect();
+    Err(if keys.is_empty() {
+        format!("unknown argument `{unknown}`: {tool} takes no arguments")
+    } else {
+        format!(
+            "unknown argument `{unknown}`: {tool} accepts {}",
+            keys.join(", ")
+        )
+    })
+}
 
 fn optional_str<'v>(
     arguments: &'v Map<String, Value>,
@@ -627,7 +659,7 @@ pub(crate) fn most_pressing_budget(budget: &Value) -> Value {
 }
 
 /// 按最紧的额度窗口与预算给出节制建议。额度按显示出来的整数比：低于阈值（默认即告急线）为
-/// conserve，界面上算告急或偏紧的其余情况为 watch。
+/// conserve，界面上算告急或偏紧的其余情况为 watch；额度或预算读不到时为 unknown，不当成充足。
 pub(crate) fn pace_text(status: &Value, tightest_quota: &Value, threshold: f64) -> String {
     let quota_left = tightest_quota["remainingPercent"]
         .as_f64()
@@ -635,6 +667,7 @@ pub(crate) fn pace_text(status: &Value, tightest_quota: &Value, threshold: f64) 
     let budget = &status["budget"];
     let budget_level = budget["level"].as_str().unwrap_or("ok");
     let budget_percent = budget["percent"].as_f64();
+    let budget_unknown = status["budgetUnknown"].as_u64().unwrap_or(0);
 
     let level =
         if quota_left.is_some_and(|left| f64::from(left) < threshold) || budget_level == "over" {
@@ -643,6 +676,8 @@ pub(crate) fn pace_text(status: &Value, tightest_quota: &Value, threshold: f64) 
             || budget_level == "warn"
         {
             "watch"
+        } else if quota_left.is_none() || budget_unknown > 0 {
+            "unknown"
         } else {
             "normal"
         };
@@ -660,15 +695,29 @@ pub(crate) fn pace_text(status: &Value, tightest_quota: &Value, threshold: f64) 
             QuotaLevel::of(left).word(),
         ));
     } else {
-        facts.push("- No quota window with a known remaining percent.".to_string());
+        facts.push("- Remaining quota is unknown: no current reading.".to_string());
+    }
+    for expired in status["quotaExpired"].as_array().into_iter().flatten() {
+        facts.push(format!(
+            "- Expired reading, current value unknown: {} {} had {}% left at {}.",
+            expired["provider"].as_str().unwrap_or("unknown"),
+            expired["window"].as_str().unwrap_or(""),
+            level::shown_remaining(100.0 - expired["remainingPercent"].as_f64().unwrap_or(0.0)),
+            expired["observedAt"].as_str().unwrap_or("an unknown time"),
+        ));
     }
     if let Some(percent) = budget_percent {
         facts.push(format!(
             "- Most pressing budget: {} used (level {budget_level}).",
             crate::machine_report::fmt_budget_percent(percent)
         ));
-    } else {
+    } else if budget_unknown == 0 {
         facts.push("- No budget is set.".to_string());
+    }
+    if budget_unknown > 0 {
+        facts.push(format!(
+            "- {budget_unknown} budget(s) cannot be read right now; their usage is unknown."
+        ));
     }
     if let Some(text) = status["text"].as_str() {
         facts.push(format!("- Summary: {text}"));
@@ -684,7 +733,12 @@ pub(crate) fn pace_text(status: &Value, tightest_quota: &Value, threshold: f64) 
         "watch" => "Quota is tight or a budget is near its limit. Work normally but economically:\n\
 - Keep context small: read only what the task needs.\n\
 - Mention remaining quota to the user before a long task, and check get_status again after it.",
-        _ => "Quota is plentiful and budgets are within limits. Work normally; call get_status again before a very long task.",
+        "unknown" => "Remaining quota or budget usage is not known. Do not assume there is plenty:\n\
+- Tell the user what is unknown, including the last reading and its time if one is listed.\n\
+- Confirm with the user before starting large or open-ended work.\n\
+- Until a current reading is available, keep context small and work economically.\n\
+- The user can refresh the readings by opening the TokenLedger desktop app.",
+        _ => "Known quota is plentiful and budgets are within limits. Work normally; call get_status again before a very long task.",
     };
 
     format!(

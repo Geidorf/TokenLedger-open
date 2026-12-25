@@ -69,6 +69,7 @@
 | 设置的读取与保存 | `src/hooks/useSettingsEdits.ts` | 只记、只交改过的字段，后端叠到磁盘上的最新设置（`settings.rs` 的 `save_general_settings`）；`useSettings` 负责保存之后的提示与连带刷新 |
 | 启动读取、换云端账号、退出登录的先后 | `src/hooks/useCloudLifecycle.ts` | 怎么清由各 hook 自己决定，这里只排次序 |
 | 忙碌、防重复点击与报错 | 单张卡片用 `src/hooks/useBusyAction.ts`；设置页「确认 → 整窗忙碌 → 执行 → 提示」用 `src/hooks/useBusyTask.ts` | 两者的区别是忙碌态归谁：卡片自己，还是整窗共享的 `BusyState` |
+| 导出用量 CSV | `src/hooks/usageCsvExport.ts` → `export_usage_csv` | 列与行在 `usage/ledger_export.rs`，存哪里、叫什么在 `export_files.rs`，云端翻页在 `cloud_stats/export.rs`；命令行共用同一份列 |
 | 可见时才轮询 | `src/hooks/useVisiblePoll.ts` | 固定间隔用 `useVisiblePoll`；要按上次读取时间去重或跨日强制重读，用同文件的 `useVisibleReconcile` |
 | 换范围时留住旧画面 | `src/hooks/useHeldFrame.ts` | 看板与会话页共用；换账号、换设备或读取失败就不留 |
 | 会话页的图表配置与「近 N 天」快选 | `src/utils/behaviorCharts.ts`、`src/utils/behaviorQuickRange.ts` | 组件只取数、记图例选择与下钻 |
@@ -120,11 +121,11 @@
 | 入口 | `cli/`（命令行）、`mcp/`（给 AI 工具的只读接口）与下一行的 IPC；JSON 都出自 `machine_report.rs` | 只做参数解析与输出 |
 | IPC | `commands/`（声明）与各领域模块里的 `#[tauri::command]` | 命令与它操作的领域状态同处一个模块；**注册统一在 `lib.rs`**；除 `lib.rs` 外谁都不许依赖 `commands`，由 `check:tauri-commands` 双向核对 |
 | 领域 | `scanner/`（含 `other_tools/` 按工具分文件）、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish/`、`budget.rs`、`usage/`、`pricing/`、`cloud_session/`、`cloud_stats/`、`cloud_sync/`、`wallpaper_update/`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs`、`usage_anomaly.rs`（用量异常：每条规则拿近期桶与上一周期中位数比）、`period_report.rs`（周报/月报的**到期判定**，报表本身由前端用同一份 Stats v2 快照生成）、`project_index.rs`（可选的本机项目维度，默认关闭）、`peer_live.rs`（读取对端网关的实时并发状态，供路由动画与 Android 壁纸） | 各自业务规则，不直接处理 UI |
-| 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`cache.rs`、`device_identity.rs`、`query_snapshot.rs`（把一次查询的结果以只读快照落盘，供明细/导出共用） | 存储、路径、身份 |
-| 共享口径 | `codex_home.rs`（Codex 主目录在哪：额度、网关接管、旧版恢复与扫描共用）、`ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`number_format.rs`（界面上的 Token 与预估费用写法，托盘、壁纸、命令行与 MCP 的文字共用，和前端、安卓对同一份样例；`--json` 的数值不经过它）、`quota/level.rs`（剩余额度分档：低于 20 告急、低于 50 偏紧）、`stable_hash.rs`（FNV-1a、SHA-256 与字节转十六进制：行 id、内容指纹、设备与版本标识）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`quota::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
-| 共享机制 | `private_app_data.rs`（应用数据文件：路径安全、有界读取、两种原子写，见下）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥，四把锁共用）、`startup_lock.rs`（打开账本前的启动串行锁，避免升级期间第二次启动直接报数据库被占用）、`cloud_rpc.rs`（云端 RPC 的错误类型、有界读、失败归类）、`alert_throttle.rs`（告警一小时窗口与 `retain`）、`alert_state.rs`（三类提醒共用的去重状态与「一轮评估」骨架）、`alert_delivery.rs`（三类提醒共用的投递：系统通知出口与投递策略，通知失败只记日志、webhook 照常转发）、`alert_webhook/`（把提醒发到聊天平台：签名、有界读取、限流）、`app_windows.rs`（窗口标签与「只允许主窗口调用」的唯一判据）、`budget/publish.rs` / `routing_publish.rs`（本机 → 云端的两种小快照发布，各自一份契约）、`peer_wire.rs`（对端网关在磁盘与线上的名字：它是协议，只能有一处拼）、`poisoned_lock.rs`（锁中毒时取里面的数据继续：解毒语义只写一份）、`generation.rs`（延迟动作的世代号：begin 自增并返回、cancel_pending 让已排期的动作失效、owns 比较）、`bounded_http.rs`（带大小上限的 HTTP 响应体读取：先看 Content-Length、再在流式读取里累计，两道检查缺一不可）、`background_thread.rs`（后台线程让出前台）、`app_events.rs`（发给所有窗口的「某类数据变了」）、`blocking_task.rs`（在阻塞线程池跑同步代码并把 JoinError 映射成调用方给的说法） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040/166/177/179） |
+| 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`export_files.rs`（导出文件的位置、重名与打开所在文件夹）、`cache.rs`、`device_identity.rs`、`query_snapshot.rs`（把一次查询的结果以只读快照落盘，供明细/导出共用） | 存储、路径、身份 |
+| 共享口径 | `codex_home.rs`（Codex 主目录在哪：额度、网关接管、旧版恢复与扫描共用）、`ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`number_format.rs`（界面上的 Token 与预估费用写法，托盘、壁纸、命令行与 MCP 的文字共用，和前端、安卓对同一份样例；`--json` 的数值不经过它）、`quota/level.rs`（剩余额度分档：低于 20 告急、低于 50 偏紧）、`stable_hash.rs`（FNV-1a、SHA-256 与字节转十六进制：行 id、内容指纹、设备与版本标识）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`bounded_http::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
+| 共享机制 | `private_app_data.rs`（应用数据文件：路径安全、有界读取、两种原子写，见下）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥，四把锁共用；以及账本的文件锁 `lock_ledger_across_processes`，扫描与查询快照的写者共用）、`startup_lock.rs`（打开账本前的启动串行锁，避免升级期间第二次启动直接报数据库被占用）、`cloud_rpc.rs`（云端 RPC 的错误类型、有界读、失败归类）、`alert_throttle.rs`（告警一小时窗口与 `retain`）、`alert_state.rs`（三类提醒共用的去重状态与「一轮评估」骨架）、`alert_delivery.rs`（三类提醒共用的投递：系统通知出口与投递策略，通知失败只记日志、webhook 照常转发）、`alert_webhook/`（把提醒发到聊天平台：签名、有界读取、限流）、`app_windows.rs`（窗口标签与「只允许主窗口调用」的唯一判据）、`budget/publish.rs` / `routing_publish.rs`（本机 → 云端的两种小快照发布，各自一份契约）、`peer_wire.rs`（对端网关在磁盘与线上的名字：它是协议，只能有一处拼）、`poisoned_lock.rs`（锁中毒时取里面的数据继续：解毒语义只写一份）、`generation.rs`（延迟动作的世代号：begin 自增并返回、cancel_pending 让已排期的动作失效、owns 比较）、`bounded_http.rs`（带大小上限的 HTTP 响应体读取：先看 Content-Length、再在流式读取里累计，两道检查缺一不可）、`background_thread.rs`（后台线程让出前台）、`app_events.rs`（发给所有窗口的「某类数据变了」）、`blocking_task.rs`（在阻塞线程池跑同步代码并把 JoinError 映射成调用方给的说法） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040/166/177/179） |
 | 外部目录 | `models_dev.rs`（按需拉取模型价格目录，带缓存与超时；只在用户显式搜索时联网）、`update_check.rs`（新版本提示：每天至多读一次仓库的公开发布列表，只比较版本号；有开关，关掉后不发请求） | 外部事实源，失败不得影响本地统计 |
-| 平台适配 | `autostart/`、`autostart.rs`（登录启动的登记与可回滚设置）、`main_window.rs`（主窗口显示、隐藏、启动方式与 macOS 材质）、`tray.rs`（托盘图标与菜单，只公开 `install`）、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs`、`path_picker.rs`（系统的文件与文件夹选择框：只在 Rust 侧经 dialog 插件弹出，只有主窗口能调，网页一侧没有 `dialog:*` 权限） | OS 差异，编译期或运行期分支 |
+| 平台适配 | `autostart/`、`autostart.rs`（登录启动的登记与可回滚设置）、`main_window.rs`（主窗口显示、隐藏、启动方式与 macOS 材质）、`tray.rs`（托盘图标与菜单，只公开 `install`）、`app_quit.rs`（用户主动退出：有 Agent 接着网关时先问，超时照常退出）、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs`、`path_picker.rs`（系统的文件与文件夹选择框：只在 Rust 侧经 dialog 插件弹出，只有主窗口能调，网页一侧没有 `dialog:*` 权限） | OS 差异，编译期或运行期分支 |
 
 **约定（机器与评审共用）**：接受 `home` / 路径参数的函数不得暗中读取环境变量；需要本机
 环境时由生产入口显式取（`cindy_env_app_data_dirs()`），否则测试在装了真实客户端的机器上
@@ -143,7 +144,7 @@
 | 追加含用量的日志 | `private_app_data::open_append_private`（`0600`） | 自己用 `OpenOptions` 打开 |
 | 写含密钥或私人数据的文件 | `private_app_data::write_private_app_data_file`（`0600`、拒绝链接、写后同步目录） | `write_atomic`：它沿用系统默认权限 |
 | 改写别的软件的配置文件 | `gateway/config_file.rs`（版本号、遮密钥、差异、保留原权限） | 用上面两种：它们会改掉别人文件的权限 |
-| 跨进程互斥 | `cross_process_lock::CrossProcessLockSpec` | 自己开 `BEGIN EXCLUSIVE`；恢复旧版接管时锁的是旧程序的库，是例外 |
+| 跨进程互斥 | 状态文件用 `cross_process_lock::CrossProcessLockSpec`；扫描、发布或作废查询快照用同文件的 `lock_ledger_across_processes` | 自己开 `BEGIN EXCLUSIVE`；恢复旧版接管时锁的是旧程序的库，是例外 |
 | 扫描哪些工具、怎么估价、去哪里找 | `scanner/catalog.rs` 的 `SCAN_TOOLS`（位置是每行的 `locations`，扫描入口与 `get_scan_inventory` 共用） | 在扫描、计价、项目索引里另列工具名；在界面或文档生成里另抄一份目录 |
 | 「现在属于哪一天、哪个周期」 | `usage/day_start.rs` 的 `DayStart` | 读设置里的小时自己算；有意按日历算的地方显式传 `DayStart::CALENDAR` |
 | 访问用户云端 | `cloud_session/http.rs`：客户端用 `cloud_client_builder`（不跟随重定向），登录后的身份头用 `authorized` | 自己建 `reqwest::Client`、自己拼 `apikey` |
@@ -202,6 +203,7 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 | `wallpaper_update/` | 取数、渲染、设置桌面与锁屏、清理旧图（画面本身在 `wallpaper/`） |
 | `background_scheduler.rs` | 什么时候做上面这些事；怎么做都在各自模块里 |
 | `account_sign_out.rs` | 退出登录跨多个模块的先后顺序：停额度同步、吊销远端会话、最后清本机会话 |
+| `ledger_retention.rs` | 「清理旧数据」的截止时间：扫描落库与旧账本导入据此跳过更早的记录 |
 | `ledger_maintenance.rs` | 本机数据库的维护：按日期清理、回收空间、清除本地同步状态 |
 | `gateway_request_log.rs` | 网关请求日志页的查询 |
 | `tray_status.rs` | 托盘文字跟随今日统计，顺带复查预算与异常 |

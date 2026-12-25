@@ -172,7 +172,7 @@ pub(crate) fn read_meta(db_path: &Path) -> Option<SharedMeta> {
 
 /// Removes the kept shared usage.
 pub(crate) fn clear(db_path: &Path) -> Result<(), String> {
-    let _snapshot_writer = crate::query_snapshot::writer();
+    let _snapshot_writer = crate::query_snapshot::writer(db_path);
     if let Some(dir) = db_path.parent() {
         crate::query_snapshot::invalidate(dir)?;
     }

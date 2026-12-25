@@ -45,7 +45,7 @@ const statsProps = {
   showMessage: vi.fn(), activeCloudConfig: { supabase_url: 'https://example.invalid', supabase_key: '' },
   cloudStatus, cloudStatusKnown: true, appSettings: DEFAULT_SETTINGS, setCloudSetup: vi.fn(),
   refreshCloudStatus: async () => cloudStatus, loadDbInfo: noop, loadQuotaSyncStatus: noop, loadSettings: noop,
-  activeTab: 'dashboard', loadDetails: noop, setDetailFilters: vi.fn(), setDetails: vi.fn(), setEntitySelection: vi.fn(),
+  activeTab: 'dashboard', refreshDetails: noop, setDetailFilters: vi.fn(), setDetails: vi.fn(), setEntitySelection: vi.fn(),
   showTotalTokens: false, changeTab: vi.fn(), openSettings: vi.fn(), setBusy: vi.fn(), currentTimezone: () => 'Asia/Shanghai',
 } as UseStatsProps;
 

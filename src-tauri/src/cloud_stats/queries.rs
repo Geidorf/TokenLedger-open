@@ -144,18 +144,18 @@ pub(crate) async fn get_cloud_usage_details_impl(
     app: &AppContext,
     query: UsageDetailsQuery,
 ) -> Result<Value, String> {
-    if query
-        .providers
-        .as_ref()
-        .is_some_and(|values| !values.is_empty())
-    {
-        return Err("providers filter is only available for local usage details".to_string());
-    }
     let request = normalize_details_request(&query)?;
     let context = CloudRpcContext::for_app(app).await?;
-    let payload = details_v2_rpc_payload(&context.session.user_id, &request);
+    fetch_cloud_details_page(&context, &request).await
+}
+
+pub(super) async fn fetch_cloud_details_page(
+    context: &CloudRpcContext,
+    request: &CloudDetailsRequest,
+) -> Result<Value, String> {
+    let payload = details_v2_rpc_payload(&context.session.user_id, request);
     let result = context.call(RPC_USAGE_DETAILS_V2, &payload).await;
-    resolve_cloud_details_v2_result(&context, &request, result).await
+    resolve_cloud_details_v2_result(context, request, result).await
 }
 
 /// T10.185 review P2-1/FI-3b: see `resolve_cloud_dashboard_v2_result` for why

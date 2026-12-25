@@ -10,9 +10,10 @@ use crate::db;
 use crate::pricing::{default_prices, estimate_cost, lookup_model_prices};
 use crate::usage::{
     add_behavior_cost, build_local_behavior_analysis, build_request_size_bins,
-    get_local_behavior_analysis_impl_at, get_local_stats_v2_impl_at, query_bounds,
-    storage_boundary, storage_timestamp, BehaviorPricer, BehaviorProjectScope, BehaviorWindow,
-    DayStart, LocalStatsQuery, NormalizedStatsQuery, StatRow, MAX_CUSTOM_RANGE_DAYS,
+    get_local_behavior_analysis_impl_at, get_local_stats_v2_impl_at, local_behavior_analysis_at,
+    query_bounds, storage_boundary, storage_timestamp, BehaviorPricer, BehaviorProjectScope,
+    BehaviorWindow, DayStart, LocalStatsQuery, NormalizedStatsQuery, SessionRanking, SessionSort,
+    StatRow, MAX_CUSTOM_RANGE_DAYS,
 };
 
 static TEST_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -1050,6 +1051,72 @@ fn request_sizes_default_to_the_model_with_most_records() {
     );
 }
 
+/// 贵的会话往往 Token 少、缓存多：先按费用排再截断，它才进得了榜；
+/// 费用不可得的会话不当成 0，排在已知费用之后，彼此按 Token。
+#[test]
+fn cost_ranking_is_applied_before_the_session_limit() {
+    let app = test_app("cost-rank");
+    let insert = |session: &str, day: &str, tokens: i64, cost: f64| {
+        insert_row(
+            &app,
+            LogRow {
+                key: &format!("{day}-{session}"),
+                tool: "Codex",
+                model: "gpt-5",
+                session,
+                timestamp: stored_at(SHANGHAI, &format!("{day} 10:00:00")),
+                input: tokens,
+                output: 0,
+                cached: 0,
+                cache_write: 0,
+                cost: Some(cost),
+            },
+        );
+    };
+    for index in 0..99 {
+        insert(
+            &format!("big-{index:03}"),
+            "2026-09-01",
+            10_000 + index,
+            0.01,
+        );
+    }
+    insert("damaged", "2026-09-01", 900, -1.0);
+    insert("expensive", "2026-09-01", 5, 110.0);
+    insert("damaged-small", "2026-09-02", 1, -1.0);
+    insert("damaged-large", "2026-09-02", 900, -1.0);
+    insert("free", "2026-09-02", 1, 0.0);
+    let ranked = |day: &str, sort| {
+        let result = local_behavior_analysis_at(
+            &app,
+            query(day, day, SHANGHAI),
+            None,
+            sort,
+            now_at(SHANGHAI, "2026-09-03 12:00:00"),
+        )
+        .unwrap();
+        let ids: Vec<String> = result["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|session| session["id"].as_str().unwrap().to_string())
+            .collect();
+        (result["meta"].clone(), ids)
+    };
+    let (meta, by_tokens) = ranked("2026-09-01", SessionSort::Tokens);
+    assert_eq!(meta["sessionSort"], "tokens");
+    assert_eq!(by_tokens.len(), 100);
+    assert!(!by_tokens.contains(&"expensive".to_string()));
+    let (meta, by_cost) = ranked("2026-09-01", SessionSort::Cost);
+    assert_eq!(meta["sessionSort"], "cost");
+    assert_eq!(meta["sessionsTruncated"], true);
+    // 费用相同的按 Token 从多到少。
+    assert_eq!(by_cost[..2], ["expensive", "big-098"]);
+    assert!(!by_cost.contains(&"damaged".to_string()));
+    let (_, unavailable_last) = ranked("2026-09-02", SessionSort::Cost);
+    assert_eq!(unavailable_last, ["free", "damaged-large", "damaged-small"]);
+}
+
 /// In-memory ledger row for pricing checks that need no SQLite.
 fn stat_row(
     tool: &str,
@@ -1279,6 +1346,10 @@ fn behavior_pricing_benchmark() {
         &prices,
         now,
         &BehaviorProjectScope::Off("disabled"),
+        SessionRanking {
+            sort: SessionSort::Tokens,
+            limit: 100,
+        },
     )
     .unwrap();
     let aggregate_elapsed = started.elapsed();

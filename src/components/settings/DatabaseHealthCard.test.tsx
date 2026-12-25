@@ -41,4 +41,18 @@ describe('DatabaseHealthCard', () => {
     fireEvent.click(screen.getByRole('button', { name: '退出 TokenLedger' }));
     expect(vi.mocked(invoke)).toHaveBeenCalledWith('local_backup_quit');
   });
+
+  it.each([
+    [null, '丢失行数未知'],
+    [0, '没有丢失'],
+    [12, '最多丢失 12 行'],
+  ])('上次重建丢失 %s 行时如实说明', async (rowsUnreadable, loss) => {
+    vi.mocked(invoke).mockResolvedValue({
+      ...damaged, ok: true, ledger: healthy, ledgerRows: 0,
+      lastRepair: { at: '2026-10-24T01:00:00Z', automatic: true, rowsRecovered: 0, rowsUnreadable, damagedCopy: '/app/x.db' },
+    });
+    render(<DatabaseHealthCard />);
+    fireEvent.click(screen.getByRole('button', { name: '检查数据库' }));
+    expect(await screen.findByText(new RegExp(`找回 0 行，${loss}。原文件保存在 /app/x.db`))).toBeInTheDocument();
+  });
 });
