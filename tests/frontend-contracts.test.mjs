@@ -5871,6 +5871,11 @@ test('安卓忙的样子只有一处判断：停用当场生效，变灰、转�
   const androidUi = withoutComments(readAndroidDashboardUi());
   const count = (pattern) => (androidUi.match(pattern) ?? []).length;
   assert.equal(count(/\bCrossfade\(/gu), 1, '换图标、换状态应使用 V2Swap');
+  // 换来换去的几份读屏一份也读不到（淡出的那份还写着上一句）；换的是字时，外层得自己把那句写出来。
+  assert.match(androidUiDeclaration('V2Swap'), /modifier = modifier\.clearAndSetSemantics \{ \}/u);
+  assert.match(androidUiDeclaration('V2TopBar'),
+    /contentDescription = stableStatus[\s\S]*?statusCaption\?\.let \{ text = AnnotatedString\(it\) \}\s*liveRegion = LiveRegionMode\.Assertive/u,
+    '顶栏状态槽丢了自己的文字');
 
   // 停下必须立刻算不忙；等一等只发生在开始的那一头。
   const overdue = androidUiDeclaration('rememberV2Overdue');

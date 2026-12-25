@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -352,6 +354,8 @@ internal fun V2TopBar(
                     .semantics {
                         if (stableStatus != null) {
                             contentDescription = stableStatus
+                            // 屏上写的那句也算这一格自己的字：里面换来换去的几份读屏读不到。
+                            statusCaption?.let { text = AnnotatedString(it) }
                             liveRegion = LiveRegionMode.Assertive
                         }
                     }

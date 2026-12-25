@@ -157,7 +157,8 @@ internal fun V2Floating(
 
 /**
  * 同一个位置换了内容（图标换了意思、数字换成对勾、一句状态换成另一句）：旧的淡出、新的同时淡入，
- * 位置不变。[content] 只管画，读屏名写在外层或 [modifier] 上——淡出的那一份读不到。
+ * 位置不变。[content] 只管画，读屏一份也读不到（淡出的那份还写着上一句）：
+ * 名字写在外层，换的是字就由 [modifier] 写出那一句。
  */
 @Composable
 internal fun <T> V2Swap(
