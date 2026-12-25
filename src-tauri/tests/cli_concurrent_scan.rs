@@ -43,6 +43,8 @@ fn cli(home: &Path, data: &Path, args: &[&str]) -> Command {
     command
         .args(args)
         .env("TOKENLEDGER_APPDATA", data)
+        // 命令行跟随系统语言；断言写的是中文，不随跑测试的机器变。
+        .env("LC_ALL", "zh_CN.UTF-8")
         .env("HOME", home)
         .env("USERPROFILE", home)
         .env("APPDATA", home.join("AppData/Roaming"))
