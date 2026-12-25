@@ -101,7 +101,7 @@
 
 /* 1081–1420px：有提示时页头上下文不折行（原规则在这一档允许它折到第二行）。 */
 @media (min-width: 1081px) and (max-width: 1420px) {
-  /* 仍放不下时让新鲜度截断（完整内容在 title 里），与 601–1080px 的做法一致（shell.css）。 */
+  /* 仍放不下时新鲜度整项不出现，与 601–1080px 的做法一致（shell.css）。 */
   .app-shell .app-header[data-surface='usage'][data-update-notice] .toolbar-brand {
     flex-wrap: nowrap;
   }
@@ -113,15 +113,10 @@
 
   .app-shell .app-header[data-surface='usage'][data-update-notice] .toolbar-health {
     min-width: 0;
+    height: 1.3em;
     flex: 0 1 auto;
+    flex-wrap: wrap;
     overflow: hidden;
-    white-space: nowrap;
-  }
-
-  .app-shell .app-header[data-surface='usage'][data-update-notice] .toolbar-health-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 

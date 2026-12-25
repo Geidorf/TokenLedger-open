@@ -294,6 +294,26 @@ test.describe('画面稳定', () => {
     expect(await page.evaluate(() => (window as unknown as Watched).__watch())).toEqual(['14, 17, 22']);
   });
 
+  for (const width of [800, 1280]) {
+    test(`关掉模型接入：离开的页签在原处淡掉，顶栏不为它多出一行（${width}px）`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 620 });
+      await presetModelAccess(page, true);
+      await openPage(page, 'settings-model-access');
+      const strip = page.getByRole('navigation', { name: '主要页面导航' });
+      const at = (await strip.boundingBox())!;
+      const seen = await watch(page, () => {
+        const box = (part: string) => document.querySelector(part)?.getBoundingClientRect();
+        const leaving = box('.topbar-nav[data-leaving]');
+        return [Math.round(box('.app-topbar')!.height), leaving && [Math.round(leaving.left), Math.round(leaving.top)]];
+      }, async () => {
+        await page.getByRole('switch', { name: '模型接入' }).click();
+        await expect(strip).toHaveCount(0);
+      });
+      expect(new Set(seen.map(([height]) => height)).size).toBe(1);
+      expect(seen.flatMap(([, leaving]) => (leaving ? [leaving] : []))).toEqual([[Math.round(at.x), Math.round(at.y)]]);
+    });
+  }
+
   test('关闭模型接入：逐个工具报结果时弹窗大小不变', async ({ page }) => {
     await openPage(page, 'settings-model-access');
     const access = page.getByRole('switch', { name: '模型接入' });

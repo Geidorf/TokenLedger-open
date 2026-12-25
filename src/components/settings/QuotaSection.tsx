@@ -1,4 +1,4 @@
-import { type MouseEvent as ReactMouseEvent, useEffect, useState } from 'react';
+import { type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Check, Cloud, FileDiff, KeyRound, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type {
@@ -20,6 +20,7 @@ import {
   useQuotaClaudeStatusline,
 } from '../../hooks/useQuotaClaudeStatusline';
 import { useModalDialogFocus } from '../../hooks/useModalDialogFocus';
+import { useMovedItems } from '../../hooks/useMovedItems';
 import { useQuotaCustomEndpoints } from '../../hooks/useQuotaCustomEndpoints';
 import { useQuotaSnapshotActions } from '../../hooks/useQuotaSnapshotActions';
 import { useQuotaSourceDetections } from '../../hooks/useQuotaSourceDetections';
@@ -217,6 +218,9 @@ export function QuotaSection(props: QuotaSectionProps) {
     confirm: props.onConfirm,
     onChanged: props.onCustomQuotaChanged,
   });
+  // 开始、取消编辑时多一枚、少一枚「取消编辑」，保存按钮滑过去让位。
+  const customFormActions = useRef<HTMLDivElement>(null);
+  useMovedItems(customFormActions, String(customEditingId !== null));
 
   const {
     busy: quotaSnapshotBusy,
@@ -613,7 +617,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                 required={!customEditingId}
                 aria-label={t('qs.custom.keyAria')}
               />
-              <div className="settings-inline-actions">
+              <div ref={customFormActions} className="settings-inline-actions">
                 <button
                   className="secondary-inline"
                   type="submit"
@@ -625,7 +629,7 @@ export function QuotaSection(props: QuotaSectionProps) {
                   <ActionLabel now={customEndpointSaveBusy && { text: t('qs.saving') }}>{customEditingId ? t('qs.custom.saveRefresh') : t('qs.custom.addRefresh')}</ActionLabel>
                 </button>
                 {customEditingId && (
-                  <button className="secondary-inline tl-arrive" type="button" disabled={customEndpointBusy} onClick={resetCustomEditor}>
+                  <button className="secondary-inline" type="button" disabled={customEndpointBusy} onClick={resetCustomEditor}>
                     {t('qs.custom.cancelEdit')}
                   </button>
                 )}

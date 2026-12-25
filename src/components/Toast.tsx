@@ -149,6 +149,7 @@ export function Toast({ message, pendingCount = 0, onDismiss, onPauseChange }: T
 }
 
 const CONTROL_SELECTOR = 'button, a, input, select, textarea, summary, [role="button"], [role="switch"]';
+const DIALOG_SELECTOR = '[aria-modal="true"]';
 /** 提示与窗口边、与控件之间留出的空隙，同 `.toast` 的外边距。 */
 const EDGE_GAP = 16;
 
@@ -164,12 +165,17 @@ export function ToastRegion({ message, ...toastProps }: ToastRegionProps) {
   const regionRef = useRef<HTMLDivElement>(null);
   // WebKit 点按钮不给焦点，只看 activeElement 会漏掉鼠标操作，所以另记最后一次按下的控件。
   const pressedRef = useRef<Element | null>(null);
+  // 最后按的若是对话框里的按钮，它会跟着对话框消失；在用的仍是打开对话框的那一个。
+  const openerRef = useRef<Element | null>(null);
   const [edge, setEdge] = useState<'bottom' | 'top'>('bottom');
 
   useEffect(() => {
     const remember = (event: PointerEvent) => {
-      const control = event.target instanceof Element ? event.target.closest(CONTROL_SELECTOR) : null;
-      if (!control || !regionRef.current?.contains(control)) pressedRef.current = control;
+      const target = event.target instanceof Element ? event.target : null;
+      const control = target?.closest(CONTROL_SELECTOR) ?? null;
+      if (control && regionRef.current?.contains(control)) return;
+      pressedRef.current = control;
+      if (!target?.closest(DIALOG_SELECTOR)) openerRef.current = control;
     };
     document.addEventListener('pointerdown', remember, true);
     return () => document.removeEventListener('pointerdown', remember, true);
@@ -185,7 +191,8 @@ export function ToastRegion({ message, ...toastProps }: ToastRegionProps) {
     const bottom = main.getBoundingClientRect().bottom;
     const top = bottom - box.height - EDGE_GAP * 2;
     const focused = document.activeElement?.closest(CONTROL_SELECTOR) ?? null;
-    const covered = [pressedRef.current, focused].some((control) => {
+    const pressed = pressedRef.current?.isConnected === false ? openerRef.current : pressedRef.current;
+    const covered = [pressed, focused].some((control) => {
       if (!control || region.contains(control)) return false;
       const rect = control.getBoundingClientRect();
       return rect.width > 0 && rect.bottom > top && rect.top < bottom && rect.right > box.left - EDGE_GAP && rect.left < box.right + EDGE_GAP;

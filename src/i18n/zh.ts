@@ -338,9 +338,7 @@ export const zh = {
   'displayPref.keepOne.source': '至少保留一个来源可见',
   'displayPref.listAria': '额度来源顺序',
   'displayPref.onlyOne': '{keep}：{label}',
-  'displayPref.visibilityToggle': '{action}来源：{label}',
-  'displayPref.show': '显示',
-  'displayPref.hide': '隐藏',
+  'displayPref.showSource': '显示来源：{label}',
   'displayPref.moveUp': '上移来源：{label}',
   'displayPref.moveDown': '下移来源：{label}',
   // models.dev 导入弹窗（ModelsDevImportDialog）

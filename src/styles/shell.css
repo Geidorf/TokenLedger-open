@@ -91,6 +91,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: opacity var(--motion-pop) var(--ease-out-quart), visibility var(--motion-pop);
 }
 
 /* The first-level switch: a quiet track, the open page's white thumb. */
@@ -213,6 +214,12 @@
   opacity: 0.42;
 }
 
+/* 正在做事的那一枚不变淡：图标在转就是它的回应。 */
+.topbar-icon-btn[aria-busy="true"]:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
 .topbar-icon-btn:focus-visible,
 .topbar-text-btn:focus-visible {
   outline-offset: -6px;
@@ -272,7 +279,6 @@
     padding-left: 12px;
   }
 
-  .topbar-title,
   .topbar-status-label,
   .topbar-divider {
     display: none;
@@ -416,7 +422,8 @@
 
 /* ----- 一级分段随「模型接入」出现与消失（评审 I1） ------------------------
    总开关关着时顶栏没有分段：品牌名不必再给它让位，任何宽度都写全。分段出现用入场动效，
-   消失由 useExitTransition 留副本淡出；两侧列等宽，中间列从无到有不推动品牌与右侧动作。 */
+   消失由 useExitTransition 留副本淡出；两侧列等宽，中间列从无到有不推动品牌与右侧动作。
+   窄窗里品牌名让位时退出排版、在标志右边原处淡掉，再回来也在那里淡入。 */
 .app-topbar .topbar-nav {
   animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
 }
@@ -426,8 +433,15 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .app-topbar[data-nav='none'] .topbar-title {
-    display: block;
+  .app-topbar[data-nav='pages'] .topbar-brand {
+    overflow: visible;
+  }
+
+  .app-topbar[data-nav='pages'] .topbar-title {
+    position: absolute;
+    margin-left: 25px;
+    visibility: hidden;
+    opacity: 0;
   }
 }
 
@@ -603,8 +617,8 @@
   }
 }
 
-/* 601–1080px：新鲜度留在分段同一行，放不下时截断（完整内容在 title 里），不再折到第二行。
-   更窄的手机宽度仍按原规则换行：那里分段自己就要占满一行。 */
+/* 601–1080px：新鲜度留在分段同一行。放不下「更新于」时整项不出现（完整内容在 title 里），不截成半个词：
+   它折到第二行，而这一枚只有一行高。更窄的手机宽度仍按原规则换行：那里分段自己就要占满一行。 */
 @media (min-width: 601px) and (max-width: 1080px) {
   .app-shell .app-header[data-surface='usage'] .toolbar-brand {
     flex-wrap: nowrap;
@@ -617,14 +631,9 @@
 
   .app-shell .app-header[data-surface='usage'] .toolbar-health {
     min-width: 0;
+    height: 1.3em;
     flex: 0 1 auto;
+    flex-wrap: wrap;
     overflow: hidden;
-    white-space: nowrap;
-  }
-
-  .app-shell .app-header[data-surface='usage'] .toolbar-health-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }

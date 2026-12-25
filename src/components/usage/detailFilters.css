@@ -132,11 +132,13 @@
 .logs-update-button:hover { background: linear-gradient(var(--color-bg-hover-mid), var(--color-bg-hover-mid)), var(--color-bg-elevated); }
 .logs-update-button:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 1px; }
 
+@media (min-width: 600px) {
+  .details-page .detail-filter-heading { align-items: center; }
+}
 @media (min-width: 1000px) {
   .details-page .detail-filter-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(300px, 1.5fr);
   }
-  .details-page .detail-filter-heading { align-items: center; }
   .details-page .logs-result-count { margin-inline-start: auto; }
 }
 @media (max-width: 999px) {

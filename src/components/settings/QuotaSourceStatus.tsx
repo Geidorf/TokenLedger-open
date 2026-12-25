@@ -3,6 +3,8 @@
 // 从 `QuotaSection.tsx` 拆出：设置页主体与「实验套餐」卡片都要渲染它，原先两边共用
 // 同一个文件里的私有组件，任何一个页面改样式都要动那个巨型文件。
 
+import { useRef } from 'react';
+import { useExitTransition } from '../../hooks/useExitTransition';
 import { t } from '../../i18n';
 import { type QuotaSourceCardState, type QuotaSourceCardView } from '../../utils/quotaSourceView';
 import { quotaLevel } from '../../utils/quotaOverview';
@@ -18,12 +20,40 @@ const SOURCE_STATE_TONES: Record<QuotaSourceCardState, 'pending' | 'waiting' | '
   'read-failed': 'blocked',
 };
 
+interface ManualRead {
+  label: string;
+  busyLabel: string;
+  busy: boolean;
+  disabled: boolean;
+  onRead: () => void;
+}
+
+/** 打开、关掉来源时这枚按钮在原处淡入淡出，句子不挪。 */
+function ReadNowButton({ read }: { read: ManualRead }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useExitTransition(button, true, { pinned: true });
+  return (
+    <button
+      ref={button}
+      className="secondary-inline tl-arrive"
+      type="button"
+      disabled={read.disabled}
+      aria-label={read.busy ? read.busyLabel : read.label}
+      aria-busy={read.busy || undefined}
+      title={read.busy ? read.busyLabel : read.label}
+      onClick={read.onRead}
+    >
+      <ActionLabel now={read.busy && { text: t('qs.reading') }}>{t('qs.readNow')}</ActionLabel>
+    </button>
+  );
+}
+
 export function QuotaSourceStatus({ name, view, installUrl, read }: {
   name: string;
   view: QuotaSourceCardView;
   installUrl?: string;
   /** 来源当前不能手动读取时不传，卡上就不出现读取按钮。 */
-  read?: { label: string; busyLabel: string; busy: boolean; disabled: boolean; onRead: () => void };
+  read?: ManualRead;
 }) {
   return (
     <QuotaSourceStatusShell
@@ -41,19 +71,7 @@ export function QuotaSourceStatus({ name, view, installUrl, read }: {
               {t('qs.installGuide')}
             </a>
           )}
-          {view.action === 'read' && read && (
-            <button
-              className="secondary-inline"
-              type="button"
-              disabled={read.disabled}
-              aria-label={read.busy ? read.busyLabel : read.label}
-              aria-busy={read.busy || undefined}
-              title={read.busy ? read.busyLabel : read.label}
-              onClick={read.onRead}
-            >
-              <ActionLabel now={read.busy && { text: t('qs.reading') }}>{t('qs.readNow')}</ActionLabel>
-            </button>
-          )}
+          {view.action === 'read' && read && <ReadNowButton read={read} />}
         </>
       }
     >

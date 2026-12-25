@@ -1,5 +1,6 @@
-import { Cloud, Image as ImageIcon, LoaderCircle, Monitor, RefreshCw, Settings } from 'lucide-react';
+import { Cloud, Image as ImageIcon, Monitor, RefreshCw, Settings } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
+import { IconSwap, SpinIcon } from './ActionLabel';
 import { TokenLedgerIcon } from './brand/TokenLedgerIcon';
 import type { Tab, CloudStatus } from '../types';
 import { isUsageTab } from '../types';
@@ -8,6 +9,8 @@ import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { useExitTransition } from '../hooks/useExitTransition';
 import { handleWindowDragDoubleClick, handleWindowDragMouseDown } from './AppHeader';
 import { t, useLang } from '../i18n';
+
+type WallpaperTarget = 'desktop' | 'lockscreen';
 
 interface SidebarProps {
   activeTab: Tab;
@@ -23,7 +26,7 @@ interface SidebarProps {
   onScan: () => void;
   onSync: () => void;
   onCheckCloudStatus?: () => void;
-  onWallpaper: (target: 'desktop' | 'lockscreen') => void;
+  onWallpaper: (target: WallpaperTarget) => void;
   wallpaperBusy: boolean;
   appVersion: string;
   /**
@@ -83,14 +86,48 @@ interface NavItem {
  * 顶栏一级分段顺序：用量在最前，其后是模型接入的 Agent、供应商、网关、路由；设置收进右侧齿轮。
  * 用量的子页（概览、请求、会话、额度、报告）由页头的二级分段切换（见 AppHeader）。
  */
-const USAGE_NAV_ITEM: NavItem = { id: 'dashboard', get label() { return t('shell.nav.usage'); }, matches: isUsageTab };
-
-const MODEL_NAV_ITEMS: NavItem[] = [
+const NAV_ITEMS: NavItem[] = [
+  { id: 'dashboard', get label() { return t('shell.nav.usage'); }, matches: isUsageTab },
   { id: 'agents', get label() { return t('shell.nav.agents'); }, matches: (tab) => tab === 'agents' },
   { id: 'providers', get label() { return t('shell.nav.providers'); }, matches: (tab) => tab === 'providers' },
   { id: 'gateway', get label() { return t('shell.nav.gateway'); }, matches: (tab) => tab === 'gateway' || tab === 'gatewaylog' },
   { id: 'routing', get label() { return t('shell.nav.routing'); }, matches: (tab) => tab === 'routing' },
 ];
+
+/** 一级分段。「模型接入」一开它淡入，一关在原处淡出：这份副本不占位，顶栏不会为它多出一行。 */
+function PageSwitch({ activeTab, onTabChange }: Pick<SidebarProps, 'activeTab' | 'onTabChange'>) {
+  // The active page's thumb slides between segments (T10.150); items keep aria-current.
+  const indicatorRef = useSegmentedIndicator<HTMLElement>('[aria-current="page"]');
+  const nav = useRef<HTMLElement | null>(null);
+  useExitTransition(nav, true, { pinned: true });
+  const attach = useCallback((element: HTMLElement | null) => {
+    nav.current = element;
+    indicatorRef(element);
+  }, [indicatorRef]);
+  return (
+    <nav
+      ref={attach}
+      className="topbar-nav tl-seg"
+      data-window-drag-block
+      aria-label={t('shell.nav.aria')}
+    >
+      {NAV_ITEMS.map((item) => {
+        const current = item.matches(activeTab);
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className={`topbar-nav-item${current ? ' is-active' : ''}`}
+            aria-current={current ? 'page' : undefined}
+            onClick={() => onTabChange(current ? activeTab : item.id)}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
 
 /**
  * Only a real macOS Tauri window has the NSVisualEffectView behind the
@@ -125,17 +162,10 @@ export function Sidebar({
   modelAccessEnabled,
 }: SidebarProps) {
   const showLockscreenControls = showsWindowsLockscreenControls();
-  // The active page's thumb slides between segments (T10.150); items keep aria-current.
-  const navIndicatorRef = useSegmentedIndicator<HTMLElement>('[aria-current="page"]');
   const [nativeVibrancy] = useState(hasNativeVibrancy);
+  // 此刻没用的就不出现（评审 I1）：总开关关着时这四页没有内容可看，入口留在设置的「模型接入」分区；
+  // 深链与旧 hash 由 App 改落到那个分区并说明，不会白屏。
   const showNav = modelAccessEnabled === true;
-  // 分段随总开关出现与消失：出现用 CSS 入场，消失留一份副本淡出（useExitTransition）。
-  const navRef = useRef<HTMLElement | null>(null);
-  useExitTransition(navRef, showNav);
-  const attachNav = useCallback((element: HTMLElement | null) => {
-    navRef.current = element;
-    navIndicatorRef(element);
-  }, [navIndicatorRef]);
   // Labels read the current language directly; subscribing re-renders the bar when it changes.
   useLang();
 
@@ -148,6 +178,15 @@ export function Sidebar({
     statusKnown: cloudStatusKnown,
   });
   const syncDisabled = busy.sync || !cloudStatusKnown || !cloudAuthenticated || !cloudCapabilityVerified;
+  // 两枚壁纸按钮共用一个忙标记：点了哪一枚就哪一枚转，另一枚只是暂时按不了。
+  // 从设置里开始的写入没有点这里，两枚都转。
+  const [pressedWallpaper, setPressedWallpaper] = useState<WallpaperTarget | null>(null);
+  if (!wallpaperBusy && pressedWallpaper) setPressedWallpaper(null);
+  const writingWallpaper = (target: WallpaperTarget) => wallpaperBusy && (!pressedWallpaper || pressedWallpaper === target);
+  const startWallpaper = (target: WallpaperTarget) => {
+    setPressedWallpaper(target);
+    onWallpaper(target);
+  };
   const wallpaperActionTitle = wallpaperBusy ? t('shell.wallpaper.busy') : t('shell.wallpaper.desktop');
   const lockscreenWallpaperActionTitle = wallpaperBusy ? t('shell.wallpaper.busy') : t('shell.wallpaper.lockscreen');
   const scanActionAriaLabel = busy.scan ? t('shell.scan.busy') : t('shell.scan.aria');
@@ -180,9 +219,6 @@ export function Sidebar({
     : t('shell.sync.recoverVerify');
   const syncRecoveryLabel = t(!cloudStatusKnown ? 'shell.sync.recoverCheckShort' : !cloudAuthenticated ? 'shell.sync.recoverSignInShort' : 'shell.sync.recoverVerifyShort');
   const settingsActive = activeTab === 'settings';
-  // 此刻没用的就不出现（评审 I1）：总开关关着时这四页没有内容可看，入口留在设置的「模型接入」分区；
-  // 深链与旧 hash 由 App 改落到那个分区并说明，不会白屏。
-  const navItems = [USAGE_NAV_ITEM, ...MODEL_NAV_ITEMS];
 
   return (
     <header
@@ -197,29 +233,7 @@ export function Sidebar({
         <span className="topbar-title">TokenLedger</span>
       </div>
 
-      {showNav && (
-        <nav
-          ref={attachNav}
-          className="topbar-nav tl-seg"
-          data-window-drag-block
-          aria-label={t('shell.nav.aria')}
-        >
-          {navItems.map((item) => {
-            const current = item.matches(activeTab);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`topbar-nav-item${current ? ' is-active' : ''}`}
-                aria-current={current ? 'page' : undefined}
-                onClick={() => onTabChange(current ? activeTab : item.id)}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-      )}
+      {showNav && <PageSwitch activeTab={activeTab} onTabChange={onTabChange} />}
 
       <div className="topbar-actions" data-window-drag-block>
         <div
@@ -268,7 +282,7 @@ export function Sidebar({
           onClick={onScan}
           title={scanActionTitle}
         >
-          <RefreshCw className={`h-4 w-4 ${busy.scan ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <SpinIcon icon={RefreshCw} busy={busy.scan} />
         </button>
         <button
           type="button"
@@ -281,7 +295,7 @@ export function Sidebar({
           onClick={onSync}
           title={syncActionTitle}
         >
-          <Cloud className={`h-4 w-4 ${busy.sync ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <IconSwap icon={Cloud} active={busy.sync} />
         </button>
         <span className="topbar-divider" aria-hidden="true" />
         <div className="topbar-tools" role="group" aria-label={t('shell.tools')} aria-busy={wallpaperBusy || undefined}>
@@ -289,23 +303,25 @@ export function Sidebar({
           <button
             type="button"
             className="topbar-icon-btn"
-            aria-label={wallpaperBusy ? t('shell.wallpaper.desktopBusy') : t('shell.wallpaper.desktopAction')}
+            aria-label={writingWallpaper('desktop') ? t('shell.wallpaper.desktopBusy') : t('shell.wallpaper.desktopAction')}
             disabled={wallpaperBusy}
+            aria-busy={writingWallpaper('desktop') || undefined}
             title={wallpaperActionTitle}
-            onClick={() => onWallpaper('desktop')}
+            onClick={() => startWallpaper('desktop')}
           >
-            {wallpaperBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ImageIcon className="h-4 w-4" aria-hidden="true" />}
+            <IconSwap icon={ImageIcon} active={writingWallpaper('desktop')} />
           </button>
           {showLockscreenControls && (
             <button
               type="button"
               className="topbar-icon-btn"
-              aria-label={wallpaperBusy ? t('shell.wallpaper.lockscreenBusy') : t('shell.wallpaper.lockscreenAction')}
+              aria-label={writingWallpaper('lockscreen') ? t('shell.wallpaper.lockscreenBusy') : t('shell.wallpaper.lockscreenAction')}
               disabled={wallpaperBusy}
+              aria-busy={writingWallpaper('lockscreen') || undefined}
               title={lockscreenWallpaperActionTitle}
-              onClick={() => onWallpaper('lockscreen')}
+              onClick={() => startWallpaper('lockscreen')}
             >
-              {wallpaperBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Monitor className="h-4 w-4" aria-hidden="true" />}
+              <IconSwap icon={Monitor} active={writingWallpaper('lockscreen')} />
             </button>
           )}
         </div>

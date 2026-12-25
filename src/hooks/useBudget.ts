@@ -76,8 +76,8 @@ export function useBudgetSettings() {
   return { settings, loaded, loading, saving, error, save, reload };
 }
 
-/** 读取当前各预算的用量；本机统计更新（`stats-updated`）或 `revision` 变化时重读。 */
-export function useBudgetStatus(revision: unknown) {
+/** 读取当前各预算的用量；本机统计更新（`stats-updated`）或 `revision` 变化时重读。`paused` 时留着上次的读数，不再读。 */
+export function useBudgetStatus(revision: unknown, paused = false) {
   const [state, setState] = useState<{
     revision: unknown;
     report: BudgetStatusReport | null;
@@ -88,7 +88,7 @@ export function useBudgetStatus(revision: unknown) {
   const mounted = useRef(false);
 
   const reload = useCallback(() => {
-    if (!mounted.current) return;
+    if (!mounted.current || paused) return;
     const requestId = beginRequest(loadId);
     setState(previous => ({
       revision,
@@ -107,7 +107,7 @@ export function useBudgetStatus(revision: unknown) {
         if (!mounted.current || !isCurrentRequest(loadId, requestId)) return;
         setState({ revision, report: null, pending: false, error: t('budget.error.status') });
       });
-  }, [revision]);
+  }, [revision, paused]);
 
   useEffect(() => {
     mounted.current = true;

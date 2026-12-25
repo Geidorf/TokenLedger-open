@@ -162,6 +162,29 @@ export function formatHeaderFreshnessLabel(
     : t('header.fresh.local', { date: refreshDate, time: refreshTime });
 }
 
+function BackToUsage({ onBack }: { onBack: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useExitTransition(button, true, { pinned: true });
+  return (
+    <button ref={button} type="button" className="toolbar-back" data-window-drag-block onClick={onBack}>
+      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+      {t('header.backToUsage')}
+    </button>
+  );
+}
+
+/** 设置页头。「模型接入」在这一页里开关时，「用量」这枚返回来了又走，标题滑过去让位。 */
+function SettingsHeading({ title, onBack }: { title: string; onBack?: () => void }) {
+  const line = useRef<HTMLDivElement>(null);
+  useMovedItems(line, String(Boolean(onBack)));
+  return (
+    <div ref={line} className="contents">
+      {onBack && <BackToUsage onBack={onBack} />}
+      <div className="toolbar-title truncate">{title}</div>
+    </div>
+  );
+}
+
 export function AppHeader({
   activeTab = 'dashboard',
   dataScope,
@@ -475,13 +498,7 @@ export function AppHeader({
       onDoubleClick={handleWindowDragDoubleClick}
     >
       <div className="toolbar-brand min-w-0">
-        {isSettingsSurface && onBackToUsage && (
-          <button type="button" className="toolbar-back" data-window-drag-block onClick={onBackToUsage}>
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            {t('header.backToUsage')}
-          </button>
-        )}
-        {usageSurface && onTabChange ? (
+        {isSettingsSurface ? <SettingsHeading title={headerTitle} onBack={onBackToUsage} /> : usageSurface && onTabChange ? (
           <nav ref={usageIndicatorRef} className="usage-subnav tl-seg" data-window-drag-block aria-label={t('header.subnav')}>
             {USAGE_SUB_OPTIONS.map((option) => {
               const tab = USAGE_SUB_TABS[option.id];

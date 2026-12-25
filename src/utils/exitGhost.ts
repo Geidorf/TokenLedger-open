@@ -91,11 +91,29 @@ function applyScroll(ghost: Element, offsets: Array<[number, number, number]>): 
   }
 }
 
+/** 把副本钉在真节点此刻的位置上，不再参加排版：它在的一行、一栏已经按没有它的样子排好了。 */
+function pinInPlace(node: HTMLElement, ghost: HTMLElement): void {
+  const frame = node.isConnected ? node.offsetParent : null;
+  if (!frame) return;
+  const rect = node.getBoundingClientRect();
+  const origin = frame.getBoundingClientRect();
+  Object.assign(ghost.style, {
+    position: 'absolute',
+    gridArea: 'auto',
+    margin: '0',
+    left: `${rect.left - origin.left - frame.clientLeft + frame.scrollLeft}px`,
+    top: `${rect.top - origin.top - frame.clientTop + frame.scrollTop}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+  });
+}
+
 /**
  * 在节点卸载前调用：记下它的样子与位置。返回 `null` 表示这次不做退出动效。
  * 之后由 `playLeave` 决定是否真的放出副本（节点其实没被移除时就不放）。
+ * 节点本来就在排版里（不是浮层）的传 `pinned`，见 `pinInPlace`。
  */
-export function snapshotForLeave(node: HTMLElement, parent: Node | null, next: Node | null): LeaveSnapshot | null {
+export function snapshotForLeave(node: HTMLElement, parent: Node | null, next: Node | null, pinned = false): LeaveSnapshot | null {
   if (!parent || prefersReducedMotion() || !supportsAnimations(node)) return null;
   const ghost = node.cloneNode(true) as HTMLElement;
   ghost.removeAttribute('id');
@@ -114,6 +132,7 @@ export function snapshotForLeave(node: HTMLElement, parent: Node | null, next: N
     if (child instanceof HTMLElement) carryMotionState(sourceChildren[index], child);
   }
   carryRenderedState(node, ghost);
+  if (pinned) pinInPlace(node, ghost);
   return { ghost, parent, next, scroll: readScroll(node) };
 }
 

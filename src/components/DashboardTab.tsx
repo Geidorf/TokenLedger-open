@@ -743,8 +743,7 @@ export function DashboardTab({
             </button>
           )}
           <button className="secondary-inline" type="button" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}>
-            <RefreshCw className={`h-4 w-4 ${scanBusy ? 'animate-spin' : ''}`} />
-            {t('dashboard.rangeEmpty.scan')}
+            <ActionLabel icon={RefreshCw} now={scanBusy && { text: t('dashboard.action.scanning') }}>{t('dashboard.rangeEmpty.scan')}</ActionLabel>
           </button>
         </section>
         ) : (
@@ -872,7 +871,7 @@ export function DashboardTab({
         </div>
       )}</Disclosure>
 
-      {!cardVisible('budget') && <Suspense fallback={null}><BudgetAlerts scope={scope} onOpenSettings={onOpenBudgetSettings} /></Suspense>}
+      <Suspense fallback={null}><BudgetAlerts scope={scope} covered={cardVisible('budget')} onOpenSettings={onOpenBudgetSettings} /></Suspense>
 
       <Disclosure open={editingLayout}>
         <DashboardLayoutToolbar

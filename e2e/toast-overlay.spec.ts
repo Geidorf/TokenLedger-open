@@ -47,3 +47,20 @@ test('刚按下的控件在右下角时，提示换到上方，不盖住它', as
   const control = await boxOf(scan);
   expect(toast.y + toast.height).toBeLessThanOrEqual(control.y);
 });
+
+test('在对话框里确认后保存的结果，不盖住打开对话框的那个按钮', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openPage(page, 'settings-pricing');
+  const section = page.locator('#settings-pricing');
+  await section.getByRole('button', { name: /个模型/ }).click();
+  await section.getByRole('spinbutton').first().fill('9.9');
+  const save = section.getByRole('button', { name: '保存价格表' });
+  await save.click();
+  // 对话框里的按钮随对话框一起消失，保存期间「保存价格表」又是禁用的，焦点也不在它上面。
+  await page.getByRole('button', { name: '从今天起' }).click();
+  await expect(page.locator('.toast')).toBeVisible();
+  await expect(page.locator('.toast-region')).toHaveAttribute('data-edge', 'top');
+  const toast = await boxOf(page.locator('.toast'));
+  const control = await boxOf(save);
+  expect(toast.y + toast.height).toBeLessThanOrEqual(control.y);
+});

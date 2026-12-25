@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { BusyState, CloudStatus } from '../types';
 import { cloudSidebarStatusCopy, Sidebar } from './Sidebar';
@@ -136,6 +137,31 @@ describe('Sidebar（顶栏）', () => {
     expect(desktop.querySelector('.animate-spin')).toBeTruthy();
     expect(screen.getByRole('group', { name: '快捷工具' })).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('button', { name: '一键设置桌面壁纸' })).not.toBeInTheDocument();
+  });
+
+  it('点了哪一枚壁纸按钮就哪一枚转，另一枚只是暂时按不了；写完都回到原样', () => {
+    // 锁屏壁纸只在 Windows 上有。
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+    function Host() {
+      const [writing, setWriting] = useState(false);
+      return (
+        <>
+          <Sidebar {...baseProps} activeTab="dashboard" onTabChange={vi.fn()} wallpaperBusy={writing} onWallpaper={() => setWriting(true)} />
+          <button type="button" onClick={() => setWriting(false)}>写完</button>
+        </>
+      );
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: '一键设置锁屏壁纸' }));
+    const desktop = screen.getByRole('button', { name: '一键设置桌面壁纸' });
+    expect(desktop).toBeDisabled();
+    expect(desktop.querySelector('.animate-spin')).toBeNull();
+    expect(screen.getByRole('button', { name: '正在设置锁屏壁纸' }).querySelector('.animate-spin')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '写完' }));
+    expect(desktop).toBeEnabled();
+    expect(screen.getByRole('button', { name: '一键设置锁屏壁纸' })).toBeEnabled();
+    userAgent.mockRestore();
   });
 
   it('壁纸空闲时保留桌面壁纸入口并传递目标', () => {

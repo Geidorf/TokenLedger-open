@@ -3689,9 +3689,9 @@ test('top bar segments and icon actions preserve a 44px target (GLB-03)', () => 
   assert.match(sidebar, /role="group" aria-label=\{t\('shell\.tools'\)\}/);
   // 战报卡片只留页面工具条一个入口（评审 I6），顶栏不再放。
   assert.doesNotMatch(sidebar, /shareCard/i);
-  assert.match(sidebar, /aria-label=\{wallpaperBusy \? t\('shell\.wallpaper\.desktopBusy'\) : t\('shell\.wallpaper\.desktopAction'\)\}/);
+  assert.match(sidebar, /aria-label=\{writingWallpaper\('desktop'\) \? t\('shell\.wallpaper\.desktopBusy'\) : t\('shell\.wallpaper\.desktopAction'\)\}/);
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.tools': '快捷工具'/);
-  assert.match(sidebar, /aria-label=\{wallpaperBusy \? t\('shell\.wallpaper\.lockscreenBusy'\) : t\('shell\.wallpaper\.lockscreenAction'\)\}/);
+  assert.match(sidebar, /aria-label=\{writingWallpaper\('lockscreen'\) \? t\('shell\.wallpaper\.lockscreenBusy'\) : t\('shell\.wallpaper\.lockscreenAction'\)\}/);
   assert.match(sidebar, /className="topbar-status-label" aria-hidden="true"/);
   assert.match(sidebar, /title=\{cloudStatusLabel\}/);
   assert.match(sidebar, /aria-label=\{syncActionAriaLabel\}[\s\S]*data-tooltip=\{syncActionTitle\}/);
@@ -3976,8 +3976,11 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
 
 test('medium-width detail filters keep the clear action beside its heading', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(css, /@media \(min-width: 600px\) and \(max-width: 860px\)[\s\S]*?\.detail-filter-heading \{[\s\S]*?align-items:\s*flex-start;[\s\S]*?flex-direction:\s*row;[\s\S]*?\}/);
-  assert.match(css, /\.detail-filter-heading-actions > \.ghost-inline \{[\s\S]*?flex:\s*none;[\s\S]*?margin-top:\s*2px;/);
+  assert.match(css, /@media \(min-width: 600px\) and \(max-width: 860px\)[\s\S]*?\.detail-filter-heading \{[^}]*?flex-direction:\s*row;[^}]*\}/);
+  assert.match(css, /\.detail-filter-heading-actions > \.ghost-inline \{[^}]*?flex:\s*none;/);
+  // 与标题同一条中线，窄窗口里也不往下掉。
+  const filters = readSource(path.join(process.cwd(), 'src', 'components', 'usage', 'detailFilters.css'));
+  assert.match(filters, /@media \(min-width: 600px\) \{\s*\.details-page \.detail-filter-heading \{ align-items: center; \}/);
 });
 
 test('narrow activity tables keep row actions visible while columns scroll', () => {
@@ -3987,7 +3990,8 @@ test('narrow activity tables keep row actions visible while columns scroll', () 
   assert.match(narrowTableBlock, /position:\s*sticky/);
   assert.match(narrowTableBlock, /right:\s*0/);
   assert.match(narrowTableBlock, /background:\s*var\(--color-bg-panel\)/);
-  assert.match(narrowTableBlock, /box-shadow:\s*-8px 0 12px -10px var\(--color-border-strong\)/);
+  // 右侧还有列时由渐隐说明（surfaces.css 的 data-more-columns），没有藏着的列就不画边影。
+  assert.doesNotMatch(narrowTableBlock.slice(0, narrowTableBlock.indexOf('}')), /box-shadow/);
 });
 
 test('background scan defaults to fifteen minutes and prevents sub-minute polling', () => {

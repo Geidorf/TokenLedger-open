@@ -5,15 +5,19 @@ import { DashboardDisplayPreferencesDialog } from './DashboardDisplayPreferences
 describe('DashboardDisplayPreferencesDialog', () => {
   it('只列额度来源：最后一个可见来源的开关禁用，移动后焦点留在按钮上；没有卡片分类', () => {
     const onSourceMove = vi.fn();
+    const onSourceVisible = vi.fn();
     render(<DashboardDisplayPreferencesDialog open
       sources={[{ id: 'codex:consumer', label: 'Codex', visible: true }, { id: 'claude:consumer', label: 'Claude', visible: false }]}
-      onClose={vi.fn()} onReset={vi.fn()} onSourceVisible={vi.fn()} onSourceMove={onSourceMove} />);
+      onClose={vi.fn()} onReset={vi.fn()} onSourceVisible={onSourceVisible} onSourceMove={onSourceMove} />);
     expect(screen.getByRole('dialog', { name: '额度来源显示' })).toBeInTheDocument();
     // 卡片的显示、宽度与顺序只在「编辑布局」里（评审 I6）。
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '至少保留一个来源可见：Codex' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: '显示来源：Claude' })).toBeEnabled();
+    const hidden = screen.getByRole('switch', { name: '显示来源：Claude' });
+    expect(hidden).not.toBeChecked();
+    fireEvent.click(hidden);
+    expect(onSourceVisible).toHaveBeenCalledWith('claude:consumer', true);
     const move = screen.getByRole('button', { name: '下移来源：Codex' });
     move.focus();
     fireEvent.click(move);
