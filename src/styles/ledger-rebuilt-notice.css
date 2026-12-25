@@ -1,0 +1,72 @@
+/* Top of 概览 after the ledger file was damaged and rebuilt. A neutral card:
+   the heading and the text carry the meaning, the icon only repeats it. */
+.ledger-rebuilt-notice {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-panel);
+  box-shadow: var(--shadow-card);
+  padding: 16px 18px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  line-height: 1.6;
+}
+
+.ledger-rebuilt-notice-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft-bg);
+  color: var(--color-primary);
+}
+
+.ledger-rebuilt-notice-body {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ledger-rebuilt-notice-title {
+  margin: 3px 0 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-title);
+  font-weight: var(--weight-title);
+  line-height: 1.4;
+}
+
+.ledger-rebuilt-notice p {
+  max-width: 72ch;
+  margin: 0;
+}
+
+.ledger-rebuilt-notice p[role="alert"] {
+  color: var(--color-danger-text);
+}
+
+.ledger-rebuilt-notice .ledger-rebuilt-notice-file {
+  max-width: none;
+}
+
+.ledger-rebuilt-notice-file code {
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ledger-rebuilt-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

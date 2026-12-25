@@ -103,7 +103,7 @@ fn follow_content_sampling(
 
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
-        "quit" => quit(app),
+        "quit" => crate::app_quit::request(app),
         "show" => show_main_window_from_tray(app),
         "widget" => {
             let popover_state = app.state::<Arc<WidgetPopoverState>>();
@@ -138,27 +138,6 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         }
         _ => {}
     }
-}
-
-fn quit(app: &AppHandle) {
-    let (model_access_enabled, quit_protection) = app
-        .state::<Arc<Mutex<AppSettings>>>()
-        .lock()
-        .map(|guard| {
-            (
-                guard.model_access_enabled,
-                guard.gateway_quit_protection.clone(),
-            )
-        })
-        .unwrap_or((false, "ask".to_string()));
-    let gateway = app.state::<Arc<Gateway>>();
-    if model_access_enabled && quit_protection == "restore" && gateway.was_in_use() {
-        if let Err(error) = gateway.restore_connected_agents() {
-            log::warn!("failed to restore connected agents on quit: {error}");
-        }
-    }
-    app.state::<Arc<DesktopWidgetState>>().mark_exiting();
-    app.exit(0);
 }
 
 /// 指向托盘 = 临时弹出挂件（不抢焦点，移开即收起）；单击托盘 = 钉住 / 收起；

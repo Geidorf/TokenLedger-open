@@ -85,6 +85,7 @@
 | 表格某一行的详情 | `DisclosureRow` | 行一步到位再用位移追上去，几百行的表也不逐帧重排 |
 | 列表加一项、删一项 | `DisclosureList` | 新的推开，删掉的收完才离开；标识不随内容变 |
 | 换顺序、换列数、操作行多一个按钮 | `useMovedItems`、`MoveButtons`、`SettingsActionRow` | 各自从原处滑到新位置，200ms；名次固定的几格换了人就地换上；会换行的小块写 `follow`，整块高度一起走；里面有图表的块写 `follow: 'after'`，块一步到位、只让下面的内容滑开 |
+| 正在看的表格来了新行 | `useMovedItems` + `tr.is-fresh` | 下面的行让开，新行的底色慢慢褪掉。人停在顶部、没展开也没翻页才自动换上；否则一动不动，只在表格上方出一枚「有 N 条新记录」，点了才换并回到顶部（用量明细、请求日志的尾随） |
 | 展开箭头 | `DisclosureChevron` | 写在标题前：收着朝右、打开朝下；写在行尾：收着朝下、打开朝上 |
 | 数据条 | `Meter` | 换读数时滑过去；等级变了颜色立刻变；列表换名次时整行带着条一起走 |
 | 选中项 | `tl-seg` + `useSegmentedIndicator()` | 选中项自身背景透明，胶囊 200ms 滑过去，首帧不滑；`--seg-bg`、`--seg-shadow`、`--seg-radius`、`--seg-inset-x/y` 按控件定制，DOM 与读屏树不变 |

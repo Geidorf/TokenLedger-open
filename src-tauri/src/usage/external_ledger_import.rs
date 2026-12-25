@@ -280,7 +280,7 @@ pub(crate) fn import_from(db_path: &Path, source: &Path) -> Result<ImportMeta, S
 
 /// Removes the imported store; the source ledger file is untouched.
 pub(crate) fn clear(db_path: &Path) -> Result<(), String> {
-    let _snapshot_writer = crate::query_snapshot::writer();
+    let _snapshot_writer = crate::query_snapshot::writer(db_path);
     if let Some(dir) = db_path.parent() {
         crate::query_snapshot::invalidate(dir)?;
     }

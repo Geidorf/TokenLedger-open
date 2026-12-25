@@ -438,3 +438,91 @@ fn pacing_levels_match_the_shared_quota_fixture() {
         assert!(text.contains(&shown), "{case}: {text}");
     }
 }
+
+#[test]
+fn unknown_arguments_are_errors_that_list_the_accepted_ones() {
+    let app = test_app("unknown_args");
+    seed_today(&app);
+    let mut server = server(&app);
+    let result = call(
+        &mut server,
+        "get_usage",
+        json!({ "agent": "claude", "range": "all" }),
+    );
+    assert_eq!(result["isError"], json!(true));
+    let text = result["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("`agent`") && text.contains("agents"),
+        "{text}"
+    );
+    let result = call(&mut server, "get_quota", json!({ "provider": "claude" }));
+    assert_eq!(result["isError"], json!(true));
+
+    let result = call(&mut server, "get_usage", json!({ "agents": ["Claude"] }));
+    assert_eq!(
+        result["structuredContent"]["summary"]["totalTokens"],
+        json!(400)
+    );
+    let result = call(&mut server, "get_usage", json!({ "agents": ["nosuch"] }));
+    assert_eq!(result["isError"], json!(true));
+}
+
+fn pace(app: &AppContext, quota: fn(&AppContext) -> Vec<QuotaProviderEnvelope>) -> String {
+    let mut server = Server::with_sources(
+        app,
+        Sources {
+            quota,
+            probe_gateway: no_gateway,
+            anomalies: fake_anomalies,
+        },
+    );
+    let reply = request(
+        &mut server,
+        1,
+        "prompts/get",
+        json!({ "name": "pace_usage" }),
+    );
+    reply["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// `fake_quota` 里的读数全部放到一小时前。
+fn expired_quota(app: &AppContext) -> Vec<QuotaProviderEnvelope> {
+    let mut quota = fake_quota(app);
+    for window in &mut quota[0].windows {
+        window.observed_at = "2026-10-24T01:00:00Z".to_string();
+    }
+    quota
+}
+
+#[test]
+fn unknown_quota_is_its_own_level_and_never_called_plentiful() {
+    let app = test_app("pace_unknown");
+    for quota in [|_: &AppContext| Vec::new(), expired_quota] {
+        let text = pace(&app, quota);
+        assert!(text.contains("Level: unknown."), "{text}");
+        assert!(!text.contains("plentiful"), "{text}");
+    }
+    let text = pace(&app, expired_quota);
+    assert!(
+        text.contains("Codex 5 小时 had 15% left at 2026-10-24T01:00:00Z"),
+        "{text}"
+    );
+
+    let status = crate::machine_report::status_from(&app, Some(&expired_quota(&app))).unwrap();
+    assert!(status["quota"].is_null());
+    assert_eq!(status["quotaExpired"][0]["remainingPercent"], json!(15.0));
+    let message = status["quotaMessage"].as_str().unwrap();
+    assert!(message.contains("余 15%"), "{message}");
+
+    // 额度充足但有预算数不出来，也不算「都在限额内」。
+    let text = pace_text(
+        &json!({ "budgetUnknown": 1 }),
+        &json!({ "remainingPercent": 90.0 }),
+        20.0,
+    );
+    assert!(text.contains("Level: unknown."), "{text}");
+    assert!(!text.contains("No budget is set"), "{text}");
+}

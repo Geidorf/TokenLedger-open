@@ -73,11 +73,12 @@ function ConditionFields({ condition, onChange }: { condition: RuleCondition; on
   }
 }
 
-function GroupEditor({ initial, isNew, options, busy, onSave }: {
+function GroupEditor({ initial, isNew, options, busy, saveError, onSave }: {
   initial: RoutingGroup;
   isNew: boolean;
   options: { value: string; section: string }[];
   busy: boolean;
+  saveError?: string;
   onSave: (group: RoutingGroup) => void;
 }) {
   const [group, setGroup] = useState(initial);
@@ -205,6 +206,7 @@ function GroupEditor({ initial, isNew, options, busy, onSave }: {
         <small>{t('routing.editor.affinityHint')}</small>
       </label>
 
+      <DisclosureNote className="mw-note is-danger" role="alert">{saveError}</DisclosureNote>
       <div className="mw-form-actions">
         <button type="submit" className="mw-btn is-primary" disabled={busy || group.members.length === 0}><ActionLabel now={busy && { text: t('routing.editor.saving') }}>{t('routing.editor.save')}</ActionLabel></button>
       </div>
@@ -341,6 +343,8 @@ function DecisionList({ decisions }: { decisions: RouteDecision[] }) {
   );
 }
 
+interface Editing { group: RoutingGroup; isNew: boolean; error?: string }
+
 export function RoutingPage({ onNotify, onConfirm }: PageProps) {
   const [groups, setGroups] = useState<RoutingGroup[] | null>(null);
   const [providers, setProviders] = useState<ProviderView[]>([]);
@@ -350,7 +354,9 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
   const { busy: busyAction, run } = useBusyAction<'save' | 'delete'>({ onError: (message) => onNotify('error', message) });
   const busy = busyAction !== null;
   const { busy: refreshing, run: runRefresh } = useBusyAction<'refresh'>();
-  const [editing, setEditing] = useState<{ group: RoutingGroup; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
   // Labels here read the current language directly; subscribing re-renders the page when it changes.
   const lang = useLang();
 
@@ -378,11 +384,28 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `lang` re-derives the translated section labels
   const options = useMemo(() => modelOptions(providers, groups ?? []), [providers, groups, lang]);
 
-  const save = async (group: RoutingGroup, success: string) => (await run('save', async () => {
+  const save = (group: RoutingGroup, success: string) => run('save', async () => {
     setGroups(await upsertRoutingGroup(group));
     onNotify('success', success);
-    return true;
-  })) === true;
+  });
+
+  /** 抽屉里的保存：失败写在保存按钮旁、已填内容保留；中途关掉或换了一组就改用提示。 */
+  const saveEditing = (group: RoutingGroup, isNew: boolean) => {
+    const opened = editingNow.current?.group;
+    const stillOpen = () => editingNow.current?.group === opened;
+    setEditing((current) => current && { ...current, error: undefined });
+    return run('save', async () => {
+      try {
+        setGroups(await upsertRoutingGroup(group));
+      } catch (error) {
+        if (!stillOpen()) throw error;
+        setEditing((current) => current && { ...current, error: userFacingErrorText(error) });
+        return;
+      }
+      onNotify('success', t(isNew ? 'routing.toast.created' : 'routing.toast.saved', { name: group.name }));
+      if (stillOpen()) setEditing(null);
+    });
+  };
 
   const remove = async (group: RoutingGroup) => {
     const confirmed = await onConfirm({ title: t('routing.delete.title', { name: group.name }), description: t('routing.delete.description', { id: group.id }), confirmLabel: t('routing.delete.confirm'), tone: 'danger' });
@@ -461,7 +484,8 @@ export function RoutingPage({ onNotify, onConfirm }: PageProps) {
             isNew={editing.isNew}
             options={options}
             busy={busy}
-            onSave={(group) => void save(group, t(editing.isNew ? 'routing.toast.created' : 'routing.toast.saved', { name: group.name })).then((ok) => { if (ok) setEditing(null); })}
+            saveError={editing.error}
+            onSave={(group) => void saveEditing(group, editing.isNew)}
           />
         </Sheet>
       )}

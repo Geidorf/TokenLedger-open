@@ -290,6 +290,12 @@
     animation: tl-enter-subtle var(--motion-pop) var(--ease-out-quart) backwards;
   }
 
+  /* A row that has just come into a table being watched; the rows below make room
+     for it (src/hooks/useMovedItems.ts). */
+  tr.is-fresh > td {
+    animation: tl-fresh var(--motion-live) var(--ease-out-quart);
+  }
+
   /* The question changed and its answer is not here yet: the last answer keeps its
      place and only pales once it is late, so a quick query never blinks. */
   .tl-held {
@@ -613,7 +619,7 @@ tr.tl-drawer.tl-drawer > td {
 }
 
 /* Menus and popovers lift back toward their trigger. */
-:is(.theme-menu-popover, .cloud-scope-notice, .custom-range-popover, .detail-multiselect-popover, .cost-help-popover)[data-leaving] {
+:is(.theme-menu-popover, .cloud-scope-notice, .custom-range-popover, .detail-multiselect-popover, .cost-help-popover, .logs-update-button)[data-leaving] {
   --tl-leave-to: translate3d(0, -4px, 0) scale(0.97);
 }
 

@@ -98,6 +98,17 @@ function formatClock(date) {
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
 
+function formatMonthDayClock(date) {
+  return `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${formatClock(date)}`;
+}
+
+/** 数据截止时间：当天写 `HH:MM`，跨天带上日期；读不到返回空串。 */
+function formatDataTime(value, now) {
+  const time = typeof value === 'string' && value ? new Date(value) : null;
+  if (!time || Number.isNaN(time.getTime())) return '';
+  return time.toDateString() === now.toDateString() ? formatClock(time) : formatMonthDayClock(time);
+}
+
 /**
  * 重置时间：一小时内写「N 分钟后重置」，一天内写「X 小时 Y 分后重置」，再远写本地
  * 「MM-DD HH:MM 重置」；已过写「已到重置时间」；读不到返回空串。
@@ -114,13 +125,14 @@ function formatResetsAt(resetsAt, now) {
     const rest = minutes % 60;
     return rest === 0 ? `${hours} 小时后重置` : `${hours} 小时 ${rest} 分后重置`;
   }
-  return `${pad2(target.getMonth() + 1)}-${pad2(target.getDate())} ${formatClock(target)} 重置`;
+  return `${formatMonthDayClock(target)} 重置`;
 }
 
 module.exports = {
   COST_UNAVAILABLE,
   formatClock,
   formatCount,
+  formatDataTime,
   formatEstimatedUsd,
   formatPercent,
   formatResetsAt,

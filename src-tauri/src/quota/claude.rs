@@ -441,6 +441,34 @@ pub(super) fn claude_additional_window_key(window: &QuotaWindowSnapshot) -> Stri
     )
 }
 
+/// 不同来源的同一扇窗口落在同一个槽位：规范的 5 小时与每周按角色，其余按附加窗口键。
+pub(super) fn claude_window_slot(window: &QuotaWindowSnapshot) -> String {
+    match claude_core_window_role(window) {
+        Some(ClaudeCoreWindowRole::FiveHour) => "core:five-hour".to_string(),
+        Some(ClaudeCoreWindowRole::SevenDay) => "core:seven-day".to_string(),
+        None => claude_additional_window_key(window),
+    }
+}
+
+/// 5 小时在前，每周其次，附加窗口按长度与编号排在后面。
+pub(super) fn sort_claude_windows(windows: &mut [QuotaWindowSnapshot]) {
+    let role_rank = |window: &QuotaWindowSnapshot| match claude_core_window_role(window) {
+        Some(ClaudeCoreWindowRole::FiveHour) => 0,
+        Some(ClaudeCoreWindowRole::SevenDay) => 1,
+        None => 2,
+    };
+    windows.sort_by(|left, right| {
+        role_rank(left)
+            .cmp(&role_rank(right))
+            .then_with(|| {
+                left.window_minutes
+                    .unwrap_or(u64::MAX)
+                    .cmp(&right.window_minutes.unwrap_or(u64::MAX))
+            })
+            .then_with(|| left.window_id.cmp(&right.window_id))
+    });
+}
+
 pub(super) fn best_claude_core_window<'a>(
     envelopes: impl IntoIterator<Item = &'a QuotaProviderEnvelope>,
     role: ClaudeCoreWindowRole,
@@ -471,6 +499,7 @@ pub(super) fn claude_envelope_has_complete_core_roles(envelope: &QuotaProviderEn
     .all(|role| best_claude_core_window([envelope], role).is_some())
 }
 
+/// 按角色取最合适的窗口。全部陈旧时沿用排在最前的来源写明的原因与动作（本机在前）。
 pub(crate) fn merge_claude_provider_envelopes(
     envelopes: &[QuotaProviderEnvelope],
 ) -> Option<QuotaProviderEnvelope> {
@@ -517,21 +546,7 @@ pub(crate) fn merge_claude_provider_envelopes(
         }
     }
     windows.extend(additional.into_values().cloned());
-    windows.sort_by(|left, right| {
-        let role_rank = |window: &QuotaWindowSnapshot| match claude_core_window_role(window) {
-            Some(ClaudeCoreWindowRole::FiveHour) => 0,
-            Some(ClaudeCoreWindowRole::SevenDay) => 1,
-            None => 2,
-        };
-        role_rank(left)
-            .cmp(&role_rank(right))
-            .then_with(|| {
-                left.window_minutes
-                    .unwrap_or(u64::MAX)
-                    .cmp(&right.window_minutes.unwrap_or(u64::MAX))
-            })
-            .then_with(|| left.window_id.cmp(&right.window_id))
-    });
+    sort_claude_windows(&mut windows);
     if windows.is_empty() {
         return None;
     }
@@ -559,8 +574,13 @@ pub(crate) fn merge_claude_provider_envelopes(
             QuotaStatus::Stale
         },
         windows,
-        reason_code: (!any_fresh).then(|| "observation_stale".to_string()),
-        action: None,
+        reason_code: (!any_fresh).then(|| {
+            usable[0]
+                .reason_code
+                .clone()
+                .unwrap_or_else(|| "observation_stale".to_string())
+        }),
+        action: (!any_fresh).then(|| usable[0].action.clone()).flatten(),
     })
 }
 

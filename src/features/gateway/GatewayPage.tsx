@@ -40,6 +40,7 @@ function GatewayStatusBar({ status }: { status: GatewayStatus | null }) {
     return <><span className="mw-led" /><strong>{t('gateway.status.running')}</strong><span className="mw-faint">·</span><span className="mw-mono-text">{status.baseUrl ?? DEFAULT_BASE_URL}</span></>;
   }
   if (status.error) return <><span className="mw-led is-danger" /><strong>{t('gateway.status.stopped')}</strong><span className="mw-caption">{status.error}</span></>;
+  if (status.paused) return <><span className="mw-led is-off" /><strong>{t('gateway.status.paused')}</strong><span className="mw-caption">{t('gateway.status.pausedHint')}</span></>;
   return <><span className="mw-led is-off" /><strong>{t('gateway.status.stopped')}</strong><span className="mw-caption">{t('gateway.status.autoStart', { port: status.port })}</span></>;
 }
 

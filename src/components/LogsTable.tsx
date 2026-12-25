@@ -1,5 +1,5 @@
-import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { AlertCircle, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { AlertCircle, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
 import { ActionLabel, IconSwap, SpinIcon } from './ActionLabel';
 import { Disclosure, DisclosureChevron, DisclosureRow } from './Disclosure';
 import { InfoTip } from './InfoTip';
@@ -14,6 +14,7 @@ import { outputTokensPerSecond } from '../utils/usageSplit';
 import { rangeControlLabel } from '../utils/rangeDisplay';
 import { useAwaited } from '../hooks/useAwaited';
 import { useDisclosure } from '../hooks/useDisclosure';
+import { useExitTransition } from '../hooks/useExitTransition';
 import { useHeldScroll } from '../hooks/useHeldScroll';
 import { useMovedItems } from '../hooks/useMovedItems';
 import { useTheme } from '../hooks/useTheme';
@@ -26,9 +27,9 @@ import { ContextComposition } from './usage/ContextComposition';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
 import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
-import { REQUESTS_CSV_MAX_ROWS } from '../utils/requestsCsv';
 import { getLang, t, useLang } from '../i18n';
 import { prefersReducedMotion } from '../utils/motion';
+import { isFar } from '../utils/scrollToElement';
 
 type SessionCopyState = {
   id: string;
@@ -55,6 +56,9 @@ interface LogsTableProps {
   /** 作为用量 · 请求子页渲染时为 true：页面标题已由用量页给出，这里只留读屏与焦点落点。 */
   hasPageTitle?: boolean;
   /** 导出当前范围与筛选下的全部行为 CSV（不只是已加载的页）；不传则不显示入口。 */
+  /** 后台读到的新第一页；`null` 表示没有新内容。 */
+  update?: UsageDetailsResponse | null;
+  onApplyUpdate?: () => void;
   onExportCsv?: () => void;
   exporting?: boolean;
   /** The local ledger has no rows at all: the empty state offers a scan instead of clearing filters. */
@@ -102,6 +106,8 @@ interface LogRowActions {
 interface LogRowProps {
   log: LogHistoryItem;
   rowKey: string;
+  /** 后台刚读到的新行，出现时短暂高亮。 */
+  fresh: boolean;
   expanded: boolean;
   toolColor: string;
   machineSelected: boolean;
@@ -223,6 +229,7 @@ function LogRowDetail({ log, scope, detailsGranularity, sessionCopyStatus, actio
 const LogRow = memo(function LogRow({
   log,
   rowKey,
+  fresh,
   expanded,
   toolColor,
   machineSelected,
@@ -237,7 +244,7 @@ const LogRow = memo(function LogRow({
   const machine = log.machineId || 'localhost';
   return (
     <>
-      <tr className={expanded ? 'log-row-expanded' : ''}>
+      <tr className={[fresh && 'is-fresh', expanded && 'log-row-expanded'].filter(Boolean).join(' ')}>
         <td className="log-mobile-summary">
           <div className="log-mobile-summary-topline">
             <button
@@ -464,6 +471,14 @@ function AppliedFilters({
   );
 }
 
+/** 离顶部这么近就算没滚动。 */
+const AT_TOP_PX = 8;
+
+/** 页面的滚动容器在外壳里，见 App.tsx。 */
+function scroller(): HTMLElement | null {
+  return document.getElementById('main-content');
+}
+
 export function LogsTable({
   details,
   filters,
@@ -481,6 +496,8 @@ export function LogsTable({
   dayDrill = null,
   onReturnFromDayDrill,
   hasPageTitle = false,
+  update = null,
+  onApplyUpdate,
   onExportCsv,
   exporting = false,
   ledgerEmpty = false,
@@ -507,6 +524,43 @@ export function LogsTable({
   const hasMoreTableColumns = tableColumns === 'more';
 
   useEffect(() => { setAnalysisRecord(null); }, [scope]);
+
+  // 后台来了新记录：人停在第一页顶部、没展开也没翻页时直接换上；否则一动不动，只给提示，点了再换。
+  // 换上时新到的行短暂高亮，下面的行让开，和请求日志的尾随一样。
+  const rowsRef = useRef<HTMLTableSectionElement>(null);
+  const [arrival, setArrival] = useState<{ list: UsageDetailsResponse | null; keys: ReadonlySet<string>; batch: number }>({ list: null, keys: new Set(), batch: 0 });
+  useMovedItems(rowsRef, String(arrival.batch));
+  const takeUpdate = () => {
+    if (!update) return;
+    const shown = new Set(details?.items.map(logRowKey));
+    const keys = new Set(update.items.map(logRowKey).filter((key) => !shown.has(key)));
+    setArrival(({ batch }) => ({ list: update, keys, batch: batch + 1 }));
+    onApplyUpdate?.();
+  };
+  const showUpdate = () => {
+    setExpandedKey(null);
+    takeUpdate();
+    const box = scroller();
+    box?.scrollTo({ top: 0, behavior: prefersReducedMotion() || isFar(box.scrollTop) ? 'auto' : 'smooth' });
+    filterPanelRef.current?.focus({ preventScroll: true });
+  };
+  const undisturbed = useRef(false);
+  undisturbed.current = expandedKey === null
+    && !loadingMore
+    && (details?.items.length ?? 0) <= (update?.items.length ?? 0);
+  const take = useRef(takeUpdate);
+  take.current = takeUpdate;
+  const [offered, setOffered] = useState(false);
+  // 绘制之前就定下来：能直接换上的，提示不闪一下。
+  useLayoutEffect(() => {
+    const quiet = undisturbed.current && (scroller()?.scrollTop ?? 0) <= AT_TOP_PX;
+    setOffered(update !== null && !quiet);
+    if (quiet) take.current();
+  }, [update]);
+  const pillShown = offered && update !== null;
+  const pillRef = useRef<HTMLButtonElement>(null);
+  useExitTransition(pillRef, pillShown);
+  const newRecords = Math.max(0, (update?.totalCount ?? 0) - (details?.totalCount ?? 0));
 
   // 「已复制」1.6 秒后自动消失；换行再复制时随状态一起换掉计时器，不会误清后一行。
   useEffect(() => {
@@ -603,10 +657,6 @@ export function LogsTable({
     onFilterChange(key, value);
   };
   const exportCount = details?.totalCount ?? 0;
-  const truncated = exportCount > REQUESTS_CSV_MAX_ROWS;
-  const exportScope = t(truncated ? 'logs.details.exportLimit' : 'logs.details.exportAll', {
-    rows: formatNum(Math.min(exportCount, REQUESTS_CSV_MAX_ROWS)),
-  });
   const accountFilter = filters.providers ?? [];
   const activeFilterCount = filters.tools.length + filters.models.length + filters.machines.length + accountFilter.length + (filters.search ? 1 : 0);
   // Same-view collision-shift for the tool dot: ranked by each tool's summed
@@ -801,6 +851,15 @@ export function LogsTable({
         </div>
       )}</Disclosure>
 
+      <div className="logs-update" role="status">
+        {pillShown && (
+          <button ref={pillRef} type="button" className="logs-update-button" onClick={showUpdate}>
+            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+            {newRecords > 0 ? t('logs.update.new', { count: formatNum(newRecords) }) : t('logs.update.changed')}
+          </button>
+        )}
+      </div>
+
       <section className="panel logs-panel" aria-busy={loading || loadingMore}>
         <div className="logs-panel-head">
           <div className="panel-title">
@@ -826,8 +885,8 @@ export function LogsTable({
             <div className="logs-result-count tl-held" data-held={held}>
               <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
               {onExportCsv && exportCount > 0 && (
-                <span id={exportHintId} className="logs-export-scope" data-truncated={truncated || undefined}>
-                  <strong>{exportScope}</strong> {t('logs.details.exportFields')}
+                <span id={exportHintId} className="logs-export-scope">
+                  <strong>{t('logs.details.exportAll', { rows: formatNum(exportCount) })}</strong> {t('logs.details.exportFields')}
                 </span>
               )}
             </div>
@@ -840,7 +899,7 @@ export function LogsTable({
               disabled={!details || details.totalCount === 0 || exporting || loading}
               aria-busy={exporting || undefined}
               aria-describedby={exportCount > 0 ? exportHintId : undefined}
-              title={truncated ? exportScope : t('logs.export.title')}
+              title={t('logs.export.title')}
             >
               <ActionLabel icon={Download} now={exporting && { text: t('logs.export.busy') }}>{t('logs.export.action')}</ActionLabel>
             </button>
@@ -921,7 +980,7 @@ export function LogsTable({
                     <th scope="col"><span className="sr-only">{t('logs.col.expand')}</span></th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody ref={rowsRef}>
                   {details.items.map((log) => {
                     const rowKey = logRowKey(log);
                     return (
@@ -929,6 +988,7 @@ export function LogsTable({
                         key={rowKey}
                         log={log}
                         rowKey={rowKey}
+                        fresh={arrival.list === details && arrival.keys.has(rowKey)}
                         expanded={expandedKey === rowKey}
                         toolColor={toolColors.get(log.tool.toLowerCase()) ?? colorForTool(log.tool, 0, effective)}
                         machineSelected={filters.machines.includes(log.machineId || 'localhost')}

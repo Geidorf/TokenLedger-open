@@ -143,6 +143,13 @@ describe('GatewayPage', () => {
     expect(screen.queryByText('读取网关状态…')).toBeNull();
   });
 
+  it('暂停时写「已暂停」，不说成没启动', async () => {
+    vi.mocked(api.gatewayStatus).mockResolvedValue({ ...await api.gatewayStatus(), running: false, paused: true, baseUrl: null, tokenHint: null });
+    render(<GatewayPage onOpenRouting={vi.fn()} />);
+    expect(await screen.findByText('已暂停')).toBeInTheDocument();
+    expect(screen.queryByText('未运行')).toBeNull();
+  });
+
   it('网关未运行时提示自动启动条件', async () => {
     vi.mocked(api.gatewayStatus).mockResolvedValue({ paused: false, running: false, port: 3462, baseUrl: null, tokenHint: null, error: null, providerCount: 0, enabledCount: 0 });
     render(<GatewayPage onOpenRouting={vi.fn()} />);

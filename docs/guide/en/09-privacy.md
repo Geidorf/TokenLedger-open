@@ -58,7 +58,7 @@ TokenLedger contains no analytics or telemetry SDK.
 
 ## Deleting data
 
-- **On this computer**: **Settings › Data & help › Danger zone › Delete old data** removes records before a chosen date. After uninstalling, delete the [data folder](01-install.md#upgrade-and-uninstall) to remove everything.
+- **On this computer**: **Settings › Data & help › Danger zone › Delete old data** permanently removes records before a chosen date, and later scans do not bring them back (restoring a backup can). After uninstalling, delete the [data folder](01-install.md#upgrade-and-uninstall) to remove everything.
 - **In the cloud**: the data is in your own Supabase project. Delete it from the Supabase dashboard, or delete the whole project. Quota sources also have their own "Delete cloud snapshot" under **Settings › Subscription quota**.
 
 For the full technical boundaries, see the [Privacy section of the README](../../../README.md) and the [quota source compliance notes](../../design/quota-source-compliance.md) (both in Chinese). Report security issues privately as described in [SECURITY.md](../../../SECURITY.md).

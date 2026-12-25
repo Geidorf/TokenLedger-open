@@ -9,11 +9,24 @@ use rusqlite::Connection;
 const FILE: &str = "query-ledger-v1.sqlite3";
 const VERSION: i64 = 1;
 const STALE_MINUTES: i64 = 15;
-const UNAVAILABLE: &str = "没有可安全读取的统计快照。请启动桌面端并刷新用量后重试。";
+const UNAVAILABLE: &str =
+    "没有可安全读取的统计快照。请启动桌面端，或运行 tokenledger-cli scan 后重试。";
+const REFRESH_HINT: &str = "请启动桌面端，或运行 tokenledger-cli scan 刷新用量。";
 static WRITER: Mutex<()> = Mutex::new(());
 
-pub(crate) fn writer() -> MutexGuard<'static, ()> {
-    WRITER.lock().unwrap_or_else(|error| error.into_inner())
+/// 快照的写者租约：改动或作废快照、以及先作废再删账本数据的整段都要持有。
+/// 锁序与其他状态文件相同：先进程内互斥，再跨进程锁。
+pub(crate) struct WriterLease {
+    _across_processes: Option<fs::File>,
+    _in_process: MutexGuard<'static, ()>,
+}
+
+pub(crate) fn writer(db_path: &Path) -> WriterLease {
+    let in_process = crate::poisoned_lock::lock(&WRITER);
+    WriterLease {
+        _across_processes: crate::cross_process_lock::lock_ledger_across_processes(db_path),
+        _in_process: in_process,
+    }
 }
 
 pub(crate) fn invalidate(dir: &Path) -> Result<(), String> {
@@ -61,7 +74,7 @@ pub(crate) fn publish(
                 tx.execute_batch(
                     "CREATE TABLE query_out.gateway_rows AS
                         SELECT id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,
-                               timestamp,session_id,cost_usd,machine_id,provider,context,cache_write_known FROM temp.gw_rows;
+                               timestamp,session_id,cost_usd,machine_id,provider,context,cache_write_known,source,latency_ms FROM temp.gw_rows;
                      CREATE TABLE query_out.gateway_superseded AS SELECT id FROM temp.gw_superseded;",
                 )?;
             }
@@ -251,16 +264,44 @@ fn rename_keeps_the_exact_target_name_when_the_path_has_no_padding_nul() {
 pub(crate) struct Freshness {
     captured_at: DateTime<Utc>,
     pub(crate) stale: bool,
+    /// 快照是否晚于所查周期的起点；`None` 表示没有针对某个周期。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    covers_period: Option<bool>,
 }
 
 impl Freshness {
+    /// 针对从 `start` 开始的周期（`None` 是全部历史）。快照早于起点时这段用量是未知，不是 0，
+    /// 所以不论过了几分钟都算过期。
+    pub(crate) fn for_period(&self, start: Option<DateTime<Utc>>) -> Self {
+        let covers = start.is_none_or(|start| self.captured_at >= start);
+        Self {
+            captured_at: self.captured_at,
+            stale: self.stale || !covers,
+            covers_period: Some(covers),
+        }
+    }
+
+    pub(crate) fn period_is_unknown(&self) -> bool {
+        self.covers_period == Some(false)
+    }
+
+    /// 状态栏一行里用的短时间。
+    pub(crate) fn short_time(&self) -> String {
+        self.captured_at
+            .with_timezone(&chrono::Local)
+            .format("%m-%d %H:%M")
+            .to_string()
+    }
+
     pub(crate) fn text(&self) -> String {
         let captured = self
             .captured_at
             .with_timezone(&chrono::Local)
             .format("%Y-%m-%d %H:%M:%S %:z");
-        if self.stale {
-            format!("统计快照 {captured}，已超过 {STALE_MINUTES} 分钟。请启动桌面端刷新用量。")
+        if self.period_is_unknown() {
+            format!("数据到 {captured}，这段时间的用量未知。{REFRESH_HINT}")
+        } else if self.stale {
+            format!("统计快照 {captured}，已超过 {STALE_MINUTES} 分钟。{REFRESH_HINT}")
         } else {
             format!("统计快照 {captured}")
         }
@@ -308,7 +349,12 @@ fn open_checked(dir: &Path) -> Result<(Connection, Freshness, bool), Box<dyn std
         return Err(UNAVAILABLE.into());
     }
     let stale = now - captured_at >= chrono::Duration::minutes(STALE_MINUTES);
-    Ok((conn, Freshness { captured_at, stale }, gateway))
+    let freshness = Freshness {
+        captured_at,
+        stale,
+        covers_period: None,
+    };
+    Ok((conn, freshness, gateway))
 }
 
 fn check_header(mut read: impl Read) -> Result<(), Box<dyn std::error::Error>> {
@@ -364,4 +410,53 @@ fn open_database(path: &Path) -> Result<Connection, Box<dyn std::error::Error>> 
             | OpenFlags::SQLITE_OPEN_NOFOLLOW,
     )?;
     Ok(conn)
+}
+
+/// 把已发布快照的时间往回拨，模拟桌面端关掉之后过了一阵。
+#[cfg(test)]
+pub(crate) fn backdate_for_test(dir: &Path, captured_at: DateTime<Utc>) {
+    let conn = Connection::open(dir.join(FILE)).unwrap();
+    conn.execute(
+        "UPDATE snapshot_info SET captured_at = ?1",
+        [captured_at.to_rfc3339()],
+    )
+    .unwrap();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_snapshot_older_than_the_period_is_unknown_even_when_minutes_old() {
+        let captured_at = Utc::now();
+        let fresh = Freshness {
+            captured_at,
+            stale: false,
+            covers_period: None,
+        };
+        let minute = chrono::Duration::minutes(1);
+        let covered = fresh.for_period(Some(captured_at - minute));
+        assert!(!covered.stale && !covered.period_is_unknown());
+        assert!(!fresh.for_period(None).period_is_unknown());
+        let missed = fresh.for_period(Some(captured_at + minute));
+        assert!(missed.stale && missed.period_is_unknown());
+        assert!(missed.text().starts_with("数据到 "), "{}", missed.text());
+    }
+
+    #[test]
+    fn the_writer_lease_keeps_other_processes_out() {
+        let dir = std::env::temp_dir().join(format!("tokenledger_writer_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("tokenboard.db");
+        let lease = writer(&db_path);
+        let other = OpenOptions::new()
+            .write(true)
+            .open(db_path.with_extension("scan.lock"))
+            .unwrap();
+        assert!(other.try_lock().is_err());
+        drop(lease);
+        assert!(other.try_lock().is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -1,4 +1,4 @@
-use crate::bounded_http::{read_body, BodyError};
+use crate::bounded_http::{read_body, retry_after_seconds, BodyError};
 use crate::poisoned_lock;
 use std::convert::Infallible;
 use std::pin::Pin;
@@ -36,13 +36,15 @@ use super::health::{
 use super::ledger::LedgerRecord;
 use super::policy;
 use super::protocol::{
-    self, carries_output, stream_terminal, upstream_stream_error, usage_of, Endpoint, Usage,
+    self, carries_output, is_reply, stream_terminal, upstream_stream_error, usage_of, Endpoint,
+    Usage,
 };
 use super::request_log;
 use super::routing::{
-    body_session, build_trace, Features, RouteAttempt, RouteDecision, GROUP_PREFIX,
+    body_session, build_trace, Features, Pause, Plan, RouteAttempt, RouteDecision, RoutingGroup,
+    GROUP_PREFIX,
 };
-use super::sse::{sse_data, SseLines};
+use super::sse::{looks_like_sse, sse_data, SseLines};
 use super::store::{provider_account, validate_auth_mode, AuthMode, ProviderRecord, WireApi};
 use super::upstream::{self, redact_key, KeyError};
 use super::Shared;
@@ -70,6 +72,8 @@ const MAX_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_STREAM_BYTES: usize = 64 * 1024 * 1024;
 const MAX_CONVERSION_BYTES: usize = 8 * 1024 * 1024;
 const MAX_CONVERTED_EVENT_BYTES: usize = 8 * 1024 * 1024;
+/// 上游没标 `text/event-stream` 时，最多看这么多开头来判断是不是事件流。
+const MAX_STREAM_SNIFF_BYTES: usize = 1024;
 const MAX_CONNECTIONS: usize = 32;
 const MAX_ACTIVE_REQUESTS: usize = 8;
 const STREAM_QUEUE: usize = 2;
@@ -553,13 +557,18 @@ async fn gemini_rewrap(response: Response<Body>) -> Response<Body> {
     if status.is_success() {
         return response;
     }
+    let retry_after = response.headers().get(RETRY_AFTER).cloned();
     let bytes = response
         .into_body()
         .collect()
         .await
         .map(|collected| collected.to_bytes())
         .unwrap_or_default();
-    gemini_error(status, &gemini::error_message(&bytes))
+    let mut response = gemini_error(status, &gemini::error_message(&bytes));
+    if let Some(wait) = retry_after {
+        response.headers_mut().insert(RETRY_AFTER, wait);
+    }
+    response
 }
 
 struct Call {
@@ -660,31 +669,174 @@ struct RequestCtx {
     context: Option<ContextSize>,
 }
 
-/// One upstream try. `Next` means another group member may be tried: the
-/// member was unusable, the connection failed, or upstream sent 5xx/429.
-/// Once upstream answers 2xx the reply is committed, so a stream that has
-/// started is never switched to another member.
+/// One upstream try. `Next` means this member could not serve the request and
+/// another group member may: it was unusable, the connection failed, upstream
+/// sent 5xx/429/401/402/403/404, or its 2xx was not a model result. Errors
+/// about the request itself (400, 413, 422…) are `Done`: every member would
+/// refuse it the same way. Nothing has reached the client before `Next`; once
+/// a real reply starts it is committed and never switched.
 enum Attempt {
     Done {
         response: Response<Body>,
         status: u16,
     },
-    Next {
+    Next(Failure),
+}
+
+struct Failure {
+    /// 直接指定单个供应商时原样返回给客户端的响应。
+    response: Response<Body>,
+    outcome: &'static str,
+    status: Option<u16>,
+    /// 记进决策日志的原文。
+    error: String,
+    /// 整组失败时说给客户端听的一句话原因。
+    reason: String,
+    pause: Pause,
+    retry_after: Option<u64>,
+}
+
+impl Failure {
+    fn new(
         response: Response<Body>,
         outcome: &'static str,
         status: Option<u16>,
         error: String,
-    },
+    ) -> Self {
+        Self {
+            response,
+            outcome,
+            status,
+            reason: error.clone(),
+            error,
+            pause: Pause::Backoff,
+            retry_after: None,
+        }
+    }
 }
 
 fn skip(call: &Call, status: StatusCode, message: String) -> Attempt {
     call.record(status.as_u16(), None, Some(message.clone()));
-    Attempt::Next {
-        response: error_response(status, &message),
-        outcome: "skipped",
-        status: Some(status.as_u16()),
-        error: message,
+    Attempt::Next(Failure::new(
+        error_response(status, &message),
+        "skipped",
+        Some(status.as_u16()),
+        message,
+    ))
+}
+
+/// 2xx 但内容不是模型结果。只在路由组里判断：还没向客户端写出任何字节，可以换下一个成员。
+fn not_a_reply(call: &Call, body: &[u8]) -> Attempt {
+    let start = String::from_utf8_lossy(&body[..body.len().min(MAX_STREAM_SNIFF_BYTES)]);
+    let message = if start.trim_start().starts_with('<') {
+        "上游返回的是网页，不是模型结果；接口地址可能填错了，常见的是少了 /v1。".to_string()
+    } else if start.trim().is_empty() {
+        "上游没有返回内容。".to_string()
+    } else {
+        match serde_json::from_slice::<Value>(body)
+            .ok()
+            .filter(|value| value.get("error").is_some())
+        {
+            Some(_) => format!(
+                "上游返回的是错误：{}",
+                clip(&redact_key(&gemini::error_message(body), &call.key))
+            ),
+            None => "上游返回的不是模型结果。".to_string(),
+        }
+    };
+    call.record(502, None, Some(message.clone()));
+    let mut failure = Failure::new(
+        error_response(StatusCode::BAD_GATEWAY, &message),
+        "failed",
+        Some(502),
+        message,
+    );
+    failure.pause = Pause::NeedsAttention;
+    Attempt::Next(failure)
+}
+
+/// 上游的错误状态怎么处理：换成员时附上原因、要歇多久、上游要求的等待。
+fn refused(response: Response<Body>, text: &str, error: String, wait: Option<u64>) -> Attempt {
+    let status = response.status();
+    let (label, pause) = match status.as_u16() {
+        401 | 403 => ("Key 无效或没有权限", Pause::NeedsAttention),
+        402 => ("余额或额度不足", Pause::NeedsAttention),
+        404 => ("找不到模型或接口", Pause::NeedsAttention),
+        429 => ("限流", wait.map_or(Pause::Backoff, Pause::AtLeast)),
+        500.. => ("上游出错", wait.map_or(Pause::Backoff, Pause::AtLeast)),
+        _ => {
+            return Attempt::Done {
+                response,
+                status: status.as_u16(),
+            }
+        }
+    };
+    let detail = clip(&gemini::error_message(text.as_bytes()));
+    let mut failure = Failure::new(response, "failed", Some(status.as_u16()), error);
+    failure.reason = format!("返回 {}（{label}）", status.as_u16());
+    if !detail.trim().is_empty() && !detail.trim_start().starts_with('<') {
+        failure.reason = format!("{}：{}", failure.reason, detail.trim());
     }
+    failure.pause = pause;
+    failure.retry_after = wait;
+    Attempt::Next(failure)
+}
+
+fn clip(text: &str) -> String {
+    text.chars().take(120).collect()
+}
+
+/// 路由组里没有一个成员能完成请求：逐个说明原因。有成员过一会儿可能恢复时用它的状态码
+/// （客户端会自己重试），否则用最后一个真正试过的成员的。
+fn all_failed(group: &RoutingGroup, plan: &Plan, failures: &[(String, Failure)]) -> Response<Body> {
+    let tried = || {
+        let any_tried = failures.iter().any(|(_, item)| item.outcome == "failed");
+        failures
+            .iter()
+            .map(|(_, item)| item)
+            .filter(move |item| !any_tried || item.outcome == "failed")
+    };
+    let status = |item: &Failure| item.response.status();
+    let Some(last) = tried().next_back().map(status) else {
+        return error_response(StatusCode::SERVICE_UNAVAILABLE, "路由组没有可用成员。");
+    };
+    let chosen = tried()
+        .map(status)
+        .find(|status| *status == StatusCode::TOO_MANY_REQUESTS)
+        .or_else(|| tried().map(status).rfind(StatusCode::is_server_error))
+        .unwrap_or(last);
+    let reasons: Vec<String> = failures
+        .iter()
+        .map(|(member, item)| format!("{member}：{}", item.reason.trim_end_matches('。')))
+        .chain(
+            plan.excluded
+                .iter()
+                .filter(|item| item.reason == "unhealthy")
+                .map(|item| format!("{}：最近连续失败，这次没有尝试", item.member)),
+        )
+        .collect();
+    let mut response = error_response(
+        chosen,
+        &format!(
+            "路由组「{}」没有成员能完成这次请求。{}。",
+            group.name,
+            reasons.join("；")
+        ),
+    );
+    let retryable = matches!(
+        chosen,
+        StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE
+    );
+    if let Some(wait) = tried()
+        .filter_map(|item| item.retry_after)
+        .min()
+        .filter(|_| retryable)
+    {
+        response
+            .headers_mut()
+            .insert(RETRY_AFTER, HeaderValue::from(wait));
+    }
+    response
 }
 
 fn local_minutes() -> u32 {
@@ -990,7 +1142,7 @@ async fn route_inner(mut ctx: RequestCtx, shared: &Arc<Shared>, payload: &Value)
     let Some(group_id) = ctx.requested_model.strip_prefix(GROUP_PREFIX) else {
         let member = ctx.requested_model.clone();
         return match attempt(&ctx, shared, &member, payload).await {
-            Attempt::Done { response, .. } | Attempt::Next { response, .. } => response,
+            Attempt::Done { response, .. } | Attempt::Next(Failure { response, .. }) => response,
         };
     };
     let Some(group) = shared.router.enabled_group(group_id) else {
@@ -1011,7 +1163,8 @@ async fn route_inner(mut ctx: RequestCtx, shared: &Arc<Shared>, payload: &Value)
         .plan_with_health(&group, &features, affinity_key.as_deref(), &health);
     let mut attempts = Vec::new();
     let mut chosen = None;
-    let mut last = None;
+    let mut reply = None;
+    let mut failures = Vec::new();
     for member in &plan.candidates {
         match attempt(&ctx, shared, member, payload).await {
             Attempt::Done { response, status } => {
@@ -1031,29 +1184,25 @@ async fn route_inner(mut ctx: RequestCtx, shared: &Arc<Shared>, payload: &Value)
                             .remember(&group, affinity_key.as_deref(), member);
                     }
                 }
-                last = Some(response);
+                reply = Some(response);
                 break;
             }
-            Attempt::Next {
-                response,
-                outcome,
-                status,
-                error,
-            } => {
-                if outcome == "failed" {
-                    shared.router.cool(member);
+            Attempt::Next(failure) => {
+                if failure.outcome == "failed" {
+                    shared.router.cool(member, failure.pause);
                 }
                 attempts.push(RouteAttempt {
                     member: member.clone(),
-                    outcome,
-                    status,
-                    error: Some(error.chars().take(200).collect()),
+                    outcome: failure.outcome,
+                    status: failure.status,
+                    error: Some(failure.error.chars().take(200).collect()),
                 });
-                last = Some(response);
+                failures.push((member.clone(), failure));
             }
         }
     }
     let trace = build_trace(&group, &plan, &attempts);
+    let response = reply.unwrap_or_else(|| all_failed(&group, &plan, &failures));
     let decision = RouteDecision {
         ts: chrono::Utc::now().to_rfc3339(),
         request_id: ctx.request_id.clone(),
@@ -1071,7 +1220,7 @@ async fn route_inner(mut ctx: RequestCtx, shared: &Arc<Shared>, payload: &Value)
         }
     }
     shared.router.record(decision);
-    last.unwrap_or_else(|| error_response(StatusCode::SERVICE_UNAVAILABLE, "路由组没有可用成员。"))
+    response
 }
 
 async fn attempt(
@@ -1085,12 +1234,12 @@ async fn attempt(
     let (provider, upstream_model) = match find_provider(shared, member) {
         Ok(found) => found,
         Err(message) => {
-            return Attempt::Next {
-                response: error_response(StatusCode::NOT_FOUND, &message),
-                outcome: "skipped",
-                status: None,
-                error: message,
-            }
+            return Attempt::Next(Failure::new(
+                error_response(StatusCode::NOT_FOUND, &message),
+                "skipped",
+                None,
+                message,
+            ))
         }
     };
     let mut call = Call {
@@ -1228,21 +1377,28 @@ async fn attempt(
     })
     .await
     .unwrap_or_else(|_| Err(format!("{HEADERS_TIMEOUT}超过 60 秒。")));
-    let upstream = match sent {
+    let mut upstream = match sent {
         Ok(response) => response,
         Err(message) => {
             call.record(502, None, Some(message.clone()));
-            return Attempt::Next {
-                response: error_response(StatusCode::BAD_GATEWAY, &message),
-                outcome: "failed",
-                status: None,
-                error: message,
-            };
+            return Attempt::Next(Failure::new(
+                error_response(StatusCode::BAD_GATEWAY, &message),
+                "failed",
+                None,
+                message,
+            ));
         }
     };
 
     let status = upstream.status();
     if !status.is_success() {
+        let wait = retry_after_seconds(
+            upstream
+                .headers()
+                .get(RETRY_AFTER)
+                .and_then(|value| value.to_str().ok()),
+            chrono::Utc::now(),
+        );
         let text = redact_key(&read_limited(upstream).await, &call.key);
         let message = format!(
             "{UPSTREAM_REPLY} {status}：{}",
@@ -1256,34 +1412,76 @@ async fn attempt(
         let response = Response::builder()
             .status(code)
             .header(CONTENT_TYPE, "application/json")
-            .body(full(text))
+            .body(full(text.clone()))
             .expect("static response parts are valid");
-        return if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
-            Attempt::Next {
-                response,
-                outcome: "failed",
-                status: Some(status.as_u16()),
-                error: message,
-            }
-        } else {
-            Attempt::Done {
-                response,
-                status: status.as_u16(),
-            }
-        };
+        return refused(response, &text, message, wait);
     }
 
-    let response = match (conversion, ctx.stream) {
-        (Conversion::None, false) => passthrough_whole(call, upstream).await,
-        (Conversion::None, true) => passthrough_stream(call, upstream),
-        (conversion, false) => convert_whole(call, upstream, conversion).await,
-        (conversion, true) => {
-            let converter = chat_stream(&call, conversion);
-            convert_stream(call, upstream, converter)
+    let response = if ctx.stream {
+        let head = match stream_head(&call, &mut upstream).await {
+            Ok(head) => head,
+            Err(body) => return not_a_reply(&call, &body),
+        };
+        let chunks = futures_util::stream::iter((!head.is_empty()).then(|| Ok(Bytes::from(head))))
+            .chain(upstream.bytes_stream());
+        match conversion {
+            Conversion::None => passthrough_stream(call, chunks),
+            conversion => {
+                let converter = chat_stream(&call, conversion);
+                convert_stream(call, chunks, converter)
+            }
+        }
+    } else {
+        match read_upstream_body(upstream, MAX_RESPONSE_BYTES, call.started).await {
+            Ok(bytes) => {
+                let parsed = serde_json::from_slice::<Value>(&bytes).ok();
+                if call.group.is_some()
+                    && !parsed
+                        .as_ref()
+                        .is_some_and(|value| is_reply(call.wire, value))
+                {
+                    return not_a_reply(&call, &bytes);
+                }
+                match conversion {
+                    Conversion::None => passthrough_whole(&call, bytes, parsed),
+                    conversion => convert_whole(&call, parsed, conversion),
+                }
+            }
+            Err(error) => {
+                let message = format!("读取上游响应失败：{error}");
+                call.record(502, None, Some(message.clone()));
+                error_response(StatusCode::BAD_GATEWAY, &message)
+            }
         }
     };
     let status = response.status().as_u16();
     Attempt::Done { response, status }
+}
+
+/// 路由组里，开始向客户端写之前先确认上游真的在发事件流。标了 `text/event-stream` 的直接
+/// 放行，不多等一个字节；没标的看开头几个字节（有上限）。`Ok` 是为此已经读出来、还要转发的
+/// 开头，`Err` 是不像事件流的内容。
+async fn stream_head(call: &Call, upstream: &mut reqwest::Response) -> Result<Vec<u8>, Vec<u8>> {
+    let declared = upstream
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.to_ascii_lowercase().starts_with("text/event-stream"));
+    if declared || call.group.is_none() {
+        return Ok(Vec::new());
+    }
+    let head = crate::bounded_http::read_head(
+        upstream,
+        MAX_STREAM_SNIFF_BYTES,
+        UPSTREAM_HEADERS_TIMEOUT,
+        |head| looks_like_sse(head).is_some(),
+    )
+    .await;
+    if looks_like_sse(&head) == Some(true) {
+        Ok(head)
+    } else {
+        Err(head)
+    }
 }
 
 async fn read_upstream_body(
@@ -1318,24 +1516,13 @@ async fn read_limited(response: reqwest::Response) -> String {
     }
 }
 
-async fn passthrough_whole(call: Call, upstream: reqwest::Response) -> Response<Body> {
-    match read_upstream_body(upstream, MAX_RESPONSE_BYTES, call.started).await {
-        Ok(bytes) => {
-            let usage = serde_json::from_slice::<Value>(&bytes)
-                .ok()
-                .and_then(|value| usage_of(call.wire, &value, None));
-            call.record(200, usage, None);
-            Response::builder()
-                .header(CONTENT_TYPE, "application/json")
-                .body(full(bytes))
-                .expect("static response parts are valid")
-        }
-        Err(error) => {
-            let message = format!("读取上游响应失败：{error}");
-            call.record(502, None, Some(message.clone()));
-            error_response(StatusCode::BAD_GATEWAY, &message)
-        }
-    }
+fn passthrough_whole(call: &Call, bytes: Bytes, parsed: Option<Value>) -> Response<Body> {
+    let usage = parsed.and_then(|value| usage_of(call.wire, &value, None));
+    call.record(200, usage, None);
+    Response::builder()
+        .header(CONTENT_TYPE, "application/json")
+        .body(full(bytes))
+        .expect("static response parts are valid")
 }
 
 /// How the client's protocol differs from the provider's.
@@ -1346,46 +1533,34 @@ enum Conversion {
     GeminiViaChat,
 }
 
-async fn convert_whole(
-    call: Call,
-    upstream: reqwest::Response,
-    conversion: Conversion,
-) -> Response<Body> {
-    let parsed = match read_upstream_body(upstream, MAX_RESPONSE_BYTES, call.started).await {
-        Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
-            .map_err(|_| "上游返回的不是有效 JSON。".to_string()),
-        Err(error) => Err(format!("读取上游响应失败：{error}")),
+fn convert_whole(call: &Call, parsed: Option<Value>, conversion: Conversion) -> Response<Body> {
+    let Some(chat) = parsed else {
+        let message = "上游返回的不是有效 JSON。".to_string();
+        call.record(502, None, Some(message.clone()));
+        return error_response(StatusCode::BAD_GATEWAY, &message);
     };
-    match parsed {
-        Ok(chat) => {
-            let response = match &conversion {
-                Conversion::MessagesViaChat => anthropic::chat_to_message(
-                    &chat,
-                    &format!("msg_{}", call.request_id),
-                    &call.requested_model,
-                ),
-                Conversion::ResponsesViaChat(custom_tools) => chat_to_response(
-                    &chat,
-                    &format!("resp_{}", call.request_id),
-                    &call.requested_model,
-                    chrono::Utc::now().timestamp(),
-                    custom_tools,
-                ),
-                Conversion::GeminiViaChat => gemini::chat_to_gemini(
-                    &chat,
-                    &call.requested_model,
-                    &format!("resp_{}", call.request_id),
-                ),
-                Conversion::None => unreachable!("passthrough replies are not converted"),
-            };
-            call.record(200, chat.get("usage").and_then(Usage::from_chat), None);
-            json_response(StatusCode::OK, &response)
-        }
-        Err(message) => {
-            call.record(502, None, Some(message.clone()));
-            error_response(StatusCode::BAD_GATEWAY, &message)
-        }
-    }
+    let response = match &conversion {
+        Conversion::MessagesViaChat => anthropic::chat_to_message(
+            &chat,
+            &format!("msg_{}", call.request_id),
+            &call.requested_model,
+        ),
+        Conversion::ResponsesViaChat(custom_tools) => chat_to_response(
+            &chat,
+            &format!("resp_{}", call.request_id),
+            &call.requested_model,
+            chrono::Utc::now().timestamp(),
+            custom_tools,
+        ),
+        Conversion::GeminiViaChat => gemini::chat_to_gemini(
+            &chat,
+            &call.requested_model,
+            &format!("resp_{}", call.request_id),
+        ),
+        Conversion::None => unreachable!("passthrough replies are not converted"),
+    };
+    call.record(200, chat.get("usage").and_then(Usage::from_chat), None);
+    json_response(StatusCode::OK, &response)
 }
 
 fn sse_response(receiver: mpsc::Receiver<Bytes>) -> Response<Body> {
@@ -1447,7 +1622,10 @@ fn stream_error(endpoint: Endpoint, message: &str) -> String {
     }
 }
 
-fn passthrough_stream(mut call: Call, upstream: reqwest::Response) -> Response<Body> {
+fn passthrough_stream<S>(mut call: Call, mut stream: S) -> Response<Body>
+where
+    S: futures_util::Stream<Item = Result<Bytes, reqwest::Error>> + Send + Unpin + 'static,
+{
     let (sender, receiver) = mpsc::channel::<Bytes>(STREAM_QUEUE);
     tokio::spawn(async move {
         let mut lines = SseLines::default();
@@ -1455,7 +1633,6 @@ fn passthrough_stream(mut call: Call, upstream: reqwest::Response) -> Response<B
         let mut error = None;
         let mut terminal = false;
         let mut total = 0usize;
-        let mut stream = upstream.bytes_stream();
         loop {
             let chunk = match next_chunk(&mut stream, &sender).await {
                 Ok(Some(chunk)) => chunk,
@@ -1556,11 +1733,14 @@ async fn send_events(
     Ok(())
 }
 
-fn convert_stream(
+fn convert_stream<S>(
     mut call: Call,
-    upstream: reqwest::Response,
+    mut stream: S,
     mut converter: Box<dyn ChatStream>,
-) -> Response<Body> {
+) -> Response<Body>
+where
+    S: futures_util::Stream<Item = Result<Bytes, reqwest::Error>> + Send + Unpin + 'static,
+{
     let (sender, receiver) = mpsc::channel::<Bytes>(STREAM_QUEUE);
     tokio::spawn(async move {
         let mut lines = SseLines::default();
@@ -1573,7 +1753,6 @@ fn convert_stream(
         let mut error = send_events(&sender, converter.start(), &mut emitted)
             .await
             .err();
-        let mut stream = upstream.bytes_stream();
         while error.is_none() && !terminal {
             let chunk = match next_chunk(&mut stream, &sender).await {
                 Ok(Some(chunk)) => chunk,

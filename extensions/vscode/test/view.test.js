@@ -50,6 +50,48 @@ test('费用不可得写「不可得」，不写 $0', () => {
   assert.equal(statusBarModel(state, 'cost').text, '$(graph) 不可得');
 });
 
+test('用量快照过期：状态栏换警告图标，悬停与详情写数据时间，不写刷新时间', () => {
+  const captured = new Date(NOW.getTime() - 40 * 60_000);
+  const clock = `${String(captured.getHours()).padStart(2, '0')}:${String(captured.getMinutes()).padStart(2, '0')}`;
+  const stale = { snapshot: { capturedAt: captured.toISOString(), stale: true, coversPeriod: true }, snapshotMessage: '统计快照已超过 15 分钟。' };
+  const state = stateFrom({ status: { ...sample.status, ...stale, budget: null, quota: null } });
+  const model = statusBarModel(state, 'cost');
+  assert.equal(model.text, '$(warning) ≈$2.56');
+  assert.equal(model.severity, 'warning');
+  assert.match(model.accessibility, /用量数据已过期/);
+  for (const text of [tooltipMarkdown(state, { now: NOW }), detailsHtml(state, { nonce: 'n', cspSource: 'c', now: NOW })]) {
+    assert.match(text, /统计快照已超过 15 分钟/);
+    assert.ok(text.includes(`数据到 ${clock}，已过期`), text);
+    assert.doesNotMatch(text, /更新于/);
+  }
+});
+
+test('快照早于今天开始：今日写未知，不写 0 也不写「还没有记录」', () => {
+  const unknown = { snapshot: { capturedAt: '2026-10-22T15:55:00Z', stale: true, coversPeriod: false }, snapshotMessage: '数据到 10-22，这段时间的用量未知。' };
+  const nulls = { totalTokens: null, inputTokens: null, outputTokens: null, cachedTokens: null, totalCost: null, totalRequests: null };
+  const state = stateFrom({
+    status: { ...sample.status, ...unknown, today: nulls, budget: null, quota: null },
+    usage: { ...sample.usage, ...unknown, summary: nulls, breakdown: { by: 'agent', available: false, rows: [] } },
+  });
+  assert.equal(statusBarModel(state, 'cost').text, '$(warning) 今日未知');
+  for (const text of [tooltipMarkdown(state, { now: NOW }), detailsHtml(state, { nonce: 'n', cspSource: 'c', now: NOW })]) {
+    assert.match(text, /今天的用量未知/);
+    assert.match(text, /数据到 10-2\d \d\d:\d\d，已过期/);
+    assert.doesNotMatch(text, /今天还没有记录|\$0/);
+  }
+});
+
+test('额度读数全部过期：显示额度未知和最后一次读到的值，不悄悄换成费用', () => {
+  const expired = { quota: null, budget: null, quotaExpired: [{ provider: 'Claude consumer usage', window: '5-hour', remainingPercent: 2 }], quotaMessage: 'Claude 5 小时额度 未知（10-24 09:29 读到余 2%）' };
+  const state = stateFrom({ status: { ...sample.status, ...expired }, quota: sample.quota });
+  assert.equal(statusBarModel(state, 'quota').text, '$(warning) 额度未知');
+  assert.equal(statusBarModel(state, 'quota').severity, 'warning');
+  assert.equal(statusBarModel(state, 'both').text, '$(graph) ≈$2.56  $(warning) 额度未知');
+  assert.equal(statusBarModel(state, 'cost').text, '$(graph) ≈$2.56');
+  assert.match(tooltipMarkdown(state, { now: NOW }), /09:29 读到余 2%/);
+  assert.match(detailsHtml(state, { nonce: 'n', cspSource: 'c', now: NOW }), /09:29 读到余 2%/);
+});
+
 test('底色：预算超出为错误，额度低于 20% 为警告', () => {
   const over = stateFrom({ status: { ...sample.status, budget: { ...sample.status.budget, level: 'over' } } });
   assert.equal(statusBarModel(over, 'cost').severity, 'error');

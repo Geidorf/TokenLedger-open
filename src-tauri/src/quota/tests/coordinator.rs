@@ -1836,3 +1836,183 @@ fn disabling_providers_removes_every_normalized_quota_snapshot() {
         assert!(!directory.path.join(file_name).exists());
     }
 }
+
+/// 模拟用户评审 N1：status line 66% 过期后，内置 `/usage` 读到 30%，下一次 `/usage` 失败。
+mod claude_read_failure {
+    use super::*;
+    use crate::quota::local_providers::combine_claude_sources;
+
+    fn at(minutes: i64) -> DateTime<Utc> {
+        DateTime::<Utc>::from_timestamp(1_900_000_000 + minutes * 60, 0).expect("test time")
+    }
+
+    fn statusline(
+        directory: &TestAppData,
+        observed: i64,
+        five_hour: f64,
+        read_at: i64,
+    ) -> QuotaProviderEnvelope {
+        let input = serde_json::json!({ "rate_limits": {
+            "five_hour": { "used_percentage": five_hour, "resets_at": 1_900_010_000 }
+        } });
+        process_claude_statusline_input(
+            input.to_string().as_bytes(),
+            &directory.path,
+            at(observed),
+        )
+        .expect("write statusline snapshot");
+        claude_envelope_from_app_data(&directory.path, at(read_at))
+    }
+
+    fn native(observed: i64, five_hour: f64, seven_day: f64) -> QuotaProviderEnvelope {
+        let template =
+            codex_envelope_from_event(synthetic_event(at(observed), five_hour), at(observed));
+        let window = |id: &str, used: f64, minutes: u64| QuotaWindowSnapshot {
+            provider_id: CLAUDE_PROVIDER_ID.to_string(),
+            window_id: id.to_string(),
+            used: Some(used),
+            remaining: Some(100.0 - used),
+            window_minutes: Some(minutes),
+            ..template.windows[0].clone()
+        };
+        QuotaProviderEnvelope {
+            provider_id: CLAUDE_PROVIDER_ID.to_string(),
+            windows: vec![
+                window("native-cli-five-hour", five_hour, 300),
+                window("native-cli-seven-day", seven_day, 10_080),
+            ],
+            ..template
+        }
+    }
+
+    fn remaining(envelope: &QuotaProviderEnvelope) -> Vec<(&str, Option<f64>, QuotaWindowStatus)> {
+        envelope
+            .windows
+            .iter()
+            .map(|window| (window.window_id.as_str(), window.remaining, window.status))
+            .collect()
+    }
+
+    fn finalize(
+        directory: &TestAppData,
+        envelope: QuotaProviderEnvelope,
+        minutes: i64,
+    ) -> QuotaProviderEnvelope {
+        CLAUDE.finalize(&directory.path, envelope, at(minutes))
+    }
+
+    #[test]
+    fn a_failed_read_never_falls_back_past_the_last_saved_value() {
+        for failure in [
+            ClaudeNativeFailure::Timeout,
+            ClaudeNativeFailure::AuthorizationRequired,
+            ClaudeNativeFailure::UsageUnavailable,
+        ] {
+            let directory = TestAppData::new("claude-newest");
+            let old = statusline(&directory, 0, 34.0, 20);
+            let live = finalize(
+                &directory,
+                combine_claude_sources(native(20, 70.0, 40.0), old),
+                20,
+            );
+            assert_eq!(live.status, QuotaStatus::Ok);
+            assert_eq!(live.reason_code, None);
+
+            let old = statusline(&directory, 0, 34.0, 21);
+            let failed = finalize(
+                &directory,
+                combine_claude_sources(claude_native_error(failure), old),
+                21,
+            );
+            assert_eq!(failed.status, QuotaStatus::Stale);
+            assert_eq!(
+                remaining(&failed),
+                [
+                    ("native-cli-five-hour", Some(30.0), QuotaWindowStatus::Stale),
+                    ("native-cli-seven-day", Some(60.0), QuotaWindowStatus::Stale),
+                ]
+            );
+            assert_eq!(failed.windows[0].observed_at, format_timestamp(at(20)));
+            assert_eq!(failed.reason_code.as_deref(), Some(failure.reason_code()));
+            assert_eq!(
+                failed.windows[0].reason_code.as_deref(),
+                Some(failure.reason_code())
+            );
+            assert_eq!(
+                failed
+                    .action
+                    .as_ref()
+                    .map(|action| action.label_key.as_str()),
+                Some("quota.action.reviewClaudeNative")
+            );
+        }
+    }
+
+    #[test]
+    fn a_newer_statusline_window_wins_and_the_missing_week_is_kept() {
+        let directory = TestAppData::new("claude-newer-statusline");
+        finalize(&directory, native(0, 40.0, 40.0), 0);
+        let fresh = statusline(&directory, 5, 55.0, 6);
+        let shown = finalize(
+            &directory,
+            combine_claude_sources(claude_native_error(ClaudeNativeFailure::Timeout), fresh),
+            6,
+        );
+        // 5 小时由 status line 给出新值，整体可用，不把另一条来源的失败挂出去。
+        assert_eq!(
+            (shown.status, shown.reason_code.as_deref()),
+            (QuotaStatus::Ok, None)
+        );
+        assert_eq!(
+            remaining(&shown),
+            [
+                ("five-hour", Some(45.0), QuotaWindowStatus::Ok),
+                ("native-cli-seven-day", Some(60.0), QuotaWindowStatus::Stale),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_still_fresh_but_older_statusline_does_not_replace_the_saved_value() {
+        let directory = TestAppData::new("claude-fresh-older");
+        finalize(&directory, native(10, 70.0, 40.0), 10);
+        let older = statusline(&directory, 5, 34.0, 11);
+        assert_eq!(older.status, QuotaStatus::Ok);
+        let shown = finalize(
+            &directory,
+            combine_claude_sources(claude_native_error(ClaudeNativeFailure::Timeout), older),
+            11,
+        );
+        assert_eq!(shown.status, QuotaStatus::Stale);
+        assert_eq!(shown.windows[0].remaining, Some(30.0));
+        assert_eq!(shown.reason_code.as_deref(), Some("claude_native_timeout"));
+        let saved = read_persisted_last_good(
+            &directory.path,
+            CLAUDE_LAST_GOOD_FILE,
+            CLAUDE_PROVIDER_ID,
+            at(11),
+        )
+        .expect("saved value");
+        assert_eq!(saved.windows[0].remaining, Some(30.0));
+    }
+
+    #[test]
+    fn an_older_codex_session_event_does_not_replace_the_saved_value() {
+        let directory = TestAppData::new("codex-older-event");
+        let live = codex_envelope_from_event(synthetic_event(at(10), 70.0), at(10));
+        persist_last_good(&directory.path, CODEX_LAST_GOOD_FILE, &live, at(10)).expect("save");
+        let mut older = codex_envelope_from_event(synthetic_event(at(0), 34.0), at(20));
+        older.reason_code = Some("app_server_timeout".to_string());
+        let shown = finalize_with_persisted_last_good(
+            &directory.path,
+            CODEX_LAST_GOOD_FILE,
+            CODEX_PROVIDER_ID,
+            older,
+            |code| codex_error(code).action,
+            at(20),
+        );
+        assert_eq!(shown.windows.len(), 1);
+        assert_eq!(shown.windows[0].remaining, Some(30.0));
+        assert_eq!(shown.reason_code.as_deref(), Some("app_server_timeout"));
+    }
+}

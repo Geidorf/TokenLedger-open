@@ -1111,6 +1111,7 @@ fn codex_rebuild_swap_replaces_inventory_and_preserves_orphans_and_other_tools()
             legacy_session_ids: vec!["legacy-session".to_string()],
             root_session_ids: vec!["root-session".to_string()],
         },
+        None,
     )
     .expect("prepare Codex swap");
     assert_eq!(deleted, 2);
@@ -1228,6 +1229,57 @@ fn codex_rebuild_swap_replaces_inventory_and_preserves_orphans_and_other_tools()
 }
 
 #[test]
+fn codex_rebuild_swap_keeps_rows_restored_from_before_a_clean_up() {
+    let (root, _, path) = legacy_migration_fixture();
+    let mut conn = get_connection(&path).unwrap();
+    conn.execute_batch(
+        "INSERT INTO pending_cloud_purges (tool, machine_id, ready)
+             VALUES ('codex', 'machine-a', 0);
+         INSERT INTO token_logs (tool, model, input_tokens, output_tokens, cached_tokens,
+                                 timestamp, session_id, unique_key, machine_id)
+         VALUES ('codex', 'm', 1, 1, 0, '2026-07-31 23:59:59', 's', 'restored', 'machine-a'),
+                ('codex', 'm', 1, 1, 0, '2026-08-01 00:00:00', 's', 'rescanned', 'machine-a');",
+    )
+    .unwrap();
+    let tx = conn.transaction().unwrap();
+    // The scan that follows skips everything before the cutoff, so deleting
+    // those rows here would lose them for good.
+    let deleted = prepare_codex_rebuild_swap(
+        &tx,
+        "machine-a",
+        &CodexRebuildPlan {
+            legacy_session_ids: vec![],
+            root_session_ids: vec!["s".to_string()],
+        },
+        Some("2026-08-01 00:00:00"),
+    )
+    .unwrap();
+    assert_eq!(deleted, 1);
+    let left: String = tx
+        .query_row("SELECT unique_key FROM token_logs", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(left, "restored");
+    drop(tx);
+    drop(conn);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn legacy_migration_leaves_out_what_the_user_cleaned_up() {
+    let (root, old_db_path, new_db_path) = legacy_migration_fixture();
+    let old_conn = legacy_migration_source(&old_db_path);
+    insert_legacy_fixture_row(&old_conn, "fixture-entry");
+    drop(old_conn);
+    crate::ledger_retention::clean_before(&new_db_path, "2026-10-02".parse().unwrap(), || Ok(()))
+        .unwrap();
+    migrate_legacy_db_for_home(&new_db_path, Some(&root)).unwrap();
+    let conn = get_connection(&new_db_path).unwrap();
+    assert_eq!(table_rows(&conn, "token_logs"), 0);
+    drop(conn);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn codex_rebuild_swap_rolls_back_all_destructive_changes_on_failure() {
     let path = std::env::temp_dir().join(format!(
         "tokenledger_codex_swap_rollback_{}_{}.db",
@@ -1270,6 +1322,7 @@ fn codex_rebuild_swap_rolls_back_all_destructive_changes_on_failure() {
             legacy_session_ids: vec!["legacy-session".to_string()],
             root_session_ids: Vec::new(),
         },
+        None,
     )
     .expect("prepare destructive swap");
     tx.rollback().expect("simulate failed scan batch");

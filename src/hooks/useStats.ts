@@ -63,7 +63,8 @@ export interface UseStatsProps {
   loadQuotaSyncStatus: () => Promise<void>;
   loadSettings: () => Promise<void>;
   activeTab: Tab;
-  loadDetails: () => Promise<void>;
+  /** 数据变了，后台重读明细；不得打断正在看的人。 */
+  refreshDetails: () => Promise<void>;
   setDetailFilters: Dispatch<SetStateAction<DetailFilters>>;
   setDetails: (details: UsageDetailsResponse | null) => void;
   setEntitySelection: (selection: null) => void;
@@ -89,7 +90,7 @@ export function useStats({
   loadQuotaSyncStatus,
   loadSettings,
   activeTab,
-  loadDetails,
+  refreshDetails,
   setDetailFilters,
   setDetails,
   setEntitySelection,
@@ -508,8 +509,8 @@ export function useStats({
     };
   }, []);
 
-  const loadDetailsRef = useRef(loadDetails);
-  loadDetailsRef.current = loadDetails;
+  const refreshDetailsRef = useRef(refreshDetails);
+  refreshDetailsRef.current = refreshDetails;
   const loadSettingsRef = useRef(loadSettings);
   loadSettingsRef.current = loadSettings;
   const loadQuotaSyncStatusRef = useRef(loadQuotaSyncStatus);
@@ -528,7 +529,7 @@ export function useStats({
     const refreshAfterEvent = () => {
       void loadStatsRef.current?.({ notifyOnError: false });
       void loadDbInfoRef.current();
-      if (activeTabRef.current === 'logs') void loadDetailsRef.current();
+      if (activeTabRef.current === 'logs') void refreshDetailsRef.current();
     };
     void subscribeThenReconcile(
       (onEvent) => listen('stats-updated', onEvent),

@@ -31,6 +31,7 @@ async function loadBehavior(start: string, end: string, timezone: string): Promi
   try {
     return parseBehaviorProjectFields(await invoke<BehaviorAnalysisResponse>('get_local_behavior_analysis', {
       query: { range: 'custom', start, end, timezone, machines: [], tools: [], models: [], search: null, tokenMode: 'effective' },
+      sessionSort: 'cost',
     }));
   } catch {
     // 会话排行只是报告的一节；读不到时这一节标不可得，其余照常生成。

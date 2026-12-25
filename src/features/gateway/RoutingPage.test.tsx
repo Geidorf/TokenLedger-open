@@ -207,6 +207,23 @@ describe('RoutingPage', () => {
     expect(chars).toHaveValue(2000);
   });
 
+  it('保存失败写在抽屉里、已改内容保留，再存成功才关', async () => {
+    vi.mocked(api.upsertRoutingGroup).mockRejectedValueOnce('路由组配置写入失败');
+    const onNotify = vi.fn();
+    render(<RoutingPage onNotify={onNotify} onConfirm={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /编辑/ }));
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: '编码备用' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('路由组配置写入失败');
+    expect(alert.closest('.tl-fold')?.nextElementSibling).toContainElement(screen.getByRole('button', { name: '保存' }));
+    expect(onNotify).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('名称')).toHaveValue('编码备用');
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onNotify).toHaveBeenCalledWith('success', expect.stringContaining('编码备用'));
+  });
+
   it('删除需确认', async () => {
     const confirm = vi.fn().mockResolvedValue(true);
     render(<RoutingPage onNotify={vi.fn()} onConfirm={confirm} />);

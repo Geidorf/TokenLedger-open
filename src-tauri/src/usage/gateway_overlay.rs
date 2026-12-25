@@ -505,12 +505,15 @@ fn install_overlay_with_identity(
          CREATE TEMP TABLE gw_superseded (id INTEGER PRIMARY KEY);
          CREATE TEMP VIEW token_logs AS
              SELECT id, tool, model, input_tokens, output_tokens, cached_tokens,
-                    cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance
+                    cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, usage_provenance,
+                    unique_key, sync_status, cloud_user_id, synced_at,
+                    NULL AS provider, NULL AS source, NULL AS latency_ms, NULL AS context
                FROM main.token_logs
               WHERE id NOT IN (SELECT id FROM temp.gw_superseded)
              UNION ALL
              SELECT id, tool, model, input_tokens, output_tokens, cached_tokens,
-                    cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, 'reported' AS usage_provenance
+                    cache_write_tokens, timestamp, session_id, cost_usd, machine_id, cache_write_known, 'reported' AS usage_provenance,
+                    NULL, NULL, NULL, NULL, provider, source, latency_ms, context
                FROM temp.gw_rows;",
     )?;
     let mut insert_row = conn.prepare(
@@ -545,9 +548,10 @@ fn install_overlay_with_identity(
 }
 
 pub(crate) fn publish_query_snapshot(app: &crate::app_paths::AppContext) -> Result<(), String> {
-    let _writer = crate::query_snapshot::writer();
-    let captured_at = Utc::now();
     let path = app.existing_db_path();
+    let _writer = crate::query_snapshot::writer(&path);
+    // 拿到租约之后才取时间：等锁期间另一个进程可能刚发布过更新的一份。
+    let captured_at = Utc::now();
     let conn = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
         .map_err(|error| error.to_string())?;
     conn.busy_timeout(std::time::Duration::from_secs(5))
@@ -586,23 +590,33 @@ pub(super) fn open_query_connection(
     let dir = db_path.parent().ok_or("统计快照目录不可用。")?;
     let (conn, freshness, gateway) = crate::query_snapshot::open(dir)?;
     if gateway {
-        // 旧版写的快照没有这一列：照旧推断，等下次刷新重写，不让用户先读不到数据。
-        let cache_write_known = if conn
-            .prepare("SELECT cache_write_known FROM main.gateway_rows LIMIT 0")
-            .is_ok()
-        {
-            "cache_write_known"
-        } else {
-            "NULL"
+        // 旧版写的快照没有这几列：按不可得处理，等下次刷新重写，不让用户先读不到数据。
+        let column = |name: &'static str| {
+            if conn
+                .prepare(&format!("SELECT {name} FROM main.gateway_rows LIMIT 0"))
+                .is_ok()
+            {
+                name
+            } else {
+                "NULL"
+            }
         };
+        let (cache_write_known, source, latency_ms) = (
+            column("cache_write_known"),
+            column("source"),
+            column("latency_ms"),
+        );
         conn.execute_batch(&format!(
             "CREATE TEMP VIEW token_logs AS
                 SELECT id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,
-                       timestamp,session_id,cost_usd,machine_id,cache_write_known,usage_provenance
+                       timestamp,session_id,cost_usd,machine_id,cache_write_known,usage_provenance,
+                       unique_key,sync_status,cloud_user_id,synced_at,
+                       NULL AS provider,NULL AS source,NULL AS latency_ms,NULL AS context
                   FROM main.token_logs WHERE id NOT IN (SELECT id FROM main.gateway_superseded)
                 UNION ALL
                 SELECT id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,
-                       timestamp,session_id,cost_usd,machine_id,{cache_write_known},'reported' FROM main.gateway_rows;"
+                       timestamp,session_id,cost_usd,machine_id,{cache_write_known},'reported',
+                       NULL,NULL,NULL,NULL,provider,{source},{latency_ms},context FROM main.gateway_rows;"
         )).map_err(|error| error.to_string())?;
     }
     Ok((conn, freshness, gateway))

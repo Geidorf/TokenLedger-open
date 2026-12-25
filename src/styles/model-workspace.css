@@ -266,6 +266,7 @@ button.mw-chip { cursor: pointer; }
 /* Gateway */
 .mw-status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 .mw-status-bar strong { color: var(--color-success-text); font-weight: var(--weight-semibold); }
+.mw-status-bar .is-off + strong, .mw-status-bar .is-danger + strong { color: var(--color-text-primary); }
 .mw-connect { display: grid; gap: 12px; }
 .mw-connect-fields { display: grid; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .mw-copy-field { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 6px 8px 6px 12px; }

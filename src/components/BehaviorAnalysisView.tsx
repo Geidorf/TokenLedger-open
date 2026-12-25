@@ -14,6 +14,7 @@ import { useAwaited } from '../hooks/useAwaited';
 import { useHeldContent } from '../hooks/useDisclosure';
 import { useHeldFrame, type RangeFrame } from '../hooks/useHeldFrame';
 import { useHeldScroll } from '../hooks/useHeldScroll';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import {
   behaviorDrillRange,
@@ -31,6 +32,7 @@ import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
 import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
+import { useSessionSort } from '../hooks/useSessionSort';
 import { InfoTip } from './InfoTip';
 import { lazy } from './lazy';
 import '../styles/workbuddyAnalytics.css';
@@ -223,6 +225,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const lang = useLang();
   const { effective } = useTheme(); // Tool-ranking/session-ranking colours below must recompute on theme toggle (T10.178 review P2-1).
   const { hidden: hideProjectNames, setHidden: setHideProjectNames } = useHideProjectNames();
+  const { sort: sessionSort, setSort: setSessionSort } = useSessionSort();
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>('');
@@ -237,6 +240,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const palette = getPalette();
   const chartTheme = getChartThemeTokens();
   const rangeSegRef = useSegmentedIndicator<HTMLDivElement>();
+  const sortSegRef = useSegmentedIndicator<HTMLDivElement>();
   const toolRankTitleId = useId();
   const sessionRankTitleId = useId();
   // T10.201（T10.181 评审待定点 7）：换范围时旧结果被清空、新结果还没到，这一拍原来落进下面的
@@ -253,6 +257,8 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   // 在会话列表里点一下项目，几张卡一起变矮：滚动位置留住，页尾再收上来。
   const page = useRef<HTMLElement>(null);
   useHeldScroll(page, data);
+  const sessionRows = useRef<HTMLOListElement>(null);
+  useMovedItems(sessionRows, data?.sessions.map(behaviorSessionKey).join() ?? '');
   const rangeSwitchPending = held && frame !== null && (frame.range !== range || !sameCustomRange(frame.customRange, customRange));
   const heldRangeNotice = rangeSwitchPending
     ? heldRangeNoticeCopy(behaviorRangeSwitchLabel(range, customRange), behaviorRangeSwitchLabel(frame.range, frame.customRange))
@@ -409,6 +415,8 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     } else if (finished) setRefreshAnnouncement(current => (current?.kind === 'refreshing' ? { kind: 'refreshed', time: receivedAt ?? null } : current));
   }, [busy, error, receivedAt, hasResult]);
   const referenceYear = data ? Number(data.meta.end.slice(0, 4)) : undefined;
+  // 大字显示这份结果真正用来排序的指标，换排序后新结果到达前与名次保持一致。
+  const rankedByCost = data?.meta.sessionSort === 'cost';
   const sessionActions = Boolean(data?.sessions.some(session => supportsBehaviorSessionAnalysis(session.tool)));
   const showSessionProject = behaviorShowsSessionProject(data);
   const projectAliases = useMemo(
@@ -561,6 +569,9 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
             <div className="behavior-rank-head">
               <h2 id={sessionRankTitleId}>{t('behavior.sessionRank')} <small>{data.meta.sessionsTruncated ? t('behavior.sessionTop', { count: formatNum(data.meta.sessionLimit) }) : t('behavior.sessionCount', { count: data.sessions.length })}</small></h2>
               <InfoTip label={t('behavior.sessionRankInfoLabel')}>{t('behavior.sessionRankInfo')}{openSession ? t('behavior.sessionRankInfoOpen') : ''}</InfoTip>
+              {data.sessions.length > 0 && <div className="segmented tl-seg" role="group" aria-label={t('behavior.sessionSort.label')} ref={sortSegRef}>
+                {(['cost', 'tokens'] as const).map((id) => <button key={id} type="button" className={sessionSort === id ? 'active' : ''} aria-pressed={sessionSort === id} onClick={() => setSessionSort(id)}>{t(id === 'cost' ? 'behavior.sessionSort.cost' : 'behavior.sessionSort.tokens')}</button>)}
+              </div>}
               {unknownSessionRecords > 0 && <p className="behavior-rank-note">{typeof unknownSessionTokens === 'number' ? t('behavior.unknownSessionsTokens', { count: formatNum(unknownSessionRecords), tokens: formatTokens(unknownSessionTokens) }) : t('behavior.unknownSessions', { count: formatNum(unknownSessionRecords) })}</p>}
             </div>
             {/* The live region exists before its text (review F3): a region inserted
@@ -569,17 +580,19 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
             <div className="behavior-rank-live" role="status"><DisclosureNote className="behavior-rank-note is-attention">{sessionAnalysis.failure && renderLocalizedText(sessionAnalysis.failure, t)}</DisclosureNote></div>
             {data.sessions.length === 0
               ? <p className="behavior-rank-empty">{t('behavior.noSessions')}</p>
-              : <ol className={`behavior-rank-list tl-scrollbar${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{data.sessions.map(session => {
+              : <ol ref={sessionRows} className={`behavior-rank-list tl-scrollbar${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{data.sessions.map(session => {
                 const key = behaviorSessionKey(session);
                 const span = formatBehaviorSessionSpan(session.firstAt, session.lastAt, referenceYear);
-                const cost = formatEstimatedUsd(session.cost);
+                const cost = <><span className="sr-only">{t('behavior.sessionCostSr')}</span>{formatEstimatedUsd(session.cost)}</>;
+                const tokens = <>{formatTokens(session.tokens)}<span className="sr-only">{t('behavior.tokensSr')}</span></>;
+                const costClass = isKnownCost(session.cost) ? '' : ' is-unavailable';
                 const locating = sessionAnalysis.locatingKey === key;
                 return <li className="behavior-rank-row" key={key}>
                   <RankRowMain onActivate={openSession ? () => openSession({ id: session.id, tool: session.tool }) : undefined} title={session.id} action={t('behavior.viewSession')}>
                     <span className="behavior-rank-name"><span className="entity-dot" style={{ color: toolColorAssignment.get(session.tool.toLowerCase()) ?? colorForTool(session.tool, 0, effective) }} aria-hidden="true" /><span>{session.id}</span></span>
-                    <strong className="behavior-rank-value">{formatTokens(session.tokens)}<span className="sr-only">{t('behavior.tokensSr')}</span></strong>
+                    <strong className={`behavior-rank-value${rankedByCost ? costClass : ''}`}>{rankedByCost ? cost : tokens}</strong>
                     <span className="behavior-rank-meta">{[session.tool, formatBehaviorTopModel(session.topModel), span, t('behavior.recordCount', { count: formatNum(session.requests) })].filter(Boolean).join(' · ')}</span>
-                    <span className={`behavior-rank-aside${!isKnownCost(session.cost) ? ' is-unavailable' : ''}`}><span className="sr-only">{t('behavior.sessionCostSr')}</span>{cost}</span>
+                    <span className={`behavior-rank-aside${rankedByCost ? '' : costClass}`}>{rankedByCost ? tokens : cost}</span>
                   </RankRowMain>
                   {showSessionProject && (
                     <SessionProjectChip

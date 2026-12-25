@@ -14,8 +14,9 @@ import {
 import { compareUnsignedUtf8, trimAsciiQueryEdges } from '../utils/contracts/statsQuery';
 import { isRecord } from '../utils/typeGuards';
 import { errorMessage } from '../utils/errorText';
+import { reportError } from '../utils/reportError';
 export { EMPTY_DETAIL_FILTERS };
-import { collectAllDetails, REQUESTS_CSV_MAX_ROWS, requestsToCsv } from '../utils/requestsCsv';
+import { exportUsageCsv } from './usageCsvExport';
 import {
   CustomDateRange,
   DataScope,
@@ -27,8 +28,7 @@ import {
   UsageDetailsQuery,
   UsageDetailsResponse,
 } from '../types';
-import { getLang, localized, t } from '../i18n';
-import { localeForLang } from '../utils/format';
+import { localized, t } from '../i18n';
 
 /** 与后端相同的规范形：去掉首尾空白与空值，去重并排序。 */
 export function canonicalProviders(values: readonly string[] | undefined): string[] {
@@ -59,6 +59,18 @@ export function unavailableMessage(value: unknown, fallback: string) {
   return BACKEND_REASON_LABELS[reason] || BACKEND_REASON_LABELS[code] || message || reason || code || fallback;
 }
 
+const DETAILS_PAGE_ROWS = 50;
+
+/** 新读的第一页与正在显示的开头是同一批行、合计也没变：没有新内容，不必换也不必提示。 */
+function hasSameHead(shown: UsageDetailsResponse, next: UsageDetailsResponse): boolean {
+  const head = (page: UsageDetailsResponse) => JSON.stringify([
+    page.totalCount,
+    page.filteredSummary,
+    page.items.slice(0, next.items.length).map((item) => [item.id, item.timestamp]),
+  ]);
+  return head(shown) === head(next);
+}
+
 export interface UseUsageDetailsProps {
   dataScope: DataScope;
   range: RangeKey;
@@ -73,10 +85,6 @@ export interface UseUsageDetailsProps {
   statsError: string;
   currentTimezone: () => string;
 }
-
-/** 列表一页的行数；后台刷新把已经翻出来的行一次读回，后端单页最多给 100 行。 */
-const PAGE_ROWS = 50;
-const MAX_PAGE_ROWS = 100;
 
 export function useUsageDetails({
   dataScope,
@@ -93,17 +101,17 @@ export function useUsageDetails({
   const [detailsLoadingMore, setDetailsLoadingMore] = useState(false);
   const [detailsError, setDetailsError] = useState('');
   const [detailsExporting, setDetailsExporting] = useState(false);
+  // 后台读到的新第一页，等着换上；换不换、何时换由列表按读者的位置决定。
+  const [detailsUpdate, setDetailsUpdate] = useState<UsageDetailsResponse | null>(null);
   const detailRequestId = useRef(0);
-  /** 导出认的代次：只有条件或账号变了才前进，后台刷新与翻页不打断正在写的文件。 */
-  const queryGeneration = useRef(0);
+  const refreshRequestId = useRef(0);
   /** 屏幕上这一份是在哪个数据源、按哪组条件读来的。 */
-  const shown = useRef<{ source: string; fetchPage: unknown }>({ source: '', fetchPage: null });
-  const loadedDetails = useRef(details);
-  loadedDetails.current = details;
-  const loadingMore = useRef(detailsLoadingMore);
-  loadingMore.current = detailsLoadingMore;
+  const shownFor = useRef<{ source: string; fetchPage: unknown }>({ source: '', fetchPage: null });
+  const shownDetails = useRef(details);
+  shownDetails.current = details;
 
-  const fetchDetailsPage = useCallback(async (cursor: string | null, limit: number): Promise<UsageDetailsResponse> => {
+  /** 列表与导出共用的查询，保证导出的就是列表能翻到的那些行。 */
+  const buildQuery = useCallback(() => {
     const inheritedMachines = detailFilters.machines.length === 0
       && dataScope === 'cloud'
       && deviceFilter !== 'all_cloud'
@@ -126,10 +134,13 @@ export function useUsageDetails({
       scope: dataScope,
       ...canonicalQuery,
       ...(providers.length > 0 ? { providers } : {}),
-      cursor,
-      limit,
     };
-    const response = await invoke<UsageDetailsEnvelope>('get_usage_details', { query });
+    return { canonicalQuery, providers, query };
+  }, [currentTimezone, customRange, dataScope, detailFilters, deviceFilter, range]);
+
+  const fetchDetailsPage = useCallback(async (cursor: string | null): Promise<UsageDetailsResponse> => {
+    const { canonicalQuery, providers, query } = buildQuery();
+    const response = await invoke<UsageDetailsEnvelope>('get_usage_details', { query: { ...query, cursor, limit: DETAILS_PAGE_ROWS } });
     const unavailable = unavailableMessage(response, t('detailsMsg.unsupported'));
     if (isUnavailableEnvelope(response)) throw new Error(unavailable || t('detailsMsg.unsupported'));
     if (!queryEchoMatches(response.meta?.query, canonicalQuery, response.meta?.entity)
@@ -137,31 +148,49 @@ export function useUsageDetails({
       throw new Error(t('detailsMsg.mismatch'));
     }
     return response;
-  }, [currentTimezone, customRange, dataScope, detailFilters.machines, detailFilters.models, detailFilters.providers, detailFilters.search, detailFilters.tools, deviceFilter, range]);
+  }, [buildQuery]);
+
+  /** 条件没变，再读一次第一页，放进 `detailsUpdate`：正在显示的行、位置与在途的「加载更多」都不动。 */
+  const readUpdate = useCallback(async () => {
+    const requestId = beginRequest(refreshRequestId);
+    try {
+      const response = await fetchDetailsPage(null);
+      const shown = shownDetails.current;
+      if (!shown || !isCurrentRequest(refreshRequestId, requestId)) return;
+      setDetailsUpdate(hasSameHead(shown, response) ? null : response);
+    } catch (error) {
+      // 正在看的内容仍然有效；下一次更新会再读。
+      reportError(error, 'details-background-refresh');
+    }
+  }, [fetchDetailsPage]);
 
   /**
    * 换条件时先留着上一份（`detailsLoading` 为真而 `details` 还在），读到再整份换掉；换了数据源或设备就不留。
-   * 条件没变再读一次是后台刷新：不进「加载中」，已经翻出来的行数照旧，滚动位置和展开的行不会被抢走，没读到也不动。
-   * 刷新作废了正在读的「加载更多」时，由它替那一下多读一页；读不到也由它说明原因。
+   * 条件没变再读一次（扫描、同步、切回这一页）只在后台读，换不换由列表决定。
    */
   const loadDetails = useCallback(async (cursor: string | null = null, append = false) => {
-    const requestId = beginRequest(detailRequestId);
     const source = `${dataScope}:${deviceFilter}`;
-    const refresh = !append && loadedDetails.current !== null && shown.current.fetchPage === fetchDetailsPage;
-    const takesOver = refresh && loadingMore.current;
-    const shownRows = loadedDetails.current?.items.length ?? 0;
-    const wantedRows = refresh ? Math.max(PAGE_ROWS, shownRows + (takesOver ? PAGE_ROWS : 0)) : PAGE_ROWS;
-    if (!append && !refresh) invalidateRequest(queryGeneration);
+    const cloudDetailsSupported = hasCloudCapability(stats, 'detailPagination');
+    if (!append && shownDetails.current && shownFor.current.fetchPage === fetchDetailsPage
+      && (dataScope !== 'cloud' || cloudDetailsSupported)) {
+      setDetailsLoading(false);
+      await readUpdate();
+      return;
+    }
+    const requestId = beginRequest(detailRequestId);
+    if (!append) {
+      invalidateRequest(refreshRequestId);
+      setDetailsUpdate(null);
+    }
     // 云端 stats 还没到达时，还不知道是否具备明细分页能力，不能诊断为旧版契约：
     // 真的失败了就转述 statsError；没有失败就是仍在加载（T10.180）。
     if (dataScope === 'cloud' && !stats) {
-      if (statsError || shown.current.source !== source) setDetails(null);
+      if (statsError || shownFor.current.source !== source) setDetails(null);
       setDetailsLoadingMore(false);
       setDetailsLoading(!statsError);
       setDetailsError(statsError);
       return;
     }
-    const cloudDetailsSupported = hasCloudCapability(stats, 'detailPagination');
     if (dataScope === 'cloud' && !cloudDetailsSupported) {
       setDetails(null);
       setDetailsLoading(false);
@@ -171,84 +200,72 @@ export function useUsageDetails({
     }
     setDetailsError('');
     if (append) setDetailsLoadingMore(true);
-    else if (!refresh) {
+    else {
       setDetailsLoading(true);
-      if (shown.current.source !== source) setDetails(null);
+      if (shownFor.current.source !== source) setDetails(null);
     }
     try {
       let continued = append;
-      let response = await fetchDetailsPage(cursor, Math.min(MAX_PAGE_ROWS, wantedRows)).catch((err: unknown) => {
+      const response = await fetchDetailsPage(cursor).catch((err: unknown) => {
         // 游标作废后再试多少次都一样：从第一页重读，读到再整份换掉。
         if (!append || !isDeadDetailCursor(err) || !isCurrentRequest(detailRequestId, requestId)) throw err;
         continued = false;
-        return fetchDetailsPage(null, PAGE_ROWS);
+        return fetchDetailsPage(null);
       });
-      while (refresh && response.nextCursor && response.items.length < wantedRows && isCurrentRequest(detailRequestId, requestId)) {
-        const rest = Math.min(MAX_PAGE_ROWS, wantedRows - response.items.length);
-        // 后面几页读不到就先换上已经读到的，余下的照常用「加载更多」接着翻。
-        const page = await fetchDetailsPage(response.nextCursor, rest).catch(() => null);
-        if (!page) break;
-        response = mergeUsageDetails(response, page, true);
-      }
       if (!isCurrentRequest(detailRequestId, requestId)) return;
-      shown.current = { source, fetchPage: fetchDetailsPage };
+      if (!continued) {
+        invalidateRequest(refreshRequestId);
+        setDetailsUpdate(null);
+      }
+      shownFor.current = { source, fetchPage: fetchDetailsPage };
       setDetails((previous) => mergeUsageDetails(previous, response, continued));
       setDetailsError('');
     } catch (err) {
-      // 后台刷新没读到：手上这些行还是这组条件的，留着，下一次刷新再换。
-      if (!isCurrentRequest(detailRequestId, requestId) || (refresh && !takesOver)) return;
+      if (!isCurrentRequest(detailRequestId, requestId)) return;
       setDetailsError(errorMessage(err));
-      if (!append && !refresh) setDetails(null);
+      if (!append) setDetails(null);
     } finally {
       if (isCurrentRequest(detailRequestId, requestId)) {
         setDetailsLoading(false);
         setDetailsLoadingMore(false);
       }
     }
-  }, [dataScope, deviceFilter, fetchDetailsPage, stats, statsError]);
+  }, [dataScope, deviceFilter, fetchDetailsPage, readUpdate, stats, statsError]);
 
-  /**
-   * 用量 · 请求的「导出 CSV」：沿当前范围与筛选逐页取完（不只是已加载的行），生成 CSV 交给后端写文件。
-   * 与列表共用同一份查询，导出的就是列表能翻到的全部行。
-   */
-  const exportDetailsCsv = useCallback(async (): Promise<{ message: string; path: string }> => {
-    if (!details) throw new Error(t('detailsMsg.notLoaded'));
-    // 退出登录、切换数据源或改筛选都会让 `queryGeneration` 前进；导出途中一旦变了就放弃，
-    // 不把旧账号或旧筛选的数据写到磁盘。
-    const generation = queryGeneration.current;
-    const assertCurrent = () => {
-      if (!isCurrentRequest(queryGeneration, generation)) throw new Error(t('detailsMsg.changed'));
-    };
+  /** 扫描、同步或手动刷新之后重读。 */
+  const refreshDetails = useCallback(() => loadDetails(), [loadDetails]);
+
+  /** 换上后台读到的第一页；同时作废在途的「加载更多」，免得旧页接到新列表后面。 */
+  const applyDetailsUpdate = useCallback(() => {
+    if (!detailsUpdate) return;
+    invalidateRequest(detailRequestId);
+    setDetails(detailsUpdate);
+    setDetailsUpdate(null);
+    setDetailsError('');
+    setDetailsLoadingMore(false);
+  }, [detailsUpdate]);
+
+  /** 「导出 CSV」：把列表当前的查询交给后端一次写完，不分页、不限行数。 */
+  const exportDetailsCsv = useCallback(async () => {
     setDetailsExporting(true);
     try {
-      const { items, truncated } = await collectAllDetails(async (cursor) => {
-        assertCurrent();
-        const page = await fetchDetailsPage(cursor, 100).catch((err: unknown) => {
-          throw isDeadDetailCursor(err) ? new Error(t('detailsMsg.changed')) : err;
-        });
-        assertCurrent();
-        return page;
-      });
-      assertCurrent();
-      const result = await invoke<{ message: string; path: string }>('export_usage_csv', { content: requestsToCsv(items, dataScope) });
-      return truncated
-        ? { ...result, message: t('detailsMsg.truncated', { message: result.message, max: REQUESTS_CSV_MAX_ROWS.toLocaleString(localeForLang(getLang())) }) }
-        : result;
+      return await exportUsageCsv(buildQuery().query);
     } finally {
       setDetailsExporting(false);
     }
-  }, [dataScope, details, fetchDetailsPage]);
+  }, [buildQuery]);
 
-  /** 作废在途读取与导出，已显示的明细不动。 */
+  /** 作废在途读取，已显示的明细不动。 */
   const invalidateDetails = useCallback(() => {
     invalidateRequest(detailRequestId);
-    invalidateRequest(queryGeneration);
+    invalidateRequest(refreshRequestId);
   }, []);
 
   /** 云端身份变了：作废在途读取并清掉显示中的明细；筛选留着。 */
   const resetDetails = useCallback(() => {
     invalidateDetails();
     setDetails(null);
+    setDetailsUpdate(null);
     setDetailsError('');
   }, [invalidateDetails]);
 
@@ -265,6 +282,9 @@ export function useUsageDetails({
     detailsLoadingMore,
     detailsError,
     loadDetails,
+    detailsUpdate,
+    refreshDetails,
+    applyDetailsUpdate,
     invalidateDetails,
     resetDetails,
     detailsExporting,

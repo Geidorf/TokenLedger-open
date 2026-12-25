@@ -18,7 +18,6 @@
 .mw-log-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .mw-log-inline-chip { margin-left: 6px; vertical-align: middle; }
 .mw-table .mw-log-row.is-open, .mw-log-detail-row .tl-drawer-sheet { background: var(--color-bg-subtle); }
-.mw-log-row.is-fresh > td { animation: tl-fresh var(--motion-live) var(--ease-out-quart); }
 .mw-log-live { color: var(--color-danger); animation: tl-pulse var(--motion-live) var(--ease-loop) infinite; }
 .mw-log-detail {
   position: sticky; left: 0; max-width: 960px;

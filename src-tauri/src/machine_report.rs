@@ -12,6 +12,7 @@ use serde_json::{json, Map, Value};
 use crate::app_paths::AppContext;
 use crate::number_format::{format_count, format_estimated_usd, format_tokens};
 use crate::quota::level::shown_remaining;
+use crate::quota::tightest::{expired_readings, tightest_window};
 use crate::quota::QuotaProviderEnvelope;
 use crate::usage::LocalStatsQuery;
 
@@ -87,8 +88,68 @@ pub(crate) fn stats_query(
     }
 }
 
-fn local_stats(app: &AppContext, query: LocalStatsQuery) -> Result<Value, String> {
-    crate::usage::QueryLedger::open(app)?.stats(app, query, chrono::Local::now())
+const LISTED_NAMES: usize = 20;
+
+/// 把用户写的筛选名换成账本里的原名：先按原名不分大小写找，再按界面显示名找（同一个显示名
+/// 可以对应几个原名）。账本里从没出现过的名字报错，不当成用量 0。
+fn resolve_names(
+    dimension: &str,
+    wanted: &[String],
+    recorded: &[String],
+    display: impl Fn(&str) -> String,
+) -> Result<Vec<String>, String> {
+    let mut resolved = Vec::new();
+    for name in wanted {
+        let key = name.trim().to_lowercase();
+        let mut found: Vec<&String> = recorded
+            .iter()
+            .filter(|id| id.to_lowercase() == key)
+            .collect();
+        if found.is_empty() && !key.is_empty() {
+            let shown = display(&key).to_lowercase();
+            found = recorded
+                .iter()
+                .filter(|id| display(id).to_lowercase() == shown)
+                .collect();
+        }
+        if found.is_empty() {
+            return Err(unknown_name(dimension, name, recorded, display));
+        }
+        resolved.extend(found.into_iter().cloned());
+    }
+    resolved.sort();
+    resolved.dedup();
+    Ok(resolved)
+}
+
+fn unknown_name(
+    dimension: &str,
+    name: &str,
+    recorded: &[String],
+    display: impl Fn(&str) -> String,
+) -> String {
+    let mut known: Vec<String> = recorded.iter().map(|id| display(id)).collect();
+    known.sort();
+    known.dedup();
+    if known.is_empty() {
+        return format!("没有名为「{name}」的{dimension}：账本里还没有记录。");
+    }
+    let total = known.len();
+    known.truncate(LISTED_NAMES);
+    let more = if total > LISTED_NAMES {
+        format!(" 等 {total} 个")
+    } else {
+        String::new()
+    };
+    format!(
+        "账本里没有名为「{name}」的{dimension}。已有：{}{more}。",
+        known.join("、")
+    )
+}
+
+/// Agent 的显示名；网关记下的客户端自称（如 `claude-code`）先换成账本里的工具名。
+fn agent_display_name(name: &str) -> String {
+    crate::wallpaper::tool_display_name(&crate::usage::overlay_row::tool_for_agent(Some(name)))
 }
 
 fn summary_json(stats: &Value) -> Value {
@@ -143,7 +204,22 @@ fn group_rows(stats: &Value, group: UsageGroup) -> Option<Vec<Value>> {
 }
 
 pub(crate) fn usage_json(app: &AppContext, usage: &UsageArgs) -> Result<Value, String> {
-    let stats = local_stats(app, stats_query(&usage.range, &usage.tools, &usage.models))?;
+    let ledger = crate::usage::QueryLedger::open(app)?;
+    let filtered = !usage.tools.is_empty() || !usage.models.is_empty();
+    let (tools, models) = if filtered {
+        let recorded = ledger.recorded_names()?;
+        (
+            resolve_names(" Agent", &usage.tools, &recorded.tools, agent_display_name)?,
+            resolve_names("模型", &usage.models, &recorded.models, str::to_string)?,
+        )
+    } else {
+        Default::default()
+    };
+    let stats = ledger.stats(
+        app,
+        stats_query(&usage.range, &tools, &models),
+        chrono::Local::now(),
+    )?;
     let meta = &stats["meta"];
     let mut out = json!({
         "schemaVersion": SCHEMA_VERSION,
@@ -159,14 +235,14 @@ pub(crate) fn usage_json(app: &AppContext, usage: &UsageArgs) -> Result<Value, S
         out["start"] = json!(start);
         out["end"] = json!(end);
     }
-    if !usage.tools.is_empty() || !usage.models.is_empty() {
-        out["filters"] = json!({ "agents": usage.tools, "models": usage.models });
+    if filtered {
+        out["filters"] = json!({ "agents": tools, "models": models });
     }
     if let Some(group) = usage.by {
         let rows = group_rows(&stats, group);
         out["breakdown"] = json!({
             "by": group.as_str(),
-            // 账号维度只在本机网关账本存在时才有；缺失表示不可用，不是 0。
+            // 账号维度只在本机网关账本存在时才有；快照早于本期时三种拆分都没有。缺失表示不可用，不是 0。
             "available": rows.is_some(),
             "rows": rows.unwrap_or_default(),
         });
@@ -180,16 +256,51 @@ pub(crate) fn quota_json(providers: &[QuotaProviderEnvelope]) -> Value {
         "command": "quota",
         "providers": providers,
     });
-    if let Some(message) = quota_message(providers) {
+    if let Some(message) = quota_message(providers, Utc::now()) {
         value["message"] = json!(message);
     }
     value
 }
 
-fn quota_message(providers: &[QuotaProviderEnvelope]) -> Option<&'static str> {
-    providers
-        .is_empty()
-        .then_some("没有可读的本机额度快照。请先启动桌面端并刷新额度。")
+/// 说不出最紧额度时的原因：没有来源，或来源都过期了（写明最后一次读到什么）。
+fn quota_message(providers: &[QuotaProviderEnvelope], now: DateTime<Utc>) -> Option<String> {
+    if providers.is_empty() {
+        return Some("没有可读的本机额度快照。请先启动桌面端并刷新额度。".to_string());
+    }
+    if tightest_window(providers, now).is_some() {
+        return None;
+    }
+    let expired: Vec<String> = expired_readings(providers, now)
+        .iter()
+        .map(|reading| {
+            format!(
+                "{} 未知（{} 读到余 {}%）",
+                reading.label,
+                reading
+                    .observed_at
+                    .with_timezone(&chrono::Local)
+                    .format("%m-%d %H:%M"),
+                reading.remaining
+            )
+        })
+        .collect();
+    (!expired.is_empty()).then(|| expired.join("、"))
+}
+
+/// 现在没有新鲜读数的来源，以及最后一次读到的值。
+pub(crate) fn expired_quota(providers: &[QuotaProviderEnvelope], now: DateTime<Utc>) -> Vec<Value> {
+    expired_readings(providers, now)
+        .iter()
+        .map(|reading| {
+            json!({
+                "provider": reading.provider.display_name,
+                "window": reading.window.window_label,
+                "remainingPercent": window_remaining_percent(&json!(reading.window)),
+                "resetsAt": reading.window.resets_at,
+                "observedAt": reading.window.observed_at,
+            })
+        })
+        .collect()
 }
 
 /// 百分比窗口的剩余百分比；其他单位返回 `None`。
@@ -214,14 +325,21 @@ fn budget_from(
     now: chrono::DateTime<chrono::Local>,
 ) -> Result<Value, String> {
     let settings = crate::budget::load_settings(app.app_data_dir());
-    let snapshot = &ledger.freshness;
     let day_start = crate::usage::DayStart::from_settings(app);
+    let mut snapshot = json!(ledger.freshness);
+    let mut snapshot_message = json!(ledger.freshness.text());
     let statuses = crate::budget::evaluate(&settings, now.naive_local(), day_start, |period| {
-        ledger.stats(
+        let stats = ledger.stats(
             app,
             stats_query(&RangeArg::Named(period.stats_range().into()), &[], &[]),
             now,
-        )
+        )?;
+        // 各预算周期不同，快照可能盖得住本月却盖不住今天：有一个未知就按未知说明。
+        if snapshot["coversPeriod"] != json!(false) {
+            snapshot = stats["meta"]["snapshot"].clone();
+            snapshot_message = stats["meta"]["snapshotMessage"].clone();
+        }
+        Ok(stats)
     });
     let rules: Map<String, Value> = settings
         .rules
@@ -250,7 +368,7 @@ fn budget_from(
         "command": "budget",
         "generatedAt": now.with_timezone(&chrono::Utc).to_rfc3339(),
         "snapshot": snapshot,
-        "snapshotMessage": snapshot.text(),
+        "snapshotMessage": snapshot_message,
         "statuses": statuses,
     }))
 }
@@ -347,7 +465,7 @@ pub(crate) fn tightest_quota_window(
     providers: &[QuotaProviderEnvelope],
     now: DateTime<Utc>,
 ) -> Option<Value> {
-    let (provider, window, _) = crate::quota::tightest::tightest_window(providers, now)?;
+    let (provider, window, _) = tightest_window(providers, now)?;
     let remaining = window_remaining_percent(&json!(window))?;
     Some(json!({
         "provider": provider.display_name,
@@ -390,20 +508,36 @@ pub(crate) fn status_from(
         })
         .cloned();
 
-    let tightest_quota =
-        quota_providers.and_then(|providers| tightest_quota_window(providers, Utc::now()));
-    let quota_message = quota_providers.and_then(quota_message);
+    // 数不出来的预算（快照早于本期、费用不可得等）单独计数，不能和「没设预算」混在一起。
+    let budget_unknown = budget["statuses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|status| status["percent"].is_null())
+        .count();
 
-    let mut parts = vec![format!(
-        "今日 {} · {}",
-        fmt_tokens(&summary["totalTokens"]),
-        fmt_cost(&summary["totalCost"])
-    )];
+    let providers = quota_providers.unwrap_or_default();
+    let tightest_quota = tightest_quota_window(providers, now.to_utc());
+    let quota_message = quota_providers.and_then(|list| quota_message(list, now.to_utc()));
+
+    let snapshot = &today["meta"]["snapshot"];
+    let today_known = snapshot["coversPeriod"] != json!(false);
+    let mut parts = vec![if today_known {
+        format!(
+            "今日 {} · {}",
+            fmt_tokens(&summary["totalTokens"]),
+            fmt_cost(&summary["totalCost"])
+        )
+    } else {
+        format!("今日 未知（数据到 {}）", ledger.freshness.short_time())
+    }];
     if let Some(status) = &tightest_budget {
         parts.push(format!(
             "预算 {}",
             fmt_budget_percent(status["percent"].as_f64().unwrap_or(0.0))
         ));
+    } else if budget_unknown > 0 {
+        parts.push("预算 未知".to_string());
     }
     if let Some(window) = &tightest_quota {
         parts.push(format!(
@@ -413,10 +547,14 @@ pub(crate) fn status_from(
             fmt_remaining(window["remainingPercent"].as_f64().unwrap_or(0.0))
         ));
     }
-    if let Some(message) = quota_message {
-        parts.push(message.to_string());
+    if let Some(message) = &quota_message {
+        parts.push(message.clone());
     }
-    if let Some(message) = today["meta"]["snapshotMessage"].as_str() {
+    // 今日未知时行首已经写了数据到什么时候。
+    if let Some(message) = today["meta"]["snapshotMessage"]
+        .as_str()
+        .filter(|_| today_known)
+    {
         parts.push(message.to_string());
     }
     Ok(json!({
@@ -424,10 +562,12 @@ pub(crate) fn status_from(
         "command": "status",
         "text": parts.join(" | "),
         "today": summary,
-        "snapshot": today["meta"]["snapshot"],
+        "snapshot": snapshot,
         "snapshotMessage": today["meta"]["snapshotMessage"],
         "budget": tightest_budget,
+        "budgetUnknown": budget_unknown,
         "quota": tightest_quota,
+        "quotaExpired": expired_quota(providers, now.to_utc()),
         "quotaMessage": quota_message,
     }))
 }
