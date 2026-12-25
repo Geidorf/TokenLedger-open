@@ -147,6 +147,9 @@
 /* ----- Right-hand actions ---------------------------------------------- */
 .topbar-actions {
   display: flex;
+  /* 固定在最后一列：模型接入关着时没有中间的分段，不写的话这一组会自动落进中间列，
+     在宽窗口里悬在顶栏正中。 */
+  grid-column: -2 / -1;
   min-width: 0;
   align-items: center;
   justify-content: flex-end;
