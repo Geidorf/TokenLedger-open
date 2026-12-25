@@ -193,8 +193,7 @@ private fun dayRunsPhrase(days: List<InsightCalendarCell>, look: TextLookup): St
         }
     }
     runs += start..end
-    val separator = "、"
-    return runs.joinToString(separator) { run ->
+    return runs.joinToString(look.text(R.string.list_name_separator)) { run ->
         if (run.first == run.last) {
             look.text(R.string.heatmap_day_run_single, run.first)
         } else {

@@ -16,14 +16,14 @@ import org.junit.Test
 class V2DetailRowTest {
     @Test
     fun costDisplayPreservesUnknownZeroRecordPrecisionAndPrivacy() {
-        assertEquals("不可得", detailCostText(null, false, CurrencyUnit.USD, 7.2))
-        assertEquals("不可得", detailCostText(Double.NaN, false, CurrencyUnit.USD, 7.2))
-        assertEquals("≈$0.00", detailCostText(0.0, false, CurrencyUnit.USD, 7.2))
-        assertEquals("≈$0.0025", detailCostText(0.0025, false, CurrencyUnit.USD, 7.2))
+        assertEquals("不可得", detailCostText(null, false, CurrencyUnit.USD, 7.2, "不可得"))
+        assertEquals("不可得", detailCostText(Double.NaN, false, CurrencyUnit.USD, 7.2, "不可得"))
+        assertEquals("≈$0.00", detailCostText(0.0, false, CurrencyUnit.USD, 7.2, "不可得"))
+        assertEquals("≈$0.0025", detailCostText(0.0025, false, CurrencyUnit.USD, 7.2, "不可得"))
         // 人民币按传入的汇率换算；单条记录不足 1 元保留 4 位。
-        assertEquals("≈¥0.0180", detailCostText(0.0025, false, CurrencyUnit.CNY, 7.2))
-        assertNull(detailCostText(42.0, true, CurrencyUnit.USD, 7.2))
-        assertNull(detailCostText(null, true, CurrencyUnit.CNY, 7.2))
+        assertEquals("≈¥0.0180", detailCostText(0.0025, false, CurrencyUnit.CNY, 7.2, "不可得"))
+        assertNull(detailCostText(42.0, true, CurrencyUnit.USD, 7.2, "不可得"))
+        assertNull(detailCostText(null, true, CurrencyUnit.CNY, 7.2, "不可得"))
     }
 
     @Test

@@ -158,7 +158,7 @@ internal fun routingBlocker(feed: RoutingFeed, scene: RoutingScene?, res: Resour
 /** 页首一行：ROUTING · 状态点 · 实时 / 离线 / 读取失败。 */
 @Composable
 private fun V2RoutingEyebrow(palette: MobileV2Palette, feed: RoutingFeed, scene: RoutingScene?) {
-    val (dot, text) = routingStatusLine(palette, feed, scene, LocalContext.current.resources)
+    val (dot, text) = routingStatusLine(palette, feed, scene, ResourceTextLookup(LocalContext.current.resources))
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -177,48 +177,30 @@ private fun routingStatusLine(
     palette: MobileV2Palette,
     feed: RoutingFeed,
     scene: RoutingScene?,
-    res: Resources
+    look: TextLookup
 ): Pair<Color, String> {
-    val stale = if (feed.failure != null && scene != null) res.getString(R.string.routing_stale_suffix) else ""
-    return when (val liveness = scene?.liveness) {
-        is RoutingLiveness.Live -> palette.tokens.success to
-            res.getString(R.string.routing_status_live, ago(liveness.ageMs, ResourceTextLookup(res)), stale)
-        is RoutingLiveness.Offline -> palette.tokens.warning to
-            res.getString(R.string.routing_status_offline, liveness.minutes, stale)
-        RoutingLiveness.NoSnapshot -> palette.faint to res.getString(R.string.routing_status_never_opened)
-        null -> (if (feed.failure != null) palette.tokens.danger else palette.faint) to
-            res.getString(
-                if (feed.failure != null) R.string.routing_status_failed else R.string.routing_status_reading
-            )
+    val failed = feed.failure != null
+    if (scene == null) {
+        return if (failed) {
+            palette.tokens.danger to look.text(R.string.routing_status_failed)
+        } else {
+            palette.faint to look.text(R.string.routing_status_reading)
+        }
     }
-}
-
-/** 「N 秒前」：快照有延迟，不把回放说成此刻。句子从资源取（ADR-ARCH-358）。 */
-internal fun ago(ageMs: Long, look: TextLookup): String {
-    val seconds = (ageMs / 1_000L).coerceAtLeast(0L)
-    return when {
-        seconds < 5 -> look.text(R.string.routing_ago_just_now)
-        seconds < 60 -> look.text(R.string.routing_ago_seconds, seconds)
-        seconds < 3_600 -> look.text(R.string.routing_ago_minutes, seconds / 60)
-        else -> look.text(R.string.routing_ago_hours, seconds / 3_600)
+    val color = when (scene.liveness) {
+        is RoutingLiveness.Live -> palette.tokens.success
+        is RoutingLiveness.Offline -> palette.tokens.warning
+        RoutingLiveness.NoSnapshot -> palette.faint
     }
+    return color to RoutingSnapshots.freshness(scene.liveness, stale = failed, look)
 }
 
 /** 舞台下方那句说明：最新一条流 + 多久之前；「N 秒前」每秒都变。 */
-internal fun routingFooterCaption(latest: RoutingFlow?, now: Long, look: TextLookup): String = latest?.let { flow ->
-    val age = now - flow.atServerMs
-    val prefix = if (flow.phase != RoutingFlowPhase.Inflight && age >= RECENT_LIT_MS) {
-        look.text(R.string.routing_footer_recent_prefix)
-    } else {
-        ""
-    }
-    "$prefix${RoutingSnapshots.describe(flow)}" +
-        if (flow.phase == RoutingFlowPhase.Inflight) "" else " · ${ago(age, look)}"
-}.orEmpty()
+internal fun routingFooterCaption(latest: RoutingFlow?, now: Long, look: TextLookup): String =
+    latest?.let { RoutingSnapshots.caption(it, now, look).text }.orEmpty()
 
 /** 读屏礼貌播报区此刻的内容，以及它说的是哪条流。 */
 internal data class RoutingAnnouncement(val flowId: String?, val text: String)
-
 
 /**
  * 读屏礼貌播报的内容：只说流本身，不带「N 秒前」与「最近：」。
@@ -232,7 +214,7 @@ internal fun nextRoutingAnnouncement(
     look: TextLookup
 ): RoutingAnnouncement {
     if (latest == null) return RoutingAnnouncement(null, "")
-    val base = RoutingSnapshots.describe(latest)
+    val base = RoutingSnapshots.describe(latest, look)
     val againPrefix = look.text(R.string.routing_announce_again_prefix)
     if (previous?.flowId == latest.id && previous.text.removePrefix(againPrefix) == base) return previous
     val text = if (previous?.flowId != latest.id && previous?.text == base) againPrefix + base else base
@@ -249,7 +231,8 @@ private fun V2RoutingFooter(palette: MobileV2Palette, scene: RoutingScene, now: 
     val footerLook = ResourceTextLookup(LocalContext.current.resources)
     val caption = routingFooterCaption(latest, now, footerLook)
     val holder = remember { RoutingAnnouncementHolder() }
-    val announcement = remember(latest?.id, latest?.let(RoutingSnapshots::describe)) {
+    val sentence = latest?.let { RoutingSnapshots.describe(it, footerLook) }
+    val announcement = remember(latest?.id, sentence) {
         nextRoutingAnnouncement(holder.last, latest, footerLook).also { holder.last = it }
     }.text
     HorizontalDivider(color = palette.divider, modifier = Modifier.padding(top = 12.dp))
@@ -364,13 +347,17 @@ private fun V2RoutingRecentRow(palette: MobileV2Palette, flow: RoutingFlow, now:
     }
     // `clearAndSetSemantics { }` 不是 composable（ADR-ARCH-272）：整句先算好。
     val rowLook = ResourceTextLookup(LocalContext.current.resources)
-    val rowAgo = ago(now - flow.atServerMs, rowLook)
+    val rowAgo = RoutingSnapshots.ago(now - flow.atServerMs, rowLook)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp)
             .clearAndSetSemantics {
-                contentDescription = RoutingSnapshots.describe(flow) + "，" + rowAgo
+                contentDescription = rowLook.text(
+                    R.string.routing_live_row_a11y,
+                    RoutingSnapshots.describe(flow, rowLook),
+                    rowAgo
+                )
             },
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {

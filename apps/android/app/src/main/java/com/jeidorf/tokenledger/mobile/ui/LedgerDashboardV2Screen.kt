@@ -186,6 +186,7 @@ import com.jeidorf.tokenledger.mobile.ui.sources.V2ToolDistributionCard
 import com.jeidorf.tokenledger.mobile.ui.trend.V2TrendInsightCard
 import kotlinx.coroutines.launch
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
+import com.jeidorf.tokenledger.mobile.entityKindLabel
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.CalendarNotice
@@ -472,11 +473,10 @@ internal fun LedgerDashboardV2Screen(
                         }
                     ) { padding ->
                         Column(Modifier.fillMaxSize().padding(padding)) {
-                            // 专属看板标题/面包屑：优先用看板自带的 EntityDescriptor（有 label），
-                            // 数据还没到时退回查询里的 DashboardEntity（只有 kind/id，没有 label）。
+                            // 专属看板标题/面包屑：优先用看板自带的 EntityDescriptor，数据还没到时退回查询里的 DashboardEntity。
                             val entityDescriptor = displayedData?.entityDashboard?.entity
                             val entityKind = entityDescriptor?.kind ?: state.entity?.kind
-                            val entityName = entityDescriptor?.label ?: state.entity?.id
+                            val entityName = entityDescriptor?.id?.ifBlank { null } ?: state.entity?.id
                             val entityLabel = when {
                                 entityName == null -> stringResource(R.string.entity_drill_down)
                                 entityKind == DashboardEntity.TOOL -> toolDisplayName(entityName, LocalContext.current.resources)
@@ -501,7 +501,12 @@ internal fun LedgerDashboardV2Screen(
                                     ResourceTextLookup(LocalContext.current.resources)
                                 ),
                                 subtitle = v2TopBarSubtitle(
-                                    showSettings, entityMode, destination, entityKind, entityLabel, querySummary
+                                    showSettings,
+                                    entityMode,
+                                    destination,
+                                    entityKind?.let { entityKindLabel(it, ResourceTextLookup(LocalContext.current.resources)) },
+                                    entityLabel,
+                                    querySummary
                                 ),
                                 compact = layoutMode == DashboardLayoutMode.Compact,
                                 loading = state.dashboardLoading,

@@ -81,8 +81,9 @@ internal data class ShareSummary(
     val stale: Boolean,
     val costMasked: Boolean
 ) {
-    val shareCaption: String
-        get() = "${title} · ${formatCompactTokens(effectiveTokens)} 有效 Token · 来自 TokenLedger"
+    /** 随图片一起发出去的那行字。 */
+    fun shareCaption(look: TextLookup): String =
+        look.text(R.string.share_caption, title, formatCompactTokens(effectiveTokens))
 }
 
 private data class ShareTimeContext(

@@ -2,6 +2,7 @@ package com.jeidorf.tokenledger.mobile.routing
 
 import com.jeidorf.tokenledger.mobile.DashboardAuthExpiredException
 import com.jeidorf.tokenledger.mobile.SupabaseHttpException
+import com.jeidorf.tokenledger.mobile.resourceTexts
 import com.jeidorf.tokenledger.mobile.sharedFixture
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -10,6 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RoutingSnapshotsTest {
+    private val look = resourceTexts()
+
     private fun row(
         device: String,
         receivedAt: String,
@@ -49,7 +52,7 @@ class RoutingSnapshotsTest {
         assertEquals(RoutingStats(requests = 1, rerouted = 1, failed = 0, inflight = 0), scene.stats)
         assertEquals(
             "codex 的请求（group/coding）：openai/gpt-5 返回 429，已切换到 deepseek/deepseek-chat，已接通",
-            RoutingSnapshots.describe(scene.flows.single())
+            RoutingSnapshots.describe(scene.flows.single(), look)
         )
     }
 
@@ -137,7 +140,7 @@ class RoutingSnapshotsTest {
         val scene = RoutingSnapshots.merge(result)
         assertEquals(listOf("9f2c4e1a7b3d5f60", "00000000000000b1"), scene.flows.map { it.id })
         assertEquals(RoutingStats(requests = 2, rerouted = 1, failed = 1, inflight = 0), scene.stats)
-        assertEquals("请求（gpt-5）失败：500", RoutingSnapshots.describe(scene.flows[1]))
+        assertEquals("请求（gpt-5）失败：500", RoutingSnapshots.describe(scene.flows[1], look))
     }
 
     @Test
@@ -233,7 +236,31 @@ class RoutingSnapshotsTest {
             waitingOn = "slot",
             hops = listOf(RoutingHop("anthropic/sonnet", RoutingHopOutcome.Pending))
         )
-        assertEquals("claude 的请求正发往 anthropic/sonnet，排队等空位", RoutingSnapshots.describe(flow))
+        assertEquals("claude 的请求正发往 anthropic/sonnet，排队等空位", RoutingSnapshots.describe(flow, look))
+    }
+
+    /** 每一种说法都有英文，词与词之间的空格也在。 */
+    @Test
+    fun `describes every kind of request in English`() {
+        val english = resourceTexts("values-en")
+        fun says(phase: RoutingFlowPhase, vararg hops: RoutingHop, waitingOn: String? = null, agent: String = "codex", via: String = "group/coding") =
+            RoutingSnapshots.describe(RoutingFlow("x", RoutingSourceId.TokenLedger, agent, via, phase, 0L, waitingOn, hops.toList()), english)
+        val pending = RoutingHop("openai/gpt-5", RoutingHopOutcome.Pending)
+        val limited = RoutingHop("openai/gpt-5", RoutingHopOutcome.Failed, 429)
+        val refused = RoutingHop("zhipu/glm-4.6", RoutingHopOutcome.Rejected)
+        val ok = RoutingHop("deepseek/deepseek-chat", RoutingHopOutcome.Ok)
+
+        assertEquals("A request from codex is going to openai/gpt-5, waiting for the upstream", says(RoutingFlowPhase.Inflight, pending, waitingOn = "upstream"))
+        assertEquals("A request from codex is being routed, waiting for a free slot", says(RoutingFlowPhase.Inflight, waitingOn = "slot"))
+        assertEquals("A request from codex (group/coding) connected to deepseek/deepseek-chat", says(RoutingFlowPhase.Routed, ok))
+        assertEquals(
+            "A request from codex (group/coding): openai/gpt-5 returned 429, zhipu/glm-4.6 failed; switched to deepseek/deepseek-chat, connected",
+            says(RoutingFlowPhase.Routed, limited, refused, ok)
+        )
+        assertEquals("A request from codex: openai/gpt-5 returned 429; switched to deepseek/deepseek-chat, done", says(RoutingFlowPhase.Done, limited, ok))
+        assertEquals("A request from codex was served by deepseek/deepseek-chat", says(RoutingFlowPhase.Done, ok))
+        assertEquals("A request from codex (group/coding) tried 2 members and none succeeded", says(RoutingFlowPhase.Failed, limited, refused))
+        assertEquals("A request (Built-in) failed: 429", says(RoutingFlowPhase.Failed, limited, agent = RoutingSnapshots.UNKNOWN_AGENT, via = ""))
     }
 
     @Test

@@ -174,7 +174,7 @@ internal class SessionCoordinator(
             if (accepted) {
                 advanceSessionGeneration()
                 cancelActiveAuthJobs()
-                _sessionState.value = DashboardSessionState.Expired()
+                _sessionState.value = DashboardSessionState.Expired
                 onExpiredCleanup(userId)
             }
         }

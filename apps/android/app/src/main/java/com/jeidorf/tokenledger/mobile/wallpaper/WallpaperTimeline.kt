@@ -58,6 +58,15 @@ internal object WallpaperTimeline {
         return if (p < 0.8f) p / 0.8f * 0.88f else 0.88f - (p - 0.8f) / 0.2f * 0.18f
     }
 
+    /** 光点在一段的两头这么长的一截里淡入淡出，不凭空出现、凭空消失。 */
+    private const val DOT_FADE = 0.08f
+
+    /** 光点此刻多亮；失败的一段在回弹途中淡掉。 */
+    fun dotAlpha(progress: Float, failed: Boolean): Float {
+        val p = progress.coerceIn(0f, 1f)
+        return minOf(1f, p / DOT_FADE, (1f - p) / if (failed) 0.2f else DOT_FADE)
+    }
+
     /** 停留结束后连线回到空闲。 */
     fun lit(finishedAtMs: Long, nowMs: Long): Boolean = nowMs - finishedAtMs in 0 until LINGER_MS
 }

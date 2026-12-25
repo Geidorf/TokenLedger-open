@@ -93,6 +93,7 @@ import java.time.format.DateTimeFormatter
 import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Bar
 import com.jeidorf.tokenledger.mobile.R
@@ -451,7 +452,7 @@ internal fun V2WidgetPreview(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        if (onTokenDisplayModeChange != null) stringResource(R.string.widget_token_mode_hint, tokenDisplayMode.renderLabel(LocalContext.current.resources)) else "${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token",
+                        if (onTokenDisplayModeChange != null) stringResource(R.string.widget_token_mode_hint, tokenDisplayMode.renderLabel(LocalContext.current.resources)) else tokenDisplayMode.renderTokensLabel(LocalContext.current.resources),
                         color = palette.text,
                         fontSize = AmbientFont.small,
                         fontWeight = FontWeight.SemiBold
@@ -466,14 +467,10 @@ internal fun V2WidgetPreview(
             if (newspaperRules) HorizontalDivider(color = palette.divider)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(v2FormatTokens(displayedTokens), color = palette.text, fontSize = AmbientFont.display, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                val change = v2FormatPercent(stats.comparison?.delta?.tokens?.percent, LocalContext.current.resources)
                 Text(
-                    if (tokenDisplayMode == TokenDisplayMode.All) "有效 ${v2FormatPercent(
-                    stats.comparison?.delta?.tokens?.percent,
-                    LocalContext.current.resources
-                )}" else v2FormatPercent(
-                    stats.comparison?.delta?.tokens?.percent,
-                    LocalContext.current.resources
-                ),
+                    // 大数含缓存时，涨跌仍按有效 Token 算，要写出来。
+                    if (tokenDisplayMode == TokenDisplayMode.All) stringResource(R.string.ambient_effective_change, change) else change,
                     color = palette.text,
                     fontSize = AmbientFont.bodyLarge,
                     fontWeight = FontWeight.Bold,

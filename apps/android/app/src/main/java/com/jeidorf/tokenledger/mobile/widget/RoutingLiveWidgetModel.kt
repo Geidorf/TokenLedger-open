@@ -2,11 +2,13 @@ package com.jeidorf.tokenledger.mobile.widget
 
 import com.jeidorf.tokenledger.mobile.routing.RoutingFlow
 import com.jeidorf.tokenledger.mobile.routing.RoutingFlowPhase
+import com.jeidorf.tokenledger.mobile.routing.RoutingHop
 import com.jeidorf.tokenledger.mobile.routing.RoutingHopOutcome
 import com.jeidorf.tokenledger.mobile.routing.RoutingNodeState
 import com.jeidorf.tokenledger.mobile.routing.RoutingReadFailure
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshotsResult
+import com.jeidorf.tokenledger.mobile.routing.RoutingSourceId
 import kotlin.math.floor
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,8 +41,9 @@ internal data class RoutingLiveFlow(
     val hops: List<RoutingLiveHop>,
     /** 读到时这条调用的年龄。 */
     val ageMs: Long,
-    /** [RoutingSnapshots.describe] 的整句，给读屏用。 */
-    val description: String
+    /** 走的是哪个组（或直连的模型）、哪个网关：读屏那句话要说到。 */
+    val via: String,
+    val source: RoutingSourceId
 )
 
 internal data class RoutingLiveSnapshot(
@@ -91,7 +94,22 @@ private fun liveFlow(flow: RoutingFlow, serverTimeMs: Long) = RoutingLiveFlow(
     phase = flow.phase,
     hops = flow.hops.map { RoutingLiveHop(it.target, it.outcome, it.status) },
     ageMs = (serverTimeMs - flow.atServerMs).coerceAtLeast(0L),
-    description = RoutingSnapshots.describe(flow)
+    via = flow.via,
+    source = flow.source
+)
+
+/** 读屏的整句，渲染时才拼：系统换了语言，下一次渲染就是新的语言。 */
+private fun RoutingLiveFlow.sentence(look: TextLookup): String = RoutingSnapshots.describe(
+    RoutingFlow(
+        id = "",
+        source = source,
+        agent = agent,
+        via = via,
+        phase = phase,
+        atServerMs = 0L,
+        hops = hops.map { RoutingHop(it.target, it.outcome, it.status) }
+    ),
+    look
 )
 
 /** 读失败 → 一帧。网络或格式问题返回 null：保留上一帧（它会按年龄如实变旧）。 */
@@ -229,7 +247,7 @@ internal fun routingLiveRow(flow: RoutingLiveFlow, ageMs: Long, look: TextLookup
         ago,
         tone,
         rerouted && tone == WidgetRoutingTone.Ok,
-        look.text(R.string.routing_live_row_a11y, flow.description, ago)
+        look.text(R.string.routing_live_row_a11y, flow.sentence(look), ago)
     )
 }
 
@@ -398,8 +416,11 @@ internal fun routingLiveNextDelayMs(snapshot: RoutingLiveSnapshot?, nowEpochMs: 
 // 存取
 // ---------------------------------------------------------------------------------------------
 
+/** 存的样子变了就加一：旧的一帧当没有，应用更新后小组件马上会重读一次。 */
+private const val STORED_VERSION = 2
+
 internal fun encodeRoutingLiveSnapshot(snapshot: RoutingLiveSnapshot): String = JSONObject().apply {
-    put("v", 1)
+    put("v", STORED_VERSION)
     put("userId", snapshot.userId)
     put("state", snapshot.state.storageValue)
     put("capturedAt", snapshot.capturedAtEpochMs)
@@ -422,7 +443,8 @@ internal fun encodeRoutingLiveSnapshot(snapshot: RoutingLiveSnapshot): String = 
                 put("agent", flow.agent)
                 put("phase", flow.phase.wire)
                 put("age", flow.ageMs)
-                put("description", flow.description)
+                put("via", flow.via)
+                put("source", flow.source.wire)
                 put("hops", JSONArray().apply {
                     flow.hops.forEach { hop ->
                         put(JSONObject().apply {
@@ -443,7 +465,7 @@ internal fun decodeRoutingLiveSnapshot(raw: String?): RoutingLiveSnapshot? {
     if (raw.isNullOrBlank()) return null
     return runCatching {
         val json = JSONObject(raw)
-        if (json.optInt("v", -1) != 1) return null
+        if (json.optInt("v", -1) != STORED_VERSION) return null
         val userId = json.optString("userId").takeIf { it.isNotBlank() } ?: return null
         val state = WidgetRoutingState.fromStorage(json.optString("state")) ?: return null
         if (!json.has("capturedAt")) return null
@@ -470,7 +492,8 @@ internal fun decodeRoutingLiveSnapshot(raw: String?): RoutingLiveSnapshot? {
                     )
                 },
                 ageMs = flow.getLong("age").coerceAtLeast(0L),
-                description = flow.optString("description")
+                via = flow.optString("via"),
+                source = RoutingSourceId.fromWire(flow.optString("source")) ?: return@mapNotNull null
             )
         }
         RoutingLiveSnapshot(

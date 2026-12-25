@@ -687,7 +687,7 @@ class DashboardViewModel internal constructor(
             )
         }
         sessionCoordinator.advanceSessionGeneration()
-        resetSessionScopedState(DashboardSessionState.Expired(), error)
+        resetSessionScopedState(DashboardSessionState.Expired, error)
     }
 
     /** 会话结束后清空各协调器与界面状态。 */

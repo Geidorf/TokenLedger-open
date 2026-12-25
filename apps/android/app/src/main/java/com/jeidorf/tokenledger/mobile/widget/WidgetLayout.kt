@@ -234,4 +234,4 @@ internal fun widgetQuotaBarsDescription(
         else -> rows.forEach { add(widgetQuotaBarAccessibility(it, look)) }
     }
     if (config.showRouting) add(widgetRoutingLine(state.routing, nowEpochMs, look).text)
-}.joinToString("；")
+}.joinToString(look.text(R.string.widget_a11y_clause_separator))

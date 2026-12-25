@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.routing
 import com.jeidorf.tokenledger.mobile.ui.controls.sourceTileInitials
+import com.jeidorf.tokenledger.mobile.wallpaper.FadingWires
 import com.jeidorf.tokenledger.mobile.wallpaper.WallpaperTimeline
 
 import androidx.compose.animation.core.Animatable
@@ -26,7 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -76,7 +77,6 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerStroke
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2RankedSpots
 import com.jeidorf.tokenledger.mobile.ui.foundation.readableOn
-import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Held
 import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Lit
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 import kotlin.math.roundToInt
@@ -87,19 +87,6 @@ import com.jeidorf.tokenledger.mobile.TextLookup
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
-
-/**
- * 网关舞台（设计文档 docs/design/routing-animation-v1.md 的手机竖排版）：Agent 一排在上，
- * 网关居中，上游成员一列在下；连线从网关下沿弯到左侧竖线再接到各成员行。
- *
- * - 在途：Agent→网关、网关→成员两段虚线流动；成员行描白边，写「应答中…」。
- * - 新出现的已结束流：光点按尝试顺序依次跑，失败的一段变危险色、跑到近处回弹消失。
- * - 最近 [RECENT_LIT_MS] 内结束的最新一条流，连线按结果点亮（成功绿、失败危险色虚线），到点自己淡掉。
- *   手机读到的快照比桌面晚 5～10 秒，所以停留比桌面的 12 秒长。
- * - 最近用过的总排在最前，来一条新请求就会换位：Agent 与成员按身份认，从原来那格滑过去，颜色跟着人走。
- * - 关闭动画（系统设置或墨水屏）时不流动、不跑光点，只保留点亮状态与说明。
- */
-internal const val RECENT_LIT_MS = 30_000L
 
 private val AGENT_TILE_HEIGHT = 60.dp
 private val AGENT_INITIALS_SIZE = 24.dp
@@ -226,6 +213,17 @@ private class StageWires(g: StageGeometry, agents: Int, targets: Int) {
     val targets: List<Path> = List(targets) { targetWire(g, it) }
 }
 
+/**
+ * 网关舞台（设计文档 docs/design/routing-animation-v1.md 的手机竖排版）：Agent 一排在上，
+ * 网关居中，上游成员一列在下；连线从网关下沿弯到左侧竖线再接到各成员行。
+ *
+ * - 在途：Agent→网关、网关→成员两段虚线流动；成员行描白边，写「应答中…」。
+ * - 新出现的已结束流：光点按尝试顺序依次跑，失败的一段变危险色、跑到近处回弹消失。
+ * - 最近 [RoutingSnapshots.RECENT_LIT_MS] 内结束的最新一条流，连线按结果点亮（成功绿、失败危险色虚线），到点自己淡掉。
+ *   手机读到的快照比桌面晚 5～10 秒，所以停留比桌面的 12 秒长。
+ * - 最近用过的总排在最前，来一条新请求就会换位：Agent 与成员按身份认，从原来那格滑过去，颜色跟着人走。
+ * - 关闭动画（系统设置或墨水屏）时不流动、不跑光点，只保留点亮状态与说明。
+ */
 @Composable
 internal fun V2RoutingStage(
     palette: MobileV2Palette,
@@ -238,24 +236,24 @@ internal fun V2RoutingStage(
     val targetIndex = scene.targets.withIndex().associate { (index, node) -> node.id to index }
     val agentColor = { agent: String -> routingAgentColor(palette, scene, agent) }
     val latest = scene.flows.firstOrNull { it.phase != RoutingFlowPhase.Inflight }
-        ?.takeIf { nowServerMs - it.atServerMs in 0 until RECENT_LIT_MS }
-    // 到点以后线还要一会儿才淡完，这期间画的仍是它；又来一条就当场换过去。
-    val litFlow = rememberV2Held(latest, keep = latest == null)
-    val litAmount = rememberV2Lit(palette, latest != null)
+        ?.takeIf { nowServerMs - it.atServerMs in 0 until RoutingSnapshots.RECENT_LIT_MS }
     val inflight = scene.flows.filter { it.phase == RoutingFlowPhase.Inflight }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // 虚线流动用帧时钟推相位（0.7 秒一周期），不经 tween：关动画时根本不跑。
+    // 点亮的和在途的连线：来了淡入，走了淡出。虚线流动用帧时钟推相位（0.7 秒一周期），不经 tween：关动画时根本不跑。
     // 每 DASH_FRAME_MS 才推一次，高刷屏上也只重画 30 次/秒。
-    var dash by remember { mutableFloatStateOf(0f) }
-    val animateDash = motion && inflight.isNotEmpty()
-    LaunchedEffect(animateDash) {
-        dash = 0f
-        if (!animateDash) return@LaunchedEffect
-        while (true) {
-            withFrameMillis { ms -> dash = -18f * ((ms % SEGMENT_MS) / SEGMENT_MS.toFloat()) }
+    val litWires = remember { FadingWires().apply { update(listOfNotNull(latest), 0L, animate = false) } }
+    val flowingWires = remember { FadingWires().apply { update(inflight, 0L, animate = false) } }
+    var frameMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(latest, inflight, motion) {
+        do {
+            withFrameMillis { ms ->
+                litWires.update(listOfNotNull(latest), ms, motion)
+                flowingWires.update(inflight, ms, motion)
+                frameMs = ms
+            }
             delay(DASH_FRAME_MS)
-        }
+        } while (motion && (inflight.isNotEmpty() || litWires.moving(frameMs) || flowingWires.moving(frameMs)))
     }
 
     // 新出现的流排队依次播放；只在动画开启时跑光点。
@@ -357,9 +355,9 @@ internal fun V2RoutingStage(
                 wires.targets.forEach { drawPath(it, idle, style = thin) }
 
                 // 最近结束的一条：按结果点亮。
-                litFlow?.let { flow ->
+                litWires.shown(frameMs).forEach { (flow, alpha) ->
                     agentIndex[flow.agent]?.let {
-                        drawPath(wires.agents[it], agentColor(flow.agent), alpha = litAmount.value, style = lit)
+                        drawPath(wires.agents[it], agentColor(flow.agent), alpha = alpha, style = lit)
                     }
                     flow.hops.forEach { hop ->
                         val index = targetIndex[hop.target] ?: return@forEach
@@ -367,22 +365,26 @@ internal fun V2RoutingStage(
                         drawPath(
                             wires.targets[index],
                             if (ok) palette.tokens.success else palette.tokens.danger,
-                            alpha = litAmount.value,
+                            alpha = alpha,
                             style = if (ok) lit else failedLit
                         )
                     }
                 }
                 // 在途：两段虚线流动。相位每帧都变，所以只有这一个 Stroke 按帧新建，所有在途连线共用。
-                if (inflight.isNotEmpty()) {
+                val waiting = flowingWires.shown(frameMs)
+                if (waiting.isNotEmpty()) {
+                    val dash = -18f * ((frameMs % SEGMENT_MS) / SEGMENT_MS.toFloat())
                     val flowing = Stroke(
                         width = 1.5.dp.toPx(),
                         cap = StrokeCap.Round,
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()), dash.dp.toPx())
                     )
-                    inflight.forEach { flow ->
+                    waiting.forEach { (flow, alpha) ->
                         val color = agentColor(flow.agent)
-                        agentIndex[flow.agent]?.let { drawPath(wires.agents[it], color, style = flowing) }
-                        flow.hops.forEach { hop -> targetIndex[hop.target]?.let { drawPath(wires.targets[it], color, style = flowing) } }
+                        agentIndex[flow.agent]?.let { drawPath(wires.agents[it], color, alpha = alpha, style = flowing) }
+                        flow.hops.forEach { hop ->
+                            targetIndex[hop.target]?.let { drawPath(wires.targets[it], color, alpha = alpha, style = flowing) }
+                        }
                     }
                 }
                 playing?.let { (flow, position) ->
@@ -471,11 +473,12 @@ private fun DrawScope.drawDot(dot: PlayingDot, measure: PathMeasure) {
 }
 
 private fun stageSummary(scene: RoutingScene, look: TextLookup): String {
-    val agents = scene.agents.filter { it.more == null }.joinToString("、") { it.label }
-    val busy = scene.targets.filter { it.state == RoutingNodeState.Busy }.joinToString("、") { it.label }
-    val failed = scene.targets.filter { it.state == RoutingNodeState.Failed }.joinToString("、") { node ->
-        node.label + (node.status?.let { look.text(R.string.routing_stage_status_returned, it) }
-            ?: look.text(R.string.routing_stage_status_failed))
+    val separator = look.text(R.string.list_name_separator)
+    val agents = scene.agents.filter { it.more == null }.joinToString(separator) { it.label }
+    val busy = scene.targets.filter { it.state == RoutingNodeState.Busy }.joinToString(separator) { it.label }
+    val failed = scene.targets.filter { it.state == RoutingNodeState.Failed }.joinToString(separator) { node ->
+        node.status?.let { look.text(R.string.routing_flow_hop_status, node.label, it) }
+            ?: look.text(R.string.routing_flow_hop_failed, node.label)
     }
     return buildString {
         append(look.text(R.string.routing_stage_title))
@@ -536,7 +539,8 @@ private fun V2RoutingAgentTile(palette: MobileV2Palette, node: RoutingNode, colo
 @Composable
 private fun V2RoutingHub(palette: MobileV2Palette, scene: RoutingScene, busy: Boolean, modifier: Modifier) {
     val shape = RoundedCornerShape(LedgerRadius.xl + 2.dp)
-    val liveSources = scene.devices.filter { it.live }.flatMap { it.sources }.filter { it.reachable }.map { it.id.label }.distinct()
+    val liveSources = scene.devices.filter { it.live }.flatMap { it.sources }.filter { it.reachable }
+        .map { it.id }.distinct().map { stringResource(it.labelRes) }
     Column(
         modifier = modifier
             .background(palette.surface, shape)

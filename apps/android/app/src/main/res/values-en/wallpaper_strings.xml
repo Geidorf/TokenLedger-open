@@ -2,4 +2,6 @@
 <resources>
     <string name="routing_wallpaper_label">TokenLedger · Live routing</string>
     <string name="routing_wallpaper_description">Show your desktop gateway routes on the lock screen: requests flow from agent to provider, with failovers visible hop by hop. Enable Sync live routing to phone on your desktop; updates may take seconds to a minute.</string>
+    <string name="routing_wallpaper_not_configured">This build has no cloud sync set up, so live routing can’t be shown</string>
+    <string name="routing_wallpaper_idle_hint">Requests will flow here as they come in</string>
 </resources>

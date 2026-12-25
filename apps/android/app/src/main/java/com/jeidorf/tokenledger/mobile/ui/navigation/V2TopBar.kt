@@ -60,7 +60,6 @@ import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LedgerMotion
 import com.jeidorf.tokenledger.mobile.dashboardTitleAccessibilityDescription
 import com.jeidorf.tokenledger.mobile.dashboardTitleMaxLines
-import com.jeidorf.tokenledger.mobile.entityKindLabel
 import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.toolChartSlot
@@ -109,13 +108,14 @@ internal fun v2TopBarSubtitle(
     showSettings: Boolean,
     entityMode: Boolean,
     destination: MobileDestination,
+    /** 「工具」「模型」这类词，已经是给人看的话（[entityKindLabel]）。 */
     entityKind: String?,
     entityLabel: String,
     querySummary: String
 ): String = when {
     showSettings -> ""
     entityMode -> {
-        val kindPrefix = entityKind?.let { "${entityKindLabel(it)} · " }.orEmpty()
+        val kindPrefix = entityKind?.let { "$it · " }.orEmpty()
         "$kindPrefix$entityLabel · $querySummary"
     }
     destination == MobileDestination.Routing -> ""
@@ -199,10 +199,9 @@ internal fun V2TopBar(
     // 每一页各有一份顶栏，换页往往正赶上重新取数：一出现就在忙也先等一等，不闪一下。
     val refreshShown = rememberV2Overdue(showRefreshProgress, atStart = false)
     // 唯一的筛选点按：常规模式挂在标题块上，纵排模式挂在独立的副标题行上（R-67 修复 P2-2）。
-    // `onClickLabel` 这一格一动就让 5 张顶栏预览 `initializationError`（ADR-ARCH-354 记录了二分结果），
-    // 暂时保留字面量；其余 6 条已入资源。
+    val openFiltersLabel = stringResource(R.string.nav_open_filter)
     val openFilters = if (subtitleIsFilterEntry) {
-        Modifier.clickable(role = Role.Button, onClickLabel = "打开筛选", onClick = { onOpenFilters?.invoke() })
+        Modifier.clickable(role = Role.Button, onClickLabel = openFiltersLabel, onClick = { onOpenFilters?.invoke() })
     } else {
         Modifier
     }

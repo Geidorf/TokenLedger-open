@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -46,10 +47,9 @@ import com.jeidorf.tokenledger.mobile.LogHistoryItem
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.TokenDisplayMode
-import com.jeidorf.tokenledger.mobile.VALUE_UNAVAILABLE
 import com.jeidorf.tokenledger.mobile.detailRequestCountLabel
 import com.jeidorf.tokenledger.mobile.displayedTokenCount
-import com.jeidorf.tokenledger.mobile.formatCostForDisplay
+import com.jeidorf.tokenledger.mobile.formatCostForDisplayOrNull
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.shortTime
 import com.jeidorf.tokenledger.mobile.shouldStackDashboardHeroValues
@@ -124,8 +124,16 @@ internal fun v2DetailOpenLabel(template: String, title: String): String =
     String.format(java.util.Locale.ROOT, template, title)
 
 // 列表与弹窗共用一份可见文本。隐藏时连读屏树都不构造费用节点。
-internal fun detailCostText(cost: Double?, masked: Boolean, currency: CurrencyUnit, exchangeRate: Double): String? =
-    if (masked) null else formatCostForDisplay(cost, exchangeRate, currency = currency, precision = CostPrecision.Record)
+internal fun detailCostText(
+    cost: Double?,
+    masked: Boolean,
+    currency: CurrencyUnit,
+    exchangeRate: Double,
+    unavailable: String
+): String? = when {
+    masked -> null
+    else -> formatCostForDisplayOrNull(cost, exchangeRate, currency = currency, precision = CostPrecision.Record) ?: unavailable
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -142,7 +150,9 @@ internal fun V2DetailRow(
     val costMasked = LocalCostMaskEnabled.current
     val currency = LocalDashboardCurrency.current
     val exchangeRate = LocalCnyExchangeRate.current
-    val cost = remember(detail.cost, costMasked, currency, exchangeRate) { detailCostText(detail.cost, costMasked, currency, exchangeRate) }
+    val cost = remember(detail.cost, costMasked, currency, exchangeRate, res) {
+        detailCostText(detail.cost, costMasked, currency, exchangeRate, res.getString(R.string.common_unavailable))
+    }
     val total = displayedHistoryTokenCount(tokenDisplayMode, detail)
     val compactTotal = remember(total) { v2FormatTokens(total) }
     val requestLabel = remember(detail.requests, res) {
@@ -335,6 +345,6 @@ private fun DetailField(palette: MobileV2Palette, label: String, value: String) 
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, modifier = Modifier.padding(end = LedgerSpace.sm), color = palette.muted, style = LedgerType.body)
-        Text(value.ifBlank { VALUE_UNAVAILABLE }, color = palette.text, style = LedgerType.label)
+        Text(value.ifBlank { stringResource(R.string.common_unavailable) }, color = palette.text, style = LedgerType.label)
     }
 }

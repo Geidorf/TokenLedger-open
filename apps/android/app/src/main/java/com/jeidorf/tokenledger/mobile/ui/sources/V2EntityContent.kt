@@ -110,6 +110,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.R
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.formatSharePercentOrNull
 
@@ -393,8 +394,8 @@ internal fun V2EntityHeroCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(entityKindLabel(entity.entity.kind), color = palette.blue, fontSize = LedgerFont.caption, fontWeight = FontWeight.Bold)
-                Text("${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token", color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
+                Text(entityKindLabel(entity.entity.kind, costMaskLook), color = palette.blue, fontSize = LedgerFont.caption, fontWeight = FontWeight.Bold)
+                Text(tokenDisplayMode.renderTokensLabel(LocalContext.current.resources), color = palette.text, fontSize = LedgerFont.body, fontWeight = FontWeight.SemiBold)
             }
             V2TokenModeToggle(palette, tokenDisplayMode, onTokenDisplayModeChange)
         }
@@ -515,13 +516,14 @@ internal fun V2EntityMachineRow(
     value: String,
     fraction: Float
 ) {
+    val res = LocalContext.current.resources
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 42.dp)
             .v2DataBarBackground(palette, palette.green, fraction)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$label，$value"
+                contentDescription = listOf(label, value).joinToString(res.getString(R.string.a11y_list_separator))
             },
         verticalAlignment = Alignment.CenterVertically
     ) {

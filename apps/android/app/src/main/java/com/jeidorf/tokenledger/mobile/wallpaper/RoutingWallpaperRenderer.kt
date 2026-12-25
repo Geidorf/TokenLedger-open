@@ -7,23 +7,28 @@ import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.jeidorf.tokenledger.mobile.R
+import com.jeidorf.tokenledger.mobile.TextLookup
+import com.jeidorf.tokenledger.mobile.routing.RoutingCaption
 import com.jeidorf.tokenledger.mobile.routing.RoutingFlow
 import com.jeidorf.tokenledger.mobile.routing.RoutingFlowPhase
 import com.jeidorf.tokenledger.mobile.routing.RoutingHop
 import com.jeidorf.tokenledger.mobile.routing.RoutingHopOutcome
-import com.jeidorf.tokenledger.mobile.routing.RoutingNode
 import com.jeidorf.tokenledger.mobile.routing.RoutingNodeState
 import com.jeidorf.tokenledger.mobile.routing.RoutingScene
 import com.jeidorf.tokenledger.mobile.routing.RoutingSnapshots
+import com.jeidorf.tokenledger.mobile.routing.RoutingStats
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerColors
 import com.jeidorf.tokenledger.mobile.ui.foundation.LedgerPalettes
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Blend
 
 /**
  * 用 Canvas 画锁屏动态壁纸：Agent（左）→ 网关（中）→ 供应商/模型（右），结构与桌面路由舞台一致。
  * 舞台放在屏幕中段，避开锁屏顶部时钟与底部快捷入口。颜色取自设计令牌，不另起一套。
  */
-internal class RoutingWallpaperRenderer(private val density: Float) {
+internal class RoutingWallpaperRenderer(private val density: Float, private val look: TextLookup) {
     private var colors: LedgerColors = LedgerPalettes.Dark
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -34,28 +39,40 @@ internal class RoutingWallpaperRenderer(private val density: Float) {
     private val pos = FloatArray(2)
     private val rect = RectF()
 
+    // 光点在跑、节点在滑时一秒要画几十帧，字没变就不重新量。
+    private val statusLines = Wrapped()
+    private val captionLines = Wrapped()
+    private val fittedLabels = HashMap<Pair<String, Float>, String>()
+
     fun setDark(dark: Boolean) {
         colors = if (dark) LedgerPalettes.Dark else LedgerPalettes.Light
     }
 
-    init {
-        setDark(true)
-    }
-
     private fun dp(value: Float) = value * density
 
-    /** Agent 的身份色（[RoutingScene.agentSlots]）；折叠进 `+N` 的没有。 */
-    private fun agentColor(scene: RoutingScene, agent: String): Int? = scene.agentSlots[agent]?.let { colors.chart[it].toArgb() }
+    /** 这一帧的尺寸。节点画在哪由 [PlacedNode.row] 定，这里只说一行多高。 */
+    private inner class Stage(width: Float, val height: Float, lastRow: Float) {
+        // 平板上不拉满，连线不至于横跨整块屏；矮屏（手机横放）留着两边，免得节点压到中间的字。
+        private val span = if (height >= dp(600f)) width.coerceAtMost(dp(560f)) else width
+        val textWidth = span - dp(32f)
+        val nodeWidth = (textWidth * 0.34f).coerceAtMost(dp(168f))
+        val nodeHeight = dp(34f)
+        val hubRadius = dp(22f)
+        val hubX = width / 2f
+        val hubY = height * 0.52f
+        val agentX = hubX - textWidth / 2f + nodeWidth / 2f
+        val targetX = hubX + textWidth / 2f - nodeWidth / 2f
 
-    private data class Layout(
-        val hubX: Float,
-        val hubY: Float,
-        val hubRadius: Float,
-        val nodeWidth: Float,
-        val nodeHeight: Float,
-        val agents: Map<String, Pair<Float, Float>>,
-        val targets: Map<String, Pair<Float, Float>>,
-    )
+        /** 行距；屏幕矮、节点多时收紧，把下面的说明和统计留在屏内。 */
+        private val gap = if (lastRow <= 0f) {
+            dp(52f)
+        } else {
+            ((height - hubY - nodeHeight / 2f - dp(STATS_BELOW_STAGE + 8f)) / lastRow).coerceIn(nodeHeight + dp(4f), dp(52f))
+        }
+        val bottom = hubY + maxOf(lastRow * gap + nodeHeight / 2f, hubRadius)
+
+        fun y(node: PlacedNode) = hubY + node.row * gap
+    }
 
     // 流动虚线的相位每帧一变；同一帧里所有在途连线共用一个 DashPathEffect。
     private var dashPhase = Float.NaN
@@ -70,156 +87,128 @@ internal class RoutingWallpaperRenderer(private val density: Float) {
         }
     }
 
-    private fun layout(scene: RoutingScene, width: Float, height: Float): Layout {
-        val padding = dp(16f)
-        val nodeWidth = ((width - padding * 2) * 0.34f).coerceAtMost(dp(168f))
-        val nodeHeight = dp(34f)
-        val gap = dp(52f)
-        val centerY = height * 0.52f
-        fun column(ids: List<String>, x: Float): Map<String, Pair<Float, Float>> {
-            val top = centerY - (ids.size - 1) * gap / 2f
-            return ids.mapIndexed { index, id -> id to (x to top + index * gap) }.toMap()
-        }
-        return Layout(
-            hubX = width / 2f,
-            hubY = centerY,
-            hubRadius = dp(22f),
-            nodeWidth = nodeWidth,
-            nodeHeight = nodeHeight,
-            agents = column(scene.agents.map { it.id }, padding + nodeWidth / 2f),
-            targets = column(scene.targets.map { it.id }, width - padding - nodeWidth / 2f),
-        )
-    }
-
     fun draw(canvas: Canvas, frame: WallpaperFrame, nowElapsedMs: Long) {
-        val width = canvas.width.toFloat()
-        val height = canvas.height.toFloat()
         canvas.drawColor(colors.chrome.toArgb())
-
-        val scene = frame.scene
-        val stageTop = height * 0.30f
-        drawStatus(canvas, frame.status, width, stageTop)
-        if (scene == null || scene.agents.isEmpty() && scene.targets.isEmpty()) {
-            drawHubOnly(canvas, width, height, frame)
-            frame.caption?.let { drawCaption(canvas, it, width, height * 0.52f + dp(80f)) }
-            return
-        }
-        val layout = layout(scene, width, height)
+        val stage = Stage(canvas.width.toFloat(), canvas.height.toFloat(), frame.lastRow)
+        drawStatus(canvas, stage, frame.status)
 
         // 空闲连线：每个 Agent 与每个上游都连到网关。
         stroke.pathEffect = null
         stroke.strokeWidth = dp(1.25f)
-        stroke.color = withAlpha(colors.outline.toArgb(), 0x55)
-        layout.agents.values.forEach { (x, y) -> drawWire(canvas, x + layout.nodeWidth / 2f, y, layout.hubX - layout.hubRadius, layout.hubY) }
-        layout.targets.values.forEach { (x, y) -> drawWire(canvas, layout.hubX + layout.hubRadius, layout.hubY, x - layout.nodeWidth / 2f, y) }
+        frame.agents.forEach { node ->
+            stroke.color = faded(colors.outline, IDLE_WIRE_ALPHA * node.alpha)
+            drawAgentWire(canvas, stage, node)
+        }
+        frame.targets.forEach { node ->
+            stroke.color = faded(colors.outline, IDLE_WIRE_ALPHA * node.alpha)
+            drawTargetWire(canvas, stage, node)
+        }
 
         // 停留：按结果点亮（成功绿色、失败危险色虚线）。上游连线各按自己那次尝试的结果画，
         // 失败后改道成功时，失败的那条仍是危险色虚线。
         frame.lit.forEach { lit ->
-            drawFlowWires(canvas, layout, scene, lit.flow, if (lit.ok) colors.success.toArgb() else colors.danger.toArgb(), dashed = !lit.ok, phase = 0f) { hop ->
+            val ok = lit.flow.phase != RoutingFlowPhase.Failed
+            drawFlowWires(canvas, stage, frame, lit, if (ok) colors.success else colors.danger, dashed = !ok, phase = 0f) { hop ->
                 when (hop.outcome) {
-                    RoutingHopOutcome.Ok -> colors.success.toArgb() to false
-                    RoutingHopOutcome.Failed, RoutingHopOutcome.Rejected -> colors.danger.toArgb() to true
-                    RoutingHopOutcome.Skipped -> colors.faint.toArgb() to true
-                    RoutingHopOutcome.Pending -> colors.warning.toArgb() to true
+                    RoutingHopOutcome.Ok -> colors.success to false
+                    RoutingHopOutcome.Failed, RoutingHopOutcome.Rejected -> colors.danger to true
+                    RoutingHopOutcome.Skipped -> colors.faint to true
+                    RoutingHopOutcome.Pending -> colors.warning to true
                 }
             }
         }
 
         // 在途：两段连线虚线流动，网关外圈脉冲。
-        val dashPhase = (nowElapsedMs % WallpaperTimeline.DASH_PERIOD_MS).toFloat() / WallpaperTimeline.DASH_PERIOD_MS
-        if (frame.inflight) {
-            scene.flows.filter { it.phase == RoutingFlowPhase.Inflight }.forEach { flow ->
-                drawFlowWires(canvas, layout, scene, flow, colors.warning.toArgb(), dashed = true, phase = dashPhase)
-            }
+        val busy = frame.waiting.maxOfOrNull { it.alpha } ?: 0f
+        if (busy > 0f) {
+            val dashPhase = (nowElapsedMs % WallpaperTimeline.DASH_PERIOD_MS).toFloat() / WallpaperTimeline.DASH_PERIOD_MS
+            frame.waiting.forEach { drawFlowWires(canvas, stage, frame, it, colors.warning, dashed = true, phase = dashPhase) }
             val pulse = (nowElapsedMs % 1_400L).toFloat() / 1_400f
-            stroke.pathEffect = null
             stroke.strokeWidth = dp(2f)
-            stroke.color = withAlpha(colors.primary.toArgb(), ((1f - pulse) * 160).toInt())
-            canvas.drawCircle(layout.hubX, layout.hubY, layout.hubRadius + dp(4f) + pulse * dp(14f), stroke)
+            stroke.color = faded(colors.primary, (1f - pulse) * 0.63f * busy)
+            canvas.drawCircle(stage.hubX, stage.hubY, stage.hubRadius + dp(4f) + pulse * dp(14f), stroke)
         }
 
-        drawHub(canvas, layout.hubX, layout.hubY, layout.hubRadius)
-        scene.agents.forEach { node ->
-            val (x, y) = layout.agents.getValue(node.id)
-            drawNode(canvas, node, x, y, layout, agentColor(scene, node.id) ?: colors.faint.toArgb())
-        }
-        scene.targets.forEach { node ->
-            val (x, y) = layout.targets.getValue(node.id)
-            drawNode(canvas, node, x, y, layout, null)
-        }
+        drawHub(canvas, stage)
+        frame.agents.forEach { node -> drawNode(canvas, stage, node, stage.agentX, agentColor(node)) }
+        frame.targets.forEach { node -> drawNode(canvas, stage, node, stage.targetX, null) }
+        frame.active?.let { drawDot(canvas, stage, frame, it) }
 
-        frame.active?.let { drawDot(canvas, layout, scene, it) }
-
-        val lowestNode = (layout.agents.values + layout.targets.values).maxOfOrNull { it.second } ?: layout.hubY
-        val stageBottom = maxOf(lowestNode + layout.nodeHeight / 2f, layout.hubY + layout.hubRadius)
-        frame.caption?.let { drawCaption(canvas, it, width, stageBottom + dp(28f)) }
-        drawStats(canvas, scene, width, stageBottom + dp(56f))
+        frame.caption?.let { drawCaption(canvas, stage, it) }
+        frame.scene?.takeIf { it.flows.isNotEmpty() }?.let { drawStats(canvas, stage, it.stats) }
     }
 
-    private fun drawStatus(canvas: Canvas, status: StatusLine, width: Float, y: Float) {
+    /** 状态贴着舞台往上排：折成两行时把名字顶上去，不往舞台里挤。 */
+    private fun drawStatus(canvas: Canvas, stage: Stage, status: StatusLine) {
         text.textAlign = Paint.Align.CENTER
         text.textSize = dp(13f)
         text.color = when (status.tone) {
-            StatusTone.Live -> colors.success.toArgb()
-            StatusTone.Warning -> colors.warning.toArgb()
-            StatusTone.Neutral -> colors.muted.toArgb()
-        }
-        canvas.drawText(fit(status.text, width - dp(32f)), width / 2f, y, text)
+            StatusTone.Live -> colors.success
+            StatusTone.Warning -> colors.warning
+            StatusTone.Neutral -> colors.muted
+        }.toArgb()
+        val lines = statusLines.of(status.text, null, stage.textWidth, text::measureText)
+        val firstY = stage.height * 0.30f - (lines.size - 1) * dp(18f)
+        lines.forEachIndexed { index, line -> canvas.drawText(line, stage.hubX, firstY + index * dp(18f), text) }
         text.textSize = dp(11f)
         text.color = colors.faint.toArgb()
-        canvas.drawText("TOKENLEDGER · 网关路由", width / 2f, y - dp(22f), text)
+        canvas.drawText(look.text(R.string.routing_wallpaper_label), stage.hubX, firstY - dp(22f), text)
     }
 
-    private fun drawHubOnly(canvas: Canvas, width: Float, height: Float, frame: WallpaperFrame) {
-        drawHub(canvas, width / 2f, height * 0.52f, dp(22f))
-        if (frame.scene?.playable == true) {
-            text.textAlign = Paint.Align.CENTER
-            text.textSize = dp(12f)
-            text.color = colors.faint.toArgb()
-            canvas.drawText("有请求时这里会实时流动", width / 2f, height * 0.52f + dp(48f), text)
-        }
-    }
-
-    private fun drawHub(canvas: Canvas, x: Float, y: Float, radius: Float) {
+    private fun drawHub(canvas: Canvas, stage: Stage) {
         fill.color = colors.primaryFill.toArgb()
-        canvas.drawCircle(x, y, radius, fill)
+        canvas.drawCircle(stage.hubX, stage.hubY, stage.hubRadius, fill)
+        val label = look.text(R.string.routing_hub_gateway)
         text.textAlign = Paint.Align.CENTER
         text.textSize = dp(11f)
+        // 「Gateway」比「网关」长，缩到圆里放得下。
+        val room = stage.hubRadius * 2f - dp(8f)
+        val wide = text.measureText(label)
+        if (wide > room) text.textSize = dp(11f) * room / wide
         text.color = colors.onPrimaryFill.toArgb()
-        canvas.drawText("网关", x, y + dp(4f), text)
+        canvas.drawText(label, stage.hubX, stage.hubY + dp(4f), text)
     }
 
-    private fun drawNode(canvas: Canvas, node: RoutingNode, x: Float, y: Float, layout: Layout, accent: Int?) {
-        rect.set(x - layout.nodeWidth / 2f, y - layout.nodeHeight / 2f, x + layout.nodeWidth / 2f, y + layout.nodeHeight / 2f)
-        fill.color = colors.card.toArgb()
+    private fun drawNode(canvas: Canvas, stage: Stage, placed: PlacedNode, x: Float, accent: Color?) {
+        val node = placed.node
+        val y = stage.y(placed)
+        rect.set(x - stage.nodeWidth / 2f, y - stage.nodeHeight / 2f, x + stage.nodeWidth / 2f, y + stage.nodeHeight / 2f)
+        fill.color = faded(colors.card, placed.alpha)
         canvas.drawRoundRect(rect, dp(10f), dp(10f), fill)
         stroke.pathEffect = null
         stroke.strokeWidth = dp(1f)
-        stroke.color = if (node.state == RoutingNodeState.Failed) colors.danger.toArgb() else colors.cardBorder.toArgb()
+        stroke.color = faded(v2Blend(borderColor(placed.was), borderColor(node.state), placed.settled), placed.alpha)
         canvas.drawRoundRect(rect, dp(10f), dp(10f), stroke)
 
         val dotX = rect.left + dp(12f)
-        fill.color = accent ?: when (node.state) {
-            RoutingNodeState.Ok -> colors.success.toArgb()
-            RoutingNodeState.Failed -> colors.danger.toArgb()
-            RoutingNodeState.Busy -> colors.warning.toArgb()
-            RoutingNodeState.Idle -> colors.faint.toArgb()
-        }
+        fill.color = faded(accent ?: v2Blend(stateColor(placed.was), stateColor(node.state), placed.settled), placed.alpha)
         canvas.drawCircle(dotX, y, dp(3.5f), fill)
 
         text.textAlign = Paint.Align.LEFT
         text.textSize = dp(12f)
-        text.color = colors.text.toArgb()
+        text.color = faded(colors.text, placed.alpha)
         val tag = node.status?.takeIf { node.state == RoutingNodeState.Failed }?.toString()
         val tagWidth = tag?.let { text.measureText(it) + dp(8f) } ?: 0f
         canvas.drawText(fitLabel(node.label, rect.right - dotX - dp(10f) - tagWidth), dotX + dp(8f), y + dp(4f), text)
         if (tag != null) {
             text.textAlign = Paint.Align.RIGHT
-            text.color = colors.dangerText.toArgb()
+            text.color = faded(colors.dangerText, placed.alpha * placed.settled)
             canvas.drawText(tag, rect.right - dp(8f), y + dp(4f), text)
         }
     }
+
+    private fun borderColor(state: RoutingNodeState): Color =
+        if (state == RoutingNodeState.Failed) colors.danger else colors.cardBorder
+
+    private fun stateColor(state: RoutingNodeState): Color = when (state) {
+        RoutingNodeState.Ok -> colors.success
+        RoutingNodeState.Failed -> colors.danger
+        RoutingNodeState.Busy -> colors.warning
+        RoutingNodeState.Idle -> colors.faint
+    }
+
+    /** Agent 的身份色（[RoutingScene.agentSlots]）；折叠进 `+N` 的没有，用灰。 */
+    private fun agentColor(node: PlacedNode): Color = node.chartSlot?.let { colors.chart[it] } ?: colors.faint
 
     /**
      * 一条流经过的连线：Agent→网关，以及网关→它尝试过的每个成员（折叠的落到 +N）。
@@ -227,80 +216,104 @@ internal class RoutingWallpaperRenderer(private val density: Float) {
      */
     private fun drawFlowWires(
         canvas: Canvas,
-        layout: Layout,
-        scene: RoutingScene,
-        flow: RoutingFlow,
-        color: Int,
+        stage: Stage,
+        frame: WallpaperFrame,
+        wires: FlowWires,
+        color: Color,
         dashed: Boolean,
         phase: Float,
-        hopStyle: (RoutingHop) -> Pair<Int, Boolean> = { color to dashed },
+        hopStyle: (RoutingHop) -> Pair<Color, Boolean> = { color to dashed },
     ) {
-        fun style(wireColor: Int, wireDashed: Boolean) {
-            stroke.color = wireColor
+        fun style(wireColor: Color, wireDashed: Boolean, node: PlacedNode) {
+            stroke.color = faded(wireColor, wires.alpha * node.alpha)
             stroke.pathEffect = if (wireDashed) flowingDash(phase) else null
         }
         stroke.strokeWidth = dp(2f)
-        style(color, dashed)
-        agentPoint(layout, scene, flow)?.let { (x, y) -> drawWire(canvas, x + layout.nodeWidth / 2f, y, layout.hubX - layout.hubRadius, layout.hubY) }
-        flow.hops.forEach { hop ->
+        agentOf(frame, wires.flow)?.let { node ->
+            style(color, dashed, node)
+            drawAgentWire(canvas, stage, node)
+        }
+        wires.flow.hops.forEach { hop ->
+            val node = targetOf(frame, hop) ?: return@forEach
             val (hopColor, hopDashed) = hopStyle(hop)
-            style(hopColor, hopDashed)
-            targetPoint(layout, scene, hop.target)?.let { (x, y) -> drawWire(canvas, layout.hubX + layout.hubRadius, layout.hubY, x - layout.nodeWidth / 2f, y) }
+            style(hopColor, hopDashed, node)
+            drawTargetWire(canvas, stage, node)
         }
         stroke.pathEffect = null
     }
 
-    private fun drawDot(canvas: Canvas, layout: Layout, scene: RoutingScene, active: ActivePlay) {
+    private fun drawDot(canvas: Canvas, stage: Stage, frame: WallpaperFrame, active: ActivePlay) {
         val flow = active.flow
-        val agentColor = agentColor(scene, flow.agent) ?: colors.primary.toArgb()
-        var progress = active.progress
-        val color: Int
+        val agent = agentOf(frame, flow) ?: return
+        val agentColor = if (agent.chartSlot == null) colors.primary else agentColor(agent)
+        var position = active.progress
+        var failed = false
+        val color: Color
         if (active.segment == 0) {
-            val (x, y) = agentPoint(layout, scene, flow) ?: return
-            setWire(x + layout.nodeWidth / 2f, y, layout.hubX - layout.hubRadius, layout.hubY)
+            setAgentWire(stage, agent)
             color = agentColor
         } else {
             val hop = flow.hops.getOrNull(active.segment - 1) ?: return
-            val (x, y) = targetPoint(layout, scene, hop.target) ?: return
-            setWire(layout.hubX + layout.hubRadius, layout.hubY, x - layout.nodeWidth / 2f, y)
+            setTargetWire(stage, targetOf(frame, hop) ?: return)
             color = when (hop.outcome) {
-                RoutingHopOutcome.Ok -> colors.success.toArgb()
-                RoutingHopOutcome.Skipped -> colors.faint.toArgb()
+                RoutingHopOutcome.Ok -> colors.success
+                RoutingHopOutcome.Skipped -> colors.faint
                 RoutingHopOutcome.Pending -> agentColor
                 RoutingHopOutcome.Failed, RoutingHopOutcome.Rejected -> {
-                    progress = WallpaperTimeline.failedPosition(progress)
-                    colors.danger.toArgb()
+                    failed = true
+                    position = WallpaperTimeline.failedPosition(position)
+                    colors.danger
                 }
             }
         }
+        val alpha = WallpaperTimeline.dotAlpha(active.progress, failed)
         measure.setPath(path, false)
-        measure.getPosTan(measure.length * progress.coerceIn(0f, 1f), pos, null)
-        fill.color = withAlpha(color, 0x55)
+        measure.getPosTan(measure.length * position.coerceIn(0f, 1f), pos, null)
+        fill.color = faded(color, alpha / 3f)
         canvas.drawCircle(pos[0], pos[1], dp(7f), fill)
-        fill.color = color
+        fill.color = faded(color, alpha)
         canvas.drawCircle(pos[0], pos[1], dp(3.5f), fill)
     }
 
-    private fun drawCaption(canvas: Canvas, caption: String, width: Float, y: Float) {
+    /** 说明最多两行，位子按两行留：换成一句短的也不带着下面的统计上下跳，一行时放在正中。 */
+    private fun drawCaption(canvas: Canvas, stage: Stage, caption: RoutingCaption) {
         text.textAlign = Paint.Align.CENTER
         text.textSize = dp(12f)
         text.color = colors.muted.toArgb()
-        canvas.drawText(fit(caption, width - dp(32f)), width / 2f, y, text)
+        val lines = captionLines.of(caption.sentence, caption.ago, stage.textWidth, text::measureText)
+        val firstY = stage.bottom + dp(if (lines.size > 1) 28f else 36f)
+        lines.forEachIndexed { index, line -> canvas.drawText(line, stage.hubX, firstY + index * dp(17f), text) }
     }
 
-    private fun drawStats(canvas: Canvas, scene: RoutingScene, width: Float, y: Float) {
-        val stats = scene.stats
+    private fun drawStats(canvas: Canvas, stage: Stage, stats: RoutingStats) {
         text.textAlign = Paint.Align.CENTER
         text.textSize = dp(11f)
         text.color = colors.faint.toArgb()
-        canvas.drawText("在途 ${stats.inflight} · 已改道 ${stats.rerouted} · 失败 ${stats.failed}", width / 2f, y, text)
+        val line = listOf(
+            R.string.routing_phase_inflight to stats.inflight,
+            R.string.routing_stat_rerouted to stats.rerouted,
+            R.string.routing_stat_failed to stats.failed
+        ).joinToString(" · ") { (label, count) -> "${look.text(label)} $count" }
+        canvas.drawText(line, stage.hubX, stage.bottom + dp(STATS_BELOW_STAGE), text)
     }
 
-    private fun agentPoint(layout: Layout, scene: RoutingScene, flow: RoutingFlow): Pair<Float, Float>? =
-        layout.agents[flow.agent] ?: layout.agents[RoutingSnapshots.FOLDED_AGENTS].takeIf { scene.agents.any { it.more != null } }
+    /** 这条流画在哪个 Agent 上：名单上的那个，折叠了就是 `+N`，都没有时是它正在淡出的那个。 */
+    private fun agentOf(frame: WallpaperFrame, flow: RoutingFlow): PlacedNode? =
+        find(frame.agents, flow.agent, RoutingSnapshots.FOLDED_AGENTS)
 
-    private fun targetPoint(layout: Layout, scene: RoutingScene, target: String): Pair<Float, Float>? =
-        layout.targets[target] ?: layout.targets[RoutingSnapshots.FOLDED_TARGETS].takeIf { scene.targets.any { it.more != null } }
+    private fun targetOf(frame: WallpaperFrame, hop: RoutingHop): PlacedNode? =
+        find(frame.targets, hop.target, RoutingSnapshots.FOLDED_TARGETS)
+
+    private fun find(nodes: List<PlacedNode>, id: String, folded: String): PlacedNode? =
+        nodes.firstOrNull { it.node.id == id && !it.leaving }
+            ?: nodes.firstOrNull { it.node.id == folded && !it.leaving }
+            ?: nodes.firstOrNull { it.node.id == id }
+
+    private fun setAgentWire(stage: Stage, node: PlacedNode) =
+        setWire(stage.agentX + stage.nodeWidth / 2f, stage.y(node), stage.hubX - stage.hubRadius, stage.hubY)
+
+    private fun setTargetWire(stage: Stage, node: PlacedNode) =
+        setWire(stage.hubX + stage.hubRadius, stage.hubY, stage.targetX - stage.nodeWidth / 2f, stage.y(node))
 
     private fun setWire(x1: Float, y1: Float, x2: Float, y2: Float) {
         val mid = (x1 + x2) / 2f
@@ -309,30 +322,53 @@ internal class RoutingWallpaperRenderer(private val density: Float) {
         path.cubicTo(mid, y1, mid, y2, x2, y2)
     }
 
-    private fun drawWire(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) {
-        setWire(x1, y1, x2, y2)
+    private fun drawAgentWire(canvas: Canvas, stage: Stage, node: PlacedNode) {
+        setAgentWire(stage, node)
+        canvas.drawPath(path, stroke)
+    }
+
+    private fun drawTargetWire(canvas: Canvas, stage: Stage, node: PlacedNode) {
+        setTargetWire(stage, node)
         canvas.drawPath(path, stroke)
     }
 
     /** 保留尾部（模型名不同的部分通常在后面），中间用省略号。 */
     private fun fitLabel(label: String, maxWidth: Float): String {
-        if (text.measureText(label) <= maxWidth) return label
-        var keep = label.length - 1
-        while (keep > 2) {
-            val head = (keep - 1) / 2
-            val candidate = label.take(head) + "…" + label.takeLast(keep - head)
-            if (text.measureText(candidate) <= maxWidth) return candidate
-            keep--
+        if (fittedLabels.size > 64) fittedLabels.clear()
+        return fittedLabels.getOrPut(label to maxWidth) {
+            if (text.measureText(label) <= maxWidth) return@getOrPut label
+            var keep = label.length - 1
+            while (keep > 2) {
+                val head = (keep - 1) / 2
+                val candidate = label.take(head) + "…" + label.takeLast(keep - head)
+                if (text.measureText(candidate) <= maxWidth) return@getOrPut candidate
+                keep--
+            }
+            "…"
         }
-        return "…"
     }
 
-    private fun fit(value: String, maxWidth: Float): String {
-        if (text.measureText(value) <= maxWidth) return value
-        var end = value.length
-        while (end > 1 && text.measureText(value, 0, end) + text.measureText("…") > maxWidth) end--
-        return value.take(end) + "…"
+    private fun faded(color: Color, alpha: Float): Int = color.copy(alpha = color.alpha * alpha).toArgb()
+
+    /** 排好行的一句话；句子和宽度都没变就用上次排好的。 */
+    private class Wrapped {
+        private var asked: Triple<String, String?, Float>? = null
+        private var lines = emptyList<String>()
+
+        fun of(sentence: String, ago: String?, maxWidth: Float, measure: (String) -> Float): List<String> {
+            val now = Triple(sentence, ago, maxWidth)
+            if (now != asked) {
+                asked = now
+                lines = twoLines(sentence, ago, maxWidth, measure)
+            }
+            return lines
+        }
     }
 
-    private fun withAlpha(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)
+    private companion object {
+        const val IDLE_WIRE_ALPHA = 1f / 3f
+
+        /** 统计写在舞台下面多远（dp），中间是说明的两行位子。 */
+        const val STATS_BELOW_STAGE = 73f
+    }
 }

@@ -63,8 +63,9 @@ internal fun V2SourceRow(
             .v2DataBarBackground(palette, color, barFraction)
             .clickable(role = Role.Button, onClickLabel = actionLabel, onClick = onClick)
             .semantics(mergeDescendants = true) {
-                val secDesc = if (secondaryValue != null) "，$secondaryValue" else ""
-                contentDescription = "$label，$accessibilityValue$secDesc，$accessibilityNote；$actionLabel"
+                contentDescription = listOfNotNull(label, accessibilityValue, secondaryValue, accessibilityNote)
+                    .joinToString(res.getString(R.string.a11y_list_separator)) +
+                    res.getString(R.string.widget_a11y_clause_separator) + actionLabel
             }
             .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 10.dp)
     ) {

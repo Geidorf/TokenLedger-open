@@ -24,8 +24,6 @@ internal data class V2MeAccount(
     val initial: String,
     /** `SignedIn` 时云端报告的设备数；决定副标题说「已登录」还是「已登录 · N 台设备」。 */
     val machineCount: Int,
-    /** `Expired` 时后端给的原文，原样显示，不翻译。 */
-    val detail: String?,
     val signedIn: Boolean
 )
 
@@ -40,23 +38,21 @@ internal fun v2MeAccount(state: DashboardUiState): V2MeAccount {
                 emailName = name.ifBlank { null },
                 initial = (name.firstOrNull() ?: '?').uppercase(),
                 machineCount = machineCount,
-                detail = null,
                 signedIn = true
             )
         }
-        is DashboardSessionState.Expired -> V2MeAccount(
+        DashboardSessionState.Expired -> V2MeAccount(
             kind = V2MeAccountKind.Expired,
             emailName = null,
             initial = "!",
             machineCount = 0,
-            detail = session.message,
             signedIn = false
         )
         DashboardSessionState.Restoring -> V2MeAccount(
-            V2MeAccountKind.Restoring, null, "…", 0, null, signedIn = false
+            V2MeAccountKind.Restoring, null, "…", 0, signedIn = false
         )
         DashboardSessionState.SignedOut -> V2MeAccount(
-            V2MeAccountKind.SignedOut, null, "?", 0, null, signedIn = false
+            V2MeAccountKind.SignedOut, null, "?", 0, signedIn = false
         )
     }
 }

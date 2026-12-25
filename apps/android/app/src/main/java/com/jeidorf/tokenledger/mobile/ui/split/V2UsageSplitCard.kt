@@ -58,6 +58,7 @@ import com.jeidorf.tokenledger.mobile.ui.foundation.v2FormatMoney
 import com.jeidorf.tokenledger.mobile.v2FormatNumber
 import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import com.jeidorf.tokenledger.mobile.renderLabel
+import com.jeidorf.tokenledger.mobile.renderTokensLabel
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.res.stringResource
 import android.content.Context
@@ -193,7 +194,7 @@ internal fun V2UsageSplitCard(
                     val secondary = if (metric == SplitMetric.Tokens) {
                         context.getString(R.string.detail_record_count, v2FormatNumber(row.requests))
                     } else {
-                        "${row.tokens?.let(::v2FormatTokens) ?: unavailable} ${tokenDisplayMode.renderLabel(LocalContext.current.resources)} Token"
+                        "${row.tokens?.let(::v2FormatTokens) ?: unavailable} ${tokenDisplayMode.renderTokensLabel(LocalContext.current.resources)}"
                     }
                     V2SplitRow(
                         palette = palette,
@@ -277,8 +278,13 @@ private fun V2SplitRow(
     barFraction: Float,
     onClick: (() -> Unit)?
 ) {
+    val res = LocalContext.current.resources
     val clickModifier = if (onClick != null) {
-        Modifier.clickable(role = Role.Button, onClickLabel = "打开 $label 专属看板", onClick = onClick)
+        Modifier.clickable(
+            role = Role.Button,
+            onClickLabel = res.getString(R.string.sources_open_tool_dashboard, label),
+            onClick = onClick
+        )
     } else {
         Modifier
     }
@@ -288,7 +294,9 @@ private fun V2SplitRow(
             .heightIn(min = 48.dp)
             .v2DataBarBackground(palette, color, barFraction)
             .then(clickModifier)
-            .semantics(mergeDescendants = true) { contentDescription = "$label，$value，$note" }
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOf(label, value, note).joinToString(res.getString(R.string.a11y_list_separator))
+            }
             .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 10.dp)
     ) {
         val stacked = maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f

@@ -346,7 +346,7 @@ internal fun formatScrubAccessibilityDescription(
             ?: look.text(R.string.daily_amount_unavailable_accessibility)
     }
     val reqLabel = look.text(R.string.detail_record_count, formatInteger(readout.requests))
-    return "$timeLabel，$mainLabel，$reqLabel"
+    return listOf(timeLabel, mainLabel, reqLabel).joinToString(look.text(R.string.a11y_list_separator))
 }
 
 internal fun formatTrendAnchorLabel(bucket: String): String {

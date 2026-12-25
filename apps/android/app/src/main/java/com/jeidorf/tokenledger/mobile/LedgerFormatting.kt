@@ -406,12 +406,14 @@ internal fun detailGranularityLabel(
     }
 )
 
-/** Protocol entity kinds are stable transport values, not copy for the Chinese UI. */
-internal fun entityKindLabel(kind: String): String = when (kind.lowercase(Locale.ROOT)) {
-    "tool" -> "工具"
-    "model" -> "模型"
-    else -> "来源"
-}
+/** Protocol entity kinds are stable transport values, not copy for the UI. */
+internal fun entityKindLabel(kind: String, look: TextLookup): String = look.text(
+    when (kind.lowercase(Locale.ROOT)) {
+        "tool" -> R.string.detail_field_tool
+        "model" -> R.string.detail_field_model
+        else -> R.string.entity_kind_source
+    }
+)
 
 private val US_INTEGER_FORMAT: ThreadLocal<NumberFormat> = ThreadLocal.withInitial {
     NumberFormat.getIntegerInstance(Locale.US)

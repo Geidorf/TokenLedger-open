@@ -925,12 +925,11 @@ test('T10.178 review P1-1 fix round: every tool-coloured panel resolves colours 
 });
 
 test('Android dashboard action rows merge visible content into explicit TalkBack actions', () => {
-  // 守「筛选入口是按钮角色 + 带动作名」。动作名这一格是**已知例外**：ADR-ARCH-354 二分出
-  // `onClickLabel` 改取资源会让 5 张顶栏预览集体 `initializationError`，所以它有意保留字面量；
-  // `nav_open_filter` 资源键随旧的 `V2QueryContext` 一起删除（ADR-ARCH-408）。
-  // 断言锚在现在的落点 `V2TopBar` 的 `openFilters` 上，而不是已不存在的旧组件。
+  // 守「筛选入口是按钮角色 + 带动作名」，断言锚在 `V2TopBar` 的 `openFilters` 上。动作名从资源取：
+  // 英文手机上的 TalkBack 不念中文（ADR-ARCH-592 收掉了 ADR-ARCH-354 留下的字面量）。
   const topBar = androidUiDeclaration('V2TopBar');
-  assert.match(topBar, /Modifier\.clickable\(role = Role\.Button, onClickLabel = "打开筛选", onClick = \{ onOpenFilters\?\.invoke\(\) \}\)/);
+  assert.match(topBar, /val openFiltersLabel = stringResource\(R\.string\.nav_open_filter\)/);
+  assert.match(topBar, /Modifier\.clickable\(role = Role\.Button, onClickLabel = openFiltersLabel, onClick = \{ onOpenFilters\?\.invoke\(\) \}\)/);
   const sourceRow = androidUiDeclaration('V2SourceRow');
   assert.match(sourceRow, /clickable\(role = Role\.Button, onClickLabel = actionLabel, onClick = onClick\)/);
   assert.match(sourceRow, /semantics\(mergeDescendants = true\)[\s\S]*?contentDescription/);

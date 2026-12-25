@@ -323,7 +323,7 @@ internal fun V2ProviderWindowRow(
                     resetText,
                     quotaFullTimestamp(window.observedAt) ?: androidRes.getString(R.string.common_unknown),
                     res = androidRes
-                ) + paceNote?.let { "，$it" }.orEmpty()
+                ) + paceNote?.let { androidRes.getString(R.string.a11y_list_separator) + it }.orEmpty()
             },
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

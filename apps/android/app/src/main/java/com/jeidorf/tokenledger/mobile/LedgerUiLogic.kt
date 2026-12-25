@@ -46,6 +46,10 @@ internal fun TokenDisplayMode.renderLabel(res: android.content.res.Resources): S
     }
 )
 
+/** 「有效 Token」「含缓存 Token」：口径名连着单位说。英文的单位要用复数，所以整段在资源里，不在代码里接。 */
+internal fun TokenDisplayMode.renderTokensLabel(res: android.content.res.Resources): String =
+    res.getString(R.string.sources_secondary_tokens, renderLabel(res))
+
 
 
 

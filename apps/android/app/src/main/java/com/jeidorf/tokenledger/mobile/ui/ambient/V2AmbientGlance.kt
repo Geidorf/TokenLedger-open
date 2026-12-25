@@ -36,6 +36,7 @@ import com.jeidorf.tokenledger.mobile.v2FormatTokens
 import kotlin.math.max
 import kotlin.math.min
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ResourceTextLookup
 import com.jeidorf.tokenledger.mobile.R
@@ -98,7 +99,12 @@ internal fun V2AmbientGlance(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "${LocalContext.current.resources.getString(state.query.range.labelRes)} · $tokenModeWord TOKEN · 更新 ${ambientUpdatedTime(state, LocalContext.current.resources)}",
+                stringResource(
+                    R.string.ambient_glance_caption,
+                    stringResource(state.query.range.labelRes),
+                    tokenModeWord,
+                    ambientUpdatedTime(state, LocalContext.current.resources)
+                ),
                 color = palette.faint,
                 fontSize = (heroDp * 0.085f).coerceIn(10f, 18f).sp,
                 fontWeight = FontWeight.Bold,

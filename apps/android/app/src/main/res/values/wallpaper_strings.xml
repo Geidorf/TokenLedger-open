@@ -2,4 +2,6 @@
 <resources>
     <string name="routing_wallpaper_label">TokenLedger · 实时路由</string>
     <string name="routing_wallpaper_description">在锁屏上显示电脑端网关的实时路由：请求从 Agent 经网关流向供应商，失败切换逐跳可见。需要在电脑端打开「把实时路由同步到手机」，延迟几秒到一分钟。</string>
+    <string name="routing_wallpaper_not_configured">这个版本没有配置云同步，无法显示实时路由</string>
+    <string name="routing_wallpaper_idle_hint">有请求时这里会实时流动</string>
 </resources>

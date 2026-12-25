@@ -21,10 +21,8 @@ internal fun V2MeAccount.status(res: Resources): String = when (kind) {
         } else {
             res.getString(R.string.me_account_status_signed_in)
         }
-    // 过期原因来自后端，是外部原文：原样显示，不翻译。
-    V2MeAccountKind.Expired -> detail.orEmpty()
     V2MeAccountKind.Restoring -> res.getString(R.string.me_account_status_restoring)
-    V2MeAccountKind.SignedOut -> res.getString(R.string.me_account_status_signed_out)
+    V2MeAccountKind.Expired, V2MeAccountKind.SignedOut -> res.getString(R.string.me_account_status_signed_out)
 }
 
 internal fun V2MeAgo.render(res: Resources): String = when (this) {

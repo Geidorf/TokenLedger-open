@@ -9,9 +9,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.jeidorf.tokenledger.mobile.widgetFixtures
+import com.jeidorf.tokenledger.mobile.resourceTexts
 
 class RoutingAccessibilityTest {
+    private val look = resourceTexts()
+
     private val flow = RoutingFlow(
         id = "f1",
         source = RoutingSourceId.External,
@@ -26,10 +28,10 @@ class RoutingAccessibilityTest {
     @Test
     fun `live announcement does not change while the visible age ticks`() {
         // 第一分钟里「N 秒前」每秒一变；播报区的内容只要变，TalkBack 就再念一遍。
-        val captions = (0L..90L).map { routingFooterCaption(flow, it * 1_000L, widgetFixtures()) }.toSet()
+        val captions = (0L..90L).map { routingFooterCaption(flow, it * 1_000L, look) }.toSet()
         var announced: RoutingAnnouncement? = null
         val announcements = (0L..90L).map {
-            nextRoutingAnnouncement(announced, flow, widgetFixtures()).also { next -> announced = next }.text
+            nextRoutingAnnouncement(announced, flow, look).also { next -> announced = next }.text
         }.toSet()
         assertTrue("visible caption keeps showing the age", captions.size > 50)
         assertEquals(1, announcements.size)
@@ -39,22 +41,22 @@ class RoutingAccessibilityTest {
 
     @Test
     fun `every new flow changes the announcement, even with the same description`() {
-        val first = nextRoutingAnnouncement(null, flow, widgetFixtures())
-        val twin = nextRoutingAnnouncement(first, flow.copy(id = "f2"), widgetFixtures())
+        val first = nextRoutingAnnouncement(null, flow, look)
+        val twin = nextRoutingAnnouncement(first, flow.copy(id = "f2"), look)
         assertNotEquals("same agent, target and outcome must still be announced", first.text, twin.text)
-        val third = nextRoutingAnnouncement(twin, flow.copy(id = "f3"), widgetFixtures())
+        val third = nextRoutingAnnouncement(twin, flow.copy(id = "f3"), look)
         assertNotEquals(twin.text, third.text)
-        val other = nextRoutingAnnouncement(third, flow.copy(id = "f4", agent = "codex"), widgetFixtures())
+        val other = nextRoutingAnnouncement(third, flow.copy(id = "f4", agent = "codex"), look)
         assertNotEquals(third.text, other.text)
-        assertEquals("", nextRoutingAnnouncement(other, null, widgetFixtures()).text)
+        assertEquals("", nextRoutingAnnouncement(other, null, look).text)
     }
 
     @Test
     fun `the same flow is announced again only when what it says changes`() {
         val inflight = flow.copy(phase = RoutingFlowPhase.Inflight, hops = listOf(RoutingHop("anthropic/sonnet", RoutingHopOutcome.Pending)))
-        val first = nextRoutingAnnouncement(null, inflight, widgetFixtures())
-        assertEquals(first, nextRoutingAnnouncement(first, inflight, widgetFixtures()))
-        assertNotEquals(first.text, nextRoutingAnnouncement(first, flow, widgetFixtures()).text)
+        val first = nextRoutingAnnouncement(null, inflight, look)
+        assertEquals(first, nextRoutingAnnouncement(first, inflight, look))
+        assertNotEquals(first.text, nextRoutingAnnouncement(first, flow, look).text)
     }
 
     @Test

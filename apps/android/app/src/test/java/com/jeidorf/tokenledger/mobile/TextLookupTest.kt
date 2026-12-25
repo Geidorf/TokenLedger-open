@@ -3,6 +3,8 @@ package com.jeidorf.tokenledger.mobile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import org.w3c.dom.Element
+import javax.xml.parsers.DocumentBuilderFactory
 
 class TextLookupTest {
     @Test
@@ -25,15 +27,44 @@ class TextLookupTest {
     }
 
     @Test
+    fun resourceTextsKeepTheSpacesThatQuotesProtect() {
+        assertEquals("最近：", resourceTexts().text(R.string.routing_footer_recent_prefix))
+        assertEquals("Recent: ", resourceTexts("values-en").text(R.string.routing_footer_recent_prefix))
+    }
+
+    @Test
     fun noArgumentTemplateIgnoresExtraArgs() {
         val lookup = MapTextLookup(mapOf(3 to "已完成"))
         assertEquals("已完成", lookup.text(3))
     }
 }
 
+/**
+ * 直接读 `res/` 里的句子：一句话要由好几条资源拼成，或要看英文说成什么样时用它，不在测试里再抄一份。
+ * [dir] 是 `values`（中文）或 `values-en`。
+ */
+internal fun resourceTexts(dir: String = "values"): TextLookup {
+    val ids = R.string::class.java.fields.filter { it.type == Int::class.javaPrimitiveType }.associate { it.name to it.getInt(null) }
+    val entries = listOf("strings.xml", "wallpaper_strings.xml").flatMap { file ->
+        val xml = sharedFixture("apps/android/app/src/main/res/$dir/$file")
+        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(xml.byteInputStream()).getElementsByTagName("string")
+        (0 until nodes.length).map { nodes.item(it) as Element }
+    }
+    return MapTextLookup(entries.associate { ids.getValue(it.getAttribute("name")) to resourceText(it.textContent) })
+}
+
+/** 与 aapt2 一样：首尾的空白去掉，整句用双引号包着的才留。 */
+private fun resourceText(raw: String): String {
+    val text = raw.trim()
+    val kept = if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) text.substring(1, text.length - 1) else text
+    return kept.replace("\\n", "\n").replace("\\'", "'").replace("\\\"", "\"")
+}
+
 /** 范围标签的测试替身（ADR-ARCH-302）：JVM 里拿不到真 `Resources`，句子显式写在这里。 */
 internal fun rangeFixtures(): TextLookup = MapTextLookup(
     mapOf(
+        R.string.list_name_separator to "、",
         R.string.range_today to "今日",
         R.string.range_week to "本周",
         R.string.range_month to "本月",
@@ -315,6 +346,7 @@ internal fun formattingFixtures(): TextLookup = MapTextLookup(
 /** 日历热力格与月摘要的测试替身（ADR-ARCH-326）。 */
 internal fun heatmapFixtures(): TextLookup = MapTextLookup(
     mapOf(
+        R.string.list_name_separator to "、",
         R.string.heatmap_metric_tokens to "有效 Token",
         R.string.heatmap_empty_tokens to "无消耗",
         R.string.heatmap_empty_requests to "无记录",
@@ -348,6 +380,7 @@ internal fun heatmapFixtures(): TextLookup = MapTextLookup(
 /** 快速设置磁贴的测试替身（ADR-ARCH-327）。 */
 internal fun tileFixtures(): TextLookup = MapTextLookup(
     mapOf(
+        R.string.a11y_list_separator to "，",
         R.string.tile_signed_out to "未登录",
         R.string.tile_signed_out_a11y to "未登录，点按打开 TokenLedger 登录",
         R.string.tile_today_cost to "今日 %1\$s",
@@ -392,6 +425,7 @@ internal fun tileFixtures(): TextLookup = MapTextLookup(
 /** 趋势表与滑动读屏的测试替身（ADR-ARCH-328）。 */
 internal fun trendFixtures(): TextLookup = MapTextLookup(
     mapOf(
+        R.string.a11y_list_separator to "，",
         R.string.common_unavailable to "不可得",
         R.string.trend_tokens_value to "%1\$s 有效 Token",
         R.string.trend_cost_value to "预估费用 %1\$s",
