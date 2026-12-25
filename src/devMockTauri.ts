@@ -1098,6 +1098,8 @@ export interface MockBehaviorProjectOptions {
    * and a filter fails with `project_dimension_unavailable`.
    */
   unreadable?: boolean;
+  /** The request's optional `sessionSort`; anything but `cost` ranks by tokens. */
+  sessionSort?: unknown;
 }
 
 // Browser preview uses the same mock ledger rows as the dashboard. The native
@@ -1251,7 +1253,10 @@ export function behaviorAnalysisForQuery(
   for (const session of sessions.values()) {
     if (session.place) totalsFor(session.place).sessionCount += 1;
   }
-  const orderedSessions = [...sessions.values()].sort((a, b) => b.tokens - a.tokens
+  const sessionSort = projectOptions.sessionSort === 'cost' ? 'cost' : 'tokens';
+  const byCost = (a: MockBehaviorSession, b: MockBehaviorSession) => (a.cost === null || b.cost === null
+    ? Number(a.cost === null) - Number(b.cost === null) : b.cost - a.cost);
+  const orderedSessions = [...sessions.values()].sort((a, b) => (sessionSort === 'cost' && byCost(a, b)) || b.tokens - a.tokens
     || compareMockCodeUnits(a.tool, b.tool) || compareMockCodeUnits(a.id, b.id));
   const requestSizes = [...modelSizes.entries()].map(([model, values]) => {
     const sorted = values.sort((a, b) => a - b);
@@ -1274,7 +1279,7 @@ export function behaviorAnalysisForQuery(
       timezone: query.timezone, recordCount: rows.length,
       firstRecordAt: oldestRow ? formatMockWallTimestamp(mockWallClock(new Date(oldestRow.timestamp), timeZone)) : null,
       lastRecordAt: newestRow ? formatMockWallTimestamp(mockWallClock(new Date(newestRow.timestamp), timeZone)) : null,
-      sessionLimit: 100, sessionsTruncated: orderedSessions.length > 100,
+      sessionLimit: 100, sessionsTruncated: orderedSessions.length > 100, sessionSort,
       rangeDayLimit: MOCK_BEHAVIOR_RANGE_DAY_LIMIT, rangeTruncated, ...(projectUnreadable ? {} : { projectDimension }) },
     summary: { tokens: inputTokens + outputTokens, inputTokens, outputTokens, cachedTokens,
       requests: rows.length, activeDays: activeDays.size, toolCount: tools.size,
@@ -2416,6 +2421,7 @@ export function installDevMockTauri() {
             index: projectState === 'unavailable' ? undefined : mockProjectIndex(projectState, ledger),
             projects: payload.projects,
             unreadable: projectState === 'unavailable',
+            sessionSort: payload.sessionSort,
           });
         } catch (cause) {
           // The native command rejects with the bare error code.
@@ -2490,13 +2496,14 @@ export function installDevMockTauri() {
       }
       case 'save_cloud_config':
         return { message: 'Supabase 配置已保存' };
-      case 'export_db_csv':
-        return { message: '已导出 CSV', path: 'dev/tokenledger-export.csv' };
       case 'export_usage_csv': {
-        const content = typeof payload.content === 'string' ? payload.content : '';
-        const rows = Math.max(0, content.split('\n').filter(Boolean).length - 1);
-        return { message: `已导出 ${rows} 条记录`, path: 'dev/tokenledger_requests.csv' };
+        const query = (payload.query ?? {}) as { range?: string; start?: string; end?: string };
+        const label = query.range === 'custom' ? `${query.start}_${query.end}` : query.range === 'all' ? 'all' : new Date().toLocaleDateString('sv');
+        const fileName = `tokenledger-records-${label}.csv`;
+        return { fileName, path: `/home/dev/Downloads/${fileName}`, records: 1240 };
       }
+      case 'reveal_exported_file':
+        return null;
       case 'reset_local_sync':
         return { message: '同步状态已重置' };
       case 'preview_cleanup_db':

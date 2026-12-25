@@ -26,7 +26,7 @@ function statsPropsFixture(overrides: Partial<UseStatsProps> = {}): UseStatsProp
     loadQuotaSyncStatus: vi.fn(async () => {}),
     loadSettings: vi.fn(async () => {}),
     activeTab: 'dashboard',
-    loadDetails: vi.fn(async () => {}),
+    refreshDetails: vi.fn(async () => {}),
     setDetailFilters: vi.fn(),
     setDetails: vi.fn(),
     setEntitySelection: vi.fn(),
@@ -215,7 +215,7 @@ describe('useStats quota-sync-updated', () => {
     const setCloudSetup = vi.fn();
     const refreshCloudStatus = vi.fn(async () => ({ configured: false, authenticated: false, email: '', userId: '' }));
     const loadDbInfo = vi.fn(async () => {});
-    const loadDetails = vi.fn(async () => {});
+    const refreshDetails = vi.fn(async () => {});
     const setDetailFilters = vi.fn();
     const setDetails = vi.fn();
     const setEntitySelection = vi.fn();
@@ -236,7 +236,7 @@ describe('useStats quota-sync-updated', () => {
       loadQuotaSyncStatus,
       loadSettings,
       activeTab: 'dashboard',
-      loadDetails,
+      refreshDetails,
       setDetailFilters,
       setDetails,
       setEntitySelection,
@@ -281,7 +281,7 @@ describe('useStats stats-updated（T10.159 P2-1）', () => {
       loadQuotaSyncStatus: vi.fn(async () => {}),
       loadSettings: vi.fn(async () => {}),
       activeTab: 'dashboard',
-      loadDetails: vi.fn(async () => {}),
+      refreshDetails: vi.fn(async () => {}),
       setDetailFilters: vi.fn(),
       setDetails: vi.fn(),
       setEntitySelection: vi.fn(),

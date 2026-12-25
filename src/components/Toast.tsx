@@ -21,7 +21,9 @@ const ICONS: Record<ToastType, typeof CheckCircle> = {
 
 const ALERT_TYPES: ToastType[] = ['error', 'warning'];
 
-export function toastAutoDismissMs(type: ToastType): number {
+/** 带按钮的提示多留一会儿，来得及点。 */
+export function toastAutoDismissMs({ type, action }: ToastMessage): number {
+  if (action) return 9000;
   return type === 'error' || type === 'warning' ? 6000 : 4200;
 }
 
@@ -121,6 +123,11 @@ export function Toast({ message, pendingCount = 0, onDismiss, onPauseChange }: T
     >
       <Icon className="toast-icon h-4 w-4" aria-hidden="true" />
       <span>{message.text}</span>
+      {message.action && (
+        <button type="button" className="toast-action" onClick={message.action.run}>
+          {message.action.label}
+        </button>
+      )}
       {pendingCount > 0 && (
         <span className="toast-pending" aria-label={t('ui.toastPending', { count: pendingCount })}>
           +{pendingCount}

@@ -117,6 +117,8 @@ interface QuotaProviderEnvelope {
 
 Claude 的 5h 与 7d 是两个规范角色，不把某个来源返回任意非空窗口解释成整个 Provider 完整。多个已授权本地来源同时存在时允许按角色补齐与仲裁：只考虑 `ok/stale` 窗口；同角色冲突按 status line、标准化第三方桥接、内置 PTY 的来源置信度依次选择，再比较窗口新鲜度、`observedAt` 与 `fetchedAt`。获胜窗口必须原样保留来源稳定键和时间，不能用本次仲裁时间刷新观测。Sonnet/Opus 等附加窗口独立保留，不得冒充规范 7d 角色。该规则只规范同一 v1 envelope 的生产与合并，不增加 wire 字段。
 
+本次读取失败、但仍有旧窗口可用时，返回值不得比本机保存的最近成功值更旧：Claude 按角色逐窗口比较 `observedAt` 取较新的，并补上缺少的角色；其余来源一次观测是一整份，整份比较。换上来的窗口标 `stale`、保留原 `observedAt`；只剩陈旧窗口时，envelope 与这些窗口的 `reasonCode` 是本次失败的真实原因，`observation_stale` 只用于没有任何来源出错、单纯过了新鲜期的情况。
+
 ## 4. Reason code 注册表
 
 下表是 v1 `QuotaProviderEnvelope.reasonCode` 与 `QuotaWindowSnapshot.reasonCode` 允许使用的完整注册表。Producer 不得把任意上游错误字符串塞入 `reasonCode`；新增 code 必须先在此登记、补 UI 本地化和跨端 fixture。因为字段本身可选且读者可安全忽略未知 code，增加已登记 code 可保持 schemaVersion 1；若新 code 改变状态或字段语义，则必须升级 schemaVersion。阶段为“预留”的 code 在本地化和 fixture 合入前不得由生产 Provider 发出。

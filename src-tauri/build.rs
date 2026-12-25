@@ -134,7 +134,7 @@ fn main() {
         "set_price_table_auto_update",
         "search_models_dev_prices",
         "get_db_info",
-        "export_db_csv",
+        "reveal_exported_file",
         "export_usage_csv",
         "preview_cleanup_db",
         "cleanup_db",

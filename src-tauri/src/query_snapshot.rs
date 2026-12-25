@@ -74,7 +74,7 @@ pub(crate) fn publish(
                 tx.execute_batch(
                     "CREATE TABLE query_out.gateway_rows AS
                         SELECT id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,
-                               timestamp,session_id,cost_usd,machine_id,provider,context,cache_write_known FROM temp.gw_rows;
+                               timestamp,session_id,cost_usd,machine_id,provider,context,cache_write_known,source,latency_ms FROM temp.gw_rows;
                      CREATE TABLE query_out.gateway_superseded AS SELECT id FROM temp.gw_superseded;",
                 )?;
             }

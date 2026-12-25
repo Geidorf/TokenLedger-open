@@ -192,7 +192,7 @@ const HOOK_PROPS: UseStatsProps = {
   loadQuotaSyncStatus: vi.fn(async () => {}),
   loadSettings: vi.fn(async () => {}),
   activeTab: 'dashboard',
-  loadDetails: vi.fn(async () => {}),
+  refreshDetails: vi.fn(async () => {}),
   setDetailFilters: vi.fn(),
   setDetails: vi.fn(),
   setEntitySelection: vi.fn(),

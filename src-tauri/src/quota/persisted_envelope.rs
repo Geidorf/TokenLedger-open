@@ -17,6 +17,7 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::claude::{claude_window_slot, parse_window_timestamp, sort_claude_windows};
 use super::codex_common::sanitize_plan_type;
 use super::provider_ids::is_api_organization;
 use super::types::{
@@ -24,10 +25,14 @@ use super::types::{
     QuotaWindowStatus,
 };
 use super::{
-    currency_fields_valid, format_timestamp, persistence_guard, CLAUDE_SEVEN_DAY_MAX_RESET_SECONDS,
-    LAST_GOOD_RETENTION, MAX_FUTURE_CLOCK_SKEW_SECONDS, MAX_PERSISTED_ENVELOPE_BYTES,
+    currency_fields_valid, format_timestamp, persistence_guard, CLAUDE_PROVIDER_ID,
+    CLAUDE_SEVEN_DAY_MAX_RESET_SECONDS, LAST_GOOD_RETENTION, MAX_FUTURE_CLOCK_SKEW_SECONDS,
+    MAX_PERSISTED_ENVELOPE_BYTES,
 };
 use crate::private_app_data::{atomic_write_private, read_bounded_private_file, SnapshotFailure};
+
+/// 只说明「这是旧值」，不是读取失败的原因。
+const OBSERVATION_STALE: &str = "observation_stale";
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -37,31 +42,104 @@ pub(super) struct PersistedEnvelope {
     pub(super) envelope: QuotaProviderEnvelope,
 }
 
+/// 把本次读取结果合成最终要显示的信封，并在读到直接观测时写回缓存。
+///
+/// `envelope.reason_code` 是本次读取的失败原因：没有原因就是读取成功，原样返回。
+/// 有原因时，信封里仍可能带着另一条来源留下的旧窗口，或一扇窗口也没有；两种情况都要与
+/// 已保存的最近成功值比 `observedAt`，只留较新的，显示出来的数字才不会倒退。
 pub(super) fn finalize_with_persisted_last_good(
     app_data_dir: &Path,
     file_name: &str,
     provider_id: &str,
-    envelope: QuotaProviderEnvelope,
+    mut envelope: QuotaProviderEnvelope,
     stale_action: fn(&str) -> Option<QuotaAction>,
     now: DateTime<Utc>,
 ) -> QuotaProviderEnvelope {
     let _persistence = persistence_guard();
+    let failure = envelope.reason_code.clone().or_else(|| {
+        (envelope.status != QuotaStatus::Ok).then(|| "source_temporarily_unavailable".to_string())
+    });
+    if let Some(reason_code) = failure {
+        for window in &mut envelope.windows {
+            if window.reason_code.as_deref() == Some(OBSERVATION_STALE) {
+                window.reason_code = Some(reason_code.clone());
+            }
+        }
+        if let Ok(last_good) = read_persisted_last_good(app_data_dir, file_name, provider_id, now) {
+            // 只是旧了、没有哪条来源出错时，没有需要用户处理的动作。
+            let action = (reason_code != OBSERVATION_STALE)
+                .then(|| stale_action(&reason_code))
+                .flatten();
+            let last_good = stale_from_last_good(&last_good, &reason_code, action, now);
+            envelope = keep_newest_windows(envelope, last_good);
+        }
+    }
     if is_direct_source_observation(&envelope) {
+        // 还有新鲜窗口：另一条来源的失败不影响整体可用，不往外带。
+        envelope.reason_code = None;
+        envelope.action = None;
         let _ = persist_last_good(app_data_dir, file_name, &envelope, now);
-        return envelope;
     }
-    if !envelope.windows.is_empty() {
-        return envelope;
+    envelope
+}
+
+/// `current` 与已标为陈旧的 `last_good` 之间取较新的观测；一样新时保留 `current`。
+///
+/// Claude 的两条来源各报各的窗口，逐个角色比较并补齐缺的角色。其余来源一次观测就是一整份，
+/// 不同读取方式的窗口编号也不能互相对应，所以整份取舍，避免同一额度出现两次。
+fn keep_newest_windows(
+    current: QuotaProviderEnvelope,
+    last_good: QuotaProviderEnvelope,
+) -> QuotaProviderEnvelope {
+    if current.windows.is_empty() {
+        return last_good;
     }
-    let reason_code = envelope
-        .reason_code
-        .as_deref()
-        .unwrap_or("source_temporarily_unavailable");
-    read_persisted_last_good(app_data_dir, file_name, provider_id, now)
-        .map(|last_good| {
-            stale_from_last_good(&last_good, reason_code, stale_action(reason_code), now)
-        })
-        .unwrap_or(envelope)
+    if current.provider_id != CLAUDE_PROVIDER_ID {
+        let observed_at = |envelope: &QuotaProviderEnvelope| {
+            envelope
+                .windows
+                .iter()
+                .filter_map(|window| parse_window_timestamp(&window.observed_at))
+                .max()
+        };
+        return if observed_at(&last_good) > observed_at(&current) {
+            last_good
+        } else {
+            current
+        };
+    }
+    let mut windows = current.windows;
+    for saved in last_good.windows {
+        let slot = claude_window_slot(&saved);
+        match windows
+            .iter_mut()
+            .find(|window| claude_window_slot(window) == slot)
+        {
+            Some(window) => {
+                if parse_window_timestamp(&saved.observed_at)
+                    > parse_window_timestamp(&window.observed_at)
+                {
+                    *window = saved;
+                }
+            }
+            None => windows.push(saved),
+        }
+    }
+    sort_claude_windows(&mut windows);
+    let any_fresh = windows
+        .iter()
+        .any(|window| window.status == QuotaWindowStatus::Ok);
+    QuotaProviderEnvelope {
+        status: if any_fresh {
+            QuotaStatus::Ok
+        } else {
+            QuotaStatus::Stale
+        },
+        reason_code: last_good.reason_code,
+        action: last_good.action,
+        windows,
+        ..current
+    }
 }
 
 /// 刚读取失败时改用上一次的好观测：窗口原样保留，状态与原因换成「陈旧」，动作由来源自己给。

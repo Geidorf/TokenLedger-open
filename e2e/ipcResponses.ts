@@ -9,6 +9,7 @@ import type { UsageDimensionsStatus } from '../src/components/settings/UsageDime
 import type {
   CoolingMember, GatewayStatus, LedgerRecord, PeerLiveSnapshot, RequestLogPage, RouteDecision, RoutingGroup,
 } from '../src/features/gateway/types';
+import type { UsageCsvFile } from '../src/hooks/usageCsvExport';
 import type { BudgetSettings, BudgetStatusReport } from '../src/utils/contracts/budget';
 
 /**
@@ -18,6 +19,7 @@ import type { BudgetSettings, BudgetStatusReport } from '../src/utils/contracts/
  * `npm run typecheck:e2e` 直接报错，而不是用例拿着旧形状的数据继续变绿。要覆盖新命令先在这里加一行。
  */
 export interface IpcResponses {
+  export_usage_csv: UsageCsvFile;
   gateway_recent_requests: LedgerRecord[];
   gateway_recent_route_decisions: RouteDecision[];
   gateway_request_log: RequestLogPage;

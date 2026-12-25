@@ -360,31 +360,20 @@ function breakdown(
   }];
 }
 
-function topSessions(behavior: BehaviorAnalysisResponse | null | undefined, limit: number, lang: Lang): { sessions: ReportSession[] | null; note: string | null } {
-  if (!behavior) return { sessions: null, note: null };
-  const sessions = [...behavior.sessions]
-    .map((session) => ({
-      id: session.id,
-      toolId: session.tool,
-      tool: toolDisplayName(session.tool),
-      model: session.topModel ?? null,
-      tokens: session.tokens,
-      requests: session.requests,
-      cost: knownCost(session.cost),
-      firstAt: session.firstAt ?? null,
-      lastAt: session.lastAt ?? null,
-    }))
-    // 费用可得的按费用排；费用不可得的排在后面按 Token 排，不当成 $0 混进前面。
-    .sort((left, right) => {
-      if (left.cost !== null && right.cost !== null && left.cost !== right.cost) return right.cost - left.cost;
-      if ((left.cost === null) !== (right.cost === null)) return left.cost === null ? 1 : -1;
-      return right.tokens - left.tokens || left.id.localeCompare(right.id) || left.toolId.localeCompare(right.toolId);
-    })
-    .slice(0, limit);
-  const note = behavior.meta.sessionsTruncated
-    ? t('periodReport.sessions.truncated', { limit: behavior.meta.sessionLimit }, lang)
-    : null;
-  return { sessions, note };
+/** 「最贵的会话」：读取时已按费用排好再截断（`sessionSort: 'cost'`），这里只取前几名。 */
+function topSessions(behavior: BehaviorAnalysisResponse | null | undefined, limit: number): ReportSession[] | null {
+  if (!behavior) return null;
+  return behavior.sessions.slice(0, limit).map((session) => ({
+    id: session.id,
+    toolId: session.tool,
+    tool: toolDisplayName(session.tool),
+    model: session.topModel ?? null,
+    tokens: session.tokens,
+    requests: session.requests,
+    cost: knownCost(session.cost),
+    firstAt: session.firstAt ?? null,
+    lastAt: session.lastAt ?? null,
+  }));
 }
 
 /** 额度页按来源挑窗口、起窗口名；报告沿用调用方给的同一套规则，缺省时用来源自带的名字。 */
@@ -542,7 +531,7 @@ export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
   // Sparse dates imply zero only when the daily series reconciles to the ledger.
   const daysComplete = days.reduce((sum, day) => sum + day.tokens, 0) === totals.effectiveTokens;
   const peakDay = !daysComplete ? null : days.reduce<ReportDay | null>((best, day) => (day.tokens > 0 && (!best || day.tokens > best.tokens) ? day : best), null);
-  const { sessions, note } = topSessions(scope === 'local' ? input.behavior : null, input.sessionLimit ?? 5, lang);
+  const sessions = topSessions(scope === 'local' ? input.behavior : null, input.sessionLimit ?? 5);
   const withoutHighlights: Omit<PeriodReport, 'highlights'> = {
     period,
     scope,
@@ -566,7 +555,7 @@ export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
       ? breakdown(current.providers, baseline?.providers ?? null, totals.effectiveTokens, (id) => id, limit, lang)
       : null,
     sessions,
-    sessionsNote: scope === 'local' ? note : t('periodReport.sessions.cloudNote', undefined, lang),
+    sessionsNote: scope === 'local' ? null : t('periodReport.sessions.cloudNote', undefined, lang),
     quotas: quotaRows(input.quotaProviders, now.getTime(), input.quotaLabels ?? DEFAULT_QUOTA_LABELS),
     budgets: budgetRows(input.budgetRules, period.kind, current, scope),
   };

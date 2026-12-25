@@ -1131,3 +1131,29 @@ describe('BehaviorAnalysisView 空状态', () => {
     expect(onScan).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('session ranking by cost', () => {
+  it('switches the metric, remembers it, and leads each row with the metric that ranked it', () => {
+    const view = (data: BehaviorAnalysisResponse) => (
+      <BehaviorAnalysisView data={data} loading={false} error={null} scope="local" range="today" customRange={null}
+        onRangeChange={noop} onRetry={noop} onViewLocal={noop} />
+    );
+    const data = buildData();
+    data.sessions = [
+      { id: 's1', tool: 'claude', tokens: 12_000, requests: 2, cost: 6.45 },
+      { id: 's2', tool: 'claude', tokens: 30_000, requests: 2, cost: null },
+    ];
+    const { rerender, container } = render(view(data));
+    const values = () => [...container.querySelectorAll('.behavior-rank-panel:last-child .behavior-rank-value')].map((cell) => cell.textContent);
+    expect(values()[0]).toContain('12.0K');
+    fireEvent.click(within(screen.getByRole('group', { name: '会话排序' })).getByRole('button', { name: '费用' }));
+    expect(screen.getByRole('button', { name: '费用' })).toHaveAttribute('aria-pressed', 'true');
+    expect(window.localStorage.getItem('tokenledger.sessionSort.v1')).toBe('"cost"');
+    // 旧结果仍按 Token 排，新结果到达后才换大字。
+    expect(values()[0]).toContain('12.0K');
+    rerender(view({ ...data, meta: { ...data.meta, sessionSort: 'cost' } }));
+    expect(values()[0]).toContain('6.45');
+    expect(values()[1]).toContain('不可得');
+    fireEvent.click(screen.getByRole('button', { name: 'Token' }));
+  });
+});

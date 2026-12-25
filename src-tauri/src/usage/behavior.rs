@@ -2,6 +2,7 @@
 //! （`project_index::behavior_view`，用户开启后才有数据）；本命令不写索引。
 //! 项目数据只出现在本命令的响应里，不进入 Stats v2、云同步或导出。
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -26,13 +27,45 @@ use crate::usage::{
 /// 聚合本机完整账本的行为分析数据。这里故意不复用 Stats v2 的 `history`
 /// 数组：该数组是给首页展示的 200 条样本，而行为分析必须覆盖查询区间内的
 /// 全部 token_logs 行。`projects` 是契约 v1.2 的可选项目筛选，`None` 与空数组
-/// 都表示不筛选。
+/// 都表示不筛选；`session_sort` 决定会话排行先按哪个指标排再截断。
 pub fn get_local_behavior_analysis_impl(
     app: &AppContext,
     query: LocalStatsQuery,
     projects: Option<&[String]>,
+    session_sort: SessionSort,
 ) -> Result<Value, String> {
-    local_behavior_analysis_at(app, query, projects, Local::now())
+    local_behavior_analysis_at(app, query, projects, session_sort, Local::now())
+}
+
+/// 会话排行按哪个指标取前若干名（契约 v1.4 的 `sessionSort`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionSort {
+    #[default]
+    Tokens,
+    Cost,
+}
+
+/// 会话排行的指标与名额：本机看板取 100 名，云端按天发布另有名额。
+#[derive(Clone, Copy)]
+pub(crate) struct SessionRanking {
+    pub(crate) sort: SessionSort,
+    pub(crate) limit: usize,
+}
+
+const LOCAL_SESSION_LIMIT: usize = 100;
+
+/// 排在前面的更大。按费用排时，费用不可得的会话排在已知费用之后，它们之间再按有效 Token。
+fn compare_sessions(sort: SessionSort, a: &BehaviorSession, b: &BehaviorSession) -> Ordering {
+    let by_tokens = b.tokens.cmp(&a.tokens);
+    match sort {
+        SessionSort::Tokens => by_tokens,
+        SessionSort::Cost => match (a.cost, b.cost) {
+            (Some(a_cost), Some(b_cost)) => b_cost.total_cmp(&a_cost),
+            (a_cost, b_cost) => b_cost.is_some().cmp(&a_cost.is_some()),
+        }
+        .then(by_tokens),
+    }
 }
 
 /// 不带项目筛选的入口，与只发 `query` 的旧客户端走同一路径（测试与性能基线沿用）。
@@ -42,13 +75,14 @@ pub(super) fn get_local_behavior_analysis_impl_at(
     raw_query: LocalStatsQuery,
     now: DateTime<Local>,
 ) -> Result<Value, String> {
-    local_behavior_analysis_at(app, raw_query, None, now)
+    local_behavior_analysis_at(app, raw_query, None, SessionSort::Tokens, now)
 }
 
 pub(super) fn local_behavior_analysis_at(
     app: &AppContext,
     raw_query: LocalStatsQuery,
     projects: Option<&[String]>,
+    session_sort: SessionSort,
     now: DateTime<Local>,
 ) -> Result<Value, String> {
     let query = NormalizedStatsQuery::from_query(raw_query)?;
@@ -114,7 +148,17 @@ pub(super) fn local_behavior_analysis_at(
     };
     let prices = load_prices(app);
     build_local_behavior_analysis(
-        rows, &query, &bounds, &window, &prices, zoned_now, &projects,
+        rows,
+        &query,
+        &bounds,
+        &window,
+        &prices,
+        zoned_now,
+        &projects,
+        SessionRanking {
+            sort: session_sort,
+            limit: LOCAL_SESSION_LIMIT,
+        },
     )
 }
 
@@ -728,23 +772,9 @@ pub(super) fn build_request_size_bins(values: &[i64]) -> Vec<Value> {
         .collect()
 }
 
-pub(super) fn build_local_behavior_analysis(
-    rows: Vec<StatRow>,
-    query: &NormalizedStatsQuery,
-    bounds: &QueryBounds,
-    window: &BehaviorWindow,
-    prices: &Value,
-    now: DateTime<Tz>,
-    projects: &BehaviorProjectScope<'_>,
-) -> Result<Value, String> {
-    build_local_behavior_analysis_with_limit::<100>(
-        rows, query, bounds, window, prices, now, projects,
-    )
-}
-
 /// 逐行累积行为分析的全部计数器。
 ///
-/// 这 17 个平行的 map 此前都摊在 `build_local_behavior_analysis_with_limit` 的开头，
+/// 这 17 个平行的 map 此前都摊在 `build_local_behavior_analysis` 的开头，
 /// 「一行记录要同时更新哪些东西」这条规则因此没有名字，也没有隔开的地方可以单独测。
 struct BehaviorAccumulator<'a> {
     total_tokens: i64,
@@ -869,7 +899,8 @@ impl<'a> BehaviorAccumulator<'a> {
     }
 }
 
-pub(crate) fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usize>(
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_local_behavior_analysis(
     rows: Vec<StatRow>,
     query: &NormalizedStatsQuery,
     bounds: &QueryBounds,
@@ -877,6 +908,7 @@ pub(crate) fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usiz
     prices: &Value,
     now: DateTime<Tz>,
     projects: &BehaviorProjectScope<'_>,
+    ranking: SessionRanking,
 ) -> Result<Value, String> {
     let first_record_at = rows
         .iter()
@@ -937,17 +969,16 @@ pub(crate) fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usiz
         }
     }
 
-    // Rank before serializing, using the limit of the destination.
+    // Rank by the requested metric first, then cut to the limit of the destination.
     let mut ranked_sessions: Vec<_> = acc.sessions.into_iter().collect();
     ranked_sessions.sort_by(|((a_tool, a_id), a), ((b_tool, b_id), b)| {
-        b.tokens
-            .cmp(&a.tokens)
+        compare_sessions(ranking.sort, a, b)
             .then_with(|| a_tool.cmp(b_tool))
             .then_with(|| a_id.cmp(b_id))
     });
     let session_count = ranked_sessions.len();
-    let sessions_truncated = session_count > SESSION_LIMIT;
-    ranked_sessions.truncate(SESSION_LIMIT);
+    let sessions_truncated = session_count > ranking.limit;
+    ranked_sessions.truncate(ranking.limit);
     let session_rows: Vec<_> = ranked_sessions
         .into_iter()
         .map(|((tool, id), session)| {
@@ -1042,7 +1073,8 @@ pub(crate) fn build_local_behavior_analysis_with_limit<const SESSION_LIMIT: usiz
             "recordCount": rows.len(),
             "firstRecordAt": first_record_at,
             "lastRecordAt": last_record_at,
-            "sessionLimit": SESSION_LIMIT,
+            "sessionLimit": ranking.limit,
+            "sessionSort": ranking.sort,
             "sessionsTruncated": sessions_truncated,
             "rangeDayLimit": MAX_CUSTOM_RANGE_DAYS,
             "rangeTruncated": window.truncated

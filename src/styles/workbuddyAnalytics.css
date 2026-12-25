@@ -46,6 +46,8 @@
    会话另有「逐轮分析」。列表左右各让出 8px，让行内填充与标题文字对齐；描边内收，避免被滚动容器裁掉。 */
 .behavior-rank-head { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem var(--space-1); margin-bottom:.4rem; }
 .behavior-rank-head > p { flex-basis:100%; }
+/* 排序切换靠右；窄时换到下一行。 */
+.behavior-rank-head > .tl-seg { margin-left:auto; }
 .behavior-rank-head h2 small { color:var(--color-text-tertiary); font-size:12px; font-weight:400; }
 .behavior-rank-caption { margin:0; color:var(--color-text-tertiary); font-size:12px; line-height:1.45; }
 .behavior-rank-note { margin:0; padding:.45rem .65rem; border-radius:var(--radius-button); background:var(--color-bg-subtle); color:var(--color-text-secondary); font-size:12px; line-height:1.5; }
@@ -73,7 +75,7 @@ button.behavior-rank-main:hover { background:var(--color-bg-hover-soft); }
 .behavior-rank-value { grid-area:value; justify-self:end; color:var(--color-text-primary); font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .behavior-rank-meta { grid-area:meta; min-width:0; color:var(--color-text-tertiary); font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
 .behavior-rank-aside { grid-area:aside; justify-self:end; align-self:start; color:var(--color-text-secondary); font-size:12px; line-height:1.4; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.behavior-rank-aside.is-unavailable { color:var(--color-text-tertiary); }
+.behavior-rank-value.is-unavailable, .behavior-rank-aside.is-unavailable { color:var(--color-text-tertiary); }
 .behavior-rank-go { grid-area:go; justify-self:end; color:var(--color-text-tertiary); }
 button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secondary); }
 .behavior-rank-action { display:inline-flex; justify-self:end; align-items:center; justify-content:center; gap:5px; min-width:44px; min-height:44px; margin-right:8px; padding:0 10px; border:0; border-radius:var(--radius-button); background:transparent; color:var(--color-text-secondary); font:inherit; font-size:12px; font-weight:var(--weight-label); white-space:nowrap; cursor:pointer; transition:background-color var(--motion-hover) var(--ease-out-quart), color var(--motion-hover) var(--ease-out-quart); }

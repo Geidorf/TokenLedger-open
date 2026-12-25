@@ -1,32 +1,37 @@
-//! 账本导出与数据库体检：CSV / JSON 的形状、逐行估价窗口、用量 CSV 落盘、库体积与空间回收。
+//! 用量记录导出与数据库体检：CSV / JSON 的形状、逐行估价、库体积。
 //!
-//! 这里自成一个领域：**把账本变成文件**，
-//! 不参与扫描、聚合或云端同步；唯一的输入是数据库连接与价格表，输出是正文或一份落盘文件。
+//! 设置页、明细页与命令行的导出都从这里出去，规则只有一份：
 //!
-//! 三条规则值得一屏看完：
-//!
-//! - **CSV 与 JSON 从同一份取值生成**（`LedgerExportRow`），否则两条导出会各自漂移；
-//! - **缺失的费用写空，不写 0**（GLB-01）：这一列会被逐行相加，0 会让合计看起来更便宜；
-//! - **用量 CSV 由前端给正文**，后端只负责写到固定文件名——路径不能由前端指定。
+//! - **列只在 [`EXPORT_COLUMNS`] 定义一次**，CSV 与 JSON 从同一份取值生成；
+//! - **行与明细列表同一套查询**（`append_stats_filters_with_entity` 加网关合并视图），
+//!   导出的条数与合计对得上界面；
+//! - **不可得写空，不写 0**（GLB-01）：这些列会被逐行相加；
+//! - 落到哪个目录、叫什么名字由 `export_files` 决定，前端给不了路径。
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
+use std::path::Path;
 
-use chrono::{DateTime, Local};
-use rusqlite::types::Value as SqlValue;
-use rusqlite::{params, Connection};
+use chrono::{DateTime, Local, Offset, TimeZone};
+use chrono_tz::Tz;
+use rusqlite::{params, params_from_iter, Connection};
 use serde_json::{json, Value};
 
 use crate::app_paths::AppContext;
 use crate::db;
 use crate::device_identity::for_db_or_unknown;
+use crate::export_files::PendingExport;
+use crate::gateway::ContextSize;
 use crate::pricing::{
     load_prices, load_prices_read_only, lookup_model_price_with_source, PriceSource,
 };
+use crate::usage::details::{normalize_local_details_query, open_details_connection};
 use crate::usage::price_memo::PriceMemo;
 use crate::usage::{
-    query_bounds, storage_boundary, storage_timestamp, DayStart, LocalStatsQuery,
-    NormalizedStatsQuery, StatRow,
+    append_stats_filters_with_entity, gateway_overlay, map_stat_row, query_bounds,
+    storage_timestamp, timestamp_in_timezone, DayStart, LocalStatsQuery, NormalizedStatsQuery,
+    QueryBounds, StatRow, UsageDetailsQuery, STAT_ROW_SELECT,
 };
 
 pub fn get_db_info_impl(app: &AppContext) -> Result<Value, String> {
@@ -81,84 +86,6 @@ pub fn get_db_info_impl(app: &AppContext) -> Result<Value, String> {
     }))
 }
 
-pub fn export_db_csv_impl(app: &AppContext) -> Result<Value, String> {
-    let db_path = app.db_path();
-    let app_dir = app.app_data_dir();
-    let export_path = app_dir.join("tokenledger_export.csv");
-
-    let conn = db::get_connection(&db_path).map_err(|e| e.to_string())?;
-    // 与本机看板同一张生效价格表：内置表 + 用户价格覆盖 + 自动发现的待核价项。
-    let (csv_content, count) = ledger_csv(&conn, &load_prices(app))?;
-
-    fs::write(&export_path, csv_content).map_err(|e| e.to_string())?;
-
-    Ok(json!({
-        "message": format!("成功导出 {} 条记录", count),
-        "path": export_path.to_string_lossy().to_string(),
-    }))
-}
-
-/// 请求明细 CSV 的上限：远大于逐页导出的条数上限，只用来挡住异常输入。
-const USAGE_CSV_MAX_BYTES: usize = 64 * 1024 * 1024;
-
-pub fn export_usage_csv_impl(app: &AppContext, content: &str) -> Result<Value, String> {
-    if content.len() > USAGE_CSV_MAX_BYTES {
-        return Err("导出内容过大，请缩小范围或筛选后再导出".to_string());
-    }
-    let rows = content.lines().count().saturating_sub(1);
-    let export_path = app.app_data_dir().join("tokenledger_requests.csv");
-    // 加 BOM，Excel 直接打开时中文模型名与设备名不乱码。
-    let mut body = String::with_capacity(content.len() + 3);
-    body.push('\u{feff}');
-    body.push_str(content);
-    fs::write(&export_path, body).map_err(|e| e.to_string())?;
-    Ok(json!({
-        "message": format!("已导出 {} 条记录", rows),
-        "path": export_path.to_string_lossy().to_string(),
-    }))
-}
-
-#[cfg(test)]
-mod export_usage_csv_tests {
-
-    use super::*;
-
-    fn temp_app(tag: &str) -> AppContext {
-        let path = std::env::temp_dir().join(format!(
-            "tokenledger_usage_csv_{tag}_{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&path);
-        AppContext::for_test(path)
-    }
-
-    #[test]
-    fn writes_fixed_file_with_bom_and_counts_rows() {
-        let app = temp_app("ok");
-        let result =
-            export_usage_csv_impl(&app, "time,tool\n2026-07-15,codex\n2026-07-15,claude\n")
-                .expect("export");
-        assert_eq!(result["message"], "已导出 2 条记录");
-        let written =
-            fs::read_to_string(app.app_data_dir().join("tokenledger_requests.csv")).expect("read");
-        assert!(written.starts_with('\u{feff}'));
-        assert_eq!(
-            written.trim_start_matches('\u{feff}').lines().next(),
-            Some("time,tool")
-        );
-    }
-
-    #[test]
-    fn rejects_oversized_content() {
-        let app = temp_app("big");
-        let content = "x".repeat(USAGE_CSV_MAX_BYTES + 1);
-        assert!(export_usage_csv_impl(&app, &content).is_err());
-        assert!(!app.app_data_dir().join("tokenledger_requests.csv").exists());
-    }
-}
-
-/// 导出 CSV 的正文与记录数。`prices` 只用于 `estimated_cost_usd`；由调用方传入，
-/// 测试可以换一张查不到价格的表。
 /// 导出 CSV 的单元格。型号、工具、会话 ID 来自别的程序写的日志，以 `=`、`+`、
 /// `-`、`@` 或制表符开头的值在表格软件里会被当成公式执行，所以前面加 `'`。
 pub(crate) fn csv_field(s: &str) -> String {
@@ -174,12 +101,9 @@ pub(crate) fn csv_field(s: &str) -> String {
     }
 }
 
-fn ledger_csv(conn: &Connection, prices: &Value) -> Result<(String, usize), String> {
-    ledger_csv_window(conn, prices, None)
-}
-
-/// 导出列（CSV 表头与 JSON 键同名）。桌面「导出 CSV」与命令行导出共用这一份。
-const LEDGER_EXPORT_COLUMNS: [&str; 16] = [
+/// 导出列：CSV 表头与 JSON 键同名同序。设置页、明细页与命令行共用这一份。
+/// 只在末尾追加；改名或挪位会弄坏别人的脚本，要写进 CHANGELOG 与 `docs/cli.md`。
+pub(crate) const EXPORT_COLUMNS: [&str; 31] = [
     "id",
     "tool",
     "model",
@@ -190,155 +114,433 @@ const LEDGER_EXPORT_COLUMNS: [&str; 16] = [
     "timestamp",
     "session_id",
     "unique_key",
-    "cost_usd",
+    "reported_cost_usd",
     "estimated_cost_usd",
     "machine_id",
     "sync_status",
     "cloud_user_id",
     "synced_at",
+    "timezone",
+    "cache_read_tokens",
+    "cache_hit_rate",
+    "provider",
+    "source",
+    "granularity",
+    "requests",
+    "usage_estimated",
+    "latency_ms",
+    "output_tokens_per_sec",
+    "context_system_bytes",
+    "context_tools_bytes",
+    "context_history_bytes",
+    "context_tool_results_bytes",
+    "context_attachments_bytes",
 ];
 
-/// 账本导出的一行，CSV 与 JSON 从同一份取值生成。
-struct LedgerExportRow {
-    log: StatRow,
-    unique_key: String,
-    sync_status: i32,
-    cloud_user_id: String,
-    synced_at: String,
-    estimated_cost_usd: Option<f64>,
+/// 一个单元格；`Empty` 是「不可得」，CSV 写空、JSON 写 `null`。
+enum Cell {
+    Empty,
+    Int(i64),
+    Number(f64),
+    Flag(bool),
+    Text(String),
 }
 
-/// 账本时间闭区间（存储格式的本地时间）；`None` 起点表示不设下限。
-type LedgerWindow = (Option<String>, String);
+impl From<Option<i64>> for Cell {
+    fn from(value: Option<i64>) -> Self {
+        value.map_or(Self::Empty, Self::Int)
+    }
+}
 
+impl From<Option<f64>> for Cell {
+    fn from(value: Option<f64>) -> Self {
+        value.map_or(Self::Empty, Self::Number)
+    }
+}
+
+impl From<Option<String>> for Cell {
+    fn from(value: Option<String>) -> Self {
+        value.map_or(Self::Empty, Self::Text)
+    }
+}
+
+impl Cell {
+    fn csv(&self) -> String {
+        match self {
+            Self::Empty => String::new(),
+            Self::Int(value) => value.to_string(),
+            // f64 的 Display 不用科学计数法。
+            Self::Number(value) => value.to_string(),
+            Self::Flag(value) => value.to_string(),
+            Self::Text(value) => csv_field(value),
+        }
+    }
+
+    /// 字符串原样输出，不加 CSV 的公式防护前缀。
+    fn json(self) -> Value {
+        match self {
+            Self::Empty => Value::Null,
+            Self::Int(value) => json!(value),
+            Self::Number(value) => json!(value),
+            Self::Flag(value) => json!(value),
+            Self::Text(value) => json!(value),
+        }
+    }
+}
+
+/// 导出的一行。本机账本与云端明细都先变成它，再由 [`Self::cells`] 按列序取值。
+#[derive(Default)]
+struct ExportRow {
+    id: Option<i64>,
+    tool: String,
+    model: String,
+    input_tokens: i64,
+    output_tokens: i64,
+    cached_tokens: i64,
+    cache_write_tokens: Option<i64>,
+    /// 只在读写拆分可证明时有值。
+    cache_read_tokens: Option<i64>,
+    /// `YYYY-MM-DD HH:MM:SS`，表格软件直接认成日期时间；属于哪个时区见 `timezone`。
+    timestamp: String,
+    timezone: String,
+    session_id: String,
+    unique_key: String,
+    reported_cost_usd: Option<f64>,
+    estimated_cost_usd: Option<f64>,
+    machine_id: String,
+    sync_status: Option<i64>,
+    cloud_user_id: String,
+    synced_at: String,
+    provider: Option<String>,
+    source: Option<String>,
+    granularity: String,
+    requests: i64,
+    usage_estimated: bool,
+    latency_ms: Option<i64>,
+    context: Option<ContextSize>,
+}
+
+fn rounded(value: f64, decimals: i32) -> f64 {
+    let scale = 10_f64.powi(decimals);
+    (value * scale).round() / scale
+}
+
+impl ExportRow {
+    fn cells(self) -> [Cell; EXPORT_COLUMNS.len()] {
+        let hit_rate = self.cache_read_tokens.and_then(|read| {
+            let total = self.input_tokens + read;
+            (total > 0).then(|| rounded(read as f64 / total as f64, 4))
+        });
+        let speed = self
+            .latency_ms
+            .filter(|latency| *latency > 0 && self.output_tokens > 0)
+            .map(|latency| rounded(self.output_tokens as f64 * 1000.0 / latency as f64, 2));
+        let context = |part: fn(&ContextSize) -> u64| {
+            Cell::from(
+                self.context
+                    .as_ref()
+                    .and_then(|context| i64::try_from(part(context)).ok()),
+            )
+        };
+        let contexts = [
+            context(|context| context.system_bytes),
+            context(|context| context.tools_bytes),
+            context(|context| context.history_bytes),
+            context(|context| context.tool_results_bytes),
+            context(|context| context.attachments_bytes),
+        ];
+        let [system, tools, history, tool_results, attachments] = contexts;
+        [
+            self.id.into(),
+            Cell::Text(self.tool),
+            Cell::Text(self.model),
+            Cell::Int(self.input_tokens),
+            Cell::Int(self.output_tokens),
+            Cell::Int(self.cached_tokens),
+            self.cache_write_tokens.into(),
+            Cell::Text(self.timestamp),
+            Cell::Text(self.session_id),
+            Cell::Text(self.unique_key),
+            self.reported_cost_usd.into(),
+            self.estimated_cost_usd.into(),
+            Cell::Text(self.machine_id),
+            self.sync_status.into(),
+            Cell::Text(self.cloud_user_id),
+            Cell::Text(self.synced_at),
+            Cell::Text(self.timezone),
+            self.cache_read_tokens.into(),
+            hit_rate.into(),
+            self.provider.into(),
+            self.source.into(),
+            Cell::Text(self.granularity),
+            Cell::Int(self.requests),
+            Cell::Flag(self.usage_estimated),
+            self.latency_ms.into(),
+            speed.into(),
+            system,
+            tools,
+            history,
+            tool_results,
+            attachments,
+        ]
+    }
+}
+
+/// 时间拆成钟面时刻与时区两列，时区形如 `UTC+08:00`。
+fn wall_clock<Z: TimeZone>(at: &DateTime<Z>) -> (String, String) {
+    let offset = at.offset().fix();
+    (storage_timestamp(at.naive_local()), format!("UTC{offset}"))
+}
+
+/// Token 用量是否为约数。与界面的 `isEstimatedLogItem`（`src/types.ts`）同一判断：
+/// 先看记录自带的来源说明，旧记录没有说明时才按工具推断。
+fn usage_is_estimated(tool: &str, cached: i64, provenance: Option<&str>) -> bool {
+    match provenance {
+        Some("reported") => false,
+        Some("estimated") => true,
+        _ => match tool.to_ascii_lowercase().as_str() {
+            "trae" => true,
+            "antigravity" => cached <= 0,
+            _ => false,
+        },
+    }
+}
+
+/// 逐行读出查询命中的记录，新的在前。`conn` 可以是桌面的统计连接，也可以是命令行的快照：
+/// 有合并视图时网关记录与它们替代的扫描记录按看板同一规则处理。
 fn for_each_ledger_row(
     conn: &Connection,
     prices: &Value,
-    window: Option<&LedgerWindow>,
-    mut visit: impl FnMut(LedgerExportRow),
+    query: &NormalizedStatsQuery,
+    bounds: &QueryBounds,
+    mut visit: impl FnMut(ExportRow) -> Result<(), String>,
 ) -> Result<usize, String> {
-    let mut sql = String::from("SELECT id, tool, model, input_tokens, output_tokens, cached_tokens, cache_write_tokens, timestamp, session_id, unique_key, cost_usd, machine_id, sync_status, cloud_user_id, synced_at, cache_write_known, usage_provenance FROM token_logs WHERE 1 = 1");
-    let mut values: Vec<SqlValue> = Vec::new();
-    if let Some((start, end)) = window {
-        if let Some(start) = start {
-            sql.push_str(" AND timestamp >= ?");
-            values.push(SqlValue::Text(start.clone()));
-        }
-        sql.push_str(" AND timestamp <= ?");
-        values.push(SqlValue::Text(end.clone()));
-    }
-    sql.push_str(" ORDER BY timestamp DESC");
+    let merged: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM temp.sqlite_master WHERE type = 'view' AND name = 'token_logs')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let gateway_columns = if merged {
+        "provider, source, latency_ms, context"
+    } else {
+        "NULL, NULL, NULL, NULL"
+    };
+    let mut sql = STAT_ROW_SELECT.replacen(
+        " FROM token_logs",
+        &format!(
+            ", unique_key, sync_status, cloud_user_id, synced_at, {gateway_columns} FROM token_logs"
+        ),
+        1,
+    );
+    let mut values = Vec::new();
+    append_stats_filters_with_entity(
+        &mut sql,
+        &mut values,
+        bounds.current_start.as_ref(),
+        &bounds.current_end,
+        query,
+        None,
+    );
+    sql.push_str(" ORDER BY timestamp DESC, id DESC");
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let mut rows = stmt
+        .query(params_from_iter(values))
+        .map_err(|e| e.to_string())?;
 
     let mut estimator = CsvCostEstimator::new(prices);
-    let mut rows = stmt
-        .query(rusqlite::params_from_iter(values))
-        .map_err(|e| e.to_string())?;
     let mut count = 0;
     while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-        // 看板汇总用的行结构，逐行估价才能直接复用 `PriceMemo::row_price`。
-        let log = StatRow {
-            pricing_timestamp: None,
-            id: row.get(0).unwrap_or(0),
-            tool: row.get(1).unwrap_or_default(),
-            model: row.get(2).unwrap_or_default(),
-            input_tokens: row.get(3).unwrap_or(0),
-            output_tokens: row.get(4).unwrap_or(0),
-            cached_tokens: row.get(5).unwrap_or(0),
-            cache_write_tokens: row.get(6).unwrap_or(0),
-            cache_write_known: row.get(15).unwrap_or(None),
-            usage_provenance: row.get(16).unwrap_or(None),
-            timestamp: row.get(7).unwrap_or_default(),
-            session_id: row.get(8).unwrap_or_default(),
-            // NULL 表示账本没存费用（看板读取时按价格表现算），导出写空而不是 0，
-            // 免得把「没存」读成「免费」（T10.154 D70，GLB-01）。
-            cost_usd: row.get(10).ok().flatten(),
-            machine_id: row.get(11).unwrap_or_default(),
-        };
-        let estimated_cost_usd = estimator.estimate(&log);
-        visit(LedgerExportRow {
-            log,
-            unique_key: row.get(9).unwrap_or_default(),
-            sync_status: row.get(12).unwrap_or(0),
-            cloud_user_id: row.get(13).unwrap_or_default(),
-            synced_at: row.get(14).unwrap_or_default(),
-            estimated_cost_usd,
-        });
+        let log = map_stat_row(row).map_err(|e| e.to_string())?;
+        let (timestamp, timezone) = wall_clock(&timestamp_in_timezone(&log.timestamp, query.tz)?);
+        let context: Option<String> = row.get(20).unwrap_or(None);
+        let split = log.cache_split_is_proven();
+        visit(ExportRow {
+            id: Some(log.id),
+            input_tokens: log.input_tokens,
+            output_tokens: log.output_tokens,
+            cached_tokens: log.cached_tokens,
+            cache_write_tokens: Some(log.cache_write_tokens),
+            cache_read_tokens: split.then(|| log.cache_read_tokens()),
+            timestamp,
+            timezone,
+            unique_key: row.get(13).unwrap_or_default(),
+            // NULL 表示来源没有报费用，写空而不是 0，免得读成「免费」（T10.154 D70，GLB-01）。
+            reported_cost_usd: log.cost_usd,
+            estimated_cost_usd: estimator.estimate(&log),
+            sync_status: row.get(14).unwrap_or(None),
+            cloud_user_id: row.get(15).unwrap_or_default(),
+            synced_at: row.get(16).unwrap_or_default(),
+            provider: row.get(17).unwrap_or(None),
+            source: if log.id < 0 {
+                row.get(18).unwrap_or(None)
+            } else {
+                Some("scan".to_string())
+            },
+            granularity: "request".to_string(),
+            requests: 1,
+            usage_estimated: usage_is_estimated(
+                &log.tool,
+                log.cached_tokens,
+                log.usage_provenance.as_deref(),
+            ),
+            latency_ms: row
+                .get::<_, Option<i64>>(19)
+                .unwrap_or(None)
+                .filter(|latency| *latency > 0),
+            context: context.and_then(|text| serde_json::from_str(&text).ok()),
+            tool: log.tool,
+            model: log.model,
+            session_id: log.session_id,
+            machine_id: log.machine_id,
+        })?;
         count += 1;
     }
     Ok(count)
 }
 
-fn ledger_csv_window(
-    conn: &Connection,
-    prices: &Value,
-    window: Option<&LedgerWindow>,
-) -> Result<(String, usize), String> {
-    let mut csv_content = LEDGER_EXPORT_COLUMNS.join(",");
-    csv_content.push('\n');
-    let esc = csv_field;
-    // 两个费用列同一数字格式；None 写空。
-    let usd = |cost: Option<f64>| cost.map(|cost| cost.to_string()).unwrap_or_default();
-    let count = for_each_ledger_row(conn, prices, window, |row| {
-        let log = &row.log;
-        csv_content.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-            log.id,
-            esc(&log.tool),
-            esc(&log.model),
-            log.input_tokens,
-            log.output_tokens,
-            log.cached_tokens,
-            log.cache_write_tokens,
-            esc(&log.timestamp),
-            esc(&log.session_id),
-            esc(&row.unique_key),
-            usd(log.cost_usd),
-            usd(row.estimated_cost_usd),
-            esc(&log.machine_id),
-            row.sync_status,
-            esc(&row.cloud_user_id),
-            esc(&row.synced_at)
-        ));
-    })?;
-    Ok((csv_content, count))
+/// 云端明细的一项变成导出行。云端只有按小时的汇总，没有账本自己的键、来源自报费用与同步状态。
+fn cloud_row(item: &Value, tz: Tz) -> ExportRow {
+    let text = |key: &str| item[key].as_str().unwrap_or_default().to_string();
+    let int = |key: &str| item[key].as_i64();
+    let cached = int("cachedTokens").unwrap_or(0);
+    let split = int("cacheReadTokens")
+        .zip(int("cacheWriteTokens"))
+        .filter(|(read, write)| *read >= 0 && *write >= 0 && read + write == cached);
+    let (timestamp, timezone) =
+        DateTime::parse_from_rfc3339(item["timestamp"].as_str().unwrap_or("")).map_or_else(
+            |_| (text("timestamp"), String::new()),
+            |at| wall_clock(&at.with_timezone(&tz)),
+        );
+    let tool = text("tool");
+    ExportRow {
+        id: int("id"),
+        model: text("model"),
+        input_tokens: int("inputTokens").unwrap_or(0),
+        output_tokens: int("outputTokens").unwrap_or(0),
+        cached_tokens: cached,
+        cache_write_tokens: int("cacheWriteTokens"),
+        cache_read_tokens: split.map(|(read, _)| read),
+        timestamp,
+        timezone,
+        session_id: text("sessionId"),
+        estimated_cost_usd: item["cost"].as_f64(),
+        machine_id: text("machineId"),
+        provider: item["provider"].as_str().map(str::to_string),
+        // 小时汇总可能混有网关与扫描记录：没写来源就留空，不猜。
+        source: item["source"].as_str().map(str::to_string),
+        granularity: item["granularity"].as_str().unwrap_or("hour").to_string(),
+        requests: int("requests").filter(|count| *count > 0).unwrap_or(1),
+        usage_estimated: usage_is_estimated(&tool, cached, item["usageProvenance"].as_str()),
+        tool,
+        ..ExportRow::default()
+    }
 }
 
-/// JSON 导出：与 CSV 同列同值，费用不可得写 `null`；字符串原样输出，不加 CSV 的公式防护前缀。
-fn ledger_json_window(
-    conn: &Connection,
-    prices: &Value,
-    window: Option<&LedgerWindow>,
-) -> Result<(Value, usize), String> {
-    let mut items = Vec::new();
-    let count = for_each_ledger_row(conn, prices, window, |row| {
-        let log = row.log;
-        let values = [
-            json!(log.id),
-            json!(log.tool),
-            json!(log.model),
-            json!(log.input_tokens),
-            json!(log.output_tokens),
-            json!(log.cached_tokens),
-            json!(log.cache_write_tokens),
-            json!(log.timestamp),
-            json!(log.session_id),
-            json!(row.unique_key),
-            json!(log.cost_usd),
-            json!(row.estimated_cost_usd),
-            json!(log.machine_id),
-            json!(row.sync_status),
-            json!(row.cloud_user_id),
-            json!(row.synced_at),
-        ];
-        let item: serde_json::Map<String, Value> = LEDGER_EXPORT_COLUMNS
-            .iter()
-            .map(|column| column.to_string())
-            .zip(values)
-            .collect();
-        items.push(Value::Object(item));
-    })?;
-    Ok((Value::Array(items), count))
+/// 逐行写出 CSV，不在内存里攒整份正文。
+struct CsvWriter<W: Write> {
+    out: W,
+}
+
+impl<W: Write> CsvWriter<W> {
+    fn start(mut out: W) -> Result<Self, String> {
+        writeln!(out, "{}", EXPORT_COLUMNS.join(",")).map_err(|e| e.to_string())?;
+        Ok(Self { out })
+    }
+
+    fn row(&mut self, row: ExportRow) -> Result<(), String> {
+        let line = row.cells().each_ref().map(Cell::csv).join(",");
+        writeln!(self.out, "{line}").map_err(|e| e.to_string())
+    }
+}
+
+/// 加在 CSV 文件开头，Excel 直接打开时中文不乱码。
+pub(crate) const CSV_BOM: &str = "\u{feff}";
+
+/// 文件名里的范围：`all`、单日或 `起_止`，日期是用户的一天。
+fn range_label(query: &NormalizedStatsQuery, bounds: &QueryBounds, day_start: DayStart) -> String {
+    let (start, end) = match (query.range.custom_bounds(), &bounds.current_start) {
+        (Some(dates), _) => dates,
+        (None, Some(start)) => (
+            day_start.day_of(start.naive_local()),
+            day_start.day_of(bounds.current_end.naive_local()),
+        ),
+        (None, None) => return "all".to_string(),
+    };
+    if start == end {
+        start.to_string()
+    } else {
+        format!("{start}_{end}")
+    }
+}
+
+fn saved_json(path: &Path, count: usize) -> Value {
+    json!({
+        "fileName": path.file_name().map(|name| name.to_string_lossy()),
+        "path": path.to_string_lossy(),
+        "records": count,
+    })
+}
+
+/// 本机记录导出成一份 CSV：`raw` 与明细列表发的是同一份查询，不分页、不限行数。
+/// 只读本机账本，与云端账号无关，导出途中扫描入库或切换账号都不影响它。
+pub(crate) fn export_local_usage_csv(
+    app: &AppContext,
+    raw: UsageDetailsQuery,
+) -> Result<Value, String> {
+    export_local_usage_csv_at(app, raw, Local::now())
+}
+
+pub(super) fn export_local_usage_csv_at(
+    app: &AppContext,
+    raw: UsageDetailsQuery,
+    now: DateTime<Local>,
+) -> Result<Value, String> {
+    let query = normalize_local_details_query(raw)?;
+    let day_start = DayStart::from_settings(app);
+    let bounds = query_bounds(query.range, now.with_timezone(&query.tz), day_start)?;
+    let db_path = app.db_path();
+    db::init_db(&db_path).map_err(|e| e.to_string())?;
+    // 与本机看板同一张生效价格表：内置表 + 用户价格覆盖 + 自动发现的待核价项。
+    let prices = load_prices(app);
+    let conn = open_details_connection(&db_path, &query)?;
+    let mut file = PendingExport::create(app)?;
+    file.write_all(CSV_BOM.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let mut csv = CsvWriter::start(&mut file)?;
+    let count = for_each_ledger_row(&conn, &prices, &query, &bounds, |row| csv.row(row))?;
+    let path = file.publish(&format!(
+        "tokenledger-records-{}",
+        range_label(&query, &bounds, day_start)
+    ))?;
+    Ok(saved_json(&path, count))
+}
+
+/// 云端明细（已取齐的全部页）写成与本机同列的 CSV。
+pub(crate) fn write_cloud_usage_csv(
+    app: &AppContext,
+    query: &NormalizedStatsQuery,
+    items: &[Value],
+) -> Result<Value, String> {
+    // 云端按日历日存取，不跟随每天的起始时刻。
+    let bounds = query_bounds(
+        query.range,
+        Local::now().with_timezone(&query.tz),
+        DayStart::CALENDAR,
+    )?;
+    let mut file = PendingExport::create(app)?;
+    file.write_all(CSV_BOM.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let mut csv = CsvWriter::start(&mut file)?;
+    for item in items {
+        csv.row(cloud_row(item, query.tz))?;
+    }
+    let path = file.publish(&format!(
+        "tokenledger-records-cloud-{}",
+        range_label(query, &bounds, DayStart::CALENDAR)
+    ))?;
+    Ok(saved_json(&path, items.len()))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -347,8 +549,8 @@ pub(crate) enum LedgerExportFormat {
     Json,
 }
 
-/// 命令行导出：`range` 为空时导出整本账本（与桌面「导出 CSV」相同），否则按看板同一套
-/// 时间窗（同一时区规则与闭区间）筛选。返回正文与记录数，写到哪里由调用方决定。
+/// 命令行导出：读桌面端发布的统计快照，行与列都和桌面导出相同；`range` 为空时是全部记录。
+/// 返回正文（不带 BOM）与记录数，写到哪里由调用方决定。
 pub(crate) fn export_ledger_impl(
     app: &AppContext,
     range: Option<LocalStatsQuery>,
@@ -363,30 +565,36 @@ pub(super) fn export_ledger_at(
     format: LedgerExportFormat,
     now: DateTime<Local>,
 ) -> Result<(String, usize), String> {
-    let window = match range {
-        Some(query) => {
-            let query = NormalizedStatsQuery::from_query(query)?;
-            let bounds = query_bounds(
-                query.range,
-                now.with_timezone(&query.tz),
-                DayStart::from_settings(app),
-            )?;
-            Some((
-                bounds
-                    .current_start
-                    .as_ref()
-                    .map(|start| storage_timestamp(storage_boundary(start))),
-                storage_timestamp(storage_boundary(&bounds.current_end)),
-            ))
-        }
-        None => None,
-    };
-    let (conn, _, _) = crate::query_snapshot::open(app.app_data_dir())?;
+    let query = NormalizedStatsQuery::from_query(range.unwrap_or_else(|| LocalStatsQuery {
+        range: "all".to_string(),
+        ..LocalStatsQuery::default()
+    }))?;
+    let bounds = query_bounds(
+        query.range,
+        now.with_timezone(&query.tz),
+        DayStart::from_settings(app),
+    )?;
+    let (conn, _, _) = gateway_overlay::open_query_connection(&app.existing_db_path())?;
     let prices = load_prices_read_only(app, &conn);
     match format {
-        LedgerExportFormat::Csv => ledger_csv_window(&conn, &prices, window.as_ref()),
+        LedgerExportFormat::Csv => {
+            let mut body = Vec::new();
+            let mut csv = CsvWriter::start(&mut body)?;
+            let count = for_each_ledger_row(&conn, &prices, &query, &bounds, |row| csv.row(row))?;
+            let text = String::from_utf8(body).map_err(|e| e.to_string())?;
+            Ok((text, count))
+        }
         LedgerExportFormat::Json => {
-            let (items, count) = ledger_json_window(&conn, &prices, window.as_ref())?;
+            let mut items = Vec::new();
+            let count = for_each_ledger_row(&conn, &prices, &query, &bounds, |row| {
+                let item: serde_json::Map<String, Value> = EXPORT_COLUMNS
+                    .iter()
+                    .map(|column| column.to_string())
+                    .zip(row.cells().map(Cell::json))
+                    .collect();
+                items.push(Value::Object(item));
+                Ok(())
+            })?;
             let text = serde_json::to_string_pretty(&items).map_err(|e| e.to_string())?;
             Ok((text, count))
         }
@@ -404,7 +612,7 @@ pub(super) fn export_ledger_at(
 ///
 /// 结果不是有限数时也写空（T10.196 评审 P3-1，root 决定 R-49）：账本存的金额是 ±∞
 /// （畸形来源数据，NaN 写进 SQLite 即成 NULL），或单价大到乘出溢出。总览对这类行和合计
-/// 本来就显示「不可得」，这一列又用于逐行相加，不写 `inf`；`cost_usd` 仍照账本原样。
+/// 本来就显示「不可得」，这一列又用于逐行相加，不写 `inf`；`reported_cost_usd` 仍照账本原样。
 /// 账本存的金额为负时同样写空、不计入求和（R-64，T10.205；改前是照抄负数，总览 KPI
 /// 合计把它算进去、明细逐行反而显示不可得，四处口径不一，见 T10.196 评审 O-1）：
 /// 判定统一在 `PriceMemo::row_price` 一处做（见 `stored_cost_or_unavailable`），
@@ -454,9 +662,43 @@ mod csv_export_tests {
     use crate::pricing::get_prices_impl;
     use crate::pricing::save_prices_impl;
     use crate::usage::get_local_stats_v2_impl_at;
+    use crate::usage::stats_perf_tests::fixed_now;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+    fn everything() -> UsageDetailsQuery {
+        UsageDetailsQuery {
+            range: "all".to_string(),
+            ..UsageDetailsQuery::default()
+        }
+    }
+
+    /// 导出并读回正文（去掉 BOM）。
+    fn export_text(app: &AppContext, query: UsageDetailsQuery) -> String {
+        let result = export_local_usage_csv_at(app, query, fixed_now()).expect("export csv");
+        let text = fs::read_to_string(result["path"].as_str().expect("export path"))
+            .expect("read exported csv");
+        text.strip_prefix(CSV_BOM)
+            .expect("the file starts with a BOM")
+            .to_string()
+    }
+
+    /// 同一批记录按给定价格表导出的正文，不落盘。
+    fn csv_with_prices(app: &AppContext, prices: &Value) -> String {
+        let query = normalize_local_details_query(everything()).unwrap();
+        let bounds = query_bounds(
+            query.range,
+            fixed_now().with_timezone(&query.tz),
+            DayStart::CALENDAR,
+        )
+        .unwrap();
+        let conn = open_details_connection(&app.db_path(), &query).unwrap();
+        let mut body = Vec::new();
+        let mut csv = CsvWriter::start(&mut body).unwrap();
+        for_each_ledger_row(&conn, prices, &query, &bounds, |row| csv.row(row)).unwrap();
+        String::from_utf8(body).unwrap()
+    }
 
     #[test]
     fn csv_export_leaves_unstored_cost_empty_instead_of_zero() {
@@ -483,9 +725,7 @@ mod csv_export_tests {
         }
         drop(conn);
 
-        let result = export_db_csv_impl(&app).expect("export csv");
-        let csv = fs::read_to_string(result["path"].as_str().expect("export path"))
-            .expect("read exported csv");
+        let csv = export_text(&app, everything());
         let cost_of = |key: &str| -> String {
             let line = csv
                 .lines()
@@ -493,12 +733,12 @@ mod csv_export_tests {
                 .expect("exported row");
             line.split(',')
                 .nth(10)
-                .expect("cost_usd column")
+                .expect("reported_cost_usd column")
                 .to_string()
         };
         // 列名不变；已知费用照旧写原值，账本没存的写空，真 0 仍写 0。
         assert!(csv.starts_with(
-            "id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,timestamp,session_id,unique_key,cost_usd,"
+            "id,tool,model,input_tokens,output_tokens,cached_tokens,cache_write_tokens,timestamp,session_id,unique_key,reported_cost_usd,"
         ));
         assert_eq!(cost_of("csv-priced"), "0.0125");
         assert_eq!(cost_of("csv-unpriced"), "");
@@ -556,12 +796,10 @@ mod csv_export_tests {
         }
 
         fn export(&self) -> String {
-            let result = export_db_csv_impl(&self.app).expect("export csv");
-            fs::read_to_string(result["path"].as_str().expect("export path"))
-                .expect("read exported csv")
+            export_text(&self.app, everything())
         }
 
-        /// 导出一次，按 `unique_key` 取 (`cost_usd`, `estimated_cost_usd`)。
+        /// 导出一次，按 `unique_key` 取 (`reported_cost_usd`, `estimated_cost_usd`)。
         fn exported_costs(&self) -> HashMap<String, (String, String)> {
             costs_by_key(&self.export())
         }
@@ -605,13 +843,13 @@ mod csv_export_tests {
             .unwrap_or_else(|| panic!("{name} column"))
     }
 
-    /// 每条记录的 (`cost_usd`, `estimated_cost_usd`)，按 `unique_key` 取；顺带核对列数。
+    /// 每条记录的 (`reported_cost_usd`, `estimated_cost_usd`)，按 `unique_key` 取；顺带核对列数。
     fn costs_by_key(text: &str) -> HashMap<String, (String, String)> {
         let records = csv_records(text);
         let header = &records[0];
         let (key, cost, estimate) = (
             column(header, "unique_key"),
-            column(header, "cost_usd"),
+            column(header, "reported_cost_usd"),
             column(header, "estimated_cost_usd"),
         );
         records[1..]
@@ -631,7 +869,7 @@ mod csv_export_tests {
     }
 
     #[test]
-    fn csv_export_puts_estimated_cost_right_after_cost_usd() {
+    fn csv_export_keeps_every_field_aligned_with_the_header() {
         let ledger = test_ledger("header");
         // 型号带逗号与引号：该字段加引号后，其余各列仍对齐。
         ledger.log(
@@ -642,27 +880,7 @@ mod csv_export_tests {
             None,
         );
         let records = csv_records(&ledger.export());
-        assert_eq!(
-            records[0],
-            [
-                "id",
-                "tool",
-                "model",
-                "input_tokens",
-                "output_tokens",
-                "cached_tokens",
-                "cache_write_tokens",
-                "timestamp",
-                "session_id",
-                "unique_key",
-                "cost_usd",
-                "estimated_cost_usd",
-                "machine_id",
-                "sync_status",
-                "cloud_user_id",
-                "synced_at",
-            ]
-        );
+        assert_eq!(records[0], EXPORT_COLUMNS);
         assert_eq!(records.len(), 2, "header plus one row");
         let row = &records[1];
         assert_eq!(row.len(), records[0].len());
@@ -750,6 +968,42 @@ mod csv_export_tests {
     }
 
     #[test]
+    fn cloud_rows_share_the_columns_and_leave_unknown_values_blank() {
+        let item = json!({
+            "id": 7, "tool": "codex", "model": "gpt-5", "inputTokens": 60, "outputTokens": 5,
+            "cachedTokens": 40, "cacheReadTokens": 40, "cacheWriteTokens": 0, "cost": null,
+            "timestamp": "2026-09-24T01:00:00+00:00", "machineId": "studio", "requests": 3,
+            "granularity": "hour"
+        });
+        let cells = cloud_row(&item, "Asia/Shanghai".parse().unwrap())
+            .cells()
+            .each_ref()
+            .map(Cell::csv);
+        let at = |name: &str| {
+            &cells[EXPORT_COLUMNS
+                .iter()
+                .position(|column| *column == name)
+                .unwrap()]
+        };
+        assert_eq!(at("timestamp"), "2026-09-24 09:00:00");
+        assert_eq!(at("timezone"), "UTC+08:00");
+        assert_eq!(
+            (at("granularity").as_str(), at("requests").as_str()),
+            ("hour", "3")
+        );
+        assert_eq!(at("cache_hit_rate"), "0.4");
+        for unknown in [
+            "reported_cost_usd",
+            "estimated_cost_usd",
+            "source",
+            "sync_status",
+            "latency_ms",
+        ] {
+            assert_eq!(at(unknown), "", "{unknown}");
+        }
+    }
+
+    #[test]
     fn csv_field_neutralizes_formula_prefixes() {
         assert_eq!(csv_field("gpt-5"), "gpt-5");
         assert_eq!(csv_field("a,b"), "\"a,b\"");
@@ -788,9 +1042,8 @@ mod csv_export_tests {
             );
         // 一张没有 `default`、也没有工具兜底键的表：Hermes 的表外型号查不到任何价格。
         let prices = json!({ "gpt-5": { "input": 1.25, "output": 10.0 } });
-        let conn = db::get_connection(&ledger.app.db_path()).expect("open test database");
-        let (text, count) = ledger_csv(&conn, &prices).expect("build csv");
-        assert_eq!(count, 3);
+        let text = csv_with_prices(&ledger.app, &prices);
+        assert_eq!(csv_records(&text).len(), 4, "header plus three rows");
         let costs = costs_by_key(&text);
         // 不可得写空，不写 0（GLB-01）；账本存了费用照样照抄。
         assert_eq!(costs["unpriced"], pair("", ""));
@@ -845,7 +1098,7 @@ mod csv_export_tests {
                 (0, 0),
                 Some(f64::NAN),
             )
-            // 负数不可得（R-64）：`cost_usd` 仍照账本原样，新列写空、不再照抄。
+            // 负数不可得（R-64）：`reported_cost_usd` 仍照账本原样，新列写空、不再照抄。
             .log(
                 "stored-negative",
                 ("opencode", "gpt-5"),
@@ -855,7 +1108,7 @@ mod csv_export_tests {
             );
         let prices = load_prices(&ledger.app);
         let costs = ledger.exported_costs();
-        // `cost_usd` 照账本原样（U-11 不改）；新列不写 `inf`，写空。
+        // `reported_cost_usd` 照账本原样（U-11 不改）；新列不写 `inf`，写空。
         assert_eq!(costs["stored-inf"], pair("inf", ""));
         assert_eq!(costs["stored-negative-inf"], pair("-inf", ""));
         assert_eq!(
@@ -896,8 +1149,7 @@ mod csv_export_tests {
             None,
         );
         let huge = json!({ "gpt-5": { "input": 1e308, "output": 1e308 } });
-        let conn = db::get_connection(&ledger.app.db_path()).expect("open test database");
-        let (text, _) = ledger_csv(&conn, &huge).expect("build csv");
+        let text = csv_with_prices(&ledger.app, &huge);
         assert_eq!(costs_by_key(&text)["overflow"], pair("", ""));
     }
 
@@ -978,7 +1230,7 @@ mod csv_export_tests {
     #[test]
     fn csv_estimated_costs_sum_to_the_local_dashboard_total() {
         use crate::usage::stats_perf_tests::{
-            bench_stats_query, build_synthetic_ledger, fixed_now, BenchScope,
+            bench_stats_query, build_synthetic_ledger, BenchScope,
         };
         // T10.167 的合成账本，带异常值：负的来源费用、写入大于合计的缓存拆分、空型号、
         // 自动发现的待核价型号与只能走工具兜底的型号。
@@ -988,12 +1240,10 @@ mod csv_export_tests {
         editor["claude-opus-4-8"]["input"] = json!(4.5);
         save_prices_impl(&ledger.app, editor).expect("save price override");
 
-        let result = export_db_csv_impl(&ledger.app).expect("export csv");
-        let text = fs::read_to_string(result["path"].as_str().expect("export path"))
-            .expect("read exported csv");
+        let text = export_text(&ledger.app, everything());
         let records = csv_records(&text);
         let (cost, estimate) = (
-            column(&records[0], "cost_usd"),
+            column(&records[0], "reported_cost_usd"),
             column(&records[0], "estimated_cost_usd"),
         );
         let rows = &records[1..];
@@ -1054,7 +1304,7 @@ mod csv_export_tests {
             (estimated_sum - dashboard_total).abs() <= 1e-9,
             "CSV estimated sum {estimated_sum} vs dashboard total {dashboard_total}"
         );
-        // 只加 `cost_usd` 对不上看板，这正是新列要补的缺口（T10.186 评审 P2-1）。
+        // 只加 `reported_cost_usd` 对不上看板，这正是新列要补的缺口（T10.186 评审 P2-1）。
         assert!(
             (stored_sum - dashboard_total).abs() > 1.0,
             "stored {stored_sum} vs dashboard {dashboard_total}"

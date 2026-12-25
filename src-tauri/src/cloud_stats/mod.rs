@@ -1,6 +1,7 @@
 //! 云端汇总：总览、明细、实体看板的 RPC，以及「本机 / 云端」统一入口。
 
 mod cached;
+mod export;
 mod queries;
 mod response;
 mod rpc;
@@ -12,7 +13,9 @@ pub(crate) use cached::{
 };
 pub(crate) use queries::{get_cloud_entity_dashboard_impl, get_cloud_usage_details_impl};
 pub(crate) use rpc::CloudRpcContext;
-pub(crate) use scoped::{get_entity_dashboard_for_scope, get_usage_details_for_scope};
+pub(crate) use scoped::{
+    export_usage_csv_for_scope, get_entity_dashboard_for_scope, get_usage_details_for_scope,
+};
 
 // 小组件与缓存节省的测试直接核对请求体、归类与后处理。
 #[cfg(test)]

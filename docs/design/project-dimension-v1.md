@@ -239,7 +239,7 @@ git 探测能把 91.3% 的 Codex 会话和 94.2% 的 Claude 日志归到仓库�
 4. Supabase `token_logs` 没有项目列；PostgREST 会拒绝未知列。任何为项目新增云端列的迁移都违反 D5②。
 
 新增的回归测试见 §7 的 G1–G3。另外两个会把数据带出本机的入口也要锁住：
-- CSV 导出 `export_db_csv_impl`（`:7449`，列清单在 `:7456`）不增加项目列。
+- CSV 导出（`usage/ledger_export.rs` 的 `EXPORT_COLUMNS`）不增加项目列。
 - 分享海报与 HTML 简报只接收 `StatsData`（DESIGN §4.7），不得引入行为分析的项目字段。
 
 ### 3.6 关闭：停止读取并清除

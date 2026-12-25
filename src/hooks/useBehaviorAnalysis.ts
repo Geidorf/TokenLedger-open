@@ -2,12 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { LocalizedText } from '../i18n/localizedText';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { BehaviorAnalysisResponse, CustomDateRange, DataScope, RangeKey } from '../types';
+import type { BehaviorAnalysisResponse, CustomDateRange, DataScope, RangeKey, SessionSort } from '../types';
 import { addCivilDays } from '../utils/civilDate';
 import { localDateKey, userDay } from '../utils/localDate';
 import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects';
 import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { reportError } from '../utils/reportError';
+import { useSessionSort } from './useSessionSort';
 
 /**
  * Debounce for background refreshes. One scan or sync can emit several
@@ -80,6 +81,7 @@ export function useBehaviorAnalysis({
   const [error, setError] = useState<LocalizedText | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [projectFilter, setProjectFilterState] = useState<string[]>([]);
+  const { sort: sessionSort } = useSessionSort();
   const requestId = useRef(0);
   // Query identity of the result currently held in `data`.
   const dataQueryKey = useRef<string | null>(null);
@@ -129,6 +131,7 @@ export function useBehaviorAnalysis({
       reset({ key: 'behavior.needDateRange' });
       return;
     }
+    // 会话排序不进查询身份：换排序只换排行，其余数字不变，旧结果留到新结果到达。
     const queryKey = JSON.stringify([range, bounds.start ?? null, bounds.end ?? null, bounds.byDayStart ?? false, timezone, dayStartHour, projectFilter]);
     if (dataQueryKey.current === queryKey) {
       setRefreshing(true);
@@ -150,7 +153,7 @@ export function useBehaviorAnalysis({
     const day = selectedZoneDay(timezone, new Date(), turnover);
     try {
       // v1.2 project fields are checked here; a broken project section is dropped whole.
-      const request: { query: Record<string, unknown>; projects?: string[] } = {
+      const request: { query: Record<string, unknown>; projects?: string[]; sessionSort?: SessionSort } = {
         query: {
           range,
           start: bounds.start ?? null,
@@ -166,6 +169,7 @@ export function useBehaviorAnalysis({
       };
       // 空筛选不带 `projects`，与旧客户端的请求形状相同。
       if (projectFilter.length > 0) request.projects = projectFilter;
+      if (sessionSort !== 'tokens') request.sessionSort = sessionSort;
       const response = parseBehaviorProjectFields(await invoke<BehaviorAnalysisResponse>('get_local_behavior_analysis', request));
       if (!isCurrentRequest(requestId, id)) return;
       dataQueryKey.current = queryKey;
@@ -184,7 +188,7 @@ export function useBehaviorAnalysis({
         backgroundRefresh.current?.settled();
       }
     }
-  }, [active, customRange, dayStartHour, projectFilter, range, scope, timezone]);
+  }, [active, customRange, dayStartHour, projectFilter, range, scope, sessionSort, timezone]);
 
   const reloadRef = useRef(reload);
   useEffect(() => { reloadRef.current = reload; }, [reload]);
