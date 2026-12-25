@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0]
+
 ### Added
 
 - The Gateway page status line shows how many requests the local gateway is handling against its limit ("In flight 2 / 8"). When the limit is reached it turns into a warning that says new requests get a 503.
@@ -36,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Android: the usage tab that lists individual records is now called "Records" (「明细」), the same name the desktop app uses; it was "Requests" (「请求」).
 - Changing a model's price now asks when it starts: "From today" (the default) keeps earlier amounts, "All history" recalculates them. Restoring defaults and removing a custom price follow the same choice; a first price for a model that had none still applies to all history. Settings shows the date a changed price started and lets you undo it or change the date. Later online price changes no longer alter the history of models you customised. Existing custom prices give the same amounts as before.
 - With the interface set to English, exported weekly/monthly reports and usage cards, the tray, system notifications, webhook alerts, action results, error messages and `tokenledger-cli` are now in English too. `tokenledger-cli` also takes `--lang zh|en`, and otherwise uses the app's language, then the system's. JSON field names and values are unchanged, but the readable sentences in `--json` output follow the language. MCP output and the desktop wallpaper stay in Chinese.
 - First launch no longer opens the setup guide as a dialog over the dashboard. On a computer with an empty ledger the app reads the local logs right away and the dashboard shows "Reading local logs…" in place, switching to the overview as soon as data arrives; the empty state with next steps appears only when that read finds nothing. The remaining setup steps (gateway, cloud sync, phone wallpaper) wait in the bottom-right "Get started n/4" chip, and the guide can still be opened from the chip or from Settings. While the ledger is still empty, the reading panel and the empty state carry a small 中文 / English switch.

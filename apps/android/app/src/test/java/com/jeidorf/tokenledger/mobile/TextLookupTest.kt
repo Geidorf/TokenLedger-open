@@ -477,7 +477,7 @@ internal fun navFixtures(): TextLookup = MapTextLookup(
         R.string.pane_trend to "趋势",
         R.string.pane_sources to "来源",
         R.string.pane_calendar to "日历",
-        R.string.pane_details to "请求",
+        R.string.pane_details to "明细",
         R.string.pane_sessions to "会话",
         R.string.action_view_trend to "查看趋势",
         R.string.widget_freshness_just_now to "刚刚",
