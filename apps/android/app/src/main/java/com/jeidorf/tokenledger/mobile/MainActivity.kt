@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,6 +152,7 @@ class MainActivity : ComponentActivity() {
             val configurationOrientation = LocalConfiguration.current.orientation
             val multiWindowMode = isInMultiWindowMode
             SystemBarsForAppearance(window, appearance)
+            LaunchedEffect(appearance) { keepLaunchWindowIn(appearance) }
             LaunchedEffect(forceLandscape, configurationOrientation, multiWindowMode) {
                 val targetOrientation = if (shouldLockSensorLandscape(forceLandscape, multiWindowMode)) {
                     ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -429,7 +431,8 @@ private fun LoginScreen(
     error: String?,
     onLogin: (String, String) -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    // 密码不进系统替应用存着的那份状态，转屏后要重打。
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     val passwordFocusRequester = remember { FocusRequester() }

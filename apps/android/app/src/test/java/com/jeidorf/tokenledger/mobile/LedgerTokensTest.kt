@@ -468,6 +468,25 @@ class LedgerTokensTest {
         assertTrue("styles.xml 不许再写色值字面量", !Regex("""#[0-9A-Fa-f]{6}""").containsMatchIn(styles))
     }
 
+    /** 选了浅色或墨水屏外观的人，下次打开先看到的那一屏也得是这个颜色，不然就是一闪。 */
+    @Test
+    fun launchThemesUseThePageOfTheChosenAppearance() {
+        val path = "src/main/res/values/launch_themes.xml"
+        val colors = readColorResources(path)
+        assertEquals(setOf("tl_paper_light", "tl_paper_eink"), colors.keys)
+        assertEquals(hex(LedgerPalettes.Light.page), colors.getValue("tl_paper_light"))
+        assertEquals(hex(LedgerPalettes.EInk.page), colors.getValue("tl_paper_eink"))
+        val themes = resourceFile(path).readText().split("<style ").drop(1)
+        assertEquals("浅色、墨水屏各一个启动主题", 2, themes.size)
+        themes.zip(listOf("Light" to "tl_paper_light", "EInk" to "tl_paper_eink")).forEach { (theme, expected) ->
+            val (name, color) = expected
+            assertTrue(theme.startsWith("""name="Theme.TokenLedger.$name""""))
+            listOf("android:windowBackground", "android:statusBarColor", "android:navigationBarColor").forEach { item ->
+                assertTrue("$name 的 $item", theme.contains("""name="$item">@color/$color<"""))
+            }
+        }
+    }
+
     // ---------------------------------------------------------------------
     // 工具身份色（§3.8，用户决定 V-Q6）
     // ---------------------------------------------------------------------

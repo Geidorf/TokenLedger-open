@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -217,8 +218,8 @@ internal fun V2ChoiceSection(
     onSelect: (String) -> Unit,
     allValue: String? = null
 ) {
-    var finding by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
+    var finding by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
     val choices = remember(options, search) { filterChoiceOptions(options, search) }
     // 标题与查找框算一格：查找框的上间距写在自己身上，展开和收起时下面的选项平滑让位，不跳一个间距。
     Column {

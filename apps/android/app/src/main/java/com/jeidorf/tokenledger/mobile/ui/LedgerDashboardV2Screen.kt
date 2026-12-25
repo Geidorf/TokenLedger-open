@@ -239,7 +239,7 @@ internal fun LedgerDashboardV2Screen(
     var insightPane by rememberSaveable { mutableStateOf(initialInsightPane) }
     var showSettings by rememberSaveable { mutableStateOf(initialSettingsVisible) }
     var showSharePoster by rememberSaveable { mutableStateOf(false) }
-    var filterSheet by remember { mutableStateOf<V2FilterSheet?>(null) }
+    var filterSheet by rememberSaveable { mutableStateOf<V2FilterSheet?>(null) }
     var showCustomRangeDialog by rememberSaveable { mutableStateOf(false) }
     var destinationScrolledUnder by remember { mutableStateOf(false) }
     var entityScrolledUnder by remember { mutableStateOf(false) }

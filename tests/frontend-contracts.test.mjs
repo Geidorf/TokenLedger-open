@@ -5889,6 +5889,8 @@ test('安卓的面板、按钮、选中态各只有一种样子：面板按按�
   const sheet = androidUiDeclaration('V2BottomSheet');
   assert.match(sheet, /rememberModalBottomSheetState\(skipPartiallyExpanded = true\)/u, '面板又会先停在半屏');
   assert.match(sheet, /if \(motion\) sheet\.hide\(\)\s*closed\(\)\s*then\(\)/u, '按按钮关闭面板时没有先收下去');
+  // 面板有自己的窗口，状态栏图标的深浅默认按系统而不是按应用外观挑。
+  assert.match(sheet, /SystemBarsForSheet\(palette\)/u, '面板打开时状态栏图标又会跟着系统深浅变');
   const screen = androidUiDeclaration('LedgerDashboardV2Screen');
   assert.match(screen, /V2BottomSheet\(palette, onClosed = \{ filterSheet = null \}\) \{ close ->[\s\S]*?onDone = \{ close \{ \} \}/u);
   assert.match(androidUiDeclaration('V2CalendarMonthPanel'), /onSelectDay = \{ date -> close \{ onSelectDay\(date\) \} \}/u);
@@ -5902,6 +5904,16 @@ test('安卓的面板、按钮、选中态各只有一种样子：面板按按�
 
   // 分段控件的选中只有一种颜色，不再由调用处传。
   assert.doesNotMatch(files.map(({ code }) => code).join('\n'), /\bactiveCont(?:ent|ainer)\b/u, '分段控件又在调用处另配选中色');
+});
+
+test('安卓启动窗口、窗口底色都跟着应用外观走，选了浅色的人打开时不先闪一屏深色', () => {
+  const main = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'MainActivity.kt')));
+  assert.match(main, /LaunchedEffect\(appearance\) \{ keepLaunchWindowIn\(appearance\) \}/u);
+  const store = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'AppearanceStore.kt')));
+  assert.match(store, /if \(Build\.VERSION\.SDK_INT < Build\.VERSION_CODES\.S\) return\s*splashScreen\.setSplashScreenTheme\(/u);
+  assert.match(store, /LedgerAppearance\.Light -> R\.style\.Theme_TokenLedger_Light\s*LedgerAppearance\.EInk -> R\.style\.Theme_TokenLedger_EInk/u);
+  const theme = withoutComments(readSource(path.join(ANDROID_MOBILE_DIR, 'ui', 'foundation', 'LedgerMaterialTheme.kt')));
+  assert.match(theme, /window\.setBackgroundDrawable\(ColorDrawable\(colors\.page\.toArgb\(\)\)\)/u);
 });
 
 test('安卓按下的水波纹跟着看得见的形状走：整张卡在裁切里面，分段在胶囊里面，墨水屏不扩散', () => {

@@ -288,11 +288,11 @@ private fun WidgetConfigureScreen(
     onCancel: () -> Unit
 ) {
     val context = LocalContext.current
-    var mode by remember { mutableStateOf(initialConfig.mode) }
-    var range by remember { mutableStateOf(initialConfig.range) }
-    var providerId by remember { mutableStateOf(initialConfig.providerId) }
-    var theme by remember { mutableStateOf(initialConfig.theme) }
-    var showRouting by remember { mutableStateOf(initialConfig.showRouting) }
+    var mode by rememberSaveable { mutableStateOf(initialConfig.mode) }
+    var range by rememberSaveable { mutableStateOf(initialConfig.range) }
+    var providerId by rememberSaveable { mutableStateOf(initialConfig.providerId) }
+    var theme by rememberSaveable { mutableStateOf(initialConfig.theme) }
+    var showRouting by rememberSaveable { mutableStateOf(initialConfig.showRouting) }
 
     val providers by produceState(initialValue = emptyList<ProviderOption>()) {
         value = loadProviderOptions(context.applicationContext)

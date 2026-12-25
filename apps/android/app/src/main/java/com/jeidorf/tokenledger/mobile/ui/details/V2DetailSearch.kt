@@ -21,7 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +65,9 @@ internal fun V2DetailSearch(
     granularity: String,
     onSearchChange: (String?) -> Unit
 ) {
-    var draft by remember(current) { mutableStateOf(current.orEmpty()) }
+    // 打了一半的词连同它对着的条件一起存着：滚出去再回来、转屏之后还在；条件在别处换了或清了，就按新的来。
+    var typed by rememberSaveable { mutableStateOf(current.orEmpty() to current) }
+    val draft = if (typed.second == current) typed.first else current.orEmpty()
     val focus = LocalFocusManager.current
     val res = LocalContext.current.resources
     val hint = res.getString(detailSearchHintRes(granularity))
@@ -73,7 +75,7 @@ internal fun V2DetailSearch(
     val enabled = clear || draft.isNotBlank()
     fun submit(query: String?) {
         focus.clearFocus()
-        draft = query.orEmpty()
+        typed = query.orEmpty() to current
         onSearchChange(query)
     }
     Row(
@@ -89,7 +91,7 @@ internal fun V2DetailSearch(
         Spacer(Modifier.width(LedgerSpace.sm))
         BasicTextField(
             value = draft,
-            onValueChange = { draft = it },
+            onValueChange = { typed = it to current },
             modifier = Modifier.weight(1f).semantics {
                 contentDescription = res.getString(R.string.detail_search_a11y)
             },

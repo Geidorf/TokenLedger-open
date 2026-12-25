@@ -42,6 +42,7 @@ internal fun V2BottomSheet(
         containerColor = container,
         contentColor = palette.text
     ) {
+        SystemBarsForSheet(palette)
         content { then ->
             if (closing?.isActive != true) {
                 closing = scope.launch {

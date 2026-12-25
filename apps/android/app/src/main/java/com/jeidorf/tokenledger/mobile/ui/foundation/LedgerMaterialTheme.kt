@@ -1,5 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.foundation
 
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -11,11 +12,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import android.view.View
 import android.view.Window
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.DialogWindowProvider
 import com.jeidorf.tokenledger.mobile.LedgerAppearance
 import com.jeidorf.tokenledger.mobile.LedgerFont
 import com.jeidorf.tokenledger.mobile.LedgerType
@@ -59,7 +63,8 @@ internal fun LedgerMaterialTheme(
 private const val EINK_PRESS_ALPHA = 0.12f
 
 /**
- * 按当前外观设置系统栏图标的深浅：状态栏与导航栏一起跟随主题。
+ * 按当前外观设置窗口：状态栏与导航栏图标的深浅、窗口底色一起跟随主题。
+ * 窗口底色在页面画出来之前、转屏和拖动分屏的那几帧会露出来。
  *
  * `MainActivity` 与 `WidgetConfigureActivity` 此前各写一份逐字相同的 `SideEffect` 块。
  * 这段必须与主题**同批**生效：漏掉一处，那块表面就会在深色主题下用浅色图标
@@ -71,12 +76,28 @@ private const val EINK_PRESS_ALPHA = 0.12f
 @Composable
 internal fun SystemBarsForAppearance(window: Window, appearance: LedgerAppearance) {
     val view = LocalView.current
+    val colors = LedgerPalettes.of(appearance)
     SideEffect {
-        val lightBars = appearance != LedgerAppearance.Dark
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = lightBars
-            isAppearanceLightNavigationBars = lightBars
-        }
+        window.matchSystemBars(view, colors)
+        window.setBackgroundDrawable(ColorDrawable(colors.page.toArgb()))
+    }
+}
+
+/**
+ * 底部面板有自己的窗口，M3 按**系统**的深浅给它挑状态栏图标的颜色。应用外观可以和系统不一样：
+ * 系统浅色、应用深色时，面板一开，状态栏上的时间和电量就黑得看不见。
+ */
+@Composable
+internal fun SystemBarsForSheet(palette: MobileV2Palette) {
+    val view = LocalView.current
+    val window = (view.parent as? DialogWindowProvider)?.window ?: return
+    SideEffect { window.matchSystemBars(view, palette.tokens) }
+}
+
+private fun Window.matchSystemBars(view: View, colors: LedgerColors) {
+    WindowCompat.getInsetsController(this, view).apply {
+        isAppearanceLightStatusBars = !colors.isDark
+        isAppearanceLightNavigationBars = !colors.isDark
     }
 }
 
