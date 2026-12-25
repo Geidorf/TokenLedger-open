@@ -54,10 +54,13 @@ pub fn is_loopback_host(host: &str) -> bool {
 pub fn classify(url: &Url, addresses: &[SocketAddr]) -> Result<Upstream, String> {
     let host = url
         .host_str()
-        .ok_or_else(|| "接口地址缺少主机名。".to_string())?;
-    let first = *addresses
-        .first()
-        .ok_or_else(|| "接口地址的域名没有解析到任何地址。".to_string())?;
+        .ok_or_else(|| msg!("接口地址缺少主机名。", "The API address has no host name."))?;
+    let first = *addresses.first().ok_or_else(|| {
+        msg!(
+            "接口地址的域名没有解析到任何地址。",
+            "The API address’s domain did not resolve to any address."
+        )
+    })?;
     let https = url.scheme() == "https";
     if is_loopback_host(host) {
         if addresses.iter().all(|addr| addr.ip().is_loopback()) {
@@ -66,10 +69,16 @@ pub fn classify(url: &Url, addresses: &[SocketAddr]) -> Result<Upstream, String>
                 fake_ip: false,
             });
         }
-        return Err("本机地址解析到了非本机网络，已拒绝。".to_string());
+        return Err(msg!(
+            "本机地址解析到了非本机网络，已拒绝。",
+            "The local address resolved to another network, so it was refused."
+        ));
     }
     if !https {
-        return Err("远程接口必须使用 HTTPS。".to_string());
+        return Err(msg!(
+            "远程接口必须使用 HTTPS。",
+            "Remote API addresses must use HTTPS."
+        ));
     }
     if addresses.iter().all(|addr| is_public(addr.ip())) {
         return Ok(Upstream {
@@ -83,23 +92,31 @@ pub fn classify(url: &Url, addresses: &[SocketAddr]) -> Result<Upstream, String>
             fake_ip: true,
         });
     }
-    Err("接口地址解析到了内网或保留网络，已拒绝。".to_string())
+    Err(msg!(
+        "接口地址解析到了内网或保留网络，已拒绝。",
+        "The API address resolved to a private or reserved network, so it was refused."
+    ))
 }
 
 pub async fn resolve(url: &Url) -> Result<Upstream, String> {
     let host = url
         .host_str()
-        .ok_or_else(|| "接口地址缺少主机名。".to_string())?;
+        .ok_or_else(|| msg!("接口地址缺少主机名。", "The API address has no host name."))?;
     let port = url
         .port_or_known_default()
-        .ok_or_else(|| "接口地址缺少端口。".to_string())?;
+        .ok_or_else(|| msg!("接口地址缺少端口。", "The API address has no port."))?;
     let lookup = host
         .trim_start_matches('[')
         .trim_end_matches(']')
         .to_string();
     let addresses: Vec<SocketAddr> = tokio::net::lookup_host((lookup.as_str(), port))
         .await
-        .map_err(|error| format!("解析接口地址失败：{error}"))?
+        .map_err(|error| {
+            msg!(
+                "解析接口地址失败：{error}",
+                "Could not resolve the API address: {error}"
+            )
+        })?
         .collect();
     classify(url, &addresses)
 }

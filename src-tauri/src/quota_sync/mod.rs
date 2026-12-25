@@ -241,13 +241,19 @@ pub(crate) async fn prepare_for_sign_out_with_config(
         .is_err()
     {
         return (
-            Some("本地额度同步停止状态未能安全保存，请修复本地存储后重试。".to_string()),
+            Some(msg!(
+                "本地额度同步停止状态未能安全保存，请修复本地存储后重试。",
+                "The stopped state of local quota sync could not be saved safely. Fix local storage and try again."
+            )),
             true,
         );
     }
     (
         cleanup_pending
-            .then(|| "本地额度同步停止状态未能安全保存，请修复本地存储后重试。".to_string()),
+            .then(|| msg!(
+                "本地额度同步停止状态未能安全保存，请修复本地存储后重试。",
+                "The stopped state of local quota sync could not be saved safely. Fix local storage and try again."
+            )),
         cleanup_pending,
     )
 }
@@ -597,7 +603,10 @@ async fn sync_quota_snapshots_impl_with_retry(
         }
         Err(QuotaRpcError::StaleEpoch) => {
             coordinator().finish(claim, Some("quota_sync_stale_epoch"));
-            Err("云端额度状态刚被另一台设备更新，请重试同步。".to_string())
+            Err(msg!(
+                "云端额度状态刚被另一台设备更新，请重试同步。",
+                "Another device just updated the cloud quota state. Sync again."
+            ))
         }
         Err(QuotaRpcError::InvalidEpoch) => {
             if stop_sync_locally_fail_closed(app, "quota_sync_binding_required") {
@@ -641,7 +650,10 @@ pub async fn delete_quota_snapshot_provider(
 ) -> Result<QuotaSyncStatus, String> {
     let app = app_state.inner().as_ref();
     if !valid_string(&provider_id, MAX_STABLE_ID_BYTES, false) {
-        return Err("Provider 标识不符合额度同步契约。".to_string());
+        return Err(msg!(
+            "Provider 标识不符合额度同步契约。",
+            "The provider ID does not fit the quota sync contract."
+        ));
     }
     let Some(claim) = coordinator().begin() else {
         return Ok(get_quota_snapshot_sync_status_impl(app));
@@ -719,8 +731,10 @@ pub async fn clear_quota_snapshots(
     let app = app_state.inner().as_ref();
     let Some(claim) = coordinator().begin() else {
         return Err(
-            "quota_sync_clear_busy: 另一项额度操作正在进行，本次清空尚未发送；请稍后重新确认。"
-                .to_string(),
+            msg!(
+                "quota_sync_clear_busy: 另一项额度操作正在进行，本次清空尚未发送；请稍后重新确认。",
+                "quota_sync_clear_busy: Another quota operation is running and this clear was not sent. Confirm again later."
+            ),
         );
     };
     let result = async {

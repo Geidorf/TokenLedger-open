@@ -34,7 +34,12 @@ pub fn supported() -> bool {
 pub fn status() -> Status {
     let result = OPERATION_LOCK
         .lock()
-        .map_err(|_| "无法读取登录启动状态，请重试。".to_string())
+        .map_err(|_| {
+            msg!(
+                "无法读取登录启动状态，请重试。",
+                "Could not read the launch-at-login status. Try again."
+            )
+        })
         .and_then(|_guard| platform::enabled());
     match result {
         Ok(enabled) => Status {
@@ -54,9 +59,12 @@ pub fn change_with_persistence<T>(
     enabled: bool,
     persist: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
-    let _guard = OPERATION_LOCK
-        .lock()
-        .map_err(|_| "登录启动操作暂不可用，请重试。".to_string())?;
+    let _guard = OPERATION_LOCK.lock().map_err(|_| {
+        msg!(
+            "登录启动操作暂不可用，请重试。",
+            "Launch at login cannot be changed right now. Try again."
+        )
+    })?;
     transact(&SystemBackend, enabled, persist)
 }
 
@@ -95,16 +103,23 @@ fn transact<B: Backend, T>(
     let result = (|| {
         backend.set_enabled(enabled)?;
         if backend.enabled()? != enabled {
-            return Err("系统未接受登录启动设置，请检查系统启动项权限。".to_string());
+            return Err(msg!(
+                "系统未接受登录启动设置，请检查系统启动项权限。",
+                "The system did not accept the launch-at-login setting. Check your system’s login item permissions."
+            ));
         }
         persist()
     })();
     match result {
         Ok(value) => Ok(value),
         Err(error) => match backend.restore(&snapshot) {
-            Ok(()) => Err(format!("{error} 已恢复原登录启动登记。")),
-            Err(_) => Err(format!(
-                "{error} 恢复原登录启动登记也失败，请在系统设置中核对后重试。"
+            Ok(()) => Err(msg!(
+                "{error} 已恢复原登录启动登记。",
+                "{error} The previous launch-at-login entry was restored."
+            )),
+            Err(_) => Err(msg!(
+                "{error} 恢复原登录启动登记也失败，请在系统设置中核对后重试。",
+                "{error} The previous launch-at-login entry could not be restored either. Check your system settings and try again."
             )),
         },
     }
@@ -116,7 +131,12 @@ pub fn sync_on_launch(saved_enabled: bool) {
     if saved_enabled {
         let result = OPERATION_LOCK
             .lock()
-            .map_err(|_| "登录启动状态暂不可用。".to_string())
+            .map_err(|_| {
+                msg!(
+                    "登录启动状态暂不可用。",
+                    "The launch-at-login status is not available right now."
+                )
+            })
             .and_then(|_guard| linux::refresh_existing());
         if let Err(error) = result {
             log::warn!("登录启动位置更新失败：{error}");
@@ -130,14 +150,23 @@ pub fn sync_on_launch(saved_enabled: bool) {
 fn entry_location(path: &std::path::Path) -> Result<(&std::path::Path, &str), String> {
     path.parent()
         .zip(path.file_name().and_then(|name| name.to_str()))
-        .ok_or_else(|| "无法定位本应用的登录启动条目。".to_string())
+        .ok_or_else(|| {
+            msg!(
+                "无法定位本应用的登录启动条目。",
+                "Could not locate this app’s launch-at-login entry."
+            )
+        })
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
 fn read_entry_file(path: &std::path::Path) -> Result<Option<Vec<u8>>, String> {
     let (directory, name) = entry_location(path)?;
-    crate::private_app_data::read_private_app_data_file(directory, name, 64 * 1024)
-        .map_err(|_| "无法读取登录启动条目，请检查文件权限与格式。".to_string())
+    crate::private_app_data::read_private_app_data_file(directory, name, 64 * 1024).map_err(|_| {
+        msg!(
+            "无法读取登录启动条目，请检查文件权限与格式。",
+            "Could not read the launch-at-login entry. Check the file’s permissions and format."
+        )
+    })
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
@@ -152,20 +181,31 @@ fn replace_entry_file(path: &std::path::Path, bytes: Option<&[u8]>) -> Result<()
         Some(bytes) => crate::private_app_data::write_private_app_data_file(directory, name, bytes),
         None => crate::private_app_data::remove_private_app_data_file_checked(directory, name),
     }
-    .map_err(|_| "无法更新登录启动条目，请检查文件权限。".to_string())
+    .map_err(|_| {
+        msg!(
+            "无法更新登录启动条目，请检查文件权限。",
+            "Could not update the launch-at-login entry. Check the file’s permissions."
+        )
+    })
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod platform {
     pub struct Snapshot;
     pub fn snapshot() -> Result<Snapshot, String> {
-        Err("此平台暂不支持应用内登录启动。".to_string())
+        Err(msg!(
+            "此平台暂不支持应用内登录启动。",
+            "Launch at login cannot be set from the app on this platform."
+        ))
     }
     pub fn enabled() -> Result<bool, String> {
         Ok(false)
     }
     pub fn set_enabled(_: bool) -> Result<(), String> {
-        Err("此平台暂不支持应用内登录启动。".to_string())
+        Err(msg!(
+            "此平台暂不支持应用内登录启动。",
+            "Launch at login cannot be set from the app on this platform."
+        ))
     }
     pub fn restore(_: &Snapshot) -> Result<(), String> {
         Ok(())

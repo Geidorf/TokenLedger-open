@@ -20,6 +20,11 @@ use main_window::{hide_main_window_to_tray, show_main_window_from_tray};
 use settings::AppSettings;
 use widget_window::{DesktopWidgetState, WidgetPopoverState};
 
+// 其余模块要用它的 `msg!` 与 `pick!`，所以排在最前。
+#[macro_use]
+mod language;
+mod language_file;
+
 mod account_sign_out;
 mod alert_delivery;
 mod alert_state;
@@ -106,7 +111,7 @@ fn report_fatal(message: &str) {
     {
         use windows::core::HSTRING;
         use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
-        let title = HSTRING::from("TokenLedger 启动失败");
+        let title = HSTRING::from(pick!("TokenLedger 启动失败", "TokenLedger could not start"));
         let body = HSTRING::from(message);
         unsafe {
             MessageBoxW(None, &body, &title, MB_OK | MB_ICONERROR);
@@ -195,6 +200,8 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
 
 pub fn run() {
     let app_ctx = Arc::new(AppContext::new());
+    // 启动失败的提示、托盘与通知都可能早于界面加载，先用上次记下的语言。
+    language::set_current(language_file::saved(app_ctx.app_data_dir()).unwrap_or_default());
     let db_path = app_ctx.db_path();
     // 单实例插件要到 Builder 才注册。升级后的首次启动会在 init_db 里做迁移，
     // 这时第二次启动如果直接打开账本，会在实例门出现之前撞上写锁。
@@ -207,8 +214,9 @@ pub fn run() {
         Ok(()) => false,
         Err(error) if local_backup::health::is_corruption(&error) => {
             if let Err(e) = local_backup::health::schedule_rebuild(&app_ctx, true) {
-                report_fatal(&format!(
+                report_fatal(&msg!(
                     "数据库已损坏，且无法安排修复: {e}\n路径: {db_path}",
+                    "The database is damaged and a repair could not be scheduled: {e}\nPath: {db_path}",
                     db_path = db_path.display()
                 ));
                 return;
@@ -297,8 +305,9 @@ pub fn run() {
                 local_backup::health::run_pending(&ctx, &db_path);
                 if ledger_rebuild_deferred {
                     if let Err(e) = db::init_db(&db_path) {
-                        report_fatal(&format!(
+                        report_fatal(&msg!(
                             "数据库已损坏，自动修复后仍无法打开: {e}\n路径: {db_path}",
+                            "The database is damaged and still cannot be opened after automatic repair: {e}\nPath: {db_path}",
                             db_path = db_path.display()
                         ));
                         std::process::exit(1);
@@ -475,6 +484,7 @@ pub fn run() {
             commands::set_quota_experimental_plan,
             commands::get_settings,
             commands::save_settings,
+            commands::set_ui_language,
             quota_sync::get_quota_providers,
             quota::get_local_quota_providers,
             quota_sync::retry_quota_providers,

@@ -116,7 +116,10 @@ pub(super) fn validate_display_name(value: &str) -> Result<String, String> {
         || value.len() > MAX_DISPLAY_NAME_BYTES
         || value.chars().any(char::is_control)
     {
-        return Err("公司额度名称必须为 1 到 80 字节的可见文本。".to_string());
+        return Err(msg!(
+            "公司额度名称必须为 1 到 80 字节的可见文本。",
+            "The company quota name must be 1 to 80 bytes of visible text."
+        ));
     }
     Ok(value.to_string())
 }
@@ -124,18 +127,35 @@ pub(super) fn validate_display_name(value: &str) -> Result<String, String> {
 pub(super) fn normalize_endpoint_url(value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty() || value.len() > MAX_URL_BYTES {
-        return Err("额度接口地址为空或过长。".to_string());
+        return Err(msg!(
+            "额度接口地址为空或过长。",
+            "The quota API address is empty or too long."
+        ));
     }
-    let mut url = Url::parse(value).map_err(|_| "额度接口地址不是有效 URL。".to_string())?;
+    let mut url = Url::parse(value).map_err(|_| {
+        msg!(
+            "额度接口地址不是有效 URL。",
+            "The quota API address is not a valid URL."
+        )
+    })?;
     if !url.username().is_empty() || url.password().is_some() {
-        return Err("额度接口地址不能包含用户名或密码。".to_string());
+        return Err(msg!(
+            "额度接口地址不能包含用户名或密码。",
+            "The quota API address cannot contain a username or password."
+        ));
     }
     if url.query().is_some() || url.fragment().is_some() {
-        return Err("额度接口地址不能包含 query 或 fragment，API key 也不会写入 URL。".to_string());
+        return Err(msg!(
+            "额度接口地址不能包含 query 或 fragment，API key 也不会写入 URL。",
+            "The quota API address cannot contain a query or fragment, and the API key is never put in the URL."
+        ));
     }
-    let host = url
-        .host_str()
-        .ok_or_else(|| "额度接口地址缺少主机名。".to_string())?;
+    let host = url.host_str().ok_or_else(|| {
+        msg!(
+            "额度接口地址缺少主机名。",
+            "The quota API address has no host name."
+        )
+    })?;
     let loopback_http = url.scheme() == "http"
         && (host.eq_ignore_ascii_case("localhost")
             || host
@@ -143,7 +163,10 @@ pub(super) fn normalize_endpoint_url(value: &str) -> Result<String, String> {
                 .map(|address| address.is_loopback())
                 .unwrap_or(false));
     if url.scheme() != "https" && !loopback_http {
-        return Err("额度接口必须使用 HTTPS；仅本机 localhost 调试允许 HTTP。".to_string());
+        return Err(msg!(
+            "额度接口必须使用 HTTPS；仅本机 localhost 调试允许 HTTP。",
+            "The quota API must use HTTPS; HTTP is only allowed for localhost debugging on this computer."
+        ));
     }
     if url.path().is_empty() || url.path() == "/" {
         url.set_path(DEFAULT_QUOTA_PATH);
@@ -157,7 +180,10 @@ pub(super) fn validate_api_key(value: &str) -> Result<(), String> {
         || value.trim() != value
         || value.chars().any(char::is_control)
     {
-        return Err("API key 为空、过长，或包含首尾空白/控制字符。".to_string());
+        return Err(msg!(
+            "API key 为空、过长，或包含首尾空白/控制字符。",
+            "The API key is empty, too long, or has leading or trailing spaces or control characters."
+        ));
     }
     Ok(())
 }
@@ -171,7 +197,8 @@ pub(super) fn endpoint_origin(url: &str) -> Option<String> {
 
 pub(super) fn encode_bound_key(url: &str, key: &str) -> Result<String, String> {
     validate_api_key(key)?;
-    let origin = endpoint_origin(url).ok_or_else(|| "额度接口来源无效。".to_string())?;
+    let origin = endpoint_origin(url)
+        .ok_or_else(|| msg!("额度接口来源无效。", "The quota API’s origin is invalid."))?;
     let value = BoundApiKey {
         marker: BOUND_KEY_MARKER.to_string(),
         version: 1,
@@ -180,7 +207,12 @@ pub(super) fn encode_bound_key(url: &str, key: &str) -> Result<String, String> {
     };
     serde_json::to_string(&value)
         .map(|json| format!("{BOUND_KEY_PREFIX}{json}"))
-        .map_err(|_| "无法编码公司额度凭据。".to_string())
+        .map_err(|_| {
+            msg!(
+                "无法编码公司额度凭据。",
+                "Could not encode the company quota credential."
+            )
+        })
 }
 
 pub(super) fn decode_bound_key(raw: &str, url: &str) -> Option<String> {
@@ -197,17 +229,27 @@ pub(super) fn decode_bound_key(raw: &str, url: &str) -> Option<String> {
 
 pub(super) fn credential_entry(id: &str) -> Result<keyring::Entry, String> {
     if !valid_config_id(id) {
-        return Err("公司额度配置 ID 无效。".to_string());
+        return Err(msg!(
+            "公司额度配置 ID 无效。",
+            "The company quota ID is invalid."
+        ));
     }
-    keyring::Entry::new(KEYRING_SERVICE, &format!("{KEYRING_ACCOUNT_PREFIX}{id}"))
-        .map_err(|_| "无法访问系统安全存储。".to_string())
+    keyring::Entry::new(KEYRING_SERVICE, &format!("{KEYRING_ACCOUNT_PREFIX}{id}")).map_err(|_| {
+        msg!(
+            "无法访问系统安全存储。",
+            "Could not access the system’s secure storage."
+        )
+    })
 }
 
 pub(super) fn load_api_key(id: &str) -> Result<Option<String>, String> {
     match credential_entry(id)?.get_password() {
         Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err("无法读取系统安全存储中的公司 API key。".to_string()),
+        Err(_) => Err(msg!(
+            "无法读取系统安全存储中的公司 API key。",
+            "Could not read the company API key from the system’s secure storage."
+        )),
     }
 }
 
@@ -256,9 +298,12 @@ pub(super) fn load_api_key_for_read(id: &str, retry: bool) -> Result<Option<Stri
 }
 
 pub(super) fn store_api_key(id: &str, raw: &str) -> Result<(), String> {
-    credential_entry(id)?
-        .set_password(raw)
-        .map_err(|_| "无法把公司 API key 写入系统安全存储。".to_string())?;
+    credential_entry(id)?.set_password(raw).map_err(|_| {
+        msg!(
+            "无法把公司 API key 写入系统安全存储。",
+            "Could not write the company API key to the system’s secure storage."
+        )
+    })?;
     clear_keyring_read_failure(id);
     Ok(())
 }
@@ -266,7 +311,10 @@ pub(super) fn store_api_key(id: &str, raw: &str) -> Result<(), String> {
 pub(super) fn delete_api_key(id: &str) -> Result<(), String> {
     match credential_entry(id)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => Err("无法从系统安全存储删除公司 API key。".to_string()),
+        Err(_) => Err(msg!(
+            "无法从系统安全存储删除公司 API key。",
+            "Could not delete the company API key from the system’s secure storage."
+        )),
     }?;
     clear_keyring_read_failure(id);
     Ok(())
@@ -394,22 +442,36 @@ pub(super) fn upsert_custom_quota_endpoint_with_store_and_save(
         .as_deref()
         .map(|id| {
             if !valid_config_id(id) {
-                return Err("公司额度配置 ID 无效。".to_string());
+                return Err(msg!(
+                    "公司额度配置 ID 无效。",
+                    "The company quota ID is invalid."
+                ));
             }
             endpoints
                 .iter()
                 .position(|config| config.id == id)
-                .ok_or_else(|| "要更新的公司额度配置不存在。".to_string())
+                .ok_or_else(|| {
+                    msg!(
+                        "要更新的公司额度配置不存在。",
+                        "The company quota source to update does not exist."
+                    )
+                })
         })
         .transpose()?;
     if existing_index.is_none() && endpoints.len() >= MAX_ENDPOINTS {
-        return Err("最多可配置 5 个公司额度接口。".to_string());
+        return Err(msg!(
+            "最多可配置 5 个公司额度接口。",
+            "You can set up at most 5 company quota APIs."
+        ));
     }
     let id = existing_index
         .map(|index| endpoints[index].id.clone())
         .unwrap_or_else(|| generate_config_id(&display_name, &url));
     if endpoints.iter().any(|config| config.id == id) && existing_index.is_none() {
-        return Err("无法生成唯一的公司额度配置 ID，请重试。".to_string());
+        return Err(msg!(
+            "无法生成唯一的公司额度配置 ID，请重试。",
+            "Could not create a unique company quota ID. Try again."
+        ));
     }
 
     let replacement_key = input.api_key.as_deref();
@@ -419,7 +481,10 @@ pub(super) fn upsert_custom_quota_endpoint_with_store_and_save(
         existing_index.is_some_and(|index| !same_endpoint_origin(&endpoints[index].url, &url));
     let previous_config = existing_index.map(|index| endpoints[index].clone());
     if origin_changed && input.enabled && replacement_key.is_none() {
-        return Err("额度接口来源已变更，请为新来源重新提供 API key。".to_string());
+        return Err(msg!(
+            "额度接口来源已变更，请为新来源重新提供 API key。",
+            "The quota API’s origin changed. Enter the API key for the new origin."
+        ));
     }
     let discard_old_key = origin_changed && replacement_key.is_none();
     let mut api_key_configured =
@@ -434,7 +499,10 @@ pub(super) fn upsert_custom_quota_endpoint_with_store_and_save(
         decode_bound_key(raw, previous_url)
     });
     if requires_key && replacement_key.is_none() && previous_key.is_none() {
-        return Err("公司额度旧凭据未绑定当前接口来源；请重新输入 API key。".to_string());
+        return Err(msg!(
+            "公司额度旧凭据未绑定当前接口来源；请重新输入 API key。",
+            "The old company quota credential is not tied to this API origin. Enter the API key again."
+        ));
     }
     if let Some(api_key) = replacement_key {
         credentials.store(&id, &encode_bound_key(&url, api_key)?)?;
@@ -464,7 +532,10 @@ pub(super) fn upsert_custom_quota_endpoint_with_store_and_save(
         if (key_will_change || discard_old_key)
             && restore_previous_key(credentials, &id, previous_raw.as_deref()).is_err()
         {
-            return Err("保存公司额度配置失败，且旧凭据无法恢复；请重新输入 API key。".to_string());
+            return Err(msg!(
+                "保存公司额度配置失败，且旧凭据无法恢复；请重新输入 API key。",
+                "Saving the company quota settings failed and the old credential could not be restored. Enter the API key again."
+            ));
         }
         return Err(error);
     }
@@ -497,19 +568,30 @@ pub(super) fn delete_custom_quota_endpoint_impl(
 ) -> Result<Vec<CustomQuotaEndpointView>, String> {
     let _mutation = lock_endpoint_mutations();
     if !valid_config_id(id) {
-        return Err("公司额度配置 ID 无效。".to_string());
+        return Err(msg!(
+            "公司额度配置 ID 无效。",
+            "The company quota ID is invalid."
+        ));
     }
     let mut endpoints = settings::load_settings_result(app)?.quota_custom_endpoints;
     let index = endpoints
         .iter()
         .position(|config| config.id == id)
-        .ok_or_else(|| "要删除的公司额度配置不存在。".to_string())?;
+        .ok_or_else(|| {
+            msg!(
+                "要删除的公司额度配置不存在。",
+                "The company quota source to delete does not exist."
+            )
+        })?;
     let previous_key = load_api_key_for_read(id, true)?;
     delete_api_key(id)?;
     let removed_config = endpoints.remove(index);
     if let Err(error) = settings::replace_custom_quota_endpoints(app, endpoints) {
         if restore_previous_key(&mut SystemCredentialStore, id, previous_key.as_deref()).is_err() {
-            return Err("删除公司额度配置失败，且旧凭据无法恢复；请重新输入 API key。".to_string());
+            return Err(msg!(
+                "删除公司额度配置失败，且旧凭据无法恢复；请重新输入 API key。",
+                "Deleting the company quota settings failed and the old credential could not be restored. Enter the API key again."
+            ));
         }
         return Err(error);
     }

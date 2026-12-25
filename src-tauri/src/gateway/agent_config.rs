@@ -37,7 +37,8 @@ use transaction::Change;
 use yaml::YamlDoc;
 
 pub const PROVIDER_ID: &str = "tokenledger";
-pub const PROVIDER_NAME: &str = "TokenLedger 网关";
+pub const PROVIDER_NAME: crate::language::Text =
+    crate::language::Text::new("TokenLedger 网关", "TokenLedger gateway");
 const BACKUP_ROOT: &str = "agent-backup-v1";
 const MANIFEST_FILE: &str = "manifest.json";
 
@@ -314,7 +315,7 @@ impl AgentConfig {
             .iter()
             .map(|file| file.path.display().to_string())
             .collect::<Vec<_>>()
-            .join("、")
+            .join(pick!("、", ", "))
     }
 
     fn snapshot(&self) -> Result<Snapshot, String> {
@@ -373,13 +374,17 @@ impl AgentConfig {
                     render(&mut doc, target)?;
                     let map = doc
                         .to_map()
-                        .map_err(|_| format!("写入后的 {name} 配置无法安全读回，未做改动。"))?;
+                        .map_err(|_| msg!(
+                            "写入后的 {name} 配置无法安全读回，未做改动。",
+                            "The {name} config could not be read back safely after writing. Nothing was changed."
+                        ))?;
                     (doc.serialize().into_bytes(), map)
                 }
             };
             if bytes.len() > MAX_CONFIG_BYTES {
-                return Err(format!(
+                return Err(msg!(
                     "写入后的 {} 配置超过 256KB，未做改动。",
+                    "The {} config would be larger than 256 KB. Nothing was changed.",
                     self.spec.name
                 ));
             }
@@ -427,18 +432,27 @@ impl AgentConfig {
         let present = transaction::read(&manifest_path)?.is_some();
         let manifest = self.load_manifest();
         if present && manifest.is_none() {
-            return Err("配置备份记录损坏或目标不匹配，已保留备份，未覆盖配置。".into());
+            return Err(msg!(
+                "配置备份记录损坏或目标不匹配，已保留备份，未覆盖配置。",
+                "The config backup record is damaged or belongs to another file. The backup was kept and the config was not overwritten."
+            ));
         }
         for i in 0..self.spec.files.len() {
             let backup = transaction::read(&self.backup_path(i))?;
             match &manifest {
                 Some(manifest) if manifest.files[i].original_existed => {
                     if version(backup.as_deref()) != manifest.files[i].original_version {
-                        return Err("配置备份缺失或已损坏，已保留现有文件，未覆盖配置。".into());
+                        return Err(msg!(
+                            "配置备份缺失或已损坏，已保留现有文件，未覆盖配置。",
+                            "The config backup is missing or damaged. The existing files were kept and the config was not overwritten."
+                        ));
                     }
                 }
                 _ if backup.is_some() => {
-                    return Err("发现未关联的配置备份，已保留备份，未覆盖配置。".into())
+                    return Err(msg!(
+                        "发现未关联的配置备份，已保留备份，未覆盖配置。",
+                        "Found a config backup that belongs to nothing. The backup was kept and the config was not overwritten."
+                    ))
                 }
                 _ => (),
             }
@@ -518,8 +532,9 @@ impl AgentConfig {
             .map(|text| (index, text))
         });
         let Some((index, moved)) = moved else {
-            return Err(format!(
+            return Err(msg!(
                 "没能在 {} 配置里定位网关地址，未做改动。",
+                "Could not find the gateway address in the {} config. Nothing was changed.",
                 self.spec.name
             ));
         };
@@ -613,8 +628,9 @@ impl AgentConfig {
         let snapshot = self.snapshot()?;
         let versions = snapshot.versions();
         if expected_version.is_some_and(|expected| expected != combined(&versions)) {
-            return Err(format!(
+            return Err(msg!(
                 "{} 配置在预览后被修改过，请重新预览。",
+                "The {} config changed after the preview. Preview it again.",
                 self.spec.name
             ));
         }
@@ -661,8 +677,9 @@ impl AgentConfig {
                 (Manifest { files, ..manifest }, false)
             }
             Some(_) => {
-                return Err(format!(
+                return Err(msg!(
                     "{} 配置恢复租约与当前配置冲突，已保留首次备份；请先恢复或处理外部修改。",
+                    "The {} config conflicts with its saved restore record. The first backup was kept; restore it or resolve the outside change first.",
                     self.spec.name
                 ))
             }
@@ -711,19 +728,25 @@ impl AgentConfig {
     pub fn restore(&self, force: bool) -> Result<AgentRestoreResult, String> {
         let _lock = transaction::lock();
         self.recover()?;
-        let manifest = self
-            .load_manifest()
-            .ok_or_else(|| format!("没有可恢复的 {} 配置备份。", self.spec.name))?;
+        let manifest = self.load_manifest().ok_or_else(|| {
+            msg!(
+                "没有可恢复的 {} 配置备份。",
+                "There is no {} config backup to restore.",
+                self.spec.name
+            )
+        })?;
         let snapshot = self.snapshot()?;
         let versions = snapshot.versions();
         if !self.all_ours(&manifest, &snapshot, &versions) && !force {
             return Err(match self.spec.managed {
-                Some(_) => format!(
+                Some(_) => msg!(
                     "{} 配置里由网关写入的项在接入后又被修改过，恢复会覆盖这些修改；确认后请选择强制恢复。",
+                    "The entries the gateway wrote to the {} config were changed after setup. Restoring would overwrite those changes; choose force restore if that is what you want.",
                     self.spec.name
                 ),
-                None => format!(
+                None => msg!(
                     "{} 配置在接入网关后又被修改过，恢复会丢掉这些修改；确认后请选择强制恢复。",
+                    "The {} config was changed after it was connected to the gateway. Restoring would lose those changes; choose force restore if that is what you want.",
                     self.spec.name
                 ),
             });
@@ -731,10 +754,19 @@ impl AgentConfig {
         let mut backups = Vec::new();
         for (index, entry) in manifest.files.iter().enumerate() {
             if entry.original_existed {
-                let bytes = fs::read(self.backup_path(index))
-                    .map_err(|error| format!("读取 {} 配置备份失败：{error}", self.spec.name))?;
+                let bytes = fs::read(self.backup_path(index)).map_err(|error| {
+                    msg!(
+                        "读取 {} 配置备份失败：{error}",
+                        "Could not read the {} config backup: {error}",
+                        self.spec.name
+                    )
+                })?;
                 if version(Some(&bytes)) != entry.original_version {
-                    return Err(format!("{} 配置备份已损坏，未做改动。", self.spec.name));
+                    return Err(msg!(
+                        "{} 配置备份已损坏，未做改动。",
+                        "The {} config backup is damaged. Nothing was changed.",
+                        self.spec.name
+                    ));
                 }
                 backups.push(Some(bytes));
             } else {
@@ -855,7 +887,12 @@ impl AgentConfig {
         let load = |bytes: &[u8]| parse_yaml(text(bytes, &file.path, name)?, &file.path, name);
         let mut doc = load(current.unwrap_or_default())?;
         let source = backup.map(load).transpose()?;
-        let refused = |reason: String| format!("恢复 {name} 配置时{reason}");
+        let refused = |reason: String| {
+            msg!(
+                "恢复 {name} 配置时{reason}",
+                "Restoring the {name} config: {reason}"
+            )
+        };
         for path in paths {
             let entry = match &source {
                 Some(source) => source.entry(path).map_err(refused)?,

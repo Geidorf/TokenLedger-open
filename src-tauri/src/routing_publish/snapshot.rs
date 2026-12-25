@@ -231,7 +231,7 @@ fn flows_from_gateway(feed: &RoutingFeed, device: &str) -> Vec<Flow> {
 fn via_or_external(model: &str) -> String {
     let model = clip(model, 128);
     if model.is_empty() {
-        "外部网关".to_string()
+        msg!("外部网关", "External gateway")
     } else {
         model
     }
@@ -326,13 +326,19 @@ pub(super) fn build_snapshot(
             sources.push(if feed.running {
                 json!({ "id": "tokenledger", "reachable": true })
             } else {
-                json!({ "id": "tokenledger", "reachable": false, "note": "网关未运行" })
+                json!({ "id": "tokenledger", "reachable": false, "note": pick!(
+                    "网关未运行",
+                    "Gateway not running"
+                ) })
             });
             flows.extend(flows_from_gateway(feed, device));
         }
         // The read error can name local paths; the note says only what failed.
         Err(_) => sources.push(
-            json!({ "id": "tokenledger", "reachable": false, "note": "读取网关路由记录失败" }),
+            json!({ "id": "tokenledger", "reachable": false, "note": pick!(
+                "读取网关路由记录失败",
+                "Could not read the gateway’s routing records"
+            ) }),
         ),
     }
     if let Some(live) = external {
@@ -341,7 +347,10 @@ pub(super) fn build_snapshot(
             sources.push(if live.reachable {
                 json!({ "id": "external", "reachable": true })
             } else {
-                json!({ "id": "external", "reachable": false, "note": "外部网关未运行" })
+                json!({ "id": "external", "reachable": false, "note": pick!(
+                    "外部网关未运行",
+                    "External gateway not running"
+                ) })
             });
             flows.extend(flows_from_external(live, device, now));
         }

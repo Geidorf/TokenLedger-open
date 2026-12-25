@@ -241,11 +241,21 @@ pub(crate) fn write_private_app_data_file(
 }
 
 pub(crate) fn private_app_data_path(dir: &Path, file: &str) -> Result<(PathBuf, PathBuf), String> {
-    secure_snapshot_path(dir, file, false).map_err(|_| "无法定位私有应用数据。".into())
+    secure_snapshot_path(dir, file, false).map_err(|_| {
+        msg!(
+            "无法定位私有应用数据。",
+            "Could not locate the private app data."
+        )
+    })
 }
 
 pub(crate) fn replace_private_app_data_file(source: &Path, target: &Path) -> Result<(), String> {
-    atomic_replace(source, target).map_err(|_| "无法发布私有应用数据。".into())
+    atomic_replace(source, target).map_err(|_| {
+        msg!(
+            "无法发布私有应用数据。",
+            "Could not publish the private app data."
+        )
+    })
 }
 
 pub(crate) fn read_private_app_data_file(

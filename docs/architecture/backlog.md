@@ -51,9 +51,8 @@
 | 类别 | 主要位置 | 处置 |
 |---|---|---|
 | 需产品拍板 | 安卓 `DailyQuote`、`WallpaperModel`、`RoutingWallpaperRenderer`；桌面原生壁纸 | 见下一节 |
-| 导出模板与海报 | `reportExport`、`periodReportExport`、`reportTheme` | 导出件固定中文，除非产品要改导出语言 |
 | 数据而非文案 | `settingsNavigation`（检索同义词）、安卓 `QuotaLabels` 与 `RoutingSnapshots`（要认出的上游标签） | 不翻译，翻掉就认不出来 |
-| 契约校验文案 | `src/utils/contracts/` | 带稳定错误码，供日志与开发看，不翻译 |
+| 契约校验文案 | `src/utils/contracts/` | 供日志与开发看，不翻译；英文界面遇到时由 `errorText` 换成英文原因加原文详情 |
 | 遗留与预览 | 安卓 `LedgerFormatting` 的兼容常量（ADR-ARCH-329）、预览夹具、开发期断言 | 不迁 |
 
 安卓改文案时两条容易踩的规则：资源首尾空白会被去掉，分隔符要留在整段模板里（ADR-ARCH-254）；

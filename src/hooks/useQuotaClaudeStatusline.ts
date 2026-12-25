@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
 import type { AgentBackup } from '../types';
+import { causeText } from '../utils/errorText';
 
 /** `get_claude_quota_setup` 的返回值。用来让设置页能直说「接没接上」。 */
 export interface ClaudeQuotaSetup {
@@ -103,7 +104,7 @@ export function useQuotaClaudeStatusline({ confirm }: UseQuotaClaudeStatuslinePr
     try {
       setClaudePreview(await invoke<ClaudeStatuslinePreview>('preview_claude_statusline_setup'));
     } catch (error) {
-      setClaudeSetupError(String(error));
+      setClaudeSetupError(causeText(error));
     } finally {
       setClaudeSetupAction(null);
     }
@@ -117,7 +118,7 @@ export function useQuotaClaudeStatusline({ confirm }: UseQuotaClaudeStatuslinePr
       await invoke('apply_claude_statusline_setup', { expectedVersion: claudePreview.beforeVersion });
       setClaudeSetupNotice(t('qs.claude.written'));
     } catch (error) {
-      setClaudeSetupError(String(error));
+      setClaudeSetupError(causeText(error));
     } finally {
       setClaudePreview(null);
       setClaudeSetupAction(null);
@@ -150,7 +151,7 @@ export function useQuotaClaudeStatusline({ confirm }: UseQuotaClaudeStatuslinePr
       await invoke('restore_claude_statusline_setup', { force });
       setClaudeSetupNotice(t('qs.claude.restored'));
     } catch (error) {
-      setClaudeSetupError(String(error));
+      setClaudeSetupError(causeText(error));
     } finally {
       setClaudeSetupAction(null);
       setClaudeSetupReloadKey((key) => key + 1);

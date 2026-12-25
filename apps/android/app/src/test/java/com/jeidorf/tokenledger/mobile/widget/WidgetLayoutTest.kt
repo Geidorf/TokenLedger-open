@@ -7,7 +7,7 @@ import com.jeidorf.tokenledger.mobile.widgetFixtures
 
 class WidgetLayoutTest {
     private fun provider(id: String) = WidgetQuotaProvider(id, id, QuotaProviderStatus.Ok,
-        WidgetQuotaWindow("周额度", .57f, WidgetQuotaValue.Percent(57)), null, null, null, false)
+        WidgetQuotaWindow("周额度", .57f, WidgetQuotaValue.Percent(57)), null, null, false)
 
     @Test fun ringBudgetUsesActualSizeAndPreservesHiddenSources() {
         assertEquals(3, widgetRingLayout(400f, 200f, 1f, 5).visibleCount)
@@ -111,8 +111,8 @@ class WidgetLayoutTest {
     }
 
     @Test fun statusAndWindowMeaningNeverDependOnColorOrTransportOrder() {
-        val p = provider("codex").copy(hiddenWindowCount = 2, primaryIsRoleSubstitute = true)
-        assertTrue(widgetQuotaCaption(p, widgetFixtures()).contains("替代"))
+        val p = provider("codex").copy(hiddenWindowCount = 2)
+        assertTrue(widgetQuotaCaption(p, widgetFixtures()).contains("周额度"))
         assertTrue(widgetQuotaCaption(p, widgetFixtures()).contains("+2"))
         assertEquals("可用 57%", widgetQuotaValue(p, widgetFixtures()))
         for (status in listOf(QuotaProviderStatus.Error, QuotaProviderStatus.AuthRequired)) {

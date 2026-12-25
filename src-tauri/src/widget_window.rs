@@ -19,6 +19,7 @@
 //!    压在普通窗口之下、壁纸之上，可拖动并记住位置；设置页开关、托盘菜单勾选项
 //!    与窗口关闭三处收敛到同一个持久化开关。
 
+use crate::language::Text;
 // 只在 Windows/Linux 的托盘徽标分支里用（本机是 macOS 时该分支不编译）。
 #[cfg(not(target_os = "macos"))]
 use crate::poisoned_lock;
@@ -328,6 +329,10 @@ fn menu_bar_anchor<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Ancho
     })
 }
 
+const WIDGET_TITLE: Text = Text::new("TokenLedger 挂件", "TokenLedger widget");
+const DESKTOP_WIDGET_TITLE: Text =
+    Text::new("TokenLedger 桌面小组件", "TokenLedger desktop widget");
+
 fn ensure_window<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> tauri::Result<(tauri::WebviewWindow<R>, bool)> {
@@ -340,7 +345,7 @@ fn ensure_window<R: tauri::Runtime>(
         WIDGET_LABEL,
         WebviewUrl::App("index.html?view=widget".into()),
     )
-    .title("TokenLedger 挂件")
+    .title(WIDGET_TITLE.get())
     .inner_size(width, height)
     .resizable(false)
     .decorations(false)
@@ -748,7 +753,7 @@ fn ensure_desktop_window<R: tauri::Runtime>(
         DESKTOP_WIDGET_LABEL,
         WebviewUrl::App("index.html?view=widget&mode=desktop".into()),
     )
-    .title("TokenLedger 桌面小组件")
+    .title(DESKTOP_WIDGET_TITLE.get())
     .inner_size(width, height)
     .resizable(false)
     .decorations(false)
@@ -947,6 +952,20 @@ pub fn set_desktop_widget_enabled(
     )
 }
 
+/// 界面换了语言：已经开着的挂件窗口标题跟着换。
+pub(crate) fn retitle(app: &tauri::AppHandle) {
+    for (label, title) in [
+        (WIDGET_LABEL, WIDGET_TITLE),
+        (DESKTOP_WIDGET_LABEL, DESKTOP_WIDGET_TITLE),
+    ] {
+        if let Some(window) = app.get_webview_window(label) {
+            if let Err(error) = window.set_title(title.get()) {
+                log::warn!("widget title not updated: {error}");
+            }
+        }
+    }
+}
+
 /// 用户拖动桌面小组件：去抖后把位置写进设置，重启后原位恢复。
 pub fn on_desktop_widget_moved(
     ctx: Arc<AppContext>,
@@ -999,13 +1018,19 @@ pub fn on_desktop_widget_closed(
 pub fn tray_status_text(total_tokens: Option<i64>, total_cost: Option<f64>) -> (String, String) {
     let tokens = format_tokens(total_tokens);
     let cost = format_estimated_usd(total_cost);
-    let cost_phrase = if cost == COST_UNAVAILABLE {
-        format!("今日预估费用{COST_UNAVAILABLE}")
+    let cost_phrase = if cost == COST_UNAVAILABLE.get() {
+        msg!(
+            "今日预估费用{COST_UNAVAILABLE}",
+            "Today’s estimated cost is unavailable"
+        )
     } else {
-        format!("今日预估费用 {cost}")
+        msg!("今日预估费用 {cost}", "Today’s estimated cost {cost}")
     };
     (
-        format!("TokenLedger · {cost_phrase} · {tokens} 有效 Token · 悬停或单击查看挂件"),
+        msg!(
+            "TokenLedger · {cost_phrase} · {tokens} 有效 Token · 悬停或单击查看挂件",
+            "TokenLedger · {cost_phrase} · {tokens} effective tokens · hover or click for the widget"
+        ),
         cost,
     )
 }
@@ -1030,9 +1055,12 @@ fn summary_numbers(stats: &Value) -> (Option<i64>, Option<f64>) {
 /// 读不到就不写，不把未知写成 0%。
 pub fn tray_quota_phrase(tightest: Option<&TightestQuota>) -> Option<String> {
     tightest.map(|item| {
-        format!(
+        msg!(
             "最紧额度 {} {} 可用 {}%",
-            item.source, item.window, item.remaining
+            "Tightest quota {} {}: {}% left",
+            item.source,
+            item.window,
+            item.remaining
         )
     })
 }
@@ -1041,8 +1069,11 @@ pub fn tray_quota_phrase(tightest: Option<&TightestQuota>) -> Option<String> {
 pub fn tray_tooltip(tooltip: &str, quota: Option<&TightestQuota>) -> String {
     match tray_quota_phrase(quota) {
         Some(phrase) => tooltip.replacen(
-            " · 悬停或单击查看挂件",
-            &format!(" · {phrase} · 悬停或单击查看挂件"),
+            pick!(" · 悬停或单击查看挂件", " · hover or click for the widget"),
+            &msg!(
+                " · {phrase} · 悬停或单击查看挂件",
+                " · {phrase} · hover or click for the widget"
+            ),
             1,
         ),
         None => tooltip.to_string(),
@@ -1056,7 +1087,7 @@ pub fn tray_title(metric: &str, cost_title: &str, quota: Option<&TightestQuota>)
     if metric == "quota" {
         match quota {
             Some(item) => format!("{}%", item.remaining),
-            None => "额度 —".to_string(),
+            None => msg!("额度 —", "Quota —"),
         }
     } else {
         cost_title.to_string()

@@ -379,7 +379,10 @@ pub(crate) fn percent_reading(window: &QuotaWindowSnapshot) -> Option<u8> {
 }
 
 fn alert_title(source: &str, remaining: u8) -> String {
-    format!("{source} 额度剩余 {remaining}%")
+    msg!(
+        "{source} 额度剩余 {remaining}%",
+        "{source}: {remaining}% of the quota left"
+    )
 }
 
 fn notification_text(
@@ -391,7 +394,11 @@ fn notification_text(
     let title = alert_title(source, remaining);
     let window_name = window_name(window);
     let body = match resets_at {
-        Some(resets_at) => format!("{window_name} · {} 重置", reset_text(resets_at)),
+        Some(resets_at) => msg!(
+            "{window_name} · {} 重置",
+            "{window_name} · resets {}",
+            reset_text(resets_at)
+        ),
         None => window_name,
     };
     (title, body)
@@ -408,7 +415,7 @@ pub(crate) fn source_name(
 ) -> String {
     let Some(local) = super::local_provider(&provider.provider_id) else {
         return crate::redact::notification_label(&provider.display_name)
-            .unwrap_or_else(|| "额度来源".to_string());
+            .unwrap_or_else(|| msg!("额度来源", "Quota source"));
     };
     let accounts = siblings
         .iter()
@@ -429,28 +436,30 @@ pub(crate) fn source_name(
 
 pub(crate) fn window_name(window: &QuotaWindowSnapshot) -> String {
     match window.window_minutes {
-        Some(300) => return "5 小时额度".to_string(),
-        Some(1_440) => return "每日额度".to_string(),
-        Some(10_080) => return "每周额度".to_string(),
+        Some(300) => return msg!("5 小时额度", "5-hour quota"),
+        Some(1_440) => return msg!("每日额度", "Daily quota"),
+        Some(10_080) => return msg!("每周额度", "Weekly quota"),
         Some(minutes) if minutes > 0 && minutes % 1_440 == 0 => {
-            return format!("{} 天额度", minutes / 1_440)
+            return msg!("{} 天额度", "{}-day quota", minutes / 1_440)
         }
         Some(minutes) if minutes > 0 && minutes % 60 == 0 => {
-            return format!("{} 小时额度", minutes / 60)
+            return msg!("{} 小时额度", "{}-hour quota", minutes / 60)
         }
         _ => {}
     }
     crate::redact::notification_label(&window.window_label)
-        .unwrap_or_else(|| "额度窗口".to_string())
+        .unwrap_or_else(|| msg!("额度窗口", "Quota window"))
 }
 
 fn reset_text(resets_at: DateTime<Utc>) -> String {
     let local = resets_at.with_timezone(&Local);
     let today = Local::now().date_naive();
     if local.date_naive() == today {
-        format!("今天 {}", local.format("%H:%M"))
+        msg!("今天 {}", "today {}", local.format("%H:%M"))
     } else {
-        local.format("%-m月%-d日 %H:%M").to_string()
+        local
+            .format(pick!("%-m月%-d日 %H:%M", "%b %-d, %H:%M"))
+            .to_string()
     }
 }
 
@@ -763,6 +772,24 @@ mod tests {
                 assert!(!text.contains(forbidden), "{forbidden} leaked into {text}");
             }
         }
+    }
+
+    #[test]
+    fn english_alerts_have_no_chinese() {
+        use crate::language::{has_chinese, with_lang, Lang};
+        with_lang(Lang::En, || {
+            let mut custom = provider("custom-1", vec![window("custom-1", "w", 95.0)]);
+            custom.display_name = "me@corp".to_string();
+            custom.windows[0].window_minutes = None;
+            let claude = provider(CLAUDE, vec![window(CLAUDE, "five-hour", 92.0)]);
+            let mut state = AlertState::default();
+            let planned = plan_alerts(&enabled(&[20]), &mut state, &[custom, claude], now());
+            assert_eq!(planned[1].title, "Claude: 8% of the quota left");
+            for alert in &planned {
+                assert!(!has_chinese(&alert.title), "{}", alert.title);
+                assert!(!has_chinese(&alert.body), "{}", alert.body);
+            }
+        });
     }
 
     #[test]

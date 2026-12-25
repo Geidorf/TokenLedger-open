@@ -21,7 +21,10 @@ use crate::widget_window::DesktopWidgetState;
 
 /// 主窗口收到后检查 Agent 并弹窗；事件名与 `GatewayQuitGuard.tsx` 一致。
 const QUIT_REQUESTED: &str = "app-quit-requested";
-const MAIN_ONLY: &str = "退出应用只允许主窗口调用。";
+const MAIN_ONLY: crate::language::Text = crate::language::Text::new(
+    "退出应用只允许主窗口调用。",
+    "Only the main window can quit the app.",
+);
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 正在等界面应答的那次退出；应答后作废，超时仍有效就直接退出。
@@ -105,7 +108,7 @@ pub fn app_quit_prompt_ready(
     window: tauri::WebviewWindow,
     prompt: tauri::State<'_, QuitPrompt>,
 ) -> Result<(), String> {
-    require_main(window.label(), MAIN_ONLY)?;
+    require_main(window.label(), MAIN_ONLY.get())?;
     prompt.0.cancel_pending();
     Ok(())
 }
@@ -113,7 +116,7 @@ pub fn app_quit_prompt_ready(
 /// 用户在弹窗里选定后退出。
 #[tauri::command]
 pub fn app_quit(window: tauri::WebviewWindow, app: AppHandle) -> Result<(), String> {
-    require_main(window.label(), MAIN_ONLY)?;
+    require_main(window.label(), MAIN_ONLY.get())?;
     exit(&app);
     Ok(())
 }
@@ -127,7 +130,7 @@ pub(crate) fn install_menu(app: &AppHandle) -> tauri::Result<()> {
         if let Some(last) = first.items()?.len().checked_sub(1) {
             first.remove_at(last)?;
         }
-        let quit = MenuItemBuilder::with_id("quit", "退出 TokenLedger")
+        let quit = MenuItemBuilder::with_id("quit", pick!("退出 TokenLedger", "Quit TokenLedger"))
             .accelerator("CmdOrCtrl+Q")
             .build(app)?;
         first.append(&quit)?;

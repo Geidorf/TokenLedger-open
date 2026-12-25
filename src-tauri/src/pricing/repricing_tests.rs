@@ -4,9 +4,10 @@ use serde_json::json;
 
 use super::*;
 use crate::pricing::editor::{get_prices_impl, reset_prices_impl, save_prices_impl};
+use crate::pricing::effective_from::{EffectiveFrom, PriceDay};
 use crate::pricing::rates::default_prices;
 use crate::pricing::saved::load_saved_prices_locked;
-pub(super) struct TestDir(PathBuf);
+pub(crate) struct TestDir(PathBuf);
 impl Drop for TestDir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -128,7 +129,7 @@ fn restart_price_load_recovers_and_new_edit_cannot_erase_pending_intent() {
 fn prepared_but_failed_price_write_does_not_reprice_or_restore_external_edit() {
     let (_dir, app, path) = ledger();
     let target = b"{\"claude-sonnet-4\":{\"input\":11.25}}";
-    let intent = prepare(app.app_data_dir(), Some(target)).unwrap();
+    let intent = prepare(app.app_data_dir(), Some(target), None).unwrap();
     // A failed price write leaves the prepared intent but never installs the
     // new bytes (`write_atomic`), so nothing is written here.
     assert!(!matches_current(app.app_data_dir(), &intent).unwrap());
@@ -136,7 +137,7 @@ fn prepared_but_failed_price_write_does_not_reprice_or_restore_external_edit() {
     assert!(!recovery.pending);
     assert_eq!(recovery.repriced, 0);
     assert_eq!(state(&path).0, Some(1.0));
-    prepare(app.app_data_dir(), Some(target)).unwrap();
+    prepare(app.app_data_dir(), Some(target), None).unwrap();
     let external = b"{\"claude-sonnet-4\":{\"input\":25}}";
     write_price_file(&app.app_data_dir().join(PRICE_OVERRIDES_FILE), external).unwrap();
     let recovery = recover(&app);
@@ -161,13 +162,13 @@ fn reset_absent_file_intent_recovers_after_database_failure() {
         )
         .unwrap();
     fail_reprice(&path);
-    let reset = reset_prices_impl(&app).unwrap();
+    let reset = reset_prices_impl(&app, EffectiveFrom::All, PriceDay::beginning_now()).unwrap();
     assert_eq!(reset["saved"], true);
     assert_eq!(reset["repricing_pending"], true);
     assert!(!app.app_data_dir().join(PRICE_OVERRIDES_FILE).exists());
     assert_eq!(state(&path).0, Some(2.0));
     allow_reprice(&path);
-    let retry = reset_prices_impl(&app).unwrap();
+    let retry = reset_prices_impl(&app, EffectiveFrom::All, PriceDay::beginning_now()).unwrap();
     assert_eq!(retry["repricing_pending"], false);
     assert_eq!(retry["repriced"], 1);
     assert_eq!(state(&path).0, None);
@@ -177,7 +178,7 @@ fn reset_absent_file_intent_recovers_after_database_failure() {
 fn failed_intent_cleanup_retries_only_cleanup_without_revising_rows() {
     let (_dir, app, path) = ledger();
     let bytes = b"{\"claude-sonnet-4\":{\"input\":11.25}}";
-    prepare(app.app_data_dir(), Some(bytes)).unwrap();
+    prepare(app.app_data_dir(), Some(bytes), None).unwrap();
     write_price_file(&app.app_data_dir().join(PRICE_OVERRIDES_FILE), bytes).unwrap();
     let fail = |_: &Path| Err("anonymous cleanup failure".to_string());
     let first = recover_with_cleanup(&app, &fail);
@@ -286,7 +287,7 @@ fn repricing_clears_exactly_the_estimated_tools() {
         )
         .unwrap();
     }
-    let intent = prepare(app.app_data_dir(), None).unwrap();
+    let intent = prepare(app.app_data_dir(), None, None).unwrap();
     assert_eq!(reprice_once(&app, &intent).unwrap(), ESTIMATED.len());
     for (tools, expected) in [(&ESTIMATED[..], (None, 0)), (&KEPT[..], (Some(1.0), 1))] {
         for tool in tools {

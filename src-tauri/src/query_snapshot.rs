@@ -9,9 +9,14 @@ use rusqlite::Connection;
 const FILE: &str = "query-ledger-v1.sqlite3";
 const VERSION: i64 = 1;
 const STALE_MINUTES: i64 = 15;
-const UNAVAILABLE: &str =
-    "没有可安全读取的统计快照。请启动桌面端，或运行 tokenledger-cli scan 后重试。";
-const REFRESH_HINT: &str = "请启动桌面端，或运行 tokenledger-cli scan 刷新用量。";
+const UNAVAILABLE: crate::language::Text = crate::language::Text::new(
+    "没有可安全读取的统计快照。请启动桌面端，或运行 tokenledger-cli scan 后重试。",
+    "No usage snapshot can be read safely. Start the desktop app, or run tokenledger-cli scan, and try again."
+);
+const REFRESH_HINT: crate::language::Text = crate::language::Text::new(
+    "请启动桌面端，或运行 tokenledger-cli scan 刷新用量。",
+    "Start the desktop app or run tokenledger-cli scan to refresh usage.",
+);
 static WRITER: Mutex<()> = Mutex::new(());
 
 /// 快照的写者租约：改动或作废快照、以及先作废再删账本数据的整段都要持有。
@@ -49,7 +54,10 @@ pub(crate) fn publish(
     let temp = root.join(format!(".{FILE}.{:016x}.tmp", u64::from_ne_bytes(nonce)));
     crate::private_app_data::create_private_temp_file(&temp).map_err(|error| error.to_string())?;
     let result = (|| -> Result<(), String> {
-        let path = temp.to_str().ok_or("统计快照路径无法编码。")?;
+        let path = temp.to_str().ok_or(pick!(
+            "统计快照路径无法编码。",
+            "The usage snapshot path cannot be encoded."
+        ))?;
         conn.execute("ATTACH DATABASE ?1 AS query_out", [path])
             .map_err(|error| error.to_string())?;
         let result = (|| -> rusqlite::Result<()> {
@@ -299,11 +307,17 @@ impl Freshness {
             .with_timezone(&chrono::Local)
             .format("%Y-%m-%d %H:%M:%S %:z");
         if self.period_is_unknown() {
-            format!("数据到 {captured}，这段时间的用量未知。{REFRESH_HINT}")
+            msg!(
+                "数据到 {captured}，这段时间的用量未知。{REFRESH_HINT}",
+                "Data up to {captured}; usage in this period is unknown. {REFRESH_HINT}"
+            )
         } else if self.stale {
-            format!("统计快照 {captured}，已超过 {STALE_MINUTES} 分钟。{REFRESH_HINT}")
+            msg!(
+                "统计快照 {captured}，已超过 {STALE_MINUTES} 分钟。{REFRESH_HINT}",
+                "Usage snapshot from {captured}, more than {STALE_MINUTES} minutes old. {REFRESH_HINT}"
+            )
         } else {
-            format!("统计快照 {captured}")
+            msg!("统计快照 {captured}", "Usage snapshot from {captured}")
         }
     }
 }

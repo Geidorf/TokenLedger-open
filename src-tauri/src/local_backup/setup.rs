@@ -55,7 +55,7 @@ pub(super) struct SettingsPolicy {
 fn fields<T: Serialize>(value: &T) -> Result<serde_json::Map<String, Value>, String> {
     match serde_json::to_value(value).map_err(|error| error.to_string())? {
         Value::Object(map) => Ok(map),
-        _ => Err("设置无法识别。".to_string()),
+        _ => Err(msg!("设置无法识别。", "The settings are not recognized.")),
     }
 }
 
@@ -107,8 +107,12 @@ pub(super) fn merge<T: Serialize + DeserializeOwned>(
             merged.insert(key, value);
         }
     }
-    let merged = serde_json::from_value(Value::Object(merged))
-        .map_err(|_| "备份里的设置无法识别。".to_string())?;
+    let merged = serde_json::from_value(Value::Object(merged)).map_err(|_| {
+        msg!(
+            "备份里的设置无法识别。",
+            "The settings in the backup are not recognized."
+        )
+    })?;
     Ok((merged, changes))
 }
 

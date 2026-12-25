@@ -21,6 +21,15 @@ interface DashboardDataSource {
     /** Returns the session that was committed before the local tombstone, if any. */
     fun revokeSessionNow(): MobileSession? = null
 
+    /**
+     * 用 [session] 读一次云端，返回实际用到的会话与结果。真实实现会在令牌临期或被拒（401）时续期一次，
+     * 与应用其余读取共用同一个 [SessionAuthority]，所以前台与后台不会各花一次刷新令牌。
+     */
+    suspend fun <T> withFreshSession(
+        session: MobileSession,
+        read: suspend (MobileSession) -> T
+    ): Pair<MobileSession, T> = session to read(session)
+
     /** Best effort: ends the server session after logout. Callers ignore its failures. */
     suspend fun revokeRemoteSession(session: MobileSession) = Unit
 
@@ -173,7 +182,7 @@ class DashboardRepository(context: Context) : DashboardDataSource {
      * 用同一份租约读一次云端：临期先换令牌，401 再换一次重试；仍是 401 才判登录过期（服务端撤销会让
      * 没到期的令牌失效，所以第一次 401 不算过期）。返回实际用到的会话。
      */
-    private suspend fun <T> withFreshSession(
+    override suspend fun <T> withFreshSession(
         session: MobileSession,
         read: suspend (MobileSession) -> T
     ): Pair<MobileSession, T> {

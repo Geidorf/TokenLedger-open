@@ -1873,7 +1873,7 @@ function blankRustTests(text, code = text) {
 }
 
 /** 生产代码的 Rust 文件：路径相对 `src-tauri/src`，注释、字符串与测试已去掉；`raw` 只去了注释。 */
-function rustProductionSources(root, readFile) {
+export function rustProductionSources(root, readFile) {
   const source = path.join(root, 'src-tauri', 'src');
   const isTestFile = rustTestFiles(root, readFile);
   return collectRustFiles(root)
@@ -2483,13 +2483,12 @@ export const PLACEMENT_RULES = [
   {
     // String() 用在键、日志、拼接上没问题，只拦直接显示给用户的 setter。
     id: 'ts-raw-error-text', scope: /^src\/.*\.tsx?$/u, pattern: /\bset\w*(?:Error|Message|Note)\(\s*String\(/gu, code: true,
-    allowed: ['src/hooks/useQuotaCustomEndpoints.ts', 'src/hooks/useQuotaClaudeStatusline.ts', 'src/components/settings/PriceMigrationNotice.tsx'],
-    use: '用 utils/errorText 的 userFacingErrorText / errorText，否则会显示 [object Object]',
+    allowed: [],
+    use: '用 utils/errorText 的 userFacingErrorText / errorText / causeText：直接转文本会显示 [object Object]，英文界面也会露出中文原文',
   },
   {
-    // 导出的报告固定用中文写，不跟界面语言走。
     id: 'ts-cjk-separator', scope: /^src\/(?!i18n\/).*\.tsx?$/u, pattern: /\.join\(\s*['"`][、，；]['"`]\s*\)/gu,
-    allowed: ['src/utils/reportExport.ts'],
+    allowed: [],
     use: '分隔符走词表（如 shareCard.listSeparator）：英文界面不该出现中文标点',
   },
   {

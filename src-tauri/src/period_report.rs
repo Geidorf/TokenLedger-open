@@ -162,8 +162,8 @@ pub(crate) fn seed_on_enable(
     }
 }
 
-fn zh_day(day: NaiveDate) -> String {
-    format!("{}月{}日", day.month(), day.day())
+fn day_text(day: NaiveDate) -> String {
+    day.format(pick!("%-m月%-d日", "%b %-d")).to_string()
 }
 
 pub(crate) fn notification_text(
@@ -172,28 +172,39 @@ pub(crate) fn notification_text(
 ) -> (String, String) {
     let (title, span, previous) = match period.kind {
         ReportKind::Week => (
-            "上周用量周报已生成".to_string(),
-            format!("{}—{}", zh_day(period.start), zh_day(period.end)),
-            "前一周",
+            msg!("上周用量周报已生成", "Last week’s usage report is ready"),
+            format!("{}—{}", day_text(period.start), day_text(period.end)),
+            pick!("前一周", "the week before"),
         ),
         ReportKind::Month => (
-            "上月用量月报已生成".to_string(),
-            format!("{}年{}月", period.start.year(), period.start.month()),
-            "前一个月",
+            msg!("上月用量月报已生成", "Last month’s usage report is ready"),
+            period.start.format(pick!("%Y年%-m月", "%B %Y")).to_string(),
+            pick!("前一个月", "the month before"),
         ),
     };
     let change = match change_percent {
-        Some(percent) if percent.is_finite() && percent.abs() >= 0.5 => format!(
+        Some(percent) if percent.is_finite() && percent.abs() >= 0.5 => msg!(
             "，有效 Token 比{previous}{} {:.0}%",
-            if percent > 0.0 { "多" } else { "少" },
+            ": effective tokens {0} {1:.0}% on {previous}",
+            if percent > 0.0 {
+                pick!("多", "up")
+            } else {
+                pick!("少", "down")
+            },
             percent.abs()
         ),
-        Some(percent) if percent.is_finite() => format!("，有效 Token 与{previous}持平"),
+        Some(percent) if percent.is_finite() => msg!(
+            "，有效 Token 与{previous}持平",
+            ": effective tokens level with {previous}"
+        ),
         _ => String::new(),
     };
     (
         title,
-        format!("{span}{change}。在「用量 › 报告」查看并导出。"),
+        msg!(
+            "{span}{change}。在「用量 › 报告」查看并导出。",
+            "{span}{change}. View and export it under Usage › Reports."
+        ),
     )
 }
 
@@ -576,6 +587,26 @@ mod tests {
         );
         assert!(!unknown.contains('$'));
         assert_eq!(unknown, "2026年10月。在「用量 › 报告」查看并导出。");
+    }
+
+    #[test]
+    fn english_notification_has_no_chinese() {
+        use crate::language::{has_chinese, with_lang, Lang};
+        with_lang(Lang::En, || {
+            for (kind, when, span) in [
+                (ReportKind::Week, "2026-10-19 10:00", "Oct 12"),
+                (ReportKind::Month, "2026-11-01 10:00", "October 2026"),
+            ] {
+                for change in [Some(-12.4), Some(12.4), Some(0.2), None] {
+                    let (title, body) = notification_text(&last_finished(kind, at(when)).0, change);
+                    assert!(body.contains(span), "{body}");
+                    assert!(
+                        !has_chinese(&title) && !has_chinese(&body),
+                        "{title} {body}"
+                    );
+                }
+            }
+        });
     }
 
     #[test]

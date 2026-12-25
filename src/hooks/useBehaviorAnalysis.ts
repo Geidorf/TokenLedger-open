@@ -9,6 +9,7 @@ import { parseBehaviorProjectFields } from '../utils/contracts/behaviorProjects'
 import { beginRequest, isCurrentRequest } from '../utils/contracts/statsQuery';
 import { reportError } from '../utils/reportError';
 import { useSessionSort } from './useSessionSort';
+import { causeText } from '../utils/errorText';
 
 /**
  * Debounce for background refreshes. One scan or sync can emit several
@@ -192,7 +193,7 @@ export function useBehaviorAnalysis({
       setUpdatedAt(new Date().toISOString());
       setFailure(null);
     } catch (cause) {
-      const { message } = reportError(cause, 'behavior-analysis', String(cause));
+      const { message } = reportError(cause, 'behavior-analysis', causeText(cause));
       if (isCurrentRequest(requestId, id)) setFailure({ queryKey, text: { key: 'behavior.loadFailed', vars: { message } } });
     } finally {
       if (isCurrentRequest(requestId, id)) {

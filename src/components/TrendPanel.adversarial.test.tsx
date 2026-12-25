@@ -186,6 +186,7 @@ describe('Empirical Adversarial Stress Tests for TrendPanel', () => {
       const tooltipHtml = lastCapturedOption.tooltip.formatter([{ dataIndex: 99 }]);
       expect(tooltipHtml).toBeDefined();
       expect(tooltipHtml).toContain('有效 Token:');
+      expect(tooltipHtml).not.toContain('style=');
       expect(tooltipHtml).toContain('预估费用:');
       expect(tooltipHtml).toContain('持平');
       expect(tooltipHtml).not.toContain('NaN');

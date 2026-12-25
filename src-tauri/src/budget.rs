@@ -67,9 +67,9 @@ impl BudgetPeriod {
 
     fn label(self) -> &'static str {
         match self {
-            Self::Day => "今日",
-            Self::Week => "本周",
-            Self::Month => "本月",
+            Self::Day => pick!("今日", "Today"),
+            Self::Week => pick!("本周", "This week"),
+            Self::Month => pick!("本月", "This month"),
         }
     }
 
@@ -129,9 +129,12 @@ fn default_warn_percent() -> u8 {
 #[serde(rename_all = "camelCase")]
 pub struct BudgetSettings {
     /// System notifications on/off. Rules are still evaluated for the
-    /// settings page and the tray tooltip when this is off.
-    #[serde(default)]
-    pub notify: bool,
+    /// settings page and the tray tooltip when this is off. `None` until the
+    /// user decides; the settings page turns it on with the first budget, and
+    /// a stored `false` is always a choice it keeps. Left out of the file while
+    /// undecided, because older versions only read a boolean here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<bool>,
     /// Publish a redacted status snapshot for the phone (budget-snapshot-v1).
     /// Off by default; turning it off deletes this computer's snapshot.
     #[serde(default)]
@@ -141,6 +144,10 @@ pub struct BudgetSettings {
 }
 
 impl BudgetSettings {
+    pub(crate) fn reminders_on(&self) -> bool {
+        self.notify == Some(true)
+    }
+
     /// Drops malformed rules instead of rejecting the whole file, so one bad
     /// row written by an older build never hides the rest.
     pub(crate) fn sanitized(mut self) -> Self {
@@ -301,10 +308,7 @@ fn settings_from_value(value: &Value) -> BudgetSettings {
         })
         .unwrap_or_default();
     BudgetSettings {
-        notify: value
-            .get("notify")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
+        notify: value.get("notify").and_then(Value::as_bool),
         sync_to_phone: value
             .get("syncToPhone")
             .and_then(Value::as_bool)
@@ -431,7 +435,7 @@ pub(crate) fn check_budget_alerts(app: &AppContext) -> Vec<BudgetStatus> {
     }
     let statuses = evaluate_report(app, &settings).statuses;
     publish::hand_over(&settings, &statuses);
-    if settings.notify {
+    if settings.reminders_on() {
         if let Some(notifier) = crate::alert_delivery::notifier() {
             run_alerts(
                 app.app_data_dir(),
@@ -482,7 +486,7 @@ pub(crate) fn plan_alerts(
         |entry| entry.fired_at,
         now,
         FIRED_RETENTION_DAYS,
-        settings.notify,
+        settings.reminders_on(),
     ) {
         return Vec::new();
     }
@@ -588,14 +592,21 @@ fn notification_text(rule: &BudgetRule, status: &BudgetStatus) -> (String, Strin
     let scope = scope_label(rule);
     let percent = status.percent.unwrap_or(0.0).floor() as i64;
     let title = match status.level {
-        BudgetLevel::Over => format!("{scope} 已超出预算"),
-        _ => format!("{scope} 预算已用 {percent}%"),
+        BudgetLevel::Over => msg!("{scope} 已超出预算", "{scope} is over budget"),
+        _ => msg!(
+            "{scope} 预算已用 {percent}%",
+            "{scope}: {percent}% of the budget used"
+        ),
     };
     let metric = match rule.metric {
-        BudgetMetric::Cost => "费用",
+        BudgetMetric::Cost => pick!("费用", "cost"),
         BudgetMetric::Tokens => "Token",
     };
-    let body = format!("{}{metric}预算已用 {percent}%", rule.period.label());
+    let body = msg!(
+        "{}{metric}预算已用 {percent}%",
+        "{} {metric} budget: {percent}% used",
+        rule.period.label()
+    );
     (title, body)
 }
 
@@ -605,15 +616,19 @@ fn cost_text(rule: &BudgetRule, status: &BudgetStatus) -> Option<String> {
         return None;
     }
     let used = status.used?;
-    Some(format!("已用 ${used:.2} / 上限 ${:.2}", rule.limit))
+    Some(msg!(
+        "已用 ${used:.2} / 上限 ${:.2}",
+        "${used:.2} used of ${:.2}",
+        rule.limit
+    ))
 }
 
 pub(crate) fn scope_label(rule: &BudgetRule) -> String {
     let fallback = match rule.scope_kind {
-        BudgetScopeKind::All => return "全部用量".to_string(),
+        BudgetScopeKind::All => return msg!("全部用量", "All usage"),
         BudgetScopeKind::Tool => "Agent",
-        BudgetScopeKind::Model => "模型",
-        BudgetScopeKind::Provider => "账号",
+        BudgetScopeKind::Model => pick!("模型", "Model"),
+        BudgetScopeKind::Provider => pick!("账号", "Account"),
     };
     let label = match rule.scope_kind {
         BudgetScopeKind::Tool => crate::wallpaper::tool_display_name(&rule.scope_id),
@@ -635,9 +650,15 @@ pub(crate) fn tray_summary(statuses: &[BudgetStatus]) -> Option<String> {
         .count();
     match (over, warn) {
         (0, 0) => None,
-        (over, 0) => Some(format!("预算：{over} 项超出")),
-        (0, warn) => Some(format!("预算：{warn} 项接近上限")),
-        (over, warn) => Some(format!("预算：{over} 项超出 · {warn} 项接近上限")),
+        (over, 0) => Some(msg!("预算：{over} 项超出", "Budgets: {over} over")),
+        (0, warn) => Some(msg!(
+            "预算：{warn} 项接近上限",
+            "Budgets: {warn} near the limit"
+        )),
+        (over, warn) => Some(msg!(
+            "预算：{over} 项超出 · {warn} 项接近上限",
+            "Budgets: {over} over · {warn} near the limit"
+        )),
     }
 }
 
@@ -773,7 +794,7 @@ mod tests {
             .unwrap();
         }
         let settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             rules: vec![
                 rule("day", BudgetPeriod::Day, BudgetMetric::Tokens, 100.0),
                 rule("week", BudgetPeriod::Week, BudgetMetric::Tokens, 1e6),
@@ -817,7 +838,7 @@ mod tests {
         let mut disabled = rule("c", BudgetPeriod::Month, BudgetMetric::Cost, 1.0);
         disabled.enabled = false;
         let settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: false,
             rules: vec![
                 rule("a", BudgetPeriod::Day, BudgetMetric::Tokens, 2_000.0),
@@ -858,7 +879,7 @@ mod tests {
         let mut all_with_id = rule("ok-2", BudgetPeriod::Day, BudgetMetric::Cost, 1.0);
         all_with_id.scope_id = "ignored".to_string();
         let settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: false,
             rules: vec![
                 low,
@@ -883,7 +904,7 @@ mod tests {
         assert_eq!(settings.rules[1].scope_id, "");
 
         let many = BudgetSettings {
-            notify: false,
+            notify: Some(false),
             sync_to_phone: false,
             rules: (0..40)
                 .map(|i| rule(&format!("r{i}"), BudgetPeriod::Day, BudgetMetric::Cost, 1.0))
@@ -922,7 +943,7 @@ mod tests {
     fn alerts_fire_once_per_level_per_period_and_rearm_next_period() {
         let budget = rule("a", BudgetPeriod::Day, BudgetMetric::Cost, 10.0);
         let settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: false,
             rules: vec![budget.clone()],
         };
@@ -951,7 +972,7 @@ mod tests {
     fn jumping_straight_over_skips_the_warning_and_raised_limit_rearms() {
         let budget = rule("a", BudgetPeriod::Month, BudgetMetric::Tokens, 1_000.0);
         let mut settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: false,
             rules: vec![budget.clone()],
         };
@@ -981,7 +1002,7 @@ mod tests {
             "relay-a",
         );
         let mut settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: false,
             rules: vec![budget.clone()],
         };
@@ -996,6 +1017,23 @@ mod tests {
     }
 
     #[test]
+    fn an_undecided_reminder_choice_survives_the_file_and_an_old_off_stays_off() {
+        // Older versions read a plain boolean, so an undecided choice is left out.
+        let undecided = settings_from_value(&json!({ "syncToPhone": true, "rules": [] }));
+        assert_eq!(undecided.notify, None);
+        assert!(!undecided.reminders_on());
+        let stored = serde_json::to_value(&undecided).unwrap();
+        assert!(stored.get("notify").is_none());
+        // The settings page sends null back for the same state.
+        let sent: BudgetSettings =
+            serde_json::from_value(json!({ "notify": null, "rules": [] })).unwrap();
+        assert_eq!(sent.notify, None);
+
+        let off = settings_from_value(&json!({ "notify": false, "rules": [] }));
+        assert_eq!(off.notify, Some(false));
+    }
+
+    #[test]
     fn one_unreadable_rule_keeps_the_others_and_the_notify_choice() {
         let settings = settings_from_value(&json!({
             "notify": true,
@@ -1005,7 +1043,7 @@ mod tests {
                 { "id": "ok", "period": "day", "metric": "cost", "scopeKind": "all", "limit": 2 },
             ]
         }));
-        assert!(settings.notify);
+        assert_eq!(settings.notify, Some(true));
         let ids: Vec<_> = settings.rules.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, vec!["ok"]);
         assert_eq!(settings_from_value(&json!([])), BudgetSettings::default());
@@ -1020,7 +1058,7 @@ mod tests {
         let mut rules = vec![monthly.clone()];
         rules.extend(dailies.iter().cloned());
         let settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: false,
             rules: rules.clone(),
         };
@@ -1056,7 +1094,7 @@ mod tests {
     fn disabling_and_re_enabling_within_the_period_stays_quiet() {
         let budget = rule("a", BudgetPeriod::Month, BudgetMetric::Cost, 10.0);
         let mut settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: false,
             rules: vec![budget.clone()],
         };
@@ -1124,7 +1162,7 @@ mod tests {
             })
             .collect();
         let settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: false,
             rules: rules.clone(),
         };
@@ -1148,7 +1186,7 @@ mod tests {
         assert_eq!(later.len(), 2, "deferred alerts arrive after the hour");
 
         let quiet = BudgetSettings {
-            notify: false,
+            notify: Some(false),
             sync_to_phone: false,
             rules,
         };
@@ -1179,6 +1217,37 @@ mod tests {
         let (title, body) = notification_text(&account, &status);
         assert_eq!(title, "账号 已超出预算");
         assert!(!body.contains('$') && !body.contains("7.5"));
+    }
+
+    #[test]
+    fn english_alerts_have_no_chinese() {
+        use crate::language::{has_chinese, with_lang, Lang};
+        with_lang(Lang::En, || {
+            let codex = scoped(
+                rule("a", BudgetPeriod::Week, BudgetMetric::Tokens, 100.0),
+                BudgetScopeKind::Tool,
+                "codex",
+            );
+            let (title, body) =
+                notification_text(&codex, &status_for(&codex, Some(93.0), day("2026-10-19")));
+            assert_eq!(title, "Codex: 93% of the budget used");
+            assert!(body.contains("93%") && !has_chinese(&body), "{body}");
+            for (kind, id) in [
+                (BudgetScopeKind::All, ""),
+                (BudgetScopeKind::Model, "gpt-5"),
+                (BudgetScopeKind::Provider, "me@example.com"),
+            ] {
+                for period in [BudgetPeriod::Day, BudgetPeriod::Week, BudgetPeriod::Month] {
+                    let cost = scoped(rule("b", period, BudgetMetric::Cost, 5.0), kind, id);
+                    let status = status_for(&cost, Some(7.5), day("2026-10-01"));
+                    let (title, body) = notification_text(&cost, &status);
+                    let amount = cost_text(&cost, &status).unwrap();
+                    for text in [title, body, amount] {
+                        assert!(!has_chinese(&text), "{text}");
+                    }
+                }
+            }
+        });
     }
 
     #[test]
@@ -1237,7 +1306,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let budget = rule("a", BudgetPeriod::Day, BudgetMetric::Cost, 10.0);
         let settings = BudgetSettings {
-            notify: true,
+            notify: Some(true),
             sync_to_phone: false,
             rules: vec![budget.clone()],
         };

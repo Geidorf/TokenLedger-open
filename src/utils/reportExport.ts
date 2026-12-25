@@ -1,7 +1,7 @@
 import { isCloudComparisonBaselineUnverified } from './comparisonBaseline';
 import type { ComparisonDeltaMetric, CustomDateRange, DataScope, ModelStat, RangeKey, StatsData, ToolStat, UsageComparison } from '../types';
 import { effectiveTokenTotal, summaryEffectiveTokens } from '../types';
-import { formatCacheReuse, formatEstimatedUsd, formatNum, formatTokens, isKnownCost } from './format';
+import { formatCacheReuse, formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from './format';
 import { estimatedCostNote } from './costCopy';
 import { buildRhythm, deriveInsightTimeContext, detectSpikes } from './insightRules';
 import { escapeHtml } from './frontendContracts';
@@ -10,8 +10,9 @@ import { modelCostDistribution, splitModelCacheRead } from './modelDistribution'
 import { rangeDisplayName } from './rangeDisplay';
 import { buildShareSummary, type ShareLayoutKey } from './shareSummary';
 import { DIGEST_THEMES } from './reportTheme';
-import { reportDocumentOpen } from './reportHtml';
+import { rankBar, reportDocumentOpen } from './reportHtml';
 import { parseCacheSavings } from './contracts/statsQuery';
+import { getLang, t, type Lang, type MessageKey } from '../i18n';
 
 export interface VisualDigestOptions {
   stats: StatsData;
@@ -25,7 +26,11 @@ export interface VisualDigestOptions {
   generatedAt?: string;
   /** 与分享弹窗“隐藏金额”开关一致（T10.163）：为 true 时，简报中所有金额、金额占比与金额同期变化一律显示“已隐藏”或整行省略，Token 与记录数不受影响。 */
   hideCosts?: boolean;
+  /** 简报的语言；缺省跟随界面。 */
+  lang?: Lang;
 }
+
+type Say = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 /**
  * `StatsData.tools/models` 在运行时是 `Record<string, T>`（契约 v1/v2），而旧调用方
@@ -57,12 +62,12 @@ function isNonNegativeFinite(value: unknown): value is number {
  * direction 不是已知的四个字面量之一时视为不可得，不能被最后一行的三元表达式
  * 悄悄归类成「下降」。
  */
-function describePeriodDelta(delta: ComparisonDeltaMetric | null | undefined, baselineUnverified: boolean): string | null {
+function describePeriodDelta(delta: ComparisonDeltaMetric | null | undefined, baselineUnverified: boolean, say: Say): string | null {
   if (!delta) return null;
-  if (baselineUnverified) return '基线缺失';
+  if (baselineUnverified) return say('periodReport.delta.baselineMissing');
   if (!Number.isFinite(delta.absolute)) return null;
-  if (delta.direction === 'new') return '新增';
-  if (delta.direction === 'flat') return '持平';
+  if (delta.direction === 'new') return say('reportExport.delta.new');
+  if (delta.direction === 'flat') return say('periodReport.delta.flat');
   if (delta.direction !== 'up' && delta.direction !== 'down') return null;
   if (!Number.isFinite(delta.percent)) return null;
   const sign = delta.direction === 'up' ? '+' : '−';
@@ -95,27 +100,32 @@ function assertExportableSummary(stats: StatsData): void {
   const required = ['inputTokens', 'outputTokens', 'cachedTokens', 'totalCost', 'totalRequests', 'avgTokensPerReq'] as const;
   for (const key of required) {
     if (!isNonNegativeFinite(summary?.[key])) {
-      throw new Error(`统计数据不完整：summary.${key} 不可用于导出`);
+      throw new Error(t('reportExport.error.missingField', { field: `summary.${key}` }));
     }
   }
   if (!Number.isFinite(effectiveTokenTotal(summary.inputTokens, summary.outputTokens) + summary.cachedTokens)) {
-    throw new Error('统计数据不完整：Token 合计超出可导出范围');
+    throw new Error(t('reportExport.error.tokenRange'));
   }
 }
 
 export function generateVisualDigestHtml(options: VisualDigestOptions): string {
-  const { stats, range, scope, appVersion, hideCosts = false } = options;
+  const { stats, range, scope, appVersion, hideCosts = false, lang = getLang() } = options;
+  const say: Say = (key, vars) => t(key, vars, lang);
+  const hiddenCosts = say('periodReport.export.costsHidden');
+  const unavailable = say('periodReport.unavailable');
+  const hidden = say('periodReport.hidden');
+  const costNote = estimatedCostNote(lang);
   assertExportableSummary(stats);
-  const nowStr = options.generatedAt || new Date().toLocaleString('zh-CN');
+  const nowStr = options.generatedAt || new Date().toLocaleString(localeForLang(lang));
   const effectiveCustomRange = resolveEffectiveCustomRange(options);
-  const rangeName = rangeDisplayName(range, effectiveCustomRange, 'zh');
-  const scopeName = scope === 'cloud' ? '已同步账本' : '本机账本';
+  const rangeName = rangeDisplayName(range, effectiveCustomRange, lang);
+  const scopeName = say(scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local');
   const layout = options.layout && Object.prototype.hasOwnProperty.call(DIGEST_THEMES, options.layout) ? options.layout : 'scorecard';
   const theme = DIGEST_THEMES[layout];
-  const share = buildShareSummary({ stats, range, scope, hideCosts, lang: 'zh' });
-  const period = effectiveCustomRange ? `${effectiveCustomRange.start} 至 ${effectiveCustomRange.end}` : share.periodLabel;
-  const sourceTime = stats.meta?.generatedAt || '来源未提供';
-  const sourceZone = stats.meta?.timezone || stats.comparison?.window.timezone || '来源未提供';
+  const share = buildShareSummary({ stats, range, scope, hideCosts, lang });
+  const period = effectiveCustomRange ? say('reportExport.dateSpan', { start: effectiveCustomRange.start, end: effectiveCustomRange.end }) : share.periodLabel;
+  const sourceTime = stats.meta?.generatedAt || say('reportExport.notProvided');
+  const sourceZone = stats.meta?.timezone || stats.comparison?.window.timezone || say('reportExport.notProvided');
 
   const summary = stats.summary;
   const effective = summaryEffectiveTokens(summary);
@@ -123,25 +133,26 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   const cacheBreakdown = resolveCacheBreakdown(summary);
   const cacheSavedUsd = cacheBreakdown.kind === 'split' && isKnownCost(summary.cacheSavedUsd) ? summary.cacheSavedUsd : null;
   const cacheSavings = parseCacheSavings(summary.cacheSavings, summary);
+  const fallbackPriced = cacheSavings ? cacheSavings.fallbackPricedReadTokens + cacheSavings.fallbackPricedWriteTokens : 0;
   const cacheNetText = cacheSavings
-    ? (hideCosts ? '费用已隐藏' : `缓存净节省 ${formatCacheNetSavedUsd(cacheSavings.netSavedUsd, '不可得')}${cacheSavings.netSavedUsd < 0 ? '（写入溢价高于读取节省）' : ''}`)
-    : '缓存净节省不可得';
+    ? (hideCosts ? hiddenCosts : `${say('reportExport.cache.net', { amount: formatCacheNetSavedUsd(cacheSavings.netSavedUsd, unavailable) })}${cacheSavings.netSavedUsd < 0 ? say('reportExport.cache.netNegative') : ''}`)
+    : say('reportExport.cache.netUnavailable');
   const cacheBreakdownText = cacheSavings
-    ? (hideCosts ? '费用已隐藏' : `缓存读取节省 ${formatEstimatedUsd(cacheSavings.readSavedUsd)} · 缓存写入溢价 ${formatEstimatedUsd(cacheSavings.writePremiumUsd)} · ${cacheNetText}（各项分别四舍五入，合计可能相差 $0.01）${cacheSavings.fallbackPricedReadTokens + cacheSavings.fallbackPricedWriteTokens > 0 ? `（含兜底单价 · 读取 ${formatTokens(cacheSavings.fallbackPricedReadTokens)} / 写入 ${formatTokens(cacheSavings.fallbackPricedWriteTokens)} Token）` : ''}`)
-    : cacheSavedUsd !== null ? (hideCosts ? '费用已隐藏' : `缓存读取节省 ${formatEstimatedUsd(cacheSavedUsd)}；写入溢价与净节省不可得`) : '缓存净节省明细不可得';
+    ? (hideCosts ? hiddenCosts : `${say('reportExport.cache.breakdown', { read: formatEstimatedUsd(cacheSavings.readSavedUsd), write: formatEstimatedUsd(cacheSavings.writePremiumUsd), net: cacheNetText })}${fallbackPriced > 0 ? say('reportExport.cache.fallbackPriced', { read: formatTokens(cacheSavings.fallbackPricedReadTokens), write: formatTokens(cacheSavings.fallbackPricedWriteTokens) }) : ''}`)
+    : cacheSavedUsd !== null ? (hideCosts ? hiddenCosts : say('reportExport.cache.readOnly', { amount: formatEstimatedUsd(cacheSavedUsd) })) : say('reportExport.cache.detailUnavailable');
   const cacheFlowNote = cacheBreakdown.kind === 'split'
-    ? `命中读 ${formatTokens(cacheBreakdown.read)} · 写 ${formatTokens(cacheBreakdown.write)}`
-    : `缓存合计 ${formatTokens(cacheBreakdown.total)} · 来源未提供读写拆分`;
+    ? say('reportExport.cache.flow', { read: formatTokens(cacheBreakdown.read), write: formatTokens(cacheBreakdown.write) })
+    : say('reportExport.cache.flowUnsplit', { total: formatTokens(cacheBreakdown.total) });
   // 同期变化（审计 Q11）：直接复用 Stats v2 已给出的 comparison.delta，不再自算，
   // 与看板/挂件同一份事实；缺 comparison 或方向不可信时返回 null，调用处整行省略。
   const expectedKinds: Partial<Record<RangeKey, UsageComparison['window']['kind']>> = { today: 'dayOverDay', week: 'weekOverWeek', month: 'monthOverMonth', custom: 'periodOverPeriod' };
   const expectedKind = expectedKinds[range];
   const comparison = stats.comparison?.window.kind === expectedKind ? stats.comparison : null;
   const baselineUnverified = isCloudComparisonBaselineUnverified(scope, comparison);
-  const tokenDeltaText = describePeriodDelta(comparison?.delta.tokens, baselineUnverified);
-  const requestDeltaText = describePeriodDelta(comparison?.delta.requests, baselineUnverified);
+  const tokenDeltaText = describePeriodDelta(comparison?.delta.tokens, baselineUnverified, say);
+  const requestDeltaText = describePeriodDelta(comparison?.delta.requests, baselineUnverified, say);
   const costKnown = comparison && isNonNegativeFinite(comparison.current.summary.totalCost) && isNonNegativeFinite(comparison.previous.summary.totalCost);
-  const costDeltaText = hideCosts ? null : comparison && !costKnown ? '费用不可比' : describePeriodDelta(comparison?.delta.cost, baselineUnverified);
+  const costDeltaText = hideCosts ? null : comparison && !costKnown ? say('reportExport.delta.costNotComparable') : describePeriodDelta(comparison?.delta.cost, baselineUnverified, say);
 
   const topTools = normalizeStatList<ToolStat>(stats.tools);
   const topModels = normalizeStatList<ModelStat>(stats.models);
@@ -152,17 +163,17 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   const trends = Array.isArray(stats.trends) ? stats.trends : [];
   const missingTrends = insightContext && range !== 'year' && trends.length === 0
     && (effective > 0 || summary.cachedTokens > 0 || summary.totalRequests > 0);
-  const rhythm = insightContext && !missingTrends ? buildRhythm(trends, insightContext, null, 'zh') : null;
+  const rhythm = insightContext && !missingTrends ? buildRhythm(trends, insightContext, null, lang) : null;
   const hourlyRhythm = rhythm?.mode === 'hour' || range === 'today'
     || (range === 'custom' && !insightContext?.windowStart);
-  const rhythmLabel = hourlyRhythm ? '分时段峰值' : '星期节奏（日均）';
+  const rhythmLabel = say(hourlyRhythm ? 'reportExport.rhythm.hourly' : 'reportExport.rhythm.weekday');
   const rhythmSummary = missingTrends
-    ? `趋势明细未提供，无法生成${hourlyRhythm ? '分时段峰值' : '星期节奏'}`
+    ? say(hourlyRhythm ? 'reportExport.rhythm.hourlyMissing' : 'reportExport.rhythm.weekdayMissing')
     : rhythm?.summary;
-  const spikeDetection = insightContext && !missingTrends ? detectSpikes(trends, insightContext, 'zh') : null;
+  const spikeDetection = insightContext && !missingTrends ? detectSpikes(trends, insightContext, lang) : null;
   const spikeSummary = spikeDetection?.spikes.slice(0, 5).map((spike) =>
-    `${spike.label} ${formatTokens(spike.value)}（${spike.ratio}×）`,
-  ).join('；');
+    say('reportExport.spike.item', { label: spike.label, tokens: formatTokens(spike.value), ratio: spike.ratio }),
+  ).join(say('reportExport.spike.separator'));
 
   const toolRows = topTools.map((tool) => {
     const eff = isNonNegativeFinite(tool.input) && isNonNegativeFinite(tool.output) && Number.isFinite(effectiveTokenTotal(tool.input, tool.output)) ? effectiveTokenTotal(tool.input, tool.output) : null;
@@ -172,12 +183,12 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
     // 约束显示“已隐藏”；本就未知（非有限/负值/缺失）的一律“不可得”且不受隐藏
     // 开关影响——“不可得”不是金额，没有可隐藏的数字，绝不落回 0（GLB-01）。
     const toolCostStr = isNonNegativeFinite(tool.cost)
-      ? (hideCosts ? '已隐藏' : formatEstimatedUsd(tool.cost))
-      : '不可得';
+      ? (hideCosts ? hidden : formatEstimatedUsd(tool.cost))
+      : unavailable;
     return `
       <tr>
-        <td class="name-cell"><span>${escapeHtml(tool.name)}</span><span class="rank-bar" aria-hidden="true"><i style="width:${barWidth}%"></i></span></td>
-        <td class="num">${eff === null ? '不可得' : formatTokens(eff)}</td>
+        <td class="name-cell"><span>${escapeHtml(tool.name)}</span>${rankBar(barWidth)}</td>
+        <td class="num">${eff === null ? unavailable : formatTokens(eff)}</td>
         <td class="num">${formatTokens(tool.input)}</td>
         <td class="num">${formatTokens(tool.output)}</td>
         <td class="num">${formatTokens(tool.cached)}</td>
@@ -195,22 +206,22 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
     : modelCostRows;
   const modelRows = modelRowsSource.map((row) => {
     const model = row.model;
-    const reuseStr = formatCacheReuse(row.cacheReuse, 'zh');
+    const reuseStr = formatCacheReuse(row.cacheReuse, lang);
     // 金额与金额占比同受“隐藏金额”约束（占比由金额算出，隐藏时一并隐藏）；但
     // 本就不可得的金额没有数字可藏，隐藏开关不改写“不可得”这一诚实状态。
-    const costStr = row.cost !== null ? (hideCosts ? '已隐藏' : formatEstimatedUsd(row.cost)) : '不可得';
-    const shareStr = row.costSharePercent !== null ? (hideCosts ? '已隐藏' : `${row.costSharePercent}%`) : '—';
+    const costStr = row.cost !== null ? (hideCosts ? hidden : formatEstimatedUsd(row.cost)) : unavailable;
+    const shareStr = row.costSharePercent !== null ? (hideCosts ? hidden : `${row.costSharePercent}%`) : '—';
     const barWidth = hideCosts || row.costSharePercent === null ? 0 : Math.min(100, Math.max(0, row.costSharePercent));
-    const effectiveStr = row.effectiveTokens !== null ? formatTokens(row.effectiveTokens) : '不可得';
+    const effectiveStr = row.effectiveTokens !== null ? formatTokens(row.effectiveTokens) : unavailable;
     const { cacheRead } = splitModelCacheRead(model);
     const cacheStr = cacheRead !== null
-      ? `命中读 ${formatTokens(cacheRead)}`
+      ? say('reportExport.cache.read', { tokens: formatTokens(cacheRead) })
       : typeof model.cached === 'number' && Number.isFinite(model.cached) && model.cached >= 0
-        ? `合计 ${formatTokens(model.cached)} · 未拆分`
-        : '不可得';
+        ? say('reportExport.cache.totalUnsplit', { tokens: formatTokens(model.cached) })
+        : unavailable;
     return `
       <tr>
-        <td class="name-cell"><span>${escapeHtml(model.name)}</span><span class="rank-bar model-rank-bar" aria-hidden="true"><i style="width:${barWidth}%"></i></span></td>
+        <td class="name-cell"><span>${escapeHtml(model.name)}</span>${rankBar(barWidth)}</td>
         <td class="num cost-cell">${costStr}</td>
         <td class="num">${shareStr}</td>
         <td class="num">${effectiveStr}</td>
@@ -235,8 +246,8 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
     // 为正的有限数，但导出是离线文件，不能假定调用点一定先过 React/契约校验，
     // 畸形值（null、字符串、负数）一律「不可得」，不能被悄悄转成「≈$0.00」。
     const amountStr = day.status === 'recorded-estimate' && isNonNegativeFinite(day.amountUsd)
-      ? (hideCosts ? '已隐藏' : formatEstimatedUsd(day.amountUsd))
-      : '不可得';
+      ? (hideCosts ? hidden : formatEstimatedUsd(day.amountUsd))
+      : unavailable;
     return `
       <tr>
         <td class="name-cell">${escapeHtml(day.date)}</td>
@@ -246,142 +257,143 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
   }).join('');
 
   return `${reportDocumentOpen({
-    title: `TokenLedger 消耗分析简报 - ${escapeHtml(rangeName)}`,
+    title: escapeHtml(say('reportExport.documentTitle', { range: rangeName })),
     rootVariables: `--paper: ${theme.paper}; --text: ${theme.ink}; --accent: ${theme.accent}; --cover: ${theme.cover}; --cover-ink: ${theme.coverInk};`,
     layout,
+    lang,
   })}
   <div class="report-container">
-    <div class="file-note"><span>OFFLINE EDITION / ${theme.name}</span><span>单文件简报 · 可离线阅读</span></div>
+    <div class="file-note"><span>OFFLINE EDITION / ${say(theme.name)}</span><span>${say('reportExport.fileNote')}</span></div>
 
     <header class="report-header">
       <div class="cover-art" aria-hidden="true"></div>
       <div>
         <div class="brand-kicker">TokenLedger</div>
         <span class="edition">${theme.issue}</span>
-        <h1 class="brand-title">${escapeHtml(rangeName)} AI 协作简报</h1>
-        <p class="brand-sub">当前范围的输入、输出、缓存与预估费用（${estimatedCostNote('zh')}）</p>
+        <h1 class="brand-title">${escapeHtml(say('reportExport.title', { range: rangeName }))}</h1>
+        <p class="brand-sub">${say('reportExport.subtitle', { note: costNote })}</p>
       </div>
       <div class="report-meta">
         <span class="badge">${escapeHtml(scopeName)} · ${escapeHtml(period)}</span>
-        ${hideCosts ? '<span class="hidden-costs-badge">费用已隐藏</span>' : ''}
-        ${stats.meta?.stale ? '<div>数据状态：缓存快照（可能不是最新）</div>' : ''}
-        <div>来源时间：${escapeHtml(sourceTime)}</div>
-        <div>统计时区：${escapeHtml(sourceZone)}</div>
-        <div>导出时间：${escapeHtml(nowStr)}</div>
-        <div>客户端版本：v${escapeHtml(appVersion)}</div>
+        ${hideCosts ? `<span class="hidden-costs-badge">${hiddenCosts}</span>` : ''}
+        ${stats.meta?.stale ? `<div>${say('reportExport.meta.stale')}</div>` : ''}
+        <div>${escapeHtml(say('reportExport.meta.sourceTime', { time: sourceTime }))}</div>
+        <div>${escapeHtml(say('reportExport.meta.timezone', { zone: sourceZone }))}</div>
+        <div>${escapeHtml(say('reportExport.meta.exportedAt', { time: nowStr }))}</div>
+        <div>${escapeHtml(say('periodReport.export.appVersion', { version: appVersion }))}</div>
       </div>
     </header>
 
     <main>
       <div class="kpi-grid">
         <div class="kpi-card kpi-card-primary">
-          <div class="kpi-label">有效 Token</div>
+          <div class="kpi-label">${say('periodReport.tokens')}</div>
           <div class="kpi-value">${formatTokens(effective)}</div>
-          <div class="kpi-sub exact-value">${formatNum(effective)} Token · 输入 + 输出，不重复计入缓存</div>
-          <div class="kpi-sub">输入 ${formatTokens(summary.inputTokens)} / 输出 ${formatTokens(summary.outputTokens)}</div>
-          ${tokenDeltaText ? `<div class="kpi-delta">较上期 ${escapeHtml(tokenDeltaText)}</div>` : ''}
+          <div class="kpi-sub exact-value">${say('reportExport.kpi.effectiveNote', { tokens: formatNum(effective) })}</div>
+          <div class="kpi-sub">${say('reportExport.kpi.inputOutput', { input: formatTokens(summary.inputTokens), output: formatTokens(summary.outputTokens) })}</div>
+          ${tokenDeltaText ? `<div class="kpi-delta">${escapeHtml(say('reportExport.delta.versus', { change: tokenDeltaText }))}</div>` : ''}
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-label">总计 Tokens（含缓存）</div>
+          <div class="kpi-label">${say('reportExport.kpi.total')}</div>
           <div class="kpi-value">${formatTokens(total)}</div>
           <div class="kpi-sub">${cacheFlowNote}</div>
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-label">预估费用</div>
-          <div class="kpi-value">${hideCosts ? '已隐藏' : formatEstimatedUsd(summary.totalCost)}</div>
+          <div class="kpi-label">${say('periodReport.estimatedCost')}</div>
+          <div class="kpi-value">${hideCosts ? hidden : formatEstimatedUsd(summary.totalCost)}</div>
           <div class="kpi-sub">${escapeHtml(cacheNetText)}</div>
-          ${costDeltaText ? `<div class="kpi-delta">较上期 ${escapeHtml(costDeltaText)}</div>` : ''}
+          ${costDeltaText ? `<div class="kpi-delta">${escapeHtml(say('reportExport.delta.versus', { change: costDeltaText }))}</div>` : ''}
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-label">Prompt 缓存复用率</div>
-          <div class="kpi-value" style="color: var(--accent);">${formatCacheReuse(provenCacheReuse(summary), 'zh')}</div>
+          <div class="kpi-label">${say('reportExport.kpi.cacheReuse')}</div>
+          <div class="kpi-value" style="color: var(--accent);">${formatCacheReuse(provenCacheReuse(summary), lang)}</div>
           <div class="kpi-sub">${cacheBreakdown.kind === 'split'
-            ? '命中读 ÷（输入 + 命中读）'
-            : '来源未提供读写拆分，无法给出缓存复用率'}</div>
+            ? say('reportExport.kpi.cacheFormula')
+            : say('reportExport.kpi.cacheUnsplit')}</div>
         </div>
       </div>
 
       <div class="cache-observation">
         <div>
-          <div class="observation-title">缓存观察</div>
+          <div class="observation-title">${say('reportExport.cache.title')}</div>
           <div class="observation-desc">
             ${cacheBreakdown.kind === 'split'
-              ? `命中缓存读 ${formatTokens(cacheBreakdown.read)} Tokens · 写入 ${formatTokens(cacheBreakdown.write)} Tokens。${escapeHtml(cacheBreakdownText)}（${estimatedCostNote('zh')}）。`
-              : `缓存合计 ${formatTokens(cacheBreakdown.total)} Tokens；来源未提供读写拆分，不显示流向、缓存复用率或缓存净节省。`}
+              ? escapeHtml(say('reportExport.cache.observation', { read: formatTokens(cacheBreakdown.read), write: formatTokens(cacheBreakdown.write), detail: cacheBreakdownText, note: costNote }))
+              : say('reportExport.cache.observationUnsplit', { total: formatTokens(cacheBreakdown.total) })}
           </div>
         </div>
         <div class="observation-facts">
-          活跃模型数：${topModels.length} 个 · 记录数 ${formatNum(summary.totalRequests)} 条${requestDeltaText ? `（较上期 ${escapeHtml(requestDeltaText)}）` : ''} · 均耗 ${formatTokens(summary.avgTokensPerReq || 0)}
+          ${escapeHtml(say('reportExport.facts', { models: topModels.length, records: formatNum(summary.totalRequests), change: requestDeltaText ? say('reportExport.factsChange', { change: requestDeltaText }) : '', average: formatTokens(summary.avgTokensPerReq || 0) }))}
         </div>
       </div>
 
-      <h2 class="section-title">工具消耗排行</h2>
-      <div class="table-container" tabindex="0" role="region" aria-label="可横向滚动的数据表">
+      <h2 class="section-title">${say('reportExport.section.tools')}</h2>
+      <div class="table-container" tabindex="0" role="region" aria-label="${say('reportExport.table.region')}">
         <table>
           <thead>
             <tr>
-              <th scope="col">工具名称</th>
-              <th scope="col" class="num">有效 Token</th>
-              <th scope="col" class="num">输入</th>
-              <th scope="col" class="num">输出</th>
-              <th scope="col" class="num">缓存</th>
-              <th scope="col" class="num">Token 占比</th>
-              <th scope="col" class="num">预估费用</th>
+              <th scope="col">${say('reportExport.column.tool')}</th>
+              <th scope="col" class="num">${say('periodReport.tokens')}</th>
+              <th scope="col" class="num">${say('reportExport.column.input')}</th>
+              <th scope="col" class="num">${say('reportExport.column.output')}</th>
+              <th scope="col" class="num">${say('reportExport.column.cache')}</th>
+              <th scope="col" class="num">${say('reportExport.column.tokenShare')}</th>
+              <th scope="col" class="num">${say('periodReport.estimatedCost')}</th>
             </tr>
           </thead>
           <tbody>
-            ${toolRows || '<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">暂无工具消耗记录</td></tr>'}
+            ${toolRows || `<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">${say('reportExport.empty.tools')}</td></tr>`}
           </tbody>
         </table>
       </div>
 
-      <h2 class="section-title">模型费用分布</h2>
-      <div class="table-container" tabindex="0" role="region" aria-label="可横向滚动的数据表">
+      <h2 class="section-title">${say('reportExport.section.models')}</h2>
+      <div class="table-container" tabindex="0" role="region" aria-label="${say('reportExport.table.region')}">
         <table>
           <thead>
             <tr>
-              <th scope="col">模型名称</th>
-              <th scope="col" class="num">预估费用</th>
-              <th scope="col" class="num">费用占比</th>
-              <th scope="col" class="num">有效 Token</th>
-              <th scope="col" class="num">缓存口径</th>
-              <th scope="col" class="num">缓存复用率</th>
+              <th scope="col">${say('reportExport.column.model')}</th>
+              <th scope="col" class="num">${say('periodReport.estimatedCost')}</th>
+              <th scope="col" class="num">${say('reportExport.column.costShare')}</th>
+              <th scope="col" class="num">${say('periodReport.tokens')}</th>
+              <th scope="col" class="num">${say('reportExport.column.cacheScope')}</th>
+              <th scope="col" class="num">${say('periodReport.cacheReuse')}</th>
             </tr>
           </thead>
           <tbody>
-            ${modelRows || '<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">暂无模型消耗记录</td></tr>'}
+            ${modelRows || `<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">${say('reportExport.empty.models')}</td></tr>`}
           </tbody>
         </table>
       </div>
 
       ${dailyCosts ? `
-      <h2 class="section-title">每日预估费用</h2>
-      <div class="table-container" tabindex="0" role="region" aria-label="可横向滚动的数据表">
+      <h2 class="section-title">${say('reportExport.section.daily')}</h2>
+      <div class="table-container" tabindex="0" role="region" aria-label="${say('reportExport.table.region')}">
         <table>
           <thead>
             <tr>
-              <th scope="col">日期</th>
-              <th scope="col" class="num">预估费用</th>
+              <th scope="col">${say('reportExport.column.date')}</th>
+              <th scope="col" class="num">${say('periodReport.estimatedCost')}</th>
             </tr>
           </thead>
           <tbody>
-            ${dailyRows || '<tr><td colspan="2" style="text-align: center; color: var(--text-muted);">暂无每日记录</td></tr>'}
+            ${dailyRows || `<tr><td colspan="2" style="text-align: center; color: var(--text-muted);">${say('reportExport.empty.daily')}</td></tr>`}
           </tbody>
         </table>
         <p style="padding: 0 16px 4px; font-size: 12px; color: var(--text-muted);">
-          覆盖 ${dailyCosts.coverage.start ? escapeHtml(dailyCosts.coverage.start) : '账本最早记录'} 至 ${escapeHtml(dailyCosts.coverage.end)}（${escapeHtml(dailyCosts.coverage.timezone)}）${dailyCosts.coverage.state === 'partial' ? '；部分日期数据不完整，已如实标注为“不可得”' : ''}。
+          ${escapeHtml(say(dailyCosts.coverage.state === 'partial' ? 'reportExport.daily.coveragePartial' : 'reportExport.daily.coverage', { start: dailyCosts.coverage.start || say('reportExport.daily.ledgerStart'), end: dailyCosts.coverage.end, zone: dailyCosts.coverage.timezone }))}
         </p>
         <p style="padding: 0 16px 14px; font-size: 12px; color: var(--text-muted);">
-          按已有记录汇总，未逐笔核价；只列出有 Token 消耗的日期，未列出的日期在账本中没有消耗记录。${dailyTruncated ? `仅展示最近 ${MAX_DAILY_ROWS} 天；完整明细共 ${dailyDaysAll.length} 天，导出更短的范围可查看全部。` : ''}
+          ${say('reportExport.daily.note')}${dailyTruncated ? say('reportExport.daily.truncated', { shown: MAX_DAILY_ROWS, total: dailyDaysAll.length }) : ''}
         </p>
       </div>` : ''}
 
       ${rhythmSummary || spikeDetection ? `
-      <h2 class="section-title">时段节奏与突增</h2>
-      <div class="table-container" tabindex="0" role="region" aria-label="可横向滚动的数据表">
+      <h2 class="section-title">${say('reportExport.section.rhythm')}</h2>
+      <div class="table-container" tabindex="0" role="region" aria-label="${say('reportExport.table.region')}">
         <table>
           <tbody>
             ${rhythmSummary ? `
@@ -391,15 +403,15 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
             </tr>` : ''}
             ${spikeDetection ? `
             <tr>
-              <td class="name-cell">${spikeDetection.thresholdRatio > 0 ? `突增侦测（阈值：中位数的 ${spikeDetection.thresholdRatio}×）` : '突增侦测'}</td>
+              <td class="name-cell">${spikeDetection.thresholdRatio > 0 ? say('reportExport.spike.titleThreshold', { ratio: spikeDetection.thresholdRatio }) : say('reportExport.spike.title')}</td>
               <td>${escapeHtml(
                 spikeDetection.state === 'flagged'
-                  ? `检出 ${spikeDetection.spikes.length} 个突增时段：${spikeSummary}${spikeDetection.spikes.length > 5 ? ' 等' : ''}。`
+                  ? say(spikeDetection.spikes.length > 5 ? 'reportExport.spike.flaggedMore' : 'reportExport.spike.flagged', { count: spikeDetection.spikes.length, list: spikeSummary ?? '' })
                   : spikeDetection.state === 'calm'
-                    ? `已完成基线中的 ${spikeDetection.bucketCount} 个时段，均未出现超过阈值的单桶突增。`
+                    ? say('reportExport.spike.calm', { count: spikeDetection.bucketCount })
                     : spikeDetection.state === 'sparse'
-                      ? `本期消耗集中在少数时段（${spikeDetection.bucketCount} 个时段中多数为零），缺少稳定基线，不评估突增。`
-                      : '本期暂无消耗，未评估突增。',
+                      ? say('reportExport.spike.sparse', { count: spikeDetection.bucketCount })
+                      : say('reportExport.spike.empty'),
               )}</td>
             </tr>` : ''}
           </tbody>
@@ -408,10 +420,10 @@ export function generateVisualDigestHtml(options: VisualDigestOptions): string {
     </main>
 
     <footer class="report-footer">
-      <strong>TokenLedger / ${theme.name}</strong>
-      <p>有效 Token = 输入 + 输出；缓存读写另列。不可得表示来源未提供可靠数据，已知零值仍为 0。</p>
-      <p>预估费用${estimatedCostNote('zh')}。</p>
-      <p>${hideCosts ? '费用已隐藏：费用、费用占比与费用变化均未写入文件。' : '本文件含预估费用，转发前请确认分享范围。'} 文件只含本次导出的统计摘要，不含账户、设备标识、会话内容或项目数据。</p>
+      <strong>TokenLedger / ${say(theme.name)}</strong>
+      <p>${say('reportExport.footnote.tokens')}</p>
+      <p>${say('reportExport.footnote.cost', { note: costNote })}</p>
+      <p>${say(hideCosts ? 'reportExport.footnote.costsOmitted' : 'reportExport.footnote.costsIncluded')} ${say('reportExport.footnote.privacy')}</p>
     </footer>
   </div>
 </body>

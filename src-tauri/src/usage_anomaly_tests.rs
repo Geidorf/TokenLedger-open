@@ -584,6 +584,32 @@ fn notification_text_never_carries_amounts_or_session_ids() {
 }
 
 #[test]
+fn english_notifications_have_no_chinese() {
+    use crate::language::{has_chinese, with_lang, Lang};
+    with_lang(Lang::En, || {
+        for kind in [
+            AnomalyKind::TokenSpike,
+            AnomalyKind::CostSpike,
+            AnomalyKind::CacheHitDrop,
+            AnomalyKind::ToolSurge,
+            AnomalyKind::ModelSurge,
+            AnomalyKind::ExpensiveSession,
+            AnomalyKind::GatewayErrors,
+        ] {
+            for granularity in [Granularity::Hour, Granularity::Day, Granularity::Session] {
+                let mut item = finding(kind, granularity, "2026-10-24T14:00:00", now());
+                item.unit = AnomalyUnit::Usd;
+                let (title, body) = notification_text(&item, now().date());
+                let cost = cost_text(&item).unwrap();
+                for text in [title, body, cost] {
+                    assert!(!has_chinese(&text), "{text}");
+                }
+            }
+        }
+    });
+}
+
+#[test]
 fn settings_round_trip_and_tolerate_garbage() {
     let dir = std::env::temp_dir().join(format!(
         "tl-usage-anomaly-{}-{}",

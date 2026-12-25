@@ -180,17 +180,11 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
   const exportLocked = !report || held || exporting !== null;
   const runExport = async (target: 'image' | 'html' | 'pdf') => {
     if (exportLocked) return;
-    // 导出文件固定中文，与界面语言无关。
-    // 期次文字随语言变、日期区间不变，所以按同一期次的中文版本重建。
-    const exported = lang === 'zh'
-      ? report
-      : buildViewReport(data, pickPeriod(reportPeriodOptions(kind, today, undefined, 'zh'), offset), scope, quotaProviders, 'zh');
-    if (!exported) return;
     setExporting(target);
     try {
-      if (target === 'image') await downloadPeriodReportImage(exported, { hideCosts, appVersion });
-      else if (target === 'html') downloadPeriodReportHtml(exported, { hideCosts, appVersion });
-      else await printPeriodReport(exported, { hideCosts, appVersion });
+      if (target === 'image') await downloadPeriodReportImage(report, { hideCosts, appVersion });
+      else if (target === 'html') downloadPeriodReportHtml(report, { hideCosts, appVersion });
+      else await printPeriodReport(report, { hideCosts, appVersion });
       onNotify('success', t(target === 'pdf' ? 'periodReport.export.pdfSuccess' : target === 'image' ? 'periodReport.export.imageSuccess' : 'periodReport.export.htmlSuccess'));
     } catch (cause) {
       onNotify('error', t('periodReport.export.failed', { error: errorMessage(cause) }));
@@ -200,7 +194,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
   };
 
   const { budgets, omitted, highlights } = report
-    ? visibleReportBudgets(report, hideCosts, lang)
+    ? visibleReportBudgets(report, hideCosts)
     : { budgets: [], omitted: false, highlights: [] };
   // 隐藏费用只收起带费用的几块；换一期是整份换掉，不逐块开合。
   const reportKey = report ? `${scope}:${timezone}:${report.period.start}:${report.period.kind}` : '';

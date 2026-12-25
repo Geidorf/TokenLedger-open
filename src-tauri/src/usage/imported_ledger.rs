@@ -64,7 +64,7 @@ pub(super) fn meta_path(db_path: &Path) -> PathBuf {
 }
 
 pub(super) fn write_atomic(path: &Path, body: &[u8]) -> Result<(), String> {
-    write_atomic_named(path, body, "导入文件")
+    write_atomic_named(path, body, pick!("导入文件", "the import file"))
 }
 
 /// Replaces the imported store with `calls`.
@@ -135,14 +135,29 @@ pub(super) fn read_rows(db_path: &Path) -> Result<Vec<GatewayRow>, String> {
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("读取已导入的外部账本用量失败：{error}")),
+        Err(error) => {
+            return Err(msg!(
+                "读取已导入的外部账本用量失败：{error}",
+                "Could not read the usage imported from the external ledger: {error}"
+            ))
+        }
     };
     let mut rows = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
-        let call: ImportedCall = serde_json::from_str(line)
-            .map_err(|_| "已导入的外部账本用量文件已损坏，请重新导入。".to_string())?;
-        let row = call_to_row(&call, &crate::usage::stats_model::local_storage_time)
-            .ok_or_else(|| "已导入的外部账本用量文件已损坏，请重新导入。".to_string())?;
+        let call: ImportedCall = serde_json::from_str(line).map_err(|_| {
+            msg!(
+                "已导入的外部账本用量文件已损坏，请重新导入。",
+                "The usage file imported from the external ledger is damaged. Import it again."
+            )
+        })?;
+        let row = call_to_row(&call, &crate::usage::stats_model::local_storage_time).ok_or_else(
+            || {
+                msg!(
+                    "已导入的外部账本用量文件已损坏，请重新导入。",
+                    "The usage file imported from the external ledger is damaged. Import it again."
+                )
+            },
+        )?;
         rows.push(row);
     }
     Ok(rows)

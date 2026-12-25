@@ -61,19 +61,24 @@ fn spec(config_dir: &Path) -> AgentSpec {
         },
         warnings: Box::new(|_: &Docs| {
             let mut warnings = vec![
-                "Gemini CLI 只在受信任的文件夹里读取这份 .env；在未受信任的文件夹里不会走网关。"
-                    .to_string(),
-                "项目目录（或其上级）里的 .gemini/.env、.env 会先被读到，届时不再读这份文件。"
-                    .to_string(),
+                msg!(
+                    "Gemini CLI 只在受信任的文件夹里读取这份 .env；在未受信任的文件夹里不会走网关。",
+                    "Gemini CLI only reads this .env in trusted folders; in untrusted folders requests do not go through the gateway."
+                ),
+                msg!(
+                    "项目目录（或其上级）里的 .gemini/.env、.env 会先被读到，届时不再读这份文件。",
+                    "A .gemini/.env or .env in the project folder (or above it) is read first, and then this file is not read."
+                ),
             ];
             let exported: Vec<&str> = [BASE_URL_VAR, API_KEY_VAR]
                 .into_iter()
                 .filter(|var| std::env::var_os(var).is_some())
                 .collect();
             if !exported.is_empty() {
-                warnings.push(format!(
+                warnings.push(msg!(
                     "当前环境已导出 {}，它们优先于 .env，请在 shell 配置里去掉。",
-                    exported.join("、")
+                    "{} is exported in your current environment and takes priority over .env. Remove it from your shell config.",
+                    exported.join(pick!("、", ", "))
                 ));
             }
             warnings

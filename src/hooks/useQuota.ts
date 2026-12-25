@@ -19,6 +19,7 @@ import type { RequestConfirmation } from '../utils/confirmation';
 import { t } from '../i18n';
 import { useNativeEvents } from './useNativeEvents';
 import { useOptimisticSave } from './useOptimisticSave';
+import { causeText } from '../utils/errorText';
 
 const QUOTA_AUTO_REFRESH_INTERVAL_MS = 5 * 60_000;
 const MAX_RECORDED_QUOTA_RESETS = 256;
@@ -142,7 +143,7 @@ export function useQuota({
       showMessage('success', message);
       await Promise.all([loadQuotas(), loadQuotaSyncStatus()]);
     } catch (err) {
-      showMessage('error', t('quotaSync.readFailed', { provider: name, error: String(err) }));
+      showMessage('error', t('quotaSync.readFailed', { provider: name, error: causeText(err) }));
       await loadQuotas();
     } finally {
       setBusy((p) => ({ ...p, settings: false }));
@@ -227,7 +228,7 @@ export function useQuota({
       );
     } catch (err) {
       if (!isCurrentMutation()) return;
-      showMessage('error', t('quotaSync.settingFailed', { error: String(err) }));
+      showMessage('error', t('quotaSync.settingFailed', { error: causeText(err) }));
       await Promise.all([loadSettings(), loadQuotaSyncStatus()]);
     } finally {
       claim.release();
@@ -249,7 +250,7 @@ export function useQuota({
       showMessage(feedback.type, feedback.message);
     } catch (err) {
       if (!isCurrentMutation()) return;
-      showMessage('error', t('quotaSync.syncFailed', { error: String(err) }));
+      showMessage('error', t('quotaSync.syncFailed', { error: causeText(err) }));
       await loadQuotaSyncStatus();
     } finally {
       claim.release();
@@ -275,7 +276,7 @@ export function useQuota({
       return true;
     } catch (err) {
       if (!isCurrentMutation()) return false;
-      showMessage('error', t('quotaSync.deleteSource.failed', { error: String(err) }));
+      showMessage('error', t('quotaSync.deleteSource.failed', { error: causeText(err) }));
       await loadQuotaSyncStatus();
       return false;
     } finally {

@@ -104,7 +104,10 @@ pub(crate) async fn search_models_dev_prices(
 ) -> Result<ModelsDevSearchResponse, String> {
     let query = model.trim();
     if query.is_empty() {
-        return Err("待核价模型 ID 不能为空".to_string());
+        return Err(msg!(
+            "待核价模型 ID 不能为空",
+            "The model ID to price cannot be empty"
+        ));
     }
 
     let cache_path = state.app_data_dir().join(CACHE_FILE);
@@ -147,11 +150,15 @@ async fn load_catalog(
                 Ok((
                     catalog,
                     "stale".to_string(),
-                    Some(format!("models.dev 刷新失败，正在使用本地缓存：{error}")),
+                    Some(msg!(
+                        "models.dev 刷新失败，正在使用本地缓存：{error}",
+                        "Could not refresh models.dev, so the local cache is being used: {error}"
+                    )),
                 ))
             } else {
-                Err(format!(
-                    "无法获取 models.dev 模型目录，且本地没有可用缓存：{error}"
+                Err(msg!(
+                    "无法获取 models.dev 模型目录，且本地没有可用缓存：{error}",
+                    "Could not get the models.dev catalog, and there is no local cache: {error}"
                 ))
             }
         }
@@ -163,18 +170,31 @@ async fn fetch_catalog() -> Result<CatalogCache, String> {
         .timeout(Duration::from_secs(15))
         .user_agent(concat!("TokenLedger/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|error| format!("创建网络客户端失败：{error}"))?;
+        .map_err(|error| {
+            msg!(
+                "创建网络客户端失败：{error}",
+                "Could not create a network client: {error}"
+            )
+        })?;
     let bytes = crate::bounded_http::fetch_bounded_bytes(
         &client,
         MODELS_DEV_URL,
         MAX_RESPONSE_BYTES,
-        "接口",
+        pick!("接口", "The API"),
     )
     .await?;
-    let providers = serde_json::from_slice::<HashMap<String, Provider>>(&bytes)
-        .map_err(|error| format!("目录 JSON 无法解析：{error}"))?;
+    let providers =
+        serde_json::from_slice::<HashMap<String, Provider>>(&bytes).map_err(|error| {
+            msg!(
+                "目录 JSON 无法解析：{error}",
+                "The catalog JSON cannot be parsed: {error}"
+            )
+        })?;
     if providers.is_empty() {
-        return Err("目录中没有供应商数据".to_string());
+        return Err(msg!(
+            "目录中没有供应商数据",
+            "The catalog has no provider data"
+        ));
     }
     Ok(CatalogCache {
         fetched_at: Utc::now().timestamp(),
@@ -306,15 +326,21 @@ fn match_score(
     let key_without_provider = without_provider_prefix(&key);
 
     if query == id || query == key {
-        return Some((100, "模型 ID 完全一致".to_string()));
+        return Some((100, msg!("模型 ID 完全一致", "Exact model ID")));
     }
     if query_without_provider == id_without_provider
         || query_without_provider == key_without_provider
     {
-        return Some((95, "去除供应商前缀后完全一致".to_string()));
+        return Some((
+            95,
+            msg!(
+                "去除供应商前缀后完全一致",
+                "Exact match without the provider prefix"
+            ),
+        ));
     }
     if id.contains(query) || key.contains(query) || query.contains(&id) || query.contains(&key) {
-        return Some((75, "模型 ID 包含匹配".to_string()));
+        return Some((75, msg!("模型 ID 包含匹配", "Model ID contains the name")));
     }
     if !query_without_provider.is_empty()
         && (id.contains(query_without_provider)
@@ -322,7 +348,7 @@ fn match_score(
             || query_without_provider.contains(id_without_provider)
             || query_without_provider.contains(key_without_provider))
     {
-        return Some((70, "模型族匹配".to_string()));
+        return Some((70, msg!("模型族匹配", "Same model family")));
     }
     let tokens = search_tokens(query_without_provider);
     if !tokens.is_empty()
@@ -330,10 +356,10 @@ fn match_score(
             .iter()
             .all(|token| id.contains(token) || key.contains(token) || name.contains(token))
     {
-        return Some((55, "关键词匹配".to_string()));
+        return Some((55, msg!("关键词匹配", "Keyword match")));
     }
     if name.contains(query) || query.contains(&name) {
-        return Some((45, "模型名称匹配".to_string()));
+        return Some((45, msg!("模型名称匹配", "Model name match")));
     }
     None
 }

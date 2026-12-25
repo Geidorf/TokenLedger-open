@@ -26,7 +26,7 @@ fn config_dir() -> Result<PathBuf, String> {
     if cfg!(windows) && std::env::var_os("XDG_CONFIG_HOME").is_none() {
         return dirs::data_local_dir()
             .map(|dir| dir.join("crush"))
-            .ok_or_else(|| "找不到 %LOCALAPPDATA%。".to_string());
+            .ok_or_else(|| msg!("找不到 %LOCALAPPDATA%。", "Could not find %LOCALAPPDATA%."));
     }
     Ok(config_home()?.join("crush"))
 }
@@ -57,12 +57,17 @@ fn spec(config_dir: &Path) -> AgentSpec {
             let mut warnings = Vec::new();
             if std::env::var_os("CRUSH_GLOBAL_CONFIG").is_some() {
                 warnings.push(
-                    "环境变量 CRUSH_GLOBAL_CONFIG 指向了另一处全局配置，Crush 可能不读这份文件。"
-                        .to_string(),
+                    msg!(
+                        "环境变量 CRUSH_GLOBAL_CONFIG 指向了另一处全局配置，Crush 可能不读这份文件。",
+                        "The CRUSH_GLOBAL_CONFIG environment variable points to another global config, so Crush may not read this file."
+                    ),
                 );
             }
             warnings.push(
-                "项目目录里的 crush.json / .crush.json 优先级更高，会覆盖这里的设置。".to_string(),
+                msg!(
+                    "项目目录里的 crush.json / .crush.json 优先级更高，会覆盖这里的设置。",
+                    "A crush.json or .crush.json in the project folder has higher priority and overrides these settings."
+                ),
             );
             warnings
         }),
@@ -71,7 +76,7 @@ fn spec(config_dir: &Path) -> AgentSpec {
 
 fn render(doc: &mut Map<String, Value>, target: &AgentTarget<'_>) -> Result<(), String> {
     let provider = object_at(object_at(doc, "providers")?, PROVIDER_ID)?;
-    provider.insert("name".into(), Value::from(PROVIDER_NAME));
+    provider.insert("name".into(), Value::from(PROVIDER_NAME.get()));
     provider.insert("type".into(), Value::from("openai-compat"));
     provider.insert("base_url".into(), Value::from(target.base_url));
     provider.insert("api_key".into(), Value::from(target.token));

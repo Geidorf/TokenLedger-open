@@ -57,32 +57,56 @@ impl Coverage {
 fn private_file(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
-            return Err("网关会计账本不是普通文件，已保留现有内容。".into());
+            return Err(msg!(
+                "网关会计账本不是普通文件，已保留现有内容。",
+                "The gateway ledger is not a regular file. Its contents were kept."
+            ));
         }
         Ok(_) => return Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
-        Err(error) => return Err(format!("检查网关会计账本失败：{error}")),
+        Err(error) => {
+            return Err(msg!(
+                "检查网关会计账本失败：{error}",
+                "Could not check the gateway ledger: {error}"
+            ))
+        }
     }
     match crate::private_app_data::create_private_temp_file(path) {
         Ok(_) => Ok(()),
         // Another writer initialized this database between metadata and create.
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => private_file(path),
-        Err(error) => Err(format!("创建网关会计账本失败：{error}")),
+        Err(error) => Err(msg!(
+            "创建网关会计账本失败：{error}",
+            "Could not create the gateway ledger: {error}"
+        )),
     }
 }
 
 fn open(dir: &Path) -> Result<Connection, String> {
-    fs::create_dir_all(dir).map_err(|error| format!("创建网关账本目录失败：{error}"))?;
+    fs::create_dir_all(dir).map_err(|error| {
+        msg!(
+            "创建网关账本目录失败：{error}",
+            "Could not create the gateway ledger folder: {error}"
+        )
+    })?;
     let path = dir.join(FILE);
     private_file(&path)?;
-    let conn = Connection::open(&path).map_err(|error| format!("打开网关会计账本失败：{error}"))?;
+    let conn = Connection::open(&path).map_err(|error| {
+        msg!(
+            "打开网关会计账本失败：{error}",
+            "Could not open the gateway ledger: {error}"
+        )
+    })?;
     conn.busy_timeout(Duration::from_secs(5))
         .map_err(|error| error.to_string())?;
     let schema: i64 = conn
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(|error| error.to_string())?;
     if ![0, 1].contains(&schema) {
-        return Err("网关会计账本版本不受支持，未覆盖数据。".into());
+        return Err(msg!(
+            "网关会计账本版本不受支持，未覆盖数据。",
+            "The gateway ledger’s version is not supported. The data was not overwritten."
+        ));
     }
     conn.execute_batch(
         "PRAGMA journal_mode=WAL;
@@ -115,7 +139,12 @@ fn open(dir: &Path) -> Result<Connection, String> {
              tool_results INTEGER NOT NULL, attachments INTEGER NOT NULL);
          PRAGMA user_version=1;",
     )
-    .map_err(|error| format!("初始化网关会计账本失败：{error}"))?;
+    .map_err(|error| {
+        msg!(
+            "初始化网关会计账本失败：{error}",
+            "Could not set up the gateway ledger: {error}"
+        )
+    })?;
     Ok(conn)
 }
 
@@ -175,10 +204,13 @@ fn validate_record(record: &LedgerRecord) -> Result<Option<i64>, String> {
         .flatten()
         .any(|value| value.len() > MAX_FIELD)
     {
-        return Err("网关记账身份或维度不符合长度边界。".into());
+        return Err(msg!(
+            "网关记账身份或维度不符合长度边界。",
+            "A gateway record’s identity or dimensions are outside the length limits."
+        ));
     }
     let ended_at = DateTime::parse_from_rfc3339(record.ts.trim())
-        .map_err(|_| "网关记账时间无效。".to_string())?
+        .map_err(|_| msg!("网关记账时间无效。", "A gateway record’s time is invalid."))?
         .timestamp_millis();
     Ok(Some(ended_at))
 }
@@ -200,7 +232,10 @@ fn insert(conn: &Connection, record: &LedgerRecord) -> Result<bool, String> {
                 integer(record.cache_read), integer(record.cache_write), integer(record.latency_ms)
             ],
         )
-        .map_err(|error| format!("写入网关会计账本失败：{error}"))?;
+        .map_err(|error| msg!(
+            "写入网关会计账本失败：{error}",
+            "Could not write to the gateway ledger: {error}"
+        ))?;
     if let (true, Some(context)) = (changed > 0, record.context) {
         conn.execute(
             "INSERT OR IGNORE INTO context_rows
@@ -219,7 +254,12 @@ fn insert(conn: &Connection, record: &LedgerRecord) -> Result<bool, String> {
                 integer(context.attachments)
             ],
         )
-        .map_err(|error| format!("写入网关会计账本失败：{error}"))?;
+        .map_err(|error| {
+            msg!(
+                "写入网关会计账本失败：{error}",
+                "Could not write to the gateway ledger: {error}"
+            )
+        })?;
     }
     if changed > 0 {
         conn.execute(
@@ -244,7 +284,10 @@ fn bounded_line(reader: &mut impl BufRead) -> Result<Option<Vec<u8>>, String> {
             .position(|byte| *byte == b'\n')
             .map_or(available.len(), |index| index + 1);
         if count > MAX_LINE.saturating_sub(line.len()) {
-            return Err("旧网关日志单行超过256KiB，未完成导入且禁止轮转。".into());
+            return Err(msg!(
+                "旧网关日志单行超过256KiB，未完成导入且禁止轮转。",
+                "A line in the old gateway log is larger than 256 KiB. The import did not finish and the log will not be rotated."
+            ));
         }
         let complete = available[count - 1] == b'\n';
         line.extend_from_slice(&available[..count]);
@@ -279,7 +322,12 @@ fn import_legacy(conn: &mut Connection, dir: &Path) -> Result<(), String> {
         let path = dir.join(name);
         let meta = match fs::symlink_metadata(&path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(format!("检查旧网关日志失败：{error}")),
+            Err(error) => {
+                return Err(msg!(
+                    "检查旧网关日志失败：{error}",
+                    "Could not check the old gateway log: {error}"
+                ))
+            }
             Ok(meta) => meta,
         };
         legacy_evidence = true;
@@ -287,15 +335,26 @@ fn import_legacy(conn: &mut Connection, dir: &Path) -> Result<(), String> {
             || !meta.is_file()
             || meta.len() > ROTATE_BYTES + MAX_LINE as u64
         {
-            return Err("旧网关日志类型或大小越界，未完成导入且禁止轮转。".into());
+            return Err(msg!(
+                "旧网关日志类型或大小越界，未完成导入且禁止轮转。",
+                "The old gateway log has the wrong type or size. The import did not finish and the log will not be rotated."
+            ));
         }
-        let file = fs::File::open(&path).map_err(|error| format!("读取旧网关日志失败：{error}"))?;
+        let file = fs::File::open(&path).map_err(|error| {
+            msg!(
+                "读取旧网关日志失败：{error}",
+                "Could not read the old gateway log: {error}"
+            )
+        })?;
         let mut reader = BufReader::new(file);
         let mut bytes_read = 0u64;
         while let Some(line) = bounded_line(&mut reader)? {
             bytes_read += line.len() as u64;
             if bytes_read > ROTATE_BYTES + MAX_LINE as u64 {
-                return Err("旧网关日志读取期间超过大小边界，未完成导入。".into());
+                return Err(msg!(
+                    "旧网关日志读取期间超过大小边界，未完成导入。",
+                    "The old gateway log grew past the size limit while it was read. The import did not finish."
+                ));
             }
             if line.iter().all(u8::is_ascii_whitespace) {
                 continue;
@@ -310,14 +369,21 @@ fn import_legacy(conn: &mut Connection, dir: &Path) -> Result<(), String> {
                 Err(_) => malformed += 1,
             }
         }
-        let after = fs::symlink_metadata(&path)
-            .map_err(|_| "旧网关日志在导入期间被替换，未完成导入。".to_string())?;
+        let after = fs::symlink_metadata(&path).map_err(|_| {
+            msg!(
+                "旧网关日志在导入期间被替换，未完成导入。",
+                "The old gateway log was replaced during the import, so the import did not finish."
+            )
+        })?;
         if after.file_type().is_symlink()
             || !after.is_file()
             || after.len() != meta.len()
             || after.modified().ok() != meta.modified().ok()
         {
-            return Err("旧网关日志在导入期间变化，未完成导入且禁止轮转。".into());
+            return Err(msg!(
+                "旧网关日志在导入期间变化，未完成导入且禁止轮转。",
+                "The old gateway log changed during the import. The import did not finish and the log will not be rotated."
+            ));
         }
     }
     let boundary = legacy_evidence.then(|| Utc::now().to_rfc3339());
@@ -327,8 +393,12 @@ fn import_legacy(conn: &mut Connection, dir: &Path) -> Result<(), String> {
         params![boundary, imported, malformed],
     )
     .map_err(|error| error.to_string())?;
-    tx.commit()
-        .map_err(|error| format!("提交旧网关账本导入失败：{error}"))
+    tx.commit().map_err(|error| {
+        msg!(
+            "提交旧网关账本导入失败：{error}",
+            "Could not commit the old gateway ledger import: {error}"
+        )
+    })
 }
 
 pub(crate) fn initialize(dir: &Path) -> Result<Coverage, String> {
@@ -374,8 +444,12 @@ pub(crate) fn append(dir: &Path, record: &LedgerRecord) -> Result<bool, String> 
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
     insert(&tx, record)?;
-    tx.commit()
-        .map_err(|error| format!("提交网关记账失败：{error}"))?;
+    tx.commit().map_err(|error| {
+        msg!(
+            "提交网关记账失败：{error}",
+            "Could not commit the gateway record: {error}"
+        )
+    })?;
     Ok(diagnostics_allowed)
 }
 
@@ -488,8 +562,12 @@ pub(crate) fn import(
         )
         .map_err(|error| error.to_string())?;
     }
-    tx.commit()
-        .map_err(|error| format!("提交网关记账失败：{error}"))?;
+    tx.commit().map_err(|error| {
+        msg!(
+            "提交网关记账失败：{error}",
+            "Could not commit the gateway record: {error}"
+        )
+    })?;
     Ok(added)
 }
 
@@ -503,7 +581,10 @@ pub(crate) fn read_page(
     let path = dir.join(FILE);
     let metadata = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err("网关会计账本读取目标不是普通文件。".into());
+        return Err(msg!(
+            "网关会计账本读取目标不是普通文件。",
+            "The gateway ledger to read is not a regular file."
+        ));
     }
     let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| error.to_string())?;
@@ -591,7 +672,10 @@ pub(crate) fn horizon(dir: &Path) -> Result<(Coverage, i64), String> {
     let mut conn = open(dir)?;
     attempt_import(&mut conn, dir)?;
     if read_coverage(&conn)?.import_pending {
-        return Err("旧网关账本导入待处理，新用量已持久化；历史统计暂不完整。".into());
+        return Err(msg!(
+            "旧网关账本导入待处理，新用量已持久化；历史统计暂不完整。",
+            "The old gateway ledger is still waiting to be imported. New usage is saved; past totals are incomplete for now."
+        ));
     }
     let tx = conn.transaction().map_err(|error| error.to_string())?;
     read_horizon_on(&tx)
@@ -600,7 +684,10 @@ pub(crate) fn horizon(dir: &Path) -> Result<(Coverage, i64), String> {
 pub(crate) fn read_horizon_on(conn: &Connection) -> Result<(Coverage, i64), String> {
     let coverage = read_coverage(conn)?;
     if coverage.import_pending {
-        return Err("网关账本仍有旧记录待导入。请先启动桌面端，再重试。".into());
+        return Err(msg!(
+            "网关账本仍有旧记录待导入。请先启动桌面端，再重试。",
+            "The gateway ledger still has old records to import. Start the desktop app first, then try again."
+        ));
     }
     let last = conn
         .query_row("SELECT MAX(sequence) FROM accounting_rows", [], |row| {

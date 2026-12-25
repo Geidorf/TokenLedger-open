@@ -378,8 +378,10 @@ fn persistence_guard() -> MutexGuard<'static, ()> {
 }
 
 /// 内置窗口完整时，已安装的备用命令行仍会参与仲裁，所以不能说成「失败才用」。
-const CLAUDE_QUOTA_ENABLED_MESSAGE: &str =
-    "Claude 额度读取已启用：优先使用内置读取；装有备用命令行时，也可能用它补齐或核对额度";
+const CLAUDE_QUOTA_ENABLED_MESSAGE: crate::language::Text = crate::language::Text::new(
+    "Claude 额度读取已启用：优先使用内置读取；装有备用命令行时，也可能用它补齐或核对额度",
+    "Reading the Claude quota is on. The built-in reader is used first; if a fallback command line is installed, it may also be used to fill in or check the quota"
+);
 
 #[tauri::command]
 pub async fn authorize_claude_native_quota(
@@ -387,14 +389,22 @@ pub async fn authorize_claude_native_quota(
 ) -> Result<String, String> {
     let app = app_state.inner().as_ref();
     if !crate::settings::load_settings(app).quota_claude_fallback_cli_enabled {
-        return Err("请先开启 Claude 内置额度读取".to_string());
+        return Err(msg!(
+            "请先开启 Claude 内置额度读取",
+            "Turn on built-in Claude quota reading first"
+        ));
     }
     let now = Utc::now();
     let app_data_dir = app.app_data_dir().to_path_buf();
     let envelope =
         tauri::async_runtime::spawn_blocking(move || claude_native_envelope(&app_data_dir, now))
             .await
-            .map_err(|_| "Claude 本地 /usage 读取任务失败".to_string())?;
+            .map_err(|_| {
+                msg!(
+                    "Claude 本地 /usage 读取任务失败",
+                    "The task reading Claude’s local /usage failed"
+                )
+            })?;
     if !matches!(envelope.status, QuotaStatus::Ok | QuotaStatus::Stale) {
         let reason_code = envelope.reason_code.as_deref().unwrap_or_default();
         if let Some(failure) = claude_fallback_cli_failure_from_reason(reason_code) {
@@ -405,7 +415,10 @@ pub async fn authorize_claude_native_quota(
         return Err(failure.user_message().to_string());
     }
     if !crate::settings::load_settings(app).quota_claude_fallback_cli_enabled {
-        return Err("Claude 内置额度读取已被关闭".to_string());
+        return Err(msg!(
+            "Claude 内置额度读取已被关闭",
+            "Built-in Claude quota reading has been turned off"
+        ));
     }
     let _ = CLAUDE.finalize(app.app_data_dir(), envelope, now);
     Ok(CLAUDE_QUOTA_ENABLED_MESSAGE.to_string())
@@ -418,7 +431,10 @@ pub async fn authorize_antigravity_quota(
     let app = app_state.inner().as_ref();
     let settings = crate::settings::load_settings(app);
     if !settings.quota_antigravity_local_enabled {
-        return Err("请先开启 Antigravity 本地额度读取".to_string());
+        return Err(msg!(
+            "请先开启 Antigravity 本地额度读取",
+            "Turn on local Antigravity quota reading first"
+        ));
     }
     let now = Utc::now();
     let envelope = antigravity_envelope(
@@ -434,12 +450,16 @@ pub async fn authorize_antigravity_quota(
         .to_string());
     }
     if !crate::settings::load_settings(app).quota_antigravity_local_enabled {
-        return Err("Antigravity 本地额度读取已被关闭".to_string());
+        return Err(msg!(
+            "Antigravity 本地额度读取已被关闭",
+            "Local Antigravity quota reading has been turned off"
+        ));
     }
     let window_count = envelope.windows.len();
     let _ = ANTIGRAVITY.finalize(app.app_data_dir(), envelope, now);
-    Ok(format!(
-        "Antigravity 本地额度读取成功，共识别 {window_count} 个额度窗口"
+    Ok(msg!(
+        "Antigravity 本地额度读取成功，共识别 {window_count} 个额度窗口",
+        "Read the local Antigravity quota: {window_count} quota windows found"
     ))
 }
 

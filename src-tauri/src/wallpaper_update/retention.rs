@@ -49,7 +49,12 @@ where
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
-        Err(error) => return Err(format!("无法读取历史壁纸目录：{error}")),
+        Err(error) => {
+            return Err(msg!(
+                "无法读取历史壁纸目录：{error}",
+                "Could not read the folder of old wallpapers: {error}"
+            ))
+        }
     };
     let current_name = format!("{prefix}current.png");
     let mut removed = 0;
@@ -79,8 +84,9 @@ where
         }
     }
     if failed > 0 {
-        Err(format!(
-            "历史壁纸仅部分清理：已删除 {removed} 个，失败 {failed} 个。"
+        Err(msg!(
+            "历史壁纸仅部分清理：已删除 {removed} 个，失败 {failed} 个。",
+            "Old wallpapers were only partly removed: {removed} deleted, {failed} failed."
         ))
     } else {
         Ok(removed)

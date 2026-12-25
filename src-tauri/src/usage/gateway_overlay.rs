@@ -381,8 +381,12 @@ fn gather_gateway_rows(
         }
         after = page.last().expect("nonempty page").0;
         for (_, record) in page {
-            let row = map_record(&record, &crate::usage::local_storage_time)
-                .ok_or_else(|| "网关持久账本包含无法安全统计的记录。".to_string())?;
+            let row = map_record(&record, &crate::usage::local_storage_time).ok_or_else(|| {
+                msg!(
+                    "网关持久账本包含无法安全统计的记录。",
+                    "The gateway ledger has records that cannot be counted safely."
+                )
+            })?;
             rows.push(row);
         }
     }
@@ -587,7 +591,10 @@ pub(crate) fn refresh_query_snapshot(app: &crate::app_paths::AppContext) {
 pub(super) fn open_query_connection(
     db_path: &Path,
 ) -> Result<(Connection, crate::query_snapshot::Freshness, bool), String> {
-    let dir = db_path.parent().ok_or("统计快照目录不可用。")?;
+    let dir = db_path.parent().ok_or(pick!(
+        "统计快照目录不可用。",
+        "The folder for usage snapshots is not available."
+    ))?;
     let (conn, freshness, gateway) = crate::query_snapshot::open(dir)?;
     if gateway {
         // 旧版写的快照没有这几列：按不可得处理，等下次刷新重写，不让用户先读不到数据。

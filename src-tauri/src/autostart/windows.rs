@@ -45,8 +45,8 @@ enum Slot {
 impl Slot {
     fn label(self) -> &'static str {
         match self {
-            Self::Run => "启动项",
-            Self::Approved => "启动项状态",
+            Self::Run => pick!("启动项", "startup item"),
+            Self::Approved => pick!("启动项状态", "startup item state"),
         }
     }
 }
@@ -64,8 +64,12 @@ pub(super) fn enabled() -> Result<bool, String> {
     let Some(run) = store.read(Slot::Run)? else {
         return Ok(false);
     };
-    let executable = std::env::current_exe()
-        .map_err(|_| "无法确定程序位置，无法判断登录启动状态。".to_string())?;
+    let executable = std::env::current_exe().map_err(|_| {
+        msg!(
+            "无法确定程序位置，无法判断登录启动状态。",
+            "Could not determine the app’s location, so the launch-at-login status is unknown."
+        )
+    })?;
     enabled_from_run(&store, &run, &executable)
 }
 
@@ -74,8 +78,12 @@ pub(super) fn set_enabled(enabled: bool) -> Result<(), String> {
     if !enabled {
         return set_enabled_with(&store, false, None);
     }
-    let executable =
-        std::env::current_exe().map_err(|_| "无法确定程序位置，未修改登录启动项。".to_string())?;
+    let executable = std::env::current_exe().map_err(|_| {
+        msg!(
+            "无法确定程序位置，未修改登录启动项。",
+            "Could not determine the app’s location. The login item was not changed."
+        )
+    })?;
     set_enabled_with(&store, true, Some(&executable))
 }
 
@@ -92,7 +100,10 @@ fn restore_with<B: Backend>(store: &B, snapshot: &Snapshot) -> Result<(), String
     match (run, approved) {
         (Ok(()), Ok(())) => Ok(()),
         (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
-        (Err(run_error), Err(approved_error)) => Err(format!("{run_error}；{approved_error}")),
+        (Err(run_error), Err(approved_error)) => Err(msg!(
+            "{run_error}；{approved_error}",
+            "{run_error}; {approved_error}"
+        )),
     }
 }
 
@@ -110,10 +121,16 @@ fn enabled_from_run<B: Backend>(
     current_executable: &Path,
 ) -> Result<bool, String> {
     if run.vtype == vtype::EXPAND_SZ {
-        return Err("启动项使用环境变量路径，无法确认是否启用。".to_string());
+        return Err(msg!(
+            "启动项使用环境变量路径，无法确认是否启用。",
+            "The startup item uses an environment variable path, so it is unclear whether it is on."
+        ));
     }
     if run.vtype != vtype::SZ {
-        return Err("启动项格式未知，无法判断是否启用。".to_string());
+        return Err(msg!(
+            "启动项格式未知，无法判断是否启用。",
+            "The startup item has an unknown format, so it is unclear whether it is on."
+        ));
     }
     let registered = run_executable(&run.bytes)?;
     let enabled = match store.read(Slot::Approved)? {
@@ -124,29 +141,47 @@ fn enabled_from_run<B: Backend>(
         return Ok(false);
     }
     if !same_executable_path(&registered, current_executable)? {
-        return Err("登录启动项指向其他程序位置，请按当前位置重新启用。".to_string());
+        return Err(msg!(
+            "登录启动项指向其他程序位置，请按当前位置重新启用。",
+            "The login item points to another copy of the app. Turn it on again from the current location."
+        ));
     }
     Ok(true)
 }
 
-const UNKNOWN_LOCATION: &str = "登录启动项指向无法确认的程序位置，请按当前位置重新启用。";
+const UNKNOWN_LOCATION: crate::language::Text = crate::language::Text::new(
+    "登录启动项指向无法确认的程序位置，请按当前位置重新启用。",
+    "The login item points to a location that cannot be verified. Turn it on again from the current location."
+);
 
 fn run_executable(bytes: &[u8]) -> Result<String, String> {
     if bytes.len() < 4 || !bytes.len().is_multiple_of(2) {
-        return Err("启动项格式未知，无法判断是否启用。".to_string());
+        return Err(msg!(
+            "启动项格式未知，无法判断是否启用。",
+            "The startup item has an unknown format, so it is unclear whether it is on."
+        ));
     }
     let words = bytes
         .chunks_exact(2)
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect::<Vec<_>>();
     let Some((&0, text)) = words.split_last() else {
-        return Err("启动项格式未知，无法判断是否启用。".to_string());
+        return Err(msg!(
+            "启动项格式未知，无法判断是否启用。",
+            "The startup item has an unknown format, so it is unclear whether it is on."
+        ));
     };
     if text.contains(&0) {
-        return Err("启动项格式未知，无法判断是否启用。".to_string());
+        return Err(msg!(
+            "启动项格式未知，无法判断是否启用。",
+            "The startup item has an unknown format, so it is unclear whether it is on."
+        ));
     }
     let Ok(command) = String::from_utf16(text) else {
-        return Err("启动项格式未知，无法判断是否启用。".to_string());
+        return Err(msg!(
+            "启动项格式未知，无法判断是否启用。",
+            "The startup item has an unknown format, so it is unclear whether it is on."
+        ));
     };
     let command = command.trim_matches(|ch: char| ch == ' ' || ch == '\t');
     if command.is_empty()
@@ -154,11 +189,17 @@ fn run_executable(bytes: &[u8]) -> Result<String, String> {
             .chars()
             .any(|ch| ch == '\n' || ch == '\r' || ch == '\0')
     {
-        return Err("启动项格式未知，无法判断是否启用。".to_string());
+        return Err(msg!(
+            "启动项格式未知，无法判断是否启用。",
+            "The startup item has an unknown format, so it is unclear whether it is on."
+        ));
     }
     let executable = if let Some(rest) = command.strip_prefix('"') {
         let Some(end) = rest.find('"') else {
-            return Err("启动项格式未知，无法判断是否启用。".to_string());
+            return Err(msg!(
+                "启动项格式未知，无法判断是否启用。",
+                "The startup item has an unknown format, so it is unclear whether it is on."
+            ));
         };
         let executable = &rest[..end];
         let suffix = &rest[end + 1..];
@@ -168,7 +209,10 @@ fn run_executable(bytes: &[u8]) -> Result<String, String> {
             .next()
             .is_some_and(|ch| ch != ' ' && ch != '\t')
         {
-            return Err("启动项格式未知，无法判断是否启用。".to_string());
+            return Err(msg!(
+                "启动项格式未知，无法判断是否启用。",
+                "The startup item has an unknown format, so it is unclear whether it is on."
+            ));
         }
         executable
     } else {
@@ -178,7 +222,10 @@ fn run_executable(bytes: &[u8]) -> Result<String, String> {
         || executable.chars().any(|ch| ch.is_control() || ch == '"')
         || !Path::new(executable).is_absolute()
     {
-        return Err("启动项格式未知，无法判断是否启用。".to_string());
+        return Err(msg!(
+            "启动项格式未知，无法判断是否启用。",
+            "The startup item has an unknown format, so it is unclear whether it is on."
+        ));
     }
     Ok(executable.to_string())
 }
@@ -262,8 +309,12 @@ fn set_enabled_with<B: Backend>(
         return Ok(());
     }
 
-    let executable =
-        executable.ok_or_else(|| "无法确定程序位置，未修改登录启动项。".to_string())?;
+    let executable = executable.ok_or_else(|| {
+        msg!(
+            "无法确定程序位置，未修改登录启动项。",
+            "Could not determine the app’s location. The login item was not changed."
+        )
+    })?;
     let command = command_line(executable)?;
     store.write(
         Slot::Run,
@@ -284,17 +335,26 @@ fn restore_value<B: Backend>(store: &B, slot: Slot, value: Option<&Value>) -> Re
 
 fn approval_state(value: &Value) -> Result<bool, String> {
     if value.vtype != vtype::BINARY {
-        return Err("启动项状态格式未知，无法判断是否启用。".to_string());
+        return Err(msg!(
+            "启动项状态格式未知，无法判断是否启用。",
+            "The startup item state has an unknown format, so it is unclear whether it is on."
+        ));
     }
     if value.bytes.len() != APPROVAL_LENGTH {
-        return Err("启动项状态长度未知，无法判断是否启用。".to_string());
+        return Err(msg!(
+            "启动项状态长度未知，无法判断是否启用。",
+            "The startup item state has an unknown length, so it is unclear whether it is on."
+        ));
     }
     let mut status = [0; 4];
     status.copy_from_slice(&value.bytes[..4]);
     match u32::from_le_bytes(status) {
         2 | 6 => Ok(true),
         3 | 7 => Ok(false),
-        _ => Err("启动项状态未知，无法判断是否启用。".to_string()),
+        _ => Err(msg!(
+            "启动项状态未知，无法判断是否启用。",
+            "The startup item state is unknown, so it is unclear whether it is on."
+        )),
     }
 }
 
@@ -309,20 +369,32 @@ fn enabled_approval() -> Value {
 
 fn command_line(executable: &Path) -> Result<String, String> {
     if !executable.is_absolute() {
-        return Err("程序路径不是绝对路径，未修改登录启动项。".to_string());
+        return Err(msg!(
+            "程序路径不是绝对路径，未修改登录启动项。",
+            "The app’s path is not absolute. The login item was not changed."
+        ));
     }
-    let raw = executable
-        .to_str()
-        .ok_or_else(|| "程序路径含无法识别的字符，未修改登录启动项。".to_string())?;
+    let raw = executable.to_str().ok_or_else(|| {
+        msg!(
+            "程序路径含无法识别的字符，未修改登录启动项。",
+            "The app’s path contains unrecognized characters. The login item was not changed."
+        )
+    })?;
     if raw.is_empty()
         || raw
             .chars()
             .any(|ch| ch == '\0' || ch == '\n' || ch == '\r' || ch == '"')
     {
-        return Err("程序路径含不安全字符，未修改登录启动项。".to_string());
+        return Err(msg!(
+            "程序路径含不安全字符，未修改登录启动项。",
+            "The app’s path contains unsafe characters. The login item was not changed."
+        ));
     }
     if raw.encode_utf16().count().saturating_add(2) > MAX_COMMAND_UNITS {
-        return Err("程序路径过长，未修改登录启动项。".to_string());
+        return Err(msg!(
+            "程序路径过长，未修改登录启动项。",
+            "The app’s path is too long. The login item was not changed."
+        ));
     }
     Ok(format!("\"{raw}\""))
 }
@@ -365,7 +437,7 @@ impl RegistryStore {
 
 impl Backend for RegistryStore {
     fn read(&self, slot: Slot) -> Result<Option<Value>, String> {
-        let action = format!("读取{}", slot.label());
+        let action = msg!("读取{}", "Reading the {}", slot.label());
         let key = match self.root.open_subkey_with_flags(self.path(slot), KEY_READ) {
             Ok(key) => key,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -382,7 +454,7 @@ impl Backend for RegistryStore {
     }
 
     fn write(&self, slot: Slot, value: Value) -> Result<(), String> {
-        let action = format!("写入{}", slot.label());
+        let action = msg!("写入{}", "Writing the {}", slot.label());
         let (key, _) = self
             .root
             .create_subkey_with_flags(self.path(slot), KEY_READ | KEY_WRITE)
@@ -398,7 +470,7 @@ impl Backend for RegistryStore {
     }
 
     fn delete(&self, slot: Slot) -> Result<(), String> {
-        let action = format!("移除{}", slot.label());
+        let action = msg!("移除{}", "Removing the {}", slot.label());
         let key = match self
             .root
             .open_subkey_with_flags(self.path(slot), KEY_READ | KEY_WRITE)
@@ -429,16 +501,31 @@ fn to_reg_type(raw_type: u32) -> Result<winreg::enums::RegType, String> {
         vtype::FULL_RESOURCE_DESCRIPTOR => Ok(REG_FULL_RESOURCE_DESCRIPTOR),
         vtype::RESOURCE_REQUIREMENTS_LIST => Ok(REG_RESOURCE_REQUIREMENTS_LIST),
         vtype::QWORD => Ok(REG_QWORD),
-        _ => Err("启动项原值类型未知，无法恢复。".to_string()),
+        _ => Err(msg!(
+            "启动项原值类型未知，无法恢复。",
+            "The startup item’s original value has an unknown type and cannot be restored."
+        )),
     }
 }
 
 fn registry_error(action: &str, error: &io::Error) -> String {
     match error.kind() {
-        io::ErrorKind::PermissionDenied => format!("{action}失败：没有权限。"),
-        io::ErrorKind::NotFound => format!("{action}失败：目标不存在。"),
-        io::ErrorKind::InvalidData => format!("{action}失败：数据格式不受支持。"),
-        _ => format!("{action}失败：系统拒绝该操作。"),
+        io::ErrorKind::PermissionDenied => msg!(
+            "{action}失败：没有权限。",
+            "{action} failed: permission denied."
+        ),
+        io::ErrorKind::NotFound => msg!(
+            "{action}失败：目标不存在。",
+            "{action} failed: the target does not exist."
+        ),
+        io::ErrorKind::InvalidData => msg!(
+            "{action}失败：数据格式不受支持。",
+            "{action} failed: the data format is not supported."
+        ),
+        _ => msg!(
+            "{action}失败：系统拒绝该操作。",
+            "{action} failed: the system refused the operation."
+        ),
     }
 }
 

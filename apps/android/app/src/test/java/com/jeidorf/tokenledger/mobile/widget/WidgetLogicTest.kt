@@ -92,7 +92,6 @@ class WidgetLogicTest {
         name = id,
         status = QuotaProviderStatus.Ok,
         primary = null,
-        secondary = null,
         resetAtMillis = null,
         freshnessAtMillis = System.currentTimeMillis(),
         stale = false
@@ -271,12 +270,10 @@ class WidgetLogicTest {
     }
 
     @Test
-    fun constrainedQuotaLabelsExposeHiddenAndSubstituteSemanticsAsText() {
+    fun constrainedQuotaLabelsExposeHiddenWindowsAsText() {
         assertEquals(null, formatHiddenWindowCount(0))
         assertEquals(null, formatHiddenWindowCount(-1))
         assertEquals("+2", formatHiddenWindowCount(2))
-        assertEquals("每周", formatWidgetWindowLabel("每周", roleSubstitute = false, look = widgetFixtures()))
-        assertEquals("替代·5 小时", formatWidgetWindowLabel("5 小时", roleSubstitute = true, look = widgetFixtures()))
     }
 
     @Test
@@ -522,7 +519,6 @@ class WidgetLogicTest {
                     else -> QuotaWindowStatus.Ok
                 }
             ),
-            secondary = null,
             resetAtMillis = System.currentTimeMillis() + 2 * 3_600_000L + 90_000L,
             freshnessAtMillis = System.currentTimeMillis() - 510_000L,
             stale = status == QuotaProviderStatus.Stale

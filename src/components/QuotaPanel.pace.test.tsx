@@ -123,6 +123,29 @@ describe('QuotaPanel 额度消耗速度（T10.159 · T10.153 D2/D4）', () => {
     ]);
   });
 
+  it('用完的窗口写明几点恢复；每周用完时 5 小时不再预测，改写为什么用不上', () => {
+    const weekly = percentWindow('anthropic-claude-consumer', 'seven-day', 100, { windowMinutes: 10_080, resetInMinutes: 100 });
+    const fiveHour = percentWindow('anthropic-claude-consumer', 'five-hour', 34, { resetInMinutes: 90 });
+    renderPanel([provider('anthropic-claude-consumer', 'plan-dependent', [
+      { ...weekly, windowLabel: '7-day' }, { ...fiveHour, windowLabel: '5-hour' },
+    ])]);
+    const [first, second] = [...document.querySelectorAll<HTMLElement>('.quota-window-gauge')];
+    expect(first).toHaveTextContent('66% 可用');
+    expect(first.querySelector('.quota-window-meta')?.textContent).toMatch(/^每周已用完，.*\d\d:\d\d 恢复$/);
+    expect(second.querySelector('.quota-value-row')).toHaveTextContent('已用完');
+    expect(second.querySelector('.quota-value-row')).toHaveAttribute('data-level', 'critical');
+    expect(second.querySelector('.quota-window-meta')?.textContent).toMatch(/\d\d:\d\d 恢复$/);
+    expect(second).not.toHaveTextContent('0%');
+    expect(paceLines()).toHaveLength(0);
+    expect(detailPace()).toEqual([]);
+  });
+
+  it('预测写出来的时长不早于重置时，不说「早于重置」', () => {
+    // 已过 129 分钟用掉 43.5%：约 168 分钟后用完，171 分钟后重置，两边都写成「3 小时」。
+    renderPanel([provider('openai-codex-local', 'stable', [percentWindow('openai-codex-local', 'codex:primary', 43.5, { resetInMinutes: 171 })])]);
+    expect(paceLines()[0]).toHaveTextContent('照此速度，大约撑到重置前后');
+  });
+
   it('reset 只精确到天或小时（Claude CLI “Resets in 2 days”一类）：行内不给数字，详情只写不预测的原因', () => {
     renderPanel([
       provider('anthropic-claude-consumer', 'plan-dependent', [

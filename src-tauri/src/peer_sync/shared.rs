@@ -89,20 +89,33 @@ struct SharedDay {
 
 /// A day's name and counted calls, from its unsealed bytes.
 pub fn parse_day(computer: &str, packed: &[u8]) -> Result<(String, Vec<SharedCall>), String> {
-    let broken = || "外部网关共享的用量文件无法识别。".to_string();
+    let broken = || {
+        msg!(
+            "外部网关共享的用量文件无法识别。",
+            "The external gateway’s shared usage file is not recognized."
+        )
+    };
     let mut plain = Vec::new();
     flate2::read::GzDecoder::new(packed)
         .take(MAX_PLAIN_BYTES + 1)
         .read_to_end(&mut plain)
         .map_err(|_| broken())?;
     if plain.len() as u64 > MAX_PLAIN_BYTES {
-        return Err("外部网关共享的用量文件过大。".to_string());
+        return Err(msg!(
+            "外部网关共享的用量文件过大。",
+            "The external gateway’s shared usage file is too large."
+        ));
     }
     parse_plain_day(computer, &plain)
 }
 
 fn parse_plain_day(computer: &str, plain: &[u8]) -> Result<(String, Vec<SharedCall>), String> {
-    let broken = || "外部网关共享的用量文件无法识别。".to_string();
+    let broken = || {
+        msg!(
+            "外部网关共享的用量文件无法识别。",
+            "The external gateway’s shared usage file is not recognized."
+        )
+    };
     let day: SharedDay = serde_json::from_slice(plain).map_err(|_| broken())?;
     if !day.computer.is_empty() && !day.computer.eq_ignore_ascii_case(computer) {
         return Err(broken());
@@ -147,7 +160,11 @@ type Days = BTreeMap<String, Vec<(NaiveDate, String)>>;
 type CachedDays = BTreeMap<String, BTreeMap<NaiveDate, PathBuf>>;
 
 fn cache_error(error: io::Error) -> String {
-    format!("读取外部网关本机共享用量失败（{}）。", error.kind())
+    msg!(
+        "读取外部网关本机共享用量失败（{}）。",
+        "Could not read the usage shared by the external gateway on this computer ({}).",
+        error.kind()
+    )
 }
 
 fn cached_days(
@@ -207,7 +224,10 @@ fn read_cached_day(id: &str, path: &Path) -> Result<(String, Vec<SharedCall>), S
         .read_to_end(&mut plain)
         .map_err(cache_error)?;
     if plain.len() as u64 > MAX_PLAIN_BYTES {
-        return Err("外部网关共享的用量文件过大。".into());
+        return Err(msg!(
+            "外部网关共享的用量文件过大。",
+            "The external gateway’s shared usage file is too large."
+        ));
     }
     parse_plain_day(id, &plain)
 }
@@ -320,7 +340,12 @@ impl SharedSource {
         self.client
             .get_file(&[FOLDER, DAV_USAGE_FOLDER, name], MAX_DAY_BYTES)
             .await?
-            .ok_or_else(|| "共享用量文件在读取时被删除了，请重试。".to_string())
+            .ok_or_else(|| {
+                msg!(
+                    "共享用量文件在读取时被删除了，请重试。",
+                    "The shared usage file was deleted while it was being read. Try again."
+                )
+            })
     }
 
     /// Opens and reads fetched days off the async runtime: the key is

@@ -51,7 +51,7 @@ private fun LauncherFixture(mode: WidgetMode, width: Int, height: Int, night: Bo
                     if (realRingFixture) listOf(45, 18, 4, 63)[index] else 57
                 )
             ),
-            null, null, System.currentTimeMillis() - freshnessAgeMillis, status == QuotaProviderStatus.Stale,
+            null, System.currentTimeMillis() - freshnessAgeMillis, status == QuotaProviderStatus.Stale,
             hiddenWindowCount = if(realRingFixture && index == 0) 1 else 0)
     }
     @Composable fun ringValue(provider: WidgetQuotaProvider): String =

@@ -8,6 +8,13 @@ import { zh } from './zh';
 const FULLY_LOCALIZED = [
   'src/i18n/index.ts',
   'src/i18n/LanguageSelect.tsx',
+  'src/utils/periodReportExport.ts',
+  'src/utils/reportExport.ts',
+  'src/utils/reportHtml.ts',
+  'src/utils/reportTheme.ts',
+  'src/hooks/useBackendLanguage.ts',
+  'src/hooks/usePriceEditor.ts',
+  'src/components/ModelsDevImportDialog.tsx',
   'src/components/settings/LanguageCard.tsx',
   'src/components/settings/CloudAccountSection.tsx',
   'src/components/settings/WallpaperSection.tsx',

@@ -29,7 +29,7 @@ fn config_dir() -> Result<PathBuf, String> {
     if cfg!(windows) {
         return dirs::config_dir()
             .map(|dir| dir.join("Block").join("goose").join("config"))
-            .ok_or_else(|| "找不到 %APPDATA%。".to_string());
+            .ok_or_else(|| msg!("找不到 %APPDATA%。", "Could not find %APPDATA%."));
     }
     Ok(config_home()?.join("goose"))
 }
@@ -69,8 +69,9 @@ fn spec(config_dir: &Path) -> AgentSpec {
             let mut warnings = Vec::new();
             for var in ["GOOSE_PROVIDER", "GOOSE_MODEL"] {
                 if std::env::var_os(var).is_some() {
-                    warnings.push(format!(
-                        "环境变量 {var} 已设置，会覆盖配置文件里的供应商或模型。"
+                    warnings.push(msg!(
+                        "环境变量 {var} 已设置，会覆盖配置文件里的供应商或模型。",
+                        "The {var} environment variable is set and overrides the provider or model in the config file."
                     ));
                 }
             }
@@ -86,7 +87,7 @@ fn active_provider(doc: &Map<String, Value>) -> Option<&str> {
 fn render_provider(doc: &mut Map<String, Value>, target: &AgentTarget<'_>) -> Result<(), String> {
     doc.insert("name".into(), Value::from(PROVIDER_ID));
     doc.insert("engine".into(), Value::from("openai"));
-    doc.insert("display_name".into(), Value::from(PROVIDER_NAME));
+    doc.insert("display_name".into(), Value::from(PROVIDER_NAME.get()));
     doc.insert("api_key_env".into(), Value::from(""));
     doc.insert("base_url".into(), Value::from(target.base_url));
     let models = array_at(doc, "models")?;

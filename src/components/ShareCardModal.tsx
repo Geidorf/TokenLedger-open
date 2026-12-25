@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import { Check, Copy, Download, FileText, Image as ImageIcon, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import '../styles/shareCardModal.css';
 import { ActionLabel } from './ActionLabel';
+import { DisclosureNote } from './Disclosure';
 import { Switch } from './Switch';
 import { TokenLedgerIcon } from './brand/TokenLedgerIcon';
 import type { CustomDateRange, DataScope, RangeKey, StatsData } from '../types';
@@ -109,6 +110,9 @@ export function ShareCardModal({
   const [hideCosts, setHideCosts] = useState(true);
   const [copied, setCopied] = useState(false);
   const [exportAction, setExportAction] = useState<'copy' | 'download' | null>(null);
+  // 上一次复制、保存或导出的结果，写在按钮旁边。
+  const [result, setResult] = useState<{ failed: boolean; message: string } | null>(null);
+  const openRef = useRef(false);
   // 上一次画的结果：画好了、没画成的原因，还没画过时为空。重画期间它一直留着。
   const [preview, setPreview] = useState<{ error?: string } | null>(null);
   const [drawing, setDrawing] = useState(true);
@@ -124,6 +128,21 @@ export function ShareCardModal({
     tabSequence: visibleControls,
   });
   useExitTransition(dialogRef);
+
+  useEffect(() => {
+    openRef.current = true;
+    return () => { openRef.current = false; };
+  }, []);
+
+  // 提示条在弹窗之下，看不全：结果写在弹窗里，弹窗已经关掉时才改用提示。
+  const showResult = (message: string, failed = false) => {
+    if (openRef.current) setResult({ failed, message });
+    else onNotify?.(failed ? 'error' : 'success', message);
+  };
+
+  // 换了版式或费用开关，上一次的结果说的就不是眼前这张图了。
+  const chooseLayout = (next: ShareLayoutKey) => { setLayout(next); setResult(null); };
+  const chooseHideCosts = (next: boolean) => { setHideCosts(next); setResult(null); };
 
   // Preview and export share the exact same Canvas renderer.
   useEffect(() => {
@@ -154,13 +173,12 @@ export function ShareCardModal({
         const dataUnavailable = error instanceof Error && error.message === SHARE_DATA_UNAVAILABLE;
         stage.replaceChildren();
         setPreview({ error: dataUnavailable ? t(SHARE_DATA_UNAVAILABLE) : t('shareCard.assetsFailed') });
-        onNotify?.('error', dataUnavailable ? t(SHARE_DATA_UNAVAILABLE) : t('shareCard.assetsLoadFailed'));
       }
       setDrawing(false);
     };
     void drawPreview();
     return () => { cancelled = true; };
-  }, [stats, range, scope, layout, hideCosts, appVersion, onNotify, previewRetry]);
+  }, [stats, range, scope, layout, hideCosts, appVersion, previewRetry]);
 
   // T10.154 D56：按当前布局写这张图实际画了哪些费用，取代原先笼统的提示；简报沿用同一开关。
   let currentSummary: ReturnType<typeof buildShareSummary> | null = null;
@@ -170,6 +188,7 @@ export function ShareCardModal({
 
   const handleCopy = async () => {
     setExportAction('copy');
+    setResult(null);
     try {
       const success = await copyShareCardToClipboard({
         stats,
@@ -181,14 +200,14 @@ export function ShareCardModal({
       });
       if (success) {
         setCopied(true);
-        onNotify?.('success', t('shareCard.copied'));
+        showResult(t('shareCard.copied'));
         window.clearTimeout(copiedTimer.current);
         copiedTimer.current = window.setTimeout(() => setCopied(false), 2500);
       } else {
-        onNotify?.('warning', t('shareCard.copyFailedSave'));
+        showResult(t('shareCard.copyFailedSave'), true);
       }
     } catch {
-      onNotify?.('warning', t('shareCard.copyFailedRetry'));
+      showResult(t('shareCard.copyFailedRetry'), true);
     } finally {
       setExportAction(null);
     }
@@ -196,6 +215,7 @@ export function ShareCardModal({
 
   const handleDownload = async () => {
     setExportAction('download');
+    setResult(null);
     try {
       await downloadShareCardImage({
         stats,
@@ -206,9 +226,9 @@ export function ShareCardModal({
         appVersion,
       });
       // <a download> 只能确认已发起，无法获知下载目录写入是否成功。
-      onNotify?.('success', t('shareCard.downloadStarted'));
+      showResult(t('shareCard.downloadStarted'));
     } catch {
-      onNotify?.('error', t('shareCard.imageFailed'));
+      showResult(t('shareCard.imageFailed'), true);
     } finally {
       setExportAction(null);
     }
@@ -226,10 +246,7 @@ export function ShareCardModal({
       appVersion: appVersion ?? '',
       hideCosts,
     });
-    onNotify?.(
-      exported ? 'success' : 'error',
-      exported ? t('shareCard.htmlStarted') : t('shareCard.htmlFailed'),
-    );
+    showResult(exported ? t('shareCard.htmlStarted') : t('shareCard.htmlFailed'), !exported);
   };
 
   const handleLayoutKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -249,7 +266,7 @@ export function ShareCardModal({
     if (nextIndex === null || nextIndex === currentIndex) return;
 
     event.preventDefault();
-    setLayout(layoutKeys[nextIndex]);
+    chooseLayout(layoutKeys[nextIndex]);
     requestAnimationFrame(() => layoutButtonRefs.current[nextIndex]?.focus());
   };
 
@@ -267,7 +284,7 @@ export function ShareCardModal({
         aria-describedby={`${privacyId}-${place}-hint`}
         checked={hideCosts}
         disabled={exporting}
-        onChange={setHideCosts}
+        onChange={chooseHideCosts}
       />
     </label>
   );
@@ -338,7 +355,7 @@ export function ShareCardModal({
                       aria-checked={active}
                       tabIndex={active ? 0 : -1}
                       className={`share-layout-btn ${active ? 'is-active' : ''} is-${key}`}
-                      onClick={() => setLayout(key)}
+                      onClick={() => chooseLayout(key)}
                       onKeyDown={handleLayoutKeyDown}
                       ref={(element) => { layoutButtonRefs.current[index] = element; }}
                       disabled={exporting}
@@ -366,18 +383,24 @@ export function ShareCardModal({
           </div>
         </div>
         <footer className="share-modal-footer">
-          {/* 看得见的进度写在按钮上，这里只念给读屏听。 */}
-          <p className="sr-only" role="status">
-            {exportAction && (exportAction === 'copy' ? t('shareCard.action.copying') : t('shareCard.action.rendering'))}
-          </p>
-          <p
-            id="share-privacy-export-summary"
-            className={`share-export-privacy ${hideCosts ? 'is-safe' : 'is-exposed'}`}
-            aria-live="polite"
-          >
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            <span>{hideCosts ? t('shareCard.footer.hidden') : exposedCostNote}</span>
-          </p>
+          <div className="share-export-notes">
+            {/* 播报区一直在页面上，读屏才会念出后来写进去的字；看得见的进度写在按钮上。 */}
+            <div className="share-export-status" role="status">
+              {exportAction && (
+                <span className="sr-only">{t(exportAction === 'copy' ? 'shareCard.action.copying' : 'shareCard.action.rendering')}</span>
+              )}
+              <DisclosureNote>{!result?.failed && result?.message}</DisclosureNote>
+            </div>
+            <DisclosureNote className="share-export-status is-error" role="alert">{result?.failed && result.message}</DisclosureNote>
+            <p
+              id="share-privacy-export-summary"
+              className={`share-export-privacy ${hideCosts ? 'is-safe' : 'is-exposed'}`}
+              aria-live="polite"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>{hideCosts ? t('shareCard.footer.hidden') : exposedCostNote}</span>
+            </p>
+          </div>
           <div className="share-privacy-mobile">
             {renderPrivacyToggle('footer')}
           </div>

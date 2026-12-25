@@ -1,6 +1,7 @@
 package com.jeidorf.tokenledger.mobile.widget
 
 import com.jeidorf.tokenledger.mobile.QuotaProviderStatus
+import java.time.ZonedDateTime
 import kotlin.math.ceil
 import kotlin.math.floor
 import com.jeidorf.tokenledger.mobile.R
@@ -116,12 +117,13 @@ internal fun widgetRingValueSp(text: String, diameterDp: Float, fontScale: Float
 internal data class WidgetPrimaryLine(val text: String, val fontSp: Float)
 
 /**
- * 只留主 Token 的那一行怎么写：先试「本月 987.6M」，放不下省掉时间范围只写数字，还放不下就把字号
+ * 只留主 Token 的那一行怎么写：先试「本月 987.6M」，放不下省掉时间范围只写 [fallback]，还放不下就把字号
  * 逐级降到 [WIDGET_PRIMARY_MIN_SP]。数字与单位始终完整；省掉的范围和金额都在整卡读屏里。
+ * [fallback] 平时是数字本身；数据已跨期时调用方传「待更新」，旧数不能丢了日期单独出现。
  */
 internal fun widgetPrimaryLine(
     inline: String,
-    number: String,
+    fallback: String,
     baseFontSp: Float,
     availableWidthDp: Float,
     fontScale: Float
@@ -129,8 +131,8 @@ internal fun widgetPrimaryLine(
     fun fits(text: String, sp: Float) = estimateWidgetTextWidthDp(text, sp, fontScale, bold = true) <= availableWidthDp
     if (fits(inline, baseFontSp)) return WidgetPrimaryLine(inline, baseFontSp)
     var sp = baseFontSp
-    while (sp > WIDGET_PRIMARY_MIN_SP && !fits(number, sp)) sp -= 1f
-    return WidgetPrimaryLine(number, sp.coerceAtLeast(WIDGET_PRIMARY_MIN_SP))
+    while (sp > WIDGET_PRIMARY_MIN_SP && !fits(fallback, sp)) sp -= 1f
+    return WidgetPrimaryLine(fallback, sp.coerceAtLeast(WIDGET_PRIMARY_MIN_SP))
 }
 
 internal const val WIDGET_PRIMARY_MIN_SP = 9f
@@ -139,10 +141,15 @@ internal const val WIDGET_PRIMARY_MIN_SP = 9f
 internal fun widgetLayoutProviders(providers: List<WidgetQuotaProvider>, providerId: String?): List<WidgetQuotaProvider> =
     providerId?.let { id -> providers.firstOrNull { it.id == id } }?.let(::listOf) ?: providers
 
-internal fun widgetUsageDescription(usage: WidgetUsage, masked: Boolean, look: TextLookup): String =
+internal fun widgetUsageDescription(
+    usage: WidgetUsage,
+    masked: Boolean,
+    look: TextLookup,
+    now: ZonedDateTime = widgetNow()
+): String =
     look.text(
         R.string.widget_usage_description,
-        look.text(usage.range.labelRes),
+        widgetUsageTokensLabel(usage, look, now),
         formatCompactTokens(usage.effectiveTokens),
         formatWidgetCostOrNull(usage.cost, usage.currency, masked) ?: look.text(R.string.common_unavailable),
         widgetFreshnessText(usage.freshnessAtMillis, look)
@@ -150,11 +157,7 @@ internal fun widgetUsageDescription(usage: WidgetUsage, masked: Boolean, look: T
 
 internal fun widgetQuotaCaption(provider: WidgetQuotaProvider, look: TextLookup): String = buildList {
     add(
-        formatWidgetWindowLabel(
-            provider.primary?.label ?: look.text(R.string.ambient_quota_label),
-            provider.primaryIsRoleSubstitute,
-            look
-        )
+        provider.primary?.label ?: look.text(R.string.ambient_quota_label)
     )
     formatHiddenWindowCount(provider.hiddenWindowCount)?.let(::add)
 }.joinToString(" · ")
@@ -228,7 +231,7 @@ internal fun widgetQuotaBarsDescription(
     when {
         rows.isEmpty() && all.isNotEmpty() -> add(look.text(R.string.widget_pinned_source_missing))
         rows.isEmpty() -> add(look.text(R.string.widget_quota_unsynced_short))
-        else -> rows.sortedWith(compareBy({ it.groupOrder }, { it.rank })).forEach { add(widgetQuotaBarAccessibility(it, look)) }
+        else -> rows.forEach { add(widgetQuotaBarAccessibility(it, look)) }
     }
     if (config.showRouting) add(widgetRoutingLine(state.routing, nowEpochMs, look).text)
 }.joinToString("；")

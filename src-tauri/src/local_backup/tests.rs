@@ -220,7 +220,7 @@ fn restore_merges_rows_by_unique_key_and_adds_setup() {
         old.app.app_data_dir(),
         &BudgetSettings {
             sync_to_phone: false,
-            notify: true,
+            notify: Some(true),
             rules: vec![budget_rule("daily", 5.0)],
         },
     )
@@ -301,7 +301,7 @@ fn conflicts_keep_local_unless_the_backup_should_win() {
         old.app.app_data_dir(),
         &BudgetSettings {
             sync_to_phone: false,
-            notify: false,
+            notify: Some(false),
             rules: vec![budget_rule("daily", 9.0)],
         },
     )
@@ -322,7 +322,7 @@ fn conflicts_keep_local_unless_the_backup_should_win() {
         new.app.app_data_dir(),
         &BudgetSettings {
             sync_to_phone: false,
-            notify: true,
+            notify: Some(true),
             rules: vec![budget_rule("daily", 3.0)],
         },
     )

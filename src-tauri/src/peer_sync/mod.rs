@@ -87,11 +87,17 @@ fn config_path(app_dir: &Path) -> PathBuf {
 
 pub fn load_config(app_dir: &Path) -> Result<Option<SyncConfig>, String> {
     match fs::read(config_path(app_dir)) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(|_| "外部网关同步设置已损坏，请重新填写。".to_string()),
+        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| {
+            msg!(
+                "外部网关同步设置已损坏，请重新填写。",
+                "The external gateway sync settings are damaged. Enter them again."
+            )
+        }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("读取外部网关同步设置失败：{error}")),
+        Err(error) => Err(msg!(
+            "读取外部网关同步设置失败：{error}",
+            "Could not read the external gateway sync settings: {error}"
+        )),
     }
 }
 
@@ -111,7 +117,10 @@ fn put_secret(secrets: &dyn SecretStore, account: &str, value: Option<&str>) -> 
         Some("") => secrets.delete(account),
         Some(value) => {
             if value.len() > 4096 || value.chars().any(|ch| ch == '\0') {
-                return Err("密码过长或含有无效字符。".to_string());
+                return Err(msg!(
+                    "密码过长或含有无效字符。",
+                    "The password is too long or has invalid characters."
+                ));
             }
             secrets.set(account, value)
         }
@@ -129,7 +138,7 @@ pub fn save_config(
     }
     let user = input.user.trim();
     if user.len() > 256 {
-        return Err("用户名过长。".to_string());
+        return Err(msg!("用户名过长。", "The username is too long."));
     }
     put_secret(secrets, PASSWORD_ACCOUNT, input.password.as_deref())?;
     put_secret(secrets, PASSPHRASE_ACCOUNT, input.passphrase.as_deref())?;
@@ -149,8 +158,12 @@ pub fn save_config(
 fn write_config(app_dir: &Path, config: &SyncConfig) -> Result<(), String> {
     let body = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
     fs::create_dir_all(app_dir).map_err(|error| error.to_string())?;
-    crate::private_app_data::write_atomic_private(&config_path(app_dir), &body)
-        .map_err(|error| format!("保存外部网关同步设置失败：{error}"))
+    crate::private_app_data::write_atomic_private(&config_path(app_dir), &body).map_err(|error| {
+        msg!(
+            "保存外部网关同步设置失败：{error}",
+            "Could not save the external gateway sync settings: {error}"
+        )
+    })
 }
 
 /// Remembers which computers' shared usage is counted; ids that aren't a
@@ -347,11 +360,17 @@ fn tokenledger_id(peer_id: &str) -> String {
 fn record_for(provider: &PeerProvider, id: &str) -> Result<ProviderRecord, String> {
     let (wire, base_url) = provider.endpoint().ok_or_else(|| {
         if !provider.gemini.trim().is_empty() {
-            "只提供 Gemini 原生接口，TokenLedger 网关暂不支持。".to_string()
+            msg!(
+                "只提供 Gemini 原生接口，TokenLedger 网关暂不支持。",
+                "Only offers the native Gemini API, which the TokenLedger gateway does not support yet."
+            )
         } else if !provider.decide.trim().is_empty() {
-            "是决策接口，不是对话供应商。".to_string()
+            msg!("是决策接口，不是对话供应商。", "Is a decision API, not a chat provider.")
         } else {
-            "没有接口地址（多为订阅登录，不在同步范围内）。".to_string()
+            msg!(
+                "没有接口地址（多为订阅登录，不在同步范围内）。",
+                "Has no API address (usually a subscription sign-in, which is not synced)."
+            )
         }
     })?;
     let name: String = provider.name.trim().chars().take(64).collect();
@@ -430,7 +449,12 @@ pub fn preview(bundle: &PeerBundle, existing: &BTreeSet<String>) -> Preview {
 }
 
 pub fn parse_bundle(plain: &[u8]) -> Result<PeerBundle, String> {
-    serde_json::from_slice(plain).map_err(|_| "外部网关备份的内容无法识别。".to_string())
+    serde_json::from_slice(plain).map_err(|_| {
+        msg!(
+            "外部网关备份的内容无法识别。",
+            "The external gateway backup’s contents are not recognized."
+        )
+    })
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -517,10 +541,13 @@ pub fn apply(
 fn connect(app_dir: &Path, secrets: &dyn SecretStore) -> Result<(dav::DavClient, String), String> {
     let config = load_config(app_dir)?
         .filter(|config| !config.url.is_empty())
-        .ok_or_else(|| "请先填写 WebDAV 地址。".to_string())?;
-    let passphrase = secrets
-        .get(PASSPHRASE_ACCOUNT)?
-        .ok_or_else(|| "请先填写外部网关的同步密码。".to_string())?;
+        .ok_or_else(|| msg!("请先填写 WebDAV 地址。", "Enter the WebDAV address first."))?;
+    let passphrase = secrets.get(PASSPHRASE_ACCOUNT)?.ok_or_else(|| {
+        msg!(
+            "请先填写外部网关的同步密码。",
+            "Enter the external gateway’s sync passphrase first."
+        )
+    })?;
     let password = secrets.get(PASSWORD_ACCOUNT)?.unwrap_or_default();
     let client = dav::DavClient::new(&config.url, &config.user, &password)?;
     Ok((client, passphrase))
@@ -545,7 +572,10 @@ pub fn check_digest(previewed: &str, fetched: &str) -> Result<(), String> {
     if previewed.eq_ignore_ascii_case(fetched) {
         Ok(())
     } else {
-        Err("服务器上的备份在预览之后变了，请重新读取备份再导入。".to_string())
+        Err(msg!(
+            "服务器上的备份在预览之后变了，请重新读取备份再导入。",
+            "The backup on the server changed after the preview. Read it again before importing."
+        ))
     }
 }
 
@@ -556,10 +586,12 @@ async fn fetch_bundle(
     secrets: &dyn SecretStore,
 ) -> Result<(PeerBundle, String), String> {
     let (client, passphrase) = connect(app_dir, secrets)?;
-    let sealed = client
-        .get_backup()
-        .await?
-        .ok_or_else(|| "这个 WebDAV 文件夹里还没有外部网关的同步文件。".to_string())?;
+    let sealed = client.get_backup().await?.ok_or_else(|| {
+        msg!(
+            "这个 WebDAV 文件夹里还没有外部网关的同步文件。",
+            "This WebDAV folder has no external gateway sync file yet."
+        )
+    })?;
     let digest = backup_digest(&sealed);
     let plain = tauri::async_runtime::spawn_blocking(move || {
         backup::open(&sealed, &passphrase, backup::BACKUP_FORMAT)
@@ -571,7 +603,13 @@ async fn fetch_bundle(
 }
 
 pub(crate) fn ensure_main(window: &tauri::WebviewWindow) -> Result<(), String> {
-    crate::app_windows::require_main(window.label(), "外部网关同步只允许主窗口调用。")
+    crate::app_windows::require_main(
+        window.label(),
+        pick!(
+            "外部网关同步只允许主窗口调用。",
+            "Only the main window can use external gateway sync."
+        ),
+    )
 }
 
 pub(crate) fn secrets() -> crate::gateway::KeyringSecrets {

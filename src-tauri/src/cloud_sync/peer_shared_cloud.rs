@@ -142,17 +142,28 @@ pub(super) async fn sync(
     };
     let mut outcome = Outcome::default();
     if calls.iter().any(|call| call.source_hour.is_empty()) {
-        outcome.warning = Some("请重新拉取共享用量，再同步到云端。".into());
+        outcome.warning = Some(msg!(
+            "请重新拉取共享用量，再同步到云端。",
+            "Fetch the shared usage again, then sync it to the cloud."
+        ));
     }
     if local.is_none() && calls.is_empty() {
         return Ok(outcome);
     }
     if !crate::device_identity::is_valid(device) {
-        return Err("本机设备 ID 不可用，暂时无法同步共享用量。".into());
+        return Err(msg!(
+            "本机设备 ID 不可用，暂时无法同步共享用量。",
+            "This computer’s device ID is not available, so shared usage cannot be synced right now."
+        ));
     }
     let client = crate::cloud_session::cloud_client_builder(std::time::Duration::from_secs(10))
         .build()
-        .map_err(|_| "无法初始化共享用量同步。")?;
+        .map_err(|_| {
+            pick!(
+                "无法初始化共享用量同步。",
+                "Could not start shared usage sync."
+            )
+        })?;
     let transmit = |body: Value| {
         let req = upload_request(
             &client,
@@ -163,25 +174,36 @@ pub(super) async fn sync(
         );
         async move {
             lease.ensure_current(app)?;
-            let response = req
-                .send()
-                .await
-                .map_err(|_| "共享用量上传失败，请重试。".to_string())?;
+            let response = req.send().await.map_err(|_| {
+                msg!(
+                    "共享用量上传失败，请重试。",
+                    "Uploading shared usage failed. Try again."
+                )
+            })?;
             let status = response.status();
-            let body = response
-                .text()
-                .await
-                .map_err(|_| "无法读取共享用量上传回执。".to_string())?;
+            let body = response.text().await.map_err(|_| {
+                msg!(
+                    "无法读取共享用量上传回执。",
+                    "Could not read the shared usage upload receipt."
+                )
+            })?;
             lease.ensure_current(app)?;
             if status.is_success() {
-                return serde_json::from_str::<i64>(&body)
-                    .map(Some)
-                    .map_err(|_| "共享用量上传回执无效。".into());
+                return serde_json::from_str::<i64>(&body).map(Some).map_err(|_| {
+                    msg!(
+                        "共享用量上传回执无效。",
+                        "The shared usage upload receipt is invalid."
+                    )
+                });
             }
             if crate::cloud_session::is_missing_rpc_signature(status, &body, RPC) {
                 return Ok(None);
             }
-            Err(format!("共享用量上传失败（HTTP {}）。", status.as_u16()))
+            Err(msg!(
+                "共享用量上传失败（HTTP {}）。",
+                "Uploading shared usage failed (HTTP {}).",
+                status.as_u16()
+            ))
         }
     };
     if let Some(source) = &local {
@@ -193,7 +215,10 @@ pub(super) async fn sync(
             Some(count) => outcome.changed += count.max(0) as usize,
             None => {
                 if !calls.is_empty() {
-                    outcome.warning = Some("共享用量等待云端数据库升级。".into());
+                    outcome.warning = Some(msg!(
+                        "共享用量等待云端数据库升级。",
+                        "Shared usage is waiting for a cloud database upgrade."
+                    ));
                 }
                 return Ok(outcome);
             }
@@ -209,12 +234,18 @@ pub(super) async fn sync(
             .await
             {
                 Ok(Some(-1)) => {
-                    outcome.warning = Some("部分共享设备由另一台桌面端代传。".into());
+                    outcome.warning = Some(msg!(
+                        "部分共享设备由另一台桌面端代传。",
+                        "Another desktop is uploading for some of the shared devices."
+                    ));
                     break;
                 }
                 Ok(Some(count)) => outcome.changed += count.max(0) as usize,
                 Ok(None) => {
-                    outcome.warning = Some("共享用量等待云端数据库升级。".into());
+                    outcome.warning = Some(msg!(
+                        "共享用量等待云端数据库升级。",
+                        "Shared usage is waiting for a cloud database upgrade."
+                    ));
                     return Ok(outcome);
                 }
                 Err(error) => {

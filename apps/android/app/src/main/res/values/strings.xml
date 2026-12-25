@@ -685,6 +685,9 @@
     <string name="widget_enlarge_for_bars">请放大以显示额度条</string>
     <string name="widget_hidden_sources">+%1$d 来源</string>
     <string name="widget_range_effective_tokens">%1$s有效 Token</string>
+    <string name="widget_dated_effective_tokens">%1$s 有效 Token</string>
+    <string name="widget_usage_until">截至 %1$s</string>
+    <string name="widget_usage_outdated">待更新</string>
     <string name="widget_range_usage_line">%1$s %2$s · %3$s</string>
     <string name="widget_cost_label">预估费用</string>
     <string name="widget_cost_label_value">预估费用 %1$s</string>
@@ -816,7 +819,7 @@
     <string name="widget_range_month">本月</string>
     <string name="share_period_milestone">里程碑</string>
     <string name="ambient_glance_a11y">一瞥模式。%1$s%2$s Token %3$s，%4$s</string>
-    <string name="widget_usage_description">%1$s有效 Token %2$s，预估费用 %3$s，更新于%4$s</string>
+    <string name="widget_usage_description">%1$s %2$s，预估费用 %3$s，更新于%4$s</string>
     <string name="widget_available_value">可用 %1$s</string>
     <string name="widget_stale_value">历史 %1$s</string>
     <string name="widget_unavailable">不可用</string>
@@ -1340,5 +1343,4 @@
     <string name="capability_legacy_query">旧版接口无法表达该查询</string>
     <string name="widget_quota_unlimited">不限额</string>
     <string name="widget_remaining_amount">剩 %1$s</string>
-    <string name="widget_label_substituted">替代·%1$s</string>
 </resources>

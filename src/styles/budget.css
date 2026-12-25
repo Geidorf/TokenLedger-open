@@ -31,10 +31,40 @@
   flex: 1 1 120px;
   min-width: 0;
 }
+/* 上限的读法回显，写在输入框下面。 */
+.budget-limit { flex: 1 1 100%; min-width: 0; }
+.budget-limit-echo {
+  margin: 0;
+  padding-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
 /* 上下两行共用三列：选了范围，名称框出现在空着的第三列，两个下拉框不跟着变窄、挪位。 */
 @media (min-width: 601px) {
   .budget-form-fields {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  /* 从输入框所在的第二列写起。 */
+  .budget-limit-echo { padding-left: calc((100% + 8px) / 3); }
 }
+/* 新增之后说一句会不会提醒，并能当场改。 */
+.budget-reminder-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  justify-content: flex-end;
+  gap: 4px 12px;
+}
+/* 概览上接近或超出的预算：没有就整块不出现。左右与下面各张卡片的内容对齐。 */
+.budget-alerts { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 6px; }
+.budget-alerts-rows { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-block: 6px; }
+.budget-alerts > .ghost-inline { flex: none; margin-right: -14px; }
+.budget-alerts-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; font-size: var(--font-size-sm); }
+.budget-alerts-level { flex: none; font-weight: 600; }
+.budget-alerts-row[data-level="warn"] .budget-alerts-level { color: var(--color-warning-text); }
+.budget-alerts-row[data-level="over"] .budget-alerts-level { color: var(--color-danger-text); }
+.budget-alerts-title { min-width: 0; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.budget-alerts-reading { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }

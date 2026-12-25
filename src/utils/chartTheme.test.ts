@@ -84,6 +84,25 @@ describe('chartTheme', () => {
     expect(tooltip.extraCssText).toContain('border-radius: 12px;');
   });
 
+  it('every tooltip stays inside its chart and never relies on inline styles (packaged CSP drops them)', () => {
+    const tooltip = getChartTooltip(getChartThemeTokens(), { valueFormatter: (value) => `${value} Tokens` });
+    expect(tooltip.confine).toBe(true);
+    const html = tooltip.formatter([
+      { axisValueLabel: '10:00', seriesName: 'gpt-5', value: 0, color: '#112233' },
+      { axisValueLabel: '10:00', seriesName: '<b>x</b>', value: null, color: { colorStops: [{ color: '#445566' }] } },
+      { axisValueLabel: '10:00', seriesName: 'series\u00002', value: 7, color: '#000000' },
+    ]);
+    expect(html).not.toContain('style=');
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    expect(box.querySelector('.chart-tip-head')).toHaveTextContent('10:00');
+    const rows = [...box.querySelectorAll('.chart-tip-row')].map((row) => [
+      row.querySelector('circle')!.getAttribute('fill'), row.querySelector('.chart-tip-name')!.textContent, row.querySelector('strong')!.textContent,
+    ]);
+    expect(rows).toEqual([['#112233', 'gpt-5', '0 Tokens'], ['#445566', '<b>x</b>', '—'], ['#000000', '', '7 Tokens']]);
+    expect(tooltip.formatter([])).toBe('');
+  });
+
   it('grid overrides win over defaults and axis labels stay contained (ECharts 6 outerBounds)', () => {
     const grid = getChartGrid({ left: 42, bottom: 0 });
     expect(grid.left).toBe(42);

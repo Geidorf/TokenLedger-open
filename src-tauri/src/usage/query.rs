@@ -178,5 +178,7 @@ pub(super) const MAX_CUSTOM_RANGE_DAYS: i64 = 731;
 /// `query-v2: invalid range custom`（`CloudRpcFailureKind::RangeUnsupported`，见
 /// `is_custom_range_rejected_by_schema`）。两种情况都必须诚实降级为「云端范围受限」
 /// （`classifyCloudFailure` 的 `range-unsupported`），绝不能显示「云端服务暂不可用」或掉回预设。
-pub(crate) const CUSTOM_RANGE_CLOUD_UNSUPPORTED: &str =
-    "云端汇总暂不支持自定义日期范围；请切换到“本地机器”或选择预设范围。";
+pub(crate) const CUSTOM_RANGE_CLOUD_UNSUPPORTED: crate::language::Text = crate::language::Text::new(
+    "云端汇总暂不支持自定义日期范围；请切换到“本地机器”或选择预设范围。",
+    "Cloud totals do not support custom date ranges yet. Switch to “This computer” or choose a preset range."
+);

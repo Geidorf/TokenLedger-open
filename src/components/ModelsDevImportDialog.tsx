@@ -34,7 +34,7 @@ const PRICE_ROWS = [
 ] as const;
 
 function formatPrice(value: number | null | undefined) {
-  return typeof value === 'number' && Number.isFinite(value) ? `$${value.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}` : t('modelsDev.notProvided');
+  return typeof value === 'number' && Number.isFinite(value) ? `$${value.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}` : t('modelsDev.priceMissing');
 }
 
 export function ModelsDevImportDialog({

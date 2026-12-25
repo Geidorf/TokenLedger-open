@@ -95,8 +95,9 @@ impl LedgerScan {
             )
         };
         if self.outcome.codex_rebuild_deferred {
-            format!(
+            msg!(
                 "Codex 历史重建已安全延期（{} 个源文件待处理）；旧账本已保留，稍后会自动重试。{prices}",
+                "Rebuilding the Codex history was safely postponed ({} source files waiting). The old ledger was kept; it will be retried automatically.{prices}",
                 self.outcome.codex_rebuild_failed_files
             )
         } else if self.joined_existing {

@@ -79,7 +79,7 @@ pub(super) fn mask(text: &str, token: &str) -> String {
     let replacement = if token.chars().count() >= 8 {
         format!("tl-…{suffix}")
     } else {
-        "[已隐藏]".into()
+        msg!("[已隐藏]", "[hidden]")
     };
     text.replace(token, &replacement)
 }
@@ -158,19 +158,36 @@ pub(crate) fn read_file(path: &Path, name: &str) -> Result<Option<Vec<u8>>, Stri
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("读取 {name} 配置失败：{error}")),
+        Err(error) => {
+            return Err(msg!(
+                "读取 {name} 配置失败：{error}",
+                "Could not read the {name} config: {error}"
+            ))
+        }
     };
     if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err(format!(
-            "{name} 配置是符号链接或不是普通文件，为安全起见不改动。"
+        return Err(msg!(
+            "{name} 配置是符号链接或不是普通文件，为安全起见不改动。",
+            "The {name} config is a symbolic link or not a regular file. To be safe, it is left alone."
         ));
     }
     if metadata.len() > MAX_CONFIG_BYTES as u64 {
-        return Err(format!("{name} 配置超过 256KB，为安全起见不改动。"));
+        return Err(msg!(
+            "{name} 配置超过 256KB，为安全起见不改动。",
+            "The {name} config is larger than 256 KB. To be safe, it is left alone."
+        ));
     }
-    let bytes = fs::read(path).map_err(|error| format!("读取 {name} 配置失败：{error}"))?;
+    let bytes = fs::read(path).map_err(|error| {
+        msg!(
+            "读取 {name} 配置失败：{error}",
+            "Could not read the {name} config: {error}"
+        )
+    })?;
     if bytes.len() > MAX_CONFIG_BYTES {
-        return Err(format!("{name} 配置超过 256KB，为安全起见不改动。"));
+        return Err(msg!(
+            "{name} 配置超过 256KB，为安全起见不改动。",
+            "The {name} config is larger than 256 KB. To be safe, it is left alone."
+        ));
     }
     Ok(Some(bytes))
 }
@@ -178,7 +195,12 @@ pub(crate) fn read_file(path: &Path, name: &str) -> Result<Option<Vec<u8>>, Stri
 /// 临时文件名的随机部分。取不到随机数就不写：固定名字会撞上别的写入者或崩溃留下的文件。
 fn random_suffix() -> Result<String, String> {
     let mut raw = [0u8; 6];
-    getrandom::fill(&mut raw).map_err(|error| format!("生成临时文件名失败：{error}"))?;
+    getrandom::fill(&mut raw).map_err(|error| {
+        msg!(
+            "生成临时文件名失败：{error}",
+            "Could not create a temporary file name: {error}"
+        )
+    })?;
     Ok(crate::stable_hash::hex(&raw))
 }
 
@@ -187,7 +209,12 @@ pub(super) fn sync_dir(dir: &Path) -> Result<(), String> {
     {
         fs::File::open(dir)
             .and_then(|handle| handle.sync_all())
-            .map_err(|error| format!("同步配置目录失败：{error}"))?;
+            .map_err(|error| {
+                msg!(
+                    "同步配置目录失败：{error}",
+                    "Could not sync the config folder: {error}"
+                )
+            })?;
     }
     #[cfg(not(unix))]
     let _ = dir;
@@ -200,15 +227,27 @@ pub(super) fn create_dir_durable(dir: &Path) -> Result<(), String> {
     let mut cursor = dir;
     while !cursor.exists() {
         missing.push(cursor.to_path_buf());
-        cursor = cursor.parent().ok_or("配置目录缺少父路径")?;
+        cursor = cursor.parent().ok_or(pick!(
+            "配置目录缺少父路径",
+            "The config folder has no parent path"
+        ))?;
     }
-    fs::create_dir_all(dir).map_err(|e| format!("创建配置目录失败：{e}"))?;
+    fs::create_dir_all(dir).map_err(|e| {
+        msg!(
+            "创建配置目录失败：{e}",
+            "Could not create the config folder: {e}"
+        )
+    })?;
     for created in missing.iter().rev() {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(created, fs::Permissions::from_mode(0o700))
-                .map_err(|e| format!("保护配置目录失败：{e}"))?;
+            fs::set_permissions(created, fs::Permissions::from_mode(0o700)).map_err(|e| {
+                msg!(
+                    "保护配置目录失败：{e}",
+                    "Could not protect the config folder: {e}"
+                )
+            })?;
         }
         sync_dir(created)?;
         if let Some(parent) = created.parent() {
@@ -225,9 +264,12 @@ pub(crate) fn atomic_write(
     bytes: &[u8],
     guard: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
-    let dir = path
-        .parent()
-        .ok_or_else(|| "配置路径缺少父目录。".to_string())?;
+    let dir = path.parent().ok_or_else(|| {
+        msg!(
+            "配置路径缺少父目录。",
+            "The config path has no parent folder."
+        )
+    })?;
     create_dir_durable(dir)?;
     let name = path
         .file_name()
@@ -245,14 +287,27 @@ pub(crate) fn atomic_write(
         options.mode(mode);
     }
     let result = (|| {
-        let mut file = options
-            .open(&tmp)
-            .map_err(|error| format!("写入临时文件失败：{error}"))?;
+        let mut file = options.open(&tmp).map_err(|error| {
+            msg!(
+                "写入临时文件失败：{error}",
+                "Could not write a temporary file: {error}"
+            )
+        })?;
         file.write_all(bytes)
             .and_then(|_| file.sync_all())
-            .map_err(|error| format!("写入临时文件失败：{error}"))?;
+            .map_err(|error| {
+                msg!(
+                    "写入临时文件失败：{error}",
+                    "Could not write a temporary file: {error}"
+                )
+            })?;
         guard()?;
-        fs::rename(&tmp, path).map_err(|error| format!("替换配置文件失败：{error}"))
+        fs::rename(&tmp, path).map_err(|error| {
+            msg!(
+                "替换配置文件失败：{error}",
+                "Could not replace the config file: {error}"
+            )
+        })
     })();
     if result.is_err() {
         let _ = fs::remove_file(&tmp);

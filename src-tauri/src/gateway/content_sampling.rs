@@ -23,14 +23,34 @@ const MAX_PLAINTEXT: usize = 256 * 1024;
 const MAX_SAMPLE_BYTES: usize = MAX_PLAINTEXT + HEADER_BYTES + 16;
 pub(super) const CONTENT_BUDGET: usize = (MAX_PLAINTEXT - 2048) / 2;
 const RETENTION_SECONDS: i64 = 7 * 24 * 60 * 60;
-const STORE_ERROR: &str = "内容采样存储不可用，已停止采样。";
-const KEY_ERROR: &str = "内容采样密钥不可用，已停止采样并清理样本。";
-const KEY_UNAVAILABLE: &str =
-    "暂时无法读取系统钥匙串；已暂停内容采样和样本读取，未因此清理样本。请恢复钥匙串访问后重试。";
-const KEY_CREATE_ERROR: &str = "未能创建或验证内容采样密钥，未开启采样。";
-const READ_ERROR: &str = "此内容样本不可用或已损坏。";
-const READ_RETRY: &str = "暂时无法读取此内容样本，请重试。";
-const CLEANUP_ERROR: &str = "内容样本清理尚未完成，请重试删除。";
+const STORE_ERROR: crate::language::Text = crate::language::Text::new(
+    "内容采样存储不可用，已停止采样。",
+    "Content sampling storage is not available. Sampling was stopped.",
+);
+const KEY_ERROR: crate::language::Text = crate::language::Text::new(
+    "内容采样密钥不可用，已停止采样并清理样本。",
+    "The content sampling key is not available. Sampling was stopped and the samples were removed.",
+);
+const KEY_UNAVAILABLE: crate::language::Text = crate::language::Text::new(
+    "暂时无法读取系统钥匙串；已暂停内容采样和样本读取，未因此清理样本。请恢复钥匙串访问后重试。",
+    "The system keychain cannot be read right now. Content sampling and reading samples are paused, and no samples were removed. Restore keychain access and try again."
+);
+const KEY_CREATE_ERROR: crate::language::Text = crate::language::Text::new(
+    "未能创建或验证内容采样密钥，未开启采样。",
+    "Could not create or verify the content sampling key. Sampling was not turned on.",
+);
+const READ_ERROR: crate::language::Text = crate::language::Text::new(
+    "此内容样本不可用或已损坏。",
+    "This content sample is not available or is damaged.",
+);
+const READ_RETRY: crate::language::Text = crate::language::Text::new(
+    "暂时无法读取此内容样本，请重试。",
+    "This content sample cannot be read right now. Try again.",
+);
+const CLEANUP_ERROR: crate::language::Text = crate::language::Text::new(
+    "内容样本清理尚未完成，请重试删除。",
+    "The content samples have not all been removed yet. Delete them again.",
+);
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -638,7 +658,10 @@ impl ContentSampling {
         if !new_authorization && !verified_legacy {
             let error = self.pause_for_key(inner);
             if recorded.is_none() && files.is_empty() {
-                let message = "无法确认旧采样授权的密钥。请停止采样后重新授权。".to_string();
+                let message = msg!(
+                    "无法确认旧采样授权的密钥。请停止采样后重新授权。",
+                    "The key for the earlier sampling permission could not be confirmed. Stop sampling and allow it again."
+                );
                 inner.error = Some(message.clone());
                 return Err(message);
             }
@@ -675,7 +698,10 @@ impl ContentSampling {
         let error = if cleared && persisted {
             KEY_ERROR.to_string()
         } else {
-            "内容采样密钥不可用，已停止采样；样本清理尚未完成，请重试删除。".to_string()
+            msg!(
+                "内容采样密钥不可用，已停止采样；样本清理尚未完成，请重试删除。",
+                "The content sampling key is not available and sampling was stopped, but the samples have not all been removed yet. Delete them again."
+            )
         };
         inner.error = Some(error.clone());
         error
@@ -772,7 +798,10 @@ impl ContentSampling {
             self.ready.store(true, Ordering::SeqCst);
         }
         if inner.error.is_none() && self.skipped.load(Ordering::SeqCst) {
-            inner.error = Some("部分请求因采样存储繁忙未采集，请查看已保存条数。".to_string());
+            inner.error = Some(msg!(
+                "部分请求因采样存储繁忙未采集，请查看已保存条数。",
+                "Some requests were not sampled because sampling storage was busy. Check the number of saved samples."
+            ));
         }
         self.snapshot(&inner, &files)
     }
@@ -786,13 +815,19 @@ impl ContentSampling {
                 .store(SamplingActivity::Off as u8, Ordering::SeqCst);
             self.persist(&mut inner)?;
             if input.delete_existing.unwrap_or(true) && self.clear_files(None).is_err() {
-                let error = "已停止采样，样本清理尚未完成，请重试删除。".to_string();
+                let error = msg!(
+                    "已停止采样，样本清理尚未完成，请重试删除。",
+                    "Sampling was stopped, but the samples have not all been removed yet. Delete them again."
+                );
                 inner.error = Some(error.clone());
                 return Err(error);
             }
         } else {
             if !input.confirmed {
-                return Err("开启前请确认请求内容采样的本机保存与隐私说明。".to_string());
+                return Err(msg!(
+                    "开启前请确认请求内容采样的本机保存与隐私说明。",
+                    "Before turning it on, confirm the notes on local storage and privacy for request content sampling."
+                ));
             }
             let hours = input.duration_hours.unwrap_or(24);
             let configuration = Configuration {
@@ -811,7 +846,10 @@ impl ContentSampling {
                         || configuration.group.is_some()
                         || configuration.failures_only))
             {
-                return Err("采样数量、筛选条件或有效时间无效。".to_string());
+                return Err(msg!(
+                    "采样数量、筛选条件或有效时间无效。",
+                    "The number of samples, the filter or the duration is invalid."
+                ));
             }
             self.ensure_directory()?;
             self.key(true, &mut inner)?;
@@ -1145,7 +1183,11 @@ impl ContentSampling {
                 if files.len() == 1 {
                     self.set_sample_presence(SamplePresence::Empty);
                 }
-                if inner.error.as_deref() == Some(CLEANUP_ERROR) {
+                if inner
+                    .error
+                    .as_deref()
+                    .is_some_and(|error| CLEANUP_ERROR.is(error))
+                {
                     inner.error = None;
                 }
                 Err(READ_ERROR.to_string())
@@ -1219,13 +1261,19 @@ impl ContentSampling {
             .as_ref()
             .is_some_and(|ids| ids.len() > MAX_SAMPLES || ids.iter().any(|id| !safe_id(id)))
         {
-            return Err("内容样本标识无效。".to_string());
+            return Err(msg!(
+                "内容样本标识无效。",
+                "The content sample ID is invalid."
+            ));
         }
         let mut inner = self.lock();
         // 删除也撤销在途采样，避免清空后旧请求的回执又生成文件。
         inner.revoke_tickets();
         if self.clear_files(ids.as_deref()).is_err() {
-            let error = "内容样本删除尚未完成，请重试。".to_string();
+            let error = msg!(
+                "内容样本删除尚未完成，请重试。",
+                "The content sample has not been fully deleted yet. Try again."
+            );
             inner.error = Some(error.clone());
             return Err(error);
         }

@@ -13,7 +13,10 @@ use crate::gateway::Gateway;
 use crate::settings::{self, AppSettings, BackgroundPause};
 
 /// 面板不直接关网关：关之前要在主窗口检查仍指向网关的 Agent。
-pub const GATEWAY_CLOSE_IN_MAIN: &str = "关闭网关请在主窗口「模型接入」完成";
+pub const GATEWAY_CLOSE_IN_MAIN: crate::language::Text = crate::language::Text::new(
+    "关闭网关请在主窗口「模型接入」完成",
+    "Turn the gateway off under “Model access” in the main window",
+);
 
 /// 托盘面板顶部开关区要的状态。只有开关与运行状态，不带地址、令牌或错误原文。
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -78,7 +81,7 @@ impl PanelToggle {
             "gateway" => Ok(PanelToggle::Gateway),
             "sync" => Ok(PanelToggle::Sync),
             "scan" => Ok(PanelToggle::Scan),
-            _ => Err("未知的快捷开关".to_string()),
+            _ => Err(msg!("未知的快捷开关", "Unknown quick switch")),
         }
     }
 }
@@ -150,7 +153,7 @@ mod tests {
 
     #[test]
     fn gateway_close_message_points_to_the_main_window() {
-        assert!(GATEWAY_CLOSE_IN_MAIN.contains("主窗口"));
+        assert!(GATEWAY_CLOSE_IN_MAIN.get().contains("主窗口"));
     }
 
     #[test]

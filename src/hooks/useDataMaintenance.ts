@@ -5,9 +5,9 @@ import { t } from '../i18n';
 import type { ConfirmationRequest } from '../utils/confirmation';
 import { formatNum } from '../utils/format';
 import { normalizeStatsQuery } from '../utils/frontendContracts';
-import { errorMessage } from '../utils/errorText';
 import { announceUsageCsv, exportUsageCsv } from './usageCsvExport';
 import { useBusyTask, type BusyTaskProps } from './useBusyTask';
+import { causeText, errorMessage } from '../utils/errorText';
 
 interface UseDataMaintenanceProps extends BusyTaskProps {
   loadStats: () => Promise<void>;
@@ -54,7 +54,7 @@ export function useDataMaintenance({ showMessage, confirm, setBusy, loadStats, c
     try {
       setDbInfo(await invoke<DbInfo>('get_db_info'));
     } catch (err) {
-      const errorMessage = t('settingsHook.read.dbFailed', { error: String(err) });
+      const errorMessage = t('settingsHook.read.dbFailed', { error: causeText(err) });
       setDbInfoError(errorMessage);
       showMessage('error', errorMessage);
     }
@@ -80,7 +80,7 @@ export function useDataMaintenance({ showMessage, confirm, setBusy, loadStats, c
         tone: 'danger',
       },
       cancelled: t('settingsHook.syncReset.cancelled'),
-      failure: (error) => t('settingsHook.syncReset.failed', { error: String(error) }),
+      failure: (error) => t('settingsHook.syncReset.failed', { error: causeText(error) }),
       run: async () => {
         const result = await invoke<{ message: string }>('reset_local_sync');
         showMessage('success', result.message);
@@ -98,14 +98,14 @@ export function useDataMaintenance({ showMessage, confirm, setBusy, loadStats, c
     try {
       preview = await invoke<CleanupPreview>('preview_cleanup_db', { beforeDate: cleanupDate });
     } catch (error) {
-      showMessage('error', t('settingsHook.cleanup.failed', { error: String(error) }));
+      showMessage('error', t('settingsHook.cleanup.failed', { error: causeText(error) }));
       return;
     }
     await runBusy({
       busy: 'db',
       confirm: cleanupConfirmation(cleanupDate, preview),
       cancelled: t('settingsHook.cleanup.cancelled'),
-      failure: (error) => t('settingsHook.cleanup.failed', { error: String(error) }),
+      failure: (error) => t('settingsHook.cleanup.failed', { error: causeText(error) }),
       run: async () => {
         const result = await invoke<{ message: string }>('cleanup_db', { beforeDate: cleanupDate });
         showMessage('success', result.message);
@@ -125,7 +125,7 @@ export function useDataMaintenance({ showMessage, confirm, setBusy, loadStats, c
         confirmLabel: t('settingsHook.reclaim.confirm'),
         tone: 'primary',
       },
-      failure: (error) => t('settingsHook.reclaim.failed', { error: String(error) }),
+      failure: (error) => t('settingsHook.reclaim.failed', { error: causeText(error) }),
       run: async () => {
         const result = await invoke<{ message: string; freedBytes: number }>('reclaim_db_space');
         showMessage('success', result.message);

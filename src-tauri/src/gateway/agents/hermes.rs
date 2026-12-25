@@ -48,7 +48,10 @@ fn spec(home: &Path) -> AgentSpec {
                 && lookup_str(doc, &["model", "base_url"]) == Some(base_url)
         },
         warnings: Box::new(|_: &Docs| {
-            vec!["启动时带 --model 或 --provider 参数会临时覆盖这里的设置。".to_string()]
+            vec![msg!(
+                "启动时带 --model 或 --provider 参数会临时覆盖这里的设置。",
+                "Starting with --model or --provider temporarily overrides these settings."
+            )]
         }),
     }
 }

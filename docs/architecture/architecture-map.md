@@ -58,8 +58,9 @@
 | 云端身份、故障分类、v2 能力探测 | `src/utils/contracts/cloud.ts` | |
 | 额度 Provider 信封与窗口校验 | `src/utils/contracts/quota.ts` | 契约 `quota-provider-v1` |
 | 预算规则与状态 | `src/utils/contracts/budget.ts` | 纯契约；React 状态在 `src/hooks/useBudget.ts` |
-| 预算读数文案（范围名、规则标题、已用/上限、手机同步说明） | `src/utils/budgetDisplay.ts` | 设置页、概览预算卡与周期总结共用同一句话 |
-| 额度窗口的标签、金额、重置时间、分组、速度预测 | `src/utils/quotaDisplay.ts` | 组件只负责画；原因码转文字也只在这里 |
+| 预算读数文案（范围名、规则标题、已用/上限、手机同步说明）、哪些预算接近或超出 | `src/utils/budgetDisplay.ts` | 设置页、概览预算卡与超支提示、周期总结共用同一句话 |
+| 手填的数字怎么读（点、逗号、空格、全角） | `src/utils/parseNumberInput.ts` | 金额与数量输入都走它；两种读法都通时标出歧义，由界面在保存前写明读成多少 |
+| 额度窗口的标签、金额、重置时间、用完与被卡住的说法、分组、速度预测 | `src/utils/quotaDisplay.ts` | 组件只负责画；原因码转文字也只在这里 |
 | 内置额度来源的名称、顺序、设置键、可用动作 | `src/utils/quotaProviders.ts` | 与 Rust `quota/local_providers.rs` 对应，漏一项编译不过 |
 | 额度**设置页**的视图模型（来源五态、探测结果、余额/实验套餐卡片） | `src/utils/quotaSourceView.ts` | 状态映射与文案口径在这里，`QuotaSection.tsx` 只渲染 |
 | 用量子页身份与 Tab 映射 | `src/utils/usageNavigation.ts` | 正向映射、反查、标签同源派生 |
@@ -80,7 +81,7 @@
 | 同期变化文案（新增/持平/百分比/基线缺失） | `src/utils/metricChange.ts` | KPI 卡、趋势卡与挂件纯模型共用 |
 | 年热力图的窗口与覆盖率判据 | `src/utils/heatmapWindow.ts` | 画哪一年、哪天算「今天」、覆盖率怎么说；组件只负责画 |
 | 缓存展示（拆分判定、明细指标、净节省格式化） | `src/utils/cacheDisplay.ts` | 单一模块，不再拆出单函数文件 |
-| 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | |
+| 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | 悬浮提示一律用 `getChartTooltip`，内容排版在 `src/styles/chartTooltip.css`，不写 `style="…"` |
 | 全局样式表的层叠顺序 | `src/styles/app.css`（唯一入口，`main.tsx` 只引它） | 组件私有 CSS 仍随组件 import，不参与全局层叠竞争 |
 | 概览卡片栅栏 | `src/styles/dashboardLayout.css`（`.dashboard-layout*`） | 旧的 `.dashboard-grid`/`.chart-panel` 已删除，守卫断言的是这份 |
 | 特性样式（含断点规则） | 由渲染它的组件 import 对应 `src/styles/<feature>.css` | 例：`modelCostDistribution.css`、`shareCardModal.css`、`quotaHighlights.css`；断点内同类规则要跟着一起搬 |
@@ -89,7 +90,7 @@
 | 文案 | `src/i18n/zh.ts`（键的权威）、`src/i18n/en.ts` | 新增键先加中文 |
 | 通用类型守卫（`isRecord`） | `src/utils/typeGuards.ts` | |
 | 严格 RFC 3339 解析 | `src/utils/rfc3339.ts` | 契约校验、重置时间与速度推断共用同一份强度 |
-| 单文件报告的文档头（doctype/charset/CSP/color-scheme） | `src/utils/reportHtml.ts` | 周期总结与消耗简报共用；CSP 不得有第二份 |
+| 单文件报告的文档头（doctype/charset/CSP/color-scheme） | `src/utils/reportHtml.ts` | 周期总结与消耗简报共用；CSP 不得有第二份；应用内打印的样式由这里的 `adoptReportStyles` 装上 |
 | 弹层定位（夹视口、上下翻转） | `src/components/anchoredPopover.ts::placeAnchoredPopover` | 对齐方式是参数；帮助气泡与顶栏弹层共用 |
 | 对话框内「可聚焦元素」的定义与 Tab 环绕 | `src/utils/focusTrap.ts`（`FOCUSABLE_SELECTOR`、`focusablesWithin`、`trapTabKey`） | 纯 DOM，组件与 hook 共用；`anchoredPopover` 只是再导出 |
 | 模态框焦点生命周期（初始聚焦 / Escape / Tab 环绕 / 关闭后还焦点） | `src/hooks/useModalDialogFocus.ts` | 八个对话框共用，差异只经参数表达（ADR-ARCH-574）；确认框的外壳另用 `src/components/ModalDialogShell.tsx`。模型接入的 `useModalFocus`（背景不可操作、弹层叠放）与原生 `<dialog>` 是另外的策略 |
@@ -139,7 +140,7 @@
 | IPC | `commands/`（声明）与各领域模块里的 `#[tauri::command]` | 命令与它操作的领域状态同处一个模块；**注册统一在 `lib.rs`**；除 `lib.rs` 外谁都不许依赖 `commands`，由 `check:tauri-commands` 双向核对 |
 | 领域 | `scanner/`（含 `other_tools/` 按工具分文件）、`quota/`、`gateway/`、`stats_query.rs`、`usage_dimensions_publish/`、`budget.rs`、`usage/`、`pricing/`、`cloud_session/`、`cloud_stats/`、`cloud_sync/`、`wallpaper_update/`、`project_index/`、`session_analysis/`、`peer_sync/`、`local_backup/`、`wallpaper/`（`mod.rs` 入口与平台接线、`lockscreen.rs` 锁屏版面、`panels.rs` 桌面面板、`canvas.rs` 像素原语、`tool_chart.rs` 工具配色与显示名、`stats.rs` 取数与展示文案、`curve.rs` 刻度与曲线数学）、`widget_window.rs`、`usage_anomaly.rs`（用量异常：每条规则拿近期桶与上一周期中位数比）、`period_report.rs`（周报/月报的**到期判定**，报表本身由前端用同一份 Stats v2 快照生成）、`project_index.rs`（可选的本机项目维度，默认关闭）、`peer_live.rs`（读取对端网关的实时并发状态，供路由动画与 Android 壁纸） | 各自业务规则，不直接处理 UI |
 | 基础设施 | `db.rs`、`settings.rs`、`app_paths.rs`、`export_files.rs`（导出文件的位置、重名与打开所在文件夹）、`cache.rs`、`device_identity.rs`、`query_snapshot.rs`（把一次查询的结果以只读快照落盘，供明细/导出共用） | 存储、路径、身份 |
-| 共享口径 | `codex_home.rs`（Codex 主目录在哪：额度、网关接管、旧版恢复与扫描共用）、`ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`number_format.rs`（界面上的 Token 与预估费用写法，托盘、壁纸、命令行与 MCP 的文字共用，和前端、安卓对同一份样例；`--json` 的数值不经过它）、`quota/level.rs`（剩余额度分档：低于 20 告急、低于 50 偏紧）、`stable_hash.rs`（FNV-1a、SHA-256 与字节转十六进制：行 id、内容指纹、设备与版本标识）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`bounded_http::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
+| 共享口径 | `codex_home.rs`（Codex 主目录在哪：额度、网关接管、旧版恢复与扫描共用）、`ledger_identity.rs`（账本里的模型名与会话根编号怎么归一，扫描、数据库、项目索引共用）、`language.rs`（后端直接出字的唯一双语写法：`msg!` / `pick!` / `Text` 把中英两句写在一处，语言跟随应用设置，`check:copy` 拦单写中文）、`language_file.rs`（界面语言存在哪：主窗口写 `ui_language.json`，下次启动与命令行读）、`machine_report.rs`（给机器读的 JSON 报表：命令行 `--json` 与 MCP 输出同一份）、`number_format.rs`（界面上的 Token 与预估费用写法，托盘、壁纸、命令行与 MCP 的文字共用，和前端、安卓对同一份样例；`--json` 的数值不经过它）、`quota/level.rs`（剩余额度分档：低于 20 告急、低于 50 偏紧）、`stable_hash.rs`（FNV-1a、SHA-256 与字节转十六进制：行 id、内容指纹、设备与版本标识）、`cloud_snapshot.rs`（快照内容判据与体积）、`redact.rs`（`Debug` 掩码与通知标签）、`bounded_http::retry_after_seconds`（`Retry-After`） | 一类口径只有一份实现，改错会让持久身份或同步判重悄悄变形 |
 | 共享机制 | `private_app_data.rs`（应用数据文件：路径安全、有界读取、两种原子写，见下）、`private_state.rs`（私有 JSON 状态：读不出来用默认值）、`cross_process_lock.rs`（SQLite `BEGIN EXCLUSIVE` 互斥，四把锁共用；以及账本的文件锁 `lock_ledger_across_processes`，扫描与查询快照的写者共用）、`startup_lock.rs`（打开账本前的启动串行锁，避免升级期间第二次启动直接报数据库被占用）、`cloud_rpc.rs`（云端 RPC 的错误类型、有界读、失败归类）、`alert_throttle.rs`（告警一小时窗口与 `retain`）、`alert_state.rs`（三类提醒共用的去重状态与「一轮评估」骨架）、`alert_delivery.rs`（三类提醒共用的投递：系统通知出口与投递策略，通知失败只记日志、webhook 照常转发）、`alert_webhook/`（把提醒发到聊天平台：签名、有界读取、限流）、`app_windows.rs`（窗口标签与「只允许主窗口调用」的唯一判据）、`budget/publish.rs` / `routing_publish.rs`（本机 → 云端的两种小快照发布，各自一份契约）、`peer_wire.rs`（对端网关在磁盘与线上的名字：它是协议，只能有一处拼）、`poisoned_lock.rs`（锁中毒时取里面的数据继续：解毒语义只写一份）、`generation.rs`（延迟动作的世代号：begin 自增并返回、cancel_pending 让已排期的动作失效、owns 比较）、`bounded_http.rs`（带大小上限的 HTTP 响应体读取：先看 Content-Length、再在流式读取里累计，两道检查缺一不可）、`background_thread.rs`（后台线程让出前台）、`app_events.rs`（发给所有窗口的「某类数据变了」）、`blocking_task.rs`（在阻塞线程池跑同步代码并把 JoinError 映射成调用方给的说法） | 机制只写一份；差异用参数表达，不复制流程（ADR-ARCH-032/034/035/036b/040/166/177/179） |
 | 外部目录 | `models_dev.rs`（按需拉取模型价格目录，带缓存与超时；只在用户显式搜索时联网） | 外部事实源，失败不得影响本地统计 |
 | 平台适配 | `autostart/`、`autostart.rs`（登录启动的登记与可回滚设置）、`main_window.rs`（主窗口显示、隐藏、启动方式与 macOS 材质）、`tray.rs`（托盘图标与菜单，只公开 `install`）、`app_quit.rs`（用户主动退出：有 Agent 接着网关时先问，超时照常退出）、`tray_badge.rs`、`tray_panel.rs`、`macos_wallpaper_window.rs` | OS 差异，编译期或运行期分支 |
@@ -207,7 +208,7 @@ wallpaper_update ─> cloud_stats ─> usage ─> pricing
 
 | 模块 | 回答的问题 |
 |---|---|
-| `pricing/` | 这条记录值多少钱、价格表现在是什么（内置、用户改价、联网、历史价） |
+| `pricing/` | 这条记录值多少钱、价格表现在是什么（内置、用户改价、联网、历史价）；改价从今天起还是用于全部历史只在 `effective_from.rs` 判定 |
 | `usage/` | 本机账本怎么读、怎么归并、怎么算成看板 / 明细 / 行为 / 实体；并入的外部用量；导出 |
 | `usage/overlay_row.rs` | 并入统计的一行网关类用量长什么样，行号、会话占位名与工具名怎么写；本机网关、外部账本、别的电脑共享三种来源共用 |
 | `usage/imported_ledger.rs` | 已导入的外部账本在本机的副本：放在哪、怎么写、怎么读成合并用的行；从来源导入与清除在 `usage/external_ledger_import.rs` |

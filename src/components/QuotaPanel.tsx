@@ -8,19 +8,21 @@ import {
   validateQuotaAction,
   validateQuotaProviderEnvelopeStructure,
 } from '../utils/frontendContracts';
-import { providerDisplayName, quotaLevel } from '../utils/quotaOverview';
+import { providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
 import { isCompanyQuotaProvider } from '../utils/quotaProviders';
 import type { QuotaPaceCopy } from '../utils/quotaPace';
 import {
   CAPABILITY_LABELS,
   SCOPE_LABELS,
   SOURCE_LABELS,
+  describeQuotaBlock,
   formatObserved,
   formatReset,
   groupQuotaWindows,
   observedTimeOf,
   providerEmptyActionLabel,
   providerEmptyStateLabel,
+  quotaBlocker,
   quotaPaceDetail,
   quotaPaceView,
   quotaProviderHasRenderableWindows,
@@ -28,6 +30,7 @@ import {
   quotaWindowParts,
   quotaWindowState,
   selectCompanyQuotaWindows,
+  type QuotaBlock,
   type QuotaDisplayGroup,
 } from '../utils/quotaDisplay';
 import { Disclosure, DisclosureChevron, DisclosureDetails, DisclosureNote } from './Disclosure';
@@ -70,17 +73,26 @@ function QuotaPaceLine({ copy }: { copy: QuotaPaceCopy }) {
   );
 }
 
-function WindowCard({ window, now, sharedStatus, providerCapability }: {
+/** 自己用完，或被同组更长的窗口卡住；`siblings` 是同一来源的全部窗口。 */
+function windowBlock(window: QuotaWindowSnapshot, siblings: readonly QuotaWindowSnapshot[], now: number): QuotaBlock | null {
+  const reading = readQuotaWindow(window, now);
+  return reading && describeQuotaBlock(reading, quotaBlocker(window, siblings, now), now);
+}
+
+function WindowCard({ window, now, sharedStatus, providerCapability, block = null }: {
   window: QuotaWindowSnapshot; now: number; sharedStatus?: string;
+  /** 此刻用不了的说法；余额卡不传。 */
+  block?: QuotaBlock | null;
   /** 窗口所属 envelope 的能力；给出时才计算速度（余额卡不传）。 */
   providerCapability?: QuotaProviderEnvelope['capability'];
 }) {
   const windowLabel = quotaWindowParts(window).label;
   const { values, used, remainingDisplay, effectiveStatus, hasAbsoluteValue, absoluteHeadline } = quotaWindowState(window, now);
   const statusLabel = t(effectiveStatus === 'stale' ? 'quota.status.stale' : 'quota.status.unavailable');
-  const level = effectiveStatus === 'stale' ? 'stale' : quotaLevel(remainingDisplay ?? 0);
+  const level = effectiveStatus === 'stale' && !block?.self ? 'stale' : quotaLevel(remainingDisplay ?? 0);
   // 行内只放能给出结论的速度；窗口刚开始与不预测的原因只在行内详情里说明（T10.153 §5.2）。
-  const pace = providerCapability && used !== null ? quotaPaceView(window, now, providerCapability) : null;
+  // 此刻用不了的窗口不预测：照什么速度都用不了。
+  const pace = providerCapability && used !== null && !block ? quotaPaceView(window, now, providerCapability) : null;
   const paceCopy = pace?.copy && pace.pace.status !== 'insufficient' ? pace.copy : null;
   return (
     <div className="quota-window-gauge" data-value-kind={values?.kind || 'unavailable'}>
@@ -91,17 +103,19 @@ function WindowCard({ window, now, sharedStatus, providerCapability }: {
       </div>
       {used !== null ? (
         <>
-          <div className="quota-value-row" data-level={level}><b>{remainingDisplay}%</b></div>
+          <div className="quota-value-row" data-level={level}>
+            {block?.self ? <b>{block.state}</b> : <><b>{remainingDisplay}%</b> <span>{t('quotaHighlights.available')}</span></>}
+          </div>
           <Meter percent={100 - used} level={level} className="quota-progress"
             role="progressbar" aria-label={t('quota.meterAria', { label: windowLabel })} aria-valuemin={0} aria-valuemax={100}
             aria-valuenow={remainingDisplay ?? undefined}
-            aria-valuetext={remainingDisplay === null ? undefined : t('quota.meterText', { n: remainingDisplay })} />
+            aria-valuetext={remainingDisplay === null ? undefined : block?.self ? block.text : t('quota.meterText', { n: remainingDisplay })} />
         </>
       ) : hasAbsoluteValue ? (
         <div className="quota-absolute-value"><strong>{absoluteHeadline}</strong></div>
       ) : <div className="quota-unavailable-copy">{t('quota.unavailableShort')}</div>}
-      {used !== null && window.resetsAt && <div className="quota-window-meta">
-        {formatReset(window.resetsAt, now)}
+      {used !== null && (block || window.resetsAt) && <div className="quota-window-meta" data-blocked={block ? 'true' : undefined}>
+        {block ? (block.self ? block.recovery : block.text) : formatReset(window.resetsAt, now)}
         {paceCopy && <QuotaPaceLine copy={paceCopy} />}
       </div>}
     </div>
@@ -121,7 +135,7 @@ function QuotaDetails({ windows, now, label, providerCapability }: {
     <div className="quota-details-content">
       {windows.map(window => {
         const state = quotaWindowState(window, now);
-        const paceDetail = providerCapability && state.used !== null
+        const paceDetail = providerCapability && state.used !== null && !windowBlock(window, windows, now)
           ? quotaPaceDetail(quotaPaceView(window, now, providerCapability))
           : null;
         return <div className="quota-detail-window" key={`${window.providerId}:${window.scope}:${window.windowId}`}>
@@ -266,7 +280,8 @@ function QuotaProviderCard({ view, group, pending = false, now, onOpenSettings, 
       : presentationProvider.status === 'ok' || presentationProvider.status === 'stale' ? <>
         <div className="quota-window-list">
           {meters.map(window => <WindowCard key={`${window.providerId}:${window.scope}:${window.windowId}`}
-            window={window} now={now} sharedStatus={sharedStatus} providerCapability={provider.capability} />)}
+            window={window} now={now} sharedStatus={sharedStatus} providerCapability={provider.capability}
+            block={windowBlock(window, windows, now)} />)}
         </div>
         <QuotaDetails windows={windows} now={now} label={group?.label ? `${name} · ${group.label}` : name} providerCapability={provider.capability} />
       </> : null}

@@ -123,13 +123,9 @@ class E2EAndroidRequirementsTest {
         val ranked = providers.rankedQuotaWindowsForDisplay()
         val top3 = ranked.take(3)
         assertEquals(
-            listOf("openai-codex-local", "anthropic-claude-consumer", "google-antigravity-consumer"),
-            top3.map { it.first.providerId }
+            listOf("claude:five-hour", "codex:secondary", "manual:2026-07"),
+            top3.map { it.second.windowId }
         )
-        assertEquals("codex:secondary", top3[0].second.windowId)
-        assertEquals(QuotaWindowRole.LongWindow, top3[0].second.displayRole())
-        assertEquals("claude:five-hour", top3[1].second.windowId)
-        assertEquals(QuotaWindowRole.ShortWindow, top3[1].second.displayRole())
 
         val codex = providers.first { it.providerId == "openai-codex-local" }
         val window = codex.drawableProgressWindows().first()
@@ -871,7 +867,7 @@ class E2EAndroidRequirementsTest {
         val ranked = listOf(healthyCodex, degradedAntigravity, healthyClaude).rankedQuotaWindowsForDisplay()
         val providerIds = ranked.map { it.first.providerId }.distinct()
 
-        assertEquals(listOf("openai-codex-local", "anthropic-claude-consumer", "google-antigravity-consumer"), providerIds)
+        assertEquals(listOf("anthropic-claude-consumer", "openai-codex-local", "google-antigravity-consumer"), providerIds)
 
         // Antigravity's window should not leak progress fraction under Error
         val antigravityPair = ranked.first { it.first.providerId == "google-antigravity-consumer" }

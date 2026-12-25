@@ -39,14 +39,20 @@ struct Journal {
 pub(crate) fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("读取事务目标失败：{e}")),
+        Err(e) => Err(msg!("读取事务目标失败：{e}", "Could not read the config being changed: {e}")),
         Ok(meta) if meta.file_type().is_symlink() || !meta.is_file() => {
-            Err("事务目标是符号链接或不是普通文件，未做改动。".into())
+            Err(msg!(
+                "事务目标是符号链接或不是普通文件，未做改动。",
+                "The config being changed is a symbolic link or not a regular file. Nothing was changed."
+            ))
         }
-        Ok(meta) if meta.len() > 32 * 1024 * 1024 => Err("事务目标超过安全大小，未做改动。".into()),
+        Ok(meta) if meta.len() > 32 * 1024 * 1024 => Err(msg!(
+            "事务目标超过安全大小，未做改动。",
+            "The config being changed is larger than the safe limit. Nothing was changed."
+        )),
         Ok(_) => fs::read(path)
             .map(Some)
-            .map_err(|e| format!("读取事务目标失败：{e}")),
+            .map_err(|e| msg!("读取事务目标失败：{e}", "Could not read the config being changed: {e}")),
     }
 }
 fn put(
@@ -62,7 +68,10 @@ fn put(
             }
             Ok(())
         } else {
-            Err("配置刚被其他程序修改，事务未完成，请重新检查。".into())
+            Err(msg!(
+                "配置刚被其他程序修改，事务未完成，请重新检查。",
+                "Another program just changed the config, so the change was not completed. Check it again."
+            ))
         }
     };
     match bytes {
@@ -70,9 +79,15 @@ fn put(
         None => {
             guard()?;
             match fs::remove_file(path) {
-                Ok(()) => sync_dir(path.parent().ok_or("目标缺少父目录")?),
+                Ok(()) => sync_dir(
+                    path.parent()
+                        .ok_or(pick!("目标缺少父目录", "The target has no parent folder"))?,
+                ),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(format!("删除事务目标失败：{e}")),
+                Err(e) => Err(msg!(
+                    "删除事务目标失败：{e}",
+                    "Could not delete the config being changed: {e}"
+                )),
             }
         }
     }
@@ -80,7 +95,10 @@ fn put(
 fn temporary(path: &Path) -> Result<PathBuf, String> {
     let name = path
         .file_name()
-        .ok_or("事务目标缺少文件名")?
+        .ok_or(pick!(
+            "事务目标缺少文件名",
+            "The config being changed has no file name"
+        ))?
         .to_string_lossy();
     Ok(path.with_file_name(format!(".{name}.tokenledger-transaction.tmp")))
 }
@@ -89,21 +107,41 @@ fn stage(change: &Change) -> Result<(), String> {
         return Ok(());
     };
     let path = temporary(&change.path)?;
-    let dir = path.parent().ok_or("事务目标缺少父目录")?;
+    let dir = path.parent().ok_or(pick!(
+        "事务目标缺少父目录",
+        "The config being changed has no parent folder"
+    ))?;
     create_dir_durable(dir)?;
-    let mut file = crate::private_app_data::create_private_temp_file(&path)
-        .map_err(|e| format!("创建事务临时文件失败：{e}"))?;
+    let mut file = crate::private_app_data::create_private_temp_file(&path).map_err(|e| {
+        msg!(
+            "创建事务临时文件失败：{e}",
+            "Could not create a temporary file for the change: {e}"
+        )
+    })?;
     file.write_all(bytes)
         .and_then(|_| file.sync_all())
-        .map_err(|e| format!("持久化事务临时文件失败：{e}"))?;
+        .map_err(|e| {
+            msg!(
+                "持久化事务临时文件失败：{e}",
+                "Could not save the temporary file for the change: {e}"
+            )
+        })?;
     sync_dir(dir)
 }
 fn remove_staged(changes: &[Change]) -> Result<(), String> {
     for c in changes {
         let tmp = temporary(&c.path)?;
         if read(&tmp)?.is_some() {
-            fs::remove_file(&tmp).map_err(|e| format!("清理事务临时文件失败：{e}"))?;
-            sync_dir(tmp.parent().ok_or("临时路径缺少父目录")?)?;
+            fs::remove_file(&tmp).map_err(|e| {
+                msg!(
+                    "清理事务临时文件失败：{e}",
+                    "Could not clean up the temporary file for the change: {e}"
+                )
+            })?;
+            sync_dir(tmp.parent().ok_or(pick!(
+                "临时路径缺少父目录",
+                "The temporary path has no parent folder"
+            ))?)?;
         }
     }
     Ok(())
@@ -114,7 +152,12 @@ fn cleanup(dir: &Path) -> Result<(), String> {
         match fs::remove_file(dir.join(name)) {
             Ok(()) => sync_dir(dir)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-            Err(e) => return Err(format!("清理事务记录失败：{e}")),
+            Err(e) => {
+                return Err(msg!(
+                    "清理事务记录失败：{e}",
+                    "Could not clean up the change record: {e}"
+                ))
+            }
         }
     }
     Ok(())
@@ -146,7 +189,10 @@ pub(crate) fn recover(dir: &Path, allowed: &[PathBuf]) -> Result<(), String> {
         return Ok(());
     };
     let journal: Journal = serde_json::from_slice(&bytes)
-        .map_err(|_| "配置事务记录损坏；保留记录和备份，未覆盖任何配置。".to_string())?;
+        .map_err(|_| msg!(
+            "配置事务记录损坏；保留记录和备份，未覆盖任何配置。",
+            "The config change record is damaged. The record and backups were kept, and no config was overwritten."
+        ))?;
     if journal.schema != 1
         || journal.phase != "prepared"
         || journal.changes.len() > allowed.len()
@@ -157,11 +203,19 @@ pub(crate) fn recover(dir: &Path, allowed: &[PathBuf]) -> Result<(), String> {
             .enumerate()
             .any(|(i, c)| journal.changes[..i].iter().any(|x| x.path == c.path))
     {
-        return Err("配置事务记录与当前目标不匹配；保留记录和备份。".into());
+        return Err(msg!(
+            "配置事务记录与当前目标不匹配；保留记录和备份。",
+            "The config change record does not match the current target. The record and backups were kept."
+        ));
     }
     let committed = match read(&dir.join(COMMIT))? {
         Some(marker) if marker == version(Some(&bytes)).as_bytes() => true,
-        Some(_) => return Err("配置事务提交标记损坏；保留记录和备份。".into()),
+        Some(_) => {
+            return Err(msg!(
+                "配置事务提交标记损坏；保留记录和备份。",
+                "The config change’s commit marker is damaged. The record and backups were kept."
+            ))
+        }
         None => false,
     };
     // Preflight every target before rollback/replay: external edits stay intact.
@@ -177,7 +231,10 @@ pub(crate) fn recover(dir: &Path, allowed: &[PathBuf]) -> Result<(), String> {
         .any(|(c, b)| b != &c.before && b != &c.after)
     {
         return Err(
-            "未完成的配置事务遇到外部修改；已保留原配置、事务记录与备份，请先处理冲突。".into(),
+            msg!(
+                "未完成的配置事务遇到外部修改；已保留原配置、事务记录与备份，请先处理冲突。",
+                "An unfinished config change ran into an outside edit. The original config, change record and backups were kept; resolve the conflict first."
+            ),
         );
     }
     remove_staged(&journal.changes)?;
@@ -205,18 +262,30 @@ pub(crate) fn execute(dir: &Path, changes: Vec<Change>) -> Result<(), String> {
                 || changes[..i].iter().any(|other| other.path == c.path)
         })
     {
-        return Err("配置事务目标重复或无效，未做改动。".into());
+        return Err(msg!(
+            "配置事务目标重复或无效，未做改动。",
+            "The targets of the config change are duplicated or invalid. Nothing was changed."
+        ));
     }
     let allowed: Vec<_> = changes.iter().map(|c| c.path.clone()).collect();
     if read(&dir.join(JOURNAL))?.is_some() || read(&dir.join(COMMIT))?.is_some() {
-        return Err("仍有未清理的配置事务，请先检查恢复。".into());
+        return Err(msg!(
+            "仍有未清理的配置事务，请先检查恢复。",
+            "An earlier config change has not been cleaned up yet. Check its recovery first."
+        ));
     }
     for c in &changes {
         if read(&temporary(&c.path)?)?.is_some() {
-            return Err("存在尚未归属的事务临时文件，保留文件且未做改动。".into());
+            return Err(msg!(
+                "存在尚未归属的事务临时文件，保留文件且未做改动。",
+                "There are temporary files from an unknown change. They were kept and nothing was changed."
+            ));
         }
         if read(&c.path)? != c.before {
-            return Err("配置在预检前被修改，未做改动，请重新预览。".into());
+            return Err(msg!(
+                "配置在预检前被修改，未做改动，请重新预览。",
+                "The config changed before the check. Nothing was changed; preview it again."
+            ));
         }
     }
     let journal = Journal {
@@ -237,7 +306,10 @@ pub(crate) fn execute(dir: &Path, changes: Vec<Change>) -> Result<(), String> {
         // A second global CAS after staging catches drift before any target changes.
         for c in &journal.changes {
             if read(&c.path)? != c.before {
-                return Err("配置在暂存后被修改，未开始替换。".into());
+                return Err(msg!(
+                    "配置在暂存后被修改，未开始替换。",
+                    "The config changed after it was staged. Nothing was replaced."
+                ));
             }
         }
         for (i, c) in journal.changes.iter().enumerate() {
@@ -246,12 +318,23 @@ pub(crate) fn execute(dir: &Path, changes: Vec<Change>) -> Result<(), String> {
             }
             if c.after.is_some() {
                 if read(&c.path)? != c.before {
-                    return Err("配置在替换前被修改。".into());
+                    return Err(msg!(
+                        "配置在替换前被修改。",
+                        "The config changed before it was replaced."
+                    ));
                 }
                 fault_replace()?;
-                fs::rename(temporary(&c.path)?, &c.path)
-                    .map_err(|e| format!("替换事务目标失败：{e}"))?;
-                sync_dir(c.path.parent().ok_or("目标缺少父目录")?)?;
+                fs::rename(temporary(&c.path)?, &c.path).map_err(|e| {
+                    msg!(
+                        "替换事务目标失败：{e}",
+                        "Could not replace the config being changed: {e}"
+                    )
+                })?;
+                sync_dir(
+                    c.path
+                        .parent()
+                        .ok_or(pick!("目标缺少父目录", "The target has no parent folder"))?,
+                )?;
             } else {
                 put(&c.path, None, c.before.as_deref(), true)?;
             }
@@ -267,8 +350,14 @@ pub(crate) fn execute(dir: &Path, changes: Vec<Change>) -> Result<(), String> {
     })();
     if let Err(error) = result {
         return match recover(dir, &allowed) {
-            Ok(()) => Err(format!("配置事务失败，已恢复一致状态：{error}")),
-            Err(recovery) => Err(format!("配置事务失败：{error}；{recovery}")),
+            Ok(()) => Err(msg!(
+                "配置事务失败，已恢复一致状态：{error}",
+                "The config change failed and everything was put back: {error}"
+            )),
+            Err(recovery) => Err(msg!(
+                "配置事务失败：{error}；{recovery}",
+                "The config change failed: {error}; {recovery}"
+            )),
         };
     }
     checkpoint("committed")?;

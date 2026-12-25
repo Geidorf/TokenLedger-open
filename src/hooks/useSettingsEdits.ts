@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsChanges, type ShowMessage } from '../types';
 import { beginRequest } from '../utils/contracts/statsQuery';
 import { t } from '../i18n';
+import { causeText } from '../utils/errorText';
 
 const SAVE_DELAY_MS = 600;
 
@@ -63,7 +64,7 @@ export function useSettingsEdits(props: UseSettingsEditsProps) {
       }
       return true;
     } catch (err) {
-      if (!silent) propsRef.current.showMessage('error', t('settingsHook.read.settingsFailed', { error: String(err) }));
+      if (!silent) propsRef.current.showMessage('error', t('settingsHook.read.settingsFailed', { error: causeText(err) }));
       return false;
     }
   }, [show]);
@@ -119,7 +120,7 @@ export function useSettingsEdits(props: UseSettingsEditsProps) {
     } catch (err) {
       sendingRef.current = {};
       show();
-      propsRef.current.showMessage('error', t('settingsHook.save.settingsFailed', { error: String(err) }));
+      propsRef.current.showMessage('error', t('settingsHook.save.settingsFailed', { error: causeText(err) }));
       void loadSettings(true);
       return { saved: false };
     }

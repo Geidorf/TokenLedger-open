@@ -344,12 +344,18 @@ impl RuleCondition {
 
     fn describe(&self) -> String {
         match self {
-            Self::HasImage => "含图片输入".to_string(),
-            Self::InputCharsOver { chars } => format!("输入超过 {chars} 字符"),
-            Self::ReasoningEffort { efforts } => format!("推理强度 {}", efforts.join("/")),
+            Self::HasImage => msg!("含图片输入", "Has image input"),
+            Self::InputCharsOver { chars } => {
+                msg!("输入超过 {chars} 字符", "Input over {chars} characters")
+            }
+            Self::ReasoningEffort { efforts } => {
+                msg!("推理强度 {}", "Reasoning effort {}", efforts.join("/"))
+            }
             Self::Agent { agents } => format!("Agent {}", agents.join("/")),
-            Self::TimeWindow { start, end } => format!("时间段 {start}–{end}"),
-            Self::Compact => "compact 请求".to_string(),
+            Self::TimeWindow { start, end } => {
+                msg!("时间段 {start}–{end}", "Time window {start}–{end}")
+            }
+            Self::Compact => msg!("compact 请求", "Compact request"),
         }
     }
 
@@ -365,22 +371,31 @@ impl RuleCondition {
                             .any(|c| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
                 })
             {
-                Err(format!("{what}需要 1–16 个小写标识。"))
+                Err(msg!(
+                    "{what}需要 1–16 个小写标识。",
+                    "{what} needs 1–16 lowercase identifiers."
+                ))
             } else {
                 Ok(())
             }
         };
         match self {
             Self::HasImage | Self::Compact => Ok(()),
-            Self::InputCharsOver { chars } if *chars == 0 => {
-                Err("输入长度阈值需要大于 0。".to_string())
-            }
+            Self::InputCharsOver { chars } if *chars == 0 => Err(msg!(
+                "输入长度阈值需要大于 0。",
+                "The input length threshold must be greater than 0."
+            )),
             Self::InputCharsOver { .. } => Ok(()),
-            Self::ReasoningEffort { efforts } => short_list(efforts, "推理强度"),
+            Self::ReasoningEffort { efforts } => {
+                short_list(efforts, pick!("推理强度", "Reasoning effort"))
+            }
             Self::Agent { agents } => short_list(agents, "Agent "),
             Self::TimeWindow { start, end } => match (parse_minutes(start), parse_minutes(end)) {
                 (Some(start), Some(end)) if start != end => Ok(()),
-                _ => Err("时间段需要写成不同的 HH:MM。".to_string()),
+                _ => Err(msg!(
+                    "时间段需要写成不同的 HH:MM。",
+                    "The time window needs two different HH:MM times."
+                )),
             },
         }
     }
@@ -423,15 +438,18 @@ pub fn plan_members(
         (
             member.to_string(),
             "affinity",
-            "同一会话沿用上次成员".to_string(),
+            msg!(
+                "同一会话沿用上次成员",
+                "Same session, same member as last time"
+            ),
         )
     } else {
         match group.strategy {
-            Strategy::Failover => (members[0].clone(), "failover", "按顺序".to_string()),
+            Strategy::Failover => (members[0].clone(), "failover", msg!("按顺序", "In order")),
             Strategy::Rotate => (
                 members[rotation % members.len()].clone(),
                 "rotate",
-                "轮询".to_string(),
+                msg!("轮询", "Round robin"),
             ),
             Strategy::Manual => (
                 group
@@ -439,7 +457,7 @@ pub fn plan_members(
                     .clone()
                     .unwrap_or_else(|| members[0].clone()),
                 "manual",
-                "固定成员".to_string(),
+                msg!("固定成员", "Pinned member"),
             ),
             Strategy::Weighted => {
                 let weights: Vec<u32> = members.iter().map(|m| group.weight(m)).collect();
@@ -448,7 +466,7 @@ pub fn plan_members(
                 (
                     members[index].clone(),
                     "weighted",
-                    format!("加权 {}/{total}", weights[index]),
+                    msg!("加权 {}/{total}", "Weight {}/{total}", weights[index]),
                 )
             }
         }
@@ -586,9 +604,10 @@ pub fn build_trace(
         }
         let (reason, detail) = match plan.excluded.iter().find(|item| item.member == *member) {
             Some(item) => (item.reason, item.detail.as_deref().map(clip)),
-            None if group.strategy == Strategy::Manual => {
-                ("manual_only", Some("固定分配只用一个成员".to_string()))
-            }
+            None if group.strategy == Strategy::Manual => (
+                "manual_only",
+                Some(msg!("固定分配只用一个成员", "Pinned to one member")),
+            ),
             None => ("not_planned", None),
         };
         trace.push(MemberTrace {
@@ -629,13 +648,20 @@ pub fn validate_nesting(groups: &[RoutingGroup]) -> Result<(), String> {
     ) -> Result<usize, String> {
         if path.contains(&group.id.as_str()) {
             path.push(&group.id);
-            return Err(format!("路由组嵌套成环：{}。", path.join(" → ")));
+            return Err(msg!(
+                "路由组嵌套成环：{}。",
+                "Routing groups form a loop: {}.",
+                path.join(" → ")
+            ));
         }
         path.push(&group.id);
         let mut deepest = 0;
         for id in group.members.iter().filter_map(|m| subgroup_id(m)) {
             let Some(sub) = groups.iter().find(|g| g.id == id) else {
-                return Err(format!("成员「group/{id}」指向的路由组不存在。"));
+                return Err(msg!(
+                    "成员「group/{id}」指向的路由组不存在。",
+                    "The routing group that member “group/{id}” points to does not exist."
+                ));
             };
             deepest = deepest.max(1 + depth(groups, sub, path)?);
         }
@@ -644,8 +670,9 @@ pub fn validate_nesting(groups: &[RoutingGroup]) -> Result<(), String> {
     }
     for group in groups {
         if depth(groups, group, &mut Vec::new())? > MAX_NEST_DEPTH {
-            return Err(format!(
+            return Err(msg!(
                 "路由组「{}」嵌套超过 {MAX_NEST_DEPTH} 层。",
+                "Routing group “{}” is nested more than {MAX_NEST_DEPTH} levels deep.",
                 group.name
             ));
         }
@@ -655,67 +682,113 @@ pub fn validate_nesting(groups: &[RoutingGroup]) -> Result<(), String> {
 
 pub fn validate_group(group: &RoutingGroup, provider_ids: &[String]) -> Result<(), String> {
     if !valid_id(&group.id) {
-        return Err("路由组 ID 只能用 1–32 个小写字母、数字或连字符。".to_string());
+        return Err(msg!(
+            "路由组 ID 只能用 1–32 个小写字母、数字或连字符。",
+            "A routing group ID can only use 1–32 lowercase letters, digits or hyphens."
+        ));
     }
     let name = group.name.trim();
     if name.is_empty() || name.chars().count() > 64 {
-        return Err("路由组名称需要 1–64 个字符。".to_string());
+        return Err(msg!(
+            "路由组名称需要 1–64 个字符。",
+            "A routing group name needs 1–64 characters."
+        ));
     }
     if group.members.is_empty() || group.members.len() > MAX_MEMBERS {
-        return Err(format!("路由组需要 1–{MAX_MEMBERS} 个成员。"));
+        return Err(msg!(
+            "路由组需要 1–{MAX_MEMBERS} 个成员。",
+            "A routing group needs 1–{MAX_MEMBERS} members."
+        ));
     }
     for (index, member) in group.members.iter().enumerate() {
         if group.members[..index].contains(member) {
-            return Err(format!("成员「{member}」重复。"));
+            return Err(msg!(
+                "成员「{member}」重复。",
+                "Member “{member}” is listed twice."
+            ));
         }
         if let Some(id) = subgroup_id(member) {
             if !valid_id(id) {
-                return Err(format!("成员「{member}」不是有效的路由组。"));
+                return Err(msg!(
+                    "成员「{member}」不是有效的路由组。",
+                    "Member “{member}” is not a valid routing group."
+                ));
             }
             if id == group.id {
-                return Err("路由组不能包含自己。".to_string());
+                return Err(msg!(
+                    "路由组不能包含自己。",
+                    "A routing group cannot contain itself."
+                ));
             }
             continue;
         }
         let Some((provider, model)) = member.split_once('/') else {
-            return Err(format!("成员「{member}」需要写成 供应商ID/模型。"));
+            return Err(msg!(
+                "成员「{member}」需要写成 供应商ID/模型。",
+                "Member “{member}” must be written as provider-id/model."
+            ));
         };
         if model.is_empty()
             || member.len() > 160
             || member.chars().any(|c| c.is_whitespace() || c.is_control())
         {
-            return Err(format!("成员「{member}」无效。"));
+            return Err(msg!(
+                "成员「{member}」无效。",
+                "Member “{member}” is invalid."
+            ));
         }
         if !provider_ids.iter().any(|id| id == provider) {
-            return Err(format!("成员「{member}」的供应商不存在。"));
+            return Err(msg!(
+                "成员「{member}」的供应商不存在。",
+                "The provider of member “{member}” does not exist."
+            ));
         }
     }
     match (&group.strategy, &group.manual_member) {
         (Strategy::Manual, Some(member)) if group.members.contains(member) => {}
-        (Strategy::Manual, _) => return Err("固定分配需要选一个组内成员。".to_string()),
+        (Strategy::Manual, _) => {
+            return Err(msg!(
+                "固定分配需要选一个组内成员。",
+                "Pinning needs one member of the group to be chosen."
+            ))
+        }
         _ => {}
     }
     for (member, weight) in &group.weights {
         if !group.members.contains(member) {
-            return Err(format!("权重指向的成员「{member}」不在组内。"));
+            return Err(msg!(
+                "权重指向的成员「{member}」不在组内。",
+                "Member “{member}” has a weight but is not in the group."
+            ));
         }
         if !(1..=MAX_WEIGHT).contains(weight) {
-            return Err(format!(
-                "成员「{member}」的权重需要在 1–{MAX_WEIGHT} 之间。"
+            return Err(msg!(
+                "成员「{member}」的权重需要在 1–{MAX_WEIGHT} 之间。",
+                "The weight of member “{member}” must be between 1 and {MAX_WEIGHT}."
             ));
         }
     }
     if group.rules.len() > MAX_RULES {
-        return Err(format!("每个路由组最多 {MAX_RULES} 条规则。"));
+        return Err(msg!(
+            "每个路由组最多 {MAX_RULES} 条规则。",
+            "Each routing group can have up to {MAX_RULES} rules."
+        ));
     }
     for rule in &group.rules {
         if !group.members.contains(&rule.member) {
-            return Err(format!("规则指向的成员「{}」不在组内。", rule.member));
+            return Err(msg!(
+                "规则指向的成员「{}」不在组内。",
+                "Member “{}” used by a rule is not in the group.",
+                rule.member
+            ));
         }
         rule.condition.validate()?;
     }
     if group.session_ttl_secs > MAX_TTL_SECS {
-        return Err("会话保持时长最多 7 天。".to_string());
+        return Err(msg!(
+            "会话保持时长最多 7 天。",
+            "Session affinity can last up to 7 days."
+        ));
     }
     Ok(())
 }
@@ -802,7 +875,12 @@ impl Router {
             groups: next.clone(),
         })
         .map_err(|error| error.to_string())?;
-        write_json_atomic(&self.path, &body).map_err(|error| format!("写入路由组失败：{error}"))?;
+        write_json_atomic(&self.path, &body).map_err(|error| {
+            msg!(
+                "写入路由组失败：{error}",
+                "Could not save the routing groups: {error}"
+            )
+        })?;
         Ok(next)
     }
 
@@ -817,7 +895,10 @@ impl Router {
         if let Some(existing) = next.iter_mut().find(|item| item.id == group.id) {
             *existing = group;
         } else if next.len() >= MAX_GROUPS {
-            return Err(format!("最多添加 {MAX_GROUPS} 个路由组。"));
+            return Err(msg!(
+                "最多添加 {MAX_GROUPS} 个路由组。",
+                "You can add up to {MAX_GROUPS} routing groups."
+            ));
         } else {
             next.push(group);
         }
@@ -830,14 +911,18 @@ impl Router {
         let mut groups = poisoned_lock::write(&self.groups);
         let next: Vec<RoutingGroup> = groups.iter().filter(|g| g.id != id).cloned().collect();
         if next.len() == groups.len() {
-            return Err("找不到这个路由组。".to_string());
+            return Err(msg!(
+                "找不到这个路由组。",
+                "This routing group was not found."
+            ));
         }
         if let Some(parent) = next
             .iter()
             .find(|g| g.members.iter().any(|m| subgroup_id(m) == Some(id)))
         {
-            return Err(format!(
+            return Err(msg!(
                 "路由组「{}」还把它当成员，先从那里移除。",
+                "Routing group “{}” still uses it as a member. Remove it there first.",
                 parent.name
             ));
         }
@@ -904,8 +989,14 @@ impl Router {
                 let member = plan.candidates.remove(index);
                 let via = plan.via.remove(index);
                 plan.detail = match &via {
-                    Some(sub) => format!("同一会话沿用上次成员（经 group/{sub}）"),
-                    None => "同一会话沿用上次成员".to_string(),
+                    Some(sub) => msg!(
+                        "同一会话沿用上次成员（经 group/{sub}）",
+                        "Same session, same member as last time (through group/{sub})"
+                    ),
+                    None => msg!(
+                        "同一会话沿用上次成员",
+                        "Same session, same member as last time"
+                    ),
                 };
                 plan.candidates.insert(0, member);
                 plan.via.insert(0, via);
@@ -946,7 +1037,10 @@ impl Router {
                         Strategy::Weighted => "weighted",
                         Strategy::Manual => unreachable!(),
                     };
-                    plan.detail = "会话保持成员健康检查未通过，改按当前策略选择".to_string();
+                    plan.detail = msg!(
+                        "会话保持成员健康检查未通过，改按当前策略选择",
+                        "The session’s member failed its health check; using the current strategy instead"
+                    );
                 }
                 "rule" => {
                     plan.reason = match group.strategy {
@@ -955,7 +1049,10 @@ impl Router {
                         Strategy::Weighted => "weighted",
                         Strategy::Manual => unreachable!(),
                     };
-                    plan.detail = "规则首选健康检查未通过，改按当前策略选择".to_string();
+                    plan.detail = msg!(
+                        "规则首选健康检查未通过，改按当前策略选择",
+                        "The rule’s first choice failed its health check; using the current strategy instead"
+                    );
                 }
                 _ => {}
             }
@@ -975,7 +1072,11 @@ impl Router {
             return;
         }
         if !unhealthy.contains(&false) {
-            plan.detail = format!("{}；全部成员健康检查未通过，按原顺序回退", plan.detail);
+            plan.detail = msg!(
+                "{}；全部成员健康检查未通过，按原顺序回退",
+                "{}; every member failed its health check, falling back to the original order",
+                plan.detail
+            );
             return;
         }
 
@@ -991,7 +1092,10 @@ impl Router {
                 plan.excluded.push(Exclusion {
                     member,
                     reason: "unhealthy",
-                    detail: Some("健康检查未通过，暂不尝试".to_string()),
+                    detail: Some(msg!(
+                        "健康检查未通过，暂不尝试",
+                        "Failed its health check; not tried for now"
+                    )),
                 });
             } else {
                 candidates.push(member);
@@ -1038,7 +1142,11 @@ impl Router {
         plan.candidates = candidates;
         plan.via = via;
         if let Some(member) = first_cooling {
-            plan.detail = format!("{}；{member} 冷却中，已后移", plan.detail);
+            plan.detail = msg!(
+                "{}；{member} 冷却中，已后移",
+                "{}; {member} is cooling down and was moved back",
+                plan.detail
+            );
         }
     }
 
@@ -1128,7 +1236,10 @@ impl Router {
                 expanded.excluded.push(Exclusion {
                     member: member.clone(),
                     reason: "disabled",
-                    detail: Some("子路由组未启用或嵌套过深".to_string()),
+                    detail: Some(msg!(
+                        "子路由组未启用或嵌套过深",
+                        "The nested group is off or nested too deeply"
+                    )),
                 });
                 continue;
             };
@@ -1139,7 +1250,7 @@ impl Router {
             path.pop();
             if index == 0 && inner.is_rule() && !expanded.is_rule() {
                 expanded.reason = "rule";
-                expanded.detail = format!("{}：{}", sub.name, inner.detail);
+                expanded.detail = msg!("{}：{}", "{}: {}", sub.name, inner.detail);
             }
             if inner.candidates.is_empty() {
                 let gone: Vec<&str> = inner
@@ -1150,7 +1261,11 @@ impl Router {
                 expanded.excluded.push(Exclusion {
                     member: member.clone(),
                     reason: "nested",
-                    detail: Some(format!("子路由组没有可用成员（{}）", gone.join("、"))),
+                    detail: Some(msg!(
+                        "子路由组没有可用成员（{}）",
+                        "The nested group has no available member ({})",
+                        gone.join(pick!("、", ", "))
+                    )),
                 });
             }
             expanded.excluded.extend(inner.excluded);
@@ -1228,12 +1343,25 @@ fn load(path: &Path) -> Result<Vec<RoutingGroup>, String> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("读取路由组失败：{error}")),
+        Err(error) => {
+            return Err(msg!(
+                "读取路由组失败：{error}",
+                "Could not read the routing groups: {error}"
+            ))
+        }
     };
-    let file: StoreFile =
-        serde_json::from_str(&text).map_err(|error| format!("路由组文件已损坏：{error}"))?;
+    let file: StoreFile = serde_json::from_str(&text).map_err(|error| {
+        msg!(
+            "路由组文件已损坏：{error}",
+            "The routing group file is damaged: {error}"
+        )
+    })?;
     if file.schema_version != STORE_SCHEMA_VERSION {
-        return Err(format!("路由组文件版本 {} 不受支持。", file.schema_version));
+        return Err(msg!(
+            "路由组文件版本 {} 不受支持。",
+            "Routing group file version {} is not supported.",
+            file.schema_version
+        ));
     }
     Ok(file.groups)
 }

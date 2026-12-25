@@ -40,9 +40,9 @@ impl PlanVendor {
 
     pub(crate) fn display_name(self) -> &'static str {
         match self {
-            Self::ZhipuGlm => "智谱 GLM 套餐",
-            Self::Minimax => "MiniMax 套餐",
-            Self::KimiCode => "Kimi Code 套餐",
+            Self::ZhipuGlm => pick!("智谱 GLM 套餐", "Zhipu GLM plan"),
+            Self::Minimax => pick!("MiniMax 套餐", "MiniMax plan"),
+            Self::KimiCode => pick!("Kimi Code 套餐", "Kimi Code plan"),
         }
     }
 
@@ -197,11 +197,11 @@ fn minutes_between_ms(start: Option<&Value>, end: Option<&Value>) -> Option<u64>
 /// `windowMinutes` keep the producer's text instead of doubling it.
 fn window_label(minutes: Option<u64>, fallback: &str) -> String {
     match minutes {
-        Some(10_080) => "每周额度".to_string(),
-        Some(1_440) => "每日额度".to_string(),
-        Some(minutes) if minutes % 1_440 == 0 => format!("{} 天额度", minutes / 1_440),
-        Some(minutes) if minutes % 60 == 0 => format!("{} 小时额度", minutes / 60),
-        Some(minutes) => format!("{minutes} 分钟额度"),
+        Some(10_080) => msg!("每周额度", "Weekly quota"),
+        Some(1_440) => msg!("每日额度", "Daily quota"),
+        Some(minutes) if minutes % 1_440 == 0 => msg!("{} 天额度", "{}-day quota", minutes / 1_440),
+        Some(minutes) if minutes % 60 == 0 => msg!("{} 小时额度", "{}-hour quota", minutes / 60),
+        Some(minutes) => msg!("{minutes} 分钟额度", "{minutes}-minute quota"),
         None => fallback.to_string(),
     }
 }
@@ -278,7 +278,7 @@ fn parse_zhipu(root: &Value, now: DateTime<Utc>) -> Result<Vec<PlanWindow>, ()> 
             &mut windows,
             PlanWindow {
                 window_id,
-                label: window_label(window_minutes, "Token 额度"),
+                label: window_label(window_minutes, pick!("Token 额度", "Token quota")),
                 used_percent,
                 window_minutes,
                 resets_at,
@@ -328,7 +328,7 @@ fn parse_minimax(root: &Value, now: DateTime<Utc>) -> Result<Vec<PlanWindow>, ()
                 "start_time",
                 "end_time",
                 "current_interval_total_count",
-                "当前额度",
+                pick!("当前额度", "Current quota"),
             ),
             (
                 "weekly",
@@ -336,7 +336,7 @@ fn parse_minimax(root: &Value, now: DateTime<Utc>) -> Result<Vec<PlanWindow>, ()
                 "weekly_start_time",
                 "weekly_end_time",
                 "current_weekly_total_count",
-                "每周额度",
+                pick!("每周额度", "Weekly quota"),
             ),
         ] {
             let Some(remaining) = bucket.get(remaining_key) else {
@@ -412,7 +412,7 @@ fn parse_kimi(root: &Value, now: DateTime<Utc>) -> Result<Vec<PlanWindow>, ()> {
             &mut windows,
             PlanWindow {
                 window_id: "kimi:usage".to_string(),
-                label: "套餐总额度".to_string(),
+                label: msg!("套餐总额度", "Total plan quota"),
                 used_percent,
                 window_minutes: None,
                 resets_at,
@@ -436,7 +436,7 @@ fn parse_kimi(root: &Value, now: DateTime<Utc>) -> Result<Vec<PlanWindow>, ()> {
                 &mut windows,
                 PlanWindow {
                     window_id,
-                    label: window_label(window_minutes, "限速额度"),
+                    label: window_label(window_minutes, pick!("限速额度", "Rate limit quota")),
                     used_percent,
                     window_minutes,
                     resets_at,

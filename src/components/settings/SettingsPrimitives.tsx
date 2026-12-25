@@ -147,8 +147,8 @@ interface SettingsActionRowProps {
   error?: string | false | null;
   /** 输入框的 `aria-describedby` 要指向原因时写。 */
   errorId?: string;
-  /** 办成了什么。 */
-  note?: string | false | null;
+  /** 办成了什么，可以带一个顺手的后续操作。 */
+  note?: React.ReactNode;
 }
 
 /**

@@ -124,7 +124,10 @@ pub fn perform_wallpaper_update(
         && matches!(target, "desktop" | "both")
         && !settings.wallpaper_desktop_enabled
     {
-        return Err("请先启用桌面壁纸，再执行更新。".to_string());
+        return Err(msg!(
+            "请先启用桌面壁纸，再执行更新。",
+            "Turn on the desktop wallpaper first, then update it."
+        ));
     }
     let _update_guard = WALLPAPER_UPDATE_LOCK
         .get_or_init(|| Mutex::new(()))

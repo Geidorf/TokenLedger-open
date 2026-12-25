@@ -95,12 +95,9 @@ pub(super) fn price_override_fallback_key(entry: &Value) -> String {
     tool_fallback_price_key(tool).to_string()
 }
 
-/// The rates auto-discovery gives a model estimated with `fallback_key`,
+/// The row auto-discovery gives a model estimated with `fallback_key`,
 /// computed by the same code as `merge_discovered_prices`.
-pub(super) fn discovered_fallback_rates(
-    explicit: &Value,
-    fallback_key: &str,
-) -> Map<String, Value> {
+pub(super) fn discovered_fallback_entry(explicit: &Value, fallback_key: &str) -> Value {
     let fallback = explicit
         .get(fallback_key)
         .or_else(|| explicit.get("default"))
@@ -112,47 +109,78 @@ pub(super) fn discovered_fallback_rates(
         first_seen_at: String::new(),
         last_seen_at: String::new(),
     };
-    let materialized = materialize_discovered_price(fallback, fallback_key, &placeholder);
+    materialize_discovered_price(fallback, fallback_key, &placeholder)
+}
+
+/// The current rates of `discovered_fallback_entry`.
+pub(super) fn discovered_fallback_rates(
+    explicit: &Value,
+    fallback_key: &str,
+) -> Map<String, Value> {
+    let entry = discovered_fallback_entry(explicit, fallback_key);
     PRICE_RATE_FIELDS
         .iter()
         .filter_map(|field| {
-            materialized
+            entry
                 .get(*field)
                 .map(|value| ((*field).to_string(), value.clone()))
         })
         .collect()
 }
 
+/// Writes the old-price segments in effect for one overridden model.
+fn set_overridden_history(entry: &mut Map<String, Value>, base: &Value, own: &Map<String, Value>) {
+    if !schedule::overrides_schedule(own) {
+        return;
+    }
+    let history = schedule::overridden_history(base, own);
+    if history.is_empty() {
+        entry.remove("history");
+    } else {
+        entry.insert("history".to_string(), Value::Array(history));
+    }
+}
+
 /// The bundled table with the user's overrides applied. A bundled model merges
 /// field by field; an auto-discovered model stores only the fields the user
 /// changed, so the rest comes from its tool fallback, as auto-discovery would
-/// estimate it.
+/// estimate it. Old-price segments: `schedule::overridden_history`.
 pub(super) fn apply_price_overrides(defaults: &Value, overrides: &Map<String, Value>) -> Value {
     let mut explicit = merge_price_overrides(defaults, &Value::Object(overrides.clone()));
-    schedule::strip_overridden_history(&mut explicit, overrides);
-    let bundled = defaults.as_object();
-    let completions: Vec<(String, Map<String, Value>)> = overrides
-        .iter()
-        .filter(|(model, entry)| {
-            !bundled.is_some_and(|bundled| bundled.contains_key(model.as_str()))
-                && entry.is_object()
-                && is_discovered_price_override(entry)
-        })
-        .map(|(model, entry)| {
-            let fallback_key = price_override_fallback_key(entry);
-            (
-                model.clone(),
-                discovered_fallback_rates(&explicit, &fallback_key),
-            )
-        })
-        .collect();
-    if let Some(table) = explicit.as_object_mut() {
-        for (model, fallback) in completions {
-            if let Some(Value::Object(entry)) = table.get_mut(&model) {
-                for (field, value) in fallback {
-                    entry.entry(field).or_insert(value);
+    let mut estimated = Vec::new();
+    for (model, own) in overrides {
+        let Some(own) = own.as_object() else {
+            continue;
+        };
+        if let Some(bundled) = defaults.get(model) {
+            if let Some(Value::Object(entry)) = explicit.get_mut(model) {
+                set_overridden_history(entry, bundled, own);
+                if price_override_status(&overrides[model]) == Some("auto_discovered") {
+                    // Kept for its old prices; the table lists the model now.
+                    entry.remove("_meta");
                 }
             }
+        } else if is_discovered_price_override(&overrides[model]) {
+            estimated.push((model, own, price_override_fallback_key(&overrides[model])));
+        }
+    }
+    let fallbacks: Vec<Value> = estimated
+        .iter()
+        .map(|(_, _, fallback_key)| discovered_fallback_entry(&explicit, fallback_key))
+        .collect();
+    for ((model, own, _), fallback) in estimated.into_iter().zip(fallbacks) {
+        let Some(Value::Object(entry)) = explicit.get_mut(model) else {
+            continue;
+        };
+        for field in PRICE_RATE_FIELDS {
+            entry
+                .entry(field)
+                .or_insert_with(|| fallback[field].clone());
+        }
+        if schedule::overrides_schedule(own) {
+            set_overridden_history(entry, &fallback, own);
+        } else if let Some(history) = fallback.get("history") {
+            entry.insert("history".to_string(), history.clone());
         }
     }
     explicit
@@ -188,13 +216,21 @@ pub(super) fn imported_price_fields(entry: &Value) -> Option<Vec<&'static str>> 
 /// every price it took from models.dev, and a row the user edited
 /// (`user_edited`) whose prices all equal the estimate is kept as a `_meta`
 /// row, so it stays marked as checked and follows the estimate.
+///
+/// `stored` is the override set `previous` came from. The old-price segments
+/// the editor shows are partly the default table's (`overridden_history`), so
+/// a model whose segments were not edited keeps exactly the ones it stored.
 pub(super) fn price_overrides_from_edit(
     defaults: &Value,
+    stored: &Map<String, Value>,
     previous: &Value,
     edited: &Value,
 ) -> Result<Map<String, Value>, String> {
     let Some(edited) = edited.as_object() else {
-        return Err("价格表必须是 JSON 对象".to_string());
+        return Err(msg!(
+            "价格表必须是 JSON 对象",
+            "The price table must be a JSON object"
+        ));
     };
     let empty = Map::new();
     let bundled = defaults.as_object().unwrap_or(&empty);
@@ -209,11 +245,17 @@ pub(super) fn price_overrides_from_edit(
             }
             continue;
         };
+        let own_history = if history_edited(previous, model, entry) {
+            fields.get("history")
+        } else {
+            stored.get(model).and_then(|stored| stored.get("history"))
+        };
         if let Some(bundled_entry) = bundled.get(model) {
             let mut changed = Map::new();
             let mut changed_rate = false;
             for (field, value) in fields {
                 if field == "_meta"
+                    || field == "history"
                     || bundled_entry
                         .get(field)
                         .is_some_and(|bundled| price_values_equal(value, bundled))
@@ -222,6 +264,9 @@ pub(super) fn price_overrides_from_edit(
                 }
                 changed_rate |= PRICE_RATE_FIELDS.contains(&field.as_str());
                 changed.insert(field.clone(), value.clone());
+            }
+            if let Some(history) = own_history {
+                changed.insert("history".to_string(), history.clone());
             }
             if changed_rate && price_override_status(entry) != Some("auto_discovered") {
                 if let Some(meta) = fields.get("_meta") {
@@ -242,14 +287,17 @@ pub(super) fn price_overrides_from_edit(
                     && fallback
                         .get(field)
                         .is_some_and(|fallback| price_values_equal(value, fallback));
-                if field != "_meta" && !unchanged_rate {
+                if field != "_meta" && field != "history" && !unchanged_rate {
                     changed.insert(field.clone(), value.clone());
                 }
             }
             let changed_rate = changed
                 .keys()
                 .any(|field| PRICE_RATE_FIELDS.contains(&field.as_str()));
-            if !changed_rate && price_override_status(entry) == Some("auto_discovered") {
+            let pending = price_override_status(entry) == Some("auto_discovered");
+            if let Some(history) = own_history {
+                changed.insert("history".to_string(), history.clone());
+            } else if !changed_rate && pending {
                 // Untouched "待核价" row: auto-discovery keeps estimating it.
                 continue;
             }
@@ -258,20 +306,37 @@ pub(super) fn price_overrides_from_edit(
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default();
-            if meta.get("status").and_then(Value::as_str) == Some("auto_discovered") {
+            if changed_rate && pending {
                 // Edited in the JSON view without touching `_meta`.
                 meta.insert("status".to_string(), json!("user_edited"));
                 meta.insert("price_source".to_string(), json!("user_override"));
+                let unedited: Vec<_> = PRICE_RATE_FIELDS
+                    .into_iter()
+                    .filter(|field| !changed.contains_key(*field))
+                    .collect();
+                meta.insert("estimated_fields".to_string(), json!(unedited));
             }
             meta.entry("fallback_key")
                 .or_insert_with(|| json!(fallback_key));
             changed.insert("_meta".to_string(), Value::Object(meta));
             overrides.insert(model.clone(), Value::Object(changed));
         } else {
-            overrides.insert(model.clone(), entry.clone());
+            let mut kept = fields.clone();
+            kept.remove("history");
+            if let Some(history) = own_history {
+                kept.insert("history".to_string(), history.clone());
+            }
+            overrides.insert(model.clone(), Value::Object(kept));
         }
     }
     Ok(overrides)
+}
+
+/// Whether the editor's `entry` carries other old-price segments than the
+/// table it was loaded from: the user changed them by hand.
+pub(super) fn history_edited(previous: &Value, model: &str, entry: &Value) -> bool {
+    let loaded = previous.get(model).map_or(&[][..], schedule::history);
+    !price_values_equal(&json!(loaded), &json!(schedule::history(entry)))
 }
 
 /// Converts an override file written before T10.171 into the current shape.
@@ -311,6 +376,11 @@ pub(super) fn migrate_legacy_price_overrides(
             continue;
         };
         match price_override_status(entry) {
+            // Kept for its old prices, which only this format writes.
+            Some("auto_discovered") if fields.contains_key("history") => {
+                migrated.insert(model.clone(), entry.clone());
+                continue;
+            }
             Some("auto_discovered") => continue,
             Some("user_edited" | "models_dev_imported") => {
                 discovered.push((model, entry, fields));

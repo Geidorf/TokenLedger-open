@@ -227,12 +227,19 @@ describe('generatePeriodReportHtml', () => {
     const printing = printPeriodReport(report, { hideCosts });
     const frame = document.querySelector('iframe')!;
     const print = vi.fn();
-    Object.assign(frame.contentWindow!, { focus: vi.fn(), print });
-    expect(frame.srcdoc).toBe(html);
+    const sheets: string[] = [];
+    // jsdom 没有样式表对象；真实浏览器里的效果由 e2e/packaged-csp.spec.ts 看。
+    class CSSStyleSheet { replaceSync(css: string) { sheets.push(css); } }
+    Object.assign(frame.contentWindow!, { focus: vi.fn(), print, CSSStyleSheet });
+    // 应用内的 CSP 会拦掉内联样式：打印用的文档一处都不能有，样式另外装上，正文与 HTML 导出相同。
+    expect(frame.srcdoc).not.toMatch(/<style|\sstyle=/);
+    const embedded = /\n  <style>([\s\S]*)<\/style>/.exec(html)!;
+    expect(frame.srcdoc).toBe(html.replace(embedded[0], ''));
     frame.dispatchEvent(new Event('load'));
     await printing;
     frame.remove();
     expect(print).toHaveBeenCalled();
+    expect(sheets).toEqual([embedded[1]]);
 
     const lines: string[] = [];
     const context = {

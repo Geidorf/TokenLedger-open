@@ -194,12 +194,24 @@ fn load_config(app_data_dir: &Path) -> Result<Vec<BalanceSourceConfig>, String> 
     let bytes = match read_bounded_private_file(app_data_dir, CONFIG_FILE, MAX_CONFIG_BYTES) {
         Ok(bytes) => bytes,
         Err(super::SnapshotFailure::Missing) => return Ok(Vec::new()),
-        Err(_) => return Err("无法安全读取余额来源配置。".to_string()),
+        Err(_) => {
+            return Err(msg!(
+                "无法安全读取余额来源配置。",
+                "Could not read the balance source settings safely."
+            ))
+        }
     };
-    let file: ConfigFile =
-        serde_json::from_slice(&bytes).map_err(|_| "余额来源配置已损坏。".to_string())?;
+    let file: ConfigFile = serde_json::from_slice(&bytes).map_err(|_| {
+        msg!(
+            "余额来源配置已损坏。",
+            "The balance source settings are damaged."
+        )
+    })?;
     if file.schema_version != CONFIG_SCHEMA_VERSION || file.sources.len() > MAX_SOURCES {
-        return Err("余额来源配置版本不受支持。".to_string());
+        return Err(msg!(
+            "余额来源配置版本不受支持。",
+            "The version of the balance source settings is not supported."
+        ));
     }
     Ok(file.sources)
 }
@@ -209,12 +221,24 @@ fn save_config(app_data_dir: &Path, sources: Vec<BalanceSourceConfig>) -> Result
         schema_version: CONFIG_SCHEMA_VERSION,
         sources,
     })
-    .map_err(|_| "无法保存余额来源配置。".to_string())?;
+    .map_err(|_| {
+        msg!(
+            "无法保存余额来源配置。",
+            "Could not save the balance source settings."
+        )
+    })?;
     if bytes.len() > MAX_CONFIG_BYTES {
-        return Err("余额来源配置过大。".to_string());
+        return Err(msg!(
+            "余额来源配置过大。",
+            "The balance source settings are too large."
+        ));
     }
-    atomic_write_private(app_data_dir, CONFIG_FILE, &bytes)
-        .map_err(|_| "无法安全保存余额来源配置。".to_string())
+    atomic_write_private(app_data_dir, CONFIG_FILE, &bytes).map_err(|_| {
+        msg!(
+            "无法安全保存余额来源配置。",
+            "Could not save the balance source settings safely."
+        )
+    })
 }
 
 fn is_loopback_http(url: &Url) -> bool {
@@ -243,34 +267,64 @@ fn normalize_relay_config(
 ) -> Result<RelayBalanceConfig, String> {
     let raw = relay.balance_url.trim();
     if raw.is_empty() || raw.len() > MAX_URL_BYTES {
-        return Err("余额地址为空或过长。".to_string());
+        return Err(msg!(
+            "余额地址为空或过长。",
+            "The balance address is empty or too long."
+        ));
     }
-    let url = Url::parse(raw).map_err(|_| "余额地址不是有效 URL。".to_string())?;
+    let url = Url::parse(raw).map_err(|_| {
+        msg!(
+            "余额地址不是有效 URL。",
+            "The balance address is not a valid URL."
+        )
+    })?;
     if !url.username().is_empty() || url.password().is_some() {
-        return Err("余额地址不能包含用户名或密码。".to_string());
+        return Err(msg!(
+            "余额地址不能包含用户名或密码。",
+            "The balance address cannot contain a username or password."
+        ));
     }
     if url.query().is_some() || url.fragment().is_some() {
-        return Err("余额地址不能包含 query 或 fragment，API key 也不会写入 URL。".to_string());
+        return Err(msg!(
+            "余额地址不能包含 query 或 fragment，API key 也不会写入 URL。",
+            "The balance address cannot contain a query or fragment, and the API key is never put in the URL."
+        ));
     }
     if url.scheme() != "https" && !is_loopback_http(&url) {
-        return Err("余额地址必须使用 HTTPS；仅本机 localhost 调试允许 HTTP。".to_string());
+        return Err(msg!(
+            "余额地址必须使用 HTTPS；仅本机 localhost 调试允许 HTTP。",
+            "The balance address must use HTTPS; HTTP is only allowed for localhost debugging on this computer."
+        ));
     }
-    let origin =
-        Url::parse(&record.base_url).map_err(|_| "中转供应商的接口地址无效。".to_string())?;
+    let origin = Url::parse(&record.base_url).map_err(|_| {
+        msg!(
+            "中转供应商的接口地址无效。",
+            "The relay provider’s API address is invalid."
+        )
+    })?;
     if !same_origin(&url, &origin) {
         return Err(
-            "余额地址必须与该中转供应商的接口地址同源（协议、域名与端口一致）。".to_string(),
+            msg!(
+                "余额地址必须与该中转供应商的接口地址同源（协议、域名与端口一致）。",
+                "The balance address must have the same origin as the relay provider’s API address (same protocol, domain and port)."
+            ),
         );
     }
     let value_path = relay.value_path.trim();
     if !validate_value_path(value_path) {
         return Err(
-            "取值路径只能是用点分隔的字段名或数组下标，例如 data.balance，最多 8 段。".to_string(),
+            msg!(
+                "取值路径只能是用点分隔的字段名或数组下标，例如 data.balance，最多 8 段。",
+                "The value path can only be field names or array indexes separated by dots, such as data.balance, with up to 8 parts."
+            ),
         );
     }
     let currency = relay.currency.trim();
     if !valid_currency_code(currency) {
-        return Err("币种必须是三个大写字母的 ISO 4217 代码，例如 CNY、USD。".to_string());
+        return Err(msg!(
+            "币种必须是三个大写字母的 ISO 4217 代码，例如 CNY、USD。",
+            "The currency must be a three-letter uppercase ISO 4217 code, such as CNY or USD."
+        ));
     }
     Ok(RelayBalanceConfig {
         balance_url: url.to_string(),
@@ -332,7 +386,10 @@ fn set_source_at(
     let record = records
         .iter()
         .find(|record| record.id == input.gateway_provider_id)
-        .ok_or_else(|| "要开启余额的供应商不存在，请先在「供应商」页添加。".to_string())?;
+        .ok_or_else(|| msg!(
+            "要开启余额的供应商不存在，请先在「供应商」页添加。",
+            "The provider to read the balance of does not exist. Add it on the Providers page first."
+        ))?;
     let (vendor, provider_id) = provider_id_for(record);
     let mut configs = load_config(app_data_dir)?;
     let existing = configs
@@ -349,7 +406,10 @@ fn set_source_at(
     };
     if input.enabled {
         if vendor == BalanceVendor::Relay && relay.is_none() {
-            return Err("中转余额需要先填写同源余额地址、取值路径和币种。".to_string());
+            return Err(msg!(
+                "中转余额需要先填写同源余额地址、取值路径和币种。",
+                "A relay balance needs a same-origin balance address, a value path and a currency first."
+            ));
         }
         if vendor != BalanceVendor::Relay {
             let duplicate = configs
@@ -363,8 +423,9 @@ fn set_source_at(
                             .is_some_and(|other| provider_id_for(other).1 == provider_id)
                 });
             if duplicate {
-                return Err(format!(
+                return Err(msg!(
                     "{} 已在另一个供应商上开启，同一家只能开启一个。",
+                    "{} is already on for another provider; each vendor can only be on once.",
                     vendor.display_name()
                 ));
             }
@@ -379,7 +440,10 @@ fn set_source_at(
         Some(index) => configs[index] = config,
         None => {
             if configs.len() >= MAX_SOURCES {
-                return Err("余额来源过多。".to_string());
+                return Err(msg!(
+                    "余额来源过多。",
+                    "There are too many balance sources."
+                ));
             }
             configs.push(config);
         }
@@ -435,7 +499,7 @@ fn plan_for(record: &ProviderRecord, config: &BalanceSourceConfig) -> Option<Req
     let name: String = record.name.trim().chars().take(48).collect();
     Some(RequestPlan {
         provider_id: relay_provider_id(&record.id),
-        display_name: format!("{name} 余额"),
+        display_name: msg!("{name} 余额", "{name} balance"),
         scope: QuotaScope::ApiOrganization,
         capability: QuotaCapability::PlanDependent,
         url: Url::parse(&relay.balance_url).ok()?,
@@ -505,7 +569,7 @@ fn balance_windows(
         .map(|amount| QuotaWindowSnapshot {
             provider_id: provider_id.to_string(),
             window_id: format!("balance-{}", amount.currency.to_ascii_lowercase()),
-            window_label: format!("余额（{}）", amount.currency),
+            window_label: msg!("余额（{}）", "Balance ({})", amount.currency),
             account_label: None,
             scope: QuotaScope::ApiOrganization,
             source: QuotaSource::OfficialApi,
