@@ -1,7 +1,6 @@
 package com.jeidorf.tokenledger.mobile.ui.quota
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2QuotaBandColor
 import androidx.compose.ui.geometry.Size
@@ -12,15 +11,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jeidorf.tokenledger.mobile.LedgerMotion
@@ -31,6 +26,8 @@ import com.jeidorf.tokenledger.mobile.ledgerMotionEnabled
 import com.jeidorf.tokenledger.mobile.ledgerTween
 import com.jeidorf.tokenledger.mobile.quotaSeverityForFraction
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
+import com.jeidorf.tokenledger.mobile.ui.foundation.rememberV2Fill
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Bar
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -67,11 +64,7 @@ internal fun V2QuotaProgressBar(
 ) {
     val motion = ledgerMotionEnabled(palette.isEInk)
     val severity = quotaSeverityForFraction(fraction)
-    val animated by animateFloatAsState(
-        targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = ledgerTween(LedgerMotion.EMPHASIZED_MILLIS, motion),
-        label = "quotaProgress"
-    )
+    val filled = rememberV2Fill(palette, fraction)
     // 数据不可信时把整条压成"幽灵"态。这里不能直接用 palette.muted：它是**文字**色，
     // 为了正文对比度被调得很深（浅色 #4E5158），当条身填充反而比正常态更重，
     // 看上去像被强调而不是被划掉——截图里就是这个样子。压到半透明才读得出"存疑"。
@@ -79,14 +72,13 @@ internal fun V2QuotaProgressBar(
         v2SeverityColor(palette, severity).copy(alpha = 0.45f)
     } else v2SeverityColor(palette, severity)
     val target = if (degraded && !historical) palette.muted.copy(alpha = 0.45f) else severityColor
-    val barColor by key(palette) {
+    val barColor = key(palette) {
         animateColorAsState(
             targetValue = target,
             animationSpec = ledgerTween(LedgerMotion.STANDARD_MILLIS, motion),
             label = "quotaProgressColor"
         )
     }
-    val shape = RoundedCornerShape(999.dp)
     val paceColor = palette.text
     Box(
         Modifier
@@ -107,21 +99,28 @@ internal fun V2QuotaProgressBar(
             },
         contentAlignment = Alignment.Center
     ) {
-        LinearProgressIndicator(
-            progress = { animated },
-            modifier = Modifier
+        Box(
+            Modifier
                 .fillMaxWidth()
-                .height(height)
-                .clip(shape)
                 // 见底的最后一档不能只靠色相：墨水屏没有色相，色觉障碍也读不出红。
                 .then(
                     if (severity == QuotaSeverity.Critical && !degraded && !historical) {
-                        Modifier.border(1.dp, v2SeverityColor(palette, severity), shape)
+                        Modifier.border(1.dp, v2SeverityColor(palette, severity), CircleShape)
                     } else Modifier
-                ),
-            color = barColor,
-            trackColor = if (palette.isEInk) palette.raised else if (degraded) palette.surfaceContainerHigh else target.copy(alpha = 0.16f),
-            strokeCap = StrokeCap.Round
+                )
+                .v2Bar(
+                    height = height,
+                    // 换了档位，底和条一起变过去。
+                    track = {
+                        when {
+                            palette.isEInk -> palette.raised
+                            degraded -> palette.surfaceContainerHigh
+                            else -> barColor.value.copy(alpha = 0.16f)
+                        }
+                    },
+                    color = { barColor.value },
+                    fraction = { filled.value }
+                )
         )
     }
 }

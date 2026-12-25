@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -66,6 +65,7 @@ import com.jeidorf.tokenledger.mobile.rankedQuotaWindowsForDisplay
 import com.jeidorf.tokenledger.mobile.ui.foundation.MobileV2Palette
 import com.jeidorf.tokenledger.mobile.ui.foundation.quotaReasonText
 import com.jeidorf.tokenledger.mobile.ui.foundation.render
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Bar
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ResetLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.v2ShortDateTime
 import com.jeidorf.tokenledger.mobile.ui.quota.v2QuotaStatusColor
@@ -591,13 +591,13 @@ internal fun V2AmbientProgressTrack(
         )
         return
     }
-    LinearProgressIndicator(
-        progress = { safe },
-        modifier = modifier
-            .height(if (palette.isEInk) 6.dp else 5.dp)
-            .clip(RoundedCornerShape(999.dp)),
-        color = accent,
-        trackColor = if (palette.isEInk) Color(0xFFE0E0E0) else palette.raised
+    Box(
+        modifier.v2Bar(
+            height = if (palette.isEInk) 6.dp else 5.dp,
+            track = { if (palette.isEInk) Color(0xFFE0E0E0) else palette.raised },
+            color = { accent },
+            fraction = { safe }
+        )
     )
 }
 
@@ -667,11 +667,13 @@ internal fun V2AmbientQuotaBarCard(
         )
         if (remainingFraction != null) {
             Spacer(Modifier.height(12.dp))
-            LinearProgressIndicator(
-                progress = { remainingFraction },
-                modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(999.dp)),
-                color = accent,
-                trackColor = palette.raised
+            Box(
+                Modifier.fillMaxWidth().v2Bar(
+                    height = 12.dp,
+                    track = { palette.raised },
+                    color = { accent },
+                    fraction = { remainingFraction }
+                )
             )
         }
         Spacer(Modifier.height(8.dp))

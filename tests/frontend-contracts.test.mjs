@@ -5821,12 +5821,20 @@ test('Compose 主看板的动效走统一时长，并且墨水屏与系统关动
   // 选中的胶囊各处同一种颜色，换选项时变的是位置。
   assert.match(androidUi, /animateFloatAsState\([\s\S]{0,700}?label = "segmentIndicator"/u, '分段控件选中态缺少过渡');
   assert.match(androidUi, /AnimatedVisibility\([\s\S]{0,300}?expandVertically\(\s*ledgerTween/u, '展开收起缺少动画');
-  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "dataBar"/u, '数据条长度变化缺少过渡');
-  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "quotaProgress"/u, '额度进度缺少过渡');
-  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "fillBar"/u, '占比条、步骤条缺少过渡');
+  // 条滑到新读数只有一处写法，行底的数据条、占比与步骤条、额度条同一拍。
+  assert.match(androidUi, /animateFloatAsState\([\s\S]{0,300}?label = "fill"/u, '条滑到新读数缺少过渡');
+  for (const name of ['Modifier.v2DataBarBackground', 'Modifier.v2FillBar', 'V2QuotaProgressBar']) {
+    assert.match(androidUiDeclaration(name), /= rememberV2Fill\(palette, fraction\)/u, `${name} 应使用 rememberV2Fill`);
+  }
   for (const name of ['V2KpiCard', 'V2OnboardingProgress']) {
     assert.match(androidUiDeclaration(name), /\.v2FillBar\(/u, `${name} 的条应使用 v2FillBar`);
   }
+  // 条的样子也只有一处（v2Bar）。界面库自带的进度条会在填充后面空一截、末端另点一个同色的圆点，
+  // 没人知道那个点说的是什么，桌面小组件的真身也没有；只有顶栏那条「还在读」的线用它。
+  for (const name of ['Modifier.v2FillBar', 'V2QuotaProgressBar', 'V2AmbientProgressTrack', 'V2AmbientQuotaBarCard', 'V2WidgetQuotaPill']) {
+    assert.match(androidUiDeclaration(name), /\.v2Bar\(/u, `${name} 的条应使用 v2Bar`);
+  }
+  assert.equal((androidUi.match(/\bLinearProgressIndicator\(/gu) ?? []).length, 1, '有读数的条应使用 v2Bar');
 
   // 每一处动效都必须经过 ledgerTween；直接写 tween(...) 就绕过了墨水屏开关。
   const rawTween = androidUi.match(/(?<!ledger)\btween\(/gu) ?? [];

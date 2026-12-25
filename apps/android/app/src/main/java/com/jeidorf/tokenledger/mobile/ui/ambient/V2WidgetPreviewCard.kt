@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -94,6 +93,7 @@ import com.jeidorf.tokenledger.mobile.renderCompactWindowLabel
 import com.jeidorf.tokenledger.mobile.renderDisplayName
 import com.jeidorf.tokenledger.mobile.renderLabel
 import com.jeidorf.tokenledger.mobile.ui.foundation.V2_METRIC_UNAVAILABLE
+import com.jeidorf.tokenledger.mobile.ui.foundation.v2Bar
 import com.jeidorf.tokenledger.mobile.R
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -600,19 +600,22 @@ internal fun V2WidgetQuotaPill(
             )
         }
         if (remainingFraction != null) {
-            LinearProgressIndicator(
-                progress = { remainingFraction },
-                modifier = Modifier.fillMaxWidth().height(if (palette.isEInk) 4.dp else 5.dp).clip(RoundedCornerShape(999.dp)),
-                color = if (status == QuotaProviderStatus.Ok) {
-                    when (widgetAvailabilityBand(remainingFraction)) {
-                        WidgetThresholdBand.Danger -> palette.danger
-                        WidgetThresholdBand.Warn -> palette.amber
-                        WidgetThresholdBand.Normal -> palette.blue
-                    }
-                } else {
-                    palette.amber
-                },
-                trackColor = if (palette.isEInk) Color(0xFFE0E0E0) else palette.surface
+            val color = if (status == QuotaProviderStatus.Ok) {
+                when (widgetAvailabilityBand(remainingFraction)) {
+                    WidgetThresholdBand.Danger -> palette.danger
+                    WidgetThresholdBand.Warn -> palette.amber
+                    WidgetThresholdBand.Normal -> palette.blue
+                }
+            } else {
+                palette.amber
+            }
+            Box(
+                Modifier.fillMaxWidth().v2Bar(
+                    height = if (palette.isEInk) 4.dp else 5.dp,
+                    track = { if (palette.isEInk) Color(0xFFE0E0E0) else palette.surface },
+                    color = { color },
+                    fraction = { remainingFraction }
+                )
             )
         }
     }

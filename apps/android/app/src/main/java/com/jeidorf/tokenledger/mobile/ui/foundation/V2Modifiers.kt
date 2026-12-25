@@ -10,6 +10,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import android.content.res.Resources
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import com.jeidorf.tokenledger.mobile.LedgerEasing
 import com.jeidorf.tokenledger.mobile.LedgerMotion
@@ -96,25 +98,48 @@ internal fun Modifier.ledgerCardDepth(colors: LedgerColors, shape: Shape): Modif
 }
 
 /**
- * 行底的细数据条。读数换了，条滑到新长度；第一次出现直接就位。同一个位置换了另一个人时不该滑——
- * 列表行要按名字认身份（`key(...)`），否则条会从上一个占这行的人的长度滑过来，说的是假话。
- * 长度在绘制阶段读，动画进行中只重画，不重组整行。
+ * 条填到了几成。读数换了滑到新长度，第一次出现直接就位；行底的数据条、占比、步骤、额度都是这一拍。
+ * 同一个位置换了另一个人时不该滑——列表行要按名字认身份（`key(...)`），否则条会从上一个占这行的人的
+ * 长度滑过来，说的是假话。请在绘制阶段读，动画进行中只重画，不重组整行。
  */
+@Composable
+internal fun rememberV2Fill(palette: MobileV2Palette, fraction: Float): State<Float> = animateFloatAsState(
+    targetValue = fraction.coerceIn(0f, 1f),
+    animationSpec = ledgerTween(
+        LedgerMotion.GROW_MILLIS,
+        ledgerMotionEnabled(palette.isEInk),
+        easing = LedgerEasing.EaseOutExpo
+    ),
+    label = "fill"
+)
+
+/**
+ * 一条从行首往行尾填的条，应用里的条都长这样：两头圆，填到哪就到哪，中间不断开，末端不另点一个点
+ * （界面库自带的进度条两样都有，没人知道那个点说的是什么）。
+ * 颜色与 [fraction] 在绘制阶段读；宽度由调用方给。
+ */
+internal fun Modifier.v2Bar(
+    height: Dp,
+    track: () -> Color,
+    color: () -> Color,
+    fraction: () -> Float
+): Modifier = height(height).clip(CircleShape).drawBehind {
+    drawRect(track())
+    val width = size.width * fraction()
+    if (width > 0f) {
+        val left = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
+        drawRoundRect(color(), Offset(left, 0f), Size(width, size.height), CornerRadius(size.height / 2f))
+    }
+}
+
+/** 行底的细数据条，见 [rememberV2Fill]。 */
 @Composable
 internal fun Modifier.v2DataBarBackground(
     palette: MobileV2Palette,
     color: Color,
     fraction: Float
 ): Modifier {
-    val animated = animateFloatAsState(
-        targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = ledgerTween(
-            LedgerMotion.GROW_MILLIS,
-            ledgerMotionEnabled(palette.isEInk),
-            easing = LedgerEasing.EaseOutExpo
-        ),
-        label = "dataBar"
-    )
+    val filled = rememberV2Fill(palette, fraction)
     return clip(RoundedCornerShape(LedgerRadius.sm)).drawWithCache {
         val thickness = LedgerStroke.dataBarCompact.toPx()
         val barAlpha = if (palette.isEInk) 0.65f else 0.45f
@@ -122,7 +147,7 @@ internal fun Modifier.v2DataBarBackground(
         val topLeft = Offset(0f, (size.height - thickness).coerceAtLeast(0f))
         val cornerRadius = CornerRadius(thickness / 2f, thickness / 2f)
         onDrawBehind {
-            val width = size.width * animated.value.coerceIn(0f, 1f)
+            val width = size.width * filled.value
             if (width > 0f) {
                 drawRoundRect(
                     color = barColor,
@@ -135,30 +160,13 @@ internal fun Modifier.v2DataBarBackground(
     }
 }
 
-/**
- * 一条从行首往行尾填的细条（占比、几步做完了几步）：底是 [track]，填到 [fraction]。填到哪变了就滑过去，
- * 第一次出现直接就位，与 [v2DataBarBackground] 同一拍；长度在绘制阶段读。宽度由调用方给。
- * 墨水屏没有浅底可用，空着的那截只留一圈边，和填满的分得开。
- */
+/** 占比、几步做完了几步：见 [v2Bar]。墨水屏没有浅底可用，空着的那截只留一圈边，和填满的分得开。 */
 @Composable
 internal fun Modifier.v2FillBar(palette: MobileV2Palette, fraction: Float, color: Color, track: Color): Modifier {
-    val filled = animateFloatAsState(
-        targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = ledgerTween(
-            LedgerMotion.GROW_MILLIS,
-            ledgerMotionEnabled(palette.isEInk),
-            easing = LedgerEasing.EaseOutExpo
-        ),
-        label = "fillBar"
-    )
-    val empty = if (palette.isEInk) Modifier.border(LedgerStroke.hairline, palette.text, CircleShape) else Modifier.background(track)
-    return height(LedgerSpace.xs).clip(CircleShape).then(empty).drawBehind {
-        val width = size.width * filled.value
-        if (width > 0f) {
-            val left = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
-            drawRoundRect(color, Offset(left, 0f), Size(width, size.height), CornerRadius(size.height / 2f))
-        }
-    }
+    val filled = rememberV2Fill(palette, fraction)
+    val edge = if (palette.isEInk) Modifier.border(LedgerStroke.hairline, palette.text, CircleShape) else Modifier
+    val empty = if (palette.isEInk) Color.Transparent else track
+    return then(edge).v2Bar(LedgerSize.dataBar, { empty }, { color }, { filled.value })
 }
 
 internal fun nextTokenDisplayMode(current: TokenDisplayMode): TokenDisplayMode = when (current) {
