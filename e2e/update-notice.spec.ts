@@ -11,6 +11,7 @@ const AVAILABLE = {
   updateAvailable: true,
   releaseUrl: 'https://github.com/Geidorf/TokenLedger-open/releases/tag/v2.1.0',
   lastCheckedAt: '2026-07-15T06:00:00+00:00',
+  lastSucceededAt: '2026-07-15T06:00:00+00:00',
 };
 
 test.describe('新版本提示', () => {

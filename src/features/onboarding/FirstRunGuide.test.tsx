@@ -74,6 +74,18 @@ describe('FirstRunGuide', () => {
     expect(props.onFirstRun).toHaveBeenCalledTimes(1);
   });
 
+  it('账本行数读到之前先从设置打开了引导：读到 0 行后照样读一次本机日志，对话框保持打开', () => {
+    const { props, rerender } = renderGuide({}, { totalRecords: null });
+    act(() => requestOpenOnboarding());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBe('open');
+    rerender(<FirstRunGuide {...props} facts={{ ...props.facts, totalRecords: 0 }} />);
+    // 不读这一次，概览会一直停在「正在读取本机日志」。
+    expect(props.onFirstRun).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBe('open');
+  });
+
   it('从右下角点开清单，第一步可直接扫描', () => {
     const { props } = renderGuide();
     openFromChip();

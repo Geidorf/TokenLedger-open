@@ -9,5 +9,8 @@ export interface UpdateCheckStatus {
   updateAvailable: boolean;
   /** 只在有新版本时给出，固定在仓库发布页之下。 */
   releaseUrl: string | null;
+  /** 最近一次「试过」的时间，只用来限频；超时或被限流也会更新它。 */
   lastCheckedAt: string | null;
+  /** 最近一次真的读到发布列表的时间；从没读到过为 null。「没有更新的版本」以它为准。 */
+  lastSucceededAt: string | null;
 }

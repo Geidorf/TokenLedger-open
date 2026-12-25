@@ -213,6 +213,10 @@ struct UpdateCheckState {
     enabled: bool,
     #[serde(default)]
     last_checked_at: Option<DateTime<Utc>>,
+    /// 最近一次真的读到发布列表的时间。`last_checked_at` 只是「试过了」，用来限频；
+    /// 界面说「没有更新的版本」要以这个为准，超时或被限流不算查过。
+    #[serde(default)]
+    last_succeeded_at: Option<DateTime<Utc>>,
     /// 上次查到的最新发布；不管比不比本机新都记下。
     #[serde(default)]
     latest: Option<KnownRelease>,
@@ -223,6 +227,7 @@ impl Default for UpdateCheckState {
         Self {
             enabled: true,
             last_checked_at: None,
+            last_succeeded_at: None,
             latest: None,
         }
     }
@@ -270,6 +275,8 @@ pub struct UpdateCheckStatus {
     /// 只在有新版本时给出，固定在仓库的发布页之下。
     pub release_url: Option<String>,
     pub last_checked_at: Option<String>,
+    /// 最近一次读到发布列表的时间；从没读到过为空。
+    pub last_succeeded_at: Option<String>,
 }
 
 fn status_for(app_dir: &Path, current_version: &str) -> UpdateCheckStatus {
@@ -295,6 +302,7 @@ fn status_for(app_dir: &Path, current_version: &str) -> UpdateCheckStatus {
             .filter(|_| update_available)
             .map(|release| release.url),
         last_checked_at: state.last_checked_at.map(|at| at.to_rfc3339()),
+        last_succeeded_at: state.last_succeeded_at.map(|at| at.to_rfc3339()),
     }
 }
 
@@ -429,14 +437,22 @@ async fn check_from(
     };
     let _guard = poisoned_lock::lock(&STATE_LOCK);
     let mut state = read_state(app_dir);
+    state.last_succeeded_at = Some(now);
     // 列表为空时保留以前查到的：发布被撤回不该让提示来回闪。
-    let Some(found) = found else {
-        return CheckOutcome::Unchanged;
-    };
-    if state.latest.as_ref() == Some(&found) {
+    let changed = found.is_some_and(|found| {
+        let differs = state.latest.as_ref() != Some(&found);
+        if differs {
+            state.latest = Some(found);
+        }
+        differs
+    });
+    if !changed {
+        // 版本没变也要记下「这次读到了」；没记上不影响结论，只是界面的时间旧一点。
+        if let Err(error) = write_state(app_dir, &state) {
+            log::warn!("update check time was not saved: {error}");
+        }
         return CheckOutcome::Unchanged;
     }
-    state.latest = Some(found);
     match write_state(app_dir, &state) {
         Ok(()) => CheckOutcome::Changed,
         Err(error) => {

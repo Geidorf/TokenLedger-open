@@ -4233,6 +4233,7 @@ export const zh = {
   'updateCheck.current': '当前 {version}',
   'updateCheck.off': '没有开启检查',
   'updateCheck.pending': '启动后稍等片刻会检查一次',
+  'updateCheck.unknown': '还没查到最新版本，可以点「立即检查」再试',
   'updateCheck.newStable': '有新版本 {version}',
   'updateCheck.newPrerelease': '有新版本 {version}（预发布）',
   'updateCheck.upToDate': '没有更新的版本',

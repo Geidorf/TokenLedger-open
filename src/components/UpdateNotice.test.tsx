@@ -19,6 +19,7 @@ const AVAILABLE: UpdateCheckStatus = {
   updateAvailable: true,
   releaseUrl: URL,
   lastCheckedAt: '2026-12-24T02:00:00+00:00',
+  lastSucceededAt: '2026-12-24T02:00:00+00:00',
 };
 const CURRENT: UpdateCheckStatus = {
   ...AVAILABLE, latestVersion: '2.0.0', latestIsPrerelease: false, updateAvailable: false, releaseUrl: null,
@@ -129,9 +130,16 @@ describe('UpdateCheckRow', () => {
     expect(screen.queryByRole('link', { name: '查看发布页' })).not.toBeInTheDocument();
     unmount();
     act(() => resetUpdateCheckForTest());
-    respond({ ...CURRENT, latestVersion: null, lastCheckedAt: null });
-    render(<UpdateCheckRow />);
+    respond({ ...CURRENT, latestVersion: null, lastCheckedAt: null, lastSucceededAt: null });
+    const pending = render(<UpdateCheckRow />);
     expect(await screen.findByText('当前 2.0.0 · 启动后稍等片刻会检查一次')).toBeInTheDocument();
+    pending.unmount();
+    // 试过但没读到发布列表（超时、被限流）：不说「没有更新的版本」。
+    act(() => resetUpdateCheckForTest());
+    respond({ ...CURRENT, latestVersion: null, lastSucceededAt: null });
+    render(<UpdateCheckRow />);
+    expect(await screen.findByText('当前 2.0.0 · 还没查到最新版本，可以点「立即检查」再试')).toBeInTheDocument();
+    expect(screen.queryByText(/没有更新的版本/)).not.toBeInTheDocument();
   });
 });
 

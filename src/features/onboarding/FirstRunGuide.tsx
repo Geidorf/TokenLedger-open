@@ -83,10 +83,17 @@ export function FirstRunGuide(props: FirstRunGuideProps) {
   // First run (empty ledger on a computer that never saw the guide): start as the corner chip and
   // ask the app to read the local logs once. The dashboard shows that progress in place, so no
   // dialog covers it. Storing `minimized` first keeps a second effect run from asking again.
+  // Whether this computer had never seen the guide is decided once, at mount: the app picks its
+  // "reading local logs" placeholder from the same fact at the same moment. Opening the guide from
+  // Settings before the ledger size is known stores `open`; the first read must still happen then,
+  // or the dashboard would wait for it forever.
   const { onFirstRun } = props;
+  const neverSeenAtMount = useRef(readOnboardingVisibility() === null);
+  const firstRunAsked = useRef(false);
   useEffect(() => {
-    if (!isFirstRun(readOnboardingVisibility(), facts.totalRecords)) return;
-    show('minimized', 'minimized');
+    if (firstRunAsked.current || !isFirstRun(neverSeenAtMount.current ? null : 'dismissed', facts.totalRecords)) return;
+    firstRunAsked.current = true;
+    if (readOnboardingVisibility() === null) show('minimized', 'minimized');
     onFirstRun();
   }, [facts.totalRecords, onFirstRun, show]);
 

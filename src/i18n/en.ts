@@ -4156,6 +4156,7 @@ export const en: Record<MessageKey, string> = {
   'updateCheck.current': 'Current {version}',
   'updateCheck.off': 'checking is off',
   'updateCheck.pending': 'a check runs shortly after start',
+  'updateCheck.unknown': 'the latest version is not known yet; try Check now',
   'updateCheck.newStable': 'version {version} is available',
   'updateCheck.newPrerelease': 'version {version} (pre-release) is available',
   'updateCheck.upToDate': 'no newer version',

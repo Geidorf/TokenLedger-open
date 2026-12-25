@@ -252,6 +252,7 @@ fn a_newer_release_is_reported_with_its_page_and_the_check_time() {
         Some("https://github.com/Geidorf/TokenLedger-open/releases/tag/v99.0.0-rc.1")
     );
     assert_eq!(found.last_checked_at, Some(now.to_rfc3339()));
+    assert_eq!(found.last_succeeded_at, Some(now.to_rfc3339()));
 
     // 请求里只有通用头与应用版本号：没有设备标识、账户、Cookie 或查询参数。
     let request = seen.lock().unwrap().to_ascii_lowercase();
@@ -359,6 +360,9 @@ fn failures_are_quiet_keep_the_last_result_and_still_count_as_a_check() {
     let checked = next();
     assert_eq!(run(&dir, false, &missing, checked), CheckOutcome::Unchanged);
     assert_eq!(missing_hits.load(AtomicOrdering::SeqCst), 1);
+    // 读到了「没有发布」，也是读到了。
+    let succeeded = Some(checked.to_rfc3339());
+    assert_eq!(status(&dir).last_succeeded_at, succeeded);
     // 一小时后的下一次定时不再请求：失败也算查过。
     let soon = checked + chrono::Duration::hours(1);
     assert_eq!(run(&dir, false, &missing, soon), CheckOutcome::Skipped);
@@ -380,6 +384,12 @@ fn failures_are_quiet_keep_the_last_result_and_still_count_as_a_check() {
         assert_eq!(hits.load(AtomicOrdering::SeqCst), 1, "{status_line}");
         let after = status(&dir);
         assert_eq!(after.last_checked_at, Some(checked.to_rfc3339()));
+        // 失败只算「试过」，不算查到：读到发布列表的时间停在上一次成功。
+        assert_eq!(after.last_succeeded_at, succeeded, "{status_line}");
+        assert_ne!(
+            after.last_succeeded_at, after.last_checked_at,
+            "{status_line}"
+        );
         assert_eq!(
             (after.latest_version, after.release_url),
             (known.latest_version.clone(), known.release_url.clone()),

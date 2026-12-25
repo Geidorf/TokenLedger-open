@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DashboardTab } from './DashboardTab';
@@ -431,6 +431,18 @@ describe('首屏额度与显示偏好', () => {
       window.dispatchEvent(new StorageEvent('storage', {key:'tokenledger:dashboard-layouts:v2'}));
     });
   }
+  it('所选范围没有记录时，被隐藏的额度来源仍能就地恢复', () => {
+    renderPopulated({stats: EMPTY_STATS, activeTools: [], topModels: [], allModels: [], ledgerHasRecords: true, quotaProviders:[quota]});
+    // 只有一个来源且没被隐藏：没什么可调，不出现入口。
+    expect(screen.queryByRole('button', {name:'额度来源…'})).not.toBeInTheDocument();
+    cleanup();
+    const second = {...quota, providerId: 'anthropic-claude-local', displayName: 'Claude'};
+    renderPopulated({stats: EMPTY_STATS, activeTools: [], topModels: [], allModels: [], ledgerHasRecords: true, quotaProviders:[quota, second]});
+    preferences([], ['openai-codex-local:consumer-subscription']);
+    fireEvent.click(screen.getByRole('button', {name:'额度来源…'}));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
   it('摘要位于趋势之前，详情按钮移交焦点；额度要点是独立卡片，可单独隐藏', () => {
     const scroll = vi.fn();
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {configurable:true, value:scroll});

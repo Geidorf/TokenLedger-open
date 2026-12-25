@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Cloud, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
+import { CalendarDays, CircleGauge, Cloud, LayoutGrid, LoaderCircle, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react';
 import { requestOpenOnboarding } from '../features/onboarding/onboardingState';
 import { CacheFlowPanel } from './CacheFlowPanel';
 import { UsageAnomalyPanel } from './UsageAnomalyPanel';
@@ -684,6 +684,15 @@ export function DashboardTab({
           hiddenSourceIds={displayPreferences.preferences.hiddenQuotaSourceIds}
         />
         }
+        {/* 空看板没有「编辑布局」工具条，额度来源的显示与顺序在这里也要够得着：否则之前隐藏的来源
+            要先找到一段有记录的时间才能恢复。只有一个来源且没被隐藏时没什么可调，不出现。 */}
+        {cardVisible('quota') && (sourceOptions.length > 1 || sourceOptions.some(source => !source.visible)) && (
+          <div className="flex justify-end">
+            <button type="button" className="ghost-inline" aria-haspopup="dialog" onClick={openPreferences}>
+              <CircleGauge className="h-3.5 w-3.5" aria-hidden="true" />{t('layoutBar.quotaSources')}
+            </button>
+          </div>
+        )}
         {scope === 'local' && readingLocalLogs ? (
         <section className="panel empty-panel reading-logs-panel" role="status" aria-label={t('dashboard.reading.regionAria')}>
           <div className="empty-icon"><LoaderCircle className="h-5 w-5 animate-spin" /></div>
@@ -765,6 +774,7 @@ export function DashboardTab({
           {scope === 'local' && firstUse && <FirstUseLanguage />}
         </section>
         )}
+        {preferencesDialog}
       </div>
     );
   }

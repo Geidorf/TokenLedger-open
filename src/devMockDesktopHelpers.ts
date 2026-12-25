@@ -45,6 +45,7 @@ let mockUpdateCheck: UpdateCheckStatus = {
   updateAvailable: false,
   releaseUrl: null,
   lastCheckedAt: '2026-07-15T06:00:00+00:00',
+  lastSucceededAt: '2026-07-15T06:00:00+00:00',
 };
 
 /**

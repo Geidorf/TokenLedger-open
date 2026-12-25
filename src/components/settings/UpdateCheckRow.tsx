@@ -12,7 +12,9 @@ function describeUpdateCheck(status: UpdateCheckStatus): string {
   const current = t('updateCheck.current', { version: status.currentVersion });
   if (!status.enabled) return `${current} · ${t('updateCheck.off')}`;
   if (!status.lastCheckedAt) return `${current} · ${t('updateCheck.pending')}`;
-  const when = formatLocalDateTime(status.lastCheckedAt);
+  // 试过但从没读到发布列表（超时、被限流）：不能说「没有更新的版本」。
+  if (!status.lastSucceededAt) return `${current} · ${t('updateCheck.unknown')}`;
+  const when = formatLocalDateTime(status.lastSucceededAt);
   if (hasUpdate(status)) {
     const key = status.latestIsPrerelease ? 'updateCheck.newPrerelease' : 'updateCheck.newStable';
     return `${current} · ${t(key, { version: status.latestVersion })} · ${t('updateCheck.checkedAt', { when })}`;

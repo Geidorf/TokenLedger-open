@@ -28,6 +28,7 @@ export function parseUpdateCheckStatus(value: unknown): UpdateCheckStatus | null
     updateAvailable: value.updateAvailable,
     releaseUrl,
     lastCheckedAt: value.lastCheckedAt,
+    lastSucceededAt: typeof value.lastSucceededAt === 'string' ? value.lastSucceededAt : null,
   };
 }
 
