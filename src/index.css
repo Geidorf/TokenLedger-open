@@ -1764,10 +1764,6 @@
     white-space: nowrap;
   }
 
-  .machine-filter-check {
-    flex: none;
-  }
-
   /* ----- Settings ------------------------------------------------------ */
   /* Button primitives (spec §5.3): 10px corners, 500 weight.
      Height stays on the shared 44px content action floor declared with the

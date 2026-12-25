@@ -74,8 +74,9 @@ function drawNextOffscreen() {
   if (!next) return;
   const [host, work] = next;
   offscreen.delete(host);
-  work();
+  // 先排下一张再画这一张：这张画不出来，后面的照样轮得到。
   if (offscreen.size > 0) turn = requestAnimationFrame(drawNextOffscreen);
+  work();
 }
 
 // Thin ECharts wrapper. The caller memoizes the `option`, so the chart is only

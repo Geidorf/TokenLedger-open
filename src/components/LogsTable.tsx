@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { AlertCircle, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
-import { ActionLabel, SpinIcon } from './ActionLabel';
+import { ActionLabel, IconSwap, SpinIcon } from './ActionLabel';
 import { Disclosure, DisclosureChevron, DisclosureRow } from './Disclosure';
 import { InfoTip } from './InfoTip';
 import { EmptyState } from './EmptyState';
@@ -290,9 +290,8 @@ const LogRow = memo(function LogRow({
             title={machineSelected ? t('logs.machine.removeTitle', { machine }) : t('logs.machine.addTitle', { machine })}
           >
             <span className="machine-filter-surface">
-              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+              <IconSwap icon={Monitor} to={Check} active={machineSelected} className="h-3.5 w-3.5" />
               <span className="machine-filter-label">{machine}</span>
-              {machineSelected && <Check className="machine-filter-check h-3 w-3" aria-hidden="true" />}
             </span>
           </button>
         </td>

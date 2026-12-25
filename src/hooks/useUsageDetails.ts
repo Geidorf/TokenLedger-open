@@ -100,6 +100,8 @@ export function useUsageDetails({
   const shown = useRef<{ source: string; fetchPage: unknown }>({ source: '', fetchPage: null });
   const loadedDetails = useRef(details);
   loadedDetails.current = details;
+  const loadingMore = useRef(detailsLoadingMore);
+  loadingMore.current = detailsLoadingMore;
 
   const fetchDetailsPage = useCallback(async (cursor: string | null, limit: number): Promise<UsageDetailsResponse> => {
     const inheritedMachines = detailFilters.machines.length === 0
@@ -140,12 +142,15 @@ export function useUsageDetails({
   /**
    * 换条件时先留着上一份（`detailsLoading` 为真而 `details` 还在），读到再整份换掉；换了数据源或设备就不留。
    * 条件没变再读一次是后台刷新：不进「加载中」，已经翻出来的行数照旧，滚动位置和展开的行不会被抢走，没读到也不动。
+   * 刷新作废了正在读的「加载更多」时，由它替那一下多读一页；读不到也由它说明原因。
    */
   const loadDetails = useCallback(async (cursor: string | null = null, append = false) => {
     const requestId = beginRequest(detailRequestId);
     const source = `${dataScope}:${deviceFilter}`;
     const refresh = !append && loadedDetails.current !== null && shown.current.fetchPage === fetchDetailsPage;
-    const wantedRows = refresh ? Math.max(PAGE_ROWS, loadedDetails.current?.items.length ?? 0) : PAGE_ROWS;
+    const takesOver = refresh && loadingMore.current;
+    const shownRows = loadedDetails.current?.items.length ?? 0;
+    const wantedRows = refresh ? Math.max(PAGE_ROWS, shownRows + (takesOver ? PAGE_ROWS : 0)) : PAGE_ROWS;
     if (!append && !refresh) invalidateRequest(queryGeneration);
     // 云端 stats 还没到达时，还不知道是否具备明细分页能力，不能诊断为旧版契约：
     // 真的失败了就转述 statsError；没有失败就是仍在加载（T10.180）。
@@ -191,9 +196,9 @@ export function useUsageDetails({
       setDetailsError('');
     } catch (err) {
       // 后台刷新没读到：手上这些行还是这组条件的，留着，下一次刷新再换。
-      if (!isCurrentRequest(detailRequestId, requestId) || refresh) return;
+      if (!isCurrentRequest(detailRequestId, requestId) || (refresh && !takesOver)) return;
       setDetailsError(errorMessage(err));
-      if (!append) setDetails(null);
+      if (!append && !refresh) setDetails(null);
     } finally {
       if (isCurrentRequest(detailRequestId, requestId)) {
         setDetailsLoading(false);

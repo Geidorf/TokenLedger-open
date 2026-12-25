@@ -355,6 +355,31 @@ describe('换条件与后台刷新时旧明细留在原位', () => {
     expect(result.current.details?.items).toHaveLength(50);
   });
 
+  it('「加载更多」途中来了后台刷新：刷新替它多读一页，读不到就说明原因、行留着', async () => {
+    const { result } = await firstPage(localProps);
+    const refreshWhileLoadingMore = () => {
+      act(() => { void result.current.loadDetails(result.current.details!.nextCursor, true); });
+      const dropped = pending.shift()!;
+      act(() => { void result.current.loadDetails(); });
+      expect(result.current.detailsLoadingMore).toBe(true);
+      return dropped;
+    };
+
+    const dropped = refreshWhileLoadingMore();
+    await dropped.settle();
+    expect(result.current.details?.items).toHaveLength(50);
+    expect(pending[0].query).toMatchObject({ cursor: null, limit: 100 });
+    await pending.shift()!.settle();
+    expect(result.current.details?.items).toHaveLength(100);
+    expect(result.current.detailsLoadingMore).toBe(false);
+
+    refreshWhileLoadingMore();
+    await pending.shift()!.settle(new Error('database is locked'));
+    expect(result.current.details?.items).toHaveLength(100);
+    expect(result.current.detailsError).toBe('database is locked');
+    expect(result.current.detailsLoadingMore).toBe(false);
+  });
+
   it('后台刷新不打断正在写的导出，换条件才打断', async () => {
     const { result } = await firstPage(localProps);
     const startExport = () => {
