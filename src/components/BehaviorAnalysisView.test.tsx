@@ -1146,14 +1146,14 @@ describe('session ranking by cost', () => {
     const { rerender, container } = render(view(data));
     const values = () => [...container.querySelectorAll('.behavior-rank-panel:last-child .behavior-rank-value')].map((cell) => cell.textContent);
     expect(values()[0]).toContain('12.0K');
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: '会话排序' })).getByRole('radio', { name: '费用' }));
-    expect(screen.getByRole('radio', { name: '费用' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(screen.getByRole('group', { name: '会话排序' })).getByRole('button', { name: '费用' }));
+    expect(screen.getByRole('button', { name: '费用' })).toHaveAttribute('aria-pressed', 'true');
     expect(window.localStorage.getItem('tokenledger.sessionSort.v1')).toBe('"cost"');
     // 旧结果仍按 Token 排，新结果到达后才换大字。
     expect(values()[0]).toContain('12.0K');
     rerender(view({ ...data, meta: { ...data.meta, sessionSort: 'cost' } }));
     expect(values()[0]).toContain('6.45');
     expect(values()[1]).toContain('不可得');
-    fireEvent.click(screen.getByRole('radio', { name: 'Token' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Token' }));
   });
 });

@@ -26,7 +26,6 @@ import { renderLocalizedText, type LocalizedText } from '../i18n/localizedText';
 import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behaviorShowsSessionProject } from './behavior/BehaviorProjectPanel';
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { useSessionSort } from '../hooks/useSessionSort';
-import { Seg } from './kit';
 import { InfoTip } from './InfoTip';
 import '../styles/workbuddyAnalytics.css';
 import { getLang, localized, t, useLang, type MessageKey } from '../i18n';
@@ -233,6 +232,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const palette = getPalette();
   const chartTheme = getChartThemeTokens();
   const rangeSegRef = useSegmentedIndicator<HTMLDivElement>();
+  const sortSegRef = useSegmentedIndicator<HTMLDivElement>();
   const toolRankTitleId = useId();
   const sessionRankTitleId = useId();
   // T10.201（T10.181 评审待定点 7）：换范围时旧结果被清空、新结果还没到，这一拍原来落进下面的
@@ -534,7 +534,9 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
             <div className="behavior-rank-head">
               <h2 id={sessionRankTitleId}>{t('behavior.sessionRank')} <small>{data.meta.sessionsTruncated ? t('behavior.sessionTop', { count: formatNum(data.meta.sessionLimit) }) : t('behavior.sessionCount', { count: data.sessions.length })}</small></h2>
               <InfoTip label={t('behavior.sessionRankInfoLabel')}>{t('behavior.sessionRankInfo')}{openSession ? t('behavior.sessionRankInfoOpen') : ''}</InfoTip>
-              {data.sessions.length > 0 && <Seg value={sessionSort} options={[{ id: 'cost', label: t('behavior.sessionSort.cost') }, { id: 'tokens', label: t('behavior.sessionSort.tokens') }]} onChange={setSessionSort} label={t('behavior.sessionSort.label')} size="sm" />}
+              {data.sessions.length > 0 && <div className="segmented tl-seg" role="group" aria-label={t('behavior.sessionSort.label')} ref={sortSegRef}>
+                {(['cost', 'tokens'] as const).map((id) => <button key={id} type="button" className={sessionSort === id ? 'active' : ''} aria-pressed={sessionSort === id} onClick={() => setSessionSort(id)}>{t(id === 'cost' ? 'behavior.sessionSort.cost' : 'behavior.sessionSort.tokens')}</button>)}
+              </div>}
               {unknownSessionRecords > 0 && <p className="behavior-rank-note">{typeof unknownSessionTokens === 'number' ? t('behavior.unknownSessionsTokens', { count: formatNum(unknownSessionRecords), tokens: formatTokens(unknownSessionTokens) }) : t('behavior.unknownSessions', { count: formatNum(unknownSessionRecords) })}</p>}
             </div>
             {/* The live region exists before its text (review F3): a region inserted
