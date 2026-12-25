@@ -85,7 +85,7 @@ test.describe('设置：手机动态壁纸', () => {
 
     await ipc.override('routing_publish_status', { value: { state: 'signed-out', lastPublishedAt: null, flows: 0, error: null } });
     await reloadSettled(page);
-    await expect(page.getByText('需要先在「云端同步」登录账户，手机端登录同一个账户才能看到。')).toBeVisible();
+    await expect(page.getByText('需要先在「云端账户」登录账户，手机端登录同一个账户才能看到。')).toBeVisible();
   });
 });
 
