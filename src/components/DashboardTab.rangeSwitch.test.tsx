@@ -25,6 +25,8 @@ const backend = vi.hoisted(() => ({
 vi.hoisted(() => { localStorage.setItem('tokenledger.overview.more', 'true'); });
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((command: string, args?: { scope?: unknown; range?: unknown; deviceFilter?: unknown }) => {
+    // 会话列表读失败会自己报错，和这里要看的看板读取无关：让它一直没回。
+    if (command === 'get_local_behavior_analysis') return new Promise(() => {});
     if (command !== 'get_cached_stats') return Promise.reject(new Error(`未模拟的命令：${command}`));
     const key = `${String(args?.scope)}:${String(args?.range)}@${String(args?.deviceFilter ?? 'all_cloud')}`;
     if (backend.ready.has(key)) return Promise.resolve(backend.ready.get(key));

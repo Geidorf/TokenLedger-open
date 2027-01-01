@@ -36,6 +36,14 @@ describe('buildStage', () => {
     expect(build(exact, { metric: 'cost' })!.bins[2].values).toEqual([9, 3]);
   });
 
+  it('云端的全部历史跨好几年时按月画，一笔也不丢', () => {
+    const years = { ...month, tools: {}, trends: [{ date: '2023-01-01', codex: 1 }, { date: '2026-07-15', codex: 100 }] } as unknown as StatsData;
+    const stage = build(years, { range: 'all' })!;
+    expect(stage.kind).toBe('month');
+    expect(stage.bins).toHaveLength(43);
+    expect(selectionTotal(stage, [0, 42])).toBe(101);
+  });
+
   it('只看一个模型：用它自己的逐日数据；按小时没有它的记录，就照画全部并说明', () => {
     const focus = { dimension: 'model', id: 'sonnet' } as const;
     const focused = build(month, { focus })!;

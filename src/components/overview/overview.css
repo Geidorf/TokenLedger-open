@@ -356,6 +356,16 @@
   min-height: 1px;
 }
 
+.top-sessions-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--type-body);
+}
+
 .top-sessions-list {
   display: grid;
   margin: 0 -8px;

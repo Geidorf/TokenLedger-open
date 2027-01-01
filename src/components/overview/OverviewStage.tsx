@@ -93,7 +93,8 @@ export function OverviewStage(props: OverviewStageProps) {
   const drag = useRef<{ x: number; part: 'new' | 'start' | 'end' | 'whole'; moved: boolean; from: number; to: number; touch: boolean } | null>(null);
 
   const view = model && stageChartView({ model, metric, range, customRange, dayStartHour, now, selection, colors });
-  const reach = model ? model.bins.filter((bin) => !bin.future).length : 0;
+  // 这项指标没有逐段数据时，空桶不是零：不给读数，也不能选。
+  const reach = model && !model.unavailable ? model.bins.filter((bin) => !bin.future).length : 0;
   const signature = view && JSON.stringify([view.period, view.bins, view.ids, view.colors, selection, view.now, metric, lang]);
 
   useEffect(() => {
@@ -302,6 +303,9 @@ export function OverviewStage(props: OverviewStageProps) {
   if (binReading) lastReading.current = binReading;
   const callout = binReading ?? lastReading.current;
   const selected = selection && model && view ? binsLabel(model, view, selection[0], selection[1]) : null;
+  // 本机的「总计」只有最近一段的逐日数据：图上画不全时说明从哪天画起。
+  const partial = range === 'all' && model && view && reach > 0 && !model.focusIgnored
+    && selectionTotal(model, [0, reach - 1]) < base * 0.999 && binsLabel(model, view, 0);
   const legendItems = legend && model && !focus ? model.series.filter(({ id }) => id !== '') : [];
 
   return (
@@ -370,10 +374,15 @@ export function OverviewStage(props: OverviewStageProps) {
         ))}
         {model?.bins.some((bin) => bin.previous) && <span><i className="stage-key is-previous" />{t('usageStage.previous')}</span>}
         <span id={hintId} className="stage-hint">
-          {selection ? t('usageStage.hint.selected') : model?.kind === 'hour' ? t('usageStage.hint.hour') : t('usageStage.hint.day')}
-          <span className="sr-only">{t('usageStage.hint.keys')}</span>
+          {reach > 0 && <>
+            {selection ? t('usageStage.hint.selected') : model?.kind === 'hour' ? t('usageStage.hint.hour') : t('usageStage.hint.day')}
+            <span className="sr-only">{t('usageStage.hint.keys')}</span>
+          </>}
         </span>
       </div>
+      <DisclosureNote className="stage-note">
+        {partial && t('usageStage.window', { from: partial })}
+      </DisclosureNote>
       <DisclosureNote className="stage-note">
         {focus && model?.focusIgnored && t(model.kind === 'hour' ? 'usageStage.focusNoHour' : 'usageStage.focusNoDay', { name: focusName ?? '' })}
       </DisclosureNote>

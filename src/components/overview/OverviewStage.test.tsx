@@ -133,4 +133,22 @@ describe('OverviewStage', () => {
     act(() => { box().dispatchEvent(new WheelEvent('wheel', { deltaX: -90, cancelable: true })); });
     expect(onStep).toHaveBeenCalledWith(-1);
   });
+
+  it('费用没有逐段数据时，在图上拖不出零费用，也不提示怎么拖', () => {
+    const bare = { ...stats, trendCosts: undefined, comparison: undefined, tools: { codex: tool('codex', { cost: 45 }) } } as unknown as StatsData;
+    render(<Harness stats={bare} />);
+    const before = total();
+    fireEvent.pointerDown(box(), { button: 0, pointerId: 1, pointerType: 'mouse', clientX: 50 });
+    fireEvent.pointerMove(box(), { pointerId: 1, pointerType: 'mouse', clientX: 200 });
+    fireEvent.pointerUp(box(), { pointerId: 1, pointerType: 'mouse', clientX: 200 });
+    expect(total()).toBe(before);
+    expect(screen.queryByText('点一下放大，拖动只看那一段')).not.toBeInTheDocument();
+  });
+
+  it('「总计」画不全时图下写明从哪天画起，画全了就不说', () => {
+    const view = render(<Harness range="all" />);
+    expect(screen.queryByText(/画起/)).not.toBeInTheDocument();
+    view.rerender(<Harness range="all" stats={{ ...stats, summary: { ...stats.summary, totalCost: 900 } }} />);
+    expect(screen.getByText(/^图从 7月1日.*画起，更早的只算进大数字。$/)).toBeInTheDocument();
+  });
 });

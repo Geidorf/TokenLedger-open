@@ -39,6 +39,8 @@ export interface StageModel {
 
 /** 长区间按天画会细成一条线：超过这么多天就按月合并。 */
 const MAX_DAY_BINS = 92;
+/** 账本里混进离谱的日期时，逐日补轴在这里停下（约 50 年）。 */
+const MAX_AXIS_DAYS = 18_300;
 
 const finite = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
 const nextDay = (key: string) => {
@@ -70,7 +72,7 @@ function axis(trends: readonly TrendPoint[], stats: StatsData, range: RangeKey):
   let last = known[known.length - 1];
   if (range === 'month') last = localDateKey(new Date(Number(known[0].slice(0, 4)), Number(known[0].slice(5, 7)), 0, 12));
   const filled: string[] = [];
-  for (let key = known[0]; key <= last && filled.length < 740; key = nextDay(key)) filled.push(key);
+  for (let key = known[0]; key <= last && filled.length < MAX_AXIS_DAYS; key = nextDay(key)) filled.push(key);
   while (range === 'week' && filled.length < 7) filled.push(nextDay(filled[filled.length - 1]));
   return { kind, keys: filled };
 }

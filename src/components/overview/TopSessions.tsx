@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { useBehaviorAnalysis } from '../../hooks/useBehaviorAnalysis';
 import { useMovedItems } from '../../hooks/useMovedItems';
 import { openSessionDetail, isRealSessionId } from '../../features/sessionDetail/sessionDetailRoute';
@@ -6,6 +7,7 @@ import type { CustomDateRange, RangeKey } from '../../types';
 import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { toolDisplayName } from '../../utils/toolDisplayName';
 import { t, useLang } from '../../i18n';
+import { ActionLabel } from '../ActionLabel';
 import { BrandIcon } from '../brand/BrandIcon';
 import { Disclosure } from '../Disclosure';
 
@@ -41,23 +43,34 @@ export function TopSessions({ range, customRange, timezone, dayStartHour, onOpen
     observer.observe(anchor.current);
     return () => observer.disconnect();
   }, [near]);
-  const { data } = useBehaviorAnalysis({ scope: 'local', range, customRange, timezone, dayStartHour, active: near, sortBy: 'cost' });
+  const { data, loading, error, reload } = useBehaviorAnalysis({ scope: 'local', range, customRange, timezone, dayStartHour, active: near, sortBy: 'cost' });
   // 换时间段的途中留着上一段的，读到了再换，列表不先塌下去。
   const shown = useRef(data);
-  if (data) shown.current = data;
+  // 没读出来就撤下上一段的，说明并给重试；重试期间这句话留着，读到了再换。
+  const failed = useRef(false);
+  if (data) { shown.current = data; failed.current = false; }
+  else if (error) { shown.current = null; failed.current = true; }
   const sessions = (shown.current?.sessions ?? []).filter((session) => isRealSessionId(session.id) && (session.cost ?? 0) > 0).slice(0, SHOWN);
   const oneDay = Boolean(shown.current && shown.current.meta.start.slice(0, 10) === shown.current.meta.end.slice(0, 10));
   const rows = useRef<HTMLUListElement>(null);
   useMovedItems(rows, sessions.map((session) => `${session.tool}${session.id}`).join());
   return (
     <div ref={anchor} className="top-sessions-anchor">
-      <Disclosure open={sessions.length > 0} ready={shown.current !== null}>
+      <Disclosure open={sessions.length > 0 || failed.current} ready={shown.current !== null || failed.current}>
         {() => (
-          <section className="panel top-sessions" aria-label={t('topSessions.aria')} aria-busy={data === null || undefined}>
+          <section className="panel top-sessions" aria-label={t('topSessions.aria')} aria-busy={(data === null && !error) || undefined}>
             <div className="overview-card-head">
               <h2>{t('topSessions.title')}</h2>
               <button type="button" className="ghost-inline" onClick={onOpenAll}>{t('topSessions.all')}</button>
             </div>
+            {failed.current && (
+              <div className="top-sessions-failed" role="alert">
+                <span>{t('topSessions.failed')}</span>
+                <button type="button" className="secondary-inline" disabled={loading} aria-busy={loading || undefined} onClick={() => void reload()}>
+                  <ActionLabel icon={RefreshCw} now={loading && { text: t('topSessions.retry') }}>{t('topSessions.retry')}</ActionLabel>
+                </button>
+              </div>
+            )}
             <ul ref={rows} className="top-sessions-list tl-held" data-held={data === null || undefined}>
               {sessions.map((session) => {
                 const tool = toolDisplayName(session.tool);

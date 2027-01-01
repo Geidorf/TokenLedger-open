@@ -681,7 +681,7 @@ export function DashboardTab({
   const order = activeToolsList.map((tool) => tool.name);
   const stage = buildStage(stats, { range, metric, focus: activeSplitFocus, order, now });
   const period = `${range}|${customRange?.start ?? ''}|${customRange?.end ?? ''}|${stage?.kind ?? ''}|${stage?.bins.length ?? 0}`;
-  const selection = selected?.period === period ? selected.bins : null;
+  const selection = selected?.period === period && !stage?.unavailable ? selected.bins : null;
   // 列表要列出每一项，不随「只看」收窄，所以按全部重算这一段。
   const wholeStage = activeSplitFocus && selection ? buildStage(stats, { range, metric, focus: null, order, now }) : stage;
   const splitRows = !selection || !wholeStage ? undefined
@@ -690,8 +690,11 @@ export function DashboardTab({
   const last = trail[trail.length - 1];
   const zoomed = last && rangeProp === 'custom' && customRangeProp?.start === last.bounds.start && customRangeProp.end === last.bounds.end ? trail : [];
   const zoomTo = (target: StageRange) => {
-    if (!target.bounds) return;
-    setTrail([...zoomed, { from: { range: rangeProp, bounds: customRangeProp }, bounds: target.bounds }]);
+    const { bounds } = target;
+    // 新数据没到时图还是上一段的：同一处再点一次不算，来处按图上正显示的那一段记。
+    if (!bounds || (rangeProp === 'custom' && customRangeProp?.start === bounds.start && customRangeProp.end === bounds.end)) return;
+    const shownAt = range === 'custom' ? trail.findIndex((hop) => hop.bounds.start === customRange?.start && hop.bounds.end === customRange.end) : -1;
+    setTrail([...trail.slice(0, shownAt + 1), { from: { range, bounds: customRange }, bounds }]);
     onRangeChange(target.range, target.bounds);
   };
   const zoomOut = () => {

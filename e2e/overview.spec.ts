@@ -67,6 +67,29 @@ test.describe('概览主图', () => {
     await expect(back).toHaveCount(0);
   });
 
+  test('新数据没到时连点同一天，返回仍是刚才那个月', async ({ page }) => {
+    await openPage(page, 'dashboard');
+    await range(page, '本月').click();
+    await expect(page.locator('.period-stepper')).toContainText('2026年7月');
+    await settledTotal(page);
+    await page.evaluate(() => {
+      const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, ...rest: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+      const real = internals.invoke.bind(internals);
+      internals.invoke = async (cmd, ...rest) => {
+        if (cmd === 'get_cached_stats') await new Promise((done) => setTimeout(done, 800));
+        return real(cmd, ...rest);
+      };
+    });
+    const day = await bar(page, 9, 31);
+    await page.mouse.click(day.x, day.y);
+    await expect(page.locator('.period-stepper')).toContainText('7月10日');
+    await page.mouse.click(day.x, day.y);
+    const back = page.locator('.stage-back');
+    await expect(back).toHaveText('本月');
+    await back.click();
+    await expect(range(page, '本月')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('点「花在哪」的一行，图与数字只看它；看板入口打开它的专属看板，关闭后焦点回来', async ({ page, ipc }) => {
     await openPage(page, 'dashboard');
     const whole = await settledTotal(page);
