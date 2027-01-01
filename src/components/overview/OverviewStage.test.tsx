@@ -70,11 +70,23 @@ describe('OverviewStage', () => {
 
   it('只看的模型没有费用时写不可得，不写成零', () => {
     const models = { sonnet: { name: 'sonnet', input: 500, output: 0, cached: 0, total: 500, requests: 3 } };
-    render(<Harness stats={{ ...stats, models } as unknown as StatsData} focus={{ dimension: 'model', id: 'sonnet' }} />);
+    const view = render(<Harness stats={{ ...stats, models } as unknown as StatsData} focus={{ dimension: 'model', id: 'sonnet' }} />);
     expect(total()).toBe('不可得');
     expect(sentence()).not.toHaveTextContent('%');
     fireEvent.click(within(screen.getByRole('group', { name: '看哪个指标' })).getByRole('button', { name: 'Token' }));
     expect(total()).toBe('500');
+    view.unmount();
+    render(<Harness stats={{ ...stats, models: { sonnet: { ...models.sonnet, input: 0, cached: 500 } } } as unknown as StatsData} focus={{ dimension: 'model', id: 'sonnet' }} />);
+    expect(total()).toBe('不可得');
+  });
+
+  it('只看的模型只有缓存、有效 Token 是零：换到 Token 写零，不换成全部', () => {
+    const models = { cached: { name: 'cached', input: 0, output: 0, cached: 900, total: 900, cost: 2, requests: 1 } };
+    render(<Harness stats={{ ...stats, models } as unknown as StatsData} focus={{ dimension: 'model', id: 'cached' }} />);
+    expect(total()).toBe('≈$2.00');
+    fireEvent.click(within(screen.getByRole('group', { name: '看哪个指标' })).getByRole('button', { name: 'Token' }));
+    expect(total()).toBe('0');
+    expect(sentence()).not.toHaveTextContent('100%');
   });
 
   it('没有可比的上期就不说涨跌；云端核实不了上期时写基线缺失，不写新增', () => {

@@ -9,7 +9,7 @@ import { MAX_CUSTOM_RANGE_DAYS } from '../../utils/contracts/statsQuery';
 import { localDateKey } from '../../utils/localDate';
 import { rangeControlLabel } from '../../utils/rangeDisplay';
 import { toolDisplayName } from '../../utils/toolDisplayName';
-import { SPLIT_METRICS, splitUsage, type SplitFocus, type SplitMetric } from '../../utils/usageSplit';
+import { SPLIT_METRICS, focusMetric, type SplitFocus, type SplitMetric } from '../../utils/usageSplit';
 import { t, useLang } from '../../i18n';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { BrandIcon } from '../brand/BrandIcon';
@@ -282,15 +282,14 @@ export function OverviewStage(props: OverviewStageProps) {
   }, []);
 
   const whole = metricOf(stats, metric);
-  const focusRow = focus && splitUsage(stats, focus.dimension, metric, null).rows.find((row) => row.id === focus.id);
   const focusName = focus && (focus.dimension === 'agent' ? toolDisplayName(focus.id) : focus.id);
-  const base = focusRow ? focusRow.value : whole;
+  const base = focus ? focusMetric(stats, focus, metric) : whole;
   const total = selection && model ? selectionTotal(model, selection) : base;
   const label = metric === 'cost' ? t('cost.label') : metric === 'tokens' ? t('logs.effectiveTokens') : t('split.metric.requests');
   const reuse = provenCacheReuse(stats.summary);
   const share = (selection || focus) && total !== null && whole > 0 ? total / whole : null;
   const facts = selection ? [] : SPLIT_METRICS.filter(({ id }) => id !== metric).map(({ id }) => {
-    const value = focus ? splitUsage(stats, focus.dimension, id, null).rows.find((row) => row.id === focus.id)?.value ?? null : metricOf(stats, id);
+    const value = focus ? focusMetric(stats, focus, id) : metricOf(stats, id);
     return value === null ? '' : id === 'tokens' ? t('usageStage.factTokens', { tokens: formatStageMetric(id, value) }) : formatStageMetric(id, value);
   }).concat(reuse !== null && !focus ? t('usageStage.factReuse', { pct: formatCacheReuse(reuse) }) : '').filter(Boolean);
   const sentence = total === null ? null : share === null ? comparisonText(stats, metric, range, scope)
