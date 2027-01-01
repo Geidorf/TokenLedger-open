@@ -1,5 +1,6 @@
 import type { RangeKey, StatsData, ToolStat, TrendPoint } from '../../types';
 import { trendBucketKind, type TrendBucketKind } from '../../utils/trendsAggregate';
+import { civilDateInZone } from '../../utils/civilDate';
 import { localDateKey } from '../../utils/localDate';
 import type { SplitDimension, SplitFocus, SplitMetric } from '../../utils/usageSplit';
 
@@ -50,6 +51,28 @@ const nextDay = (key: string) => {
 /** 日 → 所在的月；月桶和小时桶不变。 */
 const monthOf = (key: string) => key.slice(0, 7);
 
+/**
+ * 本期同期桶，键统一成日期或小时。旧云端的日桶只写第几天（`D01`），按窗口的第一天换成日期；
+ * 换不出来的不要，免得当成日期去补轴。
+ */
+function currentSeries(stats: StatsData) {
+  const comparison = stats.comparison;
+  if (!comparison) return undefined;
+  const { currentStart, timezone } = comparison.window;
+  let first: string | null = null;
+  const relative = (nth: number): string | null => {
+    first ??= civilDateInZone(currentStart, timezone);
+    if (!first) return null;
+    const [year, month, day] = first.split('-').map(Number);
+    return localDateKey(new Date(year, month - 1, day + nth - 1, 12));
+  };
+  return comparison.current.series.flatMap((point) => {
+    const nth = /^D(\d+)$/.exec(point.bucket)?.[1];
+    const bucket = nth ? relative(Number(nth)) : point.bucket;
+    return bucket ? [{ ...point, bucket }] : [];
+  });
+}
+
 /** 云端只列有记录的桶：按范围把横轴补全，没有用量的那几天也留着位置。 */
 function axis(trends: readonly TrendPoint[], stats: StatsData, range: RangeKey): { kind: TrendBucketKind; keys: string[] } | null {
   const window = stats.comparison?.window;
@@ -66,7 +89,7 @@ function axis(trends: readonly TrendPoint[], stats: StatsData, range: RangeKey):
     if (!year || !/^\d{4}$/.test(year)) return { kind, keys };
     return { kind, keys: Array.from({ length: 12 }, (_, month) => `${year}-${String(month + 1).padStart(2, '0')}`) };
   }
-  const series = stats.comparison?.current.series.map((point) => point.bucket) ?? [];
+  const series = currentSeries(stats)?.map((point) => point.bucket) ?? [];
   const known = [...new Set([...keys, ...series])].sort();
   if (!known.length) return { kind, keys: [] };
   let last = known[known.length - 1];
@@ -126,7 +149,7 @@ function readBuckets(stats: StatsData, metric: SplitMetric, focus: SplitFocus | 
       return { buckets: fromDaily(daily, kind === 'month'), focusIgnored };
     }
   }
-  const series = stats.comparison?.current.series;
+  const series = currentSeries(stats);
   if (!series) return { buckets: null, focusIgnored: focusIgnored || agent !== null };
   const buckets: Buckets = new Map();
   for (const point of series) add(buckets, point.bucket, '', point[metric]);

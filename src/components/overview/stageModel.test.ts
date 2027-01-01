@@ -44,6 +44,20 @@ describe('buildStage', () => {
     expect(selectionTotal(stage, [0, 42])).toBe(101);
   });
 
+  it('旧云端的同期桶只写第几天：按窗口第一天换成日期，轴不会拉长，费用对得上', () => {
+    const point = (bucket: string, cost: number) => ({ bucket, cost, tokens: 1, requests: 1 });
+    const old = {
+      ...month, tools: {}, trends: [{ date: '2026-07-13', codex: 100 }],
+      comparison: {
+        window: { kind: 'weekOverWeek', bucket: 'day', currentStart: '2026-07-12T16:00:00+00:00', timezone: 'Asia/Shanghai' },
+        current: { series: [point('D01', 2), point('D02', 0), point('D03', 3)] }, previous: null,
+      },
+    } as unknown as StatsData;
+    const week = build(old, { range: 'week', metric: 'cost' })!;
+    expect(week.bins.map((bin) => bin.key)).toEqual(['13', '14', '15', '16', '17', '18', '19'].map((day) => `2026-07-${day}`));
+    expect(week.bins.map((bin) => bin.total)).toEqual([2, 0, 3, 0, 0, 0, 0]);
+  });
+
   it('只看一个模型：用它自己的逐日数据；按小时没有它的记录，就照画全部并说明', () => {
     const focus = { dimension: 'model', id: 'sonnet' } as const;
     const focused = build(month, { focus })!;

@@ -44,11 +44,13 @@ function frameAround(unit: Exclude<PeriodUnit, 'span'>, day: Date): PeriodFrame 
   return { unit, start: noon(y, 0, 1), end: noon(y, 11, 31) };
 }
 
+/** 「现在」属于哪一天：一天从几点开始只管日和周，月和年始终在日历零点换。 */
+const todayFor = (unit: PeriodUnit, now: Date, dayStartHour: number) => userDay(now, unit === 'month' || unit === 'year' ? 0 : dayStartHour);
+
 /** 当前看的是哪一段；「全部」没有前后，返回 null。 */
 function periodFrame(range: RangeKey, customRange: CustomDateRange | null | undefined, now: Date, dayStartHour = 0): PeriodFrame | null {
-  const today = userDay(now, dayStartHour);
-  if (range === 'today') return frameAround('day', today);
-  if (range === 'week' || range === 'month' || range === 'year') return frameAround(range, today);
+  if (range === 'today') return frameAround('day', todayFor('day', now, dayStartHour));
+  if (range === 'week' || range === 'month' || range === 'year') return frameAround(range, todayFor(range, now, dayStartHour));
   if (range !== 'custom' || !customRange) return null;
   const [start, end] = [fromKey(customRange.start), fromKey(customRange.end)];
   for (const unit of ['day', 'week', 'month', 'year'] as const) {
@@ -68,8 +70,8 @@ export function stepPeriod(
 ): PeriodTarget | null {
   const frame = periodFrame(range, customRange, now, dayStartHour);
   if (!frame) return null;
-  const today = userDay(now, dayStartHour);
   const { unit, start, end } = frame;
+  const today = todayFor(unit, now, dayStartHour);
   const length = daysBetween(start, end) + 1;
   const next: PeriodFrame = unit === 'span'
     ? { unit, start: addDays(start, direction * length), end: addDays(end, direction * length) }

@@ -36,6 +36,16 @@ describe('往前一段、往后一段', () => {
     expect(stepPeriod('today', null, -1, night, 4)).toEqual({ range: 'custom', bounds: { start: '2026-07-13', end: '2026-07-13', byDayStart: true } });
     expect(stepPeriod('custom', { start: '2026-07-13', end: '2026-07-13', byDayStart: true }, 1, night, 4)).toEqual({ range: 'today', bounds: null });
   });
+
+  it('月和年在日历零点换，不受起始时刻影响', () => {
+    const july = new Date(2026, 6, 1, 3);
+    expect(periodTitle('month', null, july, 4).dates).toBe('2026年7月');
+    expect(stepPeriod('month', null, -1, july, 4)?.bounds).toEqual({ start: '2026-06-01', end: '2026-06-30' });
+    expect(stepPeriod('custom', { start: '2026-06-01', end: '2026-06-30' }, 1, july, 4)).toEqual({ range: 'month', bounds: null });
+    const newYear = new Date(2027, 0, 1, 3);
+    expect(periodTitle('year', null, newYear, 4).dates).toBe('2027年');
+    expect(stepPeriod('year', null, -1, newYear, 4)?.bounds).toEqual({ start: '2026-01-01', end: '2026-12-31' });
+  });
 });
 
 it('标题写清是哪一段', () => {

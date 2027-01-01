@@ -68,6 +68,15 @@ describe('OverviewStage', () => {
     expect(sentence()).toHaveTextContent('较上月同期 +20.0%');
   });
 
+  it('只看的模型没有费用时写不可得，不写成零', () => {
+    const models = { sonnet: { name: 'sonnet', input: 500, output: 0, cached: 0, total: 500, requests: 3 } };
+    render(<Harness stats={{ ...stats, models } as unknown as StatsData} focus={{ dimension: 'model', id: 'sonnet' }} />);
+    expect(total()).toBe('不可得');
+    expect(sentence()).not.toHaveTextContent('%');
+    fireEvent.click(within(screen.getByRole('group', { name: '看哪个指标' })).getByRole('button', { name: 'Token' }));
+    expect(total()).toBe('500');
+  });
+
   it('没有可比的上期就不说涨跌；云端核实不了上期时写基线缺失，不写新增', () => {
     const { unmount } = render(<Harness stats={{ ...stats, comparison: null } as unknown as StatsData} />);
     expect(sentence()).not.toHaveTextContent('较');

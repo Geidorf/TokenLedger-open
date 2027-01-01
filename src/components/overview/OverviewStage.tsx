@@ -282,16 +282,16 @@ export function OverviewStage(props: OverviewStageProps) {
   const whole = metricOf(stats, metric);
   const focusRow = focus && splitUsage(stats, focus.dimension, metric, null).rows.find((row) => row.id === focus.id);
   const focusName = focus && (focus.dimension === 'agent' ? toolDisplayName(focus.id) : focus.id);
-  const base = focusRow ? focusRow.value ?? 0 : whole;
+  const base = focusRow ? focusRow.value : whole;
   const total = selection && model ? selectionTotal(model, selection) : base;
   const label = metric === 'cost' ? t('cost.label') : metric === 'tokens' ? t('logs.effectiveTokens') : t('split.metric.requests');
   const reuse = provenCacheReuse(stats.summary);
-  const share = (selection || focus) && whole > 0 ? total / whole : null;
+  const share = (selection || focus) && total !== null && whole > 0 ? total / whole : null;
   const facts = selection ? [] : SPLIT_METRICS.filter(({ id }) => id !== metric).map(({ id }) => {
     const value = focus ? splitUsage(stats, focus.dimension, id, null).rows.find((row) => row.id === focus.id)?.value ?? null : metricOf(stats, id);
     return value === null ? '' : id === 'tokens' ? t('usageStage.factTokens', { tokens: formatStageMetric(id, value) }) : formatStageMetric(id, value);
   }).concat(reuse !== null && !focus ? t('usageStage.factReuse', { pct: formatCacheReuse(reuse) }) : '').filter(Boolean);
-  const sentence = share === null ? comparisonText(stats, metric, range, scope)
+  const sentence = total === null ? null : share === null ? comparisonText(stats, metric, range, scope)
     : t('usageStage.share', { pct: formatSharePercent(share), range: rangeControlLabel(range, customRange) });
   const binReading = shown !== null && model && view ? {
     name: binsLabel(model, view, shown),
@@ -305,7 +305,7 @@ export function OverviewStage(props: OverviewStageProps) {
   const selected = selection && model && view ? binsLabel(model, view, selection[0], selection[1]) : null;
   // 本机的「总计」只有最近一段的逐日数据：图上画不全时说明从哪天画起。
   const partial = range === 'all' && model && view && reach > 0 && !model.focusIgnored
-    && selectionTotal(model, [0, reach - 1]) < base * 0.999 && binsLabel(model, view, 0);
+    && base !== null && selectionTotal(model, [0, reach - 1]) < base * 0.999 && binsLabel(model, view, 0);
   const legendItems = legend && model && !focus ? model.series.filter(({ id }) => id !== '') : [];
 
   return (
@@ -335,7 +335,7 @@ export function OverviewStage(props: OverviewStageProps) {
             )}
             {status}
           </div>
-          <p className="stage-number" data-testid="overview-total"><AnimatedNumber value={total} format={(value) => formatStageMetric(metric, value)} /></p>
+          <p className="stage-number" data-testid="overview-total">{total === null ? t('format.unavailable') : <AnimatedNumber value={total} format={(value) => formatStageMetric(metric, value)} />}</p>
           <p className="stage-sentence">{sentence && <b>{sentence}</b>}{facts.length > 0 && <span>{facts.join(' · ')}</span>}</p>
         </div>
         <div ref={metricRef} className="segmented tl-seg" role="group" aria-label={t('usageStage.metricAria')}>
@@ -350,7 +350,7 @@ export function OverviewStage(props: OverviewStageProps) {
         className="stage-box"
         role="group"
         tabIndex={model && !model.unavailable ? 0 : -1}
-        aria-label={t('usageStage.chartAria', { range: rangeControlLabel(range, customRange), total: formatStageMetric(metric, total) })}
+        aria-label={t('usageStage.chartAria', { range: rangeControlLabel(range, customRange), total: total === null ? t('format.unavailable') : formatStageMetric(metric, total) })}
         aria-describedby={hintId}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
