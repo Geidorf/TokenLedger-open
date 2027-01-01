@@ -5,6 +5,7 @@ import { summaryEffectiveTokens } from '../../types';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { provenCacheReuse } from '../../utils/cacheDisplay';
 import { formatCacheReuse, formatSharePercent, formatSignedPercent } from '../../utils/format';
+import { MAX_CUSTOM_RANGE_DAYS } from '../../utils/contracts/statsQuery';
 import { localDateKey } from '../../utils/localDate';
 import { rangeControlLabel } from '../../utils/rangeDisplay';
 import { toolDisplayName } from '../../utils/toolDisplayName';
@@ -135,9 +136,10 @@ export function OverviewStage(props: OverviewStageProps) {
     wasShown.current = shown !== null;
   });
 
+  const zoomTarget = (from: number, to: number) => model && zoomBounds(model, [from, to], localDateKey(now ?? new Date()));
   const zoom = (from: number, to = from) => {
     if (!model) return;
-    const bounds = zoomBounds(model, [from, to], localDateKey(now ?? new Date()));
+    const bounds = zoomTarget(from, to);
     if (bounds) onZoom({ range: 'custom', bounds });
     else if (model.kind === 'hour') select([from, to]);
   };
@@ -306,6 +308,8 @@ export function OverviewStage(props: OverviewStageProps) {
   // 本机的「总计」只有最近一段的逐日数据：图上画不全时说明从哪天画起。
   const partial = range === 'all' && model && view && reach > 0 && !model.focusIgnored
     && base !== null && selectionTotal(model, [0, reach - 1]) < base * 0.999 && binsLabel(model, view, 0);
+  // 选得比自定义区间的上限还长：放大不了，按钮不出现，提示里说明。
+  const tooLong = selection !== null && model !== null && model.kind !== 'hour' && !zoomTarget(...selection);
   const legendItems = legend && model && !focus ? model.series.filter(({ id }) => id !== '') : [];
 
   return (
@@ -330,7 +334,7 @@ export function OverviewStage(props: OverviewStageProps) {
                 {(focus.dimension === 'agent' || focus.dimension === 'model') && <BrandIcon name={focus.id} size={14} />}{focusName}<X aria-hidden="true" />
               </button>
             )}
-            {selection && model && model.kind !== 'hour' && (
+            {selection && model && model.kind !== 'hour' && !tooLong && (
               <button type="button" className="stage-zoom" onClick={() => zoom(selection[0], selection[1])}>{t('usageStage.zoomSelection')}</button>
             )}
             {status}
@@ -375,7 +379,7 @@ export function OverviewStage(props: OverviewStageProps) {
         {model?.bins.some((bin) => bin.previous) && <span><i className="stage-key is-previous" />{t('usageStage.previous')}</span>}
         <span id={hintId} className="stage-hint">
           {reach > 0 && <>
-            {selection ? t('usageStage.hint.selected') : model?.kind === 'hour' ? t('usageStage.hint.hour') : t('usageStage.hint.day')}
+            {tooLong ? t('usageStage.hint.tooLong', { days: MAX_CUSTOM_RANGE_DAYS }) : selection ? t('usageStage.hint.selected') : model?.kind === 'hour' ? t('usageStage.hint.hour') : t('usageStage.hint.day')}
             <span className="sr-only">{t('usageStage.hint.keys')}</span>
           </>}
         </span>

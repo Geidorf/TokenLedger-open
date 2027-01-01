@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsData } from '../../types';
 import { buildStage, selectionRows, selectionTotal, zoomBounds } from './stageModel';
+import { stageChartView } from './stageView';
 
 const tool = (name: string, extra: object) => ({ name, input: 0, output: 0, cached: 0, total: 0, cost: 0, requests: 0, ...extra });
 const month = {
@@ -42,6 +43,23 @@ describe('buildStage', () => {
     expect(stage.kind).toBe('month');
     expect(stage.bins).toHaveLength(43);
     expect(selectionTotal(stage, [0, 42])).toBe(101);
+    // 自定义区间最长 731 天：整两年放得下，再长就放大不了。
+    expect(zoomBounds(stage, [0, 42], '2026-07-15')).toBeNull();
+    expect(zoomBounds(stage, [12, 35], '2026-07-15')).toEqual({ start: '2024-01-01', end: '2025-12-31' });
+    expect(zoomBounds(stage, [12, 36], '2026-07-15')).toBeNull();
+  });
+
+  it('历史年桶只写月份：补上年份，费用和图上的日期都对得上', () => {
+    const old = { ...month, tools: {}, trends: [{ date: '5月', codex: 100 }, { date: '6M', codex: 20 }], trendCosts: [{ date: '5月', codex: 3 }] } as unknown as StatsData;
+    const stage = build(old, { range: 'year' })!;
+    expect(stage.bins).toHaveLength(12);
+    expect(stage.bins[4]).toMatchObject({ key: '2026-05', total: 100 });
+    expect(stage.bins[5].total).toBe(20);
+    const cost = build(old, { range: 'year', metric: 'cost' })!;
+    expect(cost.bins[4].total).toBe(3);
+    const view = stageChartView({ model: cost, metric: 'cost', range: 'year', customRange: null, dayStartHour: 0, now, selection: null, colors: new Map() });
+    expect(view.bins[4].label).toBe('5月');
+    expect(build(old, { range: 'year', now: null })).toBeNull();
   });
 
   it('旧云端的同期桶只写第几天：按窗口第一天换成日期，轴不会拉长，费用对得上', () => {

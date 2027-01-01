@@ -4,12 +4,13 @@ import { useBehaviorAnalysis } from '../../hooks/useBehaviorAnalysis';
 import { useMovedItems } from '../../hooks/useMovedItems';
 import { openSessionDetail, isRealSessionId } from '../../features/sessionDetail/sessionDetailRoute';
 import type { CustomDateRange, RangeKey } from '../../types';
+import { MAX_CUSTOM_RANGE_DAYS } from '../../utils/contracts/statsQuery';
 import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { toolDisplayName } from '../../utils/toolDisplayName';
 import { t, useLang } from '../../i18n';
 import { ActionLabel } from '../ActionLabel';
 import { BrandIcon } from '../brand/BrandIcon';
-import { Disclosure } from '../Disclosure';
+import { Disclosure, DisclosureNote } from '../Disclosure';
 
 const SHOWN = 5;
 
@@ -52,6 +53,9 @@ export function TopSessions({ range, customRange, timezone, dayStartHour, onOpen
   else if (error) { shown.current = null; failed.current = true; }
   const sessions = (shown.current?.sessions ?? []).filter((session) => isRealSessionId(session.id) && (session.cost ?? 0) > 0).slice(0, SHOWN);
   const oneDay = Boolean(shown.current && shown.current.meta.start.slice(0, 10) === shown.current.meta.end.slice(0, 10));
+  // 会话排行的「总计」有天数上限；真有更早的记录没算进来时才说。
+  const meta = shown.current?.meta;
+  const since = meta?.range === 'all' && meta.rangeTruncated ? t('topSessions.window', { days: meta.rangeDayLimit ?? MAX_CUSTOM_RANGE_DAYS, from: meta.start }) : null;
   const rows = useRef<HTMLUListElement>(null);
   useMovedItems(rows, sessions.map((session) => `${session.tool}${session.id}`).join());
   return (
@@ -89,6 +93,7 @@ export function TopSessions({ range, customRange, timezone, dayStartHour, onOpen
                 );
               })}
             </ul>
+            <DisclosureNote className="stage-note">{since}</DisclosureNote>
           </section>
         )}
       </Disclosure>

@@ -1,6 +1,7 @@
 import type { RangeKey, StatsData, ToolStat, TrendPoint } from '../../types';
 import { trendBucketKind, type TrendBucketKind } from '../../utils/trendsAggregate';
 import { civilDateInZone } from '../../utils/civilDate';
+import { validateCustomRange } from '../../utils/contracts/statsQuery';
 import { localDateKey } from '../../utils/localDate';
 import type { SplitDimension, SplitFocus, SplitMetric } from '../../utils/usageSplit';
 
@@ -100,6 +101,19 @@ function axis(trends: readonly TrendPoint[], stats: StatsData, range: RangeKey):
   return { kind, keys: filled };
 }
 
+/** 历史年桶只写月份（`5月`、`5M`），年份取「现在」那一年；不知道是哪一年就不要，不猜。 */
+function withFullMonths(stats: StatsData, now: Date | null): StatsData {
+  const fix = (points: TrendPoint[] | undefined) => {
+    if (!points?.some((point) => /^\d{1,2}(?:月|M)$/.test(point.date))) return points;
+    return points.flatMap((point) => {
+      const month = /^(\d{1,2})(?:月|M)$/.exec(point.date)?.[1];
+      if (!month) return [point];
+      return now ? [{ ...point, date: `${now.getFullYear()}-${month.padStart(2, '0')}` }] : [];
+    });
+  };
+  return { ...stats, trends: fix(stats.trends) ?? [], trendCosts: fix(stats.trendCosts) };
+}
+
 type Buckets = Map<string, Map<string, number>>;
 
 function add(buckets: Buckets, key: string, id: string, value: unknown) {
@@ -161,9 +175,10 @@ function readBuckets(stats: StatsData, metric: SplitMetric, focus: SplitFocus | 
  * 已经过去的范围传 null。
  */
 export function buildStage(
-  stats: StatsData,
+  raw: StatsData,
   { range, metric, focus, order, now }: { range: RangeKey; metric: SplitMetric; focus: SplitFocus | null; order: readonly string[]; now: Date | null },
 ): StageModel | null {
+  const stats = withFullMonths(raw, now);
   const scale = axis(stats.trends ?? [], stats, range);
   if (!scale || scale.keys.length === 0) return null;
   const { kind } = scale;
@@ -230,13 +245,13 @@ export function selectionRows(
     .filter((row) => row.value > 0);
 }
 
-/** 点一根柱放大到哪一段；小时不再细分。 */
+/** 点一根柱放大到哪一段；小时不再细分，超过自定义区间上限的放大不了。 */
 export function zoomBounds(model: StageModel, [from, to]: readonly [number, number], today: string): { start: string; end: string } | null {
   if (model.kind === 'hour') return null;
   const [first, last] = [model.bins[from]?.key, model.bins[to]?.key];
   if (!first || !last) return null;
   const end = model.kind === 'month' ? localDateKey(new Date(Number(last.slice(0, 4)), Number(last.slice(5, 7)), 0, 12)) : last;
   const start = model.kind === 'month' ? `${first}-01` : first;
-  if (start > today) return null;
-  return { start, end: model.kind === 'day' && end > today ? today : end };
+  const until = model.kind === 'day' && end > today ? today : end;
+  return validateCustomRange({ start, end: until, todayIso: today }).ok ? { start, end: until } : null;
 }
