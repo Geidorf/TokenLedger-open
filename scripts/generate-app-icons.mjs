@@ -16,10 +16,13 @@ import {
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const ANDROID_FOREGROUND_SCALE = 2.9;
+export const ANDROID_FOREGROUND_SCALE = 2.1;
 export const ANDROID_SAFE_RADIUS = 33;
 
-const BRAND_BLUE = '#245EDD';
+const BRAND_INK = '#161616';
+// 品牌符号（含线宽）约占图标底板宽度的 55%，网页图标更小，放大到约 66%。
+const APP_ICON_MARK_SIZE = 540;
+const FAVICON_MARK_SCALE = 0.72;
 const SOURCE_REL = 'src/assets/brand/tokenledger-mark.svg';
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = resolve(SCRIPT_DIR, '..');
@@ -32,7 +35,6 @@ const DENSITIES = [
 ];
 
 const CORE_OUTPUTS = [
-  ['32x32.png', 'src-tauri/icons/32x32.png'],
   ['128x128.png', 'src-tauri/icons/128x128.png'],
   ['128x128@2x.png', 'src-tauri/icons/128x128@2x.png'],
   ['icon.icns', 'src-tauri/icons/icon.icns'],
@@ -72,9 +74,9 @@ function attribute(tag, name) {
 
 function linePathBounds(path) {
   const number = '-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
-  const unsupported = path.replace(new RegExp(`[MLHV]|${number}|[\\s,]`, 'g'), '');
-  if (unsupported) fail(`品牌源 path 只支持绝对 M/L/H/V 命令，发现：${unsupported}`);
-  const tokens = path.match(new RegExp(`[MLHV]|${number}`, 'g')) ?? [];
+  const unsupported = path.replace(new RegExp(`[MLHVC]|${number}|[\\s,]`, 'g'), '');
+  if (unsupported) fail(`品牌源 path 只支持绝对 M/L/H/V/C 命令，发现：${unsupported}`);
+  const tokens = path.match(new RegExp(`[MLHVC]|${number}`, 'g')) ?? [];
   let x = 0;
   let y = 0;
   const points = [];
@@ -85,8 +87,13 @@ function linePathBounds(path) {
   };
   for (let index = 0; index < tokens.length;) {
     const command = tokens[index++];
-    if (!['M', 'L', 'H', 'V'].includes(command)) fail('品牌源 path 每段必须显式使用 M/L/H/V 命令');
-    if (command === 'M' || command === 'L') {
+    if (!['M', 'L', 'H', 'V', 'C'].includes(command)) fail('品牌源 path 每段必须显式使用 M/L/H/V/C 命令');
+    if (command === 'C') {
+      // 三次贝塞尔不会越出控制点的凸包，把控制点也算进去即可保守地校验安全区。
+      for (let control = 0; control < 2; control += 1) points.push([takeNumber(index++), takeNumber(index++)]);
+      x = takeNumber(index++);
+      y = takeNumber(index++);
+    } else if (command === 'M' || command === 'L') {
       x = takeNumber(index++);
       y = takeNumber(index++);
     } else if (command === 'H') {
@@ -131,7 +138,7 @@ export function parseMark(source) {
 }
 
 function iconTransform(mark) {
-  const scale = 648 / mark.size;
+  const scale = APP_ICON_MARK_SIZE / mark.size;
   const translateX = 512 - mark.centerX * scale;
   const translateY = 512 - mark.centerY * scale;
   return { scale, translateX, translateY };
@@ -139,7 +146,7 @@ function iconTransform(mark) {
 
 function appIconSvg(mark, round = false) {
   const transform = iconTransform(mark);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect x="104" y="104" width="816" height="816" rx="${round ? 408 : 182}" fill="${BRAND_BLUE}"/><g transform="translate(${transform.translateX} ${transform.translateY}) scale(${transform.scale})" fill="none" stroke="#ffffff" stroke-width="${mark.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"><path d="${mark.path}"/></g></svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect x="104" y="104" width="816" height="816" rx="${round ? 408 : 182}" fill="${BRAND_INK}"/><rect x="107" y="107" width="810" height="810" rx="${round ? 405 : 179}" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="6"/><g transform="translate(${transform.translateX} ${transform.translateY}) scale(${transform.scale})" fill="none" stroke="#ffffff" stroke-width="${mark.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"><path d="${mark.path}"/></g></svg>\n`;
 }
 
 function traySvg(mark) {
@@ -148,7 +155,9 @@ function traySvg(mark) {
 
 function faviconSvg(mark) {
   const inset = mark.size / 24;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${mark.minX} ${mark.minY} ${mark.size} ${mark.size}"><style>.tile{fill:${BRAND_BLUE}}.mark{fill:none;stroke:#fff;stroke-width:${mark.strokeWidth};stroke-linecap:round;stroke-linejoin:round}</style><rect class="tile" x="${mark.minX + inset}" y="${mark.minY + inset}" width="${mark.size - inset * 2}" height="${mark.size - inset * 2}" rx="${mark.size * 5 / 24}"/><path class="mark" d="${mark.path}"/></svg>\n`;
+  const translateX = formatNumber(mark.centerX * (1 - FAVICON_MARK_SCALE));
+  const translateY = formatNumber(mark.centerY * (1 - FAVICON_MARK_SCALE));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${mark.minX} ${mark.minY} ${mark.size} ${mark.size}"><style>.tile{fill:${BRAND_INK}}.mark{fill:none;stroke:#fff;stroke-width:${mark.strokeWidth};stroke-linecap:round;stroke-linejoin:round}</style><rect class="tile" x="${mark.minX + inset}" y="${mark.minY + inset}" width="${mark.size - inset * 2}" height="${mark.size - inset * 2}" rx="${mark.size * 5 / 24}"/><path class="mark" transform="translate(${translateX} ${translateY}) scale(${FAVICON_MARK_SCALE})" d="${mark.path}"/></svg>\n`;
 }
 
 function typescriptGeometry(mark) {
@@ -177,7 +186,7 @@ function adaptiveIcon(includeMonochrome) {
 }
 
 function iconColors() {
-  return `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="tokenledger_icon_background">${BRAND_BLUE}</color>\n</resources>\n`;
+  return `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="tokenledger_icon_background">${BRAND_INK}</color>\n</resources>\n`;
 }
 
 function executableCandidates(root) {
@@ -269,6 +278,7 @@ function normalizeIcns(path) {
 export function expectedOutputs() {
   const outputs = [
     ...CORE_OUTPUTS.map(([, target]) => target),
+    'src-tauri/icons/32x32.png',
     'src-tauri/icons/tray-template.png',
     'src/assets/brand/tokenledger-app-icon.png',
     'src/assets/brand/tokenLedgerGeometry.ts',
@@ -332,20 +342,25 @@ function buildStage(root, tauriCli, stage) {
   const appSource = join(renderDir, 'tokenledger-app.svg');
   const roundSource = join(renderDir, 'tokenledger-round.svg');
   const traySource = join(renderDir, 'tokenledger-tray.svg');
+  const smallSource = join(renderDir, 'tokenledger-small.svg');
   const allIcons = join(renderDir, 'all');
   const brandPng = join(renderDir, 'brand');
   const trayPng = join(renderDir, 'tray');
+  const smallPng = join(renderDir, 'small');
   const androidLegacy = join(renderDir, 'android-legacy');
   const androidRound = join(renderDir, 'android-round');
   mkdirSync(renderDir, { recursive: true });
   writeFileSync(appSource, appIconSvg(mark));
   writeFileSync(roundSource, appIconSvg(mark, true));
   writeFileSync(traySource, traySvg(mark));
+  writeFileSync(smallSource, faviconSvg(mark));
 
   runTauriIcon(tauriCli, ['--output', allIcons, appSource], root);
   normalizeIcns(join(allIcons, 'icon.icns'));
   runTauriIcon(tauriCli, ['--png', '192', '--output', brandPng, appSource], root);
   runTauriIcon(tauriCli, ['--png', '32', '--output', trayPng, traySource], root);
+  // Windows 与 Linux 托盘直接用 32px 图标，沿用网页图标的小留白版，缩小后符号仍清楚。
+  runTauriIcon(tauriCli, ['--png', '32', '--output', smallPng, smallSource], root);
   const androidSizes = DENSITIES.flatMap(([, size]) => ['--png', String(size)]);
   runTauriIcon(tauriCli, [...androidSizes, '--output', androidLegacy, appSource], root);
   runTauriIcon(tauriCli, [...androidSizes, '--output', androidRound, roundSource], root);
@@ -354,6 +369,7 @@ function buildStage(root, tauriCli, stage) {
   for (const [source, target] of CORE_OUTPUTS) copyStage(stage, join(allIcons, source), target);
   copyStage(stage, join(brandPng, '192x192.png'), 'src/assets/brand/tokenledger-app-icon.png');
   copyStage(stage, join(trayPng, '32x32.png'), 'src-tauri/icons/tray-template.png');
+  copyStage(stage, join(smallPng, '32x32.png'), 'src-tauri/icons/32x32.png');
   for (const [density, size] of DENSITIES) {
     copyStage(stage, join(androidLegacy, `${size}x${size}.png`), `apps/android/app/src/main/res/mipmap-${density}/ic_launcher.png`);
     copyStage(stage, join(androidRound, `${size}x${size}.png`), `apps/android/app/src/main/res/mipmap-${density}/ic_launcher_round.png`);

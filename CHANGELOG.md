@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Navigation is back in a sidebar: Overview, Quotas, Ledger (Records, Sessions, Reports), Model access and Settings & cloud. Narrow windows show icons only; phone-width windows move it to the bottom. Existing page links keep working.
 - Overview now leads with one number, one comparison and one chart, followed by where the usage went, how long quotas will last and the most expensive sessions. Everything else is under More analysis, closed by default.
+- New app logo: two streams merging into a letter T, white on near-black. It replaces the blue icon on the desktop app, tray, favicon, Android launcher, Quick Settings tile, notifications and share images; inside the app the mark now uses the text colour instead of the accent colour.
 
 ### Removed
 

@@ -247,7 +247,7 @@ T10.112 桌面样式收束：KPI 取消多色光晕与悬停位移，语义图�
 
 #### 品牌图标（T10.222）
 
-- `src/assets/brand/tokenledger-mark.svg` 是品牌几何的唯一编辑源：账本竖脊与记录条，24×24 坐标、圆端圆角；不使用位图生成模型或霓虹叠层。`npm run icons:generate` 派生 React/Canvas 与 Android 的路径常量、安装图标和平台资源；`icons:check` 与故障回归接入 `npm run check`，生成失败不得报告成功或留下半套资源。旧 Python 入口只转交 Node 生成器，修改源图后必须重新生成并提交派生资源。
+- `src/assets/brand/tokenledger-mark.svg` 是品牌几何的唯一编辑源：「汇流」，两股用量从左右进来、并到一起往下走，合起来是字母 T；24×24 坐标、圆端圆角，图标底板为墨色 `#161616`，符号为白色，界面里直接用正文墨色、不用品牌蓝；不使用位图生成模型或霓虹叠层。`npm run icons:generate` 派生 React/Canvas 与 Android 的路径常量、安装图标和平台资源；`icons:check` 与故障回归接入 `npm run check`，生成失败不得报告成功或留下半套资源。旧 Python 入口只转交 Node 生成器，修改源图后必须重新生成并提交派生资源。
 - 界面 SVG 继承 `currentColor`：侧栏与分享弹窗使用明暗主题的 `--color-primary`，系统高对比度使用 CanvasText；侧栏不再叠加渐变底板。桌面首次绘制的背景/文字与主题令牌一致，提前设置 `color-scheme`。桌面与 Android 海报页脚直接绘制同一路径、沿用各布局的前景色，不加载应用位图。
 - 安装图标采用稳定蓝底白色符号，macOS 托盘使用透明单色模板，由系统按菜单栏外观着色。Android 保留五密度传统图标，并为 API 26+ 提供全幅蓝色背景和仅含符号的自适应前景，API 33+ 另有 monochrome 层；系统负责外部遮罩，前景不自带圆角底板。自适应层使用 108dp 画布与 66dp 安全区。
 - 图标资源不改变版本号、主题偏好、统计或分享数据。Android 启动窗口当前仍固定深色；应用内浅/深/E-ink、Launcher 主题图标和启动窗口外观分别验收，不能互相替代。
