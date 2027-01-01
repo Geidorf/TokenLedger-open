@@ -79,8 +79,9 @@ export function stepPeriod(
   if (localDateKey(next.start) > localDateKey(today)) return null;
   if (unit !== 'span' && same(next.start, frameAround(unit, today).start)) return { range: PRESET[unit], bounds: null };
   const bounds: CustomDateRange = { start: localDateKey(next.start), end: localDateKey(next.end) };
-  // 一天从几点开始只对单日有意义：与「今日」同一种分法，前一天的末尾正好接上今天的开头。
-  return { range: 'custom', bounds: unit === 'day' && dayStartHour > 0 ? { ...bounds, byDayStart: true } : bounds };
+  // 从「今日」往前走沿用它的分法，前一天的末尾正好接上今天的开头；自己挑的单日是日历日，翻页不改它的分法。
+  const byDayStart = unit === 'day' && (range === 'today' ? dayStartHour > 0 : customRange?.byDayStart === true);
+  return { range: 'custom', bounds: byDayStart ? { ...bounds, byDayStart: true } : bounds };
 }
 
 /** 标题：预设写「今日」「本周」并带日期，别的直接写日期。 */

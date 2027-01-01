@@ -37,6 +37,13 @@ describe('往前一段、往后一段', () => {
     expect(stepPeriod('custom', { start: '2026-07-13', end: '2026-07-13', byDayStart: true }, 1, night, 4)).toEqual({ range: 'today', bounds: null });
   });
 
+  it('自己挑的单日翻过去再翻回来，还是日历日', () => {
+    const day = (start: string) => ({ start, end: start });
+    expect(stepPeriod('custom', day('2026-07-03'), -1, now, 4)?.bounds).toEqual(day('2026-07-02'));
+    expect(stepPeriod('custom', day('2026-07-02'), 1, now, 4)?.bounds).toEqual(day('2026-07-03'));
+    expect(stepPeriod('custom', { ...day('2026-07-03'), byDayStart: true }, -1, now, 4)?.bounds).toEqual({ ...day('2026-07-02'), byDayStart: true });
+  });
+
   it('月和年在日历零点换，不受起始时刻影响', () => {
     const july = new Date(2026, 6, 1, 3);
     expect(periodTitle('month', null, july, 4).dates).toBe('2026年7月');
