@@ -35,4 +35,24 @@ test.describe('用量：周报与月报', () => {
     expect((saves.at(-1)!.args as { settings: unknown }).settings).toEqual({ weekly: true, monthly: true });
     await expectNoHorizontalOverflow(page);
   });
+
+  test('年报画每月柱与全年日历，海报按这一年命名', async ({ page }) => {
+    await openPage(page, 'reports');
+    await page.getByRole('button', { name: '年报' }).click();
+    await expect(page.getByRole('heading', { name: '年度回顾 · 2026年' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '每月有效 Token' })).toBeVisible();
+    await expect(page.locator('.year-heatmap')).toBeVisible();
+    await expect(page.getByText('最长连续使用', { exact: true })).toBeVisible();
+    // 预算、当前额度和提醒说的都不是这一年。
+    await expect(page.getByRole('region', { name: '预算与额度' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: '自动生成' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: '海报' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('img', { name: /我的 2026 AI 年度回顾/ })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'HTML' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '海报' })).toBeFocused();
+  });
 });

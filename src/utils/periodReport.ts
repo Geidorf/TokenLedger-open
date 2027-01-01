@@ -8,9 +8,10 @@ import { validateQuotaProviderEnvelopeStructure } from './contracts/quota';
 import { providerDisplayName, quotaLevel, readQuotaWindow, type QuotaLevel } from './quotaOverview';
 import { t, type Lang } from '../i18n';
 import { finite } from './contracts/numeric';
+import { longestStreak } from './shareSummary';
 
 /**
- * 周报 / 月报：把一个已经结束（或进行中）的日历周、日历月和紧挨着的上一期并排汇总。
+ * 周报 / 月报 / 年报：把一个已经结束（或进行中）的日历周、月、年和紧挨着的上一期并排汇总。
  *
  * 不新增任何口径：两期各读一次看板同一份 Stats v2（`range = 'custom'` 的本地日期闭区间），
  * 最贵的会话读「会话」页同一份行为分析，额度读额度页同一份快照，预算按设置页的规则在
@@ -21,10 +22,13 @@ import { finite } from './contracts/numeric';
  * 应用内视图与导出用同一份报告、写同一种语言。
  */
 
-export type ReportKind = 'week' | 'month';
+/** 到期会提醒的报告，与 `period_report.rs` 的同名枚举一致。 */
+type ReportKind = 'week' | 'month';
+/** 报告页能看的报告：年报只在页面上看，不提醒。 */
+export type PeriodKind = ReportKind | 'year';
 
 export interface ReportPeriod {
-  kind: ReportKind;
+  kind: PeriodKind;
   /** 本地日期闭区间 `YYYY-MM-DD`。 */
   start: string;
   end: string;
@@ -101,11 +105,24 @@ function monthEnd(firstDay: string): string {
   return addDays(shiftMonth(firstDay, 1), -1);
 }
 
+/** 每种报告的标题与文件名。 */
+const KIND_TEXT: Record<PeriodKind, { title: 'periodReport.title.week' | 'periodReport.title.month' | 'periodReport.title.year'; slug: string }> = {
+  week: { title: 'periodReport.title.week', slug: 'weekly' },
+  month: { title: 'periodReport.title.month', slug: 'monthly' },
+  year: { title: 'periodReport.title.year', slug: 'yearly' },
+};
+
+/** 往年的同一天；2 月 29 日对 2 月 28 日。 */
+function sameDayLastYear(day: string): string {
+  const year = Number(day.slice(0, 4)) - 1;
+  return minDay(`${year}${day.slice(4)}`, monthEnd(`${year}${day.slice(4, 7)}-01`));
+}
+
 /**
  * offset = 0 是包含今天的这一期，-1 是上一期，以此类推。进行中的一期与上一期比较同样天数
  * （本周到周三就比上周一到周三），已结束的一期比较完整的上一期。
  */
-export function reportPeriod(kind: ReportKind, offset: number, today: string, lang: Lang = 'zh'): ReportPeriod {
+export function reportPeriod(kind: PeriodKind, offset: number, today: string, lang: Lang = 'zh'): ReportPeriod {
   const step = Math.min(0, Math.trunc(offset));
   let start: string;
   let fullEnd: string;
@@ -116,6 +133,12 @@ export function reportPeriod(kind: ReportKind, offset: number, today: string, la
     fullEnd = addDays(start, 6);
     previousStart = addDays(start, -7);
     previousFullEnd = addDays(start, -1);
+  } else if (kind === 'year') {
+    const year = Number(today.slice(0, 4)) + step;
+    start = `${year}-01-01`;
+    fullEnd = `${year}-12-31`;
+    previousStart = `${year - 1}-01-01`;
+    previousFullEnd = `${year - 1}-12-31`;
   } else {
     start = shiftMonth(monthStart(today), step);
     fullEnd = monthEnd(start);
@@ -124,32 +147,45 @@ export function reportPeriod(kind: ReportKind, offset: number, today: string, la
   }
   const complete = fullEnd < today;
   const end = complete ? fullEnd : today;
-  const previousEnd = complete ? previousFullEnd : minDay(addDays(previousStart, daysBetween(start, end)), previousFullEnd);
+  const previousEnd = complete ? previousFullEnd
+    : kind === 'year' ? sameDayLastYear(end)
+      : minDay(addDays(previousStart, daysBetween(start, end)), previousFullEnd);
   const monthName = (day: string) => {
     const [year, month] = day.split('-').map(Number);
     return year === Number(today.slice(0, 4))
       ? t('periodReport.month.name', { month: lang === 'zh' ? month : EN_MONTHS[month - 1] }, lang)
       : yearMonthLabel(year, month, lang);
   };
-  const label = kind === 'month' ? yearMonthLabel(Number(start.slice(0, 4)), Number(start.slice(5, 7)), lang) : spanLabel(start, fullEnd, today, lang);
-  const previousLabel = kind === 'month'
+  const yearLabel = (day: string) => t('periodReport.year.label', { year: Number(day.slice(0, 4)) }, lang);
+  const label = kind === 'year' ? yearLabel(start) : kind === 'month' ? yearMonthLabel(Number(start.slice(0, 4)), Number(start.slice(5, 7)), lang) : spanLabel(start, fullEnd, today, lang);
+  const previousLabel = kind === 'year'
+    ? (complete ? yearLabel(previousStart) : t('periodReport.month.sameDays', { month: yearLabel(previousStart) }, lang))
+    : kind === 'month'
     ? (complete ? monthName(previousStart) : t('periodReport.month.sameDays', { month: monthName(previousStart) }, lang))
     : t(complete ? 'periodReport.week.previous' : 'periodReport.week.previousSame', undefined, lang);
-  const relative: Record<ReportKind, string[]> = {
+  const relative: Record<PeriodKind, string[]> = {
     week: [t('periodReport.week.current', undefined, lang), t('periodReport.week.last', undefined, lang), t('periodReport.week.twoAgo', undefined, lang)],
     month: [t('periodReport.month.current', undefined, lang), t('periodReport.month.last', undefined, lang)],
+    year: [t('periodReport.year.current', undefined, lang), t('periodReport.year.last', undefined, lang)],
   };
-  const shortLabel = relative[kind][-step] ?? (kind === 'week' ? t('periodReport.week.from', { date: dayLabel(start, lang) }, lang) : monthName(start));
+  const shortLabel = relative[kind][-step] ?? (kind === 'year' ? label : kind === 'week' ? t('periodReport.week.from', { date: dayLabel(start, lang) }, lang) : monthName(start));
   return { kind, start, end, complete, previousStart, previousEnd, label, previousLabel, shortLabel };
 }
 
 /** 报告页的期次选择：从进行中的一期往前数 `count` 期。 */
-export function reportPeriodOptions(kind: ReportKind, today: string, count = kind === 'week' ? 8 : 6, lang: Lang = 'zh'): ReportPeriod[] {
+const PERIOD_COUNT: Record<PeriodKind, number> = { week: 8, month: 6, year: 3 };
+
+export function reportPeriodOptions(kind: PeriodKind, today: string, count = PERIOD_COUNT[kind], lang: Lang = 'zh'): ReportPeriod[] {
   return Array.from({ length: count }, (_, index) => reportPeriod(kind, -index, today, lang));
 }
 
-/** 默认打开上一期完整的周报 / 月报——每周一自动生成的也是这一期。 */
-export const DEFAULT_REPORT_OFFSET = -1;
+/**
+ * 默认打开上一期完整的周报 / 月报——每周一自动生成的也是这一期。年报只在 1 月回看去年，
+ * 之后今年已有内容可看，打开今年。
+ */
+export function defaultReportOffset(kind: PeriodKind, today: string): number {
+  return kind === 'year' && today.slice(5, 7) !== '01' ? 0 : -1;
+}
 
 export type ReportDelta =
   | { kind: 'change'; percent: number }
@@ -257,8 +293,12 @@ export interface PeriodReport {
     cacheReusePoints: number | null;
   };
   days: ReportDay[];
+  /** 年报按月合计（`date` 是 `YYYY-MM`），其余为空。 */
+  months: ReportDay[];
   daysComplete: boolean;
   peakDay: ReportDay | null;
+  /** 最长连续活跃天数；逐日数据对不上总数或没有用量时为 null。 */
+  longestStreakDays: number | null;
   agents: ReportBreakdownRow[];
   models: ReportBreakdownRow[];
   /** 按网关账号拆分（契约 §2.7）；本机没有网关记录或云端时为 null。 */
@@ -436,7 +476,7 @@ export function budgetUsed(rule: BudgetRule, stats: StatsData): number | null {
   return finite(value) && value >= 0 ? value : null;
 }
 
-function budgetRows(rules: readonly BudgetRule[] | undefined, kind: ReportKind, stats: StatsData, scope: DataScope): ReportBudget[] {
+function budgetRows(rules: readonly BudgetRule[] | undefined, kind: PeriodKind, stats: StatsData, scope: DataScope): ReportBudget[] {
   if (scope !== 'local') return [];
   return (rules || [])
     .filter((rule) => rule.enabled && rule.period === kind)
@@ -486,6 +526,9 @@ function buildHighlights(report: Omit<PeriodReport, 'highlights'>): string[] {
   if (report.peakDay && report.days.length > 1) {
     lines.push(say('periodReport.highlights.peakDay', { date: dayLabel(report.peakDay.date, lang), tokens: formatCompactTokens(report.peakDay.tokens) }));
   }
+  if (period.kind === 'year' && report.longestStreakDays !== null && report.longestStreakDays > 1) {
+    lines.push(say('periodReport.highlights.streak', { days: report.longestStreakDays }));
+  }
   if (totals.cacheReuse !== null) {
     const points = deltas.cacheReusePoints;
     const base = say('periodReport.highlights.cacheReuse', { percent: formatCacheReuse(totals.cacheReuse) });
@@ -533,6 +576,10 @@ export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
   // Sparse dates imply zero only when the daily series reconciles to the ledger.
   const daysComplete = days.reduce((sum, day) => sum + day.tokens, 0) === totals.effectiveTokens;
   const peakDay = !daysComplete ? null : days.reduce<ReportDay | null>((best, day) => (day.tokens > 0 && (!best || day.tokens > best.tokens) ? day : best), null);
+  const months = period.kind === 'year' ? [...days.reduce((sums, day) => {
+    const month = day.date.slice(0, 7);
+    return sums.set(month, (sums.get(month) ?? 0) + day.tokens);
+  }, new Map<string, number>())].map(([date, tokens]) => ({ date, tokens })) : [];
   const sessions = topSessions(scope === 'local' ? input.behavior : null, input.sessionLimit ?? 5);
   const withoutHighlights: Omit<PeriodReport, 'highlights'> = {
     lang,
@@ -550,8 +597,10 @@ export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
         : null,
     },
     days,
+    months,
     daysComplete,
     peakDay,
+    longestStreakDays: daysComplete ? longestStreak(days.filter((day) => day.tokens > 0).map((day) => [day.date, day.tokens] as const)) : null,
     agents: breakdown(current.tools, baseline?.tools, totals.effectiveTokens, toolDisplayName, limit, lang),
     models: breakdown(current.models, baseline?.models, totals.effectiveTokens, (id) => id, limit, lang),
     accounts: current.providers && Object.keys(current.providers).length > 0
@@ -567,9 +616,21 @@ export function buildPeriodReport(input: BuildPeriodReportInput): PeriodReport {
 
 /** 文件名片段，例如 `weekly-2026-10-13_2026-10-19`。 */
 export function reportFileSlug(period: ReportPeriod): string {
-  return `${period.kind === 'week' ? 'weekly' : 'monthly'}-${period.start}_${period.end}`;
+  return `${KIND_TEXT[period.kind].slug}-${period.start}_${period.end}`;
+}
+
+/** 柱图画什么：年报 365 天太密，按月画；周报、月报按天画。 */
+export function reportBars(report: PeriodReport): { bars: ReportDay[]; peak: ReportDay | null; monthly: boolean } {
+  if (report.period.kind !== 'year') return { bars: report.days, peak: report.peakDay, monthly: false };
+  const peak = report.peakDay && report.months.reduce((best, month) => (month.tokens > best.tokens ? month : best));
+  return { bars: report.months, peak, monthly: true };
+}
+
+/** 报告的名字：用量周报、用量月报、年度回顾。 */
+export function reportName(kind: PeriodKind, lang: Lang = 'zh'): string {
+  return t(KIND_TEXT[kind].title, undefined, lang);
 }
 
 export function reportTitle(period: ReportPeriod, lang: Lang = 'zh'): string {
-  return `${t(period.kind === 'week' ? 'periodReport.title.week' : 'periodReport.title.month', undefined, lang)} · ${period.label}`;
+  return `${reportName(period.kind, lang)} · ${period.label}`;
 }

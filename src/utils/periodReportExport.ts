@@ -9,7 +9,9 @@ import {
   budgetSummary,
   visibleReportBudgets,
   describeDelta,
+  reportBars,
   reportFileSlug,
+  reportName,
   reportTitle,
   type PeriodReport,
   type ReportBreakdownRow,
@@ -18,8 +20,9 @@ import {
 } from './periodReport';
 
 /**
- * 周报 / 月报的三种导出：单文件 HTML（沿用简报的版式与样式表）、打印成 PDF（同一份 HTML
- * 交给系统打印，选「另存为 PDF」）、分享图片（1080×1350 PNG，沿用分享海报的字体）。
+ * 周期报告的三种导出：单文件 HTML（沿用简报的版式与样式表）、打印成 PDF（同一份 HTML
+ * 交给系统打印，选「另存为 PDF」）、分享图片（1080×1350 PNG，沿用分享海报的字体；
+ * 年报改用分享海报，不走这张图）。
  * 三者只读 `buildPeriodReport` 的结果，不各自重算；文字用报告自带的语言（`report.lang`）。
  */
 
@@ -131,6 +134,7 @@ export function generatePeriodReportHtml(report: PeriodReport, options: PeriodRe
   const { budgets, omitted, highlights } = visibleReportBudgets(report, hideCosts);
   const { period, totals, deltas, lang } = report;
   const say = reportSay(report);
+  const { bars, peak, monthly } = reportBars(report);
   const deltaText = (delta: ReportDelta) => describeDelta(delta, lang) ?? '—';
   const title = reportTitle(period, lang);
   const scopeName = say(report.scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local');
@@ -168,7 +172,7 @@ export function generatePeriodReportHtml(report: PeriodReport, options: PeriodRe
     lang,
   })}
   <div class="report-container">
-    <div class="file-note"><span>${period.kind === 'week' ? 'WEEKLY' : 'MONTHLY'} REPORT</span><span>${say('periodReport.export.fileNote')}</span></div>
+    <div class="file-note"><span>${reportFileSlug(period).split('-')[0].toUpperCase()} REPORT</span><span>${say('periodReport.export.fileNote')}</span></div>
     <header class="report-header">
       <div class="cover-art" aria-hidden="true"></div>
       <div>
@@ -197,9 +201,9 @@ export function generatePeriodReportHtml(report: PeriodReport, options: PeriodRe
         <div class="kpi-card"><div class="kpi-label">${say('periodReport.cacheReuse')}</div><div class="kpi-value">${formatCacheReuse(totals.cacheReuse, lang)}</div><div class="kpi-delta">${cachePoints === null ? say('periodReport.export.cacheSeparate') : say('periodReport.cachePoints', { sign: cachePoints >= 0 ? '+' : '−', points: Math.abs(cachePoints).toFixed(1) })}</div></div>
       </div>
       ${highlights.length ? `<ul class="highlights">${highlights.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}
-      <h2 class="section-title">${say('periodReport.dayBars.title')}</h2>
-      ${report.daysComplete ? `${dayBars(report.days)}
-      <div class="day-labels"><span>${escapeHtml(period.start)}</span><span>${escapeHtml(report.peakDay ? say('periodReport.dayBars.peak', { date: report.peakDay.date, tokens: formatTokens(report.peakDay.tokens) }) : say('periodReport.export.noUsage'))}</span><span>${escapeHtml(period.end)}</span></div>` : `<p class="note">${escapeHtml(say('periodReport.export.daysIncomplete'))}</p>`}
+      <h2 class="section-title">${say(monthly ? 'periodReport.monthBars.title' : 'periodReport.dayBars.title')}</h2>
+      ${report.daysComplete ? `${dayBars(bars)}
+      <div class="day-labels"><span>${escapeHtml(period.start)}</span><span>${escapeHtml(peak ? say('periodReport.dayBars.peak', { date: peak.date, tokens: formatTokens(peak.tokens) }) : say('periodReport.export.noUsage'))}</span><span>${escapeHtml(period.end)}</span></div>` : `<p class="note">${escapeHtml(say('periodReport.export.daysIncomplete'))}</p>`}
       ${breakdownTable(say('periodReport.byAgent'), report.agents, hideCosts, report)}
       ${breakdownTable(say('periodReport.byModel'), report.models, hideCosts, report)}
       ${report.sessions && report.sessions.length && !hideCosts ? `
@@ -366,7 +370,7 @@ export function renderPeriodReportImage(report: PeriodReport, options: PeriodRep
   ctx.fillRect(0, 0, W, 12);
   text(ctx, 'TokenLedger', M, 96, 30, p.accent, 800);
   text(ctx, say(report.scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local'), W - M, 96, 26, p.faint, 500, 'right');
-  text(ctx, say(period.kind === 'week' ? 'periodReport.title.week' : 'periodReport.title.month'), M, 178, 72, p.text, 900);
+  text(ctx, reportName(period.kind, lang), M, 178, 72, p.text, 900);
   text(ctx, `${period.label}${period.complete ? '' : ` · ${say('periodReport.running')}`}`, M, 230, 32, p.muted, 600);
 
   // 主数字卡

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Usage › Reports has a yearly report: a year in review with monthly bars, the whole-year calendar, active days, the longest streak and the top agents, models and sessions, compared with the year before. It opens on last year in January and on this year afterwards, exports to HTML and PDF, and shares through the existing five poster designs, titled with the year.
+
 ### Changed
 
 - The built-in price table now covers Claude Opus 5.6, Sonnet 5.6 and Fable 5.2, GPT-6.3 Astra, Gemini 4 Argon, GLM-5.3 and 5.4, Kimi K3.1 Pro, MiniMax M4 and M3.1 Flash, Qwen4 Max and Qwen3.8. Until now these were estimated with a generic rate. Gemini 4 Carbon (from 1 December 2026) and Gemini 3.6, 3.7 and 3.8 Flash (from 1 January 2027) move to their regular prices; earlier usage keeps the introductory price.
