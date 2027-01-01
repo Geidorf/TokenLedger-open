@@ -41,6 +41,10 @@ describe('往前一段、往后一段', () => {
     const day = (start: string) => ({ start, end: start });
     expect(stepPeriod('custom', day('2026-07-03'), -1, now, 4)?.bounds).toEqual(day('2026-07-02'));
     expect(stepPeriod('custom', day('2026-07-02'), 1, now, 4)?.bounds).toEqual(day('2026-07-03'));
+    expect(stepPeriod('custom', day('2026-07-14'), 1, now, 4)).toEqual({ range: 'custom', bounds: day('2026-07-15') });
+    expect(stepPeriod('custom', day('2026-07-15'), 1, now, 4)).toBeNull();
+    // 凌晨 3 点：日历上已是 15 日，「今日」还是 14 日。
+    expect(stepPeriod('custom', day('2026-07-14'), 1, new Date(2026, 6, 15, 3), 4)?.bounds).toEqual(day('2026-07-15'));
     expect(stepPeriod('custom', { ...day('2026-07-03'), byDayStart: true }, -1, now, 4)?.bounds).toEqual({ ...day('2026-07-02'), byDayStart: true });
   });
 

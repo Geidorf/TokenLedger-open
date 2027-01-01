@@ -71,16 +71,18 @@ export function stepPeriod(
   const frame = periodFrame(range, customRange, now, dayStartHour);
   if (!frame) return null;
   const { unit, start, end } = frame;
-  const today = todayFor(unit, now, dayStartHour);
+  // 从「今日」往前走沿用它的分法，前一天的末尾正好接上今天的开头；自己挑的单日是日历日，翻页不改它的分法。
+  const byDayStart = unit === 'day' && dayStartHour > 0 && (range === 'today' || customRange?.byDayStart === true);
+  const calendarDay = unit === 'day' && !byDayStart;
+  const today = todayFor(unit, now, calendarDay ? 0 : dayStartHour);
   const length = daysBetween(start, end) + 1;
   const next: PeriodFrame = unit === 'span'
     ? { unit, start: addDays(start, direction * length), end: addDays(end, direction * length) }
     : frameAround(unit, direction < 0 ? addDays(start, -1) : addDays(end, 1));
   if (localDateKey(next.start) > localDateKey(today)) return null;
-  if (unit !== 'span' && same(next.start, frameAround(unit, today).start)) return { range: PRESET[unit], bounds: null };
+  // 日历日的今天和「今日」不是同一段时，仍写日历日。
+  if (unit !== 'span' && !(calendarDay && dayStartHour > 0) && same(next.start, frameAround(unit, today).start)) return { range: PRESET[unit], bounds: null };
   const bounds: CustomDateRange = { start: localDateKey(next.start), end: localDateKey(next.end) };
-  // 从「今日」往前走沿用它的分法，前一天的末尾正好接上今天的开头；自己挑的单日是日历日，翻页不改它的分法。
-  const byDayStart = unit === 'day' && (range === 'today' ? dayStartHour > 0 : customRange?.byDayStart === true);
   return { range: 'custom', bounds: byDayStart ? { ...bounds, byDayStart: true } : bounds };
 }
 
