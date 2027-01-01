@@ -514,3 +514,49 @@ fn a_reader_without_history_support_sees_the_new_price() {
     assert_eq!(entry["input"], json!(7.5));
     assert_eq!(entry["output"], json!(75.0));
 }
+
+/// 空闲时段折扣只属于默认价：自己填的价全天一样，改价之前的记录仍带着当时的折扣。
+#[test]
+fn a_custom_price_is_flat_all_day_and_earlier_records_keep_the_off_peak_discount() {
+    const PRO: &str = "deepseek-v4-pro";
+    // 2026-12-21 与 12-28 是周一：本机时区可能不是 UTC，所以用 RFC 3339。
+    let (peak, off) = ("2026-12-21T02:00:00Z", "2026-12-21T12:00:00Z");
+    let (new_peak, new_off) = ("2026-12-28T02:00:00Z", "2026-12-28T12:00:00Z");
+    let (_dir, app, _) = ledger();
+    let listed = cost(&app, PRO, peak);
+    assert_cost(&app, PRO, off, listed / 2.0);
+
+    let mut table = get_prices_impl(&app).unwrap();
+    table[PRO]["input"] = json!(3.25);
+    save(&app, table, Some(EffectiveFrom::Today), "2026-12-25");
+    let custom = listed + 2.0;
+    for (time, expected) in [
+        (peak, listed),
+        (off, listed / 2.0),
+        (new_peak, custom),
+        (new_off, custom),
+    ] {
+        assert_cost(&app, PRO, time, expected);
+    }
+    assert!(get_prices_impl(&app).unwrap()[PRO]
+        .get("off_peak")
+        .is_none());
+
+    // 恢复默认价：折扣从那天起回来，中间那几天仍是自己填的价。
+    reset_prices_impl(&app, EffectiveFrom::Today, day("2026-12-29")).unwrap();
+    for (time, expected) in [
+        (off, listed / 2.0),
+        (new_off, custom),
+        ("2026-12-31T02:00:00Z", listed),
+        ("2026-12-31T12:00:00Z", listed / 2.0),
+    ] {
+        assert_cost(&app, PRO, time, expected);
+    }
+
+    // 用于全部历史：所有记录全天一个价。
+    let mut table = get_prices_impl(&app).unwrap();
+    table[PRO]["input"] = json!(3.25);
+    save(&app, table, Some(EffectiveFrom::All), "2026-12-31");
+    assert_cost(&app, PRO, peak, custom);
+    assert_cost(&app, PRO, off, custom);
+}

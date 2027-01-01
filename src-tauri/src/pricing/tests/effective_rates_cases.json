@@ -652,6 +652,552 @@
         "cache_input": 0.1,
         "cache_write": 2.5
       }
+    },
+    {
+      "name": "空闲时段：工作日高峰按列价",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-08-18T01:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4
+      }
+    },
+    {
+      "name": "空闲时段：高峰结束那一刻起打折",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-08-18T04:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 4,
+        "cache_input": 0.25,
+        "cache_write": 2
+      }
+    },
+    {
+      "name": "空闲时段：两段高峰之间打折",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-08-18T05:59:59Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 4,
+        "cache_input": 0.25,
+        "cache_write": 2
+      }
+    },
+    {
+      "name": "空闲时段：第二段高峰按列价",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-08-18T17:59:59+08:00",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4
+      }
+    },
+    {
+      "name": "空闲时段：周末全天打折",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-08-22T02:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 4,
+        "cache_input": 0.25,
+        "cache_write": 2
+      }
+    },
+    {
+      "name": "空闲时段：法定节假日全天打折，含末日",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-10-07T02:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 4,
+        "cache_input": 0.25,
+        "cache_write": 2
+      }
+    },
+    {
+      "name": "空闲时段：节后第一个工作日恢复高峰价",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-10-08T02:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4
+      }
+    },
+    {
+      "name": "空闲时段：生效之前不打折",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-08-16T15:59:59Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4
+      }
+    },
+    {
+      "name": "空闲时段：生效那一刻起打折",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-08-16T16:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 4,
+        "cache_input": 0.25,
+        "cache_write": 2
+      }
+    },
+    {
+      "name": "空闲时段：时间未知按列价",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": null,
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4
+      }
+    },
+    {
+      "name": "空闲时段：缺省的缓存价按打折后的输入价推导",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        }
+      },
+      "at": "2026-08-22T02:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 2,
+        "output": 4,
+        "cache_input": 0.2,
+        "cache_write": 2.5
+      }
+    },
+    {
+      "name": "空闲时段：旧价段沿用条目的折扣",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        },
+        "history": [
+          {
+            "until": "2026-09-10T04:00:00Z",
+            "input": 8
+          },
+          {
+            "until": "2026-11-01T00:00:00Z",
+            "input": 16,
+            "off_peak": null
+          }
+        ]
+      },
+      "at": "2026-08-22T02:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 4,
+        "output": 4,
+        "cache_input": 0.25,
+        "cache_write": 2
+      }
+    },
+    {
+      "name": "空闲时段：旧价段写 null 就不打折",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        },
+        "history": [
+          {
+            "until": "2026-09-10T04:00:00Z",
+            "input": 8
+          },
+          {
+            "until": "2026-11-01T00:00:00Z",
+            "input": 16,
+            "off_peak": null
+          }
+        ]
+      },
+      "at": "2026-09-12T02:00:00Z",
+      "prompt_tokens": 1000,
+      "rates": {
+        "input": 16,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4
+      }
+    },
+    {
+      "name": "空闲时段：与长上下文加价叠乘",
+      "entry": {
+        "input": 4,
+        "output": 8,
+        "cache_input": 0.5,
+        "cache_write": 4,
+        "off_peak": {
+          "since": "2026-08-16T16:00:00Z",
+          "multiplier": 0.5,
+          "peak_hours_utc": [
+            [
+              1,
+              4
+            ],
+            [
+              6,
+              10
+            ]
+          ],
+          "holidays": [
+            [
+              "2026-10-01",
+              "2026-10-07"
+            ]
+          ]
+        },
+        "tiers": [
+          {
+            "above_prompt_tokens": 1000,
+            "multipliers": {
+              "input": 2
+            }
+          }
+        ]
+      },
+      "at": "2026-08-22T02:00:00Z",
+      "prompt_tokens": 1001,
+      "rates": {
+        "input": 4,
+        "output": 4,
+        "cache_input": 0.25,
+        "cache_write": 2
+      }
     }
   ]
 }

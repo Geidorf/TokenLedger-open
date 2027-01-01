@@ -139,6 +139,9 @@ fn set_overridden_history(entry: &mut Map<String, Value>, base: &Value, own: &Ma
     } else {
         entry.insert("history".to_string(), Value::Array(history));
     }
+    if schedule::drops_off_peak(own) {
+        entry.remove("off_peak");
+    }
 }
 
 /// The bundled table with the user's overrides applied. A bundled model merges

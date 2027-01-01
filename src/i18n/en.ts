@@ -631,6 +631,9 @@ export const en: Record<MessageKey, string> = {
   'pricing.table.model': 'Model',
   'pricing.pending.estimate': "Currently estimated from {source}; check the provider's official prices",
   'pricing.pending.badge': 'To confirm (estimated from {source})',
+  'pricing.offPeak.title': 'The table shows the peak price (weekdays {peakHours}, Beijing time). Nights, weekends and Chinese public holidays are priced at {percent}%. If you edit the price, yours applies all day',
+  'pricing.offPeak.badge': 'Off-peak {percent}%',
+  'pricing.offPeak.separator': ', ',
   'pricing.longContext.title': 'Requests whose prompt (input + cache) exceeds the threshold are priced at the long-context rate; only tools billed per request are affected',
   'pricing.longContext.badge': '{threshold}K surcharge',
   'pricing.change.title': 'Records before the effective date keep the old price',
@@ -3580,7 +3583,7 @@ export const en: Record<MessageKey, string> = {
 
   'cost.label': 'Estimated cost',
   'cost.note': 'estimated from the price table, not a bill',
-  'cost.help': 'Estimated from the model price table; when a tool\'s logs include cost, that is used directly. Neither is a provider bill, which is what actually counts. Records from before a price change keep the old price, unless you chose all history when changing it. Long-context surcharges for GPT, Gemini, Grok and similar models follow request length, while batch pricing and channel markups are not included.',
+  'cost.help': 'Estimated from the model price table; when a tool\'s logs include cost, that is used directly. Neither is a provider bill, which is what actually counts. Records from before a price change keep the old price, unless you chose all history when changing it. Long-context surcharges for GPT, Gemini, Grok and similar models follow request length and the DeepSeek off-peak discount follows request time, while batch pricing and channel markups are not included.',
   'cost.unavailableReason': 'The source has no verifiable cost',
   'cost.helpAria': 'About {label}',
   'cost.helpSep': ': ',

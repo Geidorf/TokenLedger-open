@@ -113,6 +113,22 @@ test('删掉一项单价后回落到推导价，按实际生效的价比', () =>
   );
 });
 
+test('空闲时段折扣也按实际生效的价比', () => {
+  const rule = { since: '2026-08-16T16:00:00Z', multiplier: 0.5, peak_hours_utc: [[1, 4]], holidays: [] };
+  const rates = { input: 30, output: 60, cache_input: 3, cache_write: 30 };
+  const withRule = (change) => table({ m: { ...rates, off_peak: { ...rule, ...change } } });
+  const fields = (before, after) => findJumps(before, after).map(({ field }) => field);
+  assert.deepEqual(fields(table({ m: rates }), withRule({})), []);
+  // 倍率的小数点错一位。
+  assert.deepEqual(fields(withRule({}), withRule({ multiplier: 0.05 })), ['input', 'output', 'cache_input', 'cache_write']);
+  assert.deepEqual(fields(table({ m: rates }), withRule({ multiplier: 0.05 })), ['input', 'output', 'cache_input', 'cache_write']);
+  // 倍率没变、时段变了：同一刻可能从高峰变成空闲。
+  assert.deepEqual(fields(withRule({ multiplier: 0.1 }), withRule({ multiplier: 0.1 })), []);
+  assert.equal(fields(withRule({ multiplier: 0.1 }), withRule({ multiplier: 0.1, peak_hours_utc: [[2, 4]] })).length, 8);
+  const broken = checkPriceTable({ current: pair(withRule({ since: 'soon' }), 1) });
+  assert.match(broken.join('\n'), /m 的 off_peak 缺少 since/u);
+});
+
 test('新增、移动、删除旧价段都按各时段实际生效的价比', () => {
   const plain = table({ m: { input: 30, output: 60, cache_input: 3, cache_write: 37.5 } });
   const segment = (until, input) => ({ until, input });

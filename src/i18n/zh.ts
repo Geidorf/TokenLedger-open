@@ -649,6 +649,9 @@ export const zh = {
   'pricing.table.model': '模型',
   'pricing.pending.estimate': '当前按 {source} 暂估，请核对供应商官方价格',
   'pricing.pending.badge': '待核价（暂按 {source} 估算）',
+  'pricing.offPeak.title': '表里是高峰价（北京时间工作日 {peakHours}），夜间、周末和法定节假日按 {percent}% 计。自己改过价格后，全天按你填的价计',
+  'pricing.offPeak.badge': '空闲时段 {percent}%',
+  'pricing.offPeak.separator': '、',
   'pricing.longContext.title': '单次请求的提示（输入 + 缓存）超过阈值时按长上下文加价计；只对逐请求记账的工具生效',
   'pricing.longContext.badge': '超 {threshold}K 加价',
   'pricing.change.title': '生效日之前的记录仍按旧价估算',
@@ -3640,7 +3643,7 @@ export const zh = {
   // 核心指标卡与费用叫法
   'cost.label': '预估费用',
   'cost.note': '按价格表估算，非账单',
-  'cost.help': '按模型价格表估算；工具日志自带费用时直接采用。都不是供应商账单，实际以账单为准。价格变动前的记录仍按旧价估算，除非你改价时选了“全部历史”。GPT、Gemini、Grok 等长上下文加价按请求长度计入，批处理与渠道加价未计入。',
+  'cost.help': '按模型价格表估算；工具日志自带费用时直接采用。都不是供应商账单，实际以账单为准。价格变动前的记录仍按旧价估算，除非你改价时选了“全部历史”。GPT、Gemini、Grok 等长上下文加价按请求长度计入，DeepSeek 空闲时段的折扣按请求时间计入，批处理与渠道加价未计入。',
   'cost.unavailableReason': '来源未提供可验证的费用',
   'cost.helpAria': '{label}说明',
   'cost.helpSep': '：',

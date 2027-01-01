@@ -18,6 +18,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use crate::pricing::schedule::PricePosition;
 use crate::pricing::{
     lookup_model_price_with_source, prompt_tokens, CacheSavingsParts, PriceSource,
 };
@@ -114,23 +115,20 @@ pub(crate) struct RowPrice {
     pub cache: CacheSavingsParts,
 }
 
-/// 一个 (工具, 模型) 匹配到的价格条目，以及它各（生效段, 分档）解析出的单价。
+/// 一个 (工具, 模型) 匹配到的价格条目，以及它各格（生效段、分档、是否空闲时段）解析出的单价。
 struct MemoEntry<'p> {
     entry: &'p Value,
     source: PriceSource,
-    /// 条目有旧价段或分档；没有时每行都取现价标准档，不解析记录时间。
+    /// 条目有旧价段、分档或空闲时段折扣；没有时每行都取现价标准档，不解析记录时间。
     scheduled: bool,
-    rates: HashMap<(usize, usize), PriceRates>,
+    rates: HashMap<PricePosition, PriceRates>,
 }
 
 impl MemoEntry<'_> {
-    fn rates_at(&mut self, position: (usize, usize)) -> PriceRates {
+    fn rates_at(&mut self, position: PricePosition) -> PriceRates {
         let (entry, source) = (self.entry, self.source);
         *self.rates.entry(position).or_insert_with(|| {
-            PriceRates::from_price(
-                &crate::pricing::schedule::entry_at(entry, position.0, position.1),
-                source,
-            )
+            PriceRates::from_price(&crate::pricing::schedule::entry_at(entry, position), source)
         })
     }
 }
@@ -160,7 +158,9 @@ impl<'p> PriceMemo<'p> {
                 MemoEntry {
                     entry,
                     source,
-                    scheduled: entry.get("history").is_some() || entry.get("tiers").is_some(),
+                    scheduled: ["history", "tiers", "off_peak"]
+                        .iter()
+                        .any(|field| entry.get(field).is_some()),
                     rates: HashMap::new(),
                 }
             })
@@ -170,7 +170,7 @@ impl<'p> PriceMemo<'p> {
     /// 非测试代码暂时没有调用方，留给网关请求日志等在途改动，避免合并后编译失败。
     #[cfg(test)]
     pub(super) fn rates(&mut self, tool: &str, model: &str) -> PriceRates {
-        self.entry(tool, model).rates_at((0, 0))
+        self.entry(tool, model).rates_at(PricePosition::default())
     }
 
     /// 一条记录生效的单价：按记录时间（账本格式或 RFC 3339）选旧价段，逐请求工具再按
@@ -185,7 +185,7 @@ impl<'p> PriceMemo<'p> {
     ) -> PriceRates {
         let entry = self.entry(tool, model);
         if !entry.scheduled {
-            return entry.rates_at((0, 0));
+            return entry.rates_at(PricePosition::default());
         }
         let position =
             crate::pricing::schedule::record_position(entry.entry, tool, timestamp, prompt_tokens);

@@ -1,6 +1,6 @@
 //! 价格条目的生效日历史与长上下文分档（价格表 schema 2）。
 //!
-//! 一个条目顶层的四项单价是**现价**。两个可选字段让同一型号在不同记录上取不同单价：
+//! 一个条目顶层的四项单价是**现价**。三个可选字段让同一型号在不同记录上取不同单价：
 //!
 //! - `history`：调价前的旧价，按 `until`（RFC 3339，UTC）升序排列。时间早于某段
 //!   `until` 的记录取最早一段覆盖它的旧价，其余记录取现价。段里写了的单价字段覆盖现价，
@@ -11,6 +11,8 @@
 //!   单价分别乘以该档 `multipliers` 里的倍率（没写的项为 × 1）。倍率作用于生效的那一段
 //!   单价，所以用户覆盖的单价同样带长上下文加价。分档只对逐请求记账的工具生效
 //!   （`scanner/catalog.rs` 的 `per_request`）：别的工具一行可能是多次请求的合计，按合计长度判档会高估。
+//! - `off_peak`：空闲时段折扣，规则见 `off_peak.rs`。用户改过单价的型号不带这项折扣：他填的价
+//!   全天一样；改价之前的旧价段照旧带着。
 //!
 //! 用户改价时选「从今天起」，旧价同样写成 `history` 段存进覆盖文件（见 `effective_from`）；选「全部
 //! 历史」就不写，覆盖值对该型号全部时间生效。两种都由 `overridden_history` 接上默认表以后的调价，
@@ -21,6 +23,7 @@ use std::borrow::Cow;
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use serde_json::{json, Map, Value};
 
+use crate::pricing::off_peak::{self, OFF_PEAK};
 use crate::scanner::catalog::ledger_tool;
 
 /// 一条价格里的四个单价字段。
@@ -69,9 +72,29 @@ pub(super) fn history(entry: &Value) -> &[Value] {
         .unwrap_or(&[])
 }
 
-/// 条目有没有可用的旧价段：没有时不必解析记录时间。
-fn has_history(entry: &Value) -> bool {
-    !history(entry).is_empty()
+/// 条目的单价随记录时间变：没有时不必解析记录时间。
+fn depends_on_time(entry: &Value) -> bool {
+    !history(entry).is_empty() || off_peak_of(entry, 0).is_some()
+}
+
+/// 一条记录用条目里的哪一格价。默认值是现价、标准档、不打折。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub(crate) struct PricePosition {
+    /// 0 是现价，`i + 1` 是 `history[i]`。
+    segment: usize,
+    /// 0 是标准档，`i + 1` 是该段的第 `i` 档。
+    tier: usize,
+    off_peak: bool,
+}
+
+impl PricePosition {
+    /// 第 `segment` 段的列价。
+    pub(super) fn listed(segment: usize) -> Self {
+        Self {
+            segment,
+            ..Self::default()
+        }
+    }
 }
 
 /// 记录落在哪一段：0 是现价，`i + 1` 是 `history[i]`。时间未知时取现价。
@@ -85,13 +108,23 @@ pub(super) fn segment_index(entry: &Value, at: Option<DateTime<Utc>>) -> usize {
         .map_or(0, |index| index + 1)
 }
 
-/// 第 `segment` 段的分档：段里写了 `tiers` 用段里的，否则用条目的。
-pub(super) fn tiers_of(entry: &Value, segment: usize) -> &[Value] {
-    let own = segment
+/// 第 `segment` 段的 `field`：段里写了用段里的，否则用条目的。
+fn segment_field<'a>(entry: &'a Value, segment: usize, field: &str) -> Option<&'a Value> {
+    segment
         .checked_sub(1)
         .and_then(|index| history(entry).get(index))
-        .and_then(|segment| segment.get("tiers"));
-    own.or_else(|| entry.get("tiers"))
+        .and_then(|segment| segment.get(field))
+        .or_else(|| entry.get(field))
+}
+
+/// 第 `segment` 段的空闲时段折扣；段里写 `null` 表示那一段没有。
+pub(super) fn off_peak_of(entry: &Value, segment: usize) -> Option<&Value> {
+    segment_field(entry, segment, OFF_PEAK).filter(|rule| !rule.is_null())
+}
+
+/// 第 `segment` 段的分档。
+pub(super) fn tiers_of(entry: &Value, segment: usize) -> &[Value] {
+    segment_field(entry, segment, "tiers")
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or(&[])
@@ -116,18 +149,23 @@ pub(super) fn tool_uses_tiers(tool: &str) -> bool {
     ledger_tool(tool).is_some_and(|tool| tool.per_request)
 }
 
-/// 第 `segment` 段、第 `tier` 档的生效条目：只含四项单价与 `_meta`，供
+/// `position` 那一格的生效条目：只含四项单价与 `_meta`，供
 /// `estimate_cost_with_price` / `PriceRates::from_price` 照常读取。现价标准档原样借用。
-pub(crate) fn entry_at(entry: &Value, segment: usize, tier: usize) -> Cow<'_, Value> {
-    if segment == 0 && tier == 0 {
+pub(crate) fn entry_at(entry: &Value, position: PricePosition) -> Cow<'_, Value> {
+    if position == PricePosition::default() {
         return Cow::Borrowed(entry);
     }
+    let PricePosition {
+        segment,
+        tier,
+        off_peak,
+    } = position;
     let Some(base) = entry.as_object() else {
         return Cow::Borrowed(entry);
     };
     let mut effective: Map<String, Value> = base
         .iter()
-        .filter(|(field, _)| field.as_str() != "history" && field.as_str() != "tiers")
+        .filter(|(field, _)| !["history", "tiers", OFF_PEAK].contains(&field.as_str()))
         .map(|(field, value)| (field.clone(), value.clone()))
         .collect();
     if let Some(old) = segment
@@ -156,38 +194,56 @@ pub(crate) fn entry_at(entry: &Value, segment: usize, tier: usize) -> Cow<'_, Va
             }
         }
     }
+    let discount = off_peak_of(entry, segment)
+        .filter(|_| off_peak)
+        .and_then(off_peak::multiplier);
+    if let Some(factor) = discount {
+        for field in PRICE_RATE_FIELDS {
+            if let Some(rate) = effective.get(field).and_then(Value::as_f64) {
+                effective.insert(field.to_string(), Value::from(rate * factor));
+            }
+        }
+    }
     Cow::Owned(Value::Object(effective))
 }
 
-/// 一条记录生效的条目：按记录时间选段，逐请求工具再按提示长度选档。
+/// 一条记录生效的条目：按记录时间选段并判空闲时段，逐请求工具再按提示长度选档。
 pub(crate) fn entry_for_record<'a>(
     entry: &'a Value,
     tool: &str,
     timestamp: &str,
     prompt_tokens: i64,
 ) -> Cow<'a, Value> {
-    let (segment, tier) = record_position(entry, tool, timestamp, prompt_tokens);
-    entry_at(entry, segment, tier)
+    entry_at(
+        entry,
+        record_position(entry, tool, timestamp, prompt_tokens),
+    )
 }
 
-/// `entry_for_record` 选中的（段, 档），供按 (工具, 模型, 段, 档) 记忆单价的调用方使用。
+/// `entry_for_record` 选中的那一格，供按 (工具, 模型, 格) 记忆单价的调用方使用。
 pub(crate) fn record_position(
     entry: &Value,
     tool: &str,
     timestamp: &str,
     prompt_tokens: i64,
-) -> (usize, usize) {
-    let segment = if has_history(entry) {
-        segment_index(entry, record_instant(timestamp))
-    } else {
-        0
-    };
+) -> PricePosition {
+    let at = depends_on_time(entry)
+        .then(|| record_instant(timestamp))
+        .flatten();
+    let segment = segment_index(entry, at);
+    let off_peak = at
+        .zip(off_peak_of(entry, segment))
+        .is_some_and(|(at, rule)| off_peak::applies(rule, at));
     let tier = if tool_uses_tiers(tool) {
         tier_index(entry, segment, prompt_tokens)
     } else {
         0
     };
-    (segment, tier)
+    PricePosition {
+        segment,
+        tier,
+        off_peak,
+    }
 }
 
 /// 自定义价格从这一刻起按日期叠加默认表的调价：在它之后生效的调价，没改过的字段在生效日之前
@@ -202,6 +258,13 @@ pub(super) fn overridden_history(base: &Value, own: &Map<String, Value>) -> Vec<
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    if off_peak_of(base, 0).is_some() {
+        // 用户自己的旧价段没写折扣就是没有，不从默认条目继承。
+        for segment in segments.iter_mut().filter_map(Value::as_object_mut) {
+            segment.entry(OFF_PEAK).or_insert(Value::Null);
+        }
+    }
+    let flat = drops_off_peak(own);
     let since = segments
         .last()
         .and_then(segment_until)
@@ -216,12 +279,16 @@ pub(super) fn overridden_history(base: &Value, own: &Map<String, Value>) -> Vec<
                     !(PRICE_RATE_FIELDS.contains(&field.as_str()) || field == "tiers")
                         || !own.contains_key(field)
                 });
+                if flat {
+                    fields.remove(OFF_PEAK);
+                }
             }
             segment
         })
         .collect();
     let still_matters = |segment: &Value| {
         segment.get("tiers").is_some()
+            || segment.get(OFF_PEAK).is_some()
             || PRICE_RATE_FIELDS
                 .iter()
                 .any(|field| segment.get(field).is_some())
@@ -232,12 +299,20 @@ pub(super) fn overridden_history(base: &Value, own: &Map<String, Value>) -> Vec<
     segments
 }
 
+fn overrides_rate(own: &Map<String, Value>) -> bool {
+    PRICE_RATE_FIELDS
+        .iter()
+        .any(|field| own.contains_key(*field))
+}
+
+/// 用户改过单价、又没自己写 `off_peak`：他填的价全天一样。
+pub(super) fn drops_off_peak(own: &Map<String, Value>) -> bool {
+    overrides_rate(own) && !own.contains_key(OFF_PEAK)
+}
+
 /// 覆盖有没有动到按时间取价：写了任一单价，或自己写了 `history`。
 pub(super) fn overrides_schedule(own: &Map<String, Value>) -> bool {
-    own.contains_key("history")
-        || PRICE_RATE_FIELDS
-            .iter()
-            .any(|field| own.contains_key(*field))
+    own.contains_key("history") || overrides_rate(own)
 }
 
 fn valid_rate(value: &Value) -> bool {
@@ -246,7 +321,7 @@ fn valid_rate(value: &Value) -> bool {
         .is_some_and(|rate| rate.is_finite() && (0.0..=MAX_RATE).contains(&rate))
 }
 
-/// 校验一个条目的单价、`history` 与 `tiers`。内置表与在线更新的表都要通过。
+/// 校验一个条目的单价、`history`、`tiers` 与 `off_peak`。内置表与在线更新的表都要通过。
 pub(super) fn validate_entry(model: &str, entry: &Value) -> Result<(), String> {
     let Some(fields) = entry.as_object() else {
         return Err(msg!(
@@ -299,10 +374,16 @@ pub(super) fn validate_entry(model: &str, entry: &Value) -> Result<(), String> {
             if let Some(tiers) = segment.get("tiers") {
                 validate_tiers(&format!("{model}.history[{index}]"), tiers)?;
             }
+            if let Some(rule) = segment.get(OFF_PEAK) {
+                off_peak::validate(&format!("{model}.history[{index}]"), rule)?;
+            }
         }
     }
     if let Some(tiers) = fields.get("tiers") {
         validate_tiers(model, tiers)?;
+    }
+    if let Some(rule) = fields.get(OFF_PEAK) {
+        off_peak::validate(model, rule)?;
     }
     Ok(())
 }
@@ -458,6 +539,26 @@ mod tests {
     #[test]
     fn validation_rejects_malformed_schedules() {
         assert!(validate_entry("ok", &terra()).is_ok());
+        let rule = json!({
+            "since": "2026-08-16T16:00:00Z", "multiplier": 0.5,
+            "peak_hours_utc": [[1, 4]], "holidays": [["2026-10-01", "2026-10-07"]]
+        });
+        let check = |rule: &Value| validate_entry("m", &json!({ "input": 1.0, "off_peak": rule }));
+        assert!(check(&rule).is_ok() && check(&Value::Null).is_ok());
+        for (field, bad) in [
+            ("since", json!("2026-08-16")),
+            ("multiplier", json!(1.5)),
+            ("multiplier", json!(0)),
+            ("peak_hours_utc", json!([])),
+            ("peak_hours_utc", json!([[4, 1]])),
+            ("peak_hours_utc", json!([[1, 25]])),
+            ("holidays", json!([["2026-10-07", "2026-10-01"]])),
+            ("holidays", json!([["2026-10-1", "2026-10-07"]])),
+        ] {
+            let mut broken = rule.clone();
+            broken[field] = bad;
+            assert!(check(&broken).is_err(), "{broken}");
+        }
         for bad in [
             json!({ "input": -1.0 }),
             json!({ "input": "3" }),
