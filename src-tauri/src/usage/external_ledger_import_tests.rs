@@ -241,6 +241,83 @@ fn status_reports_presence_without_reading_other_source_files() {
     let _ = fs::remove_dir_all(root);
 }
 
+fn pack(text: &str) -> Vec<u8> {
+    use std::io::Write;
+    let mut packer = flate2::GzBuilder::new()
+        .comment(r#"{"start":0,"size":1}"#)
+        .write(Vec::new(), flate2::Compression::default());
+    packer.write_all(text.as_bytes()).unwrap();
+    packer.finish().unwrap()
+}
+
+#[test]
+fn reimport_keeps_the_calls_moved_into_archived_parts() {
+    let (app, root) = test_app("local_import");
+    let db_path = app.db_path();
+    db::init_db(&db_path).unwrap();
+    let lines: Vec<Value> = (1..=4)
+        .map(|n| external_ledger_line(local_ts(8, n, 0), &format!("s{n}"), n.into(), 1))
+        .collect();
+    let source = write_external_ledger(&root, &lines);
+    assert_eq!(import_from(&db_path, &source).unwrap().counts.imported, 4);
+
+    let archive = source.with_file_name("usage-archive");
+    fs::create_dir_all(&archive).unwrap();
+    fs::write(
+        archive.join("usage-000001.jsonl.gz"),
+        pack(&format!("{}\n", lines[0])),
+    )
+    .unwrap();
+    // A part being packed: both copies hold the same line, and the packed one
+    // may still be incomplete.
+    fs::write(
+        archive.join("usage-000002.jsonl"),
+        format!("{}\n", lines[1]),
+    )
+    .unwrap();
+    fs::write(archive.join("usage-000002.jsonl.gz"), b"cut").unwrap();
+    fs::write(archive.join("usage-3.jsonl"), "not a part\n").unwrap();
+    // The third line was moved while it was read: it is in both places.
+    fs::write(
+        archive.join("usage-000003.jsonl"),
+        format!("{}\n", lines[2]),
+    )
+    .unwrap();
+    write_external_ledger(&root, &lines[2..]);
+
+    let meta = import_from(&db_path, &source).unwrap();
+    assert_eq!(meta.counts.imported, 4);
+    assert_eq!(meta.counts.repeated, 1);
+    assert_eq!(meta.counts.invalid, 0);
+    assert_eq!(read_rows(&db_path).unwrap().len(), 4);
+
+    // A part that can't be read must not replace the import with less.
+    let whole = pack(&format!("{}\n", lines[0]));
+    fs::write(
+        archive.join("usage-000001.jsonl.gz"),
+        &whole[..whole.len() - 12],
+    )
+    .unwrap();
+    assert!(import_from(&db_path, &source).is_err());
+    assert_eq!(read_rows(&db_path).unwrap().len(), 4);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_part_packed_after_it_was_listed_is_read_from_its_packed_copy() {
+    let (_app, root) = test_app("local_import");
+    let dir = root.join("usage-archive");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("usage-000001.jsonl.gz"), pack("moved\n")).unwrap();
+    let mut text = String::new();
+    open_part(&dir.join("usage-000001.jsonl"))
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
+    assert_eq!(text, "moved\n");
+    let _ = fs::remove_dir_all(root);
+}
+
 #[test]
 fn a_file_past_the_line_cap_is_refused_not_imported_in_part() {
     let (_app, root) = test_app("local_import");
