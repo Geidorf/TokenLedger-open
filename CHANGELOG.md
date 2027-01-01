@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- New app logo: two streams merging into a letter T, white on near-black. It replaces the blue icon on the desktop app, tray, favicon, Android launcher, Quick Settings tile, notifications and share images; inside the app the mark now uses the text colour instead of the accent colour.
+
 ## [2.1.0]
 
 ### Added
