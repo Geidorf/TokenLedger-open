@@ -16,11 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Navigation is back in a sidebar: Overview, Quotas, Ledger (Records, Sessions, Reports), Model access and Settings & cloud. Narrow windows show icons only; phone-width windows move it to the bottom. Existing page links keep working.
 - Overview now leads with one number, one comparison and one chart, followed by where the usage went, how long quotas will last and the most expensive sessions. Everything else is under More analysis, closed by default.
+- The built-in price table now covers Claude Opus 5.6, Sonnet 5.6 and Fable 5.2, GPT-6.3 Astra, Gemini 4 Argon, GLM-5.3 and 5.4, Kimi K3.1 Pro, MiniMax M4 and M3.1 Flash, Qwen4 Max and Qwen3.8. Until now these were estimated with a generic rate. Gemini 4 Carbon (from 1 December 2026) and Gemini 3.6, 3.7 and 3.8 Flash (from 1 January 2027) move to their regular prices; earlier usage keeps the introductory price.
 - New app logo: two streams merging into a letter T, white on near-black. It replaces the blue icon on the desktop app, tray, favicon, Android launcher, Quick Settings tile, notifications and share images; inside the app the mark now uses the text colour instead of the accent colour.
 
 ### Removed
 
 - Edit layout on Overview. The order is now fixed, and saved card orders, hidden cards and named layouts no longer apply. Choosing which quota sources show is still available from the quota card.
+
+### Fixed
+
+- Importing usage from an external ledger again no longer drops its older calls after that ledger has moved them into archived files. If an archived file cannot be read, the import stops and the previous import stays as it was.
 
 ## [2.1.0]
 

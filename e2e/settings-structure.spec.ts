@@ -84,7 +84,12 @@ test.describe('设置分区与锚点（评审 I11）', () => {
       ['settings-local-backup', 'settings-backup', 'settings-local-backup'],
       ['settings-api-profiles', 'settings-model-access', 'settings-model-access'],
     ]) {
-      await page.evaluate(() => { window.location.hash = 'dashboard'; });
+      // 等 hashchange 派发完再发事件：WebKit 里它可能晚于事件到达，把刚打开的设置页又切回概览。
+      await page.evaluate(() => new Promise<void>((resolve) => {
+        if (window.location.hash === '#dashboard') { resolve(); return; }
+        window.addEventListener('hashchange', () => resolve(), { once: true });
+        window.location.hash = 'dashboard';
+      }));
       await ipc.emit('open-settings', { anchor });
       await expect(page.locator(`#${section}`), anchor).toBeVisible();
       await expect(page.locator(`#${focused}`), anchor).toBeFocused();
