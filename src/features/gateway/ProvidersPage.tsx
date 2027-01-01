@@ -86,6 +86,7 @@ function ProviderRow({ provider, health, onOpen, onToggle, busy }: { provider: P
         <span className="mw-row-meta">
           {health && health.stats.requests > 0 && <HealthSpark buckets={health.buckets} label={provider.name} />}
           {provider.enabled && <HealthBadge health={health} />}
+          {provider.enabled && provider.overBudget && <span className="mw-chip is-warning" title={t('providers.overBudget.title')}>{t('providers.overBudget')}</span>}
           <KeyState provider={provider} />
         </span>
       </button>

@@ -811,3 +811,54 @@ fn trace_codes_match_the_shared_fixture() {
         .collect();
     assert_eq!(codes, expected);
 }
+
+#[test]
+fn providers_over_budget_go_last_and_never_stop_a_request() {
+    let dir = std::env::temp_dir().join(format!("tl-gw-budget-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let router = Router::new(&dir);
+    let g = group(Strategy::Failover, vec![]);
+    let plan = |session: Option<&str>, health: &HealthSnapshot| {
+        router.plan_with_health(&g, &Features::default(), session, health)
+    };
+    let healthy = HealthSnapshot::default();
+    router.remember(&g, Some("s1"), "a/m1");
+    router.set_over_budget(["a".to_string()].into());
+
+    let moved = plan(Some("s1"), &healthy);
+    assert_eq!(moved.candidates, ["b/m2", "c/m3", "a/m1"]);
+    assert_eq!(moved.reason, "failover", "the new leader was not pinned");
+    assert!(moved.detail.contains("预算已用完"));
+    let trace = build_trace(&g, &moved, &[]);
+    assert_eq!(
+        row(&trace, "a/m1"),
+        (
+            Some(2),
+            "not_reached",
+            vec!["fallback", "over_budget", "not_reached"]
+        )
+    );
+
+    // A cooling member still goes before one that is over budget.
+    router.cool("b/m2", Pause::Backoff);
+    assert_eq!(plan(None, &healthy).candidates, ["c/m3", "b/m2", "a/m1"]);
+    router.recover("b/m2");
+
+    // The others are down, or over as well: the request still has a member.
+    let down = HealthSnapshot::for_test(&["b/m2", "c/m3"], &[]);
+    assert_eq!(plan(None, &down).candidates, ["a/m1"]);
+    router.set_over_budget(["a", "b", "c"].map(String::from).into());
+    let all = plan(None, &healthy);
+    assert_eq!(all.candidates, ["a/m1", "b/m2", "c/m3"]);
+    assert!(all.detail.contains("全部成员的预算都已用完"));
+
+    // A pinned group is the user's explicit choice.
+    let manual = group(Strategy::Manual, vec![]);
+    let pinned = router.plan_with_health(&manual, &Features::default(), None, &healthy);
+    assert_eq!(pinned.candidates, ["b/m2"]);
+    assert!(pinned.over_budget.is_empty());
+
+    router.set_over_budget(Default::default());
+    assert_eq!(plan(None, &healthy).candidates, ["a/m1", "b/m2", "c/m3"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

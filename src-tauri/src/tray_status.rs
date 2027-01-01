@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 use crate::app_paths::AppContext;
+use crate::gateway::Gateway;
 use crate::settings::AppSettings;
 use crate::{budget, usage_anomaly, widget_window};
 
@@ -21,7 +22,11 @@ pub(crate) fn refresh(ctx: &AppContext, app_handle: &tauri::AppHandle) {
         .unwrap_or_else(|| (false, "cost".to_string()));
     // Budgets read the same local stats, so they are re-checked on every
     // refresh: alerts fire here and near/over budgets add a tooltip line.
-    let budget_line = budget::tray_summary(&budget::check_budget_alerts(ctx));
+    let budget_line = budget::tray_summary(&budget::check_budget_alerts(ctx, |over| {
+        if let Some(gateway) = app_handle.try_state::<Arc<Gateway>>() {
+            gateway.set_over_budget(over);
+        }
+    }));
     // Anomaly alerts are off by default and throttle themselves.
     usage_anomaly::check_anomaly_alerts(ctx);
     widget_window::show_tray_status(

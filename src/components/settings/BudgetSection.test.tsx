@@ -326,4 +326,20 @@ describe('BudgetSection', () => {
       vi.useRealTimers();
     }
   });
+
+  it('只有账号预算能选「超出后先用别家」，保存后列表说清它管着路由', async () => {
+    stored = { notify: false, syncToPhone: false, rules: [] };
+    render(<BudgetSection />);
+    await waitFor(() => expect(screen.getByLabelText('预算范围')).toBeEnabled());
+    expect(screen.queryByRole('switch', { name: '超出后先用别家' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('预算范围'), { target: { value: 'provider' } });
+    fireEvent.change(screen.getByLabelText('预算账号'), { target: { value: 'relay' } });
+    fireEvent.change(screen.getByLabelText('预算上限'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('switch', { name: '超出后先用别家' }));
+    expect(screen.queryByText('已保存')).toBeNull();
+    statuses = [];
+    fireEvent.click(screen.getByRole('button', { name: '添加预算' }));
+    await waitFor(() => expect(stored.rules[0]).toMatchObject({ scopeKind: 'provider', scopeId: 'relay', routeAround: true }));
+    expect(await screen.findByText(/超出后先用别家$/, { selector: '.budget-rule *' })).toBeInTheDocument();
+  });
 });

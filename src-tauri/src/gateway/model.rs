@@ -134,6 +134,8 @@ pub struct ProviderView {
     #[serde(flatten)]
     pub record: ProviderRecord,
     pub has_key: bool,
+    /// Over a budget that makes routing groups try it last.
+    pub over_budget: bool,
 }
 
 #[derive(Deserialize)]

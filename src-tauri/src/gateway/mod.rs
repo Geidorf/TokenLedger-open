@@ -446,7 +446,12 @@ impl Gateway {
                     .secrets
                     .get(&provider_account(&record.id))?
                     .is_some();
-                Ok(ProviderView { record, has_key })
+                let over_budget = self.shared.router.is_over_budget(&record.id);
+                Ok(ProviderView {
+                    record,
+                    has_key,
+                    over_budget,
+                })
             })
             .collect()
     }
@@ -735,6 +740,16 @@ impl Gateway {
 
     pub fn delete_routing_group(&self, id: &str) -> Result<Vec<RoutingGroup>, String> {
         self.shared.router.delete(id)
+    }
+
+    /// Providers the routing groups should try last, from the budget check.
+    pub(crate) fn set_over_budget(&self, providers: std::collections::HashSet<String>) {
+        self.shared.router.set_over_budget(providers);
+    }
+
+    /// Whether calls were recorded since this was last asked.
+    pub(crate) fn take_unchecked_calls(&self) -> bool {
+        self.shared.ledger.take_unchecked()
     }
 
     pub fn routing_cooldowns(&self) -> Vec<CoolingMember> {

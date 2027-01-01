@@ -411,6 +411,8 @@ pub struct Plan {
     pub detail: String,
     /// Members dropped before any try; the trace explains each one.
     pub excluded: Vec<Exclusion>,
+    /// Candidates whose provider is over its budget; tried last.
+    pub over_budget: Vec<String>,
 }
 
 impl Plan {
@@ -494,7 +496,34 @@ pub fn plan_members(
         reason,
         detail,
         excluded: Vec::new(),
+        over_budget: Vec::new(),
     }
+}
+
+/// The reason once the pinned or rule-picked leader gave way to the strategy.
+fn strategy_reason(reason: &'static str, strategy: Strategy) -> &'static str {
+    match (reason, strategy) {
+        ("affinity" | "rule", Strategy::Failover) => "failover",
+        ("affinity" | "rule", Strategy::Rotate) => "rotate",
+        ("affinity" | "rule", Strategy::Weighted) => "weighted",
+        _ => reason,
+    }
+}
+
+/// Moves the flagged candidates behind the rest, keeping both orders. Returns
+/// the leader that lost its place; nothing moves when all or none are flagged.
+fn move_back(plan: &mut Plan, flagged: &[bool]) -> Option<String> {
+    if !flagged.contains(&true) || !flagged.contains(&false) {
+        return None;
+    }
+    let first = flagged[0].then(|| plan.candidates[0].clone());
+    let rows = plan.candidates.drain(..).zip(plan.via.drain(..));
+    let (back, front): (Vec<_>, Vec<_>) = rows.zip(flagged).partition(|(_, flagged)| **flagged);
+    for ((member, via), _) in front.into_iter().chain(back) {
+        plan.candidates.push(member);
+        plan.via.push(via);
+    }
+    first
 }
 
 const DETAIL_CHARS: usize = 200;
@@ -565,6 +594,9 @@ pub fn build_trace(
             }];
             if plan.via.get(index).is_some_and(Option::is_some) {
                 reasons.push("nested");
+            }
+            if plan.over_budget.contains(member) {
+                reasons.push("over_budget");
             }
             let attempt = attempts.iter().find(|attempt| attempt.member == *member);
             let (verdict, detail) = match attempt {
@@ -838,6 +870,7 @@ pub struct Router {
     /// Member → (cooling until, consecutive failures).
     cooldown: Mutex<HashMap<String, (Instant, u32)>>,
     decisions: Mutex<VecDeque<RouteDecision>>,
+    over_budget: RwLock<HashSet<String>>,
     pub load_error: Option<String>,
 }
 
@@ -855,6 +888,7 @@ impl Router {
             rotation: Mutex::new(HashMap::new()),
             cooldown: Mutex::new(HashMap::new()),
             decisions: Mutex::new(VecDeque::new()),
+            over_budget: RwLock::new(HashSet::new()),
             load_error,
         }
     }
@@ -1006,7 +1040,7 @@ impl Router {
         plan
     }
 
-    /// Applies the current health view before cooling is applied. Manual groups
+    /// Applies the current health view, then cooling, then budgets. Manual groups
     /// are explicit choices and stay untouched. If every leaf is unhealthy,
     /// the original order is kept as a last-resort fallback.
     pub(super) fn plan_with_health(
@@ -1016,9 +1050,7 @@ impl Router {
         session: Option<&str>,
         health: &HealthSnapshot,
     ) -> Plan {
-        if group.strategy == Strategy::Manual
-            || (health.members.is_empty() && health.providers.is_empty())
-        {
+        if group.strategy == Strategy::Manual {
             return self.plan(group, features, session);
         }
 
@@ -1031,24 +1063,14 @@ impl Router {
         if unhealthy.contains(&true) && unhealthy.contains(&false) && unhealthy[0] {
             match plan.reason {
                 "affinity" => {
-                    plan.reason = match group.strategy {
-                        Strategy::Failover => "failover",
-                        Strategy::Rotate => "rotate",
-                        Strategy::Weighted => "weighted",
-                        Strategy::Manual => unreachable!(),
-                    };
+                    plan.reason = strategy_reason(plan.reason, group.strategy);
                     plan.detail = msg!(
                         "会话保持成员健康检查未通过，改按当前策略选择",
                         "The session’s member failed its health check; using the current strategy instead"
                     );
                 }
                 "rule" => {
-                    plan.reason = match group.strategy {
-                        Strategy::Failover => "failover",
-                        Strategy::Rotate => "rotate",
-                        Strategy::Weighted => "weighted",
-                        Strategy::Manual => unreachable!(),
-                    };
+                    plan.reason = strategy_reason(plan.reason, group.strategy);
                     plan.detail = msg!(
                         "规则首选健康检查未通过，改按当前策略选择",
                         "The rule’s first choice failed its health check; using the current strategy instead"
@@ -1059,6 +1081,7 @@ impl Router {
         }
         self.filter_unhealthy(&mut plan, health);
         self.demote_cooling(&mut plan);
+        self.demote_over_budget(&mut plan, group.strategy);
         plan
     }
 
@@ -1117,37 +1140,62 @@ impl Router {
                 .map(|m| map.get(m).is_some_and(|(until, _)| *until > now))
                 .collect()
         };
-        if !cooling.contains(&true) || !cooling.contains(&false) {
-            return;
-        }
-        let first_cooling = cooling[0].then(|| plan.candidates[0].clone());
-        let (mut candidates, mut via, mut tail, mut tail_via) =
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        for ((member, from), cool) in plan
-            .candidates
-            .drain(..)
-            .zip(plan.via.drain(..))
-            .zip(cooling)
-        {
-            if cool {
-                tail.push(member);
-                tail_via.push(from);
-            } else {
-                candidates.push(member);
-                via.push(from);
-            }
-        }
-        candidates.extend(tail);
-        via.extend(tail_via);
-        plan.candidates = candidates;
-        plan.via = via;
-        if let Some(member) = first_cooling {
+        if let Some(member) = move_back(plan, &cooling) {
             plan.detail = msg!(
                 "{}；{member} 冷却中，已后移",
                 "{}; {member} is cooling down and was moved back",
                 plan.detail
             );
         }
+    }
+
+    /// Providers over a budget that asks for it are tried after everyone else.
+    /// They are kept as a last resort: a budget never makes a request fail.
+    fn demote_over_budget(&self, plan: &mut Plan, strategy: Strategy) {
+        let over: Vec<bool> = {
+            let providers = poisoned_lock::read(&self.over_budget);
+            plan.candidates
+                .iter()
+                .map(|member| {
+                    member
+                        .split_once('/')
+                        .is_some_and(|(provider, _)| providers.contains(provider))
+                })
+                .collect()
+        };
+        let Some(first) = plan.candidates.first().cloned() else {
+            return;
+        };
+        plan.over_budget = plan
+            .candidates
+            .iter()
+            .zip(&over)
+            .filter(|(_, over)| **over)
+            .map(|(member, _)| member.clone())
+            .collect();
+        if move_back(plan, &over).is_some() {
+            // Whoever leads now was not pinned or named by a rule.
+            plan.reason = strategy_reason(plan.reason, strategy);
+            plan.detail = msg!(
+                "{first} 的预算已用完，先用别家",
+                "{first} is over its budget, so the others go first"
+            );
+        } else if over[0] {
+            plan.detail = msg!(
+                "{}；全部成员的预算都已用完，照常使用",
+                "{}; every member is over its budget, so they are used as usual",
+                plan.detail
+            );
+        }
+    }
+
+    /// Which providers are over budget, from the last budget check.
+    pub(super) fn set_over_budget(&self, providers: HashSet<String>) {
+        *poisoned_lock::write(&self.over_budget) = providers;
+    }
+
+    pub(super) fn is_over_budget(&self, provider: &str) -> bool {
+        poisoned_lock::read(&self.over_budget).contains(provider)
     }
 
     /// Called after `member` failed; `pause` is how long it asked for or
@@ -1219,6 +1267,7 @@ impl Router {
             reason: plan.reason,
             detail: plan.detail,
             excluded: plan.excluded,
+            over_budget: plan.over_budget,
         };
         for (index, member) in plan.candidates.into_iter().enumerate() {
             let Some(id) = subgroup_id(&member) else {

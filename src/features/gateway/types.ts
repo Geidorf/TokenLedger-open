@@ -48,6 +48,8 @@ export interface ProviderRecord {
 
 export interface ProviderView extends ProviderRecord {
   hasKey: boolean;
+  /** 预算已用完，路由组暂时把它排到最后。 */
+  overBudget?: boolean;
 }
 
 export interface LedgerRecord {

@@ -1146,6 +1146,7 @@ export const zh = {
   'routing.trace.not_reached': '前一个已响应',
   'routing.trace.manual_only': '固定分配只用一个',
   'routing.trace.cooling_down': '冷却中',
+  'routing.trace.over_budget': '预算已用完',
   'routing.trace.unhealthy': '健康检查未过',
   'routing.trace.probe_unsupported': '不支持探活',
   'routing.trace.disabled': '已停用',
@@ -2217,6 +2218,10 @@ export const zh = {
   'budget.form.modelPlaceholder': '例如 gpt-5',
   'budget.form.providerPlaceholder': '网关供应商名',
   'budget.form.noGateway': '本机还没有网关记录，账号预算会显示为不可得，直到有请求经过网关。',
+  'budget.form.routeLabel': '超出后先用别家',
+  'budget.form.routeHint': '路由组会把这个账号排到最后，别家都不行时才用它，请求不会因此中断。下个周期自动恢复。固定分配和直接点名这个账号的请求不受影响。',
+  'budget.reading.routeAround': '{reading} · 超出后先用别家',
+  'budget.reading.routedAround': '{reading} · 路由组现在先用别家',
   'budget.form.limitLabel': '上限',
   'budget.form.limitHint': '接近比例到达时先提醒一次，超出上限再提醒一次。',
   'budget.form.metricAria': '预算口径',
@@ -2393,6 +2398,8 @@ export const zh = {
   'health.recentFailures': '最近失败',
 
   // 供应商页
+  'providers.overBudget': '预算已用完',
+  'providers.overBudget.title': '路由组现在先用别家，别家都不行时才用它。在「设置 › 预算提醒」里改。',
   'providers.key.none': '无需 key',
   'providers.key.set': '已设置 key',
   'providers.key.missing': '未设置 key',
