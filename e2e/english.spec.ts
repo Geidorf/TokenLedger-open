@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
+import { expandOverview, expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
 // 英文界面：已迁到文案表（src/i18n）的页面在 English 下整段换成英文，选择记在本机。
 // 地址里的 `?lang=en` 与设置里选 English 等价；`?fresh=1` 的含义见 onboarding.spec.ts。
@@ -105,7 +105,8 @@ test.describe('英文界面', () => {
 
   test('路由页：新建路由组、按权重与会话保持都是英文', async ({ page }) => {
     await openPage(page, 'routing', '?lang=en');
-    await expect(page.getByRole('navigation', { name: 'Main pages' })).toContainText('Providers');
+    await expect(page.getByRole('navigation', { name: 'Main pages' })).toContainText('Model access');
+    await expect(page.getByRole('navigation', { name: 'Model access pages' })).toContainText('Providers');
     await expect(page.getByRole('heading', { name: 'Routing', level: 1 })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Live routing' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Recent decisions' })).toBeVisible();
@@ -165,9 +166,9 @@ test.describe('英文界面', () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test('用量页顶栏：子页、数据范围与主题都是英文', async ({ page }) => {
+  test('侧栏与页头：入口、数据范围都是英文', async ({ page }) => {
     await openPage(page, 'dashboard', '?lang=en');
-    await expect(page.getByRole('navigation', { name: 'Usage pages' })).toContainText('Allowances');
+    await expect(page.getByRole('navigation', { name: 'Main pages' })).toContainText('Quotas');
     await expect(page.getByRole('group', { name: 'Data scope' })).toContainText('Cloud total');
     await expect(page.getByRole('button', { name: 'Settings & cloud' }).first()).toBeVisible();
   });
@@ -214,6 +215,7 @@ test.describe('英文界面', () => {
   });
 
   test('概览：核心指标卡与趋势卡是英文', async ({ page }) => {
+    await expandOverview(page);
     await openPage(page, 'dashboard', '?lang=en');
     const metrics = page.getByRole('region', { name: 'Key metrics' });
     await expect(metrics).toContainText('Effective tokens');
@@ -227,6 +229,7 @@ test.describe('英文界面', () => {
   });
 
   test('概览：费用指标快捷入口切换趋势视角', async ({ page }) => {
+    await expandOverview(page);
     await openPage(page, 'dashboard', '?lang=en');
     const metrics = page.getByRole('region', { name: 'Key metrics' });
     const trend = page.getByRole('region', { name: 'Trends and comparison' });
@@ -239,6 +242,7 @@ test.describe('英文界面', () => {
   });
 
   test('概览：模型费用分布与模型专属看板是英文', async ({ page }) => {
+    await expandOverview(page);
     await openPage(page, 'dashboard', '?lang=en');
     const open = page.locator('.model-cost-drilldown-btn').first();
     await expect(open).toHaveAccessibleName(/^Open the .+ dashboard$/);
@@ -261,11 +265,11 @@ test.describe('英文界面', () => {
     await page.locator('main').getByRole('button', { name: 'Year', exact: true }).click();
     const split = page.locator('section.usage-split');
     await split.scrollIntoViewIfNeeded();
-    await expect(split).toContainText('Usage split');
+    await expect(split).toContainText('Where it goes');
     await split.locator('.usage-split-pick', { hasText: 'codex' }).first().click();
-    await expect(split.getByRole('status')).toContainText('Only Agent Codex');
+    await expect(page.getByRole('button', { name: 'Remove: Codex' })).toBeVisible();
     await split.getByRole('group', { name: 'Split by' }).getByRole('button', { name: 'Model' }).click();
-    await expect(split.getByRole('group', { name: 'Split metric' }).getByRole('button', { name: 'Cost' })).toBeDisabled();
+    await expect(split.getByRole('status')).toContainText('Only Agent Codex');
     await split.getByRole('button', { name: 'Show all' }).click();
     await expect(split.getByRole('status')).toHaveCount(0);
     await expect(split).not.toContainText(/[\u4e00-\u9fff]/);
@@ -318,6 +322,7 @@ const WALKTHROUGH_VIEWPORTS = [{ width: 1200, height: 800 }, { width: 1280, heig
 for (const viewport of WALKTHROUGH_VIEWPORTS) {
   test(`用量异常英文完整呈现与下钻 ${viewport.width}`, async ({ page, ipc }, testInfo) => {
     await page.setViewportSize(viewport);
+    await expandOverview(page);
     await openPage(page, 'dashboard', '?lang=en');
     const panel = page.locator('.usage-anomaly-panel');
     await panel.scrollIntoViewIfNeeded();

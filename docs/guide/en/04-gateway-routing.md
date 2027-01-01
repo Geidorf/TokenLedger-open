@@ -12,7 +12,7 @@ All of TokenLedger's usage tracking works without the gateway. If you already ma
 
 ## Turn on model access
 
-**Settings › Model access (模型接入) › Main switch**. Once it is on, the Agents, Providers, Gateway and Routing pages appear in the top bar. The usual order is Providers, then Agents, then Routing.
+**Settings › Model access (模型接入) › Main switch**. Once it is on, **Model access** appears in the sidebar with the Agents, Providers, Gateway and Routing pages. The usual order is Providers, then Agents, then Routing.
 
 When you turn model access off while some agents still point at the local gateway, TokenLedger lists them and offers "Restore original configs and turn off" so those agents keep working. [Pausing and quitting](#pause-change-the-port-quit) ask the same way.
 

@@ -445,6 +445,8 @@ pub(super) fn aggregate_rows_for_window(
         .keys()
         .map(|key| (key.clone(), HashMap::new()))
         .collect();
+    // 同一批桶里各工具的预估费用（契约 §2.1 `trendCosts`），与汇总费用用同一次估价。
+    let mut trend_costs: HashMap<String, HashMap<&str, f64>> = HashMap::new();
 
     let mut summary_input = 0;
     let mut summary_output = 0;
@@ -541,6 +543,11 @@ pub(super) fn aggregate_rows_for_window(
         let key = trend_key(range, &row.timestamp, clean_date);
         if let Some(bucket) = trend_tokens.get_mut(&key) {
             *bucket.entry(row.tool.as_str()).or_insert(0) += row_total;
+            *trend_costs
+                .entry(key)
+                .or_default()
+                .entry(row.tool.as_str())
+                .or_insert(0.0) += row_cost;
         }
 
         if history_list.len() < 200 {
@@ -586,6 +593,7 @@ pub(super) fn aggregate_rows_for_window(
         .collect();
 
     let mut trends_list = Vec::new();
+    let mut trend_costs_list = Vec::new();
     let mut sorted_keys: Vec<String> = trends_map.keys().cloned().collect();
     sorted_keys.sort();
     for key in sorted_keys {
@@ -600,6 +608,9 @@ pub(super) fn aggregate_rows_for_window(
             }
         }
         trends_list.push(trend_val);
+        let mut costs = json_amounts(trend_costs.remove(&key).unwrap_or_default());
+        costs["date"] = json!(key);
+        trend_costs_list.push(costs);
     }
 
     let avg_tokens = if summary_requests > 0 {
@@ -647,6 +658,7 @@ pub(super) fn aggregate_rows_for_window(
     stats.insert("tools".to_string(), Value::Object(tools_stats));
     stats.insert("models".to_string(), Value::Object(models_stats));
     stats.insert("trends".to_string(), Value::Array(trends_list));
+    stats.insert("trendCosts".to_string(), Value::Array(trend_costs_list));
     stats.insert("heatmap".to_string(), json_counts(heatmap_map));
     stats.insert("heatmapRequests".to_string(), json_counts(heatmap_requests));
     stats.insert("heatmapCost".to_string(), json_amounts(heatmap_cost));

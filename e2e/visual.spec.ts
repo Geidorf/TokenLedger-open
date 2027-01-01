@@ -7,7 +7,7 @@ import { expect, openPage, test } from './fixtures';
 //
 // `ready` 列出每张图必须先出现的内容：main 在懒加载的页面就绪前就已存在，网络空闲也不代表
 // 数据已经画出来，少等一样就可能把加载中的空壳当成画面。
-const DASHBOARD_READY = ['[data-layout-card="metrics"]', '.trend-panel canvas'];
+const DASHBOARD_READY = ['[data-testid="overview-total"]', '.stage-plot svg', '.usage-split-pick'];
 const RECORDS_READY = ['.logs-panel tbody tr'];
 const GATEWAY_READY = ['.mw-gateway-stack .mw-catalog li', '.mw-gateway-stack .mw-table tbody tr'];
 const SHOTS: readonly { name: string; hash: string; width: number; query?: string; ready: readonly string[]; prepare?: (page: Page) => Promise<void> }[] = [

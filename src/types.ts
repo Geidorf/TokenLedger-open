@@ -146,7 +146,7 @@ export function cacheHitRate(input: number | undefined, cacheRead: number | unde
  * fields), or hybrid (AntGravity legacy App transcripts are estimated while
  * CLI PLANNER_RESPONSE transcripts report real token counters).
  */
-export const ESTIMATED_TOOLS: ReadonlySet<string> = new Set(['antigravity', 'trae']);
+const ESTIMATED_TOOLS: ReadonlySet<string> = new Set(['antigravity', 'trae']);
 
 /**
  * Whether an individual detail log row should be marked as estimated (`~`).
@@ -477,6 +477,8 @@ export interface StatsData {
   tools: Record<string, ToolStat>;
   models: Record<string, ModelStat>;
   trends: TrendPoint[];
+  /** Local stats only (contract §2.1): estimated USD per tool, same buckets as `trends`; absent on cloud and old caches. */
+  trendCosts?: TrendPoint[];
   heatmap: Record<string, number>;
   /** Local stats only (contract §2.6): per-day record count and estimated cost; absent on cloud and old caches. */
   heatmapRequests?: Record<string, number>;

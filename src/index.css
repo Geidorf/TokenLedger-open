@@ -278,17 +278,6 @@
     line-height: 1.25;
   }
 
-  /* 用量面包屑「用量 · 子页」（U-101）：上级弱一档，当前子页沿用标题色与字重。 */
-  .toolbar-title-parent {
-    color: var(--color-text-tertiary);
-    font-weight: var(--weight-label);
-  }
-
-  .toolbar-title-sep {
-    color: var(--color-text-faint);
-    font-weight: var(--weight-label);
-  }
-
   .toolbar-health {
     display: inline-flex;
     min-width: 0;
@@ -1105,11 +1094,8 @@
     animation-delay: calc(var(--stagger-index, 0) * var(--motion-stagger));
   }
 
-  .metric-card.is-skeleton { min-height: 110px; animation: none; }
-
   .metric-card,
-  .panel,
-  .tool-chip {
+  .panel {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
     background: var(--color-bg-panel);
@@ -1144,22 +1130,6 @@
   .metric-card.is-hero::before {
     opacity: 1;
     background: var(--color-brand-gradient-soft);
-  }
-
-  /* Skeleton placeholders must not behave like real KPI cards: no hover lift
-     and no tone glow. R4 removed the per-card animationDelay stagger (which
-     violated the "no per-card stagger on ordinary content" rule); this keeps
-     the loading row visually static and honest. */
-  .metric-card.is-skeleton,
-  .metric-card.is-skeleton:hover {
-    transform: none;
-    box-shadow: var(--shadow-card);
-    border-color: var(--color-border);
-    pointer-events: none;
-  }
-
-  .metric-card.is-skeleton::before {
-    display: none;
   }
 
   .metric-icon {
@@ -1671,66 +1641,6 @@
     .heatmap-cell.heat-future { forced-color-adjust: none; background: Canvas; box-shadow: none; }
     .heatmap-cell[role="button"]:hover:not(:focus-visible),
     button.heatmap-cell:hover:not(:focus-visible) { box-shadow: none; outline: 2px solid CanvasText; outline-offset: 1px; }
-  }
-
-  /* ----- Tool strip ---------------------------------------------------- */
-  .tool-strip {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
-    gap: var(--space-3);
-  }
-
-  .tool-chip {
-    min-width: 0;
-    padding: 13px 14px;
-    cursor: pointer;
-  }
-
-  /* Clickable card: hover lifts via border + shadow, never a translate
-     (DESIGN 5.4). */
-  /* T10.206 (T10.187 review P3-5 item 2): `--color-bg-hover-soft` alone is a
-     3%-ish translucent tint with no opaque backing, so on hover the chip's
-     true backdrop was whatever sits behind it in paint order, not the panel
-     colour the rank-dot contrast tests assume — the slot dot could fall
-     under 3:1 depending on ambient context. Layering the same tint over an
-     explicit opaque `--color-bg-panel` (two background layers: translucent
-     gradient on top, solid colour underneath) keeps the effective backdrop
-     pinned to the panel colour plus a 3% tint in both themes. */
-  .tool-chip:hover {
-    background: linear-gradient(var(--color-bg-hover-soft), var(--color-bg-hover-soft)), var(--color-bg-panel);
-    border-color: var(--color-border-strong);
-    box-shadow: var(--shadow-card-hover);
-  }
-
-  .tool-chip-name {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--color-text-primary);
-    font-size: 13px;
-    font-weight: var(--weight-label);
-    line-height: 1.25;
-  }
-
-  .tool-chip-dot {
-    flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: var(--radius-full);
-  }
-
-  .tool-chip-value {
-    margin-top: 5px;
-    color: var(--color-text-primary);
-    font-size: 22px;
-    font-weight: var(--weight-title);
-    line-height: 1.15;
-  }
-
-  .tool-chip-count {
-    margin-top: 2px;
-    color: var(--color-text-caption);
-    font-size: var(--font-size-xs);
   }
 
   /* ----- Logs table ---------------------------------------------------- */
@@ -3742,10 +3652,6 @@
     background: var(--color-bg-elevated);
     border-radius: var(--radius-sm);
   }
-
-  .skeleton-line-short { width: 40%; }
-  .skeleton-line-value { width: 70%; height: 22px; }
-  .skeleton-line-sub   { width: 55%; height: 10px; }
   .skeleton-line-title { width: 35%; height: 16px; }
 }
 
@@ -4775,13 +4681,6 @@
   :where(button, select, input, textarea, a):focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
-  }
-
-  .tool-chip {
-    appearance: none;
-    width: 100%;
-    text-align: left;
-    color: inherit;
   }
 
   .comparison-trend-panel {
@@ -6875,17 +6774,6 @@
   white-space: normal;
 }
 
-.quota-recovery-cue {
-  display: flex;
-  border-color: var(--color-danger-muted);
-  background: var(--color-danger-soft-bg);
-}
-
-.quota-recovery-cue strong {
-  color: var(--color-text-danger);
-  font-weight: var(--weight-title);
-}
-
 .empty-panel.details-state-error > div:nth-child(2) {
   min-inline-size: 0;
   max-inline-size: min(100%, 56rem);
@@ -6894,22 +6782,6 @@
 .empty-panel.details-state-error p {
   overflow-wrap: anywhere;
   white-space: normal;
-}
-
-/* Heading actions sit in one row (DESIGN §4.4); the completion time wraps under them. */
-.dashboard-refresh-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px 8px;
-}
-
-.dashboard-refresh-status time {
-  flex-basis: 100%;
-  color: var(--color-text-tertiary);
-  font-size: 11px;
-  text-align: right;
 }
 
 .settings-pricing-toolbar-actions {
@@ -6994,13 +6866,6 @@
   .cloud-recovery-banner {
     align-items: stretch;
     flex-direction: column;
-  }
-  .dashboard-refresh-status {
-    justify-content: flex-start;
-  }
-
-  .dashboard-refresh-status time {
-    text-align: left;
   }
   .settings-pricing-toolbar-actions {
     width: 100%;
@@ -7109,22 +6974,6 @@
   .trend-context-notes { display: block; }
   .trend-context-notes > strong { margin-right: 6px; }
 
-  .quota-recovery-cue {
-    display: flex;
-    align-items: stretch;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .quota-recovery-cue .cloud-recovery-actions {
-    width: 100%;
-  }
-
-  .quota-recovery-cue .cloud-recovery-actions > button {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
   .detail-filter-heading-actions > .ghost-inline {
     align-self: flex-end;
   }
@@ -7159,18 +7008,6 @@
     overflow-wrap: anywhere;
     text-overflow: clip;
     white-space: normal;
-  }
-
-  .dashboard-refresh-status {
-    align-items: center;
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-  }
-
-  .dashboard-refresh-status .secondary-inline {
-    flex: 0 0 auto;
-    white-space: nowrap;
   }
 
   .app-header {

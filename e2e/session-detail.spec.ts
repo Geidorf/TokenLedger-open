@@ -1,4 +1,4 @@
-import { expect, openPage, test } from './fixtures';
+import { expandOverview, expect, openPage, test } from './fixtures';
 
 // 用量 › 会话 › 会话详情。`preview-session-refactor` 是 devMockSessionDetail 的预览会话：
 // 34 次经网关的请求，三次模型切换，带耗时与 Context 构成。
@@ -49,6 +49,7 @@ test.describe('会话详情', () => {
   });
 
   test('概览的「会话异常昂贵」卡片打开该会话的详情', async ({ page }) => {
+    await expandOverview(page);
     await openPage(page, 'dashboard');
     const panel = page.locator('.usage-anomaly-panel');
     await panel.scrollIntoViewIfNeeded();

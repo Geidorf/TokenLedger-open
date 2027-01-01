@@ -2,42 +2,41 @@
   margin-top: 0;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  padding: 6px 16px 14px;
+  padding: 20px;
   background: var(--color-bg-panel);
   box-shadow: var(--shadow-card);
 }
 .quota-highlights-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   color: var(--color-text-tertiary);
   font-size: 12px;
   font-weight: var(--weight-label);
 }
+.quota-highlights-heading > * { white-space: nowrap; }
+.quota-highlights-heading.quota-highlights-heading > h2 { margin-right: auto; }
 .quota-highlights-heading button {
   min-height: 44px;
-  color: var(--color-primary);
-  font-size: 12px;
+  color: var(--color-text-tertiary);
+  font-size: var(--type-support);
   font-weight: var(--weight-medium);
   cursor: pointer;
 }
 .quota-highlights-heading button:hover {
-  color: var(--color-primary-hover);
+  color: var(--color-text-primary);
 }
 .quota-highlights-heading button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; border-radius: var(--radius-xs); }
-.quota-highlights-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* 一列到底：在概览右半边和窄窗口里是同一种读法。 */
+.quota-highlights-items { display: grid; gap: 4px; }
 .quota-highlight {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border-faint);
-  border-radius: var(--radius-card);
-  background: var(--color-bg-subtle);
+  padding: 10px 0;
 }
-.quota-highlight-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.quota-highlight-title { display: flex; align-items: center; gap: 2px 8px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
 .quota-highlight-provider {
   display: inline-flex;
   align-items: center;
@@ -45,7 +44,7 @@
   min-width: 0;
   max-width: 100%;
   color: var(--color-text-primary);
-  font-size: 12px;
+  font-size: var(--type-body);
 }
 .quota-highlight-provider > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quota-highlight-provider > svg { flex: 0 0 auto; color: var(--color-text-tertiary); }
@@ -63,7 +62,3 @@
   height: 4px;
 }
 .quota-highlight-reset { grid-column: 1 / -1; }
-@media (max-width: 760px) { .quota-highlights-items { grid-template-columns: 1fr; } }
-
-.quota-details-anchor { scroll-margin-top: 80px; }
-.quota-details-anchor:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: var(--radius-modal); }

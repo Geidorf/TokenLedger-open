@@ -43,6 +43,8 @@
 
 `trends[]` 每项形如 `{ "date": <桶键>, "<工具名>": <有效 Tokens>, ... }`。普通工具键的数值只包含输入 + 输出；`date` 与所有 `__*` 键都是系统保留字段，不得计入 Token。云端当前使用 `__requests` 表示该桶请求数，读者必须忽略它以及未来新增的其他 `__*` 元数据。
 
+本机统计可并列带顶层 `trendCosts[]`（2027-01-01，可选）：与 `trends[]` 同一批桶、同一顺序，每项形如 `{ "date": <桶键>, "<工具名>": <预估费用，美元> }`，与 `summary.totalCost` 同一逐行估价，保留 6 位小数，只写该桶有记录的工具。云端与旧缓存不带；读者遇到缺失时不按 0 显示，也不按 Token 比例分摊，只能退回 `comparison.current.series[].cost`（不分工具的合计）或逐日的 `heatmapCost`。
+
 桶键按范围规范化：`today` 使用 `HH:00`，`week/month/all` 使用 `YYYY-MM-DD`，`year` 使用 `YYYY-MM`；`custom`（T10.108）单日区间使用 `HH:00`、多日区间使用 `YYYY-MM-DD`。新生产者只写这些格式；迁移期读者仍须接受历史本地年桶 `M`/`M月`，但不得继续产生历史格式。日期、小时或月份越界的键属于未知粒度，洞察层不得猜测。
 
 本地 `today/week/month/year/custom` 可预置完整轴，因此会包含进行中与未来零桶；洞察截止点优先使用 `comparison.window.currentEnd`，其次 `meta.generatedAt`。`meta.timezone` 是桶时区的来源事实，且必须与 `meta.query.timezone` / `comparison.window.timezone` 一致；只有 bridge 注入的 query 时区不能证明旧响应桶语义。当前桶只可作为候选并标注「进行中」，未来桶不得进入观测数、日均或异常基线。来源时区缺失或三者冲突时，时间洞察应整体降级不可用。
@@ -439,3 +441,4 @@ v2 内的只增扩展逐条记在这里；`meta.contractVersion` 只在 §7 第 
 - 2026-10-24（平均 Context 构成）：新增 §2.8 本机可选顶层 `contextComposition`（带构成的网关记录的构成与输入合计）；云端不带；旧读者忽略；`contractVersion` 仍为 2。
 - 2026-10-24（云端热力图指标）：§2.6 云端 `get_dashboard_stats_v2` 也输出 `heatmapRequests` / `heatmapCost`（顶层与工具、模型），键规则与本机相同；云端两项各自独立，任一天不可信时整项省略（费用判断与 `dailyCosts` 一致）；新增独立的云端活动节律 RPC，见 `activity-rhythm-cloud-v1`；`contractVersion` 仍为 2。
 - 2026-10-24（明细按账号筛选）：§2.7 本机明细查询增加可选 `providers[]`，非空时回显并进入游标指纹；游标允许负 `id`；云端带非空值时报错；`contractVersion` 仍为 2。
+- 2027-01-01（趋势桶费用）：§2.1 本机增加可选顶层 `trendCosts`（与 `trends` 同序的逐桶费用，按工具拆开）；云端不带；旧读者忽略；`contractVersion` 仍为 2。

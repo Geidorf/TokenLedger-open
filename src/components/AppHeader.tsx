@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Cloud, SlidersHorizontal, Smartphone, Sun, Moon, Circle, X } from 'lucide-react';
+import { Check, ChevronRight, Cloud, SlidersHorizontal, Smartphone, Sun, Moon, Circle, X } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -12,14 +12,13 @@ import { useSegmentedIndicator } from '../hooks/useSegmentedIndicator';
 import { useExitTransition } from '../hooks/useExitTransition';
 import { isUsageTab, type CloudStatus, type DataScope, type Tab, type ThemeMode } from '../types';
 import { focusAfterPopoverTrigger, useAnchoredPopover } from './anchoredPopover';
-import { USAGE_SUB_OPTIONS, USAGE_SUB_TABS, usageSubLabelForTab } from '../utils/usageNavigation';
+import { LEDGER_PAGES, navGroupForTab } from '../utils/usageNavigation';
+import { SubNav } from './SubNav';
 import { reportError } from '../utils/reportError';
-import { getLang, localized, t, useLang } from '../i18n';
-import { localeForLang } from '../utils/format';
+import { localized, t, useLang } from '../i18n';
 import { prefersReducedMotion } from '../utils/motion';
 import { useUpdateNoticeVisible } from '../hooks/useUpdateCheck';
 import { UpdateNotice } from './UpdateNotice';
-import { ActionLabel } from './ActionLabel';
 
 const THEME_LABELS: Record<ThemeMode, string> = localized({
   auto: 'header.theme.auto',
@@ -33,16 +32,6 @@ function scrollHeaderElement(element: HTMLElement, left: number, behavior: Scrol
   } else {
     element.scrollLeft = left;
   }
-}
-
-export interface HeaderDataStatus {
-  loading: boolean;
-  stale: boolean;
-  lastRefreshedAt?: string | null;
-  /** 数据库信息未读到或读取失败时为 null（未知），不得显示为 0（GLB-01，T10.180）。 */
-  unsyncedRecords: number | null;
-  cloudCapabilityVerified: boolean;
-  cloudFirstSyncCompleted: boolean;
 }
 
 interface AppHeaderProps {
@@ -63,14 +52,7 @@ interface AppHeaderProps {
   onOpenCloudSettings?: () => void;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
-  dataStatus: HeaderDataStatus;
-  /** 用量子页的二级分段；不传时退回只读标题。 */
-  onTabChange?: (tab: Tab) => void;
-  /**
-   * 设置页的「回到用量」。顶栏没有一级分段时（模型接入关闭，评审 I1）由 App 传入：
-   * 那时设置页是唯一离开用量的地方，回程要写在页头上，不能只靠记住齿轮旁边曾有个分段。
-   */
-  onBackToUsage?: () => void;
+  onTabChange: (tab: Tab) => void;
 }
 
 // This is the single window-drag contract for the desktop shell. Tauri's
@@ -149,43 +131,6 @@ export async function handleWindowDragDoubleClick(event: ReactMouseEvent<HTMLEle
   }
 }
 
-/** Keep the cloud snapshot cutoff distinct from the local refresh timestamp. */
-export function formatHeaderFreshnessLabel(
-  dataScope: DataScope,
-  refreshDate: string | null,
-  refreshTime: string | null,
-): string {
-  if (!refreshDate || !refreshTime) {
-    return t(dataScope === 'cloud' ? 'header.fresh.cloudUnknown' : 'header.fresh.localUnknown');
-  }
-  return dataScope === 'cloud'
-    ? t('header.fresh.cloud', { date: refreshDate, time: refreshTime })
-    : t('header.fresh.local', { date: refreshDate, time: refreshTime });
-}
-
-function BackToUsage({ onBack }: { onBack: () => void }) {
-  const button = useRef<HTMLButtonElement>(null);
-  useExitTransition(button, true, { pinned: true });
-  return (
-    <button ref={button} type="button" className="toolbar-back" data-window-drag-block onClick={onBack}>
-      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-      {t('header.backToUsage')}
-    </button>
-  );
-}
-
-/** 设置页头。「模型接入」在这一页里开关时，「用量」这枚返回来了又走，标题滑过去让位。 */
-function SettingsHeading({ title, onBack }: { title: string; onBack?: () => void }) {
-  const line = useRef<HTMLDivElement>(null);
-  useMovedItems(line, String(Boolean(onBack)));
-  return (
-    <div ref={line} className="contents">
-      {onBack && <BackToUsage onBack={onBack} />}
-      <div className="toolbar-title truncate">{title}</div>
-    </div>
-  );
-}
-
 export function AppHeader({
   activeTab = 'dashboard',
   dataScope,
@@ -198,9 +143,7 @@ export function AppHeader({
   onOpenCloudSettings,
   themeMode,
   onThemeChange,
-  dataStatus,
   onTabChange,
-  onBackToUsage,
 }: AppHeaderProps) {
   // Labels read the current language directly; subscribing re-renders the header when it changes.
   useLang();
@@ -225,13 +168,11 @@ export function AppHeader({
   useMovedItems(headerControlsShellRef, String(updateNoticeVisible), { follow: true });
   // One sliding selection pill per segmented group (T10.150); aria-pressed stays the source of truth.
   const scopeIndicatorRef = useSegmentedIndicator<HTMLDivElement>();
-  const usageIndicatorRef = useSegmentedIndicator<HTMLElement>('[aria-current="page"]');
   const isSettingsSurface = activeTab === 'settings';
   const usageSurface = isUsageTab(activeTab);
-  // 用量三个子页共用一个顶栏：元素、健康状态与命令不随子页变化（T10.276），标题是「用量 · 子页」
-  // 面包屑（U-101，T10.277）。子页部分对读屏隐藏：内容区已用同一名称作可访问名称。
-  const usageCrumb = usageSurface ? usageSubLabelForTab(activeTab) : null;
-  const headerTitle = activeTab === 'settings' ? t('header.title.settings') : t('shell.nav.usage');
+  const group = navGroupForTab(activeTab);
+  // 概览与额度各是一页，页头写它的名字；内容区已用同一名称作可访问名称，这里对读屏隐藏。
+  const headerTitle = isSettingsSurface ? t('header.title.settings') : group === 'allowances' ? t('shell.nav.allowances') : t('shell.nav.overview');
   // 副标题只保留标题给不出的信息。原来三种取值分别是「连接、额度、壁纸与数据管理」
   // 「检索本地与云端的完整使用记录」「仅此电脑的使用记录」——都是把标题换句话再说一遍，
   // 叠在页内标题上就变成同一件事写四行。登录后的邮箱是标题里没有的，留下。
@@ -450,47 +391,6 @@ export function AppHeader({
     themeOptionRefs.current[nextIndex]?.focus();
   };
 
-  const refreshedAt = dataStatus.lastRefreshedAt ? new Date(dataStatus.lastRefreshedAt) : null;
-  const hasRefreshTimestamp = refreshedAt && !Number.isNaN(refreshedAt.getTime());
-  const refreshTime = hasRefreshTimestamp
-    ? refreshedAt.toLocaleTimeString(localeForLang(getLang()), { hour: '2-digit', minute: '2-digit' })
-    : null;
-  const refreshDate = hasRefreshTimestamp
-    ? `${refreshedAt.getMonth() + 1}/${refreshedAt.getDate()}`
-    : null;
-  const refreshLabel = formatHeaderFreshnessLabel(dataScope, refreshDate, refreshTime);
-  const staleLabel = hasRefreshTimestamp
-    ? t('header.stale', { date: refreshDate ?? '', time: refreshTime ?? '' })
-    : t('header.staleUnknown');
-  const settledLabel = dataScope === 'cloud' && !dataStatus.cloudCapabilityVerified
-    ? t('header.health.unverified')
-    : dataScope === 'cloud' && !dataStatus.cloudFirstSyncCompleted
-      ? t('header.health.unsynced')
-      : dataScope === 'cloud' && dataStatus.unsyncedRecords === null
-        ? t('header.health.pendingUnknown')
-        : dataScope === 'cloud' && dataStatus.unsyncedRecords !== null && dataStatus.unsyncedRecords > 0
-          ? t('header.health.pending', { count: dataStatus.unsyncedRecords })
-          : dataStatus.stale
-            ? staleLabel
-            : refreshLabel;
-  const healthLabel = dataStatus.loading ? t('header.health.loading') : settledLabel;
-  const healthTone = dataStatus.loading
-    || dataStatus.stale
-    || (dataScope === 'cloud' && dataStatus.unsyncedRecords === null)
-    || (dataStatus.unsyncedRecords !== null && dataStatus.unsyncedRecords > 0)
-    ? 'is-warning'
-    : dataScope === 'cloud' && (!dataStatus.cloudCapabilityVerified || !dataStatus.cloudFirstSyncCompleted)
-      ? 'is-warning'
-      : 'is-ready';
-  // 换到还没读过的范围，手里就没有时间了：读的途中留着上一次的说法，不先换成「刷新时间未知」。
-  // 本机与云端各说各的，不拿一边的时间给另一边用。
-  const settled = useRef<{ scope: DataScope; label: string; at: string | null } | null>(null);
-  if (!dataStatus.loading) {
-    const timed = hasRefreshTimestamp && (settledLabel === refreshLabel || settledLabel === staleLabel);
-    settled.current = { scope: dataScope, label: settledLabel, at: (timed && dataStatus.lastRefreshedAt) || null };
-  }
-  const freshness = settled.current?.scope === dataScope ? settled.current : null;
-
   const viewMenuScope = t(dataScope === 'cloud' ? 'header.scope.cloud' : 'header.scope.localButton');
   const viewMenuLabel = updateNoticeVisible
     ? t('header.viewMenuWithUpdate', { scope: viewMenuScope })
@@ -505,54 +405,14 @@ export function AppHeader({
       onDoubleClick={handleWindowDragDoubleClick}
     >
       <div className="toolbar-brand min-w-0">
-        {isSettingsSurface ? <SettingsHeading title={headerTitle} onBack={onBackToUsage} /> : usageSurface && onTabChange ? (
-          <nav ref={usageIndicatorRef} className="usage-subnav tl-seg" data-window-drag-block aria-label={t('header.subnav')}>
-            {USAGE_SUB_OPTIONS.map((option) => {
-              const tab = USAGE_SUB_TABS[option.id];
-              const current = activeTab === tab;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={current ? 'active' : ''}
-                  aria-current={current ? 'page' : undefined}
-                  title={t('header.subnavTitle', { page: option.label })}
-                  onClick={() => onTabChange(tab)}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </nav>
-        ) : (
-          <div className="toolbar-title truncate">
-            {usageCrumb ? (
-              <>
-                <span className="toolbar-title-parent">{headerTitle}</span>
-                <span className="toolbar-title-crumb" aria-hidden="true">
-                  <span className="toolbar-title-sep"> · </span>{usageCrumb}
-                </span>
-              </>
-            ) : headerTitle}
-          </div>
-        )}
+        {group === 'ledger'
+          ? <SubNav label={t('shell.nav.ledger')} pages={LEDGER_PAGES} active={activeTab} onTabChange={onTabChange} />
+          : <div className="toolbar-title truncate" aria-hidden={usageSurface || undefined}>{headerTitle}</div>}
         {headerSubtitle && (
           <div className="toolbar-subtitle truncate">
             {headerSubtitle}
           </div>
         )}
-        {/* 数据新鲜度说的是看板/明细读到的那份统计数据，设置页没有这回事。行为分析结果自己的
-            「正在刷新… / 更新于」仍只写在页内，顶栏这枚胶囊在三个子页一致（T10.276）。 */}
-        {!isSettingsSurface && <div className={`toolbar-health ${healthTone}`} role="status" aria-live="polite" title={`${t(dataScope === 'cloud' ? 'header.scope.cloud' : 'header.scope.local')} · ${healthLabel}`}>
-          <span className={`toolbar-health-dot${dataStatus.loading ? ' tl-live-dot' : ''}`} aria-hidden="true" />
-          <span>{t(dataScope === 'cloud' ? 'header.scope.cloud' : 'header.scope.local')}</span>
-          <span className="toolbar-health-label">
-            {/* 换一次范围就重读一次，多半眨眼就完：读得久了才改口，不来回闪。 */}
-            <ActionLabel align="start" now={dataStatus.loading && { text: healthLabel, icon: null, busy: freshness !== null }}>
-              {freshness?.at ? <time dateTime={freshness.at}>{freshness.label}</time> : freshness?.label ?? settledLabel}
-            </ActionLabel>
-          </span>
-        </div>}
       </div>
 
       {!isSettingsSurface && (

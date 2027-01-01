@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { handleWindowDragDoubleClick, handleWindowDragMouseDown } from '../../components/AppHeader';
+import { SubNav } from '../../components/SubNav';
 import { useAwaited } from '../../hooks/useAwaited';
-import type { ModelTab } from '../../types';
+import type { ModelTab, Tab } from '../../types';
 import type { RequestConfirmation } from '../../utils/confirmation';
+import { ACCESS_PAGES } from '../../utils/usageNavigation';
 import { AgentsPage } from './AgentsPage';
 import { gatewayStatus } from './api';
 import { GatewayPage } from './GatewayPage';
@@ -23,7 +25,7 @@ const PAGE_COPY: Record<ModelTab, { title: MessageKey; subtitle: MessageKey }> =
   routing: { title: 'shell.nav.routing', subtitle: 'workspace.routing.subtitle' },
 };
 
-export function ModelWorkspaceHeader({ page, onOpenGateway, refreshKey }: { page: ModelTab; onOpenGateway: () => void; refreshKey: number }) {
+export function ModelWorkspaceHeader({ page, onPage, refreshKey }: { page: ModelTab; onPage: (page: Tab) => void; refreshKey: number }) {
   const t = useT();
   /** `undefined` 是还没读到，先不说网关停着；`null` 是读取失败。 */
   const [status, setStatus] = useState<GatewayStatus | null>();
@@ -38,18 +40,13 @@ export function ModelWorkspaceHeader({ page, onOpenGateway, refreshKey }: { page
   return (
     <header className="app-header mw-header window-drag-surface" onMouseDown={handleWindowDragMouseDown} onDoubleClick={handleWindowDragDoubleClick}>
       <div className="toolbar-brand min-w-0">
-        <div className="toolbar-title truncate">
-          <span className="toolbar-title-parent">{t('workspace.parent')}</span>
-          <span className="toolbar-title-crumb" aria-hidden="true">
-            <span className="toolbar-title-sep"> · </span>
-          </span>
-          <h1>{t(copy.title)}</h1>
-        </div>
+        <h1 className="sr-only">{t(copy.title)}</h1>
+        <SubNav label={t('shell.nav.access')} pages={ACCESS_PAGES} active={page === 'gatewaylog' ? 'gateway' : page} onTabChange={onPage} />
         <p className="toolbar-subtitle truncate">{t(copy.subtitle)}</p>
       </div>
       <div className="header-controls" data-window-drag-block>
         {page !== 'gateway' && status !== undefined && (
-          <button type="button" className={arrived ? 'mw-gateway-pill tl-arrive' : 'mw-gateway-pill'} data-window-drag-block onClick={onOpenGateway}>
+          <button type="button" className={arrived ? 'mw-gateway-pill tl-arrive' : 'mw-gateway-pill'} data-window-drag-block onClick={() => onPage('gateway')}>
             <span className={`mw-led ${status?.running ? '' : status?.error ? 'is-danger' : 'is-off'}`} />
             {status?.running ? t('workspace.gatewayRunning', { address }) : status?.paused ? t('workspace.gatewayPaused') : t('scene.gatewayStopped')}
           </button>

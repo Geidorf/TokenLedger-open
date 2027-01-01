@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoHorizontalOverflow, openPage, test, type IpcFixture } from './fixtures';
+import { expandOverview, expect, expectNoHorizontalOverflow, openPage, test, type IpcFixture } from './fixtures';
 import type { BudgetRule, BudgetStatus, BudgetStatusReport } from '../src/utils/contracts/budget';
 
 // 设置 › 预算提醒：新增一条预算后列表显示用量进度，保存的是规范化后的规则。
@@ -96,12 +96,8 @@ async function configureOverview(ipc: IpcFixture, rules = [OVERVIEW_RULE], statu
 }
 
 async function openBudgetOverview(page: Page, lang: 'zh' | 'en' = 'zh') {
+  await expandOverview(page);
   await openPage(page, 'dashboard', `?lang=${lang}`);
-  // 定位器必须跟着 `?lang=` 走：这里原先写死中文，英文用例在 radiogroup 上等到超时。
-  const labels = lang === 'en'
-    ? { group: 'Overview layout', preset: 'Thrifty' }
-    : { group: '概览布局', preset: '省钱' };
-  await page.getByRole('radiogroup', { name: labels.group }).getByRole('radio', { name: labels.preset, exact: true }).click();
   const card = page.locator('.budget-overview-card');
   await expect(card).toBeVisible();
   return card;
@@ -180,10 +176,9 @@ test.describe('概览：预算进度', () => {
     await expect(card.getByRole('meter', { name: /本月/ })).toBeVisible();
     await expect(card).toContainText('150%');
 
-    await page.getByRole('button', { name: '去设置与云端检查云端状态' }).click();
+    await page.evaluate(() => { location.hash = 'settings-cloud'; });
     await expect(page.getByRole('button', { name: '退出云端账户' })).toBeEnabled();
-    // 模型接入关着时顶栏没有一级分段，设置页头上有「用量」回程。
-    await page.locator('.toolbar-back').click();
+    await page.getByRole('navigation', { name: '主要页面导航' }).getByRole('button', { name: '概览' }).click();
     await expect(card).toContainText('150%');
     const cloud = page.getByRole('group', { name: '数据范围', exact: true }).getByRole('button', { name: '云端汇总' });
     await cloud.click();

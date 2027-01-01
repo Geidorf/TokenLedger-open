@@ -1,4 +1,4 @@
-import type { Tab } from '../types';
+import { isModelTab, type Tab } from '../types';
 import { t } from '../i18n';
 
 /**
@@ -21,7 +21,7 @@ export const USAGE_SUB_TABS: Record<UsageSub, Tab> = {
 };
 
 /** 用量子页清单：侧栏二级入口与标题共用，标签按界面语言惰性取值。 */
-export const USAGE_SUB_OPTIONS: { id: UsageSub; label: string }[] = [
+const USAGE_SUB_OPTIONS: { id: UsageSub; label: string }[] = [
   { id: 'overview', get label() { return t('usage.sub.overview'); } },
   { id: 'requests', get label() { return t('usage.sub.requests'); } },
   { id: 'sessions', get label() { return t('usage.sub.sessions'); } },
@@ -33,15 +33,36 @@ const USAGE_SUB_BY_TAB = new Map<Tab, UsageSub>(
   (Object.keys(USAGE_SUB_TABS) as UsageSub[]).map((sub) => [USAGE_SUB_TABS[sub], sub]),
 );
 
+/**
+ * 侧栏的一级入口：概览、额度各是一页；账目含明细、会话、报告；接入含 Agent、供应商、网关、路由；设置单列在底部。
+ * 组内的页由页头的分段切换。侧栏、页头与「搜索或跳转」都从这里取，不各写一份。
+ */
+export type NavGroup = 'overview' | 'allowances' | 'ledger' | 'access' | 'settings';
+
+export interface NavPage { tab: Tab; readonly label: string }
+
+export const LEDGER_PAGES: NavPage[] = [
+  { tab: 'logs', get label() { return t('usage.sub.requests'); } },
+  { tab: 'behavior', get label() { return t('usage.sub.sessions'); } },
+  { tab: 'reports', get label() { return t('usage.sub.reports'); } },
+];
+
+export const ACCESS_PAGES: NavPage[] = [
+  { tab: 'agents', get label() { return t('shell.nav.agents'); } },
+  { tab: 'providers', get label() { return t('shell.nav.providers'); } },
+  { tab: 'gateway', get label() { return t('shell.nav.gateway'); } },
+  { tab: 'routing', get label() { return t('shell.nav.routing'); } },
+];
+
+export function navGroupForTab(tab: Tab): NavGroup {
+  if (tab === 'dashboard') return 'overview';
+  if (tab === 'allowances' || tab === 'settings') return tab;
+  return isModelTab(tab) ? 'access' : 'ledger';
+}
+
 /** 用量 Tab → 子页；非用量页返回 null。 */
 export function usageSubForTab(tab: Tab): UsageSub | null {
   return USAGE_SUB_BY_TAB.get(tab) ?? null;
-}
-
-/** 顶栏面包屑与内容区可访问名称共用的子页名称（U-101）；非用量页返回 null。 */
-export function usageSubLabelForTab(tab: Tab): string | null {
-  const sub = usageSubForTab(tab);
-  return sub ? usageSubLabel(sub) : null;
 }
 
 /** 子页的可读名称；未知子页原样返回 id。 */

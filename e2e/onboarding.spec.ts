@@ -20,7 +20,7 @@ test.describe('首次启动引导', () => {
     await expectNoHorizontalOverflow(page);
 
     await ipc.release('refresh_scan');
-    await expect(page.locator('[data-layout-card="metrics"]')).toBeVisible();
+    await expect(page.getByTestId('overview-total')).toBeVisible();
     await expect(reading).toBeHidden();
     await expect(chip.getByRole('button', { name: /开始使用：已完成 1\/4 步/ })).toBeVisible();
     expect(await ipc.calls('refresh_scan')).toHaveLength(1);

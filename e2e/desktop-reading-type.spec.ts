@@ -51,9 +51,8 @@ for (const [width, height] of sizes) {
     await preset(presets[0]).click();
     await expect(range).toHaveCSS('flex-wrap', 'nowrap');
 
-    const pages = page.getByRole('navigation', { name: en ? 'Usage pages' : '用量子页' });
-    const requests = pages.getByRole('button', { name: en ? 'Records' : '明细', exact: true });
-    await requests.click();
+    await page.getByRole('navigation', { name: en ? 'Main pages' : '主要页面导航' }).getByRole('button', { name: en ? 'Ledger' : '账目', exact: true }).click();
+    const requests = page.getByRole('navigation', { name: en ? 'Ledger pages' : '账目子页' }).getByRole('button', { name: en ? 'Records' : '明细', exact: true });
     await expect(requests).toHaveAttribute('aria-current', 'page');
     const table = page.locator('#detail-log-table .log-table');
     await expect(table).toBeVisible();

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Search or jump (Ctrl+K, ⌘K on macOS): type a few letters to open any page or settings section, or to scan, sync or set the wallpaper.
+- The Overview chart can be used directly: drag to look at one stretch of time, click a day to zoom in and go back, click an Agent or model to see only its usage, and step to the previous or next period. All of it works from the keyboard.
+
+### Changed
+
+- Navigation is back in a sidebar: Overview, Quotas, Ledger (Records, Sessions, Reports), Model access and Settings & cloud. Narrow windows show icons only; phone-width windows move it to the bottom. Existing page links keep working.
+- Overview now leads with one number, one comparison and one chart, followed by where the usage went, how long quotas will last and the most expensive sessions. Everything else is under More analysis, closed by default.
+
+### Removed
+
+- Edit layout on Overview. The order is now fixed, and saved card orders, hidden cards and named layouts no longer apply. Choosing which quota sources show is still available from the quota card.
+
 ## [2.1.0]
 
 ### Added

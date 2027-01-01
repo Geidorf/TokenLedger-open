@@ -32,7 +32,7 @@ If a tool's data does not appear:
 
 - Make sure the tool has actually run sessions on this computer. TokenLedger only reads each tool's own logs and databases. The list of supported tools is in the repository [README](../../../README.md).
 - If Codex lives in a non-default folder (for example, managed by another app), add one Codex home or `sessions` folder per line in **Settings › General › Extra Codex log folders**.
-- Click the refresh button in the top bar, or **Refresh scan** on the Overview page, to scan right away.
+- Click the refresh button at the bottom of the sidebar to scan right away.
 
 ## Empty states
 

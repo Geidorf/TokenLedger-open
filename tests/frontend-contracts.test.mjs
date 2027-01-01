@@ -287,17 +287,6 @@ test('本地与云端统计失败都保留可信快照并提供就地恢复语�
   assert.equal(statsErrorRecoveryCopy('local', '   '), null);
 });
 
-test('额度失败在长趋势内容前提供可执行恢复入口', () => {
-  const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(dashboard, /function QuotaRecoveryCue\([\s\S]*className="quota-recovery-cue cloud-recovery-banner"/);
-  assert.match(dashboard, /className="quota-recovery-cue cloud-recovery-banner"[\s\S]*role="region"[\s\S]*aria-label=\{t\('dashboard\.quota\.recoveryAria'\)\}/);
-  assert.match(dashboard, /<Disclosure open=\{[^>]*Boolean\(quotaError\)\}>\s*<QuotaRecoveryCue[\s\S]*onRefresh=\{onRefreshQuotas\}[\s\S]*onOpenSettings=\{onOpenQuotaSettings\}/);
-  assert.match(dashboard, /dashboard\.quota\.unavailableHint/);
-  assert.match(css, /\.quota-recovery-cue \{[\s\S]*display: flex;[\s\S]*var\(--color-danger-soft-bg\)/);
-  assert.match(css, /@media \(max-width: 600px\)[\s\S]*?\.quota-recovery-cue \{[\s\S]*display: flex;/);
-});
-
 // App 整壳没有渲染测试台，这两处接线只能按源码核；useStats 自己的行为由 useStats.test.ts 守。
 test('App 把看板重试接到带提示的 loadStats，登出后重新取数', () => {
   const app = readSource(path.join(process.cwd(), 'src', 'App.tsx'));
@@ -314,7 +303,6 @@ test('窄屏额度连续列表把指标移到来源身份下方，并在最窄�
 
 test('额度刷新失败保留上次来源快照并给出重试语义', () => {
   const quota = readSource(path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
-  const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   const quotaHook = readSource(path.join(process.cwd(), 'src', 'hooks', 'useQuota.ts'));
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(quota, /const hasProviderSnapshot = providers\.length > 0;/);
@@ -322,7 +310,6 @@ test('额度刷新失败保留上次来源快照并给出重试语义', () => {
   assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.error\.snapshot': '仍显示上次读取到的来源结果。'[\s\S]*'quota\.error\.check': '检查额度来源'/);
   assert.doesNotMatch(quota, /className="quota-panel-error-actions"[\s\S]*quota\.refresh'/);
   assert.match(quotaHook, /setQuotaError\(formatQuotaLoadError\(err\)\);/);
-  assert.equal((dashboard.match(/showRecoveryActions=\{false\}/g) || []).length, 2);
   assert.match(quota, /\{providers\.length === 0 && loading \?/);
   assert.doesNotMatch(quota, /\{error \? \([\s\S]*quota-panel-loading/);
   assert.match(css, /\.quota-panel-error \{[\s\S]*overflow-wrap: anywhere;[\s\S]*white-space: normal;/);
@@ -874,7 +861,9 @@ test('T10.178 review P1-1 fix round: every tool-coloured panel resolves colours 
   // collisions from a differently-ordered model/point list.
   const dashboardTab = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboardTab, /const toolColors = toolColorMap\(activeToolsList\.map\(\(tool\) => tool\.name\), effective\);/);
-  assert.match(dashboardTab, /<CostEfficiencyQuadrantPanel models=\{allModelsList\}[^>]*toolColors=\{toolColors\}/);
+  assert.match(dashboardTab, /<OverviewStage[\s\S]*?colors=\{toolColors\}/);
+  assert.match(dashboardTab, /<MoreAnalysis[\s\S]*?toolColors=\{toolColors\}/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'components', 'overview', 'MoreAnalysis.tsx')), /<CostEfficiencyQuadrantPanel models=\{allModels\}[^>]*toolColors=\{toolColors\}/);
 
   const quadrantPanel = readSource(path.join(process.cwd(), 'src', 'components', 'CostEfficiencyQuadrantPanel.tsx'));
   assert.match(quadrantPanel, /toolColors\?: Map<string, string>/);
@@ -1928,30 +1917,19 @@ test('multi-filter capability fails closed when query echo is absent or conflict
   );
 });
 
-test('metrics skeleton stays static and never staggers per card', () => {
+test('loading skeleton stays static and never staggers', () => {
   const skeleton = readSource(path.join(process.cwd(), 'src', 'components', 'LoadingSkeleton.tsx'));
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  // DESIGN §4.4: ordinary content stacks must not replay per-card entrance
-  // animations; the skeleton placeholder must not look interactive either.
+  // DESIGN §4.4: ordinary content stacks must not replay per-card entrance animations.
   assert.doesNotMatch(skeleton, /animationDelay/);
-  assert.match(css, /\.metric-card\.is-skeleton,[\s\S]*?\.metric-card\.is-skeleton:hover \{[\s\S]*?transform:\s*none;[\s\S]*?pointer-events:\s*none;/);
-  assert.match(css, /\.metric-card\.is-skeleton::before \{\s*display:\s*none;/);
 });
 
-test('dashboard defaults keep KPI then comparison trend while allowing stored module order', () => {
+test('概览先给主图，再是花在哪与额度、会话，其余收在「更多分析」里，顺序固定', () => {
   const source = populatedDashboardSource();
-  assert.match(
-    source,
-    /<MetricsGrid[^>]*\/>[\s\S]*?<TrendPanel[\s\S]*?<QuotaPanel/,
-  );
-
-  const trend = source.indexOf('<TrendPanel');
-  const contributorGrid = source.indexOf('<UsageSplitPanel');
-  assert.ok(trend !== -1 && contributorGrid !== -1 && trend < contributorGrid);
-  // 卡片顺序由当前布局决定（dashboardLayout.ts）；默认布局沿用改版前的顺序：统计条、额度要点、趋势、额度详情、拆分。
-  const layout = readSource(path.join(process.cwd(), 'src', 'utils', 'dashboardLayout.ts'));
-  assert.match(layout, /DASHBOARD_CARD_IDS = \[\s*'metrics',\s*'quotaHighlights',\s*'trend',\s*'quota',\s*'split',/);
-  assert.match(source, /<DashboardLayoutGrid[\s\S]*?cards=\{layoutCards\}/);
+  const at = ['<OverviewStage', '<UsageSplitPanel', '<TopSessions', '<MoreAnalysis'].map((anchor) => anchorIndex(source, anchor));
+  assert.deepEqual([...at].sort((a, b) => a - b), at);
+  const more = readSource(path.join(process.cwd(), 'src', 'components', 'overview', 'MoreAnalysis.tsx'));
+  const inside = ['<MetricsGrid', '<TrendPanel', '<UsageAnomalyPanel', '<BudgetOverviewCard'].map((anchor) => anchorIndex(more, anchor));
+  assert.deepEqual([...inside].sort((a, b) => a - b), inside);
 });
 
 test('overview day drill opens a single-day review and model cost reports use every model (T10.158)', () => {
@@ -1977,26 +1955,28 @@ test('overview day drill opens a single-day review and model cost reports use ev
   assert.match(stats, /const topModels = useMemo\(\(\) => projectTopModels\(allModels\), \[allModels\]\);/);
   assert.match(stats, /const allModels = useMemo\(\(\) => projectAllModels\(stats, showTotalTokens\), \[stats, showTotalTokens\]\);/);
   const source = populatedDashboardSource();
-  assert.match(source, /<ModelCostDistributionPanel models=\{allModelsList\}/);
-  assert.match(source, /<CostEfficiencyQuadrantPanel models=\{allModelsList\}/);
+  assert.match(source, /<MoreAnalysis[\s\S]*?allModels=\{allModelsList\}/);
+  const more = readSource(path.join(process.cwd(), 'src', 'components', 'overview', 'MoreAnalysis.tsx'));
+  assert.match(more, /<ModelCostDistributionPanel models=\{allModels\}/);
+  assert.match(more, /<CostEfficiencyQuadrantPanel models=\{allModels\}/);
   // 模型排行并入用量拆分的模型维度（按维度拆分，Split by），同样看到全部模型。
-  assert.match(source, /<UsageSplitPanel stats=\{stats\}/);
+  assert.match(source, /<UsageSplitPanel\s+stats=\{stats\}/);
 });
 
 test('populated dashboard groups insight panels in a cache-economics then time-behavior narrative', () => {
-  const source = populatedDashboardSource();
+  const source = readSource(path.join(process.cwd(), 'src', 'components', 'overview', 'MoreAnalysis.tsx'));
   // 贡献者网格之后才是「消费洞察」组，缓存流向先于模型金额，
   // 模型金额先于探索性象限，时段节奏先于异常侦测。
   //
   // 定位锚点必须断言存在：此前用 `className={`dashboard-grid`（该类早随卡片布局消失）取下标，
   // `indexOf` 返回 -1，于是下面所有「A 在 B 之前」的比较因为 -1 最小而恒真，守卫等于没度量
-  // （ADR-ARCH-028）。现在用仍然生效的卡片栅栏做锚点，并显式检查每个下标。
-  const grid = anchorIndex(source, '<DashboardLayoutGrid');
+  // （ADR-ARCH-028）。现在用仍然生效的展开区做锚点，并显式检查每个下标。
+  const grid = anchorIndex(source, 'overview-more-body');
   const cacheFlow = anchorIndex(source, '<CacheFlowPanel');
   const modelCost = anchorIndex(source, '<ModelCostDistributionPanel');
   const quadrant = anchorIndex(source, '<CostEfficiencyQuadrantPanel');
   const temporal = anchorIndex(source, '<TemporalInsightsSection');
-  assert.ok(grid < cacheFlow, 'cache flow moves below the contributor grid');
+  assert.ok(grid < cacheFlow, 'cache flow sits inside the folded analysis area');
   assert.ok(cacheFlow < modelCost && modelCost < quadrant, 'cache economics precedes model cost then the exploratory quadrant');
   assert.ok(quadrant < temporal, 'the combined time-behavior section follows cache economics');
   const temporalSource = readSource(path.join(process.cwd(), 'src', 'components', 'TemporalInsightsSection.tsx'));
@@ -2066,11 +2046,9 @@ test('dashboard visual hierarchy keeps contributor panels aligned and trend metr
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const trend = readSource(path.join(process.cwd(), 'src', 'components', 'TrendPanel.tsx'));
   const entity = readSource(path.join(process.cwd(), 'src', 'components', 'EntityDashboardModal.tsx'));
-  // 概览栅栏已改为卡片布局（dashboard-layout-*）：断言现在生效的那份样式，而不是已删除的
-  // .dashboard-grid / .chart-panel（它们的 DOM 早已不存在，旧断言等于在守死代码）。
-  const layoutCss = readSource(path.join(process.cwd(), 'src', 'styles', 'dashboardLayout.css'));
-  assert.match(layoutCss, /\.dashboard-layout-grid \{[^}]*grid-template-columns:\s*repeat\(6, minmax\(0, 1fr\)\)/);
-  assert.match(layoutCss, /\.dashboard-layout-card \{[^}]*grid-column:\s*span 6;[^}]*min-width:\s*0;/);
+  const overviewCss = readSource(path.join(process.cwd(), 'src', 'components', 'overview', 'overview.css'));
+  assert.match(overviewCss, /\.overview-pair \{[^}]*grid-template-columns: minmax\(0, 1\.55fr\) minmax\(280px, 1fr\)/);
+  assert.match(overviewCss, /@media \(max-width: 1080px\) \{\s*\.overview-pair \{\s*grid-template-columns: minmax\(0, 1fr\);/);
   assert.doesNotMatch(css, /\.dashboard-grid|\.chart-panel/);
   assert.match(css, /\.comparison-kpis \{[\s\S]*border:[\s\S]*background:/);
   assert.match(css, /\.chart-fill \{[\s\S]*width:\s*100%;[\s\S]*min-width:\s*0;[\s\S]*overflow:\s*hidden;/);
@@ -3538,7 +3516,7 @@ test('dashboard completion and freshness labels share a full local date-time for
   const fullPreset = between(format, 'full: {', '}');
   assert.match(fullPreset, /year: 'numeric'/);
   assert.match(fullPreset, /second: '2-digit'/);
-  assert.match(dashboard, /formatLocalDateTime\(value\)/);
+  assert.match(dashboard, /formatLocalDateTime\(refreshCompletedAt\)/);
   assert.match(dashboard, /dashboard\.refreshedAt/);
   assert.match(stats, /formatLocalDateTime\(completedAt\)/);
 });
@@ -3595,10 +3573,10 @@ test('云端连接动作在验证或同步期间暴露进行中语义并统一�
   assert.match(primitives, /settings-action-row" aria-busy=\{busy \|\| undefined\}/);
 });
 
-test('top bar status changes are announced without making action buttons live content', () => {
+test('sidebar status changes are announced without making action buttons live content', () => {
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(sidebar, /className="topbar-status"[\s\S]*role="status"[\s\S]*aria-live="polite"[\s\S]*aria-atomic="true"/);
-  assert.doesNotMatch(sidebar, /className="topbar-actions"[^>]*role="status"/);
+  assert.match(sidebar, /className="side-status-text"[^>]*role="status"[^>]*aria-live="polite"[^>]*aria-atomic="true"/);
+  assert.doesNotMatch(sidebar, /className="side-status"[^>]*role="status"/);
 });
 
 test('保留旧画面时页头提示的范围写法与顶栏范围控件一致（T10.181 R-46，GLB-01）', () => {
@@ -3616,16 +3594,11 @@ test('保留旧画面时页头提示的范围写法与顶栏范围控件一致�
   assert.equal(rangeControlLabel('custom', { start: '2026-07-08', end: '2026-07-14' }), '7月8日—7月14日');
   assert.equal(rangeControlLabel('custom', null), '自定义');
   assert.equal(heldRangeNoticeCopy('本周', '今日'), '正在加载「本周」，下方暂为「今日」的数据');
-  // 提示行放在页头标题旁常驻的 role="status" 里（有数据与空状态两个分支都有），沿用 .page-subtitle；读取拖久了才出现。
-  // T10.200：标题与提示同一行、按基线对齐（Tailwind 工具类），用页头右侧按钮已撑出的高度，出现时下方内容不再下移；
-  // 空状态的说明文字留在这一行下面，位置同样不动。
+  // 提示行放在它说的那个大数字旁边（空状态时在上下文那一行），都是常驻的 role="status"；读取拖久了才出现，出现时不推动别的内容。
   const dashboard = readSource(path.join(process.cwd(), 'src', 'components', 'DashboardTab.tsx'));
   assert.match(dashboard, /const heldRangeStatus = \(\n\s*<div className="dashboard-held-range" role="status">\n\s*\{heldRangeNotice \? <p className="page-subtitle tl-late">\{heldRangeNotice\}<\/p> : null\}/);
-  // T10.306f：外层用量页提供可见标题；独立看板保留隐藏标题，范围提示与上下文位置不变。
-  const headingWithContext = /\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}\n\s*<DashboardContextBar[\s\S]{0,400}?\/>\n\s*\{heldRangeStatus\}\n\s*<\/div>/g;
-  assert.equal((dashboard.match(headingWithContext) || []).length, 2);
-  assert.match(dashboard, /<div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}/);
-  assert.match(dashboard, /<div className="flex flex-wrap items-baseline gap-x-3">\n\s*\{!hasPageTitle && <h1 className="sr-only">\{t\('dashboard\.title\.srOnly'\)\}<\/h1>\}/);
+  assert.match(dashboard, /<OverviewStage[\s\S]*?status=\{heldRangeStatus\}/);
+  assert.match(dashboard, /<DashboardContextBar[\s\S]{0,400}?\/>\n\s*\{heldRangeStatus\}\n\s*<\/div>/);
   assert.doesNotMatch(dashboard, /额度状态不依赖消耗记录/);
 });
 
@@ -3662,7 +3635,7 @@ test('cloud sync entry points share the Stats v2 capability gate', () => {
   assert.match(app, /if \(!syncCloudStatusKnown\) \{[\s\S]*?await syncRefreshCloudStatus\(true\)/);
   assert.match(app, /if \(!capabilityVerified\)/);
   assert.match(sidebar, /cloudCapabilityVerified/);
-  assert.match(sidebar, /disabled=\{syncDisabled\}/);
+  assert.match(sidebar, /!verified \? \{ label: t\('shell\.sync\.recoverVerify'\), run: onOpenSettings \}/);
   assert.match(dashboard, /dashboard\.syncCue\.verifyTitle/);
   assert.match(dashboard, /const cloudSyncDisabled = syncBusy \|\| !cloudAuthenticated \|\| !cloudCapabilityVerified/);
   assert.match(dashboard, /cloudSyncRecoveryCopy/);
@@ -3670,53 +3643,36 @@ test('cloud sync entry points share the Stats v2 capability gate', () => {
   assert.match(cloud, /!props\.setup\.capabilityVerified/);
 });
 
-test('top bar segments and icon actions preserve a 44px target (GLB-03)', () => {
+test('sidebar rows, sub pages and icon actions preserve a 44px target (GLB-03)', () => {
   const shell = readSource(path.join(process.cwd(), 'src', 'styles', 'shell.css'));
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(shell, /\.topbar-nav > button,\n\.usage-subnav > button \{[^}]*min-height: 44px;/);
-  assert.match(shell, /\.topbar-icon-btn,\n\.topbar-text-btn \{[^}]*min-height: 44px;/);
-  assert.match(shell, /\.topbar-icon-btn,\n\.topbar-text-btn \{[^}]*min-width: 44px;/);
-  assert.match(shell, /\n\.topbar-icon-btn \{\n  width: 44px;/);
+  assert.match(shell, /\n\.side-item,\n\.side-search \{[^}]*min-height: 44px;/);
+  assert.match(shell, /\n\.side-status-btn \{[^}]*min-height: 44px;/);
+  assert.match(shell, /\.page-subnav > button \{[^}]*min-height: 44px;/);
   const surfaces = readSource(path.join(process.cwd(), 'src', 'styles', 'surfaces.css'));
   assert.match(surfaces, /\n\.app-header \.theme-toggle \{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
   // Enabled switches keep a readable thumb on the pale dark-theme fill.
   const base = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(base, /\n\.sf-switch\[aria-checked="true"\]::after \{[^}]*background: var\(--color-text-on-primary\);/);
-  // The actions column never shrinks under its content, so it cannot overlap the switch.
-  assert.match(shell, /\n\.app-topbar \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto minmax\(max-content, 1fr\);/);
-  // The visible thumb, track and hover fill are drawn inset, not the hit area.
-  assert.match(shell, /--seg-inset-y: 8px;/);
-  assert.match(shell, /\.topbar-icon-btn::after,\n\.topbar-text-btn::after \{[^}]*inset: 8px 7px;/);
-  assert.match(sidebar, /role="group" aria-label=\{t\('shell\.tools'\)\}/);
-  // 战报卡片只留页面工具条一个入口（评审 I6），顶栏不再放。
-  assert.doesNotMatch(sidebar, /shareCard/i);
-  assert.match(sidebar, /aria-label=\{writingWallpaper\('desktop'\) \? t\('shell\.wallpaper\.desktopBusy'\) : t\('shell\.wallpaper\.desktopAction'\)\}/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.tools': '快捷工具'/);
-  assert.match(sidebar, /aria-label=\{writingWallpaper\('lockscreen'\) \? t\('shell\.wallpaper\.lockscreenBusy'\) : t\('shell\.wallpaper\.lockscreenAction'\)\}/);
-  assert.match(sidebar, /className="topbar-status-label" aria-hidden="true"/);
-  assert.match(sidebar, /title=\{cloudStatusLabel\}/);
-  assert.match(sidebar, /aria-label=\{syncActionAriaLabel\}[\s\S]*data-tooltip=\{syncActionTitle\}/);
-  assert.match(sidebar, /label=\{syncRecoveryLabel\}\s*action=\{syncRecoveryAriaLabel\}/);
-  assert.match(sidebar, /aria-label=\{action\}\s*data-tooltip=\{label\}/);
-  assert.match(sidebar, /id="sidebar-sync-recovery-hint"/);
+  // 战报卡片只留页面工具条一个入口（评审 I6），侧栏不放；壁纸在「搜索或跳转」与设置里。
+  assert.doesNotMatch(sidebar, /shareCard|wallpaper/i);
 });
 
-test('侧栏恢复说明仍以读屏文本存在（T10.300e 的存量契约）', () => {
-  // ADR-ARCH-320：这条原本还断言四条 `.app-sidebar` / `.sidebar-tools` 的旧样式规则，
-  // 而那些类名在组件里早已不存在（守死代码）。样式断言删掉，只留下真正活着的契约：
-  // 恢复原因必须是给读屏看的文本节点，并且被输入控件的 aria-describedby 关联。
+test('云端差一步时，同一枚按钮直接去补那一步，名字说清要做什么', () => {
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(sidebar, /<span id="sidebar-sync-recovery-hint" className="sr-only">/);
-  assert.match(sidebar, /aria-describedby=\{syncRecoveryHint \? 'sidebar-sync-recovery-hint' : undefined\}/);
+  for (const key of ['recoverCheck', 'recoverSignIn', 'recoverVerify', 'now', 'busy']) {
+    assert.match(sidebar, new RegExp(`t\\('shell\\.sync\\.${key}'\\)`));
+  }
+  assert.match(sidebar, /aria-label=\{action\.label\} title=\{action\.label\} disabled=\{busy\}/);
 });
 
-test('顶栏底色：浏览器不透明，只有原生 macOS 窗口标记毛玻璃（T10.277 延续）', () => {
+test('侧栏底色：浏览器不透明，只有原生 macOS 窗口标记毛玻璃（T10.277 延续）', () => {
   const shell = readSource(path.join(process.cwd(), 'src', 'styles', 'shell.css'));
   const sidebar = readSource(path.join(process.cwd(), 'src', 'components', 'Sidebar.tsx'));
-  assert.match(shell, /\n\.app-topbar \{[^}]*background: var\(--color-bg-page\);/);
-  assert.match(shell, /\.app-topbar\[data-vibrancy="native"\] \{[^}]*background: var\(--color-bg-header\);/);
+  assert.match(shell, /\n\.app-sidebar \{[^}]*background: var\(--shell-side\);/);
+  assert.match(shell, /\.app-sidebar\[data-vibrancy="native"\] \{[^}]*background: var\(--color-bg-header\);/);
   // macOS Overlay titlebar: the brand clears the window controls.
-  assert.match(shell, /:root\[data-platform='macos'\] \.app-topbar \{[^}]*padding-left: 84px;/);
+  assert.match(shell, /:root\[data-platform='macos'\] \.app-sidebar \{[^}]*padding-top: 44px;/);
   assert.match(sidebar, /data-vibrancy=\{nativeVibrancy \? 'native' : undefined\}/);
   assert.match(sidebar, /internals\?\.metadata\?\.currentWindow\?\.label/);
 });
@@ -3743,8 +3699,6 @@ test('phone page actions do not squeeze into vertical labels beside the heading'
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const phoneBlock = tailFrom(css, '@media (max-width: 600px)');
   assert.match(phoneBlock, /\.page-heading \{[\s\S]*align-items:\s*stretch;[\s\S]*flex-direction:\s*column;/);
-  assert.match(phoneBlock, /\.dashboard-refresh-status \{[\s\S]*display:\s*flex;[\s\S]*width:\s*100%;/);
-  assert.match(phoneBlock, /\.dashboard-refresh-status \.secondary-inline \{[\s\S]*white-space:\s*nowrap;/);
 });
 
 test('phone trend comparison cards keep current values readable', () => {
@@ -4058,10 +4012,9 @@ test('cloud status is read only inside the cloud account section, remote quota r
   assert.match(quota, /'retry_quota_providers' : 'retry_local_quota_providers'/);
   assert.match(quota, /'get_quota_providers' : 'get_local_quota_providers'/);
   assert.match(sidebar, /t\('shell\.cloud\.unknown'\)/);
-  assert.match(sidebar, /t\('shell\.sync\.checkInSettings'\)/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.cloud\.unknown': '本地就绪 · 云端状态待检查'[\s\S]*'shell\.sync\.checkInSettings': '请先在设置与云端检查云端状态'/);
-  assert.match(sidebar, /onCheckCloudStatus\?: \(\) => void/);
-  assert.match(sidebar, /if \(!cloudStatusKnown && onCheckCloudStatus\)/);
+  assert.match(sidebar, /!statusKnown \? \{ label: t\('shell\.sync\.recoverCheck'\), run: onCheck \}/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'shell\.cloud\.unknown': '本地就绪 · 云端状态待检查'/);
+  assert.match(sidebar, /onCheckCloudStatus: \(\) => void/);
   assert.match(cloudSection, /t\('cloud\.status\.note'\)/);
   // 评审 I7：云端已配置时，用户走进「云端账户」这一区就读一次状态，不必再多点一下。
   // 自动读取只发生在这个分区里、每次挂载至多一次，失败不自己重试；
@@ -4851,7 +4804,8 @@ test('cache reuse needs a proven read/write split and keeps writes out', () => {
 test('year heatmap wires onSelectDate drilldown to active day cells', () => {
   let selectedDate = null;
   const currentYear = new Date().getFullYear();
-  const sampleDate = `${currentYear}-01-15`;
+  // 元旦不会是还没到的日子：写死 1 月 15 日，每年头两周都会失败。
+  const sampleDate = `${currentYear}-01-01`;
   const heatmapData = { [sampleDate]: 5000 };
 
   const markup = YearHeatmap({

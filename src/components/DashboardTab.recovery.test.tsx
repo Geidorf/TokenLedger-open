@@ -69,13 +69,14 @@ function renderDashboard(overrides: Partial<Props>) {
         quotaProviders={[]}
         quotaLoading={false}
         quotaError=""
-        quotaSyncStatus={{ enabled: false, state: 'disabled' }}
-        onQuotaSyncNow={vi.fn()}
         unsyncedRecords={0}
         onSync={vi.fn()}
-        onRefreshQuotas={vi.fn()}
+        onOpenAllowances={vi.fn()}
+        onOpenSessions={vi.fn()}
+        onRangeChange={vi.fn()}
+        onToggleTokenMode={vi.fn()}
+        timezone="Asia/Shanghai"
         onOpenQuotaSettings={vi.fn()}
-        onQuotaNotify={vi.fn()}
         refreshCompletedAt=""
         {...callbacks}
         {...overrides}

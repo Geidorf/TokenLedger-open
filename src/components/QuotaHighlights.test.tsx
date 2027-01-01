@@ -32,7 +32,7 @@ describe('首屏额度摘要', () => {
   it('只显示最紧的三个百分比窗口，详情按钮可操作', () => {
     const onOpen = show([provider([windowFixture('a', 10), windowFixture('b', 90), windowFixture('c', 70), windowFixture('d', 50)])]);
     expect(screen.getAllByText(/%$/).map(node => node.textContent)).toEqual(['10%', '30%', '50%']);
-    fireEvent.click(screen.getByRole('button', { name: /查看全部额度（4 个窗口）/ }));
+    fireEvent.click(screen.getByRole('button', { name: /查看全部 4 个额度窗口/ }));
     expect(onOpen).toHaveBeenCalledOnce();
   });
   it('不把绝对余额、非法数据、需授权和公司key窗口转为百分比', () => {
@@ -43,7 +43,7 @@ describe('首屏额度摘要', () => {
       { ...provider(), providerId: companyId, scope: 'api-organization', windows: [
         { ...w, providerId: companyId, scope: 'api-organization', windowId: 'key-daily' },
       ] }]);
-    expect(screen.queryByRole('region', { name: '首屏额度摘要' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '额度还能用多久' })).not.toBeInTheDocument();
   });
   it('来源陈旧或刷新失败都标历史值，不展示尚未发生的重置承诺', () => {
     show([{ ...provider([{ ...windowFixture('primary'), status: 'stale' }]), status: 'stale' }], true);
@@ -76,6 +76,6 @@ describe('首屏额度摘要', () => {
   it('相同provider与窗口在不同scope分别保留', () => {
     const p = provider();
     show([p, { ...p, scope: 'api-organization', windows: p.windows.map(w => ({...w, scope: 'api-organization'})) }]);
-    expect(within(screen.getByRole('region', {name:'首屏额度摘要'})).getAllByText('75%')).toHaveLength(2);
+    expect(within(screen.getByRole('region', {name:'额度还能用多久'})).getAllByText('75%')).toHaveLength(2);
   });
 });

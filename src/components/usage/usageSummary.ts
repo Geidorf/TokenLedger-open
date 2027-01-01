@@ -1,31 +1,5 @@
 import type { MessageKey } from '../../i18n';
-import type { LogHistoryItem, StatsData } from '../../types';
-import { effectiveTokens, summaryEffectiveTokens } from '../../types';
-import { provenCacheReuse } from '../../utils/cacheDisplay';
-import { projectActiveTools } from '../../utils/statsProjections';
-
-export interface UsageConclusion {
-  effectiveTokens: number;
-  /** 与上期同进度相比的有效 Token 变化；无基线时为 null。 */
-  deltaPercent: number | null;
-  deltaDirection: 'up' | 'down' | 'flat' | 'new' | null;
-  leadTool: { name: string; share: number } | null;
-  cacheReuse: number | null;
-}
-
-export function usageConclusion(stats: StatsData): UsageConclusion {
-  const effective = summaryEffectiveTokens(stats.summary);
-  const delta = stats.comparison?.delta.tokens ?? null;
-  const [lead] = projectActiveTools(stats, false);
-  const leadEffective = lead ? effectiveTokens(lead) : 0;
-  return {
-    effectiveTokens: effective,
-    deltaPercent: delta?.percent ?? null,
-    deltaDirection: delta?.direction ?? null,
-    leadTool: lead && effective > 0 ? { name: lead.name, share: leadEffective / effective } : null,
-    cacheReuse: provenCacheReuse(stats.summary),
-  };
-}
+import type { LogHistoryItem } from '../../types';
 
 /**
  * 契约 §2.5：缺失按扫描理解；未知取值照常显示该行，只标未知来源。

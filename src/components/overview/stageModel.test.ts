@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import type { StatsData } from '../../types';
+import { buildStage, selectionRows, selectionTotal, zoomBounds } from './stageModel';
+
+const tool = (name: string, extra: object) => ({ name, input: 0, output: 0, cached: 0, total: 0, cost: 0, requests: 0, ...extra });
+const month = {
+  summary: { totalTokens: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, totalCost: 0, totalRequests: 0, avgTokensPerReq: 0 },
+  tools: {
+    codex: tool('codex', { heatmapCost: { '2026-07-01': 2, '2026-07-03': 4 }, heatmapRequests: { '2026-07-01': 5 } }),
+    claude: tool('claude', { heatmapCost: { '2026-07-03': 1 }, heatmapRequests: { '2026-07-03': 7 } }),
+  },
+  models: { sonnet: tool('sonnet', { heatmap: { '2026-07-03': 30 }, heatmapCost: { '2026-07-03': 1 } }) },
+  trends: [{ date: '2026-07-01', codex: 100 }, { date: '2026-07-03', codex: 200, claude: 30 }],
+  heatmap: {},
+  history: [],
+} as unknown as StatsData;
+const now = new Date(2026, 6, 15, 14, 30);
+const build = (stats: StatsData, options: Partial<Parameters<typeof buildStage>[1]> = {}) => buildStage(stats, {
+  range: 'month', metric: 'tokens', focus: null, order: ['codex', 'claude'], now, ...options,
+});
+
+describe('buildStage', () => {
+  it('没有用量的日子也占位，这个月没到的日子标成还没到', () => {
+    const stage = build(month)!;
+    expect(stage.kind).toBe('day');
+    expect(stage.bins).toHaveLength(31);
+    expect(stage.bins[1].total).toBe(0);
+    expect(stage.bins[2]).toMatchObject({ key: '2026-07-03', values: [200, 30], total: 230, future: false });
+    expect(stage.bins[14].future).toBe(false);
+    expect(stage.bins[15].future).toBe(true);
+  });
+
+  it('费用优先用逐桶费用；没有时用各 Agent 逐日费用，不按 Token 摊派', () => {
+    expect(build(month, { metric: 'cost' })!.bins[2].values).toEqual([4, 1]);
+    const exact = { ...month, trendCosts: [{ date: '2026-07-03', codex: 9, claude: 3 }] } as StatsData;
+    expect(build(exact, { metric: 'cost' })!.bins[2].values).toEqual([9, 3]);
+  });
+
+  it('只看一个模型：用它自己的逐日数据；按小时没有它的记录，就照画全部并说明', () => {
+    const focus = { dimension: 'model', id: 'sonnet' } as const;
+    const focused = build(month, { focus })!;
+    expect(focused.focusIgnored).toBe(false);
+    expect(focused.bins[2].total).toBe(30);
+    const day = { ...month, trends: [{ date: '09:00', codex: 10 }] } as StatsData;
+    const hours = build(day, { focus, range: 'today' })!;
+    expect(hours.kind).toBe('hour');
+    expect(hours.focusIgnored).toBe(true);
+    expect(hours.bins[9].total).toBe(10);
+  });
+});
+
+describe('选中一段', () => {
+  it('合计与列表只算这一段，列表从多到少', () => {
+    const stage = build(month)!;
+    expect(selectionTotal(stage, [1, 2])).toBe(230);
+    expect(selectionRows(month, stage, [0, 2], 'agent', 'tokens')).toEqual([{ id: 'codex', value: 300 }, { id: 'claude', value: 30 }]);
+  });
+
+  it('放大只到今天为止；按小时没有更细的一层', () => {
+    const stage = build(month)!;
+    expect(zoomBounds(stage, [2, 5], '2026-07-15')).toEqual({ start: '2026-07-03', end: '2026-07-06' });
+    expect(zoomBounds(stage, [12, 20], '2026-07-15')).toEqual({ start: '2026-07-13', end: '2026-07-15' });
+    const hours = build({ ...month, trends: [{ date: '09:00', codex: 10 }] } as StatsData, { range: 'today' })!;
+    expect(zoomBounds(hours, [1, 2], '2026-07-15')).toBeNull();
+  });
+});

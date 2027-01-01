@@ -495,7 +495,6 @@
 /* How far a held control gives way (the base rule in index.css does the rest):
    small targets more, wide ones less, everything else the default step. */
 .mw-icon-btn,
-.topbar-icon-btn,
 .toast-dismiss,
 .wl-icon-btn,
 .modal-close,
@@ -506,7 +505,6 @@
   --press-scale: var(--press-scale-icon);
 }
 
-.tool-chip,
 .anomaly-item-card,
 .metric-trend-link,
 .mw-preset,

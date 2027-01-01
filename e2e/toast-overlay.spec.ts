@@ -21,7 +21,7 @@ for (const width of [640, 1280]) {
   test(`${width}px：提示不推动内容，且留在窗口内`, async ({ page, ipc }) => {
     await page.setViewportSize({ width, height: 860 });
     await openPage(page, 'dashboard');
-    await expect(page.locator('.metric-card').first()).toBeVisible();
+    await expect(page.getByTestId('overview-total')).toBeVisible();
     await expect(page.locator('.toast-region')).toHaveAttribute('aria-live', 'polite');
     await expectContentStays(page, () => ipc.emit('wallpaper-updated'));
     await expect(page.locator('.toast-region')).toHaveAttribute('data-edge', 'bottom');
@@ -34,17 +34,17 @@ for (const width of [640, 1280]) {
 
 test('刚按下的控件在右下角时，提示换到上方，不盖住它', async ({ page, ipc }) => {
   await openPage(page, 'dashboard');
-  // 取概览右缘的「数据来源」说明按钮：压矮窗口后它正好落在提示平时停靠的位置。
-  const scan = page.getByRole('main').getByRole('button', { name: '看板数据来源与快照' });
-  await expect(scan).toBeVisible();
+  // 取概览右缘的「全部额度」按钮：压矮窗口后它正好落在提示平时停靠的位置。
+  const opener = page.getByRole('button', { name: /^查看全部 \d+ 个额度窗口/ });
+  await expect(opener).toBeVisible();
   // 把窗口压矮，让这个右侧按钮正好落在提示平时停靠的位置。
-  const { y, height } = await boxOf(scan);
+  const { y, height } = await boxOf(opener);
   await page.setViewportSize({ width: 1280, height: Math.ceil(y + height + 30) });
-  await scan.evaluate((node) => node.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  await opener.evaluate((node) => node.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
   await expectContentStays(page, () => ipc.emit('wallpaper-updated'));
   await expect(page.locator('.toast-region')).toHaveAttribute('data-edge', 'top');
   const toast = await boxOf(page.locator('.toast'));
-  const control = await boxOf(scan);
+  const control = await boxOf(opener);
   expect(toast.y + toast.height).toBeLessThanOrEqual(control.y);
 });
 

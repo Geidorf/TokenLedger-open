@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { AppHeader, formatHeaderFreshnessLabel } from './AppHeader';
+import { AppHeader } from './AppHeader';
+import { DataFreshness, formatHeaderFreshnessLabel } from './DataFreshness';
 import { UsageToolbar } from './usage/UsageToolbar';
 import type { CustomDateRange, DataScope, RangeKey, Tab } from '../types';
 
@@ -61,15 +62,17 @@ function renderHeader({
       onCloudScope={vi.fn()}
       themeMode="auto"
       onThemeChange={onThemeChange}
-      dataStatus={{
+      onTabChange={vi.fn()}
+    />
+    {/* 数据有多新写在侧栏底部；与页头同一份数据，这里一起渲染。 */}
+    <DataFreshness dataScope={now.dataScope} dataStatus={{
         loading: now.loading,
         stale,
         lastRefreshedAt: now.lastRefreshedAt,
         unsyncedRecords,
         cloudCapabilityVerified: true,
         cloudFirstSyncCompleted: true,
-      }}
-    />
+    }} />
     {afterHeader}
     {activeTab !== 'settings' && <UsageToolbar
       variant="overview"
@@ -80,8 +83,6 @@ function renderHeader({
       deviceFilter="all_cloud"
       deviceList={[]}
       onDeviceFilterChange={vi.fn()}
-      showTotalTokens={false}
-      onToggleTokenMode={vi.fn()}
       onOpenShareCard={vi.fn()}
       now={clock}
     />}
@@ -105,31 +106,23 @@ describe('AppHeader', () => {
     }
   });
 
-  it('用量四个子页顶栏元素相同，只有面包屑的子页名不同（T10.276、U-101）', () => {
-    const crumbs: Record<string, string> = { dashboard: '概览', logs: '明细', behavior: '会话', allowances: '额度' };
-    const markup = (['dashboard', 'logs', 'behavior', 'allowances'] as Tab[]).map((activeTab) => {
-      renderHeader({ activeTab, loading: true });
-      const header = document.querySelector('header');
+  it('概览与额度写页名，账目的三页用分段；页名只给视觉，内容区已用同名作可访问名称', () => {
+    for (const [activeTab, name] of [['dashboard', '概览'], ['allowances', '额度']] as const) {
+      renderHeader({ activeTab });
+      const header = document.querySelector('header')!;
       expect(header).toHaveAttribute('data-surface', 'usage');
-      const title = header!.querySelector('.toolbar-title');
-      expect(title).toHaveTextContent(`用量 · ${crumbs[activeTab]}`);
-      // 子页名只给视觉：内容区已用同名作可访问名称，读屏不重复朗读。
-      expect(title!.querySelector('.toolbar-title-crumb')).toHaveAttribute('aria-hidden', 'true');
-      expect(screen.getByRole('status')).toHaveTextContent('本机数据');
-      expect(screen.getByRole('group', { name: '数据范围' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '主题：自动' })).toBeInTheDocument();
-      const html = header!.outerHTML.replace(`</span>${crumbs[activeTab]}</span>`, '</span>CRUMB</span>');
+      expect(header.querySelector('.toolbar-title')).toHaveTextContent(name);
+      expect(header.querySelector('.toolbar-title')).toHaveAttribute('aria-hidden', 'true');
+      expect(within(header).queryByRole('navigation')).not.toBeInTheDocument();
       cleanup();
-      return html;
-    });
-    expect(markup[0]).toContain('CRUMB');
-    for (const html of markup.slice(1)) expect(html).toBe(markup[0]);
-  });
-
-  it('非用量页的标题不带面包屑', () => {
-    renderHeader({ activeTab: 'settings' });
-    expect(document.querySelector('.toolbar-title')).toHaveTextContent(/^设置与云端$/);
-    expect(document.querySelector('.toolbar-title-crumb')).toBeNull();
+    }
+    for (const activeTab of ['logs', 'behavior', 'reports'] as const) {
+      renderHeader({ activeTab });
+      const header = document.querySelector('header')!;
+      expect(within(header).getByRole('navigation', { name: '账目子页' })).toBeInTheDocument();
+      expect(header.querySelector('.toolbar-title')).toBeNull();
+      cleanup();
+    }
   });
 
   it('主题菜单随焦点离开关闭，内部切换焦点不关闭', async () => {
@@ -239,7 +232,7 @@ describe('AppHeader', () => {
     apply.focus();
     fireEvent.keyDown(apply, { key: 'Tab' });
     expect(screen.queryByRole('dialog', { name: '自定义日期范围' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '概览有效' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '往前一段' })).toHaveFocus();
   });
 
   it('exposes the data freshness status and an explicit theme menu', () => {
@@ -301,24 +294,12 @@ describe('AppHeader', () => {
     expect(formatHeaderFreshnessLabel('cloud', null, null)).toBe('数据时间未知');
   });
 
-  it('副标题只留标题给不出的信息：登录后的邮箱保留，看板的自我描述删掉', () => {
-    renderHeader({ activeTab: 'dashboard' });
-    // 数据范围分段控件已经说了本机/云端，副标题再写一句「仅此电脑的使用记录」
-    // 只是把它换句话重复。登录邮箱是标题里没有的，留下。
-    expect(screen.getByText('用量')).toHaveClass('toolbar-title-parent');
-    expect(screen.queryByText('仅此电脑的使用记录')).not.toBeInTheDocument();
-    expect(screen.getByText('user@example.invalid')).toBeInTheDocument();
-  });
-
   it('switches the shell to a settings context and removes dashboard-only controls', () => {
     renderHeader({ activeTab: 'settings' });
 
     expect(screen.getByText('设置与云端')).toBeInTheDocument();
-    // T10.126：副标题「连接、额度、壁纸与数据管理」和页内「系统设置 / 常用偏好、账户与
-    // 数据管理。」把同一件事写了四行；数据新鲜度胶囊说的是看板读到的那份数据，设置页没有这回事。
     expect(screen.queryByText('连接、额度、壁纸与数据管理')).not.toBeInTheDocument();
     expect(document.querySelector('.toolbar-subtitle')).toBeNull();
-    expect(document.querySelector('.toolbar-health')).toBeNull();
     expect(screen.queryByRole('group', { name: '数据范围' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '统计时间范围' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '生成并分享数据战报图片' })).not.toBeInTheDocument();
@@ -515,47 +496,23 @@ describe('用量页头二级分段', () => {
     onCloudScope: vi.fn(),
     themeMode: 'auto' as const,
     onThemeChange: vi.fn(),
-    dataStatus: { loading: false, stale: false, lastRefreshedAt: null, unsyncedRecords: 0, cloudCapabilityVerified: true, cloudFirstSyncCompleted: true },
+    onTabChange: vi.fn(),
   };
 
-  it('模型接入开启时列出概览、明细、会话、额度、报告，标出当前子页，点击切到对应 Tab', () => {
+  it('账目分段列出明细、会话、报告，标出当前页，点击切到对应 Tab', () => {
     const onTabChange = vi.fn();
     render(<AppHeader {...props} activeTab="behavior" onTabChange={onTabChange} />);
-    const nav = screen.getByRole('navigation', { name: '用量子页' });
-    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual(['概览', '明细', '会话', '额度', '报告']);
+    const nav = screen.getByRole('navigation', { name: '账目子页' });
+    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual(['明细', '会话', '报告']);
     expect(within(nav).getByRole('button', { name: '会话' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(within(nav).getByRole('button', { name: '明细' }));
     expect(onTabChange).toHaveBeenCalledWith('logs');
-    fireEvent.click(within(nav).getByRole('button', { name: '额度' }));
-    expect(onTabChange).toHaveBeenLastCalledWith('allowances');
-    fireEvent.click(within(nav).getByRole('button', { name: '报告' }));
-    expect(onTabChange).toHaveBeenLastCalledWith('reports');
-  });
-
-  // 二级分段始终渲染：关闭总开关时它只是「用量子页」的导航，不需要为它让位。
-  it('用量子页分段始终渲染，与模型接入总开关无关', () => {
-    render(<AppHeader {...props} activeTab="behavior" onTabChange={vi.fn()} />);
-    const nav = screen.getByRole('navigation', { name: '用量子页' });
-    expect(within(nav).getAllByRole('button').map((button) => button.textContent))
-      .toEqual(['概览', '明细', '会话', '额度', '报告']);
-    expect(within(nav).getByRole('button', { name: '会话' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('设置页没有用量分段，仍显示页名', () => {
     render(<AppHeader {...props} activeTab="settings" onTabChange={vi.fn()} />);
-    expect(screen.queryByRole('navigation', { name: '用量子页' })).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.getByText('设置与云端')).toBeInTheDocument();
-  });
-  it('设置页的「用量」回程只在传入时出现（顶栏没有一级分段时由 App 传入，评审 I1）', () => {
-    const onBackToUsage = vi.fn();
-    const { rerender } = render(<AppHeader {...props} activeTab="settings" onTabChange={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: '用量' })).toBeNull();
-    rerender(<AppHeader {...props} activeTab="settings" onTabChange={vi.fn()} onBackToUsage={onBackToUsage} />);
-    fireEvent.click(screen.getByRole('button', { name: '用量' }));
-    expect(onBackToUsage).toHaveBeenCalledOnce();
-    // 用量页自己有子页分段，不需要回程。
-    rerender(<AppHeader {...props} activeTab="dashboard" onTabChange={vi.fn()} onBackToUsage={onBackToUsage} />);
-    expect(screen.queryByRole('button', { name: '用量' })).toBeNull();
   });
 
   it('数据范围与主题的收纳按钮：说明当前范围，展开后点外面或按 Esc 收起并还焦点；设置页没有（评审 V3）', async () => {

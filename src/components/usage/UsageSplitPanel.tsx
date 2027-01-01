@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react';
-import { Layers, LayoutDashboard, X } from 'lucide-react';
+import { LayoutDashboard, X } from 'lucide-react';
 import type { EntityKind, StatsData } from '../../types';
 import { useSegmentedIndicator } from '../../hooks/useSegmentedIndicator';
 import { formatCacheReuse, formatEstimatedUsd, formatNum, formatSharePercent, formatTokens } from '../../utils/format';
@@ -23,14 +23,18 @@ import { toolDisplayName } from '../../utils/toolDisplayName';
 export interface UsageSplitPanelProps {
   stats: StatsData;
   dimension: SplitDimension;
+  /** 跟着上面的图走：图看费用，这里也按费用排。 */
   metric: SplitMetric;
   focus: SplitFocus | null;
+  /** 图上选中了一段：每一项在这段里的量；`null` 是这一维度没有逐段的数据；不传是没有选中。 */
+  selectionRows?: readonly { id: string; value: number }[] | null;
+  /** Agent 在全页统一的颜色：横条与图里的柱子同色，列表就是图例。 */
+  colors?: ReadonlyMap<string, string>;
+  /** 鼠标停在某个 Agent 上：图里只亮它。 */
+  onHover?: (id: string | null) => void;
   /** 设备维度只在云端汇总、未按设备筛选且不止一台设备时可用（与原设备分布同一规则）。 */
   deviceAvailable: boolean;
-  /** 跟随概览的 Token 口径：含缓存时 Token 指标加上缓存读写。 */
-  showTotalTokens?: boolean;
   onDimensionChange: (dimension: SplitDimension) => void;
-  onMetricChange: (metric: SplitMetric) => void;
   onFocusChange: (focus: SplitFocus | null) => void;
   /** Agent 与模型行旁的「看板」入口，打开原有专属看板。 */
   onOpenEntity?: (kind: EntityKind, id: string) => void;
@@ -64,18 +68,18 @@ export function UsageSplitPanel({
   dimension,
   metric,
   focus,
+  selectionRows,
+  colors,
+  onHover,
   deviceAvailable,
-  showTotalTokens = false,
   onDimensionChange,
-  onMetricChange,
   onFocusChange,
   onOpenEntity,
 }: UsageSplitPanelProps) {
   useLang();
   const titleId = useId();
   const dimensionRef = useSegmentedIndicator<HTMLDivElement>();
-  const metricRef = useSegmentedIndicator<HTMLDivElement>();
-  const result = splitUsage(stats, dimension, metric, focus, showTotalTokens);
+  const result = splitUsage(stats, dimension, metric, focus);
   const accountAvailable = accountSplitAvailable(stats);
   const shownMetric = result.metrics.includes(metric) ? metric : 'tokens';
   const crossFocus = focus && focus.dimension !== dimension ? focus : null;
@@ -84,23 +88,20 @@ export function UsageSplitPanel({
     if (id === 'account') return accountAvailable || dimension === 'account';
     return true;
   });
-  const unavailableDimensions = SPLIT_DIMENSIONS.filter(({ id }) => {
-    if (id === 'device') return !deviceAvailable && dimension !== 'device';
-    if (id === 'account') return !accountAvailable && dimension !== 'account';
-    return false;
-  });
+  const selectionTotal = selectionRows?.reduce((sum, row) => sum + row.value, 0) ?? 0;
+  const rows = selectionRows
+    ? [...selectionRows].sort((a, b) => b.value - a.value || a.id.localeCompare(b.id))
+      .map((row) => ({ ...row, share: selectionTotal > 0 ? row.value / selectionTotal : 0, cacheHit: null }))
+    : result.rows;
+  // 横条跟最大的一项比，差别看得清；占比写在旁边。
+  const top = Math.max(0, ...rows.map((row) => row.share ?? 0));
   // 换维度、换指标时行连同它的横条一起滑到新名次，行数变了下面的卡片跟着移。
   const listRef = useRef<HTMLOListElement>(null);
-  useMovedItems(listRef, result.rows.map((row) => row.id).join('|'), { follow: true });
-  const unavailableDimensionSummary = unavailableDimensions
-    .map(({ id }) => UNAVAILABLE_TITLE[id])
-    .filter((text): text is string => Boolean(text));
-
+  useMovedItems(listRef, rows.map((row) => row.id).join('|'), { follow: true });
   return (
     <section className="panel usage-split" aria-labelledby={titleId}>
       <div className="usage-split-head">
         <div className="panel-title" id={titleId}>
-          <span className="panel-icon tone-primary" aria-hidden="true"><Layers className="h-4 w-4" /></span>
           {t('split.title')}
         </div>
         <div ref={dimensionRef} className="segmented tl-seg" role="group" aria-label={t('split.dimAria')}>
@@ -121,27 +122,9 @@ export function UsageSplitPanel({
             );
           })}
         </div>
-        <div ref={metricRef} className="segmented tl-seg" role="group" aria-label={t('split.metricAria')}>
-          {SPLIT_METRICS.map(({ id, label }) => {
-            const available = result.metrics.includes(id);
-            return (
-              <button
-                key={id}
-                type="button"
-                className={shownMetric === id ? 'active' : ''}
-                aria-pressed={shownMetric === id}
-                disabled={!available}
-                title={available ? t('split.sortBy', { label }) : t('split.crossOnlyTokens')}
-                onClick={() => onMetricChange(id)}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
-      <Disclosure open={focus !== null}>{() => focus && (
+      <Disclosure open={focus !== null && focus.dimension !== dimension}>{() => focus && (
         <div className="usage-split-focus" role="status">
           <span>{t('split.focusOnly', { dim: DIMENSION_LABEL[focus.dimension] })} <b>{splitRowLabel(focus.dimension, focus.id)}</b></span>
           <button type="button" className="usage-btn" onClick={() => onFocusChange(null)}>
@@ -157,17 +140,12 @@ export function UsageSplitPanel({
       <DisclosureNote className="usage-split-note">
         {crossFocus && !result.focusIgnored && t('split.crossNote', { id: splitRowLabel(crossFocus.dimension, crossFocus.id), dim: DIMENSION_LABEL[dimension] })}
       </DisclosureNote>
-      {unavailableDimensionSummary.length > 0 && (
-        <p className="usage-split-note usage-split-availability">
-          {unavailableDimensionSummary.join(' · ')}
-        </p>
-      )}
-
-      {result.rows.length === 0 ? (
+      <DisclosureNote className="usage-split-note">{selectionRows === null && t('split.selectionNote', { dim: DIMENSION_LABEL[dimension] })}</DisclosureNote>
+      {rows.length === 0 ? (
         <p className="usage-split-note">{t('split.empty')}</p>
       ) : (
         <ol ref={listRef} className="usage-split-list" aria-label={t('split.listAria', { dim: DIMENSION_LABEL[dimension], metric: SPLIT_METRICS.find((m) => m.id === shownMetric)!.label })}>
-          {result.rows.map((row) => {
+          {rows.map((row) => {
             const selected = focus?.dimension === dimension && focus.id === row.id;
             const label = splitRowLabel(dimension, row.id);
             const details = [
@@ -176,7 +154,13 @@ export function UsageSplitPanel({
               row.cacheHit !== null ? t('split.cacheHit', { pct: formatCacheReuse(row.cacheHit) }) : '',
             ].filter(Boolean).join(' · ');
             return (
-              <li key={row.id} className="usage-split-row">
+              <li
+                key={row.id}
+                className="usage-split-row"
+                data-dimmed={(focus?.dimension === dimension && !selected) || undefined}
+                onPointerEnter={dimension === 'agent' ? () => onHover?.(row.id) : undefined}
+                onPointerLeave={dimension === 'agent' ? () => onHover?.(null) : undefined}
+              >
                 <button
                   type="button"
                   className="usage-split-pick"
@@ -188,7 +172,7 @@ export function UsageSplitPanel({
                     {(dimension === 'agent' || dimension === 'model') && <BrandIcon name={row.id} size={15} />}
                     <span>{label}</span>
                   </span>
-                  <Meter className="usage-split-bar" percent={(row.share ?? 0) * 100} aria-hidden="true" />
+                  <Meter className="usage-split-bar" percent={top > 0 ? (row.share ?? 0) / top * 100 : 0} fill={dimension === 'agent' ? colors?.get(row.id.toLowerCase()) : undefined} aria-hidden="true" />
                   <span className="usage-split-value">
                     <b>{formatMetric(shownMetric, row.value)}</b>
                     {details && <small>{details}</small>}

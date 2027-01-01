@@ -519,8 +519,6 @@ describe('Empirical Stress Test: DashboardTab Zero-Data Diagnostics & Actions', 
         quotaProviders={[]}
         quotaLoading={false}
         quotaError=""
-        quotaSyncStatus={{ enabled: true, state: 'active' }}
-        onQuotaSyncNow={vi.fn()}
         unsyncedRecords={0}
         onScan={onScan}
         onSync={vi.fn()}
@@ -528,9 +526,12 @@ describe('Empirical Stress Test: DashboardTab Zero-Data Diagnostics & Actions', 
         onRetryStats={vi.fn()}
         onRelogin={vi.fn()}
         onViewLocal={vi.fn()}
-        onRefreshQuotas={vi.fn()}
+        onOpenAllowances={vi.fn()}
+        onOpenSessions={vi.fn()}
+        onRangeChange={vi.fn()}
+        onToggleTokenMode={vi.fn()}
+        timezone="Asia/Shanghai"
         onOpenQuotaSettings={onOpenQuotaSettings}
-        onQuotaNotify={vi.fn()}
         refreshCompletedAt=""
       />,
     );
@@ -578,8 +579,6 @@ describe('Empirical Stress Test: DashboardTab Zero-Data Diagnostics & Actions', 
         quotaProviders={[]}
         quotaLoading={false}
         quotaError=""
-        quotaSyncStatus={{ enabled: true, state: 'active' }}
-        onQuotaSyncNow={vi.fn()}
         unsyncedRecords={0}
         onScan={vi.fn()}
         onSync={vi.fn()}
@@ -587,9 +586,12 @@ describe('Empirical Stress Test: DashboardTab Zero-Data Diagnostics & Actions', 
         onRetryStats={vi.fn()}
         onRelogin={vi.fn()}
         onViewLocal={vi.fn()}
-        onRefreshQuotas={vi.fn()}
+        onOpenAllowances={vi.fn()}
+        onOpenSessions={vi.fn()}
+        onRangeChange={vi.fn()}
+        onToggleTokenMode={vi.fn()}
+        timezone="Asia/Shanghai"
         onOpenQuotaSettings={vi.fn()}
-        onQuotaNotify={vi.fn()}
         refreshCompletedAt=""
       />,
     );
@@ -616,8 +618,6 @@ describe('Empirical Stress Test: DashboardTab Zero-Data Diagnostics & Actions', 
         quotaProviders={[]}
         quotaLoading={false}
         quotaError=""
-        quotaSyncStatus={{ enabled: true, state: 'active' }}
-        onQuotaSyncNow={vi.fn()}
         unsyncedRecords={0}
         onScan={vi.fn()}
         onSync={vi.fn()}
@@ -625,9 +625,12 @@ describe('Empirical Stress Test: DashboardTab Zero-Data Diagnostics & Actions', 
         onRetryStats={vi.fn()}
         onRelogin={vi.fn()}
         onViewLocal={vi.fn()}
-        onRefreshQuotas={vi.fn()}
+        onOpenAllowances={vi.fn()}
+        onOpenSessions={vi.fn()}
+        onRangeChange={vi.fn()}
+        onToggleTokenMode={vi.fn()}
+        timezone="Asia/Shanghai"
         onOpenQuotaSettings={vi.fn()}
-        onQuotaNotify={vi.fn()}
         refreshCompletedAt=""
       />,
     );

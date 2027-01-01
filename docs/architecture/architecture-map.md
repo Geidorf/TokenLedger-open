@@ -83,7 +83,8 @@
 | 缓存展示（拆分判定、明细指标、净节省格式化） | `src/utils/cacheDisplay.ts` | 单一模块，不再拆出单函数文件 |
 | 图表主题与配色 | `src/utils/chartTheme.ts` + `src/styles/tokens.css` 语义令牌 | 悬浮提示一律用 `getChartTooltip`，内容排版在 `src/styles/chartTooltip.css`，不写 `style="…"` |
 | 全局样式表的层叠顺序 | `src/styles/app.css`（唯一入口，`main.tsx` 只引它） | 组件私有 CSS 仍随组件 import，不参与全局层叠竞争 |
-| 概览卡片栅栏 | `src/styles/dashboardLayout.css`（`.dashboard-layout*`） | 旧的 `.dashboard-grid`/`.chart-panel` 已删除，守卫断言的是这份 |
+| 概览的排布与主图 | `src/components/overview/`（`OverviewStage`、`stageModel`、`stageChart`、`MoreAnalysis`，样式 `overview.css`） | 顺序固定，没有布局存储；主图是手写 SVG，不经图表库 |
+| 页面、设置分区与动作的搜索目录 | `src/components/appCommands.ts` | 「搜索或跳转」只读这一份；新页面、新动作加在这里 |
 | 特性样式（含断点规则） | 由渲染它的组件 import 对应 `src/styles/<feature>.css` | 例：`modelCostDistribution.css`、`shareCardModal.css`、`quotaHighlights.css`；断点内同类规则要跟着一起搬 |
 | 跨特性无障碍不变量（44px 触控下限） | `src/index.css` 的选择器组 | 特性类名出现在这里是对的，别按类拆散 |
 | 主题身份与状态机 | `ThemeMode` / `EffectiveTheme` 在 `src/types.ts`，状态机在 `src/hooks/useTheme.ts` | 挂件窗口（`data-widget-window`）只认自己的主题设置：`rememberedWidgetTheme` / `rememberWidgetTheme`（`src/utils/widgetConfig.ts`）记住上次的，`index.html` 开屏脚本读同一个键 |
