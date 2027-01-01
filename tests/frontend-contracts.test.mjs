@@ -4856,6 +4856,8 @@ test('year heatmap wires onSelectDate drilldown to active day cells', () => {
 
   const markup = YearHeatmap({
     heatmap: heatmapData,
+    // 钉住「今天」：否则每年 1 月 1 日到 14 日样例还是未来日期，不会出现下钻按钮。
+    today: `${currentYear}-06-30`,
     onSelectDate: (date) => { selectedDate = date; },
   });
 

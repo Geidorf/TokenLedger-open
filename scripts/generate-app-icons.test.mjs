@@ -73,13 +73,17 @@ function resolveTauriScript() {
 
 test('唯一 SVG 源提供路径、线宽、尺寸并满足 Android 圆形安全区', () => {
   const mark = parseMark(readFileSync(SOURCE, 'utf8'));
-  assert.equal(mark.path, 'M5.5 5.5H18.5 M12 5.5V12 M5.5 12V18.5H18.5 M18.25 12H18.5');
-  assert.equal(mark.strokeWidth, 3.2);
+  assert.equal(mark.path, 'M4 5.4H5.2C7.41 5.4 9.2 7.19 9.2 9.4V18.8 M20 5.4H18.8C16.59 5.4 14.8 7.19 14.8 9.4V18.8');
+  assert.equal(mark.strokeWidth, 4.2);
   assert.equal(mark.size, 24);
   assert.ok(mark.inkRadius <= ANDROID_SAFE_RADIUS);
-  assert.ok(Math.abs(mark.inkRadius - 31.30) < 0.01);
+  assert.ok(Math.abs(mark.inkRadius - 26.19) < 0.01);
   assert.throws(
     () => parseMark('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M0 0H24V24"/></svg>'),
+    /超出 Android 圆形安全区/,
+  );
+  assert.throws(
+    () => parseMark('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12C-8 12 12 32 12 12"/></svg>'),
     /超出 Android 圆形安全区/,
   );
   assert.throws(

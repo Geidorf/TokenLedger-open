@@ -6,7 +6,7 @@ export function TokenLedgerIcon({ className = 'h-4 w-4', ...props }: SVGProps<SV
     <svg
       viewBox={`0 0 ${TOKEN_LEDGER_SIZE} ${TOKEN_LEDGER_SIZE}`}
       fill="none"
-      color="var(--color-primary, currentColor)"
+      color="var(--color-text-primary, currentColor)"
       stroke="currentColor"
       strokeWidth={TOKEN_LEDGER_STROKE_WIDTH}
       strokeLinecap="round"
