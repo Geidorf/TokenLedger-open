@@ -170,6 +170,22 @@ export interface ProbeResult {
   error: string | null;
 }
 
+export interface ModelSpeed {
+  provider: string;
+  model: string;
+  replies: number;
+  /** 输出 Token ÷ 整次耗时，含等首字的时间，与用量页同一口径。 */
+  outputTps: number;
+  /** 首字等待的中位数；没有流式回复时为 null。 */
+  firstTokenMs: number | null;
+}
+
+export interface SpeedReport {
+  windowDays: number;
+  minReplies: number;
+  models: ModelSpeed[];
+}
+
 export interface HealthReport {
   generatedAt: string;
   windowHours: number;

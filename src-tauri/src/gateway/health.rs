@@ -172,7 +172,7 @@ pub(super) fn is_local(code: &str) -> bool {
 }
 
 /// Nearest-rank percentile of an ascending slice.
-fn percentile(sorted: &[u64], pct: u64) -> Option<u64> {
+pub(super) fn percentile(sorted: &[u64], pct: u64) -> Option<u64> {
     if sorted.is_empty() {
         return None;
     }

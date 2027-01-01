@@ -30,6 +30,7 @@
     "allow-gateway-recent-route-decisions",
     "allow-gateway-routing-cooldowns",
     "allow-gateway-provider-health",
+    "allow-gateway-model-speed",
     "allow-gateway-set-health-probe",
     "allow-gateway-probe-providers",
     "allow-gateway-request-log",

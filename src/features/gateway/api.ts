@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppSettings } from '../../types';
-import type { AgentApplyResult, AgentInspection, AgentPreview, AgentRestoreResult, CodexInspection, CoolingMember, GatewayPortChange, GatewayStatus, HealthReport, LedgerRecord, ProbeSettings, ProviderRecord, ProviderView, RequestLogPage, RequestLogQuery, RouteDecision, RoutingGroup } from './types';
+import type { AgentApplyResult, AgentInspection, AgentPreview, AgentRestoreResult, CodexInspection, CoolingMember, GatewayPortChange, GatewayStatus, HealthReport, LedgerRecord, ProbeSettings, ProviderRecord, ProviderView, RequestLogPage, RequestLogQuery, RouteDecision, RoutingGroup, SpeedReport } from './types';
 
 export const gatewayStatus = () => invoke<GatewayStatus>('gateway_status');
 
@@ -53,6 +53,7 @@ export const upsertRoutingGroup = (group: RoutingGroup) =>
 
 export const deleteRoutingGroup = (id: string) => invoke<RoutingGroup[]>('gateway_delete_routing_group', { id });
 
+export const modelSpeed = () => invoke<SpeedReport>('gateway_model_speed');
 export const providerHealth = () => invoke<HealthReport>('gateway_provider_health');
 
 export const setHealthProbe = (settings: ProbeSettings) =>

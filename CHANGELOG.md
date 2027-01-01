@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Usage › Reports has a yearly report: a year in review with monthly bars, the whole-year calendar, active days, the longest streak and the top agents, models and sessions, compared with the year before. It opens on last year in January and on this year afterwards, exports to HTML and PDF, and shares through the existing five poster designs, titled with the year.
+- The Gateway page ranks how fast each model has answered over the last seven days, by output speed or by the wait for the first token. It reads only the gateway's own local records.
 
 ### Changed
 
