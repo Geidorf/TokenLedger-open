@@ -2,6 +2,7 @@
 //! protocol, so they must match it exactly; they are put together here and
 //! nowhere else.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, FixedOffset};
@@ -32,8 +33,42 @@ pub const USAGE_FILE_EXT: &str = concat!(".", app!(), "-usage");
 pub const LOCAL_COMPUTER_FILE: &str = "usage-computer.json";
 /// The peer's local cache of the usage it fetched from other computers.
 pub const SHARED_USAGE_CACHE: &str = "usage-others";
+/// The folder beside `usage.jsonl` where the peer moves its older lines.
+const USAGE_ARCHIVE_FOLDER: &str = "usage-archive";
 
 const USAGE_LEDGER_FILE: &str = "usage.jsonl";
+
+/// The older parts of the ledger at `ledger`, oldest first. Past a size the
+/// peer renames `usage.jsonl` to `usage-archive/usage-000001.jsonl` and then
+/// packs it to `.jsonl.gz`; while both are there they hold the same lines, and
+/// the plain one is taken.
+pub(crate) fn usage_archive_parts(ledger: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let dir = ledger.with_file_name(USAGE_ARCHIVE_FOLDER);
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut parts = BTreeMap::new();
+    for entry in entries {
+        let name = entry?.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some(rest) = name.strip_prefix("usage-") else {
+            continue;
+        };
+        let plain = rest.strip_suffix(".jsonl");
+        let Some(number) = plain.or_else(|| rest.strip_suffix(".jsonl.gz")) else {
+            continue;
+        };
+        if number.len() != 6 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+            continue;
+        }
+        if plain.is_some() || !parts.contains_key(number) {
+            parts.insert(number.to_string(), dir.join(name));
+        }
+    }
+    Ok(parts.into_values().collect())
+}
 
 fn has_marker_files(dir: &Path) -> bool {
     [USAGE_LEDGER_FILE, SHARED_USAGE_CACHE, LOCAL_COMPUTER_FILE]

@@ -4850,12 +4850,13 @@ test('cache reuse needs a proven read/write split and keeps writes out', () => {
 
 test('year heatmap wires onSelectDate drilldown to active day cells', () => {
   let selectedDate = null;
-  const currentYear = new Date().getFullYear();
-  const sampleDate = `${currentYear}-01-15`;
+  // 固定今天：跟着系统日期走的话，每年 1 月 15 日之前样例日期还没到，格子不可点。
+  const sampleDate = '2026-01-15';
   const heatmapData = { [sampleDate]: 5000 };
 
   const markup = YearHeatmap({
     heatmap: heatmapData,
+    today: '2026-06-30',
     onSelectDate: (date) => { selectedDate = date; },
   });
 

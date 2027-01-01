@@ -2,7 +2,8 @@
 //! (dashboard-stats-v2 §2.5).
 //!
 //! The external ledger appends one JSON line per call it serves to
-//! `usage.jsonl` in its config folder. The user can import that file once, and
+//! `usage.jsonl` in its config folder, and moves older lines into numbered
+//! parts under `usage-archive/`; all of them are read. The user can import that file once, and
 //! again whenever they like: TokenLedger reads it read-only, keeps the counted
 //! fields of each call in its own `imports/external-ledger-usage-v1.jsonl`
 //! beside the database, and merges those rows into stats through the gateway
@@ -16,12 +17,13 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use chrono::{DateTime, Utc};
+use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -38,7 +40,7 @@ use crate::{cache, db};
 const SOURCE_FILE: &str = "usage.jsonl";
 /// A line longer than this is not a usage record (bodies are never in it).
 const MAX_LINE_BYTES: usize = 256 * 1024;
-/// Non-empty lines read from one file; past this the file is refused rather
+/// Non-empty lines read in one import; past this it is refused rather
 /// than imported in part, so a runaway file can't exhaust memory.
 const MAX_LINES: usize = 2_000_000;
 
@@ -133,62 +135,98 @@ fn read_line_capped(reader: &mut impl BufRead, buffer: &mut Vec<u8>) -> std::io:
     }
 }
 
-/// Reads the source `usage.jsonl`; a line that doesn't parse is counted and
-/// skipped, as the source ledger itself does.
-fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts), String> {
-    let file = fs::File::open(path).map_err(|error| {
-        msg!(
-            "读取外部账本用量文件失败：{error}",
-            "Could not read the external ledger’s usage file: {error}"
-        )
-    })?;
-    let mut reader = BufReader::new(file);
-    let mut counts = ParseCounts::default();
-    let mut calls = Vec::new();
-    let mut seen = BTreeSet::new();
-    let mut buffer = Vec::new();
-    loop {
-        buffer.clear();
-        let read = read_line_capped(&mut reader, &mut buffer).map_err(|error| {
-            msg!(
-                "读取外部账本用量文件失败：{error}",
-                "Could not read the external ledger’s usage file: {error}"
-            )
-        })?;
-        if read == 0 {
-            break;
+fn read_error(error: std::io::Error) -> String {
+    msg!(
+        "读取外部账本用量文件失败：{error}",
+        "Could not read the external ledger’s usage file: {error}"
+    )
+}
+
+/// Opens an archived part. The plain file may have been packed since it was
+/// listed, in which case its packed copy is there.
+fn open_part(path: &Path) -> std::io::Result<Box<dyn Read>> {
+    let packed = |path: &Path| -> std::io::Result<Box<dyn Read>> {
+        Ok(Box::new(GzDecoder::new(fs::File::open(path)?)))
+    };
+    if path.extension().is_some_and(|extension| extension == "gz") {
+        return packed(path);
+    }
+    match fs::File::open(path) {
+        Ok(file) => Ok(Box::new(file)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            packed(&path.with_extension("jsonl.gz"))
         }
-        let line = String::from_utf8_lossy(&buffer);
-        let line = line.trim().trim_start_matches('\u{feff}');
-        if line.is_empty() {
-            continue;
-        }
-        counts.lines += 1;
-        if counts.lines > MAX_LINES {
-            return Err(msg!(
-                "用量文件超过 {MAX_LINES} 行，已停止导入；请先清理或归档旧记录。",
-                "The usage file has more than {MAX_LINES} lines, so the import was stopped. Clean up or archive old records first."
-            ));
-        }
-        if line.len() > MAX_LINE_BYTES {
-            counts.invalid += 1;
-            continue;
-        }
-        match parse_line(line) {
-            Parsed::Call(call) => {
-                if seen.insert(call.key.clone()) {
-                    counts.imported += 1;
-                    calls.push(call);
-                } else {
-                    counts.repeated += 1;
-                }
+        Err(error) => Err(error),
+    }
+}
+
+#[derive(Default)]
+struct UsageReader {
+    counts: ParseCounts,
+    calls: Vec<ImportedCall>,
+    seen: BTreeSet<String>,
+}
+
+impl UsageReader {
+    /// A line that doesn't parse is counted and skipped, as the source ledger
+    /// itself does.
+    fn read(&mut self, source: impl Read) -> Result<(), String> {
+        let mut reader = BufReader::new(source);
+        let mut buffer = Vec::new();
+        loop {
+            buffer.clear();
+            if read_line_capped(&mut reader, &mut buffer).map_err(read_error)? == 0 {
+                return Ok(());
             }
-            Parsed::Invalid => counts.invalid += 1,
-            Parsed::ZeroTokens => counts.zero_tokens += 1,
-            Parsed::Rejected => counts.rejected += 1,
-            Parsed::OtherComputer => counts.other_computer += 1,
+            let line = String::from_utf8_lossy(&buffer);
+            let line = line.trim().trim_start_matches('\u{feff}');
+            if line.is_empty() {
+                continue;
+            }
+            self.counts.lines += 1;
+            if self.counts.lines > MAX_LINES {
+                return Err(msg!(
+                    "用量文件超过 {MAX_LINES} 行，已停止导入；请先清理旧记录。",
+                    "The usage file has more than {MAX_LINES} lines, so the import was stopped. Clean up old records first."
+                ));
+            }
+            if line.len() > MAX_LINE_BYTES {
+                self.counts.invalid += 1;
+                continue;
+            }
+            match parse_line(line) {
+                Parsed::Call(call) => {
+                    if self.seen.insert(call.key.clone()) {
+                        self.counts.imported += 1;
+                        self.calls.push(call);
+                    } else {
+                        self.counts.repeated += 1;
+                    }
+                }
+                Parsed::Invalid => self.counts.invalid += 1,
+                Parsed::ZeroTokens => self.counts.zero_tokens += 1,
+                Parsed::Rejected => self.counts.rejected += 1,
+                Parsed::OtherComputer => self.counts.other_computer += 1,
+            }
         }
     }
+}
+
+/// Reads the source `usage.jsonl` and the older parts beside it. A part that
+/// can't be read fails the import, so an earlier import is never replaced by
+/// one with less in it.
+fn parse_usage(path: &Path) -> Result<(Vec<ImportedCall>, ParseCounts), String> {
+    // Opened before the parts are listed: lines moved in between are then in
+    // both, and counted once by their key, rather than in neither.
+    let current = fs::File::open(path).map_err(read_error)?;
+    let mut usage = UsageReader::default();
+    for part in crate::peer_wire::usage_archive_parts(path).map_err(read_error)? {
+        usage.read(open_part(&part).map_err(read_error)?)?;
+    }
+    usage.read(current)?;
+    let UsageReader {
+        counts, mut calls, ..
+    } = usage;
     calls.sort_by(|a, b| a.t.cmp(&b.t).then_with(|| a.key.cmp(&b.key)));
     Ok((calls, counts))
 }
