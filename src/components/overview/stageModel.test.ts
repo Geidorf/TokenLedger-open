@@ -62,6 +62,16 @@ describe('buildStage', () => {
     expect(build(march, { now: end })!.bins[30].total).toBe(99);
   });
 
+  it('云端的记录数取每个桶的合计；只看一个 Agent 时说明画的是全部', () => {
+    const cloud = { ...month, tools: { codex: tool('codex', {}) }, trends: [{ date: '2026-05', codex: 100, __requests: 7 }, { date: '2026-06', codex: 0, __requests: 2 }] } as unknown as StatsData;
+    const stage = build(cloud, { range: 'year', metric: 'requests' })!;
+    expect(stage).toMatchObject({ unavailable: false, focusIgnored: false, series: [{ id: '' }] });
+    expect([stage.bins[4].total, stage.bins[5].total]).toEqual([7, 2]);
+    expect(build(cloud, { range: 'year', metric: 'requests', focus: { dimension: 'agent', id: 'codex' } })!.focusIgnored).toBe(true);
+    const partial = { ...cloud, trends: [cloud.trends[0], { date: '2026-06', codex: 5 }] } as StatsData;
+    expect(build(partial, { range: 'year', metric: 'requests' })!.unavailable).toBe(true);
+  });
+
   it('历史年桶只写月份：补上年份，费用和图上的日期都对得上', () => {
     const old = { ...month, tools: {}, trends: [{ date: '5月', codex: 100 }, { date: '6M', codex: 20 }], trendCosts: [{ date: '5月', codex: 3 }] } as unknown as StatsData;
     const stage = build(old, { range: 'year' })!;

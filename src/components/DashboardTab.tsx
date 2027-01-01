@@ -680,7 +680,7 @@ export function DashboardTab({
   const now = range === 'custom' && (!customRange || customRange.end < localDateKey(readNow)) ? null : readNow;
   const order = activeToolsList.map((tool) => tool.name);
   const stage = buildStage(stats, { range, metric, focus: activeSplitFocus, order, now });
-  const period = `${range}|${customRange?.start ?? ''}|${customRange?.end ?? ''}|${stage?.kind ?? ''}|${stage?.bins.length ?? 0}`;
+  const period = `${range}|${customRange?.start ?? ''}|${customRange?.end ?? ''}|${stage?.kind ?? ''}|${stage?.bins.length ?? 0}|${stage?.bins[0]?.key ?? ''}`;
   const selection = selected?.period === period && !stage?.unavailable ? selected.bins : null;
   // 列表要列出每一项，不随「只看」收窄，所以按全部重算这一段。
   const wholeStage = activeSplitFocus && selection ? buildStage(stats, { range, metric, focus: null, order, now }) : stage;

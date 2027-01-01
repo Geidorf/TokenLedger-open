@@ -9,7 +9,7 @@ import type { SplitDimension, SplitFocus, SplitMetric } from '../../utils/usageS
  * 概览那张图的数据：一根柱一个时间桶，柱内按 Agent 分段。只读契约已有字段，不推断：
  * - Token：`trends`；
  * - 费用：`trendCosts`（本机），没有时用各 Agent 逐日的 `heatmapCost`，再没有时只画不分 Agent 的合计；
- * - 记录数：逐日的 `heatmapRequests`，按小时只有合计；
+ * - 记录数：逐日的 `heatmapRequests`；按小时和云端只有合计；
  * - 只看某个模型或账号：用它自己的逐日数据。它们没有按小时的记录，单日里就照画全部并说明。
  */
 export interface StageSeries {
@@ -162,6 +162,13 @@ function readBuckets(stats: StatsData, metric: SplitMetric, focus: SplitFocus | 
     if (daily.length && daily.every((entry): entry is [string, Record<string, number>] => entry[1] !== undefined)) {
       return { buckets: fromDaily(daily, kind === 'month'), focusIgnored };
     }
+  }
+  // 云端每个趋势桶带合计记录数（契约 §2.1 的 `__requests`），不分 Agent。
+  const counted = metric === 'requests' ? stats.trends ?? [] : [];
+  if (counted.length && counted.every((point) => typeof point.__requests === 'number')) {
+    const buckets: Buckets = new Map();
+    for (const point of counted) add(buckets, point.date, '', point.__requests);
+    return { buckets, focusIgnored: focusIgnored || agent !== null };
   }
   const series = currentSeries(stats);
   // 同期比较会截到两期都有的那一天（3 月 31 日只到 28 日）：之后还有记录，就不能把缺的那几天当零。

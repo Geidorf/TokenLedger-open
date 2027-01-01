@@ -494,6 +494,22 @@ describe('DashboardTab 切到未缓存的范围（T10.181）', () => {
     expectSkeleton();
   });
 
+  it('换一台设备后起止日期变了，原来选中的几天不会套到新日期上', () => {
+    const from = (first: number): StatsData => ({
+      ...TODAY, trends: Array.from({ length: 10 }, (_, day) => ({ date: `2026-07-${String(first + day).padStart(2, '0')}`, codex: 100, claude: 50 })),
+    });
+    const cloud = (first: number) => propsFor(from(first), { scope: 'cloud', range: 'all' });
+    const view = render(<DashboardTab {...cloud(1)} />);
+    fireEvent.click(within(screen.getByRole('group', { name: '看哪个指标' })).getByRole('button', { name: 'Token' }));
+    const box = document.querySelector('.stage-box')!;
+    fireEvent.keyDown(box, { key: 'ArrowLeft', shiftKey: true });
+    expect(document.querySelector('.stage-chip')).not.toBeNull();
+    view.rerender(<DashboardTab {...cloud(1)} />);
+    expect(document.querySelector('.stage-chip')).not.toBeNull();
+    view.rerender(<DashboardTab {...cloud(6)} />);
+    expect(document.querySelector('.stage-chip')).toBeNull();
+  });
+
   it('同一范围下 stats 被清空（如换账户）时也不保留旧帧', () => {
     const view = render(<DashboardTab {...propsFor(TODAY)} />);
     view.rerender(<DashboardTab {...propsFor(null, { statsLoading: true })} />);
