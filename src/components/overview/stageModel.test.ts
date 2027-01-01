@@ -49,6 +49,19 @@ describe('buildStage', () => {
     expect(zoomBounds(stage, [12, 36], '2026-07-15')).toBeNull();
   });
 
+  it('同期序列截到月中、后面还有记录：费用标为不可得，不把后几天画成零', () => {
+    const march = {
+      ...month, tools: {}, trends: [{ date: '2026-03-01', codex: 1 }, { date: '2026-03-31', codex: 99 }],
+      comparison: {
+        window: { kind: 'monthOverMonth', bucket: 'day', currentStart: '2026-02-28T16:00:00+00:00', timezone: 'Asia/Shanghai' },
+        current: { series: [{ bucket: '2026-03-01', cost: 1, tokens: 1, requests: 1 }, { bucket: '2026-03-28', cost: 0, tokens: 0, requests: 0 }] }, previous: null,
+      },
+    } as unknown as StatsData;
+    const end = new Date(2026, 2, 31, 12);
+    expect(build(march, { metric: 'cost', now: end })!.unavailable).toBe(true);
+    expect(build(march, { now: end })!.bins[30].total).toBe(99);
+  });
+
   it('历史年桶只写月份：补上年份，费用和图上的日期都对得上', () => {
     const old = { ...month, tools: {}, trends: [{ date: '5月', codex: 100 }, { date: '6M', codex: 20 }], trendCosts: [{ date: '5月', codex: 3 }] } as unknown as StatsData;
     const stage = build(old, { range: 'year' })!;

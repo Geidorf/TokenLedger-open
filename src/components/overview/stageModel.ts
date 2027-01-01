@@ -164,7 +164,10 @@ function readBuckets(stats: StatsData, metric: SplitMetric, focus: SplitFocus | 
     }
   }
   const series = currentSeries(stats);
-  if (!series) return { buckets: null, focusIgnored: focusIgnored || agent !== null };
+  // 同期比较会截到两期都有的那一天（3 月 31 日只到 28 日）：之后还有记录，就不能把缺的那几天当零。
+  const through = kind === 'day' ? series?.reduce((last, point) => (point.bucket > last ? point.bucket : last), '') : undefined;
+  const short = through !== undefined && (stats.trends ?? []).some((point) => trendBucketKind(point.date) === 'day' && point.date > through);
+  if (!series || short) return { buckets: null, focusIgnored: focusIgnored || agent !== null };
   const buckets: Buckets = new Map();
   for (const point of series) add(buckets, point.bucket, '', point[metric]);
   return { buckets, focusIgnored: focusIgnored || agent !== null };
