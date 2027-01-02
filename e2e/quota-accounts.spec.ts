@@ -91,12 +91,14 @@ test('额度页先说哪个撑不到重置；指到虚线读那时约剩多少�
   await expect(page.locator('.quota-provider-title strong').first()).toHaveText('Claude');
   const burn = page.locator('.quota-provider').first().locator('.quota-burn').nth(1);
   const list = page.locator('.quota-dashboard');
-  const before = await list.boundingBox();
+  // 浏览器量出来的小数在合成前后会差一点点，按四舍五入后的像素比。
+  const place = async () => Object.values((await list.boundingBox())!).map(Math.round);
+  const before = await place();
   const box = (await burn.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.65, box.y + 30);
   await expect(burn.locator('.quota-burn-tip')).toContainText('约剩');
   await expect(burn.locator('.quota-burn-tip')).toHaveCSS('opacity', '1');
-  expect(await list.boundingBox()).toEqual(before);
+  expect(await place()).toEqual(before);
   await page.mouse.move(box.x, box.y - 200);
   await expect(burn.locator('.quota-burn-tip')).toHaveCSS('opacity', '0');
 });

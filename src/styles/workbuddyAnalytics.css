@@ -120,11 +120,11 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 .behavior-heatmap-cell[data-level="5"] { background:var(--color-primary); }
 .behavior-heatmap-cell:hover, .behavior-heatmap-cell[aria-pressed="true"] { border-color:var(--color-text-primary); outline:2px solid var(--color-primary); outline-offset:1px; }
 .behavior-heatmap-cell:focus-visible { outline:2px solid var(--color-primary); outline-offset:2px; }
-.behavior-project-entry { display:flex; align-items:center; gap:var(--space-2); padding:.75rem 1rem; }
+.behavior-project-entry { display:flex; align-items:center; gap:var(--space-2); padding:.75rem var(--space-5); }
 .behavior-project-entry p { margin:0; color:var(--color-text-secondary); font-size:var(--font-size-base); line-height:1.5; }
 .behavior-project-entry > button, .behavior-project-panel button.secondary-inline { min-height:44px; }
 .behavior-project-entry > button { margin-left:auto; }
-.behavior-project-panel { padding:1rem; }
+.behavior-project-panel { padding:1rem var(--space-5); }
 .behavior-project-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:0 0 .6rem; }
 .behavior-project-tools label { display:flex; align-items:center; gap:.4rem; color:var(--color-text-secondary); font-size:var(--font-size-base); }
 /* 窄窗口里也给「清除项目筛选」留得下位置：它出现时不换行，列表不被推下去。 */
@@ -158,6 +158,7 @@ button.behavior-rank-main:hover .behavior-rank-go { color:var(--color-text-secon
 /* 标题行折行后刷新靠左排，忙时的文字放到按钮后面，不把按钮推走。
    日期自己占一行，选了小时才有用的「清除」就总有位置，按热力图不会把热力图推走。 */
 @media (max-width: 600px) {
+  .behavior-project-entry, .behavior-project-panel { padding-inline:16px; }
   .behavior-refresh { flex:none; justify-content:flex-start; }
   .behavior-refresh-status, .behavior-held-range { order:1; }
   .behavior-held-range { text-align:start; }

@@ -49,12 +49,21 @@ afterEach(() => {
 });
 
 describe('useHeldScroll', () => {
+  it('新的一批先画出来一帧，再开始收：第一帧再慢也不会一露面就快到头', async () => {
+    animations.install();
+    const { show } = open(20, 300);
+    show(8);
+    const [glide] = animations.live();
+    expect(glide.playState).toBe('paused');
+    await vi.waitFor(() => expect(glide.playState).toBe('running'));
+  });
+
   it('滚在下面时列表变短：页尾先垫着缺的那一截，滚动位置不丢', () => {
     animations.install();
     const { scroller, show } = open(20, 1000);
     const playing = vi.spyOn(Element.prototype, 'animate').mockImplementation(function animate(this: Element, frames) {
       padding = Number.parseFloat(String((frames as Keyframe[])[0].paddingBottom));
-      return { cancel: () => { padding = 0; } } as unknown as Animation;
+      return { playState: 'paused', pause: () => {}, play: () => {}, cancel: () => { padding = 0; } } as unknown as Animation;
     });
     show(6);
     expect(playing.mock.calls.map(([frames]) => (frames as Keyframe[]).map(({ paddingBottom }) => paddingBottom))).toEqual([['900px', '0px']]);

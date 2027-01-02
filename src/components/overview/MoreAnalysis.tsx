@@ -42,8 +42,11 @@ export function AnomalyNotice({ enabled, onOpen }: { enabled: boolean; onOpen: (
               // 展开后才有那张卡。
               window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
                 const card = document.getElementById(ANOMALY_ID);
-                scrollToElement(card);
                 card?.focus({ preventScroll: true });
+                // 正在推开时页面还没那么长，滚不到位：推完、高度放开后再过去。
+                const opening = card?.closest('.tl-fold')?.getAnimations?.() ?? [];
+                void Promise.allSettled(opening.map((animation) => animation.finished))
+                  .then(() => window.requestAnimationFrame(() => window.requestAnimationFrame(() => scrollToElement(card))));
               }));
             }}
           >

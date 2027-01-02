@@ -38,7 +38,13 @@ export function useHeldScroll(page: RefObject<HTMLElement | null>, shown: unknow
     const way = Math.min(lost, from.top);
     if (way < 1 || isFar(way)) return;
     const settled = Number.parseFloat(getComputedStyle(element).paddingBottom) || 0;
-    running.current = element.animate([{ paddingBottom: `${settled + lost}px` }, { paddingBottom: `${settled + lost - way}px` }], timing);
+    const animation = element.animate([{ paddingBottom: `${settled + lost}px` }, { paddingBottom: `${settled + lost - way}px` }], timing);
+    running.current = animation;
+    // 换上新行的第一帧最慢，有的引擎从调用那一刻就开始算时间：停在起点，等它画出来再走，不会一露面就快到头。
+    animation.pause();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (running.current === animation && animation.playState === 'paused') animation.play();
+    }));
     from.scroller.scrollTop = from.top;
   }, [page, shown]);
 }

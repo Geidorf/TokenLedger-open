@@ -5,6 +5,7 @@ export interface PlayedAnimation {
   timing: KeyframeAnimationOptions;
   cancelled: boolean;
   progress: number;
+  playState: 'running' | 'paused';
   onfinish: (() => void) | null;
 }
 
@@ -23,10 +24,12 @@ export function stubWebAnimations() {
     install() {
       for (const [name, value] of Object.entries(TOKENS)) document.documentElement.style.setProperty(name, value);
       animatable.animate = function animate(this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
-        const entry: PlayedAnimation = { target: this, frames, timing, cancelled: false, progress: 0, onfinish: null };
+        const entry: PlayedAnimation = { target: this, frames, timing, cancelled: false, progress: 0, playState: 'running', onfinish: null };
         played.push(entry);
         return Object.assign(entry, {
           cancel: () => { entry.cancelled = true; },
+          pause: () => { entry.playState = 'paused'; },
+          play: () => { entry.playState = 'running'; },
           effect: { getComputedTiming: () => ({ progress: entry.progress }) },
         });
       };
