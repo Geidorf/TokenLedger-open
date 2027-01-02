@@ -1,6 +1,6 @@
 import { errorMessage } from '../../utils/errorText';
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, BellRing, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
+import { BellRing, ChevronLeft, ChevronRight, FileText, Image as ImageIcon, Printer, RefreshCw } from 'lucide-react';
 import type { DataScope, QuotaProviderEnvelope, StatsData } from '../../types';
 import { selectedZoneDay } from '../../hooks/useBehaviorAnalysis';
 import { useAwaited } from '../../hooks/useAwaited';
@@ -26,18 +26,18 @@ import {
   type PeriodKind,
   type ReportPeriod,
 } from '../../utils/periodReport';
-import { scrollToElement } from '../../utils/scrollToElement';
 import { budgetPercentText, downloadPeriodReportHtml, downloadPeriodReportImage, printPeriodReport } from '../../utils/periodReportExport';
 import { budgetScopeName } from '../../utils/budgetDisplay';
 import { companyQuotaWindowLabel, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
-import { Disclosure, DisclosureChevron, DisclosureList } from '../Disclosure';
+import { Disclosure, DisclosureList } from '../Disclosure';
 import { ActionLabel, IconSwap, SpinIcon } from '../ActionLabel';
 import { InfoTip } from '../InfoTip';
 import { Meter } from '../Meter';
 import { Switch } from '../Switch';
 import { HeatmapSection } from '../HeatmapSection';
 import { lazy } from '../lazy';
+import { BrandIcon } from '../brand/BrandIcon';
 import { ReportDays } from './ReportDays';
 import '../../styles/periodReport.css';
 import { Select } from '../Select';
@@ -65,12 +65,11 @@ const KIND_OPTIONS = [['week', 'periodReport.kind.week'], ['month', 'periodRepor
 const ShareCardModal = lazy(() => import('../ShareCardModal'));
 const NO_QUOTAS: readonly QuotaProviderEnvelope[] = [];
 
-function DeltaBadge({ delta, invert = false }: { delta: ReportDelta; invert?: boolean }) {
+function DeltaBadge({ delta }: { delta: ReportDelta }) {
   const lang = useLang();
   const text = describeDelta(delta, lang);
   if (!text) return <span className="report-delta">{t('periodReport.delta.unavailable')}</span>;
-  const direction = delta.kind === 'change' ? (delta.percent > 0 ? 'up' : 'down') : 'flat';
-  return <span className="report-delta" data-direction={direction} data-invert={invert || undefined}>{text}</span>;
+  return <span className="report-delta">{text}</span>;
 }
 
 function cost(value: number | null, hidden: boolean) {
@@ -89,7 +88,28 @@ const BUDGET_LEVEL_KEYS = {
   unavailable: 'periodReport.unavailable',
 } as const;
 
-function Breakdown({ title, rows, hideCosts, empty }: { title: string; rows: ReportBreakdownRow[] | null; hideCosts: boolean; empty: string }) {
+/** 一格数字：多少、和上期比怎样、一句补充。 */
+function Fact({ label, value, title, delta, note }: { label: string; value: string; title?: string; delta?: ReportDelta | string; note?: string }) {
+  return (
+    <div className="report-fact">
+      <dt>{label}</dt>
+      <dd>
+        <strong title={title}>{value}</strong>
+        {typeof delta === 'string' ? <span className="report-delta">{delta}</span> : delta && <DeltaBadge delta={delta} />}
+        {note && <small>{note}</small>}
+      </dd>
+    </div>
+  );
+}
+
+function Breakdown({ title, rows, hideCosts, comparable, empty }: {
+  title: string;
+  rows: ReportBreakdownRow[] | null;
+  hideCosts: boolean;
+  /** 上一期有没有记录；整期都没有时上面已经说过，不再逐行重复。 */
+  comparable: boolean;
+  empty: string;
+}) {
   const list = useRef<HTMLOListElement>(null);
   useMovedItems(list, rows?.map((row) => row.id).join() ?? '');
   return (
@@ -106,7 +126,7 @@ function Breakdown({ title, rows, hideCosts, empty }: { title: string; rows: Rep
               <Meter percent={(row.share ?? 0) * 100} className="report-rank-bar" aria-hidden="true" />
               <div className="report-rank-meta">
                 <span>{percent(row.share, 0)} · {t('periodReport.recordCount', { count: formatNum(row.requests) })} · {cost(row.cost, hideCosts)}</span>
-                {row.delta.kind !== 'unavailable' && <DeltaBadge delta={row.delta} />}
+                {comparable && row.delta.kind !== 'unavailable' && <DeltaBadge delta={row.delta} />}
               </div>
             </li>
           ))}
@@ -114,11 +134,6 @@ function Breakdown({ title, rows, hideCosts, empty }: { title: string; rows: Rep
       )}
     </section>
   );
-}
-
-function jumpTo(section: HTMLElement | null) {
-  section?.focus({ preventScroll: true });
-  scrollToElement(section);
 }
 
 function pickPeriod(options: ReportPeriod[], offset: number): ReportPeriod {
@@ -152,11 +167,7 @@ function buildViewReport(
  */
 export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, onNotify, today: fixedToday }: PeriodReportViewProps) {
   const lang = useLang();
-  const rankings = useRef<HTMLDivElement>(null);
-  const sessions = useRef<HTMLElement>(null);
-  const quotas = useRef<HTMLElement>(null);
   const [kind, setKind] = useState<PeriodKind>('week');
-  const [expanded, setExpanded] = useState(false);
   const [hideCosts, setHideCosts] = useState(false);
   const [exporting, setExporting] = useState<'image' | 'html' | 'pdf' | null>(null);
   const today = fixedToday ?? selectedZoneDay(timezone);
@@ -208,9 +219,8 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
     : { budgets: [], omitted: false, highlights: [] };
   // 隐藏费用只收起带费用的几块；换一期是整份换掉，不逐块开合。
   const reportKey = report ? `${scope}:${timezone}:${report.period.start}:${report.period.kind}` : '';
-  const linksToSessions = scope === 'local' && !hideCosts && !!report?.sessions?.length;
-  const links = useRef<HTMLDivElement>(null);
-  useMovedItems(links, `${highlights.length > 0},${linksToSessions}`);
+  const [conclusion, ...reasons] = highlights;
+  const comparable = report?.deltas.tokens.kind !== 'new';
   const retry = (
     <button type="button" className="secondary-inline" onClick={() => void reread()} disabled={rereading} aria-busy={rereading || undefined}>
       <ActionLabel now={rereading && { text: t('periodReport.loading', { period: period.label }) }}>{t('periodReport.retry')}</ActionLabel>
@@ -227,7 +237,8 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
             <button key={id} type="button" className={kind === id ? 'active' : ''} aria-pressed={kind === id} onClick={() => { if (kind !== id) { setKind(id); setOffset(defaultReportOffset(id, today)); } }}>{t(label)}</button>
           ))}
         </div>
-        <div className="report-picker">
+        <div className="report-picker period-stepper">
+          <button type="button" aria-label={t('periodReport.previous')} title={t('periodReport.previous')} disabled={-offset >= options.length - 1} onClick={() => setOffset(offset - 1)}><ChevronLeft aria-hidden="true" /></button>
           <label className="report-period-select">
             <span className="sr-only">{t('periodReport.periodAria')}</span>
             <Select className="control-select" value={offset} onChange={(event) => setOffset(Number(event.target.value))}>
@@ -236,6 +247,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
               ))}
             </Select>
           </label>
+          <button type="button" aria-label={t('periodReport.next')} title={t('periodReport.next')} disabled={offset === 0} onClick={() => setOffset(offset + 1)}><ChevronRight aria-hidden="true" /></button>
           <button type="button" className="icon-command" aria-label={t('periodReport.refreshAria')} title={t('periodReport.refreshAria')} onClick={() => void reread()} disabled={loading || rereading}><SpinIcon icon={RefreshCw} busy={loading || rereading} late={!rereading} /></button>
         </div>
         <span className="usage-flex" />
@@ -244,11 +256,7 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
             <input type="checkbox" disabled={exporting !== null} aria-label={t('periodReport.hideCosts')} aria-describedby="report-cost-status" checked={hideCosts} onChange={(event) => setHideCosts(event.target.checked)} />
             {t('periodReport.hideCosts')}
           </label>
-          {/* 两种说法叠在同一格，宽度取长的那句：勾选时文字变了，手下的勾选框不动。 */}
-          <span className="report-cost-status">
-            <span id="report-cost-status" role="status">{hideCosts ? t('reportCopy.costsHidden') : t('reportCopy.costsIncluded')}</span>
-            <span aria-hidden="true">{hideCosts ? t('reportCopy.costsIncluded') : t('reportCopy.costsHidden')}</span>
-          </span>
+          <span id="report-cost-status" className="sr-only" role="status">{hideCosts ? t('reportCopy.costsHidden') : t('reportCopy.costsIncluded')}</span>
           <InfoTip label={t('reportCopy.exportInfo')}>{t('reportCopy.exportHint')} {t('periodReport.footnote')}</InfoTip>
         </div>
         <div className="report-export-actions">
@@ -280,69 +288,34 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
       {report && (
         <div className={`report-body tl-held${arrived}`} data-held={held || undefined}>
           <section className="panel report-hero" aria-labelledby="report-title">
-            <div className="report-hero-main">
-              <span className="report-kicker" title={timezone}>{report.period.shortLabel}{report.period.complete ? '' : ` · ${t('periodReport.running')}`} · {t(scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local')} · {timezone === 'Asia/Shanghai' ? t('reportCopy.shanghai') : timezone}</span>
-              <h2 id="report-title">{reportTitle(report.period, lang)}</h2>
-              <p className="report-compare">{t('periodReport.compare', { period: report.period.previousLabel, start: report.period.previousStart.slice(5), end: report.period.previousEnd.slice(5) })}</p>
-              <div ref={links} className="report-links" role="group" aria-label={t('reportCopy.sections')}>
-                {highlights.length > 0 && (
-                  <button type="button" aria-expanded={expanded} aria-controls="report-highlights" onClick={() => setExpanded((open) => !open)}>
-                    {t('reportCopy.summary')}<DisclosureChevron open={expanded} size={14} />
-                  </button>
-                )}
-                <button type="button" onClick={() => jumpTo(rankings.current)}>{t('reportCopy.breakdown')}<ArrowDown size={14} aria-hidden="true" /></button>
-                {linksToSessions && (
-                  <button type="button" onClick={() => jumpTo(sessions.current)}>{t('periodReport.topSessions')}<ArrowDown size={14} aria-hidden="true" /></button>
-                )}
-                {!yearly && <button type="button" onClick={() => jumpTo(quotas.current)}>{t('periodReport.quotas.title')}<ArrowDown size={14} aria-hidden="true" /></button>}
-              </div>
-            </div>
-            <Disclosure open={expanded} id="report-highlights" className="report-highlights-region">
-              <ul className="report-highlights">
-                <DisclosureList key={reportKey} as="li" items={highlights} idOf={(line) => `${highlights.indexOf(line)}`}>{(line) => line}</DisclosureList>
-              </ul>
-            </Disclosure>
-            <div className="report-hero-number">
-              <span className="report-label">{t('periodReport.tokens')}</span>
-              <div className="report-hero-value">
-                <strong title={formatNum(report.totals.effectiveTokens)}>{formatTokens(report.totals.effectiveTokens)}</strong>
-                <DeltaBadge delta={report.deltas.tokens} />
-              </div>
-              <div className="report-sub">
-                {report.daysComplete && <span>{t('periodReport.activeDays', { days: report.totals.activeDays })}</span>}
-                <span>{t('periodReport.inputTokens', { tokens: formatTokens(report.totals.inputTokens) })}</span>
-                <span>{t('periodReport.outputTokens', { tokens: formatTokens(report.totals.outputTokens) })}</span>
-                <span>{t('logs.cache.total')} {formatTokens(report.totals.cachedTokens)}</span>
-              </div>
-            </div>
+            <p className="report-kicker" title={timezone}>
+              <span>{reportTitle(report.period, lang)}{report.period.complete ? '' : ` · ${t('periodReport.running')}`}</span>
+              <span>{t('periodReport.compare', { period: report.period.previousLabel, start: report.period.previousStart.slice(5), end: report.period.previousEnd.slice(5) })}</span>
+              <span>{t(scope === 'cloud' ? 'periodReport.scope.cloud' : 'periodReport.scope.local')} · {timezone === 'Asia/Shanghai' ? t('reportCopy.shanghai') : timezone}</span>
+            </p>
+            {/* 先说结论，下面几句是它的由来；数字排在最后备查。 */}
+            <h2 id="report-title">{conclusion ?? reportTitle(report.period, lang)}</h2>
+            <ul className="report-highlights">
+              <DisclosureList key={reportKey} as="li" items={reasons} idOf={(line) => `${reasons.indexOf(line)}`}>{(line) => line}</DisclosureList>
+            </ul>
+            <dl className="report-facts">
+              <Fact label={t('periodReport.tokens')} value={formatTokens(report.totals.effectiveTokens)} title={formatNum(report.totals.effectiveTokens)} delta={report.deltas.tokens}
+                note={`${t('periodReport.inputTokens', { tokens: formatTokens(report.totals.inputTokens) })} · ${t('periodReport.outputTokens', { tokens: formatTokens(report.totals.outputTokens) })}`} />
+              <Fact label={t('periodReport.estimatedCost')} value={cost(report.totals.cost, hideCosts)} delta={hideCosts ? undefined : report.deltas.cost} />
+              <Fact label={t('periodReport.requests')} value={formatNum(report.totals.requests)} delta={report.deltas.requests}
+                note={report.daysComplete ? t('periodReport.activeDays', { days: report.totals.activeDays }) : undefined} />
+              <Fact label={t('periodReport.cacheReuse')} value={formatCacheReuse(report.totals.cacheReuse)}
+                delta={report.deltas.cacheReusePoints === null ? undefined : t('periodReport.cachePoints', { sign: report.deltas.cacheReusePoints >= 0 ? '+' : '−', points: Math.abs(report.deltas.cacheReusePoints).toFixed(1) })}
+                note={`${t('logs.cache.total')} ${formatTokens(report.totals.cachedTokens)}`} />
+              {yearly ? (
+                <Fact label={t('periodReport.streak')} value={report.daysComplete ? t('periodReport.streakDays', { days: report.longestStreakDays ?? 0 }) : t('periodReport.unavailable')}
+                  note={report.peakDay ? t('periodReport.busiestDay', { date: report.peakDay.date.slice(5) }) : undefined} />
+              ) : report.budgets.length > 0 && (
+                <Fact label={t('periodReport.budgetReached')} value={budgets.length === 0 ? t('periodReport.hidden') : `${budgets.filter((budget) => budget.level === 'ok').length} / ${budgets.length}`}
+                  note={omitted ? t('reportCopy.hiddenBudgets') : budgetSummary(budgets, lang)} />
+              )}
+            </dl>
           </section>
-
-          <div className="report-kpis">
-            <div className="panel report-kpi"><span className="report-label">{t('periodReport.estimatedCost')}</span><strong>{cost(report.totals.cost, hideCosts)}</strong>{!hideCosts && <DeltaBadge delta={report.deltas.cost} />}</div>
-            <div className="panel report-kpi"><span className="report-label">{t('periodReport.requests')}</span><strong>{formatNum(report.totals.requests)}</strong><DeltaBadge delta={report.deltas.requests} /></div>
-            <div className="panel report-kpi">
-              <span className="report-label">{t('periodReport.cacheReuse')}</span>
-              <strong>{formatCacheReuse(report.totals.cacheReuse)}</strong>
-              <span className="report-delta" data-direction={report.deltas.cacheReusePoints === null ? 'flat' : report.deltas.cacheReusePoints >= 0 ? 'down' : 'up'}>
-                {report.deltas.cacheReusePoints === null
-                  ? t('periodReport.cacheReused')
-                  : t('periodReport.cachePoints', { sign: report.deltas.cacheReusePoints >= 0 ? '+' : '−', points: Math.abs(report.deltas.cacheReusePoints).toFixed(1) })}
-              </span>
-            </div>
-            {yearly ? <div className="panel report-kpi">
-              <span className="report-label">{t('periodReport.streak')}</span>
-              <strong>{report.daysComplete ? t('periodReport.streakDays', { days: report.longestStreakDays ?? 0 }) : t('periodReport.unavailable')}</strong>
-              {report.peakDay && <span className="report-delta">{t('periodReport.busiestDay', { date: report.peakDay.date.slice(5) })}</span>}
-            </div> : <div className="panel report-kpi">
-              <span className="report-label">{t('periodReport.budgetReached')}</span>
-              <strong>{budgets.length === 0 ? t(omitted ? 'periodReport.hidden' : 'periodReport.budgets.unset') : `${budgets.filter((budget) => budget.level === 'ok').length} / ${budgets.length}`}</strong>
-              <span className="report-delta">
-                {omitted ? t('reportCopy.hiddenBudgets') : budgets.length === 0
-                  ? (scope === 'cloud' ? t('periodReport.budgets.cloudHint') : t(report.period.kind === 'week' ? 'periodReport.budgets.addWeekly' : 'periodReport.budgets.addMonthly'))
-                  : budgetSummary(budgets, lang)}
-              </span>
-            </div>}
-          </div>
 
           <ReportDays key={reportKey} report={report} />
           {yearly && shown && (
@@ -354,15 +327,16 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
             />
           )}
 
-          <div className="report-grid" role="group" aria-label={t('reportCopy.breakdown')} ref={rankings} tabIndex={-1}>
-            <Breakdown title={t('periodReport.byAgent')} rows={report.agents} hideCosts={hideCosts} empty={t('periodReport.emptyUsage')} />
-            <Breakdown title={t('periodReport.byModel')} rows={report.models} hideCosts={hideCosts} empty={t('periodReport.emptyUsage')} />
-            <Breakdown title={t('periodReport.byAccount')} rows={report.accounts} hideCosts={hideCosts} empty={t(scope === 'cloud' ? 'periodReport.accounts.cloudEmpty' : 'periodReport.accounts.localEmpty')} />
+          <div className="report-grid" role="group" aria-label={t('reportCopy.breakdown')}>
+            <Breakdown title={t('periodReport.byAgent')} rows={report.agents} hideCosts={hideCosts} comparable={comparable} empty={t('periodReport.emptyUsage')} />
+            <Breakdown title={t('periodReport.byModel')} rows={report.models} hideCosts={hideCosts} comparable={comparable} empty={t('periodReport.emptyUsage')} />
+            {/* 没有经网关的用量就没有账号可分，这一栏不出现。 */}
+            {report.accounts && report.accounts.length > 0 && <Breakdown title={t('periodReport.byAccount')} rows={report.accounts} hideCosts={hideCosts} comparable={comparable} empty={t('periodReport.emptyUsage')} />}
           </div>
 
           <div className={yearly ? 'report-grid report-grid-1' : 'report-grid report-grid-2'}>
-            <section className="panel report-card" ref={sessions} tabIndex={-1} aria-label={t('periodReport.topSessions')}>
-              <header className="report-card-header"><h2>{t('periodReport.topSessions')}</h2>{report.sessionsNote && <span>{report.sessionsNote}</span>}</header>
+            <section className="panel report-card" aria-label={t('periodReport.topSessions')}>
+              <header className="report-card-header"><h2>{t('periodReport.topSessions')}</h2></header>
               {!report.sessions?.length ? (
                 <p className="report-empty">{t(report.sessions ? 'periodReport.sessions.empty' : scope === 'cloud' ? 'periodReport.sessions.cloudEmpty' : 'periodReport.sessions.unavailable')}</p>
               ) : <Fragment key={reportKey}>
@@ -370,28 +344,19 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
                 <Disclosure open={!hideCosts}>
                   {hasOpenableSessions && <p className="report-session-hint">{t('sessionDetail.fullHistoryHint')}</p>}
                   <ol className="report-sessions">
-                    {report.sessions.map((session, index) => {
+                    {report.sessions.map((session) => {
                       const canOpen = isRealSessionId(session.id) && session.toolId.trim().length > 0;
+                      const row = <>
+                        <span className="report-session-tool"><BrandIcon name={session.toolId || session.tool} size={16} /><span>{session.tool}</span></span>
+                        <b>{cost(session.cost, false)}</b>
+                        <span className="report-session-meta">{[session.firstAt ? session.firstAt.slice(5, 16) : t('periodReport.session.timeUnknown'), session.model, t('periodReport.recordCount', { count: formatNum(session.requests) })].filter(Boolean).join(' · ')}</span>
+                        <span className="report-session-tokens">{formatTokens(session.tokens)}</span>
+                      </>;
                       return (
                         <li key={`${session.toolId}\u0000${session.id}`}>
-                          <span className="report-session-rank">{index + 1}</span>
-                          <div className="report-session-main">
-                            <strong>{session.tool}{session.model ? ` · ${session.model}` : ''}</strong>
-                            <span>{session.firstAt ? session.firstAt.slice(5, 16) : t('periodReport.session.timeUnknown')} · {t('periodReport.recordCount', { count: formatNum(session.requests) })} · {formatTokens(session.tokens)}</span>
-                            {canOpen && (
-                              <div className="report-session-entry">
-                                <button
-                                  type="button"
-                                  className="secondary-inline"
-                                  aria-label={t('sessionDetail.openAria', { id: session.id })}
-                                  onClick={() => openSessionDetail({ sessionId: session.id, tool: session.toolId })}
-                                >
-                                  {t('sessionDetail.open')}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                          <span className="report-session-cost">{cost(session.cost, false)}</span>
+                          {canOpen
+                            ? <button type="button" className="report-session tl-row" aria-label={`${t('sessionDetail.openAria', { id: session.id })} ${cost(session.cost, false)}`} title={t('sessionDetail.open')} onClick={() => openSessionDetail({ sessionId: session.id, tool: session.toolId })}>{row}</button>
+                            : <div className="report-session">{row}</div>}
                         </li>
                       );
                     })}
@@ -399,9 +364,10 @@ export function PeriodReportView({ scope, timezone, quotaProviders, appVersion, 
                 </Disclosure>
               </Fragment>}
             </section>
-            {!yearly && <section className="panel report-card" ref={quotas} tabIndex={-1} aria-label={t('periodReport.quotas.title')}>
+            {!yearly && <section className="panel report-card" aria-label={t('periodReport.quotas.title')}>
               <header className="report-card-header"><h2>{t('periodReport.quotas.title')}</h2><span>{t('periodReport.quotas.currentReading')}</span></header>
-              {report.budgets.length === 0 && report.quotas.length === 0 && <p className="report-empty">{t('periodReport.quotas.empty')}</p>}
+              {scope === 'cloud' && <p className="report-empty">{t('periodReport.budgets.cloudHint')}</p>}
+              {scope !== 'cloud' && report.budgets.length === 0 && report.quotas.length === 0 && <p className="report-empty">{t('periodReport.quotas.empty')}</p>}
               {report.budgets.length > 0 && <Fragment key={reportKey}>
                 <Disclosure open={omitted}><p className="report-empty">{t('reportCopy.hiddenBudgets')}</p></Disclosure>
                 <Disclosure open={budgets.length > 0}>{() => <ul className="report-meters">

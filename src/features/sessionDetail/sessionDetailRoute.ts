@@ -42,7 +42,7 @@ export function parseSessionDetailHash(hash: string | null | undefined): Session
   }
 }
 
-function sameSessionRef(left: SessionDetailRef | null, right: SessionDetailRef | null): boolean {
+export function sameSessionRef(left: SessionDetailRef | null, right: SessionDetailRef | null): boolean {
   if (!left || !right) return left === right;
   return left.sessionId === right.sessionId && (left.tool ?? '').toLowerCase() === (right.tool ?? '').toLowerCase();
 }
@@ -50,8 +50,9 @@ function sameSessionRef(left: SessionDetailRef | null, right: SessionDetailRef |
 /**
  * 从任何页面打开会话详情（请求明细、会话排行、周报「最贵会话」、异常卡片、请求日志）。
  * 只改地址；`useSessionDetailRoute` 负责切到「用量 › 会话」并显示详情。
+ * 在详情里翻到前后一个时传 `replace`：翻过几个，「后退」也是一步回到列表。
  */
-export function openSessionDetail(ref: SessionDetailRef): void {
+export function openSessionDetail(ref: SessionDetailRef, { replace = false }: { replace?: boolean } = {}): void {
   if (!isRealSessionId(ref.sessionId)) return;
   const next = sessionDetailHash(ref);
   if (window.location.hash === next) {
@@ -59,7 +60,8 @@ export function openSessionDetail(ref: SessionDetailRef): void {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     return;
   }
-  window.location.hash = next;
+  if (replace) window.location.replace(next);
+  else window.location.hash = next;
 }
 
 /**

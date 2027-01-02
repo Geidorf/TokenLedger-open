@@ -258,11 +258,6 @@ test('明细加载、搜索和分页入口暴露准确的进行中文案', () =>
     label: '加载中…',
     ariaLabel: '正在加载消耗明细',
   });
-  assert.deepEqual(detailActionCopy('search', true), {
-    busy: true,
-    label: '应用中…',
-    ariaLabel: '正在应用明细搜索',
-  });
   assert.deepEqual(detailActionCopy('loadMore', false), {
     busy: false,
     label: '加载更多',
@@ -3482,15 +3477,9 @@ test('desktop settings directory preserves destination labels beside state chips
 
 test('detail filter actions preserve the shared 44px touch target', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(css, /\.detail-option-footer button,[\s\S]*\.detail-search-submit \{[\s\S]*min-block-size: 44px;/);
+  assert.match(css, /\.detail-option-footer button \{[\s\S]*?min-block-size: 44px;/);
   assert.match(css, /\.detail-search-input input \{[\s\S]*?min-block-size: 44px;/);
-  assert.match(css, /\.detail-search-input > button:not\(\.detail-search-submit\),[\s\S]*\.detail-option-search button \{[\s\S]*?min-block-size: 44px;/);
-});
-
-test('detail filter disabled actions preserve neutral legibility', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(css, /\.detail-filter-heading-actions > \.ghost-inline:disabled \{[\s\S]*color: var\(--color-text-tertiary\);[\s\S]*opacity: 1;/);
-  assert.match(css, /\.detail-search-submit:disabled \{[\s\S]*border: 1px solid var\(--color-border\);[\s\S]*background: var\(--color-bg-elevated\);[\s\S]*color: var\(--color-text-tertiary\);[\s\S]*opacity: 1;/);
+  assert.match(css, /\.detail-search-input > button,[\s\S]*\.detail-option-search button \{[\s\S]*?min-block-size: 44px;/);
 });
 
 test('phone detail filters default to a collapsed result-first frame', () => {
@@ -3914,7 +3903,6 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   assert.match(phoneBlock, /\.header-controls-scroll-cue \{[\s\S]*visibility:\s*hidden;/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue\.is-visible \{[\s\S]*visibility:\s*visible;/);
   assert.match(phoneBlock, /\.header-controls-scroll-cue:focus-visible \{[\s\S]*outline:/);
-  assert.match(phoneBlock, /\.detail-filter-heading-actions > \.ghost-inline \{[\s\S]*align-self:\s*flex-end;/);
   assert.match(css, /Keep the two highest-value context controls visible together/);
   assert.match(mediumDesktopBlock, /\.header-controls \{[\s\S]*flex-wrap:\s*nowrap;[\s\S]*overflow-x:\s*auto;[\s\S]*scroll-padding-inline-end:\s*56px;/);
   assert.match(mediumDesktopBlock, /\.header-controls > \.theme-menu \{[\s\S]*margin-left:\s*0;/);
@@ -3928,13 +3916,11 @@ test('phone-width toolbar keeps commands in a contained horizontal strip', () =>
   assert.match(css, /@media \(max-width: 340px\)[\s\S]*?\.header-controls > \.share-card-toggle span \{[\s\S]*display: none;/);
 });
 
-test('medium-width detail filters keep the clear action beside its heading', () => {
-  const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
-  assert.match(css, /@media \(min-width: 600px\) and \(max-width: 860px\)[\s\S]*?\.detail-filter-heading \{[^}]*?flex-direction:\s*row;[^}]*\}/);
-  assert.match(css, /\.detail-filter-heading-actions > \.ghost-inline \{[^}]*?flex:\s*none;/);
-  // 与标题同一条中线，窄窗口里也不往下掉。
+test('the clear action sits in the same row as the filters it clears', () => {
+  const logs = readSource(path.join(process.cwd(), 'src', 'components', 'LogsTable.tsx'));
   const filters = readSource(path.join(process.cwd(), 'src', 'components', 'usage', 'detailFilters.css'));
-  assert.match(filters, /@media \(min-width: 600px\) \{\s*\.details-page \.detail-filter-heading \{ align-items: center; \}/);
+  assert.match(logs, /className="detail-filter-active"[\s\S]*?<AppliedFilters[\s\S]*?logs\.filter\.clear/);
+  assert.match(filters, /\.detail-filter-active \{[^}]*display:\s*flex;/);
 });
 
 test('narrow activity tables keep row actions visible while columns scroll', () => {

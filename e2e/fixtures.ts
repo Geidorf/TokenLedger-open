@@ -141,6 +141,11 @@ export async function expandOverview(page: Page) {
   await page.addInitScript(() => localStorage.setItem('tokenledger.overview.more', 'true'));
 }
 
+/** 让会话页的「更多分析」一打开就是展开的：打开页面前调用。 */
+export async function expandSessions(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('tokenledger.sessions.more', 'true'));
+}
+
 /** 打开托盘面板视图：它是独立窗口，没有主区域，等额度条画出来为止。 */
 export async function openWidget(page: Page) {
   await page.goto('/?view=widget');

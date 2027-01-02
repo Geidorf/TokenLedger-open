@@ -462,40 +462,6 @@
   font-size: var(--type-support);
 }
 
-.overview-more-toggle {
-  display: flex;
-  width: 100%;
-  min-height: 48px;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: transparent;
-  padding: 0 12px;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-lg);
-  font-weight: var(--weight-title);
-  text-align: left;
-  transition: background-color var(--motion-hover) var(--ease-out-quart);
-}
-
-.overview-more-toggle:hover {
-  background: var(--shell-hover);
-}
-
-.overview-more-toggle > span {
-  flex: none;
-}
-
-.overview-more-toggle small {
-  overflow: hidden;
-  color: var(--color-text-tertiary);
-  font-size: var(--type-support);
-  font-weight: var(--weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .overview-more-body {
   display: grid;
   gap: 14px;
@@ -548,16 +514,16 @@
     opacity var(--motion-hover) var(--ease-out-quart);
 }
 
-.period-stepper > button:hover:not(:disabled) {
+.period-stepper > button:hover:not(:disabled, [aria-disabled]) {
   background: var(--shell-hover);
   color: var(--color-text-primary);
 }
 
-.period-stepper > button:active:not(:disabled) {
+.period-stepper > button:active:not(:disabled, [aria-disabled]) {
   background: var(--shell-press);
 }
 
-.period-stepper > button:disabled {
+.period-stepper > button:is(:disabled, [aria-disabled]) {
   opacity: 0.35;
 }
 

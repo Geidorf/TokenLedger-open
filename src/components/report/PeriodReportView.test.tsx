@@ -46,6 +46,9 @@ function behavior(sessions: BehaviorAnalysisResponse['sessions']): BehaviorAnaly
   } as unknown as BehaviorAnalysisResponse;
 }
 
+/** 大标题是结论；这份报告是哪一期，写在它上面那行。 */
+const kicker = () => document.querySelector('.report-kicker')?.textContent ?? '';
+
 function mockReport(scope: 'local' | 'cloud', sessions: BehaviorAnalysisResponse['sessions'], current = stats()) {
   vi.mocked(usePeriodReport).mockReturnValue({
     data: { current, previous: null, behavior: behavior(sessions), budgetRules: [] },
@@ -116,13 +119,17 @@ describe('PeriodReportView session entries', () => {
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '2026-10-14 · 300 Token');
   });
 
-  it('jumps to a section by keyboard focus without replacing the route', () => {
-    mockReport('local', [{ id: 'demo', tool: 'codex', tokens: 300, requests: 2, cost: 1 }]);
-    fireEvent.click(screen.getByRole('button', { name: '用量排行' }));
-    expect(screen.getByRole('group', { name: '用量排行' })).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: '最贵的会话' }));
-    expect(screen.getByRole('region', { name: '最贵的会话' })).toHaveFocus();
-    expect(window.location.hash).toBe('');
+  it('steps to the previous and next period, and stops at the running one', () => {
+    mockReport('local', []);
+    const picker = screen.getByRole('combobox');
+    const next = screen.getByRole('button', { name: '下一期' });
+    expect(picker).toHaveValue('-1');
+    fireEvent.click(next);
+    expect(picker).toHaveValue('0');
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '上一期' }));
+    expect(picker).toHaveValue('-1');
+    expect(next).toBeEnabled();
   });
 
   it('uses one cost setting for all three actions and the cost-ranked session preview', async () => {
@@ -130,7 +137,7 @@ describe('PeriodReportView session entries', () => {
     const checkbox = screen.getByRole('checkbox', { name: '隐藏费用' });
     for (const hidden of [false, true, false]) {
       if ((checkbox as HTMLInputElement).checked !== hidden) fireEvent.click(checkbox);
-      expect(screen.queryByRole('button', { name: '打开会话 demo 的详情' }) !== null).toBe(!hidden);
+      expect(screen.queryByRole('button', { name: /^打开会话 demo 的详情/ }) !== null).toBe(!hidden);
       for (const [name, fn] of [['图片', downloadPeriodReportImage], ['HTML', downloadPeriodReportHtml], ['PDF', printPeriodReport]] as const) {
         const button = screen.getByRole('button', { name });
         expect(button).toHaveAccessibleDescription(hidden ? '导出不含费用' : '导出含费用');
@@ -142,7 +149,7 @@ describe('PeriodReportView session entries', () => {
 
   it('opens a local session with its original tool ID and URL-encodes special characters', () => {
     mockReport('local', [{ id: 'a/b c#1', tool: 'codex', tokens: 300, requests: 2, cost: 1 }]);
-    const button = screen.getByRole('button', { name: '打开会话 a/b c#1 的详情' });
+    const button = screen.getByRole('button', { name: /^打开会话 a\/b c#1 的详情/ });
     fireEvent.click(button);
     expect(window.location.hash).toBe('#session/codex/a%2Fb%20c%231');
     expect(screen.getByText('打开后查看本机完整会话，范围可能超出当前报告或请求。')).toBeInTheDocument();
@@ -166,7 +173,7 @@ describe('PeriodReportView session entries', () => {
       { id: 'same', tool: 'codex', tokens: 300, requests: 2, cost: 1 },
       { id: 'same', tool: 'claude', tokens: 200, requests: 1, cost: 0.5 },
     ]);
-    const buttons = screen.getAllByRole('button', { name: '打开会话 same 的详情' });
+    const buttons = screen.getAllByRole('button', { name: /^打开会话 same 的详情/ });
     expect(buttons).toHaveLength(2);
     expect(screen.getAllByText('打开后查看本机完整会话，范围可能超出当前报告或请求。')).toHaveLength(1);
     fireEvent.click(buttons[0]);
@@ -180,13 +187,13 @@ describe('PeriodReportView session entries', () => {
     expect(screen.getByText('打开后查看本机完整会话，范围可能超出当前报告或请求。')).toBeInTheDocument();
     act(() => setLangPreference('en'));
     expect(screen.getByText('Opens the full local session, which may extend beyond this report or request.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open details of session s1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Open details of session s1/ })).toBeInTheDocument();
   });
 
   it('renders the whole report in English and switches back instantly', () => {
     mockReport('local', [{ id: 's1', tool: 'codex', tokens: 300, requests: 2, cost: 1 }]);
     act(() => setLangPreference('en'));
-    expect(screen.getByRole('heading', { name: 'Weekly usage report · Oct 12—Oct 18' })).toBeInTheDocument();
+    expect(kicker()).toContain('Weekly usage report · Oct 12—Oct 18');
     expect(screen.getByRole('button', { name: 'Weekly' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('option', { name: 'Last week · Oct 12—Oct 18' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'This week · Oct 19—Oct 25 (in progress)' })).toBeInTheDocument();
@@ -196,11 +203,11 @@ describe('PeriodReportView session entries', () => {
     expect(page?.textContent).not.toMatch(/[\u4e00-\u9fff]/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Monthly' }));
-    expect(screen.getByRole('heading', { name: 'Monthly usage report · September 2026' })).toBeInTheDocument();
+    expect(kicker()).toContain('Monthly usage report · September 2026');
     expect(screen.getByText('Compared with August (08-01 to 08-31)')).toBeInTheDocument();
 
     act(() => setLangPreference('zh'));
-    expect(screen.getByRole('heading', { name: '用量月报 · 2026年9月' })).toBeInTheDocument();
+    expect(kicker()).toContain('用量月报 · 2026年9月');
   });
 
   it('keeps the shown report under its own heading until the next one is ready, and does not export it meanwhile', () => {
@@ -209,7 +216,7 @@ describe('PeriodReportView session entries', () => {
     vi.mocked(usePeriodReport).mockReturnValue({ data: null, loading: true, error: '', reload: vi.fn() });
 
     fireEvent.click(screen.getByRole('button', { name: '月报' }));
-    expect(screen.getByRole('heading', { name: /用量周报/ })).toBeInTheDocument();
+    expect(kicker()).toMatch(/用量周报/);
     expect(document.querySelector('.report-body')).toHaveAttribute('data-held', 'true');
     for (const name of ['图片', 'HTML', 'PDF']) expect(screen.getByRole('button', { name })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'HTML' }));
@@ -218,7 +225,7 @@ describe('PeriodReportView session entries', () => {
 
     vi.mocked(usePeriodReport).mockImplementation(ready);
     rerender(<PeriodReportView scope="local" timezone="Asia/Shanghai" quotaProviders={[]} onNotify={vi.fn()} today="2026-10-21" />);
-    expect(screen.getByRole('heading', { name: /用量月报/ })).toBeInTheDocument();
+    expect(kicker()).toMatch(/用量月报/);
     expect(document.querySelector('.report-body')).not.toHaveAttribute('data-held');
     expect(screen.getByRole('button', { name: 'HTML' })).toBeEnabled();
   });

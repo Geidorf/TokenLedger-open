@@ -232,7 +232,7 @@ describe('Empirical Stress Test: LogsTable Rapid Debounce vs Immediate Enter & S
     }
   });
 
-  it('form submit button immediately triggers search and clear button immediately resets search', () => {
+  it('Enter immediately triggers search and clear button immediately resets search', () => {
     vi.useFakeTimers();
     try {
       const onFilterChange = vi.fn();
@@ -256,8 +256,7 @@ describe('Empirical Stress Test: LogsTable Rapid Debounce vs Immediate Enter & S
       const input = screen.getByRole('textbox', { name: '搜索工具、模型、设备或 Session' });
       fireEvent.change(input, { target: { value: 'custom-query' } });
 
-      const submitBtn = screen.getByRole('button', { name: '应用明细搜索' });
-      fireEvent.click(submitBtn);
+      fireEvent.submit(input.closest('form')!);
 
       expect(onFilterChange).toHaveBeenCalledWith('search', 'custom-query');
 

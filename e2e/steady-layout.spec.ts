@@ -127,13 +127,13 @@ test.describe('画面稳定', () => {
   test('报告：换周报、月报时工具条上的控件不挪位', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 900 });
     await openPage(page, 'reports');
-    await expect(page.getByRole('heading', { name: /^用量周报/ })).toBeVisible();
+    await expect(page.locator('.report-kicker').getByText(/^用量周报/)).toBeVisible();
     const seen = await watch(page, () => Array.from(document.querySelectorAll('.report-toolbar :is(button, select, [role="switch"])'), (item) => {
       const { left, width } = item.getBoundingClientRect();
       return Math.round(left + width / 2);
     }), async () => {
       await page.getByRole('button', { name: '月报' }).click();
-      await expect(page.getByRole('heading', { name: /^用量月报/ })).toBeVisible();
+      await expect(page.locator('.report-kicker').getByText(/^用量月报/)).toBeVisible();
     });
     expect(seen).toHaveLength(1);
   });
@@ -160,6 +160,7 @@ test.describe('画面稳定', () => {
   });
 
   test('请求明细：滚在下面时筛掉大半，行换掉的那一刻画面不被拽走', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 640 });
     await openPage(page, 'logs');
     const devices = page.locator('.machine-filter-button');
     await expect(devices.first()).toBeVisible();
@@ -241,7 +242,8 @@ test.describe('画面稳定', () => {
     await presetModelAccess(page, true);
     for (const [hash, cards] of [
       ['dashboard', '.overview-pair .panel, .overview-pair .quota-highlights'],
-      ['logs', '.usage-panel .panel, .details-summary'],
+      ['sessions', '.behavior-analysis-view .panel'],
+      ['reports', '.report-body > .panel'],
       ['gateway', '.mw-page-stack > .mw-card'],
       ['settings-quota', '.settings-group'],
       ['settings-budget', '.settings-group'],

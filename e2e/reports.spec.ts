@@ -4,7 +4,7 @@ import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 test.describe('用量：周报与月报', () => {
   test('默认打开上周周报，汇总与拆分齐全并能导出', async ({ page, ipc }) => {
     await openPage(page, 'reports');
-    await expect(page.getByRole('heading', { name: '用量周报 · 7月6日—7月12日' })).toBeVisible();
+    await expect(page.locator('.report-kicker').getByText('用量周报 · 7月6日—7月12日')).toBeVisible();
     await expect(page.getByText('对比前一周（06-29 至 07-05）')).toBeVisible();
     await expect(page.getByRole('region', { name: '按 Agent' }).getByText('Codex')).toBeVisible();
     await expect(page.getByRole('region', { name: '最贵的会话' }).locator('li')).toHaveCount(5);
@@ -26,7 +26,7 @@ test.describe('用量：周报与月报', () => {
     await page.setViewportSize({ width: 720, height: 900 });
     await openPage(page, 'reports');
     await page.getByRole('button', { name: '月报' }).click();
-    await expect(page.getByRole('heading', { name: '用量月报 · 2026年6月' })).toBeVisible();
+    await expect(page.locator('.report-kicker').getByText('用量月报 · 2026年6月')).toBeVisible();
     const reminder = page.getByRole('switch', { name: '每月 1 日提醒' });
     await expect(reminder).toHaveAttribute('aria-checked', 'false');
     await reminder.click();
@@ -39,7 +39,7 @@ test.describe('用量：周报与月报', () => {
   test('年报画每月柱与全年日历，海报按这一年命名', async ({ page }) => {
     await openPage(page, 'reports');
     await page.getByRole('button', { name: '年报' }).click();
-    await expect(page.getByRole('heading', { name: '年度回顾 · 2026年' })).toBeVisible();
+    await expect(page.locator('.report-kicker').getByText(/^年度回顾 · 2026年/)).toBeVisible();
     await expect(page.getByRole('heading', { name: '每月有效 Token' })).toBeVisible();
     await expect(page.locator('.year-heatmap')).toBeVisible();
     await expect(page.getByText('最长连续使用', { exact: true })).toBeVisible();

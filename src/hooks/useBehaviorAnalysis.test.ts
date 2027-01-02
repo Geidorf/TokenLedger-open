@@ -82,32 +82,34 @@ describe('useBehaviorAnalysis', () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
     expect(invoke).toHaveBeenLastCalledWith('get_local_behavior_analysis', {
       query: expect.objectContaining({ range: 'week', start: null, end: null, timezone: 'America/Los_Angeles' }),
+      sessionSort: 'cost',
     });
     rerender({ range: 'custom', customRange: { start: '2026-09-01', end: '2026-09-23' } });
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
     expect(invoke).toHaveBeenLastCalledWith('get_local_behavior_analysis', {
       query: expect.objectContaining({ range: 'custom', start: '2026-09-01', end: '2026-09-23' }),
+      sessionSort: 'cost',
     });
   });
 
-  it('re-ranks sessions by cost in the backend and keeps the shown result until it arrives', async () => {
-    const byCost = deferred<BehaviorAnalysisResponse>();
-    vi.mocked(invoke).mockResolvedValueOnce(response(1)).mockReturnValueOnce(byCost.promise);
+  it('re-ranks sessions in the backend and keeps the shown result until it arrives', async () => {
+    const byTokens = deferred<BehaviorAnalysisResponse>();
+    vi.mocked(invoke).mockResolvedValueOnce(response(1)).mockReturnValueOnce(byTokens.promise);
     const { result } = renderHook(() => ({
       analysis: useBehaviorAnalysis({ scope: 'local', range: 'today', customRange: null, timezone: 'Asia/Shanghai' }),
       ranking: useSessionSort(),
     }));
     await waitFor(() => expect(result.current.analysis.data).not.toBeNull());
-    act(() => result.current.ranking.setSort('cost'));
+    act(() => result.current.ranking.setSort('tokens'));
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
-    expect(invoke).toHaveBeenLastCalledWith('get_local_behavior_analysis', expect.objectContaining({ sessionSort: 'cost' }));
+    expect(invoke).toHaveBeenLastCalledWith('get_local_behavior_analysis', expect.not.objectContaining({ sessionSort: expect.anything() }));
     expect(result.current.analysis).toMatchObject({ loading: false, refreshing: true, data: { summary: { tokens: 1 } } });
     const ranked = response(1);
-    ranked.meta.sessionSort = 'cost';
-    await act(async () => { byCost.resolve(ranked); });
-    expect(result.current.analysis.data?.meta.sessionSort).toBe('cost');
-    expect(window.localStorage.getItem('tokenledger.sessionSort.v1')).toBe('"cost"');
-    act(() => result.current.ranking.setSort('tokens'));
+    ranked.meta.sessionSort = 'tokens';
+    await act(async () => { byTokens.resolve(ranked); });
+    expect(result.current.analysis.data?.meta.sessionSort).toBe('tokens');
+    expect(window.localStorage.getItem('tokenledger.sessionSort.v1')).toBe('"tokens"');
+    act(() => result.current.ranking.setSort('cost'));
   });
 
   it('ignores a local response after switching to cloud scope', async () => {
@@ -169,12 +171,14 @@ describe('useBehaviorAnalysis', () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
     expect(invoke).toHaveBeenLastCalledWith('get_local_behavior_analysis', {
       query: expect.objectContaining({ range: 'week' }),
+      sessionSort: 'cost',
     });
 
     act(() => { result.current.setProjectFilter(['n:sample-webapp']); });
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
     expect(invoke).toHaveBeenLastCalledWith('get_local_behavior_analysis', {
       query: expect.objectContaining({ range: 'week' }),
+      sessionSort: 'cost',
       projects: ['n:sample-webapp'],
     });
     await waitFor(() => expect(listeners.has('project-index-updated')).toBe(true));
@@ -185,6 +189,7 @@ describe('useBehaviorAnalysis', () => {
     await waitFor(() => expect(result.current.projectFilter).toEqual([]));
     await waitFor(() => expect(invoke).toHaveBeenLastCalledWith('get_local_behavior_analysis', {
       query: expect.objectContaining({ range: 'week' }),
+      sessionSort: 'cost',
     }));
     const calls = vi.mocked(invoke).mock.calls;
     expect(calls[calls.length - 1]?.[1]).not.toHaveProperty('projects');

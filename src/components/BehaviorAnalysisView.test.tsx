@@ -13,6 +13,9 @@ import {
   formatBehaviorTopModel,
 } from './BehaviorAnalysisView';
 
+// 图表、工具排行收在「更多分析」里：这里先打开它。
+vi.hoisted(() => { localStorage.setItem('tokenledger.sessions.more', 'true'); });
+
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('../hooks/useTheme', () => ({ useTheme: vi.fn(() => ({ effective: 'dark' })) }));
 
@@ -263,8 +266,12 @@ function refreshAnnouncer(container: HTMLElement): HTMLElement {
   return region;
 }
 
+/** 开头那句「N 个会话，合计 ≈$X」。 */
+const lead = () => document.querySelector('.ledger-sentence')?.textContent ?? '';
+const leadNote = () => document.querySelector('.ledger-note')?.textContent ?? '';
+
 function sessionRow(sessionId: string): HTMLElement {
-  const list = screen.getByRole('list', { name: /会话排行/ });
+  const list = screen.getByRole('list', { name: /个会话，合计/ });
   const row = within(list).getAllByRole('listitem').find((item) => item.textContent?.includes(sessionId));
   if (!row) throw new Error(`no session row for ${sessionId}`);
   return row;
@@ -308,9 +315,8 @@ describe('BehaviorAnalysisView honesty notes (T10.164)', () => {
     expect(within(tools).getByText('9 条记录 · 会话未知')).toBeInTheDocument();
     expect(within(tools).getByText('3 条记录 · 会话未知')).toBeInTheDocument();
     expect(tools).not.toHaveTextContent('0 会话');
-    const kpi = screen.getByText('会话数').closest('.behavior-stat') as HTMLElement;
-    expect(within(kpi).getByText('不可得')).toBeInTheDocument();
-    expect(within(kpi).getByText('12 条记录缺少会话 ID')).toBeInTheDocument();
+    expect(lead()).toContain('会话数不可得');
+    expect(leadNote()).toContain('12 条记录缺少会话 ID');
     expect(screen.getByText('该区间没有带会话 ID 的记录。')).toBeInTheDocument();
   });
 
@@ -331,10 +337,9 @@ describe('BehaviorAnalysisView honesty notes (T10.164)', () => {
     delete legacy.summary.unknownSessionRecords;
     delete legacy.summary.unknownSessionTokens;
     renderView({ data: legacy });
-    const kpi = screen.getByText('会话数').closest('.behavior-stat') as HTMLElement;
-    expect(within(kpi).getByText('不可得')).toBeInTheDocument();
-    expect(within(kpi).getByText('记录缺少会话 ID')).toBeInTheDocument();
-    expect(kpi).not.toHaveTextContent(/^会话数0/);
+    expect(lead()).toContain('会话数不可得');
+    expect(leadNote()).toContain('记录缺少会话 ID');
+    expect(lead()).not.toMatch(/0 个会话/);
   });
 
   it('renders the per-tool unknown count of the backend-parity preview as 会话未知', () => {
@@ -346,8 +351,7 @@ describe('BehaviorAnalysisView honesty notes (T10.164)', () => {
     const tools = screen.getByRole('list', { name: /工具排行/ });
     expect(within(tools).getByText(`${minimax?.requests} 条记录 · 会话未知`)).toBeInTheDocument();
     expect(tools).not.toHaveTextContent(/(^|\D)0 会话/);
-    const kpi = screen.getByText('会话数').closest('.behavior-stat') as HTMLElement;
-    expect(within(kpi).getByText(`另有 ${data.summary.unknownSessionRecords} 条记录缺少会话 ID`)).toBeInTheDocument();
+    expect(leadNote()).toContain(`另有 ${data.summary.unknownSessionRecords} 条记录缺少会话 ID`);
   });
 
   it('says nothing about missing session IDs when there are none or the backend does not report them', () => {
@@ -426,7 +430,7 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     // A background refresh is not announced (review F4).
     expect(refreshAnnouncer(container)).toBeEmptyDOMElement();
     expect(screen.queryByText(/更新于/)).not.toBeInTheDocument();
-    expect(screen.getByText('会话数')).toBeInTheDocument();
+    expect(lead()).toMatch(/个会话，合计/);
     const button = screen.getByRole('button', { name: '刷新' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).not.toBeDisabled();
@@ -593,7 +597,7 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     expect(screen.getByText('行为分析仅支持本机')).toBeInTheDocument();
     // Back to local: the first render still has the reset state, with no result on screen.
     rerender({ data: null, error: CLOUD, updatedAt: null });
-    expect(screen.queryByText('会话数')).not.toBeInTheDocument();
+    expect(lead()).toBe('');
     expect(refreshAnnouncer(view.container)).toBeEmptyDOMElement();
     // The hook then reads the local query again.
     rerender({ data: null, loading: true, error: null, updatedAt: null });
@@ -611,7 +615,7 @@ describe('BehaviorAnalysisView refresh state (T10.164)', () => {
     expect(banner.children).toHaveLength(1);
     expect(banner.firstElementChild?.tagName).toBe('DIV');
     expect(banner.firstElementChild).toHaveTextContent('读取失败加载本机行为分析失败：database is locked下方仍是 09:05 取得的结果，不是最新。');
-    expect(screen.getByText('会话数')).toBeInTheDocument();
+    expect(lead()).toMatch(/个会话，合计/);
   });
 
   it('does not claim an older result when a failure left nothing on screen', () => {
@@ -643,7 +647,7 @@ describe('BehaviorAnalysisView keeps the old range while a new one loads (T10.20
 
   it('keeps the previous frame and chart instances instead of unmounting to the skeleton, and says which range is which', () => {
     const view = renderView({ data: richData({ meta: { range: 'week', start: '2026-09-21', end: '2026-09-24' } }), range: 'week' });
-    expect(screen.getByText('会话数')).toBeInTheDocument();
+    expect(lead()).toMatch(/个会话，合计/);
     const charts = CHARTS.map((label) => screen.getByTestId(`echart-${label}`));
 
     // The hook clears its result and sets loading before the new range's data
@@ -653,7 +657,7 @@ describe('BehaviorAnalysisView keeps the old range while a new one loads (T10.20
         onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} />,
     );
     expect(screen.queryByText('正在聚合本机账本…')).not.toBeInTheDocument();
-    expect(screen.getByText('会话数')).toBeInTheDocument();
+    expect(lead()).toMatch(/个会话，合计/);
     CHARTS.forEach((label, index) => expect(screen.getByTestId(`echart-${label}`)).toBe(charts[index]));
     expect(screen.getByText('正在加载「本月」，下方暂为「本周」的数据')).toBeInTheDocument();
 
@@ -673,7 +677,7 @@ describe('BehaviorAnalysisView keeps the old range while a new one loads (T10.20
         onRangeChange={view.onRangeChange} onRetry={view.onRetry} onViewLocal={view.onViewLocal} />,
     );
     expect(screen.queryByText(/正在加载/)).not.toBeInTheDocument();
-    expect(screen.queryByText('会话数')).not.toBeInTheDocument();
+    expect(lead()).toBe('');
   });
 });
 
@@ -748,9 +752,9 @@ describe('BehaviorAnalysisView session ranking (T10.164, D5①)', () => {
     renderView();
     expect(screen.getByText(/起止为区间内首末记录/)).toBeInTheDocument();
     // Lists keep their semantics under list-style:none in WebKit (review F4).
-    for (const name of [/工具排行/, /会话排行/]) expect(screen.getByRole('list', { name })).toHaveAttribute('role', 'list');
+    for (const name of [/工具排行/, /个会话，合计/]) expect(screen.getByRole('list', { name })).toHaveAttribute('role', 'list');
     const a = sessionRow('claude-session-a');
-    expect(a).toHaveTextContent('claude · claude-sonnet-4 · 9/24 08:00–11:15 · 6 条记录');
+    expect(a).toHaveTextContent(/Claude.*9\/24 08:00–11:15.*claude-sonnet-4.*6 条记录/);
     expect(a).toHaveTextContent('≈$0.27');
     const b = sessionRow('claude-session-b');
     expect(b).toHaveTextContent('9/23 23:10 – 9/24 01:05');
@@ -768,14 +772,14 @@ describe('BehaviorAnalysisView session ranking (T10.164, D5①)', () => {
     expect(formatBehaviorTopModel(undefined)).toBeNull();
     const nullModel = { id: 'no-model', tool: 'codex', tokens: 10, requests: 1, cost: 0.1, firstAt: '2026-09-24 08:00:00', lastAt: '2026-09-24 08:00:00', topModel: null };
     renderView({ data: richData({ sessions: [nullModel as unknown as BehaviorAnalysisResponse['sessions'][number]] }) });
-    expect(sessionRow('no-model')).toHaveTextContent('codex · 主模型不可得 · 9/24 08:00 · 1 条记录');
+    expect(sessionRow('no-model')).toHaveTextContent(/Codex.*9\/24 08:00.*主模型不可得.*1 条记录/);
   });
 
   it('keeps legacy sessions without cost fields honest', () => {
     renderView({ data: richData({ sessions: [{ id: 'legacy', tool: 'codex', tokens: 10, requests: 1 }] }) });
     const row = sessionRow('legacy');
     expect(within(row).getByText('不可得')).toBeInTheDocument();
-    expect(row).toHaveTextContent('codex · 1 条记录');
+    expect(row).toHaveTextContent(/Codex.*1 条记录/);
   });
 });
 
@@ -942,22 +946,16 @@ describe('BehaviorAnalysisView tool colours (T10.178 review P1-1/P2-1)', () => {
     return dot.style.color;
   }
 
-  function sessionDotColor(sessionId: string): string {
-    const dot = sessionRow(sessionId).querySelector('.entity-dot');
-    if (!(dot instanceof HTMLElement)) throw new Error(`no session-rank dot for ${sessionId}`);
-    return dot.style.color;
-  }
-
-  it('colours antigravity and gemini (same primary slot) differently in the tool-ranking list, and the session-ranking list reuses that exact same per-tool colour', () => {
+  it('colours antigravity and gemini (same primary slot) differently in the tool-ranking list; session rows show each tool\'s own icon', () => {
     renderView({ data: collidingData() });
-    const antigravityColor = toolRankDotColor('antigravity');
-    const geminiColor = toolRankDotColor('gemini');
-    expect(antigravityColor).not.toBe(geminiColor);
-    expect(sessionDotColor('antigravity-session')).toBe(antigravityColor);
-    expect(sessionDotColor('gemini-session')).toBe(geminiColor);
+    expect(toolRankDotColor('antigravity')).not.toBe(toolRankDotColor('gemini'));
+    for (const id of ['antigravity-session', 'gemini-session']) {
+      expect(sessionRow(id).querySelector('.entity-dot')).toBeNull();
+      expect(sessionRow(id).querySelector('.behavior-session-tool svg, .behavior-session-tool img')).not.toBeNull();
+    }
   });
 
-  it('recomputes tool-ranking and session-ranking colours when the theme toggles (review P2-1: the useMemo dependency array used to omit theme, so a stale colour stuck around after a toggle)', () => {
+  it('recomputes tool-ranking colours when the theme toggles (review P2-1: the useMemo dependency array used to omit theme, so a stale colour stuck around after a toggle)', () => {
     // The same data object is passed to both renders on purpose: with a fresh
     // collidingData() the memo would recompute because `data` changed, and the
     // test would pass even if `effective` were missing from the dependency
@@ -965,7 +963,6 @@ describe('BehaviorAnalysisView tool colours (T10.178 review P1-1/P2-1)', () => {
     const data = collidingData();
     const { rerender } = renderView({ data });
     const beforeAntigravity = toolRankDotColor('antigravity');
-    const beforeSessionColor = sessionDotColor('antigravity-session');
 
     (useTheme as unknown as Mock).mockReturnValue({ effective: 'light' });
     // BehaviorAnalysisView is not memo()-wrapped, so a plain re-render (no new
@@ -989,10 +986,7 @@ describe('BehaviorAnalysisView tool colours (T10.178 review P1-1/P2-1)', () => {
     );
 
     const afterAntigravity = toolRankDotColor('antigravity');
-    const afterSessionColor = sessionDotColor('antigravity-session');
     expect(afterAntigravity).not.toBe(beforeAntigravity);
-    expect(afterSessionColor).not.toBe(beforeSessionColor);
-    expect(afterSessionColor).toBe(afterAntigravity); // still shared between the two lists after the toggle
   });
 });
 
@@ -1113,7 +1107,6 @@ describe('BehaviorAnalysisView 范围控件与概览、明细同一套（评审 
     const onRangeChange = vi.fn();
     render(<BehaviorAnalysisView data={buildData()} loading={false} error={null} scope="local" range="today" customRange={null} onRangeChange={onRangeChange} onRetry={noop} onViewLocal={noop} />);
     expect(screen.queryByRole('dialog', { name: '自定义日期范围' })).not.toBeInTheDocument();
-    expect(screen.getByText('已应用 2026-09-24 至 2026-09-24')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '自定义日期范围' }));
     const dialog = screen.getByRole('dialog', { name: '自定义日期范围' });
     fireEvent.change(within(dialog).getByLabelText('开始日期'), { target: { value: '2026-09-24' } });
@@ -1161,16 +1154,43 @@ describe('session ranking by cost', () => {
       { id: 's2', tool: 'claude', tokens: 30_000, requests: 2, cost: null },
     ];
     const { rerender, container } = render(view(data));
-    const values = () => [...container.querySelectorAll('.behavior-rank-panel:last-child .behavior-rank-value')].map((cell) => cell.textContent);
-    expect(values()[0]).toContain('12.0K');
-    fireEvent.click(within(screen.getByRole('group', { name: '会话排序' })).getByRole('button', { name: '费用' }));
+    const values = () => [...container.querySelectorAll('.behavior-sessions .behavior-session-lead')].map((cell) => cell.textContent);
+    // 默认按费用排；没写按什么排的旧结果是按 Token 排的，大字跟着结果走。
     expect(screen.getByRole('button', { name: '费用' })).toHaveAttribute('aria-pressed', 'true');
-    expect(window.localStorage.getItem('tokenledger.sessionSort.v1')).toBe('"cost"');
-    // 旧结果仍按 Token 排，新结果到达后才换大字。
     expect(values()[0]).toContain('12.0K');
     rerender(view({ ...data, meta: { ...data.meta, sessionSort: 'cost' } }));
     expect(values()[0]).toContain('6.45');
     expect(values()[1]).toContain('不可得');
-    fireEvent.click(screen.getByRole('button', { name: 'Token' }));
+    fireEvent.click(within(screen.getByRole('group', { name: '会话排序' })).getByRole('button', { name: 'Token' }));
+    expect(window.localStorage.getItem('tokenledger.sessionSort.v1')).toBe('"tokens"');
+    fireEvent.click(screen.getByRole('button', { name: '费用' }));
+  });
+
+  it('shows the first ten sessions and opens the rest on request', () => {
+    const data = buildData();
+    data.sessions = Array.from({ length: 20 }, (_, index) => ({ id: `s${index}`, tool: 'claude', tokens: 100, requests: 1, cost: 1 }));
+    const { container } = render(
+      <BehaviorAnalysisView data={data} loading={false} error={null} scope="local" range="today" customRange={null}
+        onRangeChange={noop} onRetry={noop} onViewLocal={noop} />,
+    );
+    const rows = () => container.querySelectorAll('.behavior-sessions .behavior-rank-row').length;
+    expect(rows()).toBe(10);
+    fireEvent.click(screen.getByRole('button', { name: '展开全部 20 个' }));
+    expect(rows()).toBe(20);
+    fireEvent.click(screen.getByRole('button', { name: '收起' }));
+    expect(rows()).toBe(10);
+  });
+
+  it('remembers whether 更多分析 is open', () => {
+    render(
+      <BehaviorAnalysisView data={buildData()} loading={false} error={null} scope="local" range="today" customRange={null}
+        onRangeChange={noop} onRetry={noop} onViewLocal={noop} />,
+    );
+    const more = screen.getByRole('button', { name: /^更多分析/ });
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(window.localStorage.getItem('tokenledger.sessions.more')).toBe('false');
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
   });
 });

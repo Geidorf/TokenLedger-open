@@ -1,5 +1,5 @@
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { AlertCircle, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, History, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
+import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { AlertCircle, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, Copy, Download, Filter, FolderSearch, LoaderCircle, Monitor, RefreshCw, RotateCcw, Search, SearchX, Undo2, X } from 'lucide-react';
 import { ActionLabel, IconSwap, SpinIcon } from './ActionLabel';
 import { Disclosure, DisclosureChevron, DisclosureRow } from './Disclosure';
 import { InfoTip } from './InfoTip';
@@ -11,7 +11,6 @@ import { detailGranularityLabel, rowGranularityLabel } from '../utils/detailGran
 import { toolDisplayName } from '../utils/toolDisplayName';
 import { formatCacheReuse, formatEstimatedUsd, formatLatency, formatLocalDateTime, formatNum, formatTokens, splitCostAtCents } from '../utils/format';
 import { outputTokensPerSecond } from '../utils/usageSplit';
-import { rangeControlLabel } from '../utils/rangeDisplay';
 import { useAwaited } from '../hooks/useAwaited';
 import { useDisclosure } from '../hooks/useDisclosure';
 import { useExitTransition } from '../hooks/useExitTransition';
@@ -26,6 +25,10 @@ import type { SessionAnalysisRecord } from '../types/sessionAnalysis';
 import { ContextComposition } from './usage/ContextComposition';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
 import { CountBadge } from './CountBadge';
+import { LedgerLead, type LedgerFact } from './usage/LedgerLead';
+import { groupByDay, isClippedDay, ledgerDayTitle } from '../utils/ledgerDays';
+import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
+import { rangeControlLabel } from '../utils/rangeDisplay';
 import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
 import { getLang, t, useLang } from '../i18n';
@@ -46,6 +49,8 @@ interface LogsTableProps {
   scope: DataScope;
   range: RangeKey;
   customRange?: CustomDateRange | null;
+  /** 一天从几点开始；只有本机数据按它分天。 */
+  dayStartHour?: number;
   onFilterChange: (key: keyof DetailFilters, value: string | string[]) => void;
   onClearFilters: () => void;
   onRetry: () => void;
@@ -74,25 +79,25 @@ export interface DetailActionCopy {
   ariaLabel: string;
 }
 
-export function detailActionCopy(action: 'retry' | 'search' | 'loadMore', busy: boolean): DetailActionCopy {
+export function detailActionCopy(action: 'retry' | 'loadMore', busy: boolean): DetailActionCopy {
   if (action === 'retry') {
     return busy
       ? { busy: true, label: t('logs.loading'), ariaLabel: t('logs.retry.busyAria') }
       : { busy: false, label: t('logs.retry.label'), ariaLabel: t('logs.retry.aria') };
-  }
-  if (action === 'search') {
-    return busy
-      ? { busy: true, label: t('logs.search.busy'), ariaLabel: t('logs.search.busyAria') }
-      : { busy: false, label: t('logs.search.label'), ariaLabel: t('logs.search.aria') };
   }
   return busy
     ? { busy: true, label: t('logs.more.busy'), ariaLabel: t('logs.more.busyAria') }
     : { busy: false, label: t('logs.more.label'), ariaLabel: t('logs.more.aria') };
 }
 
-// 解析失败时回显原始串（明细表宁可显示脏数据也不隐藏行）；格式化本身归 format.ts。
+// 哪一天由分组标题或时间段说，行里只写钟点。解析失败时回显原始串（明细表宁可显示脏数据也不隐藏行）。
 function formatTimestamp(value: string) {
-  return formatLocalDateTime(value, getLang(), 'compact', value);
+  return formatLocalDateTime(value, getLang(), 'clock', value);
+}
+
+/** 点行里空着的地方也能展开；点在按钮上、正在选字时不算。 */
+function isRowPress(event: ReactMouseEvent<HTMLElement>): boolean {
+  return !(event.target as Element).closest('button, a') && (window.getSelection()?.isCollapsed ?? true);
 }
 
 /** 每行的回调：父组件里用 ref 取最新值，对象本身一直不变，行组件的 memo 才不会被它打破。 */
@@ -111,6 +116,8 @@ interface LogRowProps {
   fresh: boolean;
   expanded: boolean;
   toolColor: string;
+  /** 只有一台设备时这一列没有信息，不画。 */
+  showMachine: boolean;
   machineSelected: boolean;
   singleToolFilter: string | null;
   scope: DataScope;
@@ -233,6 +240,7 @@ const LogRow = memo(function LogRow({
   fresh,
   expanded,
   toolColor,
+  showMachine,
   machineSelected,
   singleToolFilter,
   scope,
@@ -245,7 +253,10 @@ const LogRow = memo(function LogRow({
   const machine = log.machineId || 'localhost';
   return (
     <>
-      <tr className={[fresh && 'is-fresh', expanded && 'log-row-expanded'].filter(Boolean).join(' ')}>
+      <tr
+        className={['log-row', fresh && 'is-fresh', expanded && 'log-row-expanded'].filter(Boolean).join(' ')}
+        onClick={(event) => { if (isRowPress(event)) actions.toggleExpanded(rowKey); }}
+      >
         <td className="log-mobile-summary">
           <div className="log-mobile-summary-topline">
             <button
@@ -254,7 +265,7 @@ const LogRow = memo(function LogRow({
               onClick={() => actions.openEntity('tool', log.tool)}
               title={t('logs.openBoard', { name: toolDisplayName(log.tool) })}
             >
-              <span className="entity-dot" style={{ color: toolColor }} />
+              <BrandIcon name={log.tool} color={toolColor} size={15} />
               {toolDisplayName(log.tool)}
             </button>
             <time className="log-mobile-time font-mono" dateTime={log.timestamp}>{formatTimestamp(log.timestamp)}</time>
@@ -273,6 +284,9 @@ const LogRow = memo(function LogRow({
             {log.cachedTokens ? <span><strong>{formatNum(log.cachedTokens)}</strong><small>{t('logs.row.cache')}</small></span> : null}
           </div>
         </td>
+        <td className="log-desktop-cell log-desktop-context log-time" title={formatLocalDateTime(log.timestamp, getLang(), 'full', log.timestamp)}>
+          {formatTimestamp(log.timestamp)}
+        </td>
         <td className="log-desktop-cell log-desktop-context">
           <button
             className="table-entity-link capitalize"
@@ -281,7 +295,6 @@ const LogRow = memo(function LogRow({
             title={t('logs.openBoard', { name: toolDisplayName(log.tool) })}
           >
             <BrandIcon name={log.tool} color={toolColor} size={15} />
-            <span className="entity-dot" style={{ color: toolColor }} />
             {toolDisplayName(log.tool)}
           </button>
         </td>
@@ -303,22 +316,23 @@ const LogRow = memo(function LogRow({
         <td className="log-desktop-cell text-right num">
           <CostCell text={formatEstimatedUsd(log.cost, 'record')} />
         </td>
-        <td className="log-desktop-cell font-mono text-xs text-faint">{formatTimestamp(log.timestamp)}</td>
-        <td className="log-desktop-cell">
-          <button
-            className="machine-filter-button"
-            type="button"
-            aria-pressed={machineSelected}
-            aria-label={machineSelected ? t('logs.machine.removeAria', { machine }) : t('logs.machine.addAria', { machine })}
-            onClick={() => actions.toggleMachine(machine)}
-            title={machineSelected ? t('logs.machine.removeTitle', { machine }) : t('logs.machine.addTitle', { machine })}
-          >
-            <span className="machine-filter-surface">
-              <IconSwap icon={Monitor} to={Check} active={machineSelected} className="h-3.5 w-3.5" />
-              <span className="machine-filter-label">{machine}</span>
-            </span>
-          </button>
-        </td>
+        {showMachine && (
+          <td className="log-desktop-cell">
+            <button
+              className="machine-filter-button"
+              type="button"
+              aria-pressed={machineSelected}
+              aria-label={machineSelected ? t('logs.machine.removeAria', { machine }) : t('logs.machine.addAria', { machine })}
+              onClick={() => actions.toggleMachine(machine)}
+              title={machineSelected ? t('logs.machine.removeTitle', { machine }) : t('logs.machine.addTitle', { machine })}
+            >
+              <span className="machine-filter-surface">
+                <IconSwap icon={Monitor} to={Check} active={machineSelected} className="h-3.5 w-3.5" />
+                <span className="machine-filter-label">{machine}</span>
+              </span>
+            </button>
+          </td>
+        )}
         <td className="log-detail-toggle-cell">
           <button
             className="log-detail-toggle"
@@ -346,7 +360,7 @@ function DetailSearch({
   const inputRef = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const timer = useRef<number | undefined>(undefined);
-  const detailSearch = detailActionCopy('search', loading);
+  const busy = loading && search !== '' && draft === search;
   const change = useRef(onFilterChange);
   change.current = onFilterChange;
 
@@ -379,14 +393,14 @@ function DetailSearch({
         if (!composing.current) apply(draft);
       }}
     >
-      <span className="detail-filter-label">{t('logs.search.title')}</span>
       <div className="detail-search-input">
-        <Search className="h-4 w-4" aria-hidden="true" />
+        <IconSwap icon={Search} active={busy} />
         <input
           ref={inputRef}
           value={draft}
           maxLength={256}
-          placeholder={cloudFields ?? t('logs.search.placeholder')}
+          placeholder={t(cloudFields ? 'logs.search.placeholderCloud' : 'logs.search.placeholder')}
+          aria-busy={busy || undefined}
           aria-label={cloudFields
             ? t('multiselect.triggerAria', { label: t('logs.search.title'), summary: cloudFields })
             : t('logs.search.inputAria')}
@@ -426,16 +440,6 @@ function DetailSearch({
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}
-        <button
-          type="submit"
-          className="detail-search-submit"
-          disabled={loading || draft === search}
-          aria-label={detailSearch.ariaLabel}
-          title={detailSearch.ariaLabel}
-          aria-busy={detailSearch.busy || undefined}
-        >
-          <ActionLabel now={detailSearch.busy && { text: detailSearch.label }}>{t('logs.search.label')}</ActionLabel>
-        </button>
       </div>
     </form>
   );
@@ -493,6 +497,7 @@ export function LogsTable({
   scope,
   range,
   customRange = null,
+  dayStartHour = 0,
   onFilterChange,
   onClearFilters,
   onRetry,
@@ -667,7 +672,7 @@ export function LogsTable({
     filterPanelRef.current?.focus();
     onFilterChange(key, value);
   };
-  const exportCount = details?.totalCount ?? 0;
+  const exportHint = `${t('logs.details.exportAll', { rows: formatNum(details?.totalCount ?? 0) })}${t('logs.details.exportFields')}`;
   const accountFilter = filters.providers ?? [];
   const activeFilterCount = filters.tools.length + filters.models.length + filters.machines.length + accountFilter.length + (filters.search ? 1 : 0);
   // Same-view collision-shift for the tool dot: ranked by each tool's summed
@@ -683,52 +688,48 @@ export function LogsTable({
     const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
     return toolColorMap(ranked, effective);
   }, [details, effective]);
+  const machinesShown = useMemo(() => new Set(details?.items.map((item) => item.machineId || 'localhost')).size, [details?.items]);
   const facets = details?.availableFilters || { tools: [], models: [], machines: [] };
   const summary = details?.filteredSummary;
   const summaryOutputSpeed = summary?.timedRequests ? outputTokensPerSecond(summary.timedOutputTokens, summary.timedLatencyMs) : null;
-  const summaryCells = [
-    { label: <>{t('logs.details.matchedRows')}<InfoTip label={t('logs.summary.matched')}>{t('logs.details.rowHint')}</InfoTip></>, value: summary && formatNum(details?.totalCount || 0) },
-    { label: t('logs.effectiveTokens'), value: summary && formatTokens(effectiveTokenTotal(summary.inputTokens, summary.outputTokens)) },
-    { label: t('logs.records'), value: summary && formatNum(summary.totalRequests) },
-    { label: t('logs.summary.cost'), value: summary && formatEstimatedUsd(summary.totalCost) },
-    { label: t('logs.cacheHit'), title: t('logs.summary.hitTitle'), value: summary && formatCacheReuse(provenCacheReuse(summary)) },
-    ...(summary && summaryOutputSpeed !== null ? [{
+  const facts: LedgerFact[] = summary ? [
+    { key: 'tokens', label: t('logs.effectiveTokens'), value: formatTokens(effectiveTokenTotal(summary.inputTokens, summary.outputTokens)) },
+    { key: 'hit', label: t('logs.cacheHit'), title: t('logs.summary.hitTitle'), value: formatCacheReuse(provenCacheReuse(summary)) },
+    ...(summaryOutputSpeed !== null ? [{
+      key: 'speed',
       label: t('logs.speed'),
       title: t('logs.summary.speedTitle', { count: formatNum(summary.timedRequests || 0) }),
       value: `${summaryOutputSpeed.toFixed(1)} tok/s`,
     }] : []),
-  ];
+  ] : [];
+  const rowCount = details?.totalCount ?? 0;
   // 条件刚换、新结果还没到时旧行留在原位；页头写的是下面这些行的时间段，不是刚选的那一段。
   const held = (loading && details !== null) || undefined;
   const waiting = loading && !details;
   const arrived = useAwaited(waiting) ? 'tl-arrive' : undefined;
-  const shownRange = details?.meta?.query;
-  const rangeLabel = shownRange
-    ? rangeControlLabel(shownRange.range, shownRange.start && shownRange.end ? { start: shownRange.start, end: shownRange.end } : null, t('rangeName.custom'))
-    : rangeControlLabel(range, customRange, t('rangeName.custom'));
+  // 分天：只看一天时时间段已经说了是哪天，不再加标题。
+  const shownRange = details?.meta?.query ?? { range, start: customRange?.start, end: customRange?.end };
+  // 换了时间段、新结果还没到：写明下面这些数还是哪一段的。
+  const heldRange = held && (shownRange.range !== range || (range === 'custom' && (shownRange.start !== customRange?.start || shownRange.end !== customRange?.end)))
+    ? heldRangeNoticeCopy(rangeControlLabel(range, customRange), rangeControlLabel(shownRange.range, shownRange.start && shownRange.end ? { start: shownRange.start, end: shownRange.end } : null))
+    : null;
+  const startHour = scope === 'local' ? dayStartHour : 0;
+  const days = useMemo(() => groupByDay(details?.items ?? [], startHour), [details?.items, startHour]);
+  const oneDay = shownRange.range === 'today' || (shownRange.range === 'custom' && shownRange.start === shownRange.end);
+  const showDays = days.length > 1 || (days.length === 1 && !oneDay);
+  // 见过第二台设备就一直给设备那一格和那一列：筛到只剩一台时不把旁边的格子和列推来推去。
+  const severalMachines = useRef<DataScope | null>(null);
+  if (filters.machines.length > 0 || facets.machines.length > 1 || machinesShown > 1) severalMachines.current = scope;
+  const showMachine = severalMachines.current === scope;
+  const noMatch = details !== null && details.items.length === 0;
   const detailRetry = detailActionCopy('retry', loading);
   const detailLoadMore = detailActionCopy('loadMore', loadingMore);
 
   return (
     <div ref={pageRef} className="content-stack details-page">
-      <div className="page-heading">
-        <div>
-          {hasPageTitle
-            ? <h2 id="details-page-title" className="sr-only" tabIndex={-1}>{t('logs.title.sub')}</h2>
-            : <h1 id="details-page-title" className="page-title" tabIndex={-1}>{t('logs.title')}</h1>}
-          <p className="page-subtitle">
-            {t('logs.subtitle')}
-          </p>
-        </div>
-        <div className="details-context-badges" aria-label={t('logs.scopeAria')}>
-          <span>{scope === 'cloud' ? t('logs.scope.cloud') : t('logs.scope.local')}</span>
-          <span>{rangeLabel}</span>
-          {/* 第一次读到之前按最常见的说法占住宽度，不出声，也不把左边两枚推来推去。 */}
-          <span className="tl-fade" data-open={details ? '' : undefined}>
-            {details ? detailGranularityLabel(details) : t(scope === 'cloud' ? 'granularity.cloudHour' : 'granularity.logAggregate')}
-          </span>
-        </div>
-      </div>
+      {hasPageTitle
+        ? <h2 id="details-page-title" className="sr-only" tabIndex={-1}>{t('logs.title.sub')}</h2>
+        : <div className="page-heading"><h1 id="details-page-title" className="page-title" tabIndex={-1}>{t('logs.title')}</h1></div>}
 
       {/* 换了时间段或筛选，这一条就过时了：收起来，不把下面整页一帧提上去。 */}
       <Disclosure open={Boolean(dayDrill && onReturnFromDayDrill)}>
@@ -756,63 +757,11 @@ export function LogsTable({
       <section
         ref={filterPanelRef}
         tabIndex={-1}
-        className={`panel detail-filter-panel${filtersPresent ? ' is-mobile-filters-open' : ''}`}
+        className={`detail-filter-panel${filtersPresent ? ' is-mobile-filters-open' : ''}`}
         aria-label={t('logs.filter.aria')}
         aria-busy={loading || undefined}
       >
-        <div className="detail-filter-heading">
-          <div>
-            <div className="panel-title">
-              <Filter className="h-4 w-4 text-primary" />
-              {t('logs.filter.title')}
-              <CountBadge count={activeFilterCount} className="filter-count-badge" />
-            </div>
-          </div>
-          <div className="detail-filter-heading-actions">
-            <button
-              className="detail-filter-toggle"
-              type="button"
-              aria-expanded={mobileFiltersOpen}
-              aria-controls="detail-filter-controls"
-              onClick={() => setMobileFiltersOpen((open) => !open)}
-            >
-              <Filter className="h-4 w-4" aria-hidden="true" />
-              {mobileFiltersOpen ? t('logs.filter.collapse') : t('logs.filter.expand')}
-              <DisclosureChevron open={mobileFiltersOpen} />
-            </button>
-            <button
-              className="ghost-inline"
-              type="button"
-              onClick={clearFilters}
-              disabled={activeFilterCount === 0}
-            >
-              <RotateCcw className="h-4 w-4" />
-              {t('logs.filter.clear')}
-            </button>
-          </div>
-        </div>
-        <div ref={filtersRef} id="detail-filter-controls" className="detail-filter-grid tl-fold" inert={filtersPresent && !mobileFiltersOpen}>
-          <FilterMultiSelect
-            label={t('logs.col.tool')}
-            values={filters.tools}
-            options={facets.tools}
-            disabled={waiting}
-            onChange={(values) => onFilterChange('tools', values)}
-          />
-          <FilterMultiSelect
-            label={t('logs.col.model')}
-            values={filters.models}
-            options={facets.models}
-            disabled={waiting}
-            onChange={(values) => onFilterChange('models', values)}
-          />
-          <FilterMultiSelect
-            label={t('logs.col.machine')}
-            values={filters.machines}
-            options={facets.machines}
-            disabled={waiting}
-            onChange={(values) => onFilterChange('machines', values)}
-          />
+        <div className="detail-filter-bar">
           <DetailSearch
             key={`${scope}:${searchRevision}`}
             scope={scope}
@@ -820,47 +769,79 @@ export function LogsTable({
             loading={loading}
             onFilterChange={onFilterChange}
           />
+          <button
+            className="detail-filter-toggle"
+            type="button"
+            aria-expanded={mobileFiltersOpen}
+            aria-controls="detail-filter-controls"
+            onClick={() => setMobileFiltersOpen((open) => !open)}
+          >
+            <Filter className="h-4 w-4" aria-hidden="true" />
+            {mobileFiltersOpen ? t('logs.filter.collapse') : t('logs.filter.expand')}
+            <CountBadge count={activeFilterCount} className="filter-count-badge" />
+            <DisclosureChevron open={mobileFiltersOpen} />
+          </button>
+          <div ref={filtersRef} id="detail-filter-controls" className="detail-filter-grid tl-fold" inert={filtersPresent && !mobileFiltersOpen}>
+            <FilterMultiSelect
+              label={t('logs.col.tool')}
+              values={filters.tools}
+              options={facets.tools}
+              disabled={waiting}
+              onChange={(values) => onFilterChange('tools', values)}
+            />
+            <FilterMultiSelect
+              label={t('logs.col.model')}
+              values={filters.models}
+              options={facets.models}
+              disabled={waiting}
+              onChange={(values) => onFilterChange('models', values)}
+            />
+            {showMachine && (
+              <FilterMultiSelect
+                label={t('logs.col.machine')}
+                values={filters.machines}
+                options={facets.machines}
+                disabled={waiting}
+                onChange={(values) => onFilterChange('machines', values)}
+              />
+            )}
+          </div>
         </div>
-        <Disclosure open={!!details?.items.length && activeFilterCount > accountFilter.length}>
-          <AppliedFilters
-            filters={{ ...filters, providers: [] }}
-            onFilterChange={removeFilter}
-          />
-        </Disclosure>
-        <Disclosure open={accountFilter.length > 0}>
-          <div className="detail-account-filter" role="group" aria-label={t('logs.account.aria')}>
-            <span className="detail-filter-label">{t('logs.account.label')}</span>
-            {accountFilter.map((provider) => (
-              <span key={provider} className="detail-account-chip">
-                {provider}
-                <button
-                  type="button"
-                  aria-label={t('logs.account.removeAria', { provider })}
-                  title={t('logs.account.removeTitle')}
-                  onClick={() => onFilterChange('providers', accountFilter.filter((item) => item !== provider))}
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </span>
-            ))}
-            <span className="detail-account-note">{t('logs.account.note')}</span>
+        {/* 有条件才有这一行：每个条件自己能去掉，末尾一次清空。没有结果时由下面的说明列出。 */}
+        <Disclosure open={activeFilterCount > 0 && !noMatch}>
+          <div className="detail-filter-active">
+            {activeFilterCount > accountFilter.length && (
+              <AppliedFilters
+                filters={{ ...filters, providers: [] }}
+                onFilterChange={removeFilter}
+              />
+            )}
+            {accountFilter.length > 0 && (
+              <div className="detail-account-filter" role="group" aria-label={t('logs.account.aria')}>
+                <span>{t('logs.account.label')}</span>
+                {accountFilter.map((provider) => (
+                  <span key={provider} className="detail-account-chip">
+                    {provider}
+                    <button
+                      type="button"
+                      aria-label={t('logs.account.removeAria', { provider })}
+                      title={t('logs.account.removeTitle')}
+                      onClick={() => onFilterChange('providers', accountFilter.filter((item) => item !== provider))}
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+                <span className="detail-account-note">{t('logs.account.note')}</span>
+              </div>
+            )}
+            <button className="ghost-inline" type="button" onClick={clearFilters}>
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              {t('logs.filter.clear')}
+            </button>
           </div>
         </Disclosure>
       </section>
-
-      {/* 读失败时没有数字可写，收起来；再试一次期间也不先撑开，免得把按下的按钮推走。 */}
-      <Disclosure open={Boolean(summary || (waiting && !error))}>{() => (
-        <div className="details-summary tl-held" data-held={held} aria-live="polite">
-          {summaryCells.map(({ label, title, value }, index) => (
-            <div key={index} title={title}>
-              <span>{label}</span>
-              {/* 第一次读取时先占住位置，数字到了不把下面的表推下去。 */}
-              {value === undefined ? <strong aria-hidden="true">&nbsp;</strong> : <strong className={arrived}>{value}</strong>}
-            </div>
-          ))}
-          <p className="details-summary-note">{t('logs.details.rowRelation')}</p>
-        </div>
-      )}</Disclosure>
 
       <div className="logs-update" role="status">
         {pillShown && (
@@ -869,14 +850,24 @@ export function LogsTable({
             {newRecords > 0 ? t('logs.update.new', { count: formatNum(newRecords) }) : t('logs.update.changed')}
           </button>
         )}
+        {heldRange && <span className="logs-update-notice tl-late">{heldRange}</span>}
       </div>
 
-      <section className="panel logs-panel" aria-busy={loading || loadingMore}>
+      <section className="panel logs-panel" aria-label={t('logs.table.title')} aria-busy={loading || loadingMore}>
         <div className="logs-panel-head">
-          <div className="panel-title">
-            <History className="h-4 w-4 text-primary" />
-            {t('logs.table.title')}
-          </div>
+          {/* 读失败时没有数字可写；第一次读取时先占住位置，数字到了不把下面的表推下去。 */}
+          {(summary || (waiting && !error)) && (
+            <LedgerLead
+              held={held}
+              className={arrived}
+              facts={facts}
+              note={rowCount > 0 && summary && rowCount !== summary.totalRequests ? (
+                <>{t('logs.summary.rows', { rows: formatNum(rowCount) })}<InfoTip label={t('logs.summary.matched')}>{t('logs.details.rowHint')} {t('multiselect.triggerAria', { label: t('logs.detail.granularity'), summary: detailGranularityLabel(details) })}</InfoTip></>
+              ) : null}
+            >
+              {summary && t('logs.summary.sentence', { records: formatNum(summary.totalRequests), cost: formatEstimatedUsd(summary.totalCost) })}
+            </LedgerLead>
+          )}
           <button
             ref={tableScrollCueRef}
             className={`log-table-scroll-cue${tableColumns === 'fit' ? '' : ' is-visible'}`}
@@ -892,27 +883,18 @@ export function LogsTable({
             <ChevronRight className="h-3.5 w-3.5" />
             {t('logs.table.more')}
           </button>
-          {details && (
-            <div className="logs-result-count tl-held" data-held={held}>
-              <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
-              {onExportCsv && exportCount > 0 && (
-                <span id={exportHintId} className="logs-export-scope">
-                  <strong>{t('logs.details.exportAll', { rows: formatNum(exportCount) })}</strong> {t('logs.details.exportFields')}
-                </span>
-              )}
-            </div>
-          )}
-          {onExportCsv && (
+          {onExportCsv && rowCount > 0 && (
             <button
               type="button"
               className="secondary-inline logs-export"
               onClick={onExportCsv}
-              disabled={!details || details.totalCount === 0 || exporting || loading}
+              disabled={exporting || loading}
               aria-busy={exporting || undefined}
-              aria-describedby={exportCount > 0 ? exportHintId : undefined}
-              title={t('logs.export.title')}
+              aria-describedby={exportHintId}
+              title={exportHint}
             >
               <ActionLabel icon={Download} now={exporting && { text: t('logs.export.busy') }}>{t('logs.export.action')}</ActionLabel>
+              <span id={exportHintId} hidden>{exportHint}</span>
             </button>
           )}
         </div>
@@ -981,37 +963,55 @@ export function LogsTable({
                 <thead>
                   <tr>
                     <th scope="col" className="log-mobile-summary">{t('logs.col.summary')}</th>
+                    <th scope="col" className="log-desktop-cell log-desktop-context">{t('logs.col.time')}</th>
                     <th scope="col" className="log-desktop-cell log-desktop-context">{t('logs.col.tool')}</th>
                     <th scope="col" className="log-desktop-cell log-desktop-context">{t('logs.col.model')}</th>
                     <th scope="col" className="log-desktop-cell text-right">{t('logs.col.input')}</th>
                     <th scope="col" className="log-desktop-cell text-right">{t('logs.col.output')}</th>
                     <th scope="col" className="log-desktop-cell text-right">{t('logs.cache.total')}</th>
                     <th scope="col" className="log-desktop-cell text-right">{t('logs.summary.cost')}</th>
-                    <th scope="col" className="log-desktop-cell">{t('logs.col.time')}</th>
-                    <th scope="col" className="log-desktop-cell">{t('logs.col.machine')}</th>
+                    {showMachine && <th scope="col" className="log-desktop-cell">{t('logs.col.machine')}</th>}
                     <th scope="col"><span className="sr-only">{t('logs.col.expand')}</span></th>
                   </tr>
                 </thead>
                 <tbody ref={rowsRef}>
-                  {details.items.map((log) => {
-                    const rowKey = logRowKey(log);
-                    return (
-                      <LogRow
-                        key={rowKey}
-                        log={log}
-                        rowKey={rowKey}
-                        fresh={arrival.list === details && arrival.keys.has(rowKey)}
-                        expanded={expandedKey === rowKey}
-                        toolColor={toolColors.get(log.tool.toLowerCase()) ?? colorForTool(log.tool, 0, effective)}
-                        machineSelected={filters.machines.includes(log.machineId || 'localhost')}
-                        singleToolFilter={filters.tools.length === 1 ? filters.tools[0] : null}
-                        scope={scope}
-                        detailsGranularity={details.granularity}
-                        sessionCopyStatus={scope === 'local' && log.sessionId && sessionCopyState?.id === log.sessionId ? sessionCopyState.status : null}
-                        actions={rowActions}
-                      />
-                    );
-                  })}
+                  {days.map((day, index) => (
+                    <Fragment key={day.key}>
+                      {showDays && (
+                        <tr className="log-day">
+                          <th scope="rowgroup" colSpan={10}>
+                            <span className="log-day-head">
+                              <span>{ledgerDayTitle(day.key, startHour)}</span>
+                              {/* 没读全的那一天不写合计，免得像是全天的数。 */}
+                              {day.cost !== null && (index < days.length - 1 || !details.hasMore) && !isClippedDay(day.key, shownRange, startHour) && (
+                                <span className="tl-arrive"><span className="sr-only">{t('ledger.day.total')}</span>{formatEstimatedUsd(day.cost)}</span>
+                              )}
+                            </span>
+                          </th>
+                        </tr>
+                      )}
+                      {day.items.map((log) => {
+                        const rowKey = logRowKey(log);
+                        return (
+                          <LogRow
+                            key={rowKey}
+                            log={log}
+                            rowKey={rowKey}
+                            fresh={arrival.list === details && arrival.keys.has(rowKey)}
+                            expanded={expandedKey === rowKey}
+                            toolColor={toolColors.get(log.tool.toLowerCase()) ?? colorForTool(log.tool, 0, effective)}
+                            showMachine={showMachine}
+                            machineSelected={filters.machines.includes(log.machineId || 'localhost')}
+                            singleToolFilter={filters.tools.length === 1 ? filters.tools[0] : null}
+                            scope={scope}
+                            detailsGranularity={details.granularity}
+                            sessionCopyStatus={scope === 'local' && log.sessionId && sessionCopyState?.id === log.sessionId ? sessionCopyState.status : null}
+                            actions={rowActions}
+                          />
+                        );
+                      })}
+                    </Fragment>
+                  ))}
                 </tbody>
               </table>
               </div>
@@ -1034,6 +1034,7 @@ export function LogsTable({
             )}
             {details.hasMore && !error && (
               <div className="details-load-more">
+                <span>{t('logs.table.shown', { shown: formatNum(details.items.length), total: formatNum(details.totalCount) })}</span>
                 <button
                   className="secondary-inline"
                   type="button"

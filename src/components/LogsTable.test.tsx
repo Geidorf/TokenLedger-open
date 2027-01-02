@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LogHistoryItem, UsageDetailsResponse } from '../types';
-import { colorsForToolsInView } from '../types';
 import { LogsTable } from './LogsTable';
 
 const details: UsageDetailsResponse = {
@@ -76,9 +75,9 @@ function mockHorizontalTable() {
 }
 
 describe('LogsTable 预估费用（T10.154 D43–D46）', () => {
-  it('汇总条写「预估费用」两位小数，列头写「预估费用」，单元格按单条记录精度', () => {
+  it('开头一句写合计两位小数，列头写「预估费用」，单元格按单条记录精度', () => {
     renderLogsTable();
-    expect(screen.getByText('预估费用', { selector: 'span' }).nextElementSibling).toHaveTextContent(/^≈\$0\.01$/);
+    expect(document.querySelector('.ledger-sentence')).toHaveTextContent(/合计 ≈\$0\.01$/);
     expect(screen.getByRole('columnheader', { name: '预估费用' })).toBeInTheDocument();
     const summaryCell = screen.getByLabelText('记录摘要指标');
     expect(summaryCell).toHaveTextContent('≈$0.0123费用');
@@ -144,9 +143,10 @@ describe('LogsTable', () => {
       filteredSummary: { ...details.filteredSummary, totalRequests: 738 },
     });
 
-    expect(screen.getByText('日志聚合')).toBeInTheDocument();
+    expect(screen.getByText('合并成 1 行')).toBeInTheDocument();
+    expect(screen.queryByText('日志聚合')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '展开此记录详情' }));
-    expect(screen.getAllByText('日志聚合')).toHaveLength(2);
+    expect(screen.getByText('日志聚合')).toBeInTheDocument();
   });
 
   it('用可操作控件推进窄屏表格的隐藏字段', () => {
@@ -369,19 +369,18 @@ describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
     expect(button(name)).toHaveTextContent(text);
   };
 
-  it('首次加载失败后重试期间，重试与搜索都显示进行中', () => {
+  it('首次加载失败后重试期间，重试显示进行中', () => {
     const view = render(<LogsTable {...baseProps} details={null} error="读取失败" />);
     expect(button('重新加载消耗明细')).toBeEnabled();
     expect(button('重新加载消耗明细')).not.toHaveAttribute('aria-busy');
     view.rerender(<LogsTable {...baseProps} details={null} error="读取失败" loading />);
     expectBusy('正在加载消耗明细', '加载中…');
     expect(button('正在加载消耗明细').querySelector('.animate-spin')).toBeTruthy();
-    expectBusy('正在应用明细搜索', '应用中…');
   });
 
   it('读失败时数字那一条收掉；再试期间不先撑开，免得把按下的按钮推走', () => {
     const view = render(<LogsTable {...baseProps} details={details} />);
-    const figures = () => view.container.querySelector('.details-summary');
+    const figures = () => view.container.querySelector('.ledger-lead');
     expect(figures()).toBeInTheDocument();
     view.rerender(<LogsTable {...baseProps} details={null} error="读取失败" />);
     expect(figures()).toBeNull();
@@ -391,7 +390,7 @@ describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
     expect(figures()).toBeInTheDocument();
   });
 
-  it('换条件时旧行留在原位并变淡，页头仍写它们的时间段，筛选还能接着改', () => {
+  it('换条件时旧行留在原位并变淡，开头的数字一起变淡，筛选还能接着改', () => {
     const week: UsageDetailsResponse = {
       ...details,
       meta: { query: { range: 'week', timezone: 'Asia/Shanghai', machines: [], tools: [], models: [], search: null, tokenMode: 'effective' } },
@@ -406,8 +405,9 @@ describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
     expect(view.container.querySelector('.tl-drawer-frame')).toBe(frame);
     expect(frame).toHaveAttribute('data-held');
     expect(screen.queryByText('正在读取完整明细与可用筛选项…')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('当前明细范围')).toHaveTextContent('本周');
-    fireEvent.click(screen.getByRole('button', { name: /清除筛选 · .*codex/ }));
+    expect(view.container.querySelector('.ledger-lead')).toHaveAttribute('data-held');
+    expect(screen.getByText('正在加载「本月」，下方暂为「本周」的数据')).toBeInTheDocument();
+    fireEvent.click(within(view.container.querySelector<HTMLElement>('.detail-filter-active')!).getByRole('button', { name: /工具：codex/ }));
     expect(onFilterChange).toHaveBeenCalledWith('tools', []);
 
     view.rerender(<LogsTable {...props} range="month" loading={false} />);
@@ -461,17 +461,8 @@ describe('LogsTable 工具显示名（评审 I5）', () => {
   });
 });
 
-describe('LogsTable tool colours (T10.178 review P1-1)', () => {
-  function hexToRgbString(hex: string): string {
-    const int = parseInt(hex.slice(1), 16);
-    return `rgb(${(int >> 16) & 255}, ${(int >> 8) & 255}, ${int & 255})`;
-  }
-
-  // antigravity and gemini both primary to chart-slot 1 (§3.8) — the same
-  // same-slot pair the independent review found colliding elsewhere in the
-  // app once same-view collision-shift was missing (P1-1). antigravity has
-  // the larger token sum, so it keeps slot 1 and gemini shifts.
-  const collidingDetails: UsageDetailsResponse = {
+describe('LogsTable 工具图标', () => {
+  const twoToolDetails: UsageDetailsResponse = {
     ...details,
     items: [
       { ...details.items[0], id: 1, tool: 'antigravity', inputTokens: 5000, outputTokens: 2000, sessionId: 'session-a' },
@@ -480,34 +471,46 @@ describe('LogsTable tool colours (T10.178 review P1-1)', () => {
     totalCount: 2,
   };
 
-  function dotColor(toolTitle: string): string | undefined {
-    const button = screen.getAllByTitle(toolTitle)[0];
-    const dot = within(button).getByText('', { selector: '.entity-dot' });
-    return dot.style.color || undefined;
-  }
+  it('每一行用工具自己的图标认工具，不再画色点', () => {
+    renderLogsTable(twoToolDetails);
+    for (const name of ['Antigravity', 'Gemini']) {
+      const button = screen.getAllByTitle(`打开 ${name} 专属看板`)[0];
+      expect(button.querySelector('.entity-dot')).toBeNull();
+      expect(button.querySelector('svg, img')).not.toBeNull();
+    }
+  });
+});
 
-  it('colours two rows whose tools collide on the same primary slot differently, ranked by each tool\'s summed effective tokens in the loaded rows', () => {
-    renderLogsTable(collidingDetails);
-    const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-    const [antigravityColor, geminiColor] = colorsForToolsInView(['antigravity', 'gemini'], theme);
-    expect(dotColor('打开 Antigravity 专属看板')).toBe(hexToRgbString(antigravityColor));
-    expect(dotColor('打开 Gemini 专属看板')).toBe(hexToRgbString(geminiColor));
-    expect(dotColor('打开 Antigravity 专属看板')).not.toBe(dotColor('打开 Gemini 专属看板'));
+describe('LogsTable 按天分组', () => {
+  const at = (id: number, timestamp: string, cost: number | null) => ({ ...details.items[0], id, timestamp, cost, sessionId: `s${id}` }) as LogHistoryItem;
+  const days = (items: LogHistoryItem[], hasMore = false): UsageDetailsResponse => ({ ...details, items, hasMore, nextCursor: hasMore ? 'next' : null, totalCount: items.length });
+  const heads = () => [...document.querySelectorAll('.log-day-head')].map((head) => head.textContent);
+
+  it('每天一个标题带合计；没读全的那天、有费用不可得的那天不写合计', () => {
+    const items = [at(1, '2026-08-21T12:00:00', 1.5), at(2, '2026-08-21T10:00:00', 2), at(3, '2026-08-20T10:00:00', null), at(4, '2026-08-19T10:00:00', 3)];
+    render(<LogsTable {...baseProps} range="all" details={days(items, true)} />);
+    const [first, second, third] = heads();
+    expect(first).toContain('≈$3.50');
+    expect(second).not.toContain('$');
+    expect(third).not.toContain('$');
   });
 
-  it('two rows of the same tool share that tool\'s one (post-shift) colour', () => {
-    const sameToolDetails: UsageDetailsResponse = {
-      ...details,
-      items: [
-        { ...details.items[0], id: 1, tool: 'gemini', inputTokens: 5000, outputTokens: 2000, sessionId: 'session-a' },
-        { ...details.items[0], id: 2, tool: 'gemini', inputTokens: 1000, outputTokens: 500, sessionId: 'session-b' },
-      ] as LogHistoryItem[],
-      totalCount: 2,
-    };
-    renderLogsTable(sameToolDetails);
-    const buttons = screen.getAllByTitle('打开 Gemini 专属看板');
-    const colors = buttons.map((button) => within(button).getByText('', { selector: '.entity-dot' }).style.color);
-    expect(new Set(colors).size).toBe(1);
+  it('只看一天时不重复写日期', () => {
+    render(<LogsTable {...baseProps} range="today" details={days([at(1, '2026-08-21T12:00:00', 1.5)])} />);
+    expect(heads()).toEqual([]);
+  });
+
+  it('点一行空白处就展开，再点收起；点行里的按钮只做按钮的事', () => {
+    const onOpenEntity = vi.fn();
+    render(<LogsTable {...baseProps} onOpenEntity={onOpenEntity} details={details} />);
+    const row = document.querySelector<HTMLElement>('.log-row')!;
+    fireEvent.click(row.querySelector('.log-time')!);
+    expect(screen.getByRole('button', { name: '收起此记录详情' })).toBeInTheDocument();
+    fireEvent.click(row.querySelector('.log-time')!);
+    expect(screen.getByRole('button', { name: '展开此记录详情' })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByTitle('打开 Codex 专属看板')[0]);
+    expect(onOpenEntity).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '展开此记录详情' })).toBeInTheDocument();
   });
 });
 
@@ -561,7 +564,7 @@ describe('LogsTable 搜索与无结果恢复', () => {
     }
   });
 
-  it.each(['清除筛选', '清除筛选并恢复'])('%s 不会让尚未生效的搜索在 300ms 后回来', (name) => {
+  it.each([['清除筛选', details], ['清除筛选并恢复', empty]])('%s 不会让尚未生效的搜索在 300ms 后回来', (name, shown) => {
     vi.useFakeTimers();
     try {
       const onFilterChange = vi.fn();
@@ -569,7 +572,7 @@ describe('LogsTable 搜索与无结果恢复', () => {
       render(
         <LogsTable
           {...baseProps}
-          details={empty}
+          details={shown}
           filters={{ ...baseProps.filters, tools: ['codex'] }}
           onFilterChange={onFilterChange}
           onClearFilters={onClearFilters}
@@ -639,7 +642,7 @@ describe('LogsTable 导出与缓存复用率', () => {
 
   it('summarises the cache hit rate from the filtered summary', () => {
     render(<LogsTable {...baseProps} details={details} />);
-    const summary = document.querySelector('.details-summary') as HTMLElement;
+    const summary = document.querySelector('.ledger-lead') as HTMLElement;
     // 160 ÷ (1200 + 160)
     expect(within(summary).getByText('缓存复用率').nextElementSibling?.textContent).toBe('11.8%');
   });
@@ -647,7 +650,7 @@ describe('LogsTable 导出与缓存复用率', () => {
   it('says the hit rate is unavailable when the summary has no read/write split', () => {
     const { cacheReadTokens: _read, cacheWriteTokens: _write, ...legacySummary } = details.filteredSummary;
     render(<LogsTable {...baseProps} details={{ ...details, filteredSummary: legacySummary }} />);
-    const summary = document.querySelector('.details-summary') as HTMLElement;
+    const summary = document.querySelector('.ledger-lead') as HTMLElement;
     expect(within(summary).getByText('缓存复用率').nextElementSibling?.textContent).toBe('不可得');
   });
 
@@ -666,14 +669,14 @@ describe('LogsTable 导出与缓存复用率', () => {
 
   it('summarises output speed only when the summary carries timed gateway rows', () => {
     const { rerender } = render(<LogsTable {...baseProps} details={details} />);
-    let summary = document.querySelector('.details-summary') as HTMLElement;
+    let summary = document.querySelector('.ledger-lead') as HTMLElement;
     expect(within(summary).queryByText('输出速度')).toBeNull();
 
     rerender(<LogsTable {...baseProps} details={{
       ...details,
       filteredSummary: { ...details.filteredSummary, timedRequests: 2, timedOutputTokens: 600, timedLatencyMs: 4000 },
     }} />);
-    summary = document.querySelector('.details-summary') as HTMLElement;
+    summary = document.querySelector('.ledger-lead') as HTMLElement;
     expect(within(summary).getByText('输出速度').nextElementSibling?.textContent).toBe('150.0 tok/s');
   });
 

@@ -1,0 +1,56 @@
+/* 账目三页共用：开头一句结论，以及按天分组的标题行。 */
+.ledger-lead { min-width: 0; }
+.ledger-sentence {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-title);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.ledger-facts {
+  display: flex;
+  min-height: 24px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 18px;
+  margin-top: 2px;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 24px;
+}
+.ledger-note { display: inline-flex; align-items: center; }
+.ledger-fact { white-space: nowrap; }
+.ledger-fact b {
+  margin-inline-start: 6px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-label);
+}
+
+/* 一天一段：左边是哪天，右边是这一天合计。 */
+.log-table tr.log-day:hover { background: none; }
+.log-table .log-day > th {
+  position: static;
+  border-bottom: 0;
+  padding: 18px 11px 6px;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-reading);
+  font-weight: var(--weight-title);
+}
+.app-shell .log-table .log-day > th::before { display: none; }
+/* 表格比窗口宽时，标题和合计留在看得见的那一段里。 */
+.log-table-wrap { container-type: inline-size; }
+.log-day-head {
+  position: sticky;
+  left: 11px;
+  width: calc(100cqw - 22px);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.log-table .log-row { cursor: pointer; }
+.log-table .log-time { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }

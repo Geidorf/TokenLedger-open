@@ -3834,8 +3834,6 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    width: 100%;
-    justify-content: flex-end;
     min-height: 44px;
     border: 0;
     padding: 4px 0;
@@ -4763,7 +4761,6 @@
   }
 
   .comparison-panel-head,
-  .detail-filter-heading,
   .logs-panel-head,
   .entity-recent-head {
     display: flex;
@@ -4771,14 +4768,6 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-4);
-  }
-
-  .detail-filter-heading-actions {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
   }
 
   .detail-filter-toggle {
@@ -4798,21 +4787,17 @@
   }
 
   .comparison-panel-head .panel-title,
-  .quota-panel-head .panel-title,
-  .detail-filter-heading .panel-title,
-  .logs-panel-head .panel-title {
+  .quota-panel-head .panel-title {
     margin-top: 0;
     margin-bottom: 0;
   }
 
-  .quota-panel-head .panel-title,
-  .detail-filter-heading .panel-title {
+  .quota-panel-head .panel-title {
     flex-wrap: wrap;
   }
 
   .comparison-panel-head p,
-  .quota-panel-head p,
-  .detail-filter-heading p {
+  .quota-panel-head p {
     margin: 4px 0 0;
     color: var(--color-text-tertiary);
     font-size: 12px;
@@ -5224,35 +5209,12 @@
     min-height: 420px;
   }
 
-  .details-context-badges {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-
-  .details-context-badges span {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-full);
-    background: var(--color-bg-elevated);
-    padding: 5px 9px;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-  }
-
   .detail-filter-panel {
     display: flex;
     flex-direction: column;
     position: relative;
     z-index: calc(var(--z-raised) + 1);
     gap: 12px;
-  }
-
-  .detail-filter-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
   }
 
   .detail-multiselect,
@@ -5442,7 +5404,7 @@
   }
 
   .detail-option-search button,
-  .detail-search-input > button:not(.detail-search-submit),
+  .detail-search-input > button,
   .detail-option-footer button {
     display: grid;
     min-width: 28px;
@@ -5574,12 +5536,6 @@
     cursor: default;
   }
 
-  .detail-filter-heading-actions > .ghost-inline:disabled {
-    color: var(--color-text-tertiary);
-    opacity: 1;
-    cursor: default;
-  }
-
   .detail-option-empty {
     padding: 20px 8px;
     color: var(--color-text-tertiary);
@@ -5610,26 +5566,6 @@
     }
   }
 
-  .detail-search-submit {
-    min-height: 32px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: var(--color-primary-soft-bg);
-    padding: 0 10px;
-    color: var(--color-primary);
-    font-size: 11px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .detail-search-submit:disabled {
-    border: 1px solid var(--color-border);
-    background: var(--color-bg-elevated);
-    color: var(--color-text-tertiary);
-    opacity: 1;
-    cursor: default;
-  }
-
   .sr-only {
     position: absolute;
     width: 1px;
@@ -5640,24 +5576,6 @@
     white-space: nowrap;
   }
 
-  .details-summary {
-    display: grid;
-    /* 五项（含缓存复用率）在常见宽度排成一行，窄一些时自动折行。 */
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 10px;
-  }
-
-  .details-summary > div {
-    display: grid;
-    gap: 4px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    background: var(--color-bg-panel);
-    padding: 14px 16px;
-    box-shadow: var(--shadow-card);
-  }
-
-  .details-summary span { color: var(--color-text-secondary); font-size: 12px; font-weight: 500; }
   /* 金额列：两位小数之后的位数占固定两格，行与行的小数点对成一列。 */
   .cost-aligned {
     display: inline-flex;
@@ -5672,11 +5590,6 @@
     text-align: left;
   }
 
-  /* 「匹配行数」与「记录数」是两个数，关系直接写在这一行下面，不藏在提示里。 */
-  .details-summary-note { grid-column: 1 / -1; margin: 0; padding: 9px var(--space-5) 10px; box-shadow: 0 -1px 0 var(--color-border); color: var(--color-text-tertiary); font-size: var(--font-size-sm); line-height: 1.5; }
-  .details-summary strong { color: var(--color-text-primary); font-size: 20px; font-weight: 600; letter-spacing: var(--tracking-numeric); font-variant-numeric: tabular-nums; }
-
-  .logs-result-count,
   .entity-recent-head > span {
     color: var(--color-text-tertiary);
     font-size: 11px;
@@ -6487,8 +6400,7 @@
 .settings-nav-link,
 .segmented button,
 .icon-command,
-.detail-option-footer button,
-.detail-search-submit {
+.detail-option-footer button {
   min-block-size: 44px;
 }
 
@@ -6504,7 +6416,7 @@
 .sf-switch,
 .modal-close,
 .log-detail-toggle,
-.detail-search-input > button:not(.detail-search-submit),
+.detail-search-input > button,
 .detail-option-search button {
   min-inline-size: 44px;
   min-block-size: 44px;
@@ -6881,7 +6793,6 @@
 @media (max-width: 1240px) {
   .comparison-kpis { width: 100%; }
   .log-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .detail-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1080px) {
@@ -6917,10 +6828,7 @@
 }
 
 @media (max-width: 860px) {
-  .detail-filter-grid,
   .entity-composition-grid { grid-template-columns: 1fr; }
-  .details-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .detail-filter-heading,
   .entity-modal-header { align-items: stretch; flex-direction: column; }
   .entity-modal-heading,
   .entity-breadcrumb-nav { flex: 0 1 auto; }
@@ -6949,16 +6857,6 @@
   }
 }
 
-@media (min-width: 600px) and (max-width: 860px) {
-  .detail-filter-heading {
-    flex-direction: row;
-  }
-
-  .detail-filter-heading-actions > .ghost-inline {
-    flex: none;
-  }
-}
-
 @media (max-width: 600px) {
   /* Keep all scope/range/token commands available without stacking four
      toolbar rows above the first metric. The toolbar itself is the
@@ -6971,19 +6869,6 @@
 
   .trend-context-notes { display: block; }
   .trend-context-notes > strong { margin-right: 6px; }
-
-  .detail-filter-heading-actions > .ghost-inline {
-    align-self: flex-end;
-  }
-
-  .detail-filter-heading-actions {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .detail-filter-heading-actions > .ghost-inline {
-    white-space: nowrap;
-  }
 
   .detail-filter-toggle {
     display: inline-flex;
@@ -7589,16 +7474,6 @@
 }
 
 @media (max-width: 340px) {
-  /* Do not spend the narrowest action row on a disabled clear affordance;
-     when filters are active it remains available and can wrap below. */
-  .detail-filter-heading-actions {
-    flex-wrap: wrap;
-  }
-
-  .detail-filter-heading-actions > .ghost-inline:disabled {
-    display: none;
-  }
-
   /* Keep the two highest-value context controls visible together on the
      narrowest supported phone width: scope answers "where" and the active
      range answers "when". The remaining commands stay reachable through the

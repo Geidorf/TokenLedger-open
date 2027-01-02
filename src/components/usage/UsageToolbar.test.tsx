@@ -34,11 +34,11 @@ describe('UsageToolbar', () => {
     expect(screen.queryByRole('combobox', { name: '云端设备筛选' })).not.toBeInTheDocument();
   });
 
-  it('请求工具行只有同一全局范围；云端汇总时多出设备筛选', () => {
+  it('请求工具行只有同一全局范围；设备筛选在明细自己那里，不写两遍', () => {
     renderToolbar('requests', 'cloud');
     expect(screen.getByRole('group', { name: '请求范围' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: '统计时间范围' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: '云端设备筛选' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '云端设备筛选' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '生成并分享数据战报图片' })).not.toBeInTheDocument();
   });
 
