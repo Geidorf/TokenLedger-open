@@ -24,6 +24,19 @@ export function groupByDay<T extends { timestamp: string; cost?: number | null }
   return [...days.values()];
 }
 
+/**
+ * 这一天是不是被时间段截掉了一截。本月、今年和自定义日期从零点取到零点，
+ * 一天却从 `dayStartHour` 点开始：头一天之前、最后一天之后都会剩半天，合计不能当成全天。
+ */
+export function isClippedDay(key: string, query: { range: string; start?: string | null; end?: string | null }, dayStartHour: number, now = new Date()): boolean {
+  if (dayStartHour === 0 || !key) return false;
+  const today = localDateKey(now);
+  if (query.range === 'month') return key < `${today.slice(0, 7)}-01`;
+  if (query.range === 'year') return key < `${today.slice(0, 4)}-01-01`;
+  if (query.range !== 'custom') return false;
+  return Boolean((query.start && key < query.start) || (query.end && (key > query.end || (key === query.end && today > query.end))));
+}
+
 /** 一天的标题：今天、昨天直接这么写，别的写日期和星期，不是今年的带年份。 */
 export function ledgerDayTitle(key: string, dayStartHour: number, now = new Date()): string {
   if (!key) return t('format.timeUnknown');

@@ -125,4 +125,21 @@ describe('SessionDetailPage', () => {
     expect(window.history.length).toBe(before);
     window.history.replaceState(null, '', '/');
   });
+
+  it('会话有一部分在对比窗口之外时，标题只写花了多少，不接倍数', async () => {
+    mockBackend();
+    const view = render(<SessionDetailPage sessionRef={{ sessionId: 'sess-1', tool: 'claude' }} timezone="Asia/Shanghai" onBack={vi.fn()} onOpenRequests={vi.fn()} />);
+    expect(await screen.findByRole('heading', { name: /这个会话花了 ≈\$1\.30，是同类平均的 2\.6 倍/ })).toBeTruthy();
+    view.unmount();
+
+    const long = [row(1, { timestamp: '2026-05-01T06:00:00.000Z', cost: 99 }), ...rows.slice(1)];
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_usage_details') return { items: [...long].reverse(), hasMore: false, nextCursor: null, totalCount: long.length, filteredSummary: {}, availableFilters: { tools: [], models: [], machines: [] }, granularity: 'request' };
+      if (cmd === 'get_local_behavior_analysis') return { meta: { start: '2026-06-16', end: '2026-07-15', sessionsTruncated: false }, sessions: [{ id: 'sess-2', tool: 'claude', tokens: 1500, requests: 1, cost: 0.5 }] };
+      return undefined;
+    });
+    render(<SessionDetailPage sessionRef={{ sessionId: 'sess-1', tool: 'claude' }} timezone="Asia/Shanghai" onBack={vi.fn()} onOpenRequests={vi.fn()} />);
+    await screen.findByText('×2.4');
+    expect(screen.getByRole('heading', { name: '这个会话花了 ≈$100.20' })).toBeTruthy();
+  });
 });

@@ -406,6 +406,7 @@ describe('LogsTable 加载、搜索与翻页的进行中语义', () => {
     expect(frame).toHaveAttribute('data-held');
     expect(screen.queryByText('正在读取完整明细与可用筛选项…')).not.toBeInTheDocument();
     expect(view.container.querySelector('.ledger-lead')).toHaveAttribute('data-held');
+    expect(screen.getByText('正在加载「本月」，下方暂为「本周」的数据')).toBeInTheDocument();
     fireEvent.click(within(view.container.querySelector<HTMLElement>('.detail-filter-active')!).getByRole('button', { name: /工具：codex/ }));
     expect(onFilterChange).toHaveBeenCalledWith('tools', []);
 

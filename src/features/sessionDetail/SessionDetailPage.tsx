@@ -266,9 +266,11 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, siblin
   const firstDay = summary?.firstAt ? localDay(summary.firstAt, timezone) : null;
   const lastDay = summary?.lastAt ? localDay(summary.lastAt, timezone) : null;
   const requestsRange = firstDay && lastDay ? { start: firstDay, end: lastDay } : null;
-  const costRatio = summary?.cost != null && summary.tools.length === 1 && peer && typeof peer === 'object'
-    ? ratioToAverage(windowTotals(timeline, { start: peer.windowStart, end: peer.windowEnd }, timezone).cost, peer.cost)
+  // 标题里的费用是整个会话的：只有整个会话都在对比窗口内、同类也取全了，才把倍数接在后面；否则留给下面写明窗口的对比卡。
+  const inWindow = summary?.cost != null && summary.tools.length === 1 && peer && typeof peer === 'object' && !peer.topOnly
+    ? windowTotals(timeline, { start: peer.windowStart, end: peer.windowEnd }, timezone)
     : null;
+  const costRatio = inWindow && peer && typeof peer === 'object' && inWindow.rows === timeline.length ? ratioToAverage(inWindow.cost, peer.cost) : null;
   const canAnalyzeTurns = Boolean(firstRecord && TURN_ANALYSIS_TOOLS.has(turnTool));
 
   return (

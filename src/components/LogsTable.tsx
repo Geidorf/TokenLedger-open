@@ -26,7 +26,9 @@ import { ContextComposition } from './usage/ContextComposition';
 import { isRealSessionId, openSessionDetail } from '../features/sessionDetail/sessionDetailRoute';
 import { CountBadge } from './CountBadge';
 import { LedgerLead, type LedgerFact } from './usage/LedgerLead';
-import { groupByDay, ledgerDayTitle } from '../utils/ledgerDays';
+import { groupByDay, isClippedDay, ledgerDayTitle } from '../utils/ledgerDays';
+import { heldRangeNoticeCopy } from '../utils/heldRangeNotice';
+import { rangeControlLabel } from '../utils/rangeDisplay';
 import '../styles/overviewDrill.css';
 import './usage/detailFilters.css';
 import { getLang, t, useLang } from '../i18n';
@@ -707,6 +709,10 @@ export function LogsTable({
   const arrived = useAwaited(waiting) ? 'tl-arrive' : undefined;
   // 分天：只看一天时时间段已经说了是哪天，不再加标题。
   const shownRange = details?.meta?.query ?? { range, start: customRange?.start, end: customRange?.end };
+  // 换了时间段、新结果还没到：写明下面这些数还是哪一段的。
+  const heldRange = held && (shownRange.range !== range || (range === 'custom' && (shownRange.start !== customRange?.start || shownRange.end !== customRange?.end)))
+    ? heldRangeNoticeCopy(rangeControlLabel(range, customRange), rangeControlLabel(shownRange.range, shownRange.start && shownRange.end ? { start: shownRange.start, end: shownRange.end } : null))
+    : null;
   const startHour = scope === 'local' ? dayStartHour : 0;
   const days = useMemo(() => groupByDay(details?.items ?? [], startHour), [details?.items, startHour]);
   const oneDay = shownRange.range === 'today' || (shownRange.range === 'custom' && shownRange.start === shownRange.end);
@@ -844,6 +850,7 @@ export function LogsTable({
             {newRecords > 0 ? t('logs.update.new', { count: formatNum(newRecords) }) : t('logs.update.changed')}
           </button>
         )}
+        {heldRange && <span className="logs-update-notice tl-late">{heldRange}</span>}
       </div>
 
       <section className="panel logs-panel" aria-label={t('logs.table.title')} aria-busy={loading || loadingMore}>
@@ -976,7 +983,7 @@ export function LogsTable({
                             <span className="log-day-head">
                               <span>{ledgerDayTitle(day.key, startHour)}</span>
                               {/* 没读全的那一天不写合计，免得像是全天的数。 */}
-                              {day.cost !== null && (index < days.length - 1 || !details.hasMore) && (
+                              {day.cost !== null && (index < days.length - 1 || !details.hasMore) && !isClippedDay(day.key, shownRange, startHour) && (
                                 <span className="tl-arrive"><span className="sr-only">{t('ledger.day.total')}</span>{formatEstimatedUsd(day.cost)}</span>
                               )}
                             </span>

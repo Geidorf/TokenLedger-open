@@ -146,6 +146,16 @@
   transform-origin: top center;
   animation: tl-pop-in var(--motion-pop) var(--ease-out-quart) backwards;
 }
+/* 换时间段的途中写明下面是哪一段的数：浮着，不把表推下去。 */
+.logs-update-notice {
+  padding: 6px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  box-shadow: var(--shadow-toast);
+}
 .logs-update-button:hover { background: linear-gradient(var(--color-bg-hover-mid), var(--color-bg-hover-mid)), var(--color-bg-elevated); }
 .logs-update-button:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 1px; }
 
