@@ -85,11 +85,13 @@ function sampleSummary(effective: number): StatsData['summary'] {
     inputTokens,
     outputTokens: effective - inputTokens,
     cachedTokens: Math.round(effective * 0.318),
-    totalCost: Math.round(effective * 0.00001299 * 100) / 100,
+    totalCost: sampleCost(effective),
     totalRequests: Math.round(effective / 441.2),
     avgTokensPerReq: 441,
   };
 }
+
+const sampleCost = (tokens: number) => Math.round(tokens * 0.00001299 * 100) / 100;
 
 export function sampleStats(range: WidgetRange): StatsData {
   const series = SAMPLE_SERIES[range];
@@ -102,7 +104,7 @@ export function sampleStats(range: WidgetRange): StatsData {
     tools[name] = { name, input: Math.round(effective * 0.6), output: effective - Math.round(effective * 0.6), cached: 0, total: effective, cost: 0, requests: 0 };
   }
   const toSeries = (values: readonly number[]) => values.map((value, index) => ({
-    bucket: series.labels[index], tokens: value * 1_000, requests: 0, cost: 0,
+    bucket: series.labels[index], tokens: value * 1_000, requests: 0, cost: sampleCost(value * 1_000),
   }));
   const comparison: UsageComparison = {
     window: {
@@ -120,7 +122,7 @@ export function sampleStats(range: WidgetRange): StatsData {
     delta: {
       tokens: { absolute: current - previous, percent: ((current - previous) / previous) * 100, direction: current >= previous ? 'up' : 'down' },
       requests: { absolute: 0, percent: 0, direction: 'flat' },
-      cost: { absolute: 0, percent: 0, direction: 'flat' },
+      cost: { absolute: sampleCost(current) - sampleCost(previous), percent: ((current - previous) / previous) * 100, direction: current >= previous ? 'up' : 'down' },
     },
   };
   return { summary, tools, models: {}, trends: [], heatmap: {}, history: [], comparison };

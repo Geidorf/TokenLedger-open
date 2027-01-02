@@ -133,7 +133,7 @@
   .dashboard-stack .metrics-grid .metric-change { order: 0; flex-basis: auto; margin-inline-start: auto; }
 }
 
-/* 紧张额度优先看。取消卡中卡，窗口与重置时间同排，不折叠过期警示。 */
+/* 紧张额度优先看。取消卡中卡；名字与窗口同排，结论独占一行，不折叠过期警示。 */
 .dashboard-stack .quota-highlight .quota-highlight-provider { font-size: 13px; color: var(--color-text-primary); }
 .dashboard-stack .quota-highlight {
   padding: 8px 0;
@@ -141,12 +141,7 @@
   border: 0;
   background: transparent;
 }
-.dashboard-stack .quota-highlight-title { display: contents; }
-.dashboard-stack .quota-highlight-provider { grid-area: 1 / 1; }
-.dashboard-stack .quota-highlight-reading { grid-area: 1 / 2; justify-self: end; }
-.dashboard-stack .quota-highlight-meter { grid-row: 2; height: 5px; }
-.dashboard-stack .quota-highlight-title > :last-child { grid-area: 3 / 1; }
-.dashboard-stack .quota-highlight-reset { grid-area: 3 / 2; text-align: end; }
+.dashboard-stack .quota-highlight-meter { height: 5px; }
 .dashboard-stack .quota-highlight[data-level='stale'] .quota-highlight-reset { color: var(--color-warning-text); }
 
 /* 半宽布局按卡片实际宽度换行，避免 1200 窗口明明有空间还把图表挤出首屏。 */

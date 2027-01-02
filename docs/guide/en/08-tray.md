@@ -41,7 +41,7 @@ In **Settings › Desktop widgets › Tray widget** you can set:
 
 ## Panel and quick switches
 
-Choose **Panel (面板)** as the tray widget layout to see today's estimated cost, effective tokens and record count, quota percentages and reset countdowns, plus gateway status and recent routing activity. The live route view follows the gateway state. Missing quota or routing data is explained on the panel.
+**Panel (面板)** is the default tray widget layout: today's estimated cost so far with its trend, the three most urgent quotas (each says whether it lasts to the reset) and, while the gateway is on, its status and recent routing activity. The live route view follows the gateway state. Missing quota or routing data is explained on the panel.
 
 Three quick switches appear at the bottom:
 

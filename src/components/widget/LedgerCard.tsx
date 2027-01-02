@@ -68,7 +68,7 @@ export function Status({ status, className = '' }: { status: CardStatus; classNa
 }
 
 /** 较上期同期胶囊：中性色，不用红绿表达好坏；读屏读完整句子（与看板 KPI 同一个 description）。 */
-export function ChangeChip({ change, short = false, className = '' }: { change: MetricChange | null; short?: boolean; className?: string }) {
+function ChangeChip({ change, short = false, className = '' }: { change: MetricChange | null; short?: boolean; className?: string }) {
   if (!change) return null;
   return (
     <span className={`wl-chip${className}`} data-direction={change.direction ?? 'none'}>

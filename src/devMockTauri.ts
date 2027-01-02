@@ -1555,14 +1555,15 @@ let mockCustomEndpoints: CustomQuotaEndpointView[] = [
 
 /**
  * 设置页额度来源状态卡预览（T10.283，`?quotaSources=<scenario>`）。默认三个来源都已安装；
+ * `connected` 演示三个来源都读到了额度；
  * `failing` 演示已连接、读取失败（保留旧值）与需在原应用登录；`missing` 演示未安装与待授权。
  */
-type MockQuotaSourceScenario = 'default' | 'failing' | 'missing';
+type MockQuotaSourceScenario = 'default' | 'failing' | 'missing' | 'connected';
 
 function mockQuotaSourceScenario(): MockQuotaSourceScenario {
   if (typeof window === 'undefined') return 'default';
   const value = new URLSearchParams(window.location.search).get('quotaSources');
-  return value === 'failing' || value === 'missing' ? value : 'default';
+  return value === 'failing' || value === 'missing' || value === 'connected' ? value : 'default';
 }
 
 /** 与 Rust `AppSettings::sanitized` 一致：两个旧 Claude 字段由总开关派生。 */
@@ -1584,6 +1585,7 @@ const MOCK_QUOTA_SOURCE_SETTINGS: Record<MockQuotaSourceScenario, Partial<AppSet
   default: {},
   failing: { quota_codex_local_enabled: true, quota_claude_enabled: true, quota_antigravity_local_enabled: true },
   missing: { quota_claude_enabled: true },
+  connected: { quota_codex_local_enabled: true, quota_claude_enabled: true, quota_antigravity_local_enabled: true },
 };
 
 let mockSettings: AppSettings = normalizeMockClaudeToggles({
@@ -1942,6 +1944,17 @@ function applyMockQuotaSourceScenario(providers: QuotaProviderEnvelope[]): Quota
   const shift = Date.now() - 3 * 60_000 - mockNow.getTime();
   const rebase = (value: string | undefined) => (value ? new Date(Date.parse(value) + shift).toISOString() : value);
   return providers.map((current) => {
+    if (scenario === 'connected') {
+      // 来源给的重置时间不会恰好差整点；Claude 每周用得快，演示「撑不到重置」。
+      return {
+        ...current,
+        windows: current.windows.map((window) => ({
+          ...window,
+          ...(window.windowId === 'seven-day' ? { used: 79, remaining: 21 } : {}),
+          ...(window.resetsAt ? { resetsAt: new Date(Date.parse(window.resetsAt) - 437_000).toISOString() } : {}),
+        })),
+      };
+    }
     const provider: QuotaProviderEnvelope = {
       ...current,
       windows: current.windows.map((window) => ({

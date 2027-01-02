@@ -27,7 +27,8 @@ import {
   validateQuotaWindowTimeline,
   validateQuotaWindowValues,
 } from './contracts/quota';
-import { CRITICAL_REMAINING_PERCENT, quotaLevel, readQuotaWindow, type QuotaLevel } from './quotaOverview';
+import { nearClock } from './nearClock';
+import { CRITICAL_REMAINING_PERCENT, compareQuotaReadings, quotaLevel, quotaUsedUp, readQuotaWindow, type QuotaLevel, type QuotaWindowReading } from './quotaOverview';
 import { t } from '../i18n';
 
 export type QuotaPaceStatus = 'ok' | 'tight' | 'critical' | 'insufficient' | 'stale' | 'unsupported';
@@ -323,6 +324,37 @@ export function formatPaceDuration(ms: number): string {
   return t('pace.days', { n: trimNumber(Math.round((hours / 24) * 2) / 2) });
 }
 
+/** 用完的时刻只是估计：5 小时内取整到 5 分钟，一天内到半小时，再远到整点。 */
+function roundedExhaustion(exhaustsAt: number, now: number): number {
+  const away = exhaustsAt - now;
+  const step = (away < 5 * 60 * MINUTE_MS ? 5 : away < PACE_MULTI_DAY_MIN_ELAPSED_MINUTES * MINUTE_MS ? 30 : 60) * MINUTE_MS;
+  const rounded = Math.round(exhaustsAt / step) * step;
+  return rounded > now ? rounded : rounded + step;
+}
+
+/**
+ * 接下来至少要比平均速度慢百分之几，才能撑到重置；撑得到、已用完或不预测时为 null。
+ */
+export function easeOffPercent(pace: QuotaPace): number | null {
+  if (pace.status !== 'critical' || pace.exhausted || pace.projectedDemandPercent === null) return null;
+  const used = pace.usedPercent as number;
+  const ahead = pace.projectedDemandPercent - used;
+  return ahead > 0 ? Math.min(99, Math.max(1, Math.ceil((1 - (100 - used) / ahead) * 100))) : null;
+}
+
+/** 一个窗口有多急：已经用完的最前，照此速度撑不到重置的按用完先后，其余照可用比例。概览、额度页与托盘共用。 */
+export function compareQuotaUrgency(
+  left: QuotaWindowReading & { exhaustsAt: number | null },
+  right: QuotaWindowReading & { exhaustsAt: number | null },
+  now: number,
+): number {
+  const runsOutAt = (item: QuotaWindowReading & { exhaustsAt: number | null }) => (
+    quotaUsedUp(item, now) ? Number.NEGATIVE_INFINITY : item.exhaustsAt ?? Number.POSITIVE_INFINITY
+  );
+  const [a, b] = [runsOutAt(left), runsOutAt(right)];
+  return a === b ? compareQuotaReadings(left, right) : a - b;
+}
+
 function percentText(value: number): string {
   return `${Math.round(value)}%`;
 }
@@ -340,6 +372,13 @@ function exhaustionInterval(span: QuotaPace['exhaustsAtRange'], now: number): st
   return span.latest === null
     ? t('pace.interval.fastInSlowReset', { fast: formatPaceDuration(span.earliest - now) })
     : t('pace.interval.span', { fast: formatPaceDuration(span.earliest - now), slow: formatPaceDuration(span.latest - now) });
+}
+
+function runsOutCopy(exhaustsAt: number, resetsAt: number, now: number): string {
+  const at = roundedExhaustion(exhaustsAt, now);
+  return at >= resetsAt
+    ? t('pace.criticalNear')
+    : t('pace.critical', { time: nearClock(new Date(at), now), d: formatPaceDuration(resetsAt - at) });
 }
 
 /**
@@ -371,7 +410,7 @@ export function describeQuotaPace(pace: QuotaPace, now: number): QuotaPaceCopy |
       ? t('pace.criticalNow')
       : left === formatPaceDuration((pace.resetsAt as number) - now)
         ? t('pace.criticalNear')
-        : t('pace.critical', { d: left });
+        : runsOutCopy(exhaustsAt, pace.resetsAt as number, now);
     return paceCopy('danger', text, method, exhaustionInterval(pace.exhaustsAtRange, now));
   }
   const interval = t('pace.interval.reset', { low: percentText(range.low), high: percentText(range.high) });
@@ -383,5 +422,5 @@ export function describeQuotaPace(pace: QuotaPace, now: number): QuotaPaceCopy |
       interval,
     );
   }
-  return paceCopy('neutral', t('pace.neutral', { used: percentText(pace.projectedUsedAtReset as number) }), method, interval);
+  return paceCopy('neutral', t('pace.neutral', { left: percentText(100 - (pace.projectedUsedAtReset as number)) }), method, interval);
 }

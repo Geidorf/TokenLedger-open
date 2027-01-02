@@ -149,7 +149,7 @@ describe('get_cached_stats 五个调用方对回显的要求', () => {
       const view = render(<WidgetView mode="popover" />);
       await waitFor(() => expect(statsPayloads()).toHaveLength(1));
       await act(async () => {});
-      return view.queryAllByText('42').length > 0;
+      return view.queryAllByText(/^42 有效 Token/).length > 0;
     },
     wallpaper: async () => {
       const view = render(<LiveWallpaperView />);

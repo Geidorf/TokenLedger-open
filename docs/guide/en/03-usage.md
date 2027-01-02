@@ -68,11 +68,13 @@ Usage seen per session, for Today, the last 3, 7 or 30 days, or a custom range.
 
 ![Quota](../images/usage-quota.png)
 
-Remaining quota for your subscriptions and providers in one place. TokenLedger only shows what the source actually reports. It never extrapolates or fills gaps:
+The sentence at the top says what matters right now: which quota runs out first at the current rate, roughly when, and where to put heavy work instead. Each quota then has its own line, most urgent first. Remaining quota is always what the source actually reports; gaps are never filled:
 
 - Percentages are always the **available** share. Below 50% is tight; below 20% is critical.
+- In the chart, the solid line is the average use from the start of the window until now, and the dashed line extends that rate to the reset, labelled "Forecast". If it won't last, you see about when it runs out and how much less to use. Point at the dashed line to read how much would be left at that moment. Without a precise reset time, or right after a window starts, there is no forecast, only a bar.
 - A window with nothing left says "Used up" and when it comes back. When the weekly quota is used up, the 5-hour window can't be used even if it has quota left, and says so.
 - Each window shows when it was observed and when it resets. Stale data is labelled as historical instead of pretending to be current.
+- Turn on **Alert when quota runs low** to get a system notification below the chosen levels; change the levels in Settings.
 - "Refresh quota" reads again now. "Pending sources" lists sources that are not authorized or cannot be read; "Go to settings" takes you to authorize them.
 
 Each quota source is authorized separately in **Settings › Subscription quota (订阅额度)**, and all are off by default:

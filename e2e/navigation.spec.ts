@@ -10,7 +10,7 @@ const PAGES: { hash: string; current: Current; marker: string }[] = [
   { hash: 'dashboard', current: { side: '概览' }, marker: '有效 Token' },
   { hash: 'records', current: { side: '账目', sub: '明细' }, marker: '精确筛选' },
   { hash: 'behavior', current: { side: '账目', sub: '会话' }, marker: '会话数' },
-  { hash: 'allowances', current: { side: '额度' }, marker: '订阅额度' },
+  { hash: 'allowances', current: { side: '额度' }, marker: '刷新额度' },
   { hash: 'settings-scan', current: { side: '设置与云端' }, marker: '通用' },
 ];
 

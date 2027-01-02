@@ -78,7 +78,7 @@ html[data-view='widget'] body, html[data-view='widget'] #root { background: tran
 .widget-root[data-layout='quota'] { --wl-card-h: 272px; }
 .widget-root[data-layout='compact'] { --wl-card-h: 104px; }
 .widget-root[data-layout='routing'] { --wl-card-h: 300px; }
-.widget-root[data-layout='panel'] { --wl-card-h: 560px; }
+.widget-root[data-layout='panel'] { --wl-card-h: 620px; }
 /* 小屏高缩放下窗口会被截到工作区高度（widget_window::fit_size_to_work_area），此时整张面板纵向滚动，底部快捷开关仍够得到。 */
 .widget-root[data-layout='panel'] { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .wl-card { position: relative; display: flex; flex-direction: column; flex: none; height: var(--wl-card-h, 100%); min-width: 0; padding: 16px 18px; }
@@ -303,8 +303,8 @@ html[data-view='widget'] body, html[data-view='widget'] #root { background: tran
       （DESIGN §6.4、T10.190 方案 §5）。只加这一条，不改上面任何既有规则。 ── */
 .wl-ring[data-unavailable='true'] .wl-ring-track { stroke-dasharray: 3 3; }
 
-/* ── 托盘面板 364×560（菜单栏 / 托盘增强）：14 + 今日 16+6+52 + 12+1+12 + 额度 16+8+4×26+3×9（155）
-      + 12+1+12 + 网关 16+4+舞台（至多 132）+ 最近 3×18 + 12 + 开关 36 + 14。额度少于四条时余量给舞台。 ── */
+/* ── 托盘面板 364×620（菜单栏 / 托盘增强）：14 + 今天 16+4+40+4+16+8+走势 74（162）+ 12+1+12 + 额度 16+8+3×45+2×12（183）
+      + 12+1+12 + 网关 16+4+舞台（取剩下的高度，至多 132）+ 最近 6+15 + 12 + 开关 36 + 14。额度少于三条时余量给舞台。 ── */
 .wl-card[data-layout='panel'] {
   padding-top: 14px; padding-bottom: 14px;
   --color-bg-elevated: var(--wl-face);
@@ -317,17 +317,17 @@ html[data-view='widget'] body, html[data-view='widget'] #root { background: tran
 .widget-root[data-mode='popover'] .wl-card[data-layout='panel'] { padding-top: 4px; padding-bottom: 14px; }
 .wl-card[data-layout='panel'] .wl-hr { margin: 12px 0; }
 .wl-panel-usage, .wl-panel-quota { flex: none; }
-/* 还在读额度时先占好四条的位置，读到后下面的网关不被推开。 */
-.wl-panel-quota[data-kind='loading'] { min-height: 163px; }
-.wl-panel-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 6px; }
-.wl-panel-hero-main { display: flex; flex-direction: column; min-width: 0; }
-.wl-panel-cost { font-size: 32px; line-height: 34px; }
-.wl-panel-hero-main .wl-meta { margin-top: 3px; }
-.wl-panel-hero-side { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }
-.wl-panel-tokens { color: var(--wl-text-2); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wl-panel-tokens b { color: var(--wl-text); font-size: 15px; font-weight: 600; }
+/* 还在读额度时先占好三条的位置，读到后下面的网关不被推开。 */
+.wl-panel-quota[data-kind='loading'] { min-height: 183px; }
+.wl-panel-hero { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.wl-panel-cost { font-size: 36px; line-height: 40px; }
+.wl-panel-facts { overflow: hidden; color: var(--wl-text-3); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.wl-panel-facts b { margin-right: 8px; color: var(--wl-text); font-weight: 600; }
+.wl-card[data-layout='panel'] .wl-trend { margin-top: 8px; }
+/* 下面紧跟一条分隔线，空着时不再画自己的底边。 */
+.wl-card[data-layout='panel'] .wl-trend.is-empty { border-bottom: 0; }
 
-.wl-qbars { display: flex; flex-direction: column; gap: 9px; margin: 8px 0 0; padding: 0; list-style: none; }
+.wl-qbars { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 0; padding: 0; list-style: none; }
 .wl-qbar { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .wl-qbar-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .wl-qbar-name { display: flex; flex: 1 1 auto; min-width: 0; color: var(--wl-text); font-size: 12px; line-height: 16px; white-space: pre; }
@@ -339,7 +339,10 @@ html[data-view='widget'] body, html[data-view='widget'] #root { background: tran
 .wl-qbar[data-level='warn'] .wl-qbar-value { color: var(--wl-warn-text); }
 .wl-qbar[data-level='critical'] .wl-qbar-value { color: var(--wl-danger-text); }
 .wl-qbar[data-stale='true'] .wl-qbar-track > i { opacity: 0.45; }
-.wl-qbar-tail { flex: none; color: var(--wl-text-3); font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wl-qbar-verdict { overflow: hidden; color: var(--wl-text-3); font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.wl-qbar-verdict[data-tone='danger'] { color: var(--wl-danger-text); }
+.wl-qbar-verdict[data-tone='warning'] { color: var(--wl-warn-text); }
+.wl-qbar-verdict em { margin-right: 5px; padding: 0 5px; border-radius: var(--radius-full); background: var(--wl-chip); color: var(--wl-text-2); font-style: normal; }
 .wl-panel-quota .wl-notice { min-height: 44px; margin-top: 8px; }
 
 /* 网关这一段占满中间；没有它时空着，快捷开关始终在底部。展开、收起途中高度由脚本给。 */

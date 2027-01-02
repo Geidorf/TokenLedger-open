@@ -1,6 +1,10 @@
 import type { QuotaProviderEnvelope, QuotaSyncStatus } from '../../types';
 import { useDashboardDisplayPreferences } from '../../hooks/useDashboardDisplayPreferences';
+import { useQuotaAlertSettings } from '../../hooks/useQuota';
+import { DisclosureNote } from '../Disclosure';
 import { QuotaPanel } from '../QuotaPanel';
+import { Switch } from '../Switch';
+import { t } from '../../i18n';
 
 export interface UsageAllowancesViewProps {
   providers: QuotaProviderEnvelope[];
@@ -11,6 +15,22 @@ export interface UsageAllowancesViewProps {
   onSyncNow: () => void;
   onOpenSettings: () => void;
   onNotify: (message: string) => void;
+}
+
+/** 设置 › 订阅额度里的同一个开关；档位去设置里改。 */
+function QuotaAlertRow() {
+  const { settings, loaded, saving, error, save } = useQuotaAlertSettings();
+  return (
+    <div className="quota-alert-row">
+      <div>
+        <strong>{t('qs.alerts.toggle')}</strong>
+        <span>{t('quota.alerts.hint', { levels: settings.thresholds.map((threshold) => `${threshold}%`).join(' / ') })}</span>
+        <DisclosureNote role="alert">{error}</DisclosureNote>
+      </div>
+      <Switch aria-label={t('qs.alerts.toggle')} checked={settings.enabled} ready={loaded} saving={saving} disabled={!loaded || saving}
+        onChange={(enabled) => void save({ ...settings, enabled })} />
+    </div>
+  );
 }
 
 /**
@@ -25,6 +45,7 @@ export function UsageAllowancesView(props: UsageAllowancesViewProps) {
         {...props}
         sourceOrder={preferences.quotaSourceOrder}
         hiddenSourceIds={preferences.hiddenQuotaSourceIds}
+        footer={<QuotaAlertRow />}
       />
     </div>
   );

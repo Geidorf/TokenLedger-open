@@ -1,8 +1,9 @@
 import type { QuotaProviderEnvelope } from '../../types';
 import { parseQuotaProviderEnvelopes } from '../../utils/contracts/quota';
-import { collectQuotaHighlights, providerDisplayName, quotaHighlightKey } from '../../utils/quotaOverview';
+import { collectQuotaHighlights, providerDisplayName, quotaHighlightKey, type QuotaWindowHighlight } from '../../utils/quotaOverview';
 import { isCompanyQuotaProvider } from '../../utils/quotaProviders';
-import { quotaBlocker, quotaWindowParts, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
+import { compareQuotaUrgency } from '../../utils/quotaPace';
+import { quotaBlocker, quotaPaceView, quotaWindowParts, selectCompanyQuotaWindows } from '../../utils/quotaDisplay';
 import type { WidgetQuotaRead } from './cardModel';
 
 /**
@@ -22,12 +23,16 @@ export function readWidgetQuota(response: unknown, now: number = Date.now()): Wi
         : provider
     ));
     const parts: WidgetQuotaRead['parts'] = new Map();
+    const runsOutAt = new Map<string, number | null>();
     for (const provider of providers) {
       for (const window of provider.windows) {
         const { groupLabel, label } = quotaWindowParts(window);
-        parts.set(quotaHighlightKey({ providerId: provider.providerId, scope: provider.scope, windowId: window.windowId }), {
-          group: groupLabel, label, observedAt: window.observedAt, blocker: quotaBlocker(window, provider.windows, now),
-        });
+        const key = quotaHighlightKey({ providerId: provider.providerId, scope: provider.scope, windowId: window.windowId });
+        const blocker = quotaBlocker(window, provider.windows, now);
+        const { pace, copy } = quotaPaceView(window, now, provider.capability);
+        const forecast = !blocker && pace.status !== 'insufficient' ? copy : null;
+        parts.set(key, { group: groupLabel, label, observedAt: window.observedAt, blocker, pace: forecast });
+        runsOutAt.set(key, forecast && pace.exhaustsAt);
       }
     }
     const highlights = collectQuotaHighlights(providers, now, {
@@ -37,6 +42,8 @@ export function readWidgetQuota(response: unknown, now: number = Date.now()): Wi
         return groupLabel ? `${groupLabel} ${label}` : label;
       },
     });
+    const urgency = (item: QuotaWindowHighlight) => ({ ...item, exhaustsAt: runsOutAt.get(quotaHighlightKey(item)) ?? null });
+    highlights.sort((left, right) => compareQuotaUrgency(urgency(left), urgency(right), now));
     return {
       highlights,
       names: new Map(providers.map((provider) => [provider.providerId, providerDisplayName(provider)])),

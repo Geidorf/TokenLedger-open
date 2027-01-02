@@ -3,28 +3,30 @@ import type { LucideIcon } from 'lucide-react';
 import { CloudUpload, Power, ScanLine } from 'lucide-react';
 import { RoutingStage, RoutingStageEmpty } from '../../features/gateway/RoutingStage';
 import type { RoutingScene, SceneFlow } from '../../features/gateway/routingScene';
-import { describeQuotaItem, quotaItemBlock, quotaStateTail, type CardModel, type CardQuotaItem } from './cardModel';
-import { ChangeChip, QuotaItems, QuotaNotice, Status, type QuotaNoticeActions } from './LedgerCard';
+import { describeQuotaItem, quotaItemBlock, type CardModel, type CardQuotaItem } from './cardModel';
+import { TrendSpark } from './TrendSpark';
+import { QuotaItems, QuotaNotice, Status, type QuotaNoticeActions } from './LedgerCard';
 import { IconSwap } from '../ActionLabel';
 import { Disclosure, DisclosureNote } from '../Disclosure';
 import { useAwaited } from '../../hooks/useAwaited';
 import { useMovedItems } from '../../hooks/useMovedItems';
+import { describeReset } from '../../utils/quotaDisplay';
 import { meterFillTransform } from '../../utils/motion';
 import { t } from '../../i18n';
 
 /**
- * 「托盘面板」板式 364×560（菜单栏 / 托盘增强）。从上到下：
- * - 今日：预估费用大数字 + 有效 Token、记录数与较昨日同期；
- * - 额度：每个窗口一条横条，写「可用 N%」与重置倒计时（与 Android「额度条」小组件同一口径）；
- * - 网关：运行状态 + 紧凑路由舞台（与路由页、「实时路由」板式同一个组件）+ 最近三条路由；
+ * 「托盘面板」板式 364×620（菜单栏 / 托盘增强）。从上到下：
+ * - 今天到现在：预估费用大数字、较昨日同期与有效 Token，下面是今天的费用走势；
+ * - 额度：最急的三个，各一条横条，下面一句写照此速度撑不撑得到重置（与额度页同一句）；
+ * - 网关：运行状态 + 紧凑路由舞台（与路由页、「实时路由」板式同一个组件）+ 最近一条路由；
  * - 快捷开关：网关（模型接入）、后台同步、后台扫描。
  * 数据都由 `WidgetView` 读好传进来：挂件窗口能调哪些命令只看 `WidgetView` 里字面写出的 invoke。
  */
 
 /** 面板里最多画几条额度横条；再多写「另有 N 条」。 */
-const PANEL_QUOTA_LIMIT = 4;
-/** 最近路由最多列几条。 */
-const PANEL_RECENT_LIMIT = 3;
+const PANEL_QUOTA_LIMIT = 3;
+/** 最近路由最多列几条：舞台已经画着它们，这里只写最新一条。 */
+const PANEL_RECENT_LIMIT = 1;
 
 export type PanelToggleTarget = 'gateway' | 'sync' | 'scan';
 
@@ -81,21 +83,26 @@ export function describeRecentRoute(flow: SceneFlow): { path: string; outcome: '
 
 function QuotaBar({ item, now }: { item: CardQuotaItem; now: number }) {
   const block = quotaItemBlock(item, now);
-  const tail = block ? (block.self ? block.recovery : block.text) : quotaStateTail(item, now);
+  const pace = item.stale || block ? null : item.pace;
+  // 下面这一行只回答「撑不撑得到重置」；推算不了的写几点重置或几点恢复。
+  const verdict = block ? (block.self ? block.recovery : block.text)
+    : pace ? pace.text : item.stale ? t('widgetCard.stale') : describeReset(item.resetsAt, now)?.long;
   const source = `${item.provider}${item.group ? ` · ${item.group}` : ''}`;
   return (
-    <li className="wl-qbar" data-level={item.level} data-stale={item.stale ? 'true' : undefined} aria-label={describeQuotaItem(item, now)}>
+    <li className="wl-qbar" data-level={item.level} data-stale={item.stale ? 'true' : undefined} aria-label={[describeQuotaItem(item, now), pace && t('pace.aria', { text: pace.text })].filter(Boolean).join(t('widgetCard.separator'))}>
       <div className="wl-qbar-head" aria-hidden="true">
         <span className="wl-qbar-name" title={`${source} ${item.label}`}>
           <span className="wl-wname-head">{source}</span>
           <span className="wl-wname-tail">{` ${item.label}`}</span>
         </span>
-        {tail && <span className="wl-qbar-tail">{tail}</span>}
         <span className="wl-qbar-value">{block?.self ? block.state : t('widgetPanel.quotaAvailable', { percent: item.available })}</span>
       </div>
       <div className="wl-qbar-track" aria-hidden="true">
         <i style={{ transform: meterFillTransform(item.available) }} />
       </div>
+      {verdict && <span className="wl-qbar-verdict" data-tone={pace?.tone} title={pace ? [pace.method, pace.interval].filter(Boolean).join(t('quota.pace.join')) : undefined} aria-hidden="true">
+        {pace && <em>{pace.tag}</em>}{verdict}
+      </span>}
     </li>
   );
 }
@@ -206,16 +213,11 @@ export function PanelCard({ model, now, scene, loaded, controls, noticeActions, 
         </div>
         {toolbar}
         <div className="wl-panel-hero">
-          <div className="wl-panel-hero-main">
-            <span className={`wl-num wl-panel-cost${entry}`}>{model.cost}</span>
-            <span className="wl-meta">{t('widget.estimatedCost')}</span>
-          </div>
-          <div className="wl-panel-hero-side">
-            <span className={`wl-panel-tokens${entry}`}><b>{model.tokens}</b> {t('widget.effectiveTokens')}</span>
-            <span className={`wl-meta${entry}`}>{t('widgetPanel.records', { count: model.records })}</span>
-            <ChangeChip change={model.change} className={entry} short />
-          </div>
+          <span className={`wl-num wl-panel-cost${entry}`}><span className="sr-only">{t('widget.estimatedCost')}</span>{model.cost}</span>
+          <span className={`wl-panel-facts${entry}`}>{model.costChange && <b>{model.costChange}</b>}
+            {model.tokens} {t('widget.effectiveTokens')}</span>
         </div>
+        <TrendSpark trend={model.costTrend} rangeLabel={t('widgetPanel.today')} loading={model.loading} entry={entry.trim()} held={{}} />
       </section>
       <hr className="wl-hr" />
       <section className="wl-panel-quota" data-kind={quota.kind} aria-label={t('widgetPanel.quotaAria')}>

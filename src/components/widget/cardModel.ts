@@ -6,6 +6,7 @@ import { comparisonClip } from '../../utils/insightRules';
 import { quotaHighlightKey, type QuotaLevel, type QuotaWindowHighlight } from '../../utils/quotaOverview';
 import { describeQuotaBlock, describeReset, type QuotaBlock, type QuotaBlocker } from '../../utils/quotaDisplay';
 import { WIDGET_RANGES, selectWidgetQuota, type WidgetLayout, type WidgetRange, type WidgetSurface } from '../../utils/widgetConfig';
+import type { QuotaPaceCopy } from '../../utils/quotaPace';
 import { describeMetricChange, type MetricChange } from '../../utils/metricChange';
 import { getLang, localized, t } from '../../i18n';
 
@@ -30,7 +31,7 @@ export const TIER_WORDS: Record<QuotaLevel, string> = localized({
  * 这里给设置页预览与浏览器走查用。托盘挂件 = 桌面小组件 + 26px 顶栏。
  */
 export const TRAY_BAR_EXTRA = 26;
-const DESKTOP_HEIGHTS: Record<WidgetLayout, number> = { usage: 388, combo: 172, quota: 272, compact: 104, routing: 300, panel: 560 };
+const DESKTOP_HEIGHTS: Record<WidgetLayout, number> = { usage: 388, combo: 172, quota: 272, compact: 104, routing: 300, panel: 620 };
 export const WIDGET_CARD_WIDTH = 364;
 
 export function widgetCardSize(surface: WidgetSurface, layout: WidgetLayout): { width: number; height: number } {
@@ -65,9 +66,20 @@ export function describeWidgetChange(
 ): MetricChange | null {
   const comparison = stats.comparison;
   if (!comparison) return null;
+  return describeMetricChange(comparison.delta.tokens, formatTokens, comparedPeriod(stats, range), t('widget.effectiveTokens'));
+}
+
+function comparedPeriod(stats: Pick<StatsData, 'comparison' | 'meta'>, range: WidgetRange): string {
+  const comparison = stats.comparison!;
   const clip = comparisonClip({ comparison, meta: stats.meta }, range);
-  const period = `${PERIOD_LABELS[comparison.window.kind] ?? t('metrics.vs.previous')}${clip ? t('metrics.clipSuffix', { note: clip.note }) : ''}`;
-  return describeMetricChange(comparison.delta.tokens, formatTokens, period, t('widget.effectiveTokens'));
+  return `${PERIOD_LABELS[comparison.window.kind] ?? t('metrics.vs.previous')}${clip ? t('metrics.clipSuffix', { note: clip.note }) : ''}`;
+}
+
+function describeCostChange(stats: Pick<StatsData, 'comparison' | 'meta'>, range: WidgetRange): string | null {
+  const delta = stats.comparison?.delta.cost;
+  if (!delta) return null;
+  const change = describeMetricChange(delta, formatEstimatedUsd, comparedPeriod(stats, range), t('widget.estimatedCost'));
+  return `${change.period} ${change.headline}`;
 }
 
 // ── 走势 ──────────────────────────────────────────────────────────────────────
@@ -87,6 +99,7 @@ export interface CardTrend {
   /** 上期同进度的同长序列（契约：两段稠密桶，同长同序）。 */
   previous: number[];
   labels: string[];
+  metric: 'tokens' | 'cost';
   ticks: CardTrendTick[];
   /** 「昨日同期」「上周同期」「上月同期」。 */
   previousLabel: string;
@@ -106,8 +119,8 @@ function daysInMonthOf(bucket: string | undefined): number | null {
   return new Date(Number(match[1]), Number(match[2]), 0).getDate();
 }
 
-function usableSeries(series: UsageComparison['current']['series']): number[] | null {
-  const values = series.map((point) => point.tokens);
+function usableSeries(series: UsageComparison['current']['series'], metric: 'tokens' | 'cost'): number[] | null {
+  const values = series.map((point) => point[metric]);
   return values.every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0) ? values : null;
 }
 
@@ -115,10 +128,10 @@ function usableSeries(series: UsageComparison['current']['series']): number[] | 
  * 走势数据：本期实线 + 上期同进度虚线，都来自同一份 `comparison`（与胶囊同源）。
  * 任何一个桶不是有限非负数就整条不画，不拿 0 补洞。
  */
-export function buildTrend(comparison: UsageComparison | null | undefined, range: WidgetRange): CardTrend | null {
+export function buildTrend(comparison: UsageComparison | null | undefined, range: WidgetRange, metric: 'tokens' | 'cost' = 'tokens'): CardTrend | null {
   if (!comparison) return null;
-  const current = usableSeries(comparison.current.series);
-  const previous = usableSeries(comparison.previous.series) ?? [];
+  const current = usableSeries(comparison.current.series, metric);
+  const previous = usableSeries(comparison.previous.series, metric) ?? [];
   if (!current || current.length === 0) return null;
   const bucket = comparison.window.bucket;
   const labels = comparison.current.series.map((point) => point.bucket);
@@ -150,6 +163,7 @@ export function buildTrend(comparison: UsageComparison | null | undefined, range
     current,
     previous,
     labels,
+    metric,
     ticks,
     previousLabel,
     window: { currentStart: comparison.window.currentStart, currentEnd: comparison.window.currentEnd },
@@ -230,6 +244,8 @@ export interface CardQuotaItem {
   observedAt?: string;
   /** 同一账号里管着它、又已经用完的更长窗口。 */
   blocker?: QuotaBlocker | null;
+  /** 照此速度撑不撑得到重置；不预测时没有。 */
+  pace?: QuotaPaceCopy | null;
 }
 
 export type CardQuota =
@@ -246,7 +262,7 @@ export interface WidgetQuotaRead {
   /** 来源 id → 短名：钉住的是来源、不是账号；钉住的来源即使一条窗口都读不到，也要能说出它叫什么。 */
   names: Map<string, string>;
   /** `quotaHighlightKey` → 分组、窗口短名、观测时间与卡住它的更长窗口。 */
-  parts: Map<string, { group: string; label: string; observedAt?: string; blocker?: QuotaBlocker | null }>;
+  parts: Map<string, { group: string; label: string; observedAt?: string; blocker?: QuotaBlocker | null; pace?: QuotaPaceCopy | null }>;
   /**
    * 整次读取失败（`invoke('get_local_quota_providers')` 被拒绝）时为 true；
    * 契约不合法仍按原样落到 `highlights: []`（= 没有来源），未在本修复轮改动（P2-1）。
@@ -277,6 +293,7 @@ export function buildCardQuota(read: WidgetQuotaRead | null, providerId: string 
         resetsAt: item.resetsAt,
         observedAt: part?.observedAt,
         blocker: part?.blocker,
+        pace: part?.pace,
       };
     }),
   };
@@ -349,12 +366,16 @@ export interface CardModel {
   loading: boolean;
   tokens: string;
   change: MetricChange | null;
+  /** 预估费用的同期变化，「较昨日同期 −6.9%」；没有可比的为 null。 */
+  costChange: string | null;
   cost: string;
   records: string;
   input: string;
   output: string;
   cache: string;
   trend: CardTrend | null;
+  /** 同一条走势，按预估费用画。 */
+  costTrend: CardTrend | null;
   tools: CardTools | null;
   quota: CardQuota;
   status: CardStatus;
@@ -409,6 +430,7 @@ export function buildCardModel({ range, stats, loadedAt, failure: failureReason,
       ? formatTokens(summaryEffectiveTokens(summary))
       : '—',
     change: stats ? describeWidgetChange(stats, range) : null,
+    costChange: stats ? describeCostChange(stats, range) : null,
     // 预估费用（T10.154 D49）：还在读是「—」，读到了但不可证明是「不可得」，不画 $0。
     cost: summary ? formatEstimatedUsd(summary.totalCost, 'summary') : '—',
     // 账本行数统一叫「记录数」（GLB-02）；`formatNum` 会把非数字写成 0，先挡掉。
@@ -417,6 +439,7 @@ export function buildCardModel({ range, stats, loadedAt, failure: failureReason,
     output: formatTokens(summary?.outputTokens),
     cache: formatTokens(summary?.cachedTokens),
     trend: stats ? buildTrend(stats.comparison, range) : null,
+    costTrend: stats ? buildTrend(stats.comparison, range, 'cost') : null,
     tools: stats ? buildTools(stats.tools, theme) : null,
     quota,
     status,

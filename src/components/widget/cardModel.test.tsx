@@ -169,6 +169,7 @@ describe('走势数据', () => {
 describe('走势几何', () => {
   const base: CardTrend = {
     bucket: 'hour',
+    metric: 'tokens',
     slots: 24,
     current: Array.from({ length: 15 }, (_, index) => index),
     previous: [],

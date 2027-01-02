@@ -1,8 +1,9 @@
 import { Command, Gauge, RefreshCw, Settings2, Sparkles, Terminal } from 'lucide-react';
 import { ActionLabel } from './ActionLabel';
-import { useId, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import type { QuotaProviderEnvelope, QuotaSyncStatus, QuotaWindowSnapshot } from '../types';
 import { effectiveVisibleQuotaSourceKeys } from '../hooks/useDashboardDisplayPreferences';
+import { useMovedItems } from '../hooks/useMovedItems';
 import { useNowTick } from '../hooks/useNowTick';
 import {
   validateQuotaAction,
@@ -10,7 +11,8 @@ import {
 } from '../utils/frontendContracts';
 import { providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
 import { isCompanyQuotaProvider } from '../utils/quotaProviders';
-import type { QuotaPaceCopy } from '../utils/quotaPace';
+import { easeOffPercent } from '../utils/quotaPace';
+import { quotaHeadline, sortQuotaGroups, type QuotaHeadlineGroup } from '../utils/quotaHeadline';
 import {
   CAPABILITY_LABELS,
   SCOPE_LABELS,
@@ -36,6 +38,8 @@ import {
 import { Disclosure, DisclosureChevron, DisclosureDetails, DisclosureNote } from './Disclosure';
 import { EmptyState } from './EmptyState';
 import { Meter } from './Meter';
+import { QuotaBurn, burnGeometry } from './QuotaBurn';
+import { QuotaPaceLine } from './QuotaPaceLine';
 import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
 import { t, useLang } from '../i18n';
@@ -55,22 +59,8 @@ interface QuotaPanelProps {
   onNotify: (message: string) => void;
   sourceOrder?: string[];
   hiddenSourceIds?: string[];
-}
-
-
-/** 细条下方的一行速度：前置可见的“预测”标签，文字本身完整表达结论，语气只辅助着色；读屏读规则层给的整句。 */
-function QuotaPaceLine({ copy }: { copy: QuotaPaceCopy }) {
-  const tone = copy.tone === 'danger' ? 'text-danger' : copy.tone === 'warning' ? 'text-warning' : 'text-secondary';
-  return (
-    <span
-      className={`quota-window-pace mt-0.5 flex flex-wrap items-center gap-x-1.5 ${tone}`}
-      title={[copy.method, copy.interval].filter(Boolean).join(t('quota.pace.join'))}
-    >
-      <span className="sr-only">{copy.ariaLabel}</span>
-      <span className="badge badge-subtle" aria-hidden="true">{copy.tag}</span>
-      <span aria-hidden="true">{copy.text}</span>
-    </span>
-  );
+  /** 列表下面的一行：额度提醒的开关。有额度可看时才出现。 */
+  footer?: ReactNode;
 }
 
 /** 自己用完，或被同组更长的窗口卡住；`siblings` 是同一来源的全部窗口。 */
@@ -94,8 +84,17 @@ function WindowCard({ window, now, sharedStatus, providerCapability, block = nul
   // 此刻用不了的窗口不预测：照什么速度都用不了。
   const pace = providerCapability && used !== null && !block ? quotaPaceView(window, now, providerCapability) : null;
   const paceCopy = pace?.copy && pace.pace.status !== 'insufficient' ? pace.copy : null;
+  const burn = pace && burnGeometry(pace.pace);
+  const easeOff = pace && easeOffPercent(pace.pace);
+  const meter = {
+    role: 'progressbar', 'aria-label': t('quota.meterAria', { label: windowLabel }), 'aria-valuemin': 0, 'aria-valuemax': 100,
+    'aria-valuenow': remainingDisplay ?? undefined,
+    'aria-valuetext': remainingDisplay === null ? undefined : block?.self ? block.text : t('quota.meterText', { n: remainingDisplay }),
+  } as const;
+  // 能不能推算随读数变，行高不跟着变：给了时长和重置时间的窗口一直留着图的位置。
+  const roomy = used !== null && providerCapability !== 'experimental' && window.windowMinutes !== undefined && Boolean(window.resetsAt);
   return (
-    <div className="quota-window-gauge" data-value-kind={values?.kind || 'unavailable'}>
+    <div className="quota-window-gauge" data-value-kind={values?.kind || 'unavailable'} data-roomy={roomy || undefined}>
       <div className="quota-window-head">
         <strong title={windowLabel}>{windowLabel}</strong>
         {effectiveStatus !== 'ok' && effectiveStatus !== sharedStatus && <span className={`quota-status quota-status-${effectiveStatus}`}>{statusLabel}</span>}
@@ -106,17 +105,17 @@ function WindowCard({ window, now, sharedStatus, providerCapability, block = nul
           <div className="quota-value-row" data-level={level}>
             {block?.self ? <b>{block.state}</b> : <><b>{remainingDisplay}%</b> <span>{t('quotaHighlights.available')}</span></>}
           </div>
-          <Meter percent={100 - used} level={level} className="quota-progress"
-            role="progressbar" aria-label={t('quota.meterAria', { label: windowLabel })} aria-valuemin={0} aria-valuemax={100}
-            aria-valuenow={remainingDisplay ?? undefined}
-            aria-valuetext={remainingDisplay === null ? undefined : block?.self ? block.text : t('quota.meterText', { n: remainingDisplay })} />
+          <div className="quota-window-plot">{pace && burn
+            ? <QuotaBurn {...meter} pace={pace.pace} geometry={burn} level={level} now={now} />
+            : <Meter {...meter} percent={100 - used} level={level} className="quota-progress" />}</div>
         </>
       ) : hasAbsoluteValue ? (
         <div className="quota-absolute-value"><strong>{absoluteHeadline}</strong></div>
       ) : <div className="quota-unavailable-copy">{t('quota.unavailableShort')}</div>}
       {used !== null && (block || window.resetsAt) && <div className="quota-window-meta" data-blocked={block ? 'true' : undefined}>
-        {block ? (block.self ? block.recovery : block.text) : formatReset(window.resetsAt, now)}
         {paceCopy && <QuotaPaceLine copy={paceCopy} />}
+        <span>{block ? (block.self ? block.recovery : block.text) : formatReset(window.resetsAt, now)}</span>
+        {easeOff && <span>{t('quota.easeOff', { n: easeOff })}</span>}
       </div>}
     </div>
   );
@@ -301,6 +300,7 @@ export function QuotaPanel({
   onNotify,
   sourceOrder = [],
   hiddenSourceIds = [],
+  footer,
 }: QuotaPanelProps) {
   useLang();
   const clock = useNowTick();
@@ -357,17 +357,27 @@ export function QuotaPanel({
   const renderableProviders = displayedProviderViews.filter((view) => view.hasRenderableWindows);
   const pendingProviders = displayedProviderViews.filter((view) => !view.hasRenderableWindows);
   const hasProviderSnapshot = providers.length > 0;
+  const listed: (QuotaHeadlineGroup & { view: QuotaProviderView; group: QuotaDisplayGroup })[] = renderableProviders.flatMap((view) => {
+    const groups = groupQuotaWindows(view.companyProvider ? view.companyWindows : view.presentationProvider.windows);
+    return groups.map((group) => ({
+      key: group.key, sourceKey: sourceKey(view), view, group, windows: group.windows, capability: view.provider.capability,
+      name: groups.length > 1 && group.label ? `${view.name} · ${group.label}` : view.name,
+    }));
+  });
+  // 用户在「选来源」里排过，就照用户的顺序；没排过时最急的在前。
+  const cards = sourceOrder.length > 0 ? listed : sortQuotaGroups(listed, clock);
+  const headline = error ? null : quotaHeadline(cards, clock);
+  const list = useRef<HTMLDivElement>(null);
+  useMovedItems(list, cards.map((card) => card.key).join());
   return (
-    <section className="panel quota-panel" aria-labelledby="quota-panel-title" aria-busy={quotaRefreshBusy}>
+    <section className="panel quota-panel" aria-label={t('quota.panel.title')} aria-busy={quotaRefreshBusy}>
       <div className="quota-panel-head">
         <div>
-          <h2 id="quota-panel-title" className="panel-title" title={t('quota.panel.titleHint')}>
-            <span className="panel-icon tone-primary" aria-hidden="true"><Gauge className="h-4 w-4" /></span>
-            {t('quota.panel.title')}
+          <h2 className={headline ? 'quota-say' : 'panel-title'} title={t('quota.panel.titleHint')}>{headline?.text ?? t('quota.panel.title')}</h2>
+          {(headline?.forecast || quotaSyncStatus.enabled) && <p className="quota-panel-note">
+            {headline?.forecast && <><span className="badge badge-subtle">{t('pace.tag')}</span>{t('quota.say.method')}</>}
             {quotaSyncStatus.enabled && <span className="quota-sync-badge">{t('quota.panel.syncBadge')}</span>}
-            <span className="sr-only">{t('quota.panel.sr')}</span>
-          </h2>
-          <p className="quota-panel-subtitle">{t('quota.panel.subtitle')}</p>
+          </p>}
           <DisclosureNote role="status">{quotaSyncStatus.state === 'paused' && t('quota.panel.paused')}</DisclosureNote>
         </div>
         <div className="quota-panel-actions">
@@ -415,13 +425,14 @@ export function QuotaPanel({
       ) : (
         <>
           {renderableProviders.length > 0 && (
-            <div className="quota-dashboard" aria-label={t('quota.dashboardAria')}>
-              {renderableProviders.flatMap(view => groupQuotaWindows(view.companyProvider ? view.companyWindows : view.presentationProvider.windows).map(group => (
-                <QuotaProviderCard key={group.key} view={view} group={group} now={clock}
+            <div ref={list} className="quota-dashboard" aria-label={t('quota.dashboardAria')}>
+              {cards.map(({ key, view, group }) => (
+                <QuotaProviderCard key={key} view={view} group={group} now={clock}
                   onOpenSettings={onOpenSettings} onNotify={onNotify} />
-              )))}
+              ))}
             </div>
           )}
+          {renderableProviders.length > 0 && footer}
           {pendingProviders.length > 0 && (
             <section
               className="quota-pending-providers"

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { formatTokens } from '../../utils/format';
+import { formatEstimatedUsd, formatTokens } from '../../utils/format';
 import { t } from '../../i18n';
 import { monotoneCubicPath, type CurvePoint } from '../../utils/monotoneCubic';
 import type { CardTrend } from './cardModel';
@@ -78,7 +78,9 @@ function peakLabel(trend: CardTrend): string | null {
   const when = day
     ? t('dayDrill.date.monthDay', { month: Number(day[1]), day: Number(day[2]) })
     : bucket;
-  return t('widget.trend.peak', { when, tokens: formatTokens(trend.current[best]) });
+  return trend.metric === 'cost'
+    ? t('widget.trend.peakCost', { when, cost: formatEstimatedUsd(trend.current[best], 'summary') })
+    : t('widget.trend.peak', { when, tokens: formatTokens(trend.current[best]) });
 }
 
 /** 量内容区宽度（clientWidth 不受设置页预览的缩放影响），首帧与测试环境用 328。 */
@@ -120,7 +122,7 @@ export function TrendSpark({ trend, rangeLabel, loading, entry, held }: {
     );
   }
   const peak = peakLabel(trend);
-  const label = t('widget.trend.aria', {
+  const label = t(trend.metric === 'cost' ? 'widget.trend.ariaCost' : 'widget.trend.aria', {
     range: rangeLabel,
     previous: trend.previousLabel,
     peak: peak ? t('widget.trend.ariaPeak', { peak }) : '',
