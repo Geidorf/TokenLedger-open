@@ -18,6 +18,7 @@ import {
 } from './frontendContracts';
 import { quotaUsedUp, quotaWindowOutdated, readQuotaWindow, remainingPercent, type QuotaWindowReading } from './quotaOverview';
 import { isCompanyQuotaProvider, localQuotaProvider } from './quotaProviders';
+import { nearClock } from './nearClock';
 import { computeQuotaPace, describeQuotaPace, type QuotaPace, type QuotaPaceCopy } from './quotaPace';
 
 /** 用户另行安装的额度桥接 CLI 的展示名：内置主路径失败时代替它被引用。 */
@@ -345,15 +346,6 @@ export function describeReset(resetsAt: string | undefined, now: number): { long
   };
 }
 
-/** 重置是几点：今天只写钟点，一周内写星期，再远写日期（只写星期会认错周）。 */
-function resetClock(at: Date, now: number): string {
-  const today = new Date(now);
-  const days = Math.round((new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
-    - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000);
-  if (days >= 7) return formatLocalDateTime(at, getLang(), 'monthDayTimeNarrow');
-  return formatLocalDateTime(at, getLang(), days >= 1 ? 'weekdayTime' : 'clock');
-}
-
 /** 24 小时内同时写钟点和还有多久，更远只写哪天几点。 */
 export function formatReset(value: string | undefined, now: number) {
   if (!value) return t('quota.reset.unknown');
@@ -361,7 +353,7 @@ export function formatReset(value: string | undefined, now: number) {
   if (Number.isNaN(date.getTime())) return t('quota.reset.raw', { value });
   const minutes = Math.round((date.getTime() - now) / 60_000);
   if (minutes <= 0) return t('quota.reset.now');
-  const time = resetClock(date, now);
+  const time = nearClock(date, now);
   return minutes < 1_440
     ? t('quota.reset.soon', { time, left: describeReset(value, now)!.short })
     : t('quota.reset.at', { time });
@@ -382,7 +374,7 @@ export interface QuotaBlock {
 }
 
 function quotaBlock(self: boolean, state: string, resetsAt: string | undefined, now: number): QuotaBlock {
-  const when = resetsAt ? resetClock(new Date(resetsAt), now) : null;
+  const when = resetsAt ? nearClock(new Date(resetsAt), now) : null;
   const recovery = when ? t('quota.block.recovers', { time: when }) : t('quota.block.unknown');
   return { self, state, when, recovery, text: t('quota.block.text', { state, recovery }) };
 }
@@ -508,18 +500,18 @@ export interface QuotaDisplayGroup {
 }
 
 export function quotaWindowParts(window: QuotaWindowSnapshot) {
-  const fullLabel = isCompanyQuotaProvider(window.providerId)
+  const named = isCompanyQuotaProvider(window.providerId)
     ? companyQuotaWindowLabel(window.windowId) || window.windowLabel
     : quotaWindowDisplayLabel(window);
-  const separator = fullLabel.lastIndexOf(' · ');
+  const separator = named.lastIndexOf(' · ');
   // This is display grouping, not an account identity or a wire deduplication key.
   // Only separate a prefix when a known duration/kind supplies the suffix.
   const knownKind = /^(five-hour|seven-day|weekly|primary|secondary|tertiary|.*credits.*)$/.test(quotaWindowKind(window.windowId));
   const prefix = separator > 0 && (window.windowMinutes !== undefined || knownKind)
-    ? fullLabel.slice(0, separator) : '';
+    ? named.slice(0, separator) : '';
   const groupLabel = window.accountLabel?.trim() || prefix;
-  const label = prefix && prefix === groupLabel ? fullLabel.slice(separator + 3) : fullLabel;
-  return { groupLabel, label: shortQuotaLabel(label) };
+  const label = prefix && prefix === groupLabel ? named.slice(separator + 3) : named;
+  return { groupLabel, label: shortQuotaLabel(label), fullLabel: label };
 }
 
 function quotaWindowOrder(window: QuotaWindowSnapshot): number {

@@ -169,11 +169,11 @@ fn english_tray_text_has_no_chinese() {
 fn panel_layout_has_its_own_height_and_the_popover_adds_the_bar() {
     assert_eq!(
         widget_card_size("desktop", "panel"),
-        (WIDGET_CARD_WIDTH, 560.0)
+        (WIDGET_CARD_WIDTH, 620.0)
     );
     assert_eq!(
         widget_card_size("popover", "panel"),
-        (WIDGET_CARD_WIDTH, 560.0 + WIDGET_TRAY_BAR_EXTRA)
+        (WIDGET_CARD_WIDTH, 620.0 + WIDGET_TRAY_BAR_EXTRA)
     );
 }
 
@@ -452,7 +452,7 @@ fn a_secondary_monitor_anchors_relative_to_its_own_bounds() {
 #[test]
 fn the_window_never_grows_past_the_work_area() {
     // 1366×768 屏、150% 缩放、任务栏 72 物理像素：工作区 1366×696 物理像素，
-    // 「托盘面板」要 586×1.5 = 879 高，截到工作区减两侧边距。
+    // 「托盘面板」要 646×1.5 = 969 高，截到工作区减两侧边距。
     let bounds = Bounds {
         x: 0.0,
         y: 0.0,

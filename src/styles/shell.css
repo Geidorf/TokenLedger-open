@@ -154,6 +154,8 @@
 }
 
 .side-search kbd {
+  flex: none;
+  white-space: nowrap;
   margin-left: auto;
   color: var(--color-text-tertiary);
   font: inherit;

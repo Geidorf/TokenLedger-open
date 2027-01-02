@@ -146,8 +146,8 @@ test.describe('英文界面', () => {
   test('额度页：订阅额度面板、重置时间与待处理来源是英文', async ({ page }) => {
     await openPage(page, 'allowances', '?lang=en');
     const panel = page.locator('section.quota-panel');
-    await expect(panel.getByRole('heading', { name: /Plan quotas/ })).toBeVisible();
-    await expect(panel.getByText('Remaining', { exact: true })).toBeVisible();
+    await expect(panel).toHaveAccessibleName('Plan quotas');
+    await expect(panel.getByRole('heading', { name: /^The tightest is .+, with \d+% left\.$/ })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Refresh quotas' })).toBeVisible();
     await expect(panel.getByText(/^Resets /).first()).toBeVisible();
     await expect(panel.getByText('Sources to set up')).toBeVisible();

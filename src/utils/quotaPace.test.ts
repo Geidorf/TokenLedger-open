@@ -3,8 +3,10 @@ import completeFixture from '../../fixtures/quota-provider-v1/complete-v1.json';
 import type { QuotaProviderEnvelope, QuotaWindowSnapshot } from '../types';
 import { CRITICAL_REMAINING_PERCENT } from './quotaOverview';
 import {
+  compareQuotaUrgency,
   computeQuotaPace,
   describeQuotaPace,
+  easeOffPercent,
   formatPaceDuration,
   inferResetPrecisionSeconds,
   type QuotaPaceOptions,
@@ -338,10 +340,10 @@ describe('describeQuotaPace：标签、方法与区间', () => {
     expect(copy).toEqual({
       tag: '预测',
       tone: 'neutral',
-      text: '照此速度，重置时约用 60%',
+      text: '够用，重置时约剩 40%',
       method: '按窗口开始以来的平均速度外推（已过 50% 时间，已用 30%）',
       interval: '区间：放慢一半到加快一半，重置时约用 45%–75%',
-      ariaLabel: '预测：照此速度，重置时约用 60%。按窗口开始以来的平均速度外推（已过 50% 时间，已用 30%）。'
+      ariaLabel: '预测：够用，重置时约剩 40%。按窗口开始以来的平均速度外推（已过 50% 时间，已用 30%）。'
         + '区间：放慢一半到加快一半，重置时约用 45%–75%。',
     });
   });
@@ -355,7 +357,7 @@ describe('describeQuotaPace：标签、方法与区间', () => {
   it('critical：说明多久后用完，区间可能“撑到重置”', () => {
     const copy = describeQuotaPace(computeQuotaPace(window({ used: 60 }), NOW, STABLE), NOW)!;
     expect(copy.tone).toBe('danger');
-    expect(copy.text).toBe('照此速度约 1.5 小时后用完，早于重置');
+    expect(copy.text).toMatch(/^照此速度，\d\d:[0-5][05] 前后用完，比重置早 50 分钟$/);
     expect(copy.interval).toBe('区间：加快一半约 1 小时后用完；放慢一半可撑到重置');
 
     const fast = describeQuotaPace(computeQuotaPace(window({ used: 90, elapsedMinutes: 60 }), NOW, DECLARED_PRECISE), NOW)!;
@@ -423,5 +425,23 @@ describe('describeQuotaPace：标签、方法与区间', () => {
     expect(formatPaceDuration(100 * MINUTE)).toBe('1.5 小时');
     expect(formatPaceDuration(14.4 * HOUR)).toBe('14 小时');
     expect(formatPaceDuration(54.3 * HOUR)).toBe('2.5 天');
+  });
+});
+
+describe('easeOffPercent 与 compareQuotaUrgency：该少用多少、谁最急', () => {
+  it('照此速度撑不到重置时，说出至少要慢多少；撑得到或已用完时不说', () => {
+    // 一半时间用掉 60%：剩下一半时间只有 40% 可用，要比平均慢三分之一。
+    expect(easeOffPercent(computeQuotaPace(window({ used: 60 }), NOW, STABLE))).toBe(34);
+    // 少用 99% 也撑不到时取 100，界面改说「几乎停用」。
+    expect(easeOffPercent(computeQuotaPace(window({ used: 99, elapsedMinutes: 65 }), NOW, STABLE))).toBe(100);
+    expect(easeOffPercent(computeQuotaPace(window({ used: 45 }), NOW, STABLE))).toBeNull();
+    expect(easeOffPercent(computeQuotaPace(window({ used: 100 }), NOW, STABLE))).toBeNull();
+  });
+
+  it('已用完的最前，撑不到重置的按用完先后，其余照可用比例', () => {
+    const item = (remaining: number, exhaustsAt: number | null, status: 'ok' | 'stale' = 'ok') => (
+      { remaining, exhaustsAt, status, resetsAt: new Date(NOW + DAY).toISOString() });
+    const [out, later, soon, low, high] = [item(0, null), item(30, NOW + 9 * HOUR), item(60, NOW + HOUR), item(25, null), item(80, null)];
+    expect([high, low, later, out, soon].sort((a, b) => compareQuotaUrgency(a, b, NOW))).toEqual([out, soon, later, low, high]);
   });
 });

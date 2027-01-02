@@ -33,7 +33,7 @@ const SHOTS: Shot[] = [
   { name: 'usage-overview-dark', hash: 'dashboard', dark: true },
   { name: 'usage-requests', hash: 'records' },
   { name: 'usage-sessions', hash: 'behavior' },
-  { name: 'usage-quota', hash: 'allowances' },
+  { name: 'usage-quota', hash: 'allowances', query: '?quotaSources=connected' },
   { name: 'agents', hash: 'agents' },
   { name: 'providers', hash: 'providers' },
   { name: 'gateway', hash: 'gateway' },
@@ -49,7 +49,7 @@ const SHOTS: Shot[] = [
   } },
   { name: 'settings-widgets', hash: 'settings-widget', height: 1000 },
   { name: 'settings-wallpaper', hash: 'settings-wallpaper' },
-  { name: 'tray-widget', hash: '', query: '?view=widget', width: 364, height: 414 },
+  { name: 'tray-widget', hash: '', query: '?view=widget&quotaSources=connected', width: 364, height: 646 },
 ];
 
 async function addBudget(page: Page, { period, limit }: { period: 'day' | 'week' | 'month'; limit: string }) {

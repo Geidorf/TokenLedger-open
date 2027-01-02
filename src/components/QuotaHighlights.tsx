@@ -4,11 +4,13 @@ import { useMovedItems } from '../hooks/useMovedItems';
 import { useNowTick } from '../hooks/useNowTick';
 import { validateQuotaProviderEnvelopeStructure } from '../utils/contracts/quota';
 import { isCompanyQuotaProvider } from '../utils/quotaProviders';
-import { compareQuotaReadings, providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
-import { companyQuotaWindowLabel, describeQuotaBlock, formatReset, quotaBlocker, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
+import { compareQuotaUrgency } from '../utils/quotaPace';
+import { providerDisplayName, quotaLevel, readQuotaWindow } from '../utils/quotaOverview';
+import { companyQuotaWindowLabel, describeQuotaBlock, formatReset, quotaBlocker, quotaPaceView, quotaWindowDisplayLabel, selectCompanyQuotaWindows } from '../utils/quotaDisplay';
 import { BrandIcon, ProviderFallbackIcon } from './brand/BrandIcon';
 import { resolveBrandIconKey } from './brand/brandIcons';
 import { Meter } from './Meter';
+import { QuotaPaceLine } from './QuotaPaceLine';
 import { t, useLang } from '../i18n';
 import '../styles/quotaHighlights.css';
 
@@ -33,7 +35,12 @@ export function QuotaHighlights({ providers, allProviders = providers, refreshFa
       if (!reading) return [];
       const stale = refreshFailed || provider.status === 'stale' || reading.status === 'stale';
       const block = describeQuotaBlock(reading, quotaBlocker(window, windows, now), now);
+      // 旧读数和此刻用不了的窗口不预测；刚开始的也只在额度页的详情里说。
+      const { pace, copy } = quotaPaceView(window, now, provider.capability);
+      const forecast = !stale && !block && pace.status !== 'insufficient' ? copy : null;
       return [{ ...reading,
+        pace: forecast,
+        exhaustsAt: forecast && pace.exhaustsAt,
         key: JSON.stringify([provider.providerId, provider.scope, window.windowId]),
         // 图标按来源认，不受账号后缀影响。
         iconName: providerDisplayName(provider),
@@ -45,7 +52,7 @@ export function QuotaHighlights({ providers, allProviders = providers, refreshFa
         level: stale && !block?.self ? 'stale' as const : quotaLevel(reading.remaining),
       }];
     });
-  }).sort((a, b) => compareQuotaReadings(a, b) || a.key.localeCompare(b.key));
+  }).sort((a, b) => compareQuotaUrgency(a, b, now) || a.key.localeCompare(b.key));
   const tightest = highlights.slice(0, 3);
   const items = useRef<HTMLDivElement>(null);
   useMovedItems(items, tightest.map((item) => item.key).join());
@@ -76,7 +83,7 @@ export function QuotaHighlights({ providers, allProviders = providers, refreshFa
           : <><strong>{item.remaining}%</strong><span>{t(item.stale ? 'quotaHighlights.staleAvailable' : 'quotaHighlights.available')}</span></>}</div>
         <Meter percent={item.remaining} level={item.level} className="quota-highlight-meter" aria-hidden="true" />
         <span className="quota-highlight-reset">{item.block && <>{item.block.self ? item.block.recovery : item.block.text}{item.stale && ' · '}</>}
-          {item.stale ? t(refreshFailed ? 'quotaHighlights.refreshFailed' : 'quotaHighlights.staleHint') : !item.block && formatReset(item.resetsAt, now)}</span>
+          {item.pace ? <QuotaPaceLine copy={item.pace} /> : item.stale ? t(refreshFailed ? 'quotaHighlights.refreshFailed' : 'quotaHighlights.staleHint') : !item.block && formatReset(item.resetsAt, now)}</span>
       </div>)}
     </div>
   </section>;

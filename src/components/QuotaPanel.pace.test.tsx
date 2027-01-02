@@ -75,7 +75,7 @@ function renderPanel(providers: QuotaProviderEnvelope[]) {
   );
 }
 
-const paceLines = () => [...document.querySelectorAll<HTMLElement>('.quota-window-pace')];
+const paceLines = () => [...document.querySelectorAll<HTMLElement>('.quota-pace')];
 const detailPace = () => [...document.querySelectorAll('.quota-detail-pace')].map((node) => node.textContent ?? '');
 const spokenPace = (line: HTMLElement) => line.querySelector('.sr-only')?.textContent ?? '';
 
@@ -87,7 +87,7 @@ describe('QuotaPanel 额度消耗速度（T10.159 · T10.153 D2/D4）', () => {
     vi.restoreAllMocks();
   });
 
-  it('可信来源的窗口在细条下方显示带“预测”标签的一行，读屏读规则层整句，方法与区间收在行尾详情', () => {
+  it('可信来源的窗口在消耗线旁边显示带“预测”标签的一行，读屏读规则层整句，方法与区间收在行尾详情', () => {
     // 5 小时窗口已过约 3 小时、已用 38%：照此速度重置时约用 63%，放慢/加快一半为 51%–76%。
     renderPanel([provider('openai-codex-local', 'stable', [percentWindow('openai-codex-local', 'codex:primary', 38, { resetInMinutes: 120 })])]);
     const [line] = paceLines();
@@ -97,7 +97,7 @@ describe('QuotaPanel 额度消耗速度（T10.159 · T10.153 D2/D4）', () => {
     // 可见的标签与结论不重复读：读屏只读 ariaLabel（以“预测：”开头，含方法与区间）。
     for (const visible of line.querySelectorAll(':scope > :not(.sr-only)')) expect(visible).toHaveAttribute('aria-hidden', 'true');
     expect(spokenPace(line)).toBe(
-      '预测：照此速度，重置时约用 63%。按窗口开始以来的平均速度外推（已过 60% 时间，已用 38%）。区间：放慢一半到加快一半，重置时约用 51%–76%。',
+      '预测：够用，重置时约剩 37%。按窗口开始以来的平均速度外推（已过 60% 时间，已用 38%）。区间：放慢一半到加快一半，重置时约用 51%–76%。',
     );
     expect(detailPace()).toEqual([
       '预测 · 按窗口开始以来的平均速度外推（已过 60% 时间，已用 38%）；区间：放慢一半到加快一半，重置时约用 51%–76%',
@@ -111,15 +111,16 @@ describe('QuotaPanel 额度消耗速度（T10.159 · T10.153 D2/D4）', () => {
       provider('openai-codex-local', 'stable', [percentWindow('openai-codex-local', 'codex:primary', 55, { resetInMinutes: 120 })]),
       provider('anthropic-claude-consumer', 'plan-dependent', [percentWindow('anthropic-claude-consumer', 'five-hour', 82, { resetInMinutes: 90 })]),
     ]);
-    const [tight, critical] = paceLines();
+    // 没排过顺序时，先用完的那一家在前。
+    const [critical, tight] = paceLines();
     expect(tight).toHaveTextContent('照此速度，重置时约剩 8%');
     expect(tight).toHaveClass('text-warning');
-    expect(critical).toHaveTextContent('照此速度约 45 分钟后用完，早于重置');
+    expect(critical).toHaveTextContent(/照此速度，\d\d:[0-5][05] 前后用完，比重置早 (45|50) 分钟$/);
     expect(critical).toHaveClass('text-danger');
     for (const line of paceLines()) expect(line.textContent).not.toMatch(/告急|偏紧|预估|估算/);
     expect(detailPace()).toEqual([
-      '预测 · 按窗口开始以来的平均速度外推（已过 60% 时间，已用 55%）；区间：放慢一半到加快一半，重置时约用 73%–100%',
       '预测 · 按窗口开始以来的平均速度外推（已过 70% 时间，已用 82%）；区间：加快一半约 30 分钟后用完；放慢一半可撑到重置',
+      '预测 · 按窗口开始以来的平均速度外推（已过 60% 时间，已用 55%）；区间：放慢一半到加快一半，重置时约用 73%–100%',
     ]);
   });
 

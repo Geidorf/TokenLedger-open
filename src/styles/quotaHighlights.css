@@ -48,6 +48,7 @@
 }
 .quota-highlight-provider > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quota-highlight-provider > svg { flex: 0 0 auto; color: var(--color-text-tertiary); }
+.quota-highlight-title > span:last-child { flex: none; }
 .quota-highlight-title span, .quota-highlight-reset { color: var(--color-text-tertiary); font-size: 11px; }
 .quota-highlight-reading { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 11px; color: var(--color-text-secondary); }
 .quota-highlight-reading strong { font-size: 20px; font-weight: var(--weight-bold); color: var(--color-text-primary); font-variant-numeric: tabular-nums; }

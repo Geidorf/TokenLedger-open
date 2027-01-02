@@ -1483,7 +1483,6 @@
     color: var(--color-text-tertiary);
   }
 
-  .panel-icon.tone-primary { background: var(--color-primary-subtle); color: var(--color-primary-soft-icon); }
   .panel-icon.tone-success { background: var(--color-success-subtle); color: var(--color-success); }
   .panel-icon.tone-warning { background: var(--color-warning-subtle); color: var(--color-warning); }
   .panel-icon.tone-danger { background: var(--color-danger-subtle); color: var(--color-danger); }
@@ -4811,13 +4810,6 @@
     flex-wrap: wrap;
   }
 
-  .quota-panel-subtitle {
-    margin: 2px 0 0;
-    color: var(--color-text-tertiary);
-    font-size: var(--font-size-sm);
-    line-height: 1.4;
-  }
-
   .comparison-panel-head p,
   .quota-panel-head p,
   .detail-filter-heading p {
@@ -4988,9 +4980,11 @@
     container: quota-panel / inline-size;
   }
 
-  .quota-panel .quota-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .quota-panel .quota-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
   .quota-panel-head > div:first-child { min-width: 0; }
   .quota-panel-head .panel-title { font-size: var(--font-size-title); font-weight: var(--weight-title); }
+  .quota-say { max-width: 34em; margin: 0; color: var(--color-text-primary); font-size: clamp(18px, 2.6cqw, 24px); font-weight: 600; line-height: 1.4; letter-spacing: -0.01em; text-wrap: pretty; overflow-wrap: anywhere; }
+  .quota-panel-head .quota-panel-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 0; color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
   .quota-panel-actions { display: flex; align-items: center; flex: none; }
   .quota-panel-actions .ghost-inline { white-space: nowrap; }
   .quota-panel-actions .quota-refresh { color: var(--color-primary); font-size: 12px; font-weight: 500; padding: 0 10px; border: 0; background: transparent; box-shadow: none; }
@@ -5018,11 +5012,11 @@
     color: var(--color-primary);
   }
 
-  /* One source per row; the two comparable window columns keep a shared axis. */
+  /* One source per row, one line per window: the charts share their left and right edges down the page. */
   .quota-dashboard {
     --quota-font-label: 12px;
     --quota-font-title: 14px;
-    --quota-font-value: 18px;
+    --quota-font-value: 22px;
     display: grid;
     grid-template-columns: 1fr;
     border-top: 1px solid var(--color-border);
@@ -5031,8 +5025,8 @@
   .quota-provider {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(180px, 1fr) minmax(0, 1.4fr) 44px;
-    align-items: center;
+    grid-template-columns: minmax(148px, 200px) minmax(0, 1fr) 44px;
+    align-items: start;
     gap: 0 24px;
     min-width: 0;
     min-height: 88px;
@@ -5040,33 +5034,35 @@
     border-bottom: 1px solid var(--color-border);
   }
 
-  .quota-card-header { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .quota-card-header { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
   .quota-source-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-sm); background: var(--color-bg-subtle); color: var(--color-text-tertiary); }
   .quota-source-copy { display: grid; justify-items: start; min-width: 0; gap: 3px; }
-  .quota-provider-title { display: grid; min-width: 0; gap: 2px; margin: 0; color: var(--color-text-primary); }
+  .quota-provider-title { display: grid; align-content: center; min-width: 0; min-height: 36px; gap: 2px; margin: 0; color: var(--color-text-primary); }
   .quota-provider-title strong { display: -webkit-box; overflow: hidden; font-size: var(--quota-font-title, 14px); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .quota-account-name { color: var(--color-text-secondary); font-size: var(--quota-font-label, 12px); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
   .quota-sync-badge { border-radius: var(--radius-full); background: var(--color-bg-hover-strong); padding: 3px 8px; color: var(--color-text-secondary); font-size: var(--font-size-xs); font-weight: 500; }
 
   .quota-window-list {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 20px 32px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
     min-width: 0;
-    min-height: 60px;
+    min-height: 44px;
   }
-  .quota-window-gauge { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'head value' 'progress progress' 'meta meta'; align-items: baseline; min-width: 0; gap: 6px 8px; }
-  .quota-window-head { grid-area: head; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+  .quota-window-gauge { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(190px, 30%); grid-template-areas: 'head plot value' 'head plot meta'; grid-template-rows: auto 1fr; align-items: start; min-width: 0; gap: 2px 20px; }
+  .quota-window-plot { grid-area: plot; display: grid; align-items: center; min-width: 0; min-height: 44px; }
+  .quota-window-gauge[data-roomy] > .quota-window-plot { min-height: 88px; }
+  .quota-window-head { grid-area: head; min-height: 29px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
   .quota-window-head strong { min-width: 0; color: var(--color-text-secondary); font-size: var(--quota-font-label, 12px); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; white-space: normal; }
-  .quota-value-row { grid-area: value; text-align: right; }
+  .quota-value-row { grid-area: value; }
   .quota-value-row > span { color: var(--color-text-secondary); font-size: var(--quota-font-label, 12px); }
   .quota-value-row b { color: var(--color-text-primary); font-size: var(--quota-font-value, 18px); font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
   .quota-value-row[data-level='critical'] > * { color: var(--color-danger-text); }
   .quota-value-row:is([data-level='warn'], [data-level='stale']) > * { color: var(--color-warning-text); }
-  .quota-window-meta { grid-area: meta; color: var(--color-text-tertiary); font-size: var(--quota-font-label, 12px); line-height: 1.5; overflow-wrap: anywhere; }
+  .quota-window-meta { grid-area: meta; display: grid; gap: 2px; color: var(--color-text-tertiary); font-size: var(--quota-font-label, 12px); line-height: 1.5; overflow-wrap: anywhere; }
+  .quota-pace > .badge { margin-right: 6px; padding-block: 0; }
   .quota-window-meta[data-blocked] { color: var(--color-danger-text); }
-  .quota-progress { grid-area: progress; height: 6px; width: 100%; }
+  .quota-progress { height: 6px; width: 100%; }
   .quota-status {
     display: inline-flex;
     align-items: center;
@@ -5098,6 +5094,10 @@
   .quota-detail-window strong { color: var(--color-text-primary); font-size: inherit; font-weight: 600; }
   .quota-detail-window p { margin: 0; }
 
+  .quota-alert-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
+  .quota-alert-row > div { display: grid; gap: 2px; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--color-text-secondary); }
+  .quota-alert-row strong { color: var(--color-text-primary); font-size: 14px; font-weight: 500; }
+
   .quota-pending-providers { display: flex; flex-direction: column; gap: 12px; }
   .quota-pending-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
   .quota-pending-head h3 { margin: 0; color: var(--color-text-tertiary); font-size: 12px; font-weight: 500; }
@@ -5119,20 +5119,18 @@
   @container quota-panel (max-width: 640px) {
     .quota-provider { grid-template-columns: minmax(0, 1fr) 44px; gap: 16px 12px; padding: 16px 0; }
     .quota-card-header { grid-column: 1; }
-    .quota-window-list { grid-column: 1 / -1; padding-left: 48px; min-height: 0; }
+    .quota-window-list { grid-column: 1 / -1; min-height: 0; }
+    .quota-window-gauge { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'head value' 'plot plot' 'meta meta'; grid-template-rows: none; gap: 6px 12px; }
+    .quota-window-plot { min-height: 0; }
     .quota-details > summary { top: 12px; }
     .quota-details-content { margin-top: 0; }
     .quota-provider-pending { grid-template-columns: 1fr; gap: 6px; }
   }
   @container quota-panel (max-width: 360px) {
-    .quota-window-list { gap: 16px; padding-left: 0; }
     .quota-details-content { grid-template-columns: 1fr; }
     .quota-pending-head span { display: none; }
     .quota-refresh-label { display: none; }
     .quota-panel-actions .quota-refresh { min-width: 44px; justify-content: center; }
-  }
-  @container quota-panel (max-width: 300px) {
-    .quota-window-list { grid-template-columns: 1fr; }
   }
 
   .quota-provider-empty {
@@ -7864,7 +7862,6 @@
   }
 
   /* 装饰图形和底色分开使用系统色，避免 currentColor 与背景一起变成 Highlight。 */
-  .panel-icon.tone-primary,
   .badge-subtle {
     background: Canvas;
     color: CanvasText;

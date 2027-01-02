@@ -210,7 +210,7 @@ fn desktop_layout_height(layout: &str) -> f64 {
         "quota" => 272.0,
         "compact" => 104.0,
         "routing" => 300.0,
-        "panel" => 560.0,
+        "panel" => 620.0,
         _ => 388.0,
     }
 }

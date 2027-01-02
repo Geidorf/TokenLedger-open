@@ -295,10 +295,10 @@ test('App 把看板重试接到带提示的 loadStats，登出后重新取数', 
   assert.match(lifecycle, /resetCloudViews\(\);[\s\S]*void loadStats\(\);/);
 });
 
-test('窄屏额度连续列表把指标移到来源身份下方，并在最窄宽度改为单列', () => {
+test('窄屏额度连续列表把指标移到来源身份下方，图独占一行', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(css, /@container quota-panel \(max-width: 640px\) \{[\s\S]*?\.quota-card-header \{ grid-column: 1; \}[\s\S]*?\.quota-window-list \{ grid-column: 1 \/ -1;/);
-  assert.match(css, /@container quota-panel \(max-width: 300px\) \{[\s\S]*?\.quota-window-list \{ grid-template-columns: 1fr;/);
+  assert.match(css, /@container quota-panel \(max-width: 640px\) \{[\s\S]*?\.quota-window-gauge \{[^}]*'head value' 'plot plot' 'meta meta'/);
 });
 
 test('额度刷新失败保留上次来源快照并给出重试语义', () => {
@@ -3089,16 +3089,16 @@ test('quota dashboard is a continuous provider list without legacy hero, rings, 
   assert.match(source, /<DisclosureChevron open=\{open\}/);
   assert.match(source, /summaryProps=\{\{ 'aria-label': t\(/);
   assert.match(source, /t\('quota\.details\.sr'\)/);
-  assert.match(source, /aria-label=\{t\('quota\.meterAria', \{ label: windowLabel \}\)\}/);
+  assert.match(source, /'aria-label': t\('quota\.meterAria', \{ label: windowLabel \}\)/);
   // 数字和条用同一个等级，与概览一致：旧读数按「旧」画，用完了的始终按告急画。
   assert.match(source, /const level = effectiveStatus === 'stale' && !block\?\.self \? 'stale' : quotaLevel\(remainingDisplay \?\? 0\);/);
   assert.match(source, /className="quota-value-row" data-level=\{level\}/);
-  assert.match(source, /<Meter percent=\{100 - used\} level=\{level\}/);
+  assert.match(source, /<Meter \{\.\.\.meter\} percent=\{100 - used\} level=\{level\}/);
+  assert.match(source, /<QuotaBurn \{\.\.\.meter\}[^>]*level=\{level\}/);
   assert.match(css, /\.quota-dashboard \{[\s\S]{0,360}display: grid;[\s\S]{0,360}grid-template-columns: 1fr;/);
   assert.match(css, /\.quota-provider \{/);
-  assert.match(css, /\.quota-window-list \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.quota-window-list \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\);/);
   assert.match(css, /@container quota-panel \(max-width: 640px\) \{[\s\S]{0,1800}\.quota-provider/);
-  assert.match(css, /@container quota-panel \(max-width: 300px\) \{[\s\S]{0,1000}\.quota-window-list \{[\s\S]{0,160}grid-template-columns: 1fr;/);
 });
 
 test('quota providers without displayable windows move into a compact pending group', () => {
@@ -3161,10 +3161,10 @@ test('quota providers without displayable windows move into a compact pending gr
   assert.match(source, /pending \? 'quota-provider-pending' : 'quota-provider'/);
   assert.match(css, /\.quota-pending-list \{[\s\S]*grid-template-columns: 1fr/);
   assert.match(css, /\.quota-provider-pending \{[\s\S]*background: var\(--color-bg-subtle\)/);
-  // 公司来源仍只选择日/月窗口；与普通来源共用两列窗口网格，不能回退为旧的 320px 公司专用布局。
+  // 公司来源仍只选择日/月窗口；与普通来源共用一窗一行的列表，不能回退为旧的 320px 公司专用布局。
   assert.match(source, /selectCompanyQuotaWindows\(presentationProvider\.windows\)/);
   assert.match(source, /COMPANY_QUOTA_WINDOW_LABELS\.has\(window\.windowId\)/);
-  assert.match(css, /\.quota-window-list \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.quota-window-list \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\);/);
   assert.doesNotMatch(css, /\.quota-company-window-list/);
 });
 
@@ -3173,10 +3173,9 @@ test('quota dashboard keeps normal windows compact while preserving exceptional 
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   assert.match(source, /effectiveStatus !== 'ok'/);
   assert.match(source, /className="sr-only">\{t\('quota\.fresh', \{ observed: formatObserved\(window\.observedAt\) \}\)\}/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.panel\.sr': '来源快照，不推算未提供的余额。'/);
-  assert.match(source, /quota-panel-subtitle/);
-  assert.match(source, /<section className="panel quota-panel" aria-labelledby="quota-panel-title"[^>]*>/);
-  assert.match(source, /<h2 id="quota-panel-title" className="panel-title"/);
+  assert.match(source, /<section className="panel quota-panel" aria-label=\{t\('quota\.panel\.title'\)\}[^>]*>/);
+  // 页面标题已经写着「额度」，面板里的标题直接说结论；没有可信读数时才退回「订阅额度」。
+  assert.match(source, /\{headline\?\.text \?\? t\('quota\.panel\.title'\)\}<\/h2>/);
   assert.match(source, /function quotaWindowState\(window: QuotaWindowSnapshot, now: number\)/);
   // T10.159：行尾详情另收额度消耗速度的方法、区间与不预测的原因（T10.153 §5.2、§10 第 3 条），
   // 多一个可选的来源能力参数，交给 computeQuotaPace 判断。
@@ -3185,8 +3184,7 @@ test('quota dashboard keeps normal windows compact while preserving exceptional 
   assert.match(source, /<QuotaDetails windows=\{windows\} now=\{now\} label=/);
   assert.match(source, /const sharedStatus = states\.length && states\.every\(state => state\.effectiveStatus === states\[0\]\.effectiveStatus\)[\s\S]{0,100}\? states\[0\]\.effectiveStatus : undefined;/);
   assert.match(source, /title=\{t\('quota\.panel\.titleHint'\)\}/);
-  assert.match(source, /<p className="quota-panel-subtitle">\{t\('quota\.panel\.subtitle'\)\}<\/p>/);
-  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.panel\.titleHint': '仅展示来源返回的真实额度，不推算未提供的余额'[\s\S]*'quota\.panel\.subtitle': '剩余额度'/);
+  assert.match(readSource(path.join(process.cwd(), 'src', 'i18n', 'zh.ts')), /'quota\.panel\.titleHint': '仅展示来源返回的真实额度，不推算未提供的余额'/);
   assert.match(source, /<strong title=\{windowLabel\}>\{windowLabel\}<\/strong>/);
   assert.doesNotMatch(source, /effectiveStatus === 'ok' \? '最新'/);
   assert.doesNotMatch(source, /\{usedDisplay\}% 已使用/);
@@ -3216,24 +3214,24 @@ test('额度刷新在读取或同步期间暴露进行中状态并禁用重复�
   assert.match(source, /<ActionLabel icon=\{RefreshCw\} now=\{quotaRefreshBusy && /);
 });
 
-test('quota dashboard uses one continuous provider list with a shared two-column window grid', () => {
+test('quota dashboard uses one continuous provider list with one line per window', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const dashboard = between(css, '  .quota-dashboard {', '  .quota-pending-providers {');
   assert.match(dashboard, /grid-template-columns: 1fr;/);
   assert.doesNotMatch(dashboard, /data-view-mode|rings|grid-column: span/);
   assert.match(css, /container: quota-panel \/ inline-size/);
   const windows = between(css, '  .quota-window-list {', '  .quota-window-gauge {');
-  assert.match(windows, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(windows, /grid-template-columns: minmax\(0, 1fr\);/);
   const names = between(css, '  .quota-window-head strong {', '  .quota-window-meta {');
   assert.match(names, /min-width: 0;[\s\S]*overflow-wrap: anywhere;[\s\S]*white-space: normal;/);
   assert.doesNotMatch(names, /line-clamp|overflow: hidden|max-height/);
   assert.doesNotMatch(css, /\.quota-dashboard\[data-view-mode='rings'\] \.quota-window-list/);
 });
 
-test('all quota sources retain the shared two-column grid without legacy company-only truncation', () => {
+test('all quota sources share one line per window without legacy company-only truncation', () => {
   const css = readSource(path.join(process.cwd(), 'src', 'index.css'));
   const windows = between(css, '  .quota-window-list {', '  .quota-window-gauge {');
-  assert.match(windows, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(windows, /grid-template-columns: minmax\(0, 1fr\);/);
   assert.doesNotMatch(css, /\.quota-company-window-list|\.quota-company-window-head|\.quota-company-window-value/);
 });
 
@@ -3265,7 +3263,7 @@ test('all percentage quota meters expose localized available-value text', () => 
   const source = readSource(
     path.join(process.cwd(), 'src', 'components', 'QuotaPanel.tsx'));
   assert.equal(
-    (source.match(/aria-valuetext=\{remainingDisplay === null \? undefined : block\?\.self \? block\.text : t\('quota\.meterText', \{ n: remainingDisplay \}\)\}/g) || []).length,
+    (source.match(/'aria-valuetext': remainingDisplay === null \? undefined : block\?\.self \? block\.text : t\('quota\.meterText', \{ n: remainingDisplay \}\)/g) || []).length,
     1,
   );
 });
@@ -5526,7 +5524,7 @@ test('system high-contrast mode keeps surfaces, states, inputs and focus visible
   const finalForced = styles.slice(styles.lastIndexOf('@media (forced-colors: active)'));
   assert.match(finalForced, /\.price-import-button,\s*\.data-coverage-banner button \{\s*background: ButtonFace;\s*color: ButtonText;\s*border: 1px solid ButtonText;/);
   // 装饰标记使用 Canvas 底、CanvasText 图形；侧栏与分享品牌的 currentColor 也必须落到系统前景色。
-  assert.match(finalForced, /\.panel-icon\.tone-primary,\s*\.badge-subtle \{\s*background: Canvas;\s*color: CanvasText;\s*\}/);
+  assert.match(finalForced, /\.badge-subtle \{\s*background: Canvas;\s*color: CanvasText;\s*\}/);
   // 分享图标的强制色规则随它的样式表迁到组件侧（与其他分享规则相邻），
   // 否则会被组件里更晚加载的无层级规则盖住。
   assert.match(

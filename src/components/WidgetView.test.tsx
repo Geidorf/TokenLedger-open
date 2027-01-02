@@ -290,7 +290,7 @@ describe('WidgetView', () => {
       return null;
     });
     const { container } = render(<WidgetView />);
-    await screen.findByText('123.5K');
+    await screen.findByText(/123\.5K 有效 Token/);
     expect(container.querySelector('.widget-root')).toHaveAttribute('data-layout', 'panel');
     // 固定读今日，范围分段不画，即使设置里的默认范围是本周。
     expect(invokeMock).toHaveBeenCalledWith('get_cached_stats', expect.objectContaining({ range: 'today' }));
