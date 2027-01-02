@@ -25,6 +25,8 @@ export interface ShareCardOptions {
   scope: DataScope;
   layout?: ShareLayoutKey;
   hideCosts?: boolean;
+  /** 年度回顾所说的公历年，见 `BuildShareSummaryOptions.year`。 */
+  year?: number;
   appVersion?: string;
   now?: Date;
 }
@@ -95,7 +97,7 @@ const LAYOUT_REGIONS: Record<ShareLayoutKey, ShareSceneRegion[]> = {
 
 export function buildShareCardScene(options: ShareCardOptions): ShareCardScene {
   const layout = options.layout || 'scorecard';
-  const summary = buildShareSummary({ stats: options.stats, range: options.range, scope: options.scope, hideCosts: options.hideCosts, now: options.now });
+  const summary = buildShareSummary({ stats: options.stats, range: options.range, scope: options.scope, hideCosts: options.hideCosts, year: options.year, now: options.now });
   const keyTexts = [summary.title, summary.periodLabel, formatTokens(summary.effectiveTokens), summary.insight, shareLayoutText(layout).name, summary.sourceLabel];
   if (summary.isStale) keyTexts.push(t('share.label.cachedSnapshot'));
   if (layout === 'journal' && summary.series.length === 0) keyTexts.push(t(JOURNAL_EMPTY_TREND_COPY_KEY));
@@ -430,7 +432,8 @@ export function shareCardCostFacts(layout: ShareLayoutKey, summary: Pick<ShareSu
   return layout === 'scorecard' && summary.cacheNetSavedUsd !== null && Number.isFinite(summary.cacheNetSavedUsd) && summary.cacheNetSavedUsd > 0 ? [t('share.label.cacheNetSaved')] : [];
 }
 
-function rangeHeadline(range: RangeKey) {
+function rangeHeadline({ range, year }: Pick<ShareSummary, 'range' | 'year'>) {
+  if (year !== null) return t('periodReport.year.label', { year });
   if (range === 'today') return t('share.range.today');
   if (range === 'week') return t('share.range.week');
   if (range === 'month') return t('share.range.month');
@@ -524,7 +527,7 @@ function drawScorecard(ctx: CanvasRenderingContext2D, s: ShareSummary, version?:
   roundRect(ctx, 58, 192, 190, 44, 0, p.secondary);
   drawVisualTextInBox(ctx, s.range === 'all' ? t('share.poster.milestone') : t('share.poster.periodRecord'), 68, 197, 170, 32, p.fg, textRole(FONT_SANS, 28, 900), 'center');
 
-  const headline = rangeHeadline(s.range);
+  const headline = rangeHeadline(s);
   drawVisualTextInBox(ctx, headline, 52, 280, 520, 168, p.fg, textRole(FONT_SANS, 188, 900, -5), 'left');
   drawVisualTextInBox(ctx, t('share.poster.withAi'), 52, 438, 680, 170, p.fg, textRole(FONT_SANS, 174, 900, -5), 'left');
   line(ctx, 50, 630, 740, 584, p.accent, 15);
@@ -669,7 +672,7 @@ function drawAchievement(ctx: CanvasRenderingContext2D, s: ShareSummary, version
   setText(ctx, p.fg, 52, 800);
   ctx.fillText('TokenLedger', 48, 54);
   drawVisualTextInBox(ctx, s.periodLabel, 610, 54, 422, 46, p.fg, textRole(FONT_SANS, 32, 700), 'right');
-  drawVisualTextInBox(ctx, t('share.poster.aboutRange', { range: s.range === 'month' ? (monthName(s.periodMonth) || t('share.month.fallbackThis')) : rangeHeadline(s.range) }), 170, 148, 740, 76, p.fg, textRole(FONT_SANS, 72, 700, 3), 'center');
+  drawVisualTextInBox(ctx, t('share.poster.aboutRange', { range: s.range === 'month' ? (monthName(s.periodMonth) || t('share.month.fallbackThis')) : rangeHeadline(s) }), 170, 148, 740, 76, p.fg, textRole(FONT_SANS, 72, 700, 3), 'center');
   drawVisualTextInBox(ctx, 'COLLABORATION ARCHIVE', 210, 238, 660, 44, p.muted, textRole(FONT_NUMBER, 30, 500, 10), 'center');
 
   const dayValue = s.activeDays !== null ? String(s.activeDays) : '—';
@@ -719,7 +722,7 @@ function drawReceipt(ctx: CanvasRenderingContext2D, s: ShareSummary, version?: s
   setText(ctx, p.fg, 54, 900);
   ctx.fillText('TokenLedger', 116, 78);
   drawVisualTextInBox(ctx, s.periodLabel, 520, 78, 430, 54, p.fg, textRole(FONT_SANS, 30, 800), 'right');
-  drawVisualTextInBox(ctx, s.range === 'month' ? t('share.poster.passTitle', { range: monthName(s.periodMonth) || t('share.month.fallbackMonthly') }) : t('share.poster.passTitle', { range: rangeHeadline(s.range) }), 90, 225, 900, 132, p.fg, textRole(FONT_SANS, 138, 900, -5), 'center');
+  drawVisualTextInBox(ctx, s.range === 'month' ? t('share.poster.passTitle', { range: monthName(s.periodMonth) || t('share.month.fallbackMonthly') }) : t('share.poster.passTitle', { range: rangeHeadline(s) }), 90, 225, 900, 132, p.fg, textRole(FONT_SANS, 138, 900, -5), 'center');
   drawVisualTextInBox(ctx, s.range === 'all' ? 'ARCHIVE PASS' : `${rangeEnglishKicker(s.range).replace(' MIX', '')} PASS`, 250, 372, 580, 58, p.fg, textRole(FONT_NUMBER, 54, 900, 12), 'center');
   line(ctx, 106, 458, 974, 458, p.line, 5);
 
@@ -911,7 +914,7 @@ export async function downloadShareCardImage(options: ShareCardOptions, filename
   const link = document.createElement('a');
   link.href = url;
   // 文件名用中性 ASCII：它会被存到用户的下载目录，跟随界面语言只会让同一份海报出现两个文件名。
-  link.download = filename || `TokenLedger_summary_${options.range}_${options.layout || 'scorecard'}_${tag}.png`;
+  link.download = filename || `TokenLedger_summary_${options.year ?? options.range}_${options.layout || 'scorecard'}_${tag}.png`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

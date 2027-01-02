@@ -209,6 +209,7 @@ pub(crate) fn start_background_scheduler(
             DayStart::from_hour(initial.day_rollover_hour),
         );
         let mut next_local_backup = now + Duration::from_secs(10 * 60);
+        let mut next_routing_budget = now;
 
         loop {
             let now = Instant::now();
@@ -297,6 +298,18 @@ pub(crate) fn start_background_scheduler(
                 }
                 period_report::check_due(&ctx, &app_handle);
                 next_quota_sync = now + Duration::from_secs(5 * 60);
+            }
+
+            // 预算管着路由时，网关有新请求就一分钟内复查，超出后不必等上面的五分钟。
+            if now >= next_routing_budget {
+                if budget::steers_routing(ctx.app_data_dir())
+                    && app_handle
+                        .state::<Arc<gateway::Gateway>>()
+                        .take_unchecked_calls()
+                {
+                    tray_status::refresh(&ctx, &app_handle);
+                }
+                next_routing_budget = now + Duration::from_secs(60);
             }
 
             if now >= next_local_backup {

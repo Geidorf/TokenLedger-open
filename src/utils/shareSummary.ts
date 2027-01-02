@@ -23,6 +23,8 @@ export interface ShareRankedItem {
 
 export interface ShareSummary {
   range: RangeKey;
+  /** 年度回顾所说的公历年；其他海报为 null。 */
+  year: number | null;
   scope: DataScope;
   title: string;
   periodLabel: string;
@@ -60,6 +62,8 @@ export interface BuildShareSummaryOptions {
   range: RangeKey;
   scope: DataScope;
   hideCosts?: boolean;
+  /** 年度回顾：`stats` 是这一年的自定义区间查询，海报按「那一年」写，不写「这段时间」或「今年」。 */
+  year?: number;
   now?: Date;
   /** 摘要文字的语言；缺省跟随界面。中文简报传 `zh`。 */
   lang?: Lang;
@@ -275,7 +279,8 @@ function activeIsoDays(
   return allDays;
 }
 
-function longestStreak(days: ReadonlyArray<readonly [string, number]>): number | null {
+/** 最长连续活跃天数；没有活跃日时为 null。 */
+export function longestStreak(days: ReadonlyArray<readonly [string, number]>): number | null {
   const unique = [...new Set(days.map(([day]) => day))].sort();
   if (unique.length === 0) return null;
   let best = 1;
@@ -406,6 +411,9 @@ function buildInsight(summary: Omit<ShareSummary, 'insight'>, lang: Lang): strin
       return say('share.insight.monthDays', { days: summary.activeDays });
     }
   }
+  if (summary.year !== null && summary.longestStreakDays !== null) {
+    return say('share.insight.reviewStreak', { year: summary.year, days: summary.longestStreakDays });
+  }
   if (summary.range === 'year') {
     if (summary.longestStreakDays !== null && summary.longestStreakDays > 1) {
       return say('share.insight.yearStreak', { days: summary.longestStreakDays });
@@ -434,7 +442,7 @@ function buildInsight(summary: Omit<ShareSummary, 'insight'>, lang: Lang): strin
 /** 「隐藏费用」开启时的状态与边界说明（T10.154 §1、D57）。 */
 export const COSTS_HIDDEN_NOTE = 'share.note.costsHidden';
 
-export function buildShareSummary({ stats, range, scope, hideCosts = true, lang = getLang() }: BuildShareSummaryOptions): ShareSummary {
+export function buildShareSummary({ stats, range, scope, hideCosts = true, year, lang = getLang() }: BuildShareSummaryOptions): ShareSummary {
   const say = (key: MessageKey, vars?: Record<string, string | number>) => t(key, vars, lang);
   const inputTokens = requireTokenCount(stats.summary?.inputTokens);
   const outputTokens = requireTokenCount(stats.summary?.outputTokens);
@@ -484,10 +492,11 @@ export function buildShareSummary({ stats, range, scope, hideCosts = true, lang 
   })();
 
   const withoutInsight: Omit<ShareSummary, 'insight'> = {
-    range,
+    range: year === undefined ? range : 'year',
+    year: year ?? null,
     scope,
-    title: say(RANGE_TITLE_KEY[range] as never),
-    periodLabel: periodLabel(range, stats, timeContext, lang),
+    title: year === undefined ? say(RANGE_TITLE_KEY[range] as never) : say('share.title.review', { year }),
+    periodLabel: year === undefined ? periodLabel(range, stats, timeContext, lang) : say('share.date.yearOnly', { year }),
     periodMonth,
     sourceLabel: say(scope === 'cloud' ? 'share.source.cloud' : 'share.source.local'),
     generatedLabel: timeContext

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BehaviorAnalysisResponse, StatsData } from '../types';
 import type { BudgetRule } from './contracts/budget';
-import { budgetSummary, buildPeriodReport, budgetUsed, compareValues, describeDelta, reportPeriod, reportPeriodOptions, weekStart } from './periodReport';
+import { budgetSummary, buildPeriodReport, budgetUsed, compareValues, defaultReportOffset, describeDelta, reportBars, reportFileSlug, reportPeriod, reportPeriodOptions, weekStart } from './periodReport';
 import { budgetPercentText, generatePeriodReportHtml, printPeriodReport, renderPeriodReportImage } from './periodReportExport';
 
 function stats(input: number, output: number, extra: Partial<StatsData> = {}): StatsData {
@@ -56,6 +56,41 @@ describe('reportPeriod', () => {
     const january = reportPeriod('month', -1, '2027-02-03');
     expect(january).toMatchObject({ start: '2027-01-01', end: '2027-01-31', previousStart: '2026-12-01', previousEnd: '2026-12-31', label: '2027年1月' });
     expect(reportPeriodOptions('month', '2027-02-03')).toHaveLength(6);
+  });
+});
+
+describe('年报', () => {
+  it('compares a finished year with the whole year before and a running one with the same dates', () => {
+    expect(reportPeriod('year', -1, '2027-01-02')).toMatchObject({
+      start: '2026-01-01', end: '2026-12-31', complete: true, previousStart: '2025-01-01', previousEnd: '2025-12-31', shortLabel: '去年', label: '2026年',
+    });
+    // 闰年：按日历日对齐，不按天数，否则 3 月以后会差一天。
+    expect(reportPeriod('year', 0, '2028-03-10')).toMatchObject({ end: '2028-03-10', complete: false, previousEnd: '2027-03-10' });
+    expect(reportPeriod('year', 0, '2028-02-29')).toMatchObject({ previousEnd: '2027-02-28' });
+  });
+
+  it('opens last year in January and this year afterwards', () => {
+    expect(defaultReportOffset('year', '2027-01-31')).toBe(-1);
+    expect(defaultReportOffset('year', '2027-02-01')).toBe(0);
+    expect(defaultReportOffset('month', '2027-02-01')).toBe(-1);
+  });
+
+  it('draws twelve months and counts the longest run of days', () => {
+    const period = reportPeriod('year', -1, '2027-01-02');
+    const heatmap = { '2026-02-28': 100, '2026-03-01': 200, '2026-03-02': 50, '2026-10-15': 650 };
+    const report = buildPeriodReport({ period, scope: 'local', current: stats(800, 200, { heatmap }), previous: null });
+    const { bars, peak } = reportBars(report);
+    expect(bars).toHaveLength(12);
+    expect(bars[2]).toEqual({ date: '2026-03', tokens: 250 });
+    expect(peak).toEqual({ date: '2026-10', tokens: 650 });
+    expect(report.longestStreakDays).toBe(3);
+    expect(report.highlights).toContain('最长连续使用 3 天');
+    expect(reportFileSlug(period)).toBe('yearly-2026-01-01_2026-12-31');
+    expect(generatePeriodReportHtml(report)).toContain('YEARLY REPORT');
+    // 逐日数据对不上总数时，连续天数与峰值都不说。
+    const partial = buildPeriodReport({ period, scope: 'local', current: stats(900, 200, { heatmap }), previous: null });
+    expect(partial.longestStreakDays).toBeNull();
+    expect(reportBars(partial).peak).toBeNull();
   });
 });
 

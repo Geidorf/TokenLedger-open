@@ -7,6 +7,7 @@ use crate::poisoned_lock;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
@@ -65,6 +66,8 @@ pub struct LedgerRecord {
 pub struct Ledger {
     path: PathBuf,
     lock: Mutex<()>,
+    /// A call was recorded since the last budget check.
+    unchecked: AtomicBool,
 }
 
 impl Ledger {
@@ -72,7 +75,13 @@ impl Ledger {
         Self {
             path: dir.join(LEDGER_FILE),
             lock: Mutex::new(()),
+            unchecked: AtomicBool::new(false),
         }
+    }
+
+    /// Whether calls were recorded since this was last asked.
+    pub(super) fn take_unchecked(&self) -> bool {
+        self.unchecked.swap(false, Ordering::AcqRel)
     }
 
     /// Every diagnostic record still on disk, oldest first: the rotated file
@@ -103,6 +112,7 @@ impl Ledger {
     }
 
     pub fn append(&self, record: &LedgerRecord) -> Result<(), String> {
+        self.unchecked.store(true, Ordering::Release);
         let _guard = poisoned_lock::lock(&self.lock);
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir).map_err(|error| error.to_string())?;

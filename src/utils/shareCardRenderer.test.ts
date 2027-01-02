@@ -47,6 +47,17 @@ const MOCK_STATS: StatsData = {
 
 const LAYOUT_KEYS = Object.keys(SHARE_LAYOUTS) as ShareLayoutKey[];
 
+describe('年度回顾海报', () => {
+  it('names the year it covers instead of 「这段时间」 or 「今年」', () => {
+    const stats: StatsData = { ...MOCK_STATS, meta: { ...MOCK_STATS.meta, query: { range: 'custom', start: '2026-01-01', end: '2026-12-31', timezone: 'Asia/Shanghai', tokenMode: 'effective' } as never } };
+    const { summary } = buildShareCardScene({ stats, range: 'custom', scope: 'local', year: 2026 });
+    expect(summary).toMatchObject({
+      range: 'year', year: 2026, title: '我的 2026 AI 年度回顾', periodLabel: '2026 年',
+      activeDays: 2, longestStreakDays: 2, insight: '2026 年，最长连续协作 2 天',
+    });
+  });
+});
+
 
 class RecordedPath2D {
   source: string;

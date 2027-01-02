@@ -12,7 +12,7 @@
 //! and dedup state live only in the app data directory; the notification text
 //! carries the rule label, period and percent — never an amount or path.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -115,6 +115,9 @@ pub struct BudgetRule {
     pub limit: f64,
     #[serde(default = "default_warn_percent")]
     pub warn_percent: u8,
+    /// Gateway accounts only: once over, routing groups try this one last.
+    #[serde(default)]
+    pub route_around: bool,
 }
 
 fn default_true() -> bool {
@@ -151,13 +154,14 @@ impl BudgetSettings {
     /// Drops malformed rules instead of rejecting the whole file, so one bad
     /// row written by an older build never hides the rest.
     pub(crate) fn sanitized(mut self) -> Self {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         self.rules.retain_mut(|rule| {
             rule.id = rule.id.trim().to_string();
             rule.scope_id = rule.scope_id.trim().to_string();
             if rule.scope_kind == BudgetScopeKind::All {
                 rule.scope_id.clear();
             }
+            rule.route_around &= rule.scope_kind == BudgetScopeKind::Provider;
             rule.warn_percent = rule.warn_percent.clamp(MIN_WARN_PERCENT, MAX_WARN_PERCENT);
             let id_ok = !rule.id.is_empty()
                 && rule.id.chars().count() <= MAX_ID_CHARS
@@ -219,7 +223,7 @@ pub struct BudgetStatusReport {
 pub struct BudgetChoices {
     pub tools: Vec<String>,
     pub models: Vec<String>,
-    /// Empty when the account dimension is unavailable (no gateway ledger).
+    /// Seen this month, plus every account set up in the gateway.
     pub providers: Vec<String>,
     pub providers_available: bool,
 }
@@ -348,10 +352,17 @@ fn evaluate_report_at(
             _ => fetch(period),
         },
     );
+    let mut choices = choices_from(month.as_ref());
+    let gateway_dir = app.app_data_dir().join("gateway");
+    for provider in crate::gateway::load_providers_readonly(&gateway_dir).unwrap_or_default() {
+        if !choices.providers.contains(&provider.id) {
+            choices.providers.push(provider.id);
+        }
+    }
     BudgetStatusReport {
         generated_at: now.with_timezone(&Utc).to_rfc3339(),
         statuses,
-        choices: choices_from(month.as_ref()),
+        choices,
         phone_sync: publish::status(),
     }
 }
@@ -428,12 +439,18 @@ pub(crate) fn used_for(rule: &BudgetRule, stats: &Value) -> Option<f64> {
 
 /// Hook called whenever local stats may have changed (scan, manual refresh,
 /// day change, settings saved). Returns the statuses for the tray tooltip.
-pub(crate) fn check_budget_alerts(app: &AppContext) -> Vec<BudgetStatus> {
+/// `steer` gets the gateway accounts to route around.
+pub(crate) fn check_budget_alerts(
+    app: &AppContext,
+    steer: impl FnOnce(HashSet<String>),
+) -> Vec<BudgetStatus> {
     let settings = load_settings(app.app_data_dir());
     if settings.rules.is_empty() {
+        steer(HashSet::new());
         return Vec::new();
     }
     let statuses = evaluate_report(app, &settings).statuses;
+    steer(routed_around(&settings, &statuses));
     publish::hand_over(&settings, &statuses);
     if settings.reminders_on() {
         if let Some(notifier) = crate::alert_delivery::notifier() {
@@ -447,6 +464,33 @@ pub(crate) fn check_budget_alerts(app: &AppContext) -> Vec<BudgetStatus> {
         }
     }
     statuses
+}
+
+/// Gateway accounts that routing groups should try last right now. A figure
+/// that cannot be read never counts as over.
+pub(crate) fn routed_around(
+    settings: &BudgetSettings,
+    statuses: &[BudgetStatus],
+) -> HashSet<String> {
+    settings
+        .rules
+        .iter()
+        .filter(|rule| rule.enabled && rule.route_around)
+        .filter(|rule| {
+            statuses
+                .iter()
+                .any(|status| status.rule_id == rule.id && status.level == BudgetLevel::Over)
+        })
+        .map(|rule| rule.scope_id.clone())
+        .collect()
+}
+
+/// Whether any budget steers routing, so it is worth checking often.
+pub(crate) fn steers_routing(app_data_dir: &Path) -> bool {
+    load_settings(app_data_dir)
+        .rules
+        .iter()
+        .any(|rule| rule.enabled && rule.route_around)
 }
 
 pub(crate) fn run_alerts(
@@ -678,6 +722,7 @@ mod tests {
             scope_id: String::new(),
             limit,
             warn_percent: DEFAULT_WARN_PERCENT,
+            route_around: false,
         }
     }
 
@@ -870,6 +915,50 @@ mod tests {
             ]
         );
         assert_eq!(statuses[2].period_start, "2026-10-19");
+    }
+
+    #[test]
+    fn only_an_over_account_budget_that_asks_for_it_steers_routing() {
+        let cap = |id: &str, provider: &str| {
+            let mut rule = scoped(
+                rule(id, BudgetPeriod::Day, BudgetMetric::Cost, 5.0),
+                BudgetScopeKind::Provider,
+                provider,
+            );
+            rule.route_around = true;
+            rule
+        };
+        let mut watching = cap("watching", "b");
+        watching.route_around = false;
+        let mut paused = cap("paused", "c");
+        paused.enabled = false;
+        let mut unread = cap("unread", "d");
+        unread.limit = 1.0;
+        let under = cap("under", "e");
+        let rules = [cap("over", "a"), watching, paused, unread, under];
+        let day = day_of("2027-01-01");
+        let statuses: Vec<_> = rules
+            .iter()
+            .zip([Some(5.0), Some(9.0), Some(9.0), None, Some(4.9)])
+            .map(|(rule, used)| status_for(rule, used, day))
+            .collect();
+        let settings = BudgetSettings {
+            rules: rules.to_vec(),
+            ..BudgetSettings::default()
+        };
+        assert_eq!(
+            routed_around(&settings, &statuses),
+            HashSet::from(["a".to_string()])
+        );
+
+        // Other scopes have no account to move; the switch is dropped.
+        let mut agent = scoped(cap("agent", "codex"), BudgetScopeKind::Tool, "codex");
+        agent.route_around = true;
+        let kept = BudgetSettings {
+            rules: vec![agent],
+            ..BudgetSettings::default()
+        };
+        assert!(!kept.sanitized().rules[0].route_around);
     }
 
     #[test]

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Search or jump (Ctrl+K, ⌘K on macOS): type a few letters to open any page or settings section, or to scan, sync or set the wallpaper.
 - The Overview chart can be used directly: drag to look at one stretch of time, click a day to zoom in and go back, click an Agent or model to see only its usage, and step to the previous or next period. All of it works from the keyboard.
+- Ledger › Reports has a yearly report: a year in review with monthly bars, the whole-year calendar, active days, the longest streak and the top agents, models and sessions, compared with the year before. It opens on last year in January and on this year afterwards, exports to HTML and PDF, and shares through the existing five poster designs, titled with the year.
+- The Gateway page ranks how fast each model has answered over the last seven days, by output speed or by the wait for the first token. It reads only the gateway's own local records.
+- An account budget can now steer routing. With "Use other accounts first once over" on, routing groups move that account to the end when its budget for the day, week or month is used up, and bring it back in the next period. It stays available as a last resort, so a budget never makes a request fail. Off by default.
+- DeepSeek's off-peak discount is now part of the estimate: nights, weekends and Chinese public holidays count at half the peak price, for V4-Pro and V4.1-Flash records from 17 August 2026 (Beijing time). Settings › Model prices marks these models. A price you typed yourself applies all day, as before, and amounts already stored do not change.
 
 ### Changed
 

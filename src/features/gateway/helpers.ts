@@ -210,6 +210,7 @@ const TRACE_REASON_LABEL: Record<string, string> = localized({
   manual_only: 'routing.trace.manual_only',
   cooling_down: 'routing.trace.cooling_down',
   unhealthy: 'routing.trace.unhealthy',
+  over_budget: 'routing.trace.over_budget',
   disabled: 'routing.trace.disabled',
   not_planned: 'routing.trace.not_planned',
   probe_unsupported: 'routing.trace.probe_unsupported',
@@ -218,7 +219,7 @@ const TRACE_REASON_LABEL: Record<string, string> = localized({
 /** Codes that say why a member could not serve, for compact one-line hints. */
 const TRACE_PROBLEM_CODES = new Set([
   'rate_limited', 'quota_exhausted', 'connect_failed', 'upstream_failed', 'upstream_rejected', 'auth_failed',
-  'provider_missing', 'key_missing', 'protocol_unsupported', 'credential_unavailable', 'cooling_down', 'unhealthy', 'disabled',
+  'provider_missing', 'key_missing', 'protocol_unsupported', 'credential_unavailable', 'cooling_down', 'unhealthy', 'over_budget', 'disabled',
 ]);
 
 export function traceReasonLabel(code: string): string {

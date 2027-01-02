@@ -4,6 +4,7 @@ import {
   latestPriceChange,
   metaAfterEdit,
   movePriceChange,
+  offPeakDiscount,
   pricePeriods,
   withdrawPriceChange,
 } from './priceSchedule';
@@ -22,6 +23,13 @@ describe('价格段', () => {
     expect(latestPriceChange(config, Date.parse(localMorning) + 1)).toEqual({ date: '2026-12-25', byUser: true, upcoming: false });
     expect(latestPriceChange(config, Date.parse(localMorning) - 1)?.upcoming).toBe(true);
     expect(latestPriceChange({ input: 1 })).toBeNull();
+  });
+
+  it('说清空闲时段按几折、哪几段是高峰', () => {
+    const rule = { since: '2026-08-16T16:00:00Z', multiplier: 0.5, peak_hours_utc: [[1, 4], [6, 10]], holidays: [] };
+    expect(offPeakDiscount({ input: 1, off_peak: rule })).toEqual({ percent: 50, peakHours: '9:00–12:00、14:00–18:00' });
+    expect(offPeakDiscount({ input: 1 })).toBeNull();
+    expect(offPeakDiscount({ input: 1, off_peak: null })).toBeNull();
   });
 
   it('列出每段的单价，段里没写的沿用现价', () => {

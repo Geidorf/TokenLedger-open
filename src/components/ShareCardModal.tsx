@@ -32,6 +32,8 @@ interface ShareCardModalProps {
   /** range === 'custom' 时的日期闭区间；仅用于「导出 HTML 简报」的标题与文件名（T10.163）。 */
   customRange?: CustomDateRange | null;
   scope: DataScope;
+  /** 年度回顾所说的公历年；给了它就只出海报，HTML 在报告页导出。 */
+  year?: number;
   appVersion?: string;
   onNotify?: (type: 'info' | 'success' | 'warning' | 'error', message: string) => void;
 }
@@ -40,13 +42,14 @@ function buildSharePreviewAriaLabel({
   stats,
   range,
   scope,
+  year,
   layout,
   hideCosts,
-}: Pick<ShareCardModalProps, 'stats' | 'range' | 'scope'> & {
+}: Pick<ShareCardModalProps, 'stats' | 'range' | 'scope' | 'year'> & {
   layout: ShareLayoutKey;
   hideCosts: boolean;
 }): string {
-  const summary = buildShareSummary({ stats, range, scope, hideCosts });
+  const summary = buildShareSummary({ stats, range, scope, year, hideCosts });
   const layoutName = shareLayoutText(layout).name;
   // T10.154 D55：可访问摘要读全称，不可得不读成 $0。
   const costLabel = hideCosts
@@ -103,6 +106,7 @@ export function ShareCardModal({
   range,
   customRange = null,
   scope,
+  year,
   appVersion,
   onNotify,
 }: ShareCardModalProps) {
@@ -159,13 +163,14 @@ export function ShareCardModal({
           stats,
           range,
           scope,
+          year,
           layout,
           hideCosts,
           appVersion,
         });
         canvas.className = 'share-modal-canvas-preview';
         canvas.setAttribute('role', 'img');
-        canvas.setAttribute('aria-label', buildSharePreviewAriaLabel({ stats, range, scope, layout, hideCosts }));
+        canvas.setAttribute('aria-label', buildSharePreviewAriaLabel({ stats, range, scope, year, layout, hideCosts }));
         layPoster(stage, canvas);
         setPreview({});
       } catch (error) {
@@ -178,13 +183,14 @@ export function ShareCardModal({
     };
     void drawPreview();
     return () => { cancelled = true; };
-  }, [stats, range, scope, layout, hideCosts, appVersion, previewRetry]);
+  }, [stats, range, scope, year, layout, hideCosts, appVersion, previewRetry]);
 
   // T10.154 D56：按当前布局写这张图实际画了哪些费用，取代原先笼统的提示；简报沿用同一开关。
   let currentSummary: ReturnType<typeof buildShareSummary> | null = null;
-  try { currentSummary = buildShareSummary({ stats, range, scope, hideCosts }); } catch { /* Invalid core values must not crash the dialog. */ }
+  try { currentSummary = buildShareSummary({ stats, range, scope, year, hideCosts }); } catch { /* Invalid core values must not crash the dialog. */ }
   const posterCostFacts = hideCosts || !currentSummary ? [] : shareCardCostFacts(layout, currentSummary);
-  const exposedCostNote = t('shareCard.costFacts.html', { base: posterCostFacts.length > 0 ? t('shareCard.costFacts.included', { items: posterCostFacts.join(t('shareCard.listSeparator')) }) : t('shareCard.costFacts.excluded') });
+  const posterCostNote = posterCostFacts.length > 0 ? t('shareCard.costFacts.included', { items: posterCostFacts.join(t('shareCard.listSeparator')) }) : t('shareCard.costFacts.excluded');
+  const exposedCostNote = year === undefined ? t('shareCard.costFacts.html', { base: posterCostNote }) : posterCostNote;
 
   const handleCopy = async () => {
     setExportAction('copy');
@@ -194,6 +200,7 @@ export function ShareCardModal({
         stats,
         range,
         scope,
+        year,
         layout,
         hideCosts,
         appVersion,
@@ -221,6 +228,7 @@ export function ShareCardModal({
         stats,
         range,
         scope,
+        year,
         layout,
         hideCosts,
         appVersion,
@@ -277,7 +285,7 @@ export function ShareCardModal({
       <ShieldCheck className="h-4 w-4" aria-hidden="true" />
       <span>
         <strong id={`${privacyId}-${place}-label`}>{t('shareCard.privacy.hideCosts')}</strong>
-        <small id={`${privacyId}-${place}-hint`}>{t('shareCard.privacy.hint')}</small>
+        <small id={`${privacyId}-${place}-hint`}>{t(year === undefined ? 'shareCard.privacy.hint' : 'shareCard.privacy.posterHint')}</small>
       </span>
       <Switch
         aria-labelledby={`${privacyId}-${place}-label`}
@@ -432,16 +440,18 @@ export function ShareCardModal({
               <ActionLabel icon={Download} now={exportAction === 'download' && { text: t('shareCard.action.rendering') }}>{t('shareCard.action.save')}</ActionLabel>
             </button>
 
-            <button
-              type="button"
-              className="secondary-action share-action-digest"
-              onClick={handleExportDigest}
-              disabled={exporting || !currentSummary}
-              aria-describedby="share-privacy-export-summary"
-            >
-              <FileText className="h-4 w-4" />
-              <span>{t('shareCard.action.html')}</span>
-            </button>
+            {year === undefined && (
+              <button
+                type="button"
+                className="secondary-action share-action-digest"
+                onClick={handleExportDigest}
+                disabled={exporting || !currentSummary}
+                aria-describedby="share-privacy-export-summary"
+              >
+                <FileText className="h-4 w-4" />
+                <span>{t('shareCard.action.html')}</span>
+              </button>
+            )}
           </div>
         </footer>
       </div>

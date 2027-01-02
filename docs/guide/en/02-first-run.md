@@ -24,7 +24,7 @@ The guide only reads the number of local records, the gateway switch and status,
 
 ## After the first scan
 
-Once the scan finishes, **Usage › Overview** has data. From then on TokenLedger scans in the background about every 15 minutes. Change this in **Settings › General (通用)**; the minimum is 1 minute.
+Once the scan finishes, **Overview** has data. From then on TokenLedger scans in the background about every 15 minutes. Change this in **Settings › General (通用)**; the minimum is 1 minute.
 
 ![Settings › General](../images/settings-scan.png)
 

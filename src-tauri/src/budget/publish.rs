@@ -555,6 +555,7 @@ mod tests {
             scope_id: scope.to_string(),
             limit: 50.0,
             warn_percent: 80,
+            route_around: false,
         }
     }
 

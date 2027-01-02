@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BudgetRule } from './contracts/budget';
 import { setLangPreference, type Lang } from '../i18n';
 import type { BehaviorAnalysisResponse, StatsData } from '../types';
-import { buildPeriodReport, reportPeriod, type PeriodReport, type ReportKind } from './periodReport';
+import { buildPeriodReport, reportPeriod, type PeriodReport, type PeriodKind } from './periodReport';
 import { generatePeriodReportHtml, renderPeriodReportImage } from './periodReportExport';
 
 /** 汉字与全角标点：英文导出里一个都不该有。 */
@@ -27,7 +27,7 @@ const budget: BudgetRule = {
   scopeKind: 'all', scopeId: '', limit: 4, warnPercent: 80,
 };
 
-function build(lang?: Lang, kind: ReportKind = 'week', offset = -1): PeriodReport {
+function build(lang?: Lang, kind: PeriodKind = 'week', offset = -1): PeriodReport {
   const report = buildPeriodReport({
     period: reportPeriod(kind, offset, '2026-10-21', lang),
     scope: 'local', current: fixture(), previous: fixture(200),

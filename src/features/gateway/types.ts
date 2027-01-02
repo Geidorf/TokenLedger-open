@@ -48,6 +48,8 @@ export interface ProviderRecord {
 
 export interface ProviderView extends ProviderRecord {
   hasKey: boolean;
+  /** 预算已用完，路由组暂时把它排到最后。 */
+  overBudget?: boolean;
 }
 
 export interface LedgerRecord {
@@ -168,6 +170,22 @@ export interface ProbeResult {
   /** Trace reason code; `probe_unsupported` when the provider has no model list. */
   code: string;
   error: string | null;
+}
+
+export interface ModelSpeed {
+  provider: string;
+  model: string;
+  replies: number;
+  /** 输出 Token ÷ 整次耗时，含等首字的时间，与用量页同一口径。 */
+  outputTps: number;
+  /** 首字等待的中位数；没有流式回复时为 null。 */
+  firstTokenMs: number | null;
+}
+
+export interface SpeedReport {
+  windowDays: number;
+  minReplies: number;
+  models: ModelSpeed[];
 }
 
 export interface HealthReport {
