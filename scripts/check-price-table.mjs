@@ -7,7 +7,7 @@
 // 三件事：
 //   1. `prices.meta.json` 的 `prices_sha256` 等于 `prices.json` 原始字节的 SHA-256（客户端按它校验）；
 //   2. 与基准修订相比，价格表改了内容，`revision` 就必须变大；
-//   3. 与基准修订相比，任一已有型号在任一时段、任一长上下文档位上**实际生效**的任一单价变动超过
+//   3. 与基准修订相比，任一已有型号在任一时段（含高峰与空闲）、任一长上下文档位上**实际生效**的任一单价变动超过
 //      MAX_PRICE_RATIO 倍即失败。新增型号不算；删掉的型号会落到 `default` 兜底价，按兜底价比。
 //
 // 「实际生效的单价」按客户端的规则算（`src-tauri/src/pricing/schedule.rs` 的选段、继承与分档，
@@ -77,10 +77,32 @@ export function segmentIndex(entry, atMs) {
   return index + 1;
 }
 
-/** `schedule.rs` 的 `tiers_of`：段里写了 `tiers` 用段里的，否则用条目的。 */
-function tiersOf(entry, segment) {
+/** `schedule.rs` 的 `segment_field`：段里写了用段里的，否则用条目的。 */
+function segmentField(entry, segment, field) {
   const own = segment > 0 ? historyOf(entry)[segment - 1] : undefined;
-  const tiers = isObject(own) && Object.hasOwn(own, 'tiers') ? own.tiers : entry?.tiers;
+  return isObject(own) && Object.hasOwn(own, field) ? own[field] : entry?.[field];
+}
+
+/** `schedule.rs` 的 `off_peak_of`：这一段的空闲时段折扣，没有为 null。 */
+const offPeakOf = (entry, segment) => segmentField(entry, segment, 'off_peak') ?? null;
+
+/** `off_peak.rs` 的 `applies`：这一刻是否按空闲时段计。 */
+export function isOffPeak(rule, atMs) {
+  const since = untilMs({ until: rule?.since });
+  if (atMs === null || since === null || atMs < since) return false;
+  const at = new Date(atMs);
+  const hour = at.getUTCHours();
+  const weekday = at.getUTCDay();
+  const date = at.toISOString().slice(0, 10);
+  const peak = weekday >= 1 && weekday <= 5
+    && rule.peak_hours_utc.some(([from, to]) => hour >= from && hour < to)
+    && !rule.holidays.some(([first, last]) => date >= first && date <= last);
+  return !peak;
+}
+
+/** `schedule.rs` 的 `tiers_of`。 */
+function tiersOf(entry, segment) {
+  const tiers = segmentField(entry, segment, 'tiers');
   return Array.isArray(tiers) ? tiers : [];
 }
 
@@ -102,11 +124,11 @@ export function tierIndex(entry, segment, promptTokens) {
 }
 
 /**
- * 第 `segment` 段、第 `tier` 档实际生效的四项单价：`schedule.rs` 的 `entry_at`（段里写了的字段
- * 覆盖现价，分档倍率只乘写了的单价）接 `rates.rs` 的 `estimate_cost_with_price` 的缺省
+ * 第 `segment` 段、第 `tier` 档（`offPeak`：空闲时段）实际生效的四项单价：`schedule.rs` 的 `entry_at`（段里写了的字段
+ * 覆盖现价，分档倍率与空闲折扣只乘写了的单价）接 `rates.rs` 的 `estimate_cost_with_price` 的缺省
  * （输入 1、输出 3、缓存读 = 输入 × 0.1、缓存写 = 输入 × 1.25，缺省项按乘过倍率的输入价推导）。
  */
-export function effectiveRates(entry, segment = 0, tier = 0) {
+export function effectiveRates(entry, segment = 0, tier = 0, offPeak = false) {
   const effective = {};
   if (isObject(entry)) {
     for (const field of RATE_FIELDS) if (Object.hasOwn(entry, field)) effective[field] = entry[field];
@@ -119,6 +141,10 @@ export function effectiveRates(entry, segment = 0, tier = 0) {
       for (const field of RATE_FIELDS) {
         if (typeof multipliers[field] === 'number' && typeof effective[field] === 'number') effective[field] *= multipliers[field];
       }
+    }
+    const discount = offPeak ? offPeakOf(entry, segment)?.multiplier : undefined;
+    if (typeof discount === 'number') {
+      for (const field of RATE_FIELDS) if (typeof effective[field] === 'number') effective[field] *= discount;
     }
   }
   const input = numberOr(effective.input, 1.0);
@@ -133,7 +159,7 @@ export function effectiveRates(entry, segment = 0, tier = 0) {
 /** 一条记录（时间 `atMs`，提示长度 `promptTokens`，逐请求记账的工具）实际生效的四项单价。 */
 export function ratesForRecord(entry, atMs, promptTokens) {
   const segment = segmentIndex(entry, atMs);
-  return effectiveRates(entry, segment, tierIndex(entry, segment, promptTokens));
+  return effectiveRates(entry, segment, tierIndex(entry, segment, promptTokens), isOffPeak(offPeakOf(entry, segment), atMs));
 }
 
 // ---- 比较 ----
@@ -149,9 +175,11 @@ export function ratio(from, to) {
 function periods(oldEntry, newEntry) {
   const untils = new Map();
   for (const entry of [oldEntry, newEntry]) {
-    for (const segment of historyOf(entry)) {
-      const ms = untilMs(segment);
-      if (ms !== null) untils.set(ms, segment.until);
+    const boundaries = historyOf(entry).map((segment) => segment?.until);
+    for (let segment = 0; segment <= historyOf(entry).length; segment += 1) boundaries.push(offPeakOf(entry, segment)?.since);
+    for (const until of boundaries) {
+      const ms = untilMs({ until });
+      if (ms !== null) untils.set(ms, until);
     }
   }
   const sorted = [...untils].sort((a, b) => a[0] - b[0]);
@@ -176,6 +204,22 @@ function promptBands(oldEntry, oldSegment, newEntry, newSegment) {
 }
 
 /**
+ * 这个时段里两版各自可能是高峰还是空闲：[旧版空闲, 新版空闲, 说明]。两版的时段规则一样时只有
+ * 同为高峰、同为空闲两种；规则改了，同一刻可能一版高峰一版空闲，四种都比。
+ */
+function peakStates(oldRule, newRule, atMs) {
+  const started = (rule) => rule !== null && atMs !== null && atMs >= (untilMs({ until: rule.since }) ?? Number.POSITIVE_INFINITY);
+  const hours = (rule) => JSON.stringify([rule.peak_hours_utc, rule.holidays]);
+  const [oldOn, newOn] = [started(oldRule), started(newRule)];
+  const same = oldOn && newOn && hours(oldRule) === hours(newRule);
+  const states = [[false, false, '']];
+  if (oldOn && !same) states.push([true, false, '原来的空闲时段']);
+  if (newOn && !same) states.push([false, true, '现在的空闲时段']);
+  if (oldOn && newOn) states.push([true, true, '空闲时段']);
+  return states;
+}
+
+/**
  * 基准表里已有的型号在新表里的全部超限变动，按实际生效的单价比。同一型号、同一字段、同样的
  * 前后数值只报一次，`where` 记第一个出现的时段与档位。
  */
@@ -188,16 +232,18 @@ export function findJumps(before, after, limit = MAX_PRICE_RATIO) {
       const oldSegment = segmentIndex(oldEntry, period.atMs);
       const newSegment = segmentIndex(newEntry, period.atMs);
       for (const band of promptBands(oldEntry, oldSegment, newEntry, newSegment)) {
-        const from = effectiveRates(oldEntry, oldSegment, tierIndex(oldEntry, oldSegment, band.promptTokens));
-        const to = effectiveRates(newEntry, newSegment, tierIndex(newEntry, newSegment, band.promptTokens));
-        for (const field of RATE_FIELDS) {
-          const times = ratio(from[field], to[field]);
-          const key = `${model}\t${field}\t${from[field]}\t${to[field]}`;
-          if (times > limit && !jumps.has(key)) {
-            jumps.set(key, {
-              model, field, from: from[field], to: to[field], ratio: times, removed,
-              where: [period.label, band.label].filter(Boolean).join('，'),
-            });
+        for (const [oldOff, newOff, state] of peakStates(offPeakOf(oldEntry, oldSegment), offPeakOf(newEntry, newSegment), period.atMs)) {
+          const from = effectiveRates(oldEntry, oldSegment, tierIndex(oldEntry, oldSegment, band.promptTokens), oldOff);
+          const to = effectiveRates(newEntry, newSegment, tierIndex(newEntry, newSegment, band.promptTokens), newOff);
+          for (const field of RATE_FIELDS) {
+            const times = ratio(from[field], to[field]);
+            const key = `${model}\t${field}\t${from[field]}\t${to[field]}`;
+            if (times > limit && !jumps.has(key)) {
+              jumps.set(key, {
+                model, field, from: from[field], to: to[field], ratio: times, removed,
+                where: [period.label, state, band.label].filter(Boolean).join('，'),
+              });
+            }
           }
         }
       }
@@ -269,6 +315,12 @@ export function checkPriceTable({ current, base, exemptions = [], removedModels 
     }
   }
   for (const [model, entry] of Object.entries(prices)) {
+    for (let segment = 0; segment <= historyOf(entry).length; segment += 1) {
+      const rule = offPeakOf(entry, segment);
+      if (rule !== null && (untilMs({ until: rule.since }) === null || !Array.isArray(rule.peak_hours_utc) || !Array.isArray(rule.holidays))) {
+        problems.push(`${model} 的 off_peak 缺少 since（RFC 3339，秒的小数最多三位）、peak_hours_utc 或 holidays`);
+      }
+    }
     for (const segment of historyOf(entry)) {
       if (untilMs(segment) === null) problems.push(`${model} 的 history 里有一段的 until 不是 RFC 3339 时间，或秒的小数超过三位（${JSON.stringify(segment?.until)}）：发布检查只比到毫秒`);
     }

@@ -180,7 +180,7 @@ pub(super) fn materialize_discovered_price(
         .enumerate()
         .map(|(index, segment)| {
             let mut old = json!({ "until": segment["until"] });
-            let rates = schedule::entry_at(fallback, index + 1, 0);
+            let rates = schedule::entry_at(fallback, schedule::PricePosition::listed(index + 1));
             for (field, rate) in fallback_rates(&rates, fallback_key) {
                 old[field] = json!(rate);
             }

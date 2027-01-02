@@ -14,10 +14,12 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::pricing::legacy::{price_numbers_equal, price_values_equal};
+use crate::pricing::off_peak::OFF_PEAK;
 use crate::pricing::overrides::{discovered_fallback_entry, is_discovered_price_override};
 use crate::pricing::rates::{effective_price_rate, matching_model_price, price_override_status};
 use crate::pricing::schedule::{
-    entry_at, history, segment_index, segment_until, tiers_of, PRICE_RATE_FIELDS,
+    entry_at, history, off_peak_of, segment_index, segment_until, tiers_of, PricePosition,
+    PRICE_RATE_FIELDS,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -103,8 +105,10 @@ fn same_rate(left: &Value, right: &Value, field: &str) -> bool {
     price_numbers_equal(rate(left, field), rate(right, field))
 }
 
-fn same_tiers(left: &[Value], right: &[Value]) -> bool {
-    price_values_equal(&json!(left), &json!(right))
+/// 现价的长上下文分档与空闲时段折扣都一样。
+fn same_terms(left: &Value, right: &Value) -> bool {
+    price_values_equal(&json!(tiers_of(left, 0)), &json!(tiers_of(right, 0)))
+        && price_values_equal(&json!(off_peak_of(left, 0)), &json!(off_peak_of(right, 0)))
 }
 
 /// 把第 `segment` 段（0 是现价）写成一段不依赖现价的旧价：四项单价与分档都写全。
@@ -114,7 +118,7 @@ fn pinned(
     until: DateTime<Utc>,
     estimated: &BTreeSet<&'static str>,
 ) -> Value {
-    let rates = entry_at(entry, segment, 0);
+    let rates = entry_at(entry, PricePosition::listed(segment));
     let mut pin = Map::new();
     pin.insert(
         "until".to_string(),
@@ -124,6 +128,9 @@ fn pinned(
         pin.insert(field.to_string(), json!(rate(&rates, field)));
     }
     pin.insert("tiers".to_string(), json!(tiers_of(entry, segment)));
+    if let Some(rule) = off_peak_of(entry, segment) {
+        pin.insert(OFF_PEAK.to_string(), rule.clone());
+    }
     let source = segment
         .checked_sub(1)
         .and_then(|index| history(entry).get(index));
@@ -188,7 +195,7 @@ fn drop_segments_equal_to(segments: &mut Vec<Value>, next: &Value) {
         PRICE_RATE_FIELDS
             .iter()
             .all(|field| same_rate(last, next, field))
-            && same_tiers(tiers_of(last, 0), tiers_of(next, 0))
+            && same_terms(last, next)
     }) {
         segments.pop();
     }
@@ -302,20 +309,19 @@ pub(super) fn schedule_edit(
             .filter(|field| !same_rate(before, after, field))
             .collect();
         let confirmed: Vec<_> = changed.difference(&estimated).copied().collect();
-        let tiers_changed = !same_tiers(tiers_of(before, 0), tiers_of(after, 0))
-            && estimated.len() < PRICE_RATE_FIELDS.len();
+        let terms_changed = !same_terms(before, after) && estimated.len() < PRICE_RATE_FIELDS.len();
         let loses_history = new.is_none() && old.is_some_and(|old| !history(old).is_empty());
 
         let current_segment = segment_index(before, Some(day.now));
         let upcoming =
-            current_segment > 0 && !confirmed.is_empty() && !tiers_changed && new.is_some() && {
-                let current = entry_at(before, current_segment, 0);
+            current_segment > 0 && !confirmed.is_empty() && !terms_changed && new.is_some() && {
+                let current = entry_at(before, PricePosition::listed(current_segment));
                 confirmed
                     .iter()
                     .all(|field| !same_rate(before, &current, field))
             };
         let mut entry = new_fields;
-        if confirmed.is_empty() && !tiers_changed && !loses_history {
+        if confirmed.is_empty() && !terms_changed && !loses_history {
             // 只填了从没核过的价：用于全部历史，已有的旧价段里没核过的字段也一起补上。
             if let Some(Value::Array(segments)) = entry.get_mut("history") {
                 fill_estimates(segments, &changed, after);

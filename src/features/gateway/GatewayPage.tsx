@@ -12,6 +12,7 @@ import { userFacingErrorText } from '../../utils/errorText';
 import { codeSample, DEFAULT_BASE_URL, effectiveTokens, modelOptions, shortTime, traceHeadline, type ModelOption, type SampleApi, type SampleLang } from './helpers';
 import type { GatewayStatus, LedgerRecord, ProviderView, RouteDecision, RoutingGroup } from './types';
 import { DecisionTrace } from './DecisionTrace';
+import { ModelSpeedCard } from './ModelSpeedCard';
 import { CopyButton, ProviderIcon, RevealCopyButton } from './ui';
 import { InfoTip } from '../../components/InfoTip';
 import { t, useLang } from '../../i18n';
@@ -250,6 +251,8 @@ export function GatewayPage({ onOpenRouting, onOpenProviders, onOpenAgents, onOp
           </div></div>
         )}
       </div>}
+
+      {data && <ModelSpeedCard providers={data.providers} refreshKey={data} />}
     </div>
   );
 }

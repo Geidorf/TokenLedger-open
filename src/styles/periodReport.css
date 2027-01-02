@@ -1,4 +1,4 @@
-/* 用量 · 报告（周报 / 月报）。沿用用量页工具栏与卡片的表面、圆角与字号阶梯。 */
+/* 用量 · 报告（周报 / 月报 / 年报）。沿用用量页工具栏与卡片的表面、圆角与字号阶梯。 */
 .period-report, .report-body { display: flex; flex-direction: column; gap: 14px; }
 .report-toolbar .segmented { min-height: 36px; }
 .report-picker, .report-export-actions { display: flex; gap: 4px; align-items: center; min-width: 0; max-width: 100%; }
@@ -102,6 +102,7 @@
 
 .report-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .report-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.report-grid-1 { grid-template-columns: minmax(0, 1fr); }
 .report-rank, .report-meters, .report-sessions { margin: 0; padding: 0; list-style: none; }
 .report-rank, .report-sessions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .report-rank-line { display: flex; justify-content: space-between; gap: 12px; font-size: var(--type-body); }

@@ -69,6 +69,7 @@ fn main() {
         "gateway_recent_route_decisions",
         "gateway_routing_cooldowns",
         "gateway_provider_health",
+        "gateway_model_speed",
         "gateway_set_health_probe",
         "gateway_probe_providers",
         "gateway_request_log",

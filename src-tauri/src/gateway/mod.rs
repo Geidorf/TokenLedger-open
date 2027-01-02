@@ -26,6 +26,7 @@ pub mod request_log;
 mod routing;
 mod routing_health;
 mod server;
+mod speed;
 mod sse;
 mod store;
 mod upstream;
@@ -56,6 +57,7 @@ pub use routing::{CoolingMember, RouteDecision, RoutingGroup};
 #[cfg(test)]
 pub(crate) use routing::{MemberTrace, RouteAttempt as RouteDecisionAttempt};
 use routing_health::RoutingHealth;
+pub use speed::SpeedReport;
 #[cfg(test)]
 pub use store::MemorySecrets;
 use store::{ensure_local_token, provider_account, ProviderStore};
@@ -444,7 +446,12 @@ impl Gateway {
                     .secrets
                     .get(&provider_account(&record.id))?
                     .is_some();
-                Ok(ProviderView { record, has_key })
+                let over_budget = self.shared.router.is_over_budget(&record.id);
+                Ok(ProviderView {
+                    record,
+                    has_key,
+                    over_budget,
+                })
             })
             .collect()
     }
@@ -735,6 +742,16 @@ impl Gateway {
         self.shared.router.delete(id)
     }
 
+    /// Providers the routing groups should try last, from the budget check.
+    pub(crate) fn set_over_budget(&self, providers: std::collections::HashSet<String>) {
+        self.shared.router.set_over_budget(providers);
+    }
+
+    /// Whether calls were recorded since this was last asked.
+    pub(crate) fn take_unchecked_calls(&self) -> bool {
+        self.shared.ledger.take_unchecked()
+    }
+
     pub fn routing_cooldowns(&self) -> Vec<CoolingMember> {
         self.shared.router.cooling()
     }
@@ -755,6 +772,12 @@ impl Gateway {
             self.prober.settings(),
             now,
         ))
+    }
+
+    /// How fast each model has answered over the last days.
+    pub fn model_speed(&self) -> Result<SpeedReport, String> {
+        let since = chrono::Utc::now() - chrono::Duration::days(speed::WINDOW_DAYS);
+        Ok(speed::summarize(&self.shared.ledger.since(since)?))
     }
 
     pub fn set_health_probe(&self, settings: ProbeSettings) -> Result<ProbeSettings, String> {
@@ -1248,6 +1271,25 @@ pub async fn gateway_provider_health(
             msg!(
                 "读取健康度失败：{error}",
                 "Could not read provider health: {error}"
+            )
+        })?
+}
+
+/// Output speed and first-token wait per model, from the local diagnostic
+/// ledger; main window only, never contacts an upstream.
+#[tauri::command]
+pub async fn gateway_model_speed(
+    window: tauri::WebviewWindow,
+    gateway: tauri::State<'_, Arc<Gateway>>,
+) -> Result<SpeedReport, String> {
+    ensure_main(&window)?;
+    let gateway = Arc::clone(&gateway);
+    tauri::async_runtime::spawn_blocking(move || gateway.model_speed())
+        .await
+        .map_err(|error| {
+            msg!(
+                "读取模型速度失败：{error}",
+                "Could not read model speed: {error}"
             )
         })?
 }

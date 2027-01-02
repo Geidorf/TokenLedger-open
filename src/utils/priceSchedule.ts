@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { isRecord } from './typeGuards';
 
 /** 价格表里一个型号的价格段：什么时候用什么价。后端的规则见 `pricing/schedule.rs`。 */
@@ -82,6 +83,20 @@ export function withdrawPriceChange(config: PriceConfig): PriceConfig {
     next._meta = { ...next._meta, estimated_fields: last.estimated_fields };
   }
   return next;
+}
+
+/** 空闲时段按现价的百分之几计，以及哪几段是高峰（北京时间）；没有这项折扣时为空。 */
+export function offPeakDiscount(config: PriceConfig): { percent: number; peakHours: string } | null {
+  const rule = config.off_peak;
+  if (!isRecord(rule) || typeof rule.multiplier !== 'number' || !Array.isArray(rule.peak_hours_utc)) return null;
+  const clock = (hour: unknown) => `${(Number(hour) + 8) % 24}:00`;
+  return {
+    percent: Math.round(rule.multiplier * 100),
+    peakHours: rule.peak_hours_utc
+      .filter((range): range is unknown[] => Array.isArray(range))
+      .map(([from, to]) => `${clock(from)}–${clock(to)}`)
+      .join(t('pricing.offPeak.separator')),
+  };
 }
 
 /** 现价用于全部历史：不留旧价。 */

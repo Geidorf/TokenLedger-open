@@ -1,7 +1,7 @@
 // In-memory gateway backend for the browser dev preview only. Keys are
 // tracked as a boolean, matching the real backend's write-only contract.
 import { mockRequestLog } from './requestLogMock';
-import type { AgentInspection, AgentPreview, CodexInspection, ContentSample, ContentSamplingInput, ContentSamplingStatus, HealthBucket, HealthReport, HealthStats, LedgerRecord, ProbeResult, ProbeSettings, ProviderView, RequestLogQuery, RouteDecision, RoutingGroup } from './types';
+import type { AgentInspection, AgentPreview, CodexInspection, ContentSample, ContentSamplingInput, ContentSamplingStatus, HealthBucket, HealthReport, HealthStats, LedgerRecord, ProbeResult, ProbeSettings, ProviderView, RequestLogQuery, RouteDecision, RoutingGroup, SpeedReport } from './types';
 
 const PORT = 3462;
 const minutesAgo = (minutes: number) => new Date(Date.UTC(2026, 9, 3, 16, 30 - minutes, 12)).toISOString();
@@ -393,6 +393,17 @@ export function handleGatewayMock(cmd: string, payload: Record<string, unknown>)
     }
     case 'gateway_routing_cooldowns':
       return [];
+    case 'gateway_model_speed':
+      return {
+        windowDays: 7,
+        minReplies: 5,
+        models: [
+          { provider: 'deepseek', model: 'deepseek-flash', replies: 214, outputTps: 96.4, firstTokenMs: 1240 },
+          { provider: 'openai', model: 'gpt-6.3-astra', replies: 131, outputTps: 71.8, firstTokenMs: 2860 },
+          { provider: 'anthropic', model: 'claude-opus-5-6', replies: 88, outputTps: 58.2, firstTokenMs: 1910 },
+          { provider: 'deepseek', model: 'deepseek-chat', replies: 42, outputTps: 33.5, firstTokenMs: 880 },
+        ],
+      } satisfies SpeedReport;
     case 'gateway_provider_health':
       return mockHealth();
     case 'gateway_set_health_probe':

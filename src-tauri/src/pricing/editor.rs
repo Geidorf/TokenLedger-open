@@ -102,9 +102,9 @@ pub(super) fn price_rate_snapshot(prices: &Value) -> Value {
                 rates.insert(field.to_string(), json!(value));
             }
         }
-        // Old-price segments and long-context tiers change what a record
-        // costs as much as the rates do (price table schema 2).
-        for field in ["history", "tiers"] {
+        // Old-price segments, long-context tiers and off-peak discounts change
+        // what a record costs as much as the rates do (price table schema 2).
+        for field in ["history", "tiers", "off_peak"] {
             if let Some(value) = config.get(field) {
                 rates.insert(field.to_string(), value.clone());
             }

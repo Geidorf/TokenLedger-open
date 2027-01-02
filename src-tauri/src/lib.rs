@@ -465,6 +465,7 @@ pub fn run() {
             gateway::gateway_recent_route_decisions,
             gateway::gateway_routing_cooldowns,
             gateway::gateway_provider_health,
+            gateway::gateway_model_speed,
             gateway::gateway_set_health_probe,
             gateway::gateway_probe_providers,
             gateway_request_log::gateway_request_log,

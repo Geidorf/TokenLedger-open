@@ -4,7 +4,7 @@
 //! - `rates`：匹配模型与估算费用，所有金额的唯一来源；
 //! - `saved`：把默认价、用户改动与待核价型号合成当前生效的表；
 //! - `overrides` / `legacy` / `migration`：用户改价的存储，以及旧版整表怎么瘦成改动；
-//! - `feed`：联网价格表；`schedule`：历史价与分档；`repricing`：改价后哪些旧记录要重算；
+//! - `feed`：联网价格表；`schedule`：历史价与分档；`off_peak`：空闲时段折扣；`repricing`：改价后哪些旧记录要重算；
 //! - `effective_from`：新价从今天起还是连历史一起换；
 //! - `editor`：设置页价格表的读写入口。
 
@@ -13,6 +13,7 @@ mod effective_from;
 pub(crate) mod feed;
 mod legacy;
 mod migration;
+mod off_peak;
 mod overrides;
 mod rates;
 pub(crate) mod repricing;

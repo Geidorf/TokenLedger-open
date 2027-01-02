@@ -31,6 +31,8 @@ export interface BudgetRule {
   scopeId: string;
   limit: number;
   warnPercent: number;
+  /** 只对账号预算有效：超出后路由组把它排到最后。 */
+  routeAround?: boolean;
 }
 
 export interface BudgetSettings {
@@ -107,6 +109,7 @@ function parseRule(value: unknown): BudgetRule | null {
     scopeId: typeof record.scopeId === 'string' ? record.scopeId : '',
     limit,
     warnPercent: finiteNumber(record.warnPercent) ?? 80,
+    ...(scopeKind === 'provider' && record.routeAround === true ? { routeAround: true } : {}),
   };
 }
 

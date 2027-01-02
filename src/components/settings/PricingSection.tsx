@@ -10,7 +10,7 @@ import { PriceScheduleDialog } from './PriceScheduleDialog';
 import { PriceTableStatusRow } from './PriceTableStatusRow';
 import { SettingsActionRow, SettingsGroup, SettingsRow, SettingsSection, SettingsSubmitNote } from './SettingsPrimitives';
 import { localized, t } from '../../i18n';
-import { estimatedFields, latestPriceChange, metaAfterEdit } from '../../utils/priceSchedule';
+import { estimatedFields, latestPriceChange, metaAfterEdit, offPeakDiscount } from '../../utils/priceSchedule';
 import { ActionLabel } from '../ActionLabel';
 
 export interface PricingSectionProps {
@@ -138,6 +138,17 @@ function longContextThreshold(config: PriceModelConfig) {
 function unconfirmedCount(config: PriceModelConfig) {
   const meta = config._meta as Record<string, unknown> | undefined;
   return meta?.status === 'user_edited' ? estimatedFields(config).length : 0;
+}
+
+/** 空闲时段打折的型号：列出来的是高峰价。 */
+function OffPeakBadge({ config }: { config: PriceModelConfig }) {
+  const discount = offPeakDiscount(config);
+  if (!discount) return null;
+  return (
+    <span className="price-status-badge price-status-badge-source" title={t('pricing.offPeak.title', discount)}>
+      {t('pricing.offPeak.badge', { percent: discount.percent })}
+    </span>
+  );
 }
 
 /** 最近一次改价的标记。用户自己改的、或还没到生效日的可以点开看各段价格、撤回或改日期。 */
@@ -368,6 +379,7 @@ export function PricingSection(props: PricingSectionProps) {
                                 {t('pricing.longContext.badge', { threshold: longContextThreshold(config) ?? '' })}
                               </span>
                             )}
+                            <OffPeakBadge config={config} />
                             <PriceChangeBadge
                               config={config}
                               disabled={props.busy.prices}

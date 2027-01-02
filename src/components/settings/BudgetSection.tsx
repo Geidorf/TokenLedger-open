@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Bell, Pencil, Plus, Smartphone, Wallet } from 'lucide-react';
+import { Bell, Pencil, Plus, Route, Smartphone, Wallet } from 'lucide-react';
 import {
   BUDGET_METRICS,
   BUDGET_METRIC_LABELS,
@@ -41,9 +41,10 @@ import { AlertWebhookCard } from './AlertWebhookCard';
 import '../../styles/budget.css';
 import { localized, t, useLang } from '../../i18n';
 import { ActionLabel } from '../ActionLabel';
-import { DisclosureList, DisclosureNote } from '../Disclosure';
+import { Disclosure, DisclosureList, DisclosureNote } from '../Disclosure';
 import { Meter } from '../Meter';
 import { Select } from '../Select';
+import { Switch } from '../Switch';
 
 interface Draft {
   id: string | null;
@@ -53,6 +54,7 @@ interface Draft {
   scopeId: string;
   limit: string;
   warnPercent: number;
+  routeAround: boolean;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -63,6 +65,7 @@ const EMPTY_DRAFT: Draft = {
   scopeId: '',
   limit: '',
   warnPercent: 80,
+  routeAround: false,
 };
 
 const LEVEL_LABELS = localized<BudgetStatus['level']>({
@@ -87,6 +90,13 @@ function readLimit(metric: BudgetMetric, raw: string): LimitReading {
   if (limit <= 0 || (metric === 'tokens' && parsed.value < 1)) return { kind: 'too-small' };
   const plain = metric === 'tokens' ? /^\d+$/ : /^\d+(\.\d{1,2})?$/;
   return { kind: 'ok', limit, echo: !plain.test(text), ambiguous: parsed.ambiguous && metric === 'cost' };
+}
+
+/** 读数之后补一句这条预算管不管路由，超出时说它正在起作用。 */
+function routedReading(rule: BudgetRule, status: BudgetStatus | undefined): string {
+  const reading = budgetReading(rule, status);
+  if (!rule.enabled || !rule.routeAround) return reading;
+  return t(status?.level === 'over' ? 'budget.reading.routedAround' : 'budget.reading.routeAround', { reading });
 }
 
 /** 新增预算之后的一句：会不会提醒，并能当场改。换了说法行数会变，按钮和下面的卡片滑过去。 */
@@ -130,6 +140,7 @@ export function BudgetSection() {
   const [reminderNote, setReminderNote] = useState(false);
   const limitReading = readLimit(draft.metric, draft.limit);
   const limitEchoId = useId();
+  const routeHintId = useId();
   const listId = useId();
   const fallbackFocusRef = useRef<HTMLSelectElement | null>(null);
   const ruleIds = useMemo(() => settings.rules.map((rule) => rule.id), [settings.rules]);
@@ -173,6 +184,7 @@ export function BudgetSection() {
       scopeId,
       limit,
       warnPercent: draft.warnPercent,
+      ...(draft.scopeKind === 'provider' && draft.routeAround ? { routeAround: true } : {}),
     };
     const next = draft.id
       ? { ...settings, rules: settings.rules.map((item) => (item.id === draft.id ? { ...rule, enabled: item.enabled } : item)) }
@@ -193,6 +205,7 @@ export function BudgetSection() {
       scopeId: rule.scopeId,
       limit: numberInputText(rule.limit),
       warnPercent: rule.warnPercent,
+      routeAround: rule.routeAround === true,
     });
   };
 
@@ -238,7 +251,7 @@ export function BudgetSection() {
               const title = budgetRuleTitle(rule);
               return (
                 <div className="budget-rule" data-level={level} data-enabled={rule.enabled}>
-                  <SettingsRow label={title} hint={budgetReading(rule, status)} icon={Wallet}>
+                  <SettingsRow label={title} hint={routedReading(rule, status)} icon={Wallet}>
                     <DeletableRowActions
                       id={rule.id}
                       deletion={deleteConfirm}
@@ -377,6 +390,18 @@ export function BudgetSection() {
                 </div>
               </div>
             </SettingsRow>
+            <Disclosure open={draft.scopeKind === 'provider'}>
+              {/* 草稿里的一格，点「添加预算」才保存，所以不用会报「已保存」的开关行。 */}
+              <SettingsRow label={t('budget.form.routeLabel')} hint={t('budget.form.routeHint')} hintId={routeHintId} icon={Route} compactControl>
+                <Switch
+                  aria-label={t('budget.form.routeLabel')}
+                  aria-describedby={routeHintId}
+                  checked={draft.routeAround}
+                  disabled={disabled}
+                  onChange={(routeAround) => setDraft({ ...draft, routeAround })}
+                />
+              </SettingsRow>
+            </Disclosure>
             <SettingsActionRow
               busy={saving}
               error={formError || (savedFrom === 'form' && error)}
