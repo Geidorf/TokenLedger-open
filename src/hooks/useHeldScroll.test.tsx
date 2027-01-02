@@ -51,8 +51,8 @@ afterEach(() => {
 describe('useHeldScroll', () => {
   it('新的一批先画出来一帧，再开始收：第一帧再慢也不会一露面就快到头', async () => {
     animations.install();
-    const { show } = open(20, 300);
-    show(8);
+    const { show } = open(20, 1200);
+    show(16);
     const [glide] = animations.live();
     expect(glide.playState).toBe('paused');
     await vi.waitFor(() => expect(glide.playState).toBe('running'));
