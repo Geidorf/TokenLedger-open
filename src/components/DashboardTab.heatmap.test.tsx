@@ -6,6 +6,8 @@ import type { CustomDateRange, RangeKey, StatsData } from '../types';
 // T10.161 P2-4：DashboardTab 把 range / customRange / 快照截止点交给年度日历这一行，在与 T10.158 合并时
 // 必然冲突。只替身重图表，日历三层（DashboardTab → HeatmapSection → YearHeatmap）全用真实实现；
 // 解冲突时漏掉任何一个参数，下面的断言都会失败（HeatmapSection 的三个参数也已改为必填，tsc 同样会报错）。
+// 指标、趋势与热力图收在「更多分析」里；这里要看它们，先当作上次就展开着。
+vi.hoisted(() => { localStorage.setItem('tokenledger.overview.more', 'true'); });
 vi.mock('./MetricsGrid', () => ({ MetricsGrid: () => <div data-testid="metrics-grid" /> }));
 vi.mock('./TrendPanel', () => ({ TrendPanel: () => <div data-testid="trend-panel" /> }));
 
@@ -58,8 +60,6 @@ function renderDashboard(range: RangeKey, stats: StatsData, customRange: CustomD
       quotaProviders={[]}
       quotaLoading={false}
       quotaError=""
-      quotaSyncStatus={{ enabled: true, state: 'active' }}
-      onQuotaSyncNow={vi.fn()}
       unsyncedRecords={0}
       onScan={vi.fn()}
       onSync={vi.fn()}
@@ -67,9 +67,12 @@ function renderDashboard(range: RangeKey, stats: StatsData, customRange: CustomD
       onRetryStats={vi.fn()}
       onRelogin={vi.fn()}
       onViewLocal={vi.fn()}
-      onRefreshQuotas={vi.fn()}
+      onOpenAllowances={vi.fn()}
+      onOpenSessions={vi.fn()}
+      onRangeChange={vi.fn()}
+      onToggleTokenMode={vi.fn()}
+      timezone="Asia/Shanghai"
       onOpenQuotaSettings={vi.fn()}
-      onQuotaNotify={vi.fn()}
       onSelectDate={vi.fn()}
       refreshCompletedAt="2026-09-24T20:00:00+08:00"
     />,

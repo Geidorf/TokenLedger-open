@@ -136,6 +136,11 @@ export async function openPage(page: Page, hash: string, query = '', options: { 
   await expect(page.locator('main').first()).toBeVisible();
 }
 
+/** 让概览的「更多分析」一打开就是展开的：打开页面前调用。 */
+export async function expandOverview(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('tokenledger.overview.more', 'true'));
+}
+
 /** 打开托盘面板视图：它是独立窗口，没有主区域，等额度条画出来为止。 */
 export async function openWidget(page: Page) {
   await page.goto('/?view=widget');
@@ -143,7 +148,7 @@ export async function openWidget(page: Page) {
 }
 
 /**
- * 在设置里亲手打开「模型接入」总开关（内置网关默认关闭），并等顶栏的一级分段出现。
+ * 在设置里亲手打开「模型接入」总开关（内置网关默认关闭），并等侧栏出现「接入」。
  *
  * 之后要用站点内的 hash 导航而不是 `page.goto`：dev mock 的设置只存在内存里，
  * 一次整页加载就会回到默认值（需要跨加载保持时用 `presetModelAccess`）。

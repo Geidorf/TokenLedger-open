@@ -441,7 +441,7 @@ function toolsFromRows(items: StatsData['history']): StatsData['tools'] {
       cost: summary.totalCost,
       requests: summary.totalRequests,
       models,
-      heatmap: entityHeatmap(rows),
+      ...dailyMaps(rows),
     }];
   }));
 }
@@ -463,7 +463,7 @@ function modelsFromRows(items: StatsData['history']): StatsData['models'] {
       displayTotal: summary.totalTokens,
       requests: summary.totalRequests,
       cost: summary.totalCost,
-      heatmap: entityHeatmap(rows),
+      ...dailyMaps(rows),
     }];
   }));
 }
@@ -551,13 +551,14 @@ function trendsFromRows(
   items: StatsData['history'],
   range: MockRange,
   bounds: MockCustomBounds | null = null,
+  amount: (item: StatsData['history'][number]) => number = (item) => item.inputTokens + item.outputTokens,
 ): StatsData['trends'] {
   const byDate = seedTrendBuckets(range, items, bounds);
   [...items].reverse().forEach((item) => {
     const local = formatAlignedThrough(new Date(item.timestamp));
     const date = trendBucketKey(range, local, bounds?.hourly ?? false);
     const point = byDate.get(date) || emptyTrendBucket(date);
-    point[item.tool] = Number(point[item.tool] || 0) + item.inputTokens + item.outputTokens;
+    point[item.tool] = Number(point[item.tool] || 0) + amount(item);
     byDate.set(date, point);
   });
   return [...byDate.values()].sort((left, right) => {
@@ -598,7 +599,8 @@ function statsForQuery(rawQuery: Record<string, unknown>): StatsData {
     tools: toolsFromRows(rows),
     models: modelsFromRows(rows),
     trends: trendsFromRows(rows, range, bounds),
-    heatmap: entityHeatmap(rows),
+    trendCosts: trendsFromRows(rows, range, bounds, (item) => item.cost),
+    ...dailyMaps(rows),
     history: rows,
     machineDistribution: composition(rows, 'machineId'),
     machines: availableMachines,
@@ -1437,6 +1439,18 @@ function entityHeatmap(rows: StatsData['history']) {
     result[date] = (result[date] || 0) + item.inputTokens + item.outputTokens;
     return result;
   }, {});
+}
+
+/** 本机统计的三份逐日数据同键（契约 §2.6）。 */
+function dailyMaps(rows: StatsData['history']) {
+  const heatmapRequests: Record<string, number> = {};
+  const heatmapCost: Record<string, number> = {};
+  for (const item of rows) {
+    const date = localDateKey(new Date(item.timestamp));
+    heatmapRequests[date] = (heatmapRequests[date] || 0) + (item.requests || 1);
+    heatmapCost[date] = Number(((heatmapCost[date] || 0) + item.cost).toFixed(6));
+  }
+  return { heatmap: entityHeatmap(rows), heatmapRequests, heatmapCost };
 }
 
 function entityActivity(rows: StatsData['history']) {

@@ -21,8 +21,12 @@ const backend = vi.hoisted(() => ({
   waiting: [] as Array<{ key: string; resolve: (value: unknown) => void }>,
 }));
 
+// 指标、趋势与热力图收在「更多分析」里；这里要看它们，先当作上次就展开着。
+vi.hoisted(() => { localStorage.setItem('tokenledger.overview.more', 'true'); });
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((command: string, args?: { scope?: unknown; range?: unknown; deviceFilter?: unknown }) => {
+    // 会话列表读失败会自己报错，和这里要看的看板读取无关：让它一直没回。
+    if (command === 'get_local_behavior_analysis') return new Promise(() => {});
     if (command !== 'get_cached_stats') return Promise.reject(new Error(`未模拟的命令：${command}`));
     const key = `${String(args?.scope)}:${String(args?.range)}@${String(args?.deviceFilter ?? 'all_cloud')}`;
     if (backend.ready.has(key)) return Promise.resolve(backend.ready.get(key));
@@ -54,6 +58,8 @@ vi.mock('./TrendPanel', async () => {
     ),
   };
 });
+// 预算卡片读自己的设置，读不到会报自己的错；这里只看看板取数。
+vi.mock('./dashboard/BudgetOverviewCard', () => ({ BudgetOverviewCard: () => null }));
 vi.mock('./MetricsGrid', () => ({
   MetricsGrid: ({ summary, range }: { summary: StatsData['summary']; range: RangeKey }) => (
     <div data-testid="metrics-grid" data-range={range}>{summary.inputTokens}</div>
@@ -162,8 +168,6 @@ function propsFor(stats: StatsData | null, overrides: Partial<Props> = {}): Prop
     quotaProviders: [],
     quotaLoading: false,
     quotaError: '',
-    quotaSyncStatus: { enabled: false, state: 'disabled' },
-    onQuotaSyncNow: vi.fn(),
     unsyncedRecords: 0,
     onScan: vi.fn(),
     onSync: vi.fn(),
@@ -171,9 +175,12 @@ function propsFor(stats: StatsData | null, overrides: Partial<Props> = {}): Prop
     onRetryStats: vi.fn(),
     onRelogin: vi.fn(),
     onViewLocal: vi.fn(),
-    onRefreshQuotas: vi.fn(),
+    onOpenAllowances: vi.fn(),
+    onOpenSessions: vi.fn(),
+    onRangeChange: vi.fn(),
+    onToggleTokenMode: vi.fn(),
+    timezone: 'Asia/Shanghai',
     onOpenQuotaSettings: vi.fn(),
-    onQuotaNotify: vi.fn(),
     refreshCompletedAt: '',
     ...overrides,
   };
@@ -255,7 +262,7 @@ function StatsBackedDashboard({ hookProps = HOOK_PROPS, showTotalTokens = false 
 
 /**
  * 记下每一次插进页面的错误面板与骨架：点击被 act 包住，中间一次渲染即使马上被下一次盖掉，插入也留在记录里
- * （断言只看最终 DOM 会漏掉「闪一下」）。骨架按指标骨架行的插入计数：React 会沿用 .content-stack 根节点，
+ * （断言只看最终 DOM 会漏掉「闪一下」）。骨架按主图骨架的插入计数：React 会沿用 .content-stack 根节点，
  * 只改它的属性，根节点本身不算插入。
  */
 function watchInsertions() {
@@ -266,7 +273,7 @@ function watchInsertions() {
         if (!(node instanceof HTMLElement)) continue;
         const alerts = [node, ...node.querySelectorAll('[role="alert"]')].filter((el) => el.getAttribute('role') === 'alert');
         seen.alerts.push(...alerts.map((el) => el.textContent ?? ''));
-        const skeletonRow = '[aria-label="正在加载指标概览"]';
+        const skeletonRow = '.overview-stage-skeleton';
         seen.skeletons += (node.matches(skeletonRow) ? 1 : 0) + node.querySelectorAll(skeletonRow).length;
       }
     }
@@ -294,8 +301,8 @@ const modelRanking = () => {
     .map((button) => `${button.querySelector('.usage-split-name > span:last-child')?.textContent} ${button.querySelector('.usage-split-value b')?.textContent}`);
 };
 const dashboardRoot = () => document.querySelector('.content-stack');
-/** 页头标题下常驻的 role="status"：持有旧帧时写明新旧两段，其余时候为空。 */
-const heldNotice = () => document.querySelector('.page-heading [role="status"]');
+/** 主数字旁常驻的 role="status"：持有旧帧时写明新旧两段，其余时候为空。 */
+const heldNotice = () => document.querySelector('.dashboard-held-range[role="status"]');
 
 interface HeldExpectation {
   /** 提示里“正在加载”的那一段：与范围控件同一写法。 */
@@ -455,23 +462,22 @@ describe('DashboardTab 切到未缓存的范围（T10.181）', () => {
     expectSkeleton();
   });
 
-  it('持有期间切换 Token 口径：旧帧按新口径重排后继续留着，不走骨架，排行与 KPI 同一口径（T10.200）', () => {
+  it('持有期间切换 Token 口径：旧帧继续留着，不走骨架；口径只管「更多分析」，花在哪的排行不受它影响（T10.200）', () => {
     const view = render(<DashboardTab {...propsFor(CACHED)} />);
     const before = chartInstances();
-    expect(modelRanking()).toEqual(['gpt-5-codex 100.0K', 'claude-sonnet 80.0K']);
+    expect(modelRanking()).toEqual(['gpt-5-codex ≈$2.00', 'claude-sonnet ≈$1.00']);
     view.rerender(<DashboardTab {...propsFor(null, { range: 'week', statsLoading: true })} />);
     expectHeldFrame(before, { loading: '本周', shown: '今日', stats: CACHED });
 
     view.rerender(<DashboardTab {...propsFor(null, { range: 'week', statsLoading: true, showTotalTokens: true })} />);
     expectHeldFrame(before, { loading: '本周', shown: '今日', stats: CACHED });
-    expect(modelRanking()).toEqual(['claude-sonnet 280.0K', 'gpt-5-codex 100.0K']);
-    expect(screen.getByText(/当前显示/)).toHaveTextContent('总计 380.0K Tokens（包含缓存）');
+    expect(modelRanking()).toEqual(['gpt-5-codex ≈$2.00', 'claude-sonnet ≈$1.00']);
     expect(screen.getByRole('region', { name: '当前看板上下文' })).toHaveTextContent('旧范围快照');
 
     // 换回来也一样：还是同一份旧数据，按有效 Token 重排。
     view.rerender(<DashboardTab {...propsFor(null, { range: 'week', statsLoading: true })} />);
     expectHeldFrame(before, { loading: '本周', shown: '今日', stats: CACHED });
-    expect(modelRanking()).toEqual(['gpt-5-codex 100.0K', 'claude-sonnet 80.0K']);
+    expect(modelRanking()).toEqual(['gpt-5-codex ≈$2.00', 'claude-sonnet ≈$1.00']);
   });
 
   it.each([
@@ -486,6 +492,22 @@ describe('DashboardTab 切到未缓存的范围（T10.181）', () => {
 
     view.rerender(<DashboardTab {...propsFor(null, { ...cloud, queryIdentity: nextIdentity, range: 'week', statsLoading: true })} />);
     expectSkeleton();
+  });
+
+  it('换一台设备后起止日期变了，原来选中的几天不会套到新日期上', () => {
+    const from = (first: number): StatsData => ({
+      ...TODAY, trends: Array.from({ length: 10 }, (_, day) => ({ date: `2026-07-${String(first + day).padStart(2, '0')}`, codex: 100, claude: 50 })),
+    });
+    const cloud = (first: number) => propsFor(from(first), { scope: 'cloud', range: 'all' });
+    const view = render(<DashboardTab {...cloud(1)} />);
+    fireEvent.click(within(screen.getByRole('group', { name: '看哪个指标' })).getByRole('button', { name: 'Token' }));
+    const box = document.querySelector('.stage-box')!;
+    fireEvent.keyDown(box, { key: 'ArrowLeft', shiftKey: true });
+    expect(document.querySelector('.stage-chip')).not.toBeNull();
+    view.rerender(<DashboardTab {...cloud(1)} />);
+    expect(document.querySelector('.stage-chip')).not.toBeNull();
+    view.rerender(<DashboardTab {...cloud(6)} />);
+    expect(document.querySelector('.stage-chip')).toBeNull();
   });
 
   it('同一范围下 stats 被清空（如换账户）时也不保留旧帧', () => {
@@ -530,7 +552,7 @@ const waitingKeys = () => backend.waiting.map(({ key }) => key);
 /** 首读与订阅建立后的补偿读取都回来以后再切换；否则补偿读取会晚到并顶掉后面的请求号。 */
 async function settleInitialReads() {
   await waitFor(() => expect(statsReads()).toHaveLength(2));
-  await screen.findByRole('button', { name: '编辑布局' });
+  await screen.findByRole('button', { name: /更多分析/ });
 }
 
 async function resolveWaiting(key: string, stats: StatsData) {
@@ -658,9 +680,9 @@ describe('口径、设备、账户与 Token 口径切换接真实 useStats（T10
     insertions.read();
 
     view.rerender(<StatsBackedDashboard showTotalTokens />);
-    expect(modelRanking()).toEqual(['claude-sonnet 280.0K', 'gpt-5-codex 100.0K']);
+    expect(modelRanking()).toEqual(['gpt-5-codex ≈$2.00', 'claude-sonnet ≈$1.00']);
     view.rerender(<StatsBackedDashboard />);
-    expect(modelRanking()).toEqual(['gpt-5-codex 100.0K', 'claude-sonnet 80.0K']);
+    expect(modelRanking()).toEqual(['gpt-5-codex ≈$2.00', 'claude-sonnet ≈$1.00']);
     expect(chartInstances()).toEqual(before);
     expect(lifecycle.unmounted).toEqual([]);
     expect(statsReads()).toHaveLength(reads);

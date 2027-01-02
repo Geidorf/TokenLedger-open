@@ -2,15 +2,15 @@
 
 [← First-run guide](02-first-run.md) · [Contents](README.md) · Next: [Gateway and routing groups →](04-gateway-routing.md)
 
-The middle of the top bar has five main pages: **Agents, Providers, Gateway, Routing, Usage (用量)**. The first four belong to the model gateway (see [chapter 4](04-gateway-routing.md)). This chapter covers Usage, which has four sub-pages: **Overview, Requests, Sessions and Quota (概览、请求、会话、额度)**.
+The sidebar on the left has **Overview, Quotas, Ledger, Model access and Settings & cloud**. Ledger holds three pages, **Records, Sessions and Reports**; Model access holds Agents, Providers, Gateway and Routing (see [chapter 4](04-gateway-routing.md); it appears once model access is on). Switch between them at the top of the page. This chapter covers Overview, Quotas and Ledger.
 
-On the right of the top bar: cloud status, refresh scan, cloud sync, share report, wallpaper, desktop widget and settings.
+**Search or jump** at the top of the sidebar (Ctrl+K on Windows and Linux, ⌘K on macOS) goes straight to any page or setting, and can also scan, sync or set the wallpaper. The bottom of the sidebar shows how fresh the data is; click it to scan again. Computers that have been connected to the cloud also get a cloud status line.
 
 ## Common controls
 
 - **Time range**: Today, This week, This month, This year, All time, Custom. Today, This week and This month are compared with the **same point** in the previous period: at 14:30 today you are compared with 00:00–14:30 yesterday, not with all of yesterday.
 - **This computer / Cloud total (本地机器 / 云端汇总)**: This computer shows only this computer's ledger. Cloud total adds up every synced device and needs [cloud sync](06-cloud-mobile.md).
-- **Effective / Including cache (概览有效 / 概览含缓存)**: whether the headline numbers include cache. Effective tokens is the default.
+- **Effective / Including cache (概览有效 / 概览含缓存)**, under More analysis: whether the metric cards include cache. Effective tokens is the default.
 - **Theme**: Auto (follows the system), Light, Dark.
 
 ## Overview
@@ -19,16 +19,19 @@ On the right of the top bar: cloud status, refresh scan, cloud sync, share repor
 
 From top to bottom:
 
-1. **One-line summary**: how much you used today, the change against the same point last period, the tool with the biggest share and the cache reuse rate.
-2. **Metric cards**: effective tokens (split into input and output), estimated cost, record count (with tokens per record) and cache reads, each with its change against last period.
-3. **Quota at a glance**: the tightest quota windows, sorted by what is left. "View all quota" opens the Quota sub-page.
-4. **Trend**: effective tokens and estimated cost over time, as a token view, cost view or both. The dashed line is the same point in the previous period. The Today view adds the hourly average and the unit cost (cost per million tokens).
-5. **Usage split**: split by Agent, Model, Device or Account, measured in tokens, records or cost. Picking an item narrows the heatmap and lists below. The Account split only covers requests that went through the model gateway.
-6. **Year heatmap**: one cell per day; darker means more usage. Click a day to drill into that day's records.
+1. **Main chart**: one big number (estimated cost; switch it to effective tokens or records), how it compares with the same point last period, and a bar chart of the period. The short line on each bar is the same position in the previous period.
+   - **Drag across the chart** and the number and the lists below cover only that stretch. Drag either edge to adjust it, click outside to clear it.
+   - **Click a day** to zoom into it; the back button at the top left returns to where you were. The arrows beside the time range move one period back or forward.
+2. **Where it goes**: split by Agent or model, and by device or account when there is data for it (accounts only cover requests that went through the model gateway). Click a row to look at that item alone; click again to go back. The button at the end of a row opens its own dashboard.
+3. **How long quotas will last**: the tightest quota windows. "Sources" picks which ones show, "All" opens the Quotas page.
+4. **Most expensive sessions**: open one to see its details.
+5. **More analysis**: closed by default. It holds the metric cards, trend and forecast, usage anomalies, budgets, cache and cost efficiency, time-of-day patterns, and the year heatmap for This year and All time. The app remembers whether you left it open.
 
-Click any tool or model name to open its **own dashboard**: trend, composition, devices, activity and matching records.
+When usage looks unusual or a budget is nearly spent, one extra line appears near the chart and takes you to the details.
 
-"Adjust display (调整显示)" hides or reorders the Overview sections. The share button in the top bar makes a "usage report" image or HTML summary you can send to someone; you get a preview first and can hide amounts.
+A tool or model's **own dashboard** has its trend, composition, devices, activity and matching records.
+
+"Share report" at the right of the time range row makes a "usage report" image or HTML summary you can send to someone; you get a preview first and can hide amounts.
 
 The same page in the dark theme:
 

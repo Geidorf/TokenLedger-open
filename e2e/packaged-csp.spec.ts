@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, openPage, test } from './fixtures';
+import { expandOverview, expect, openPage, test } from './fixtures';
 
 /**
  * 正式版的样式策略。
@@ -34,9 +34,24 @@ test.describe('正式版的样式策略下', () => {
     await expect(report.locator('.day-bars rect').first()).toHaveCSS('fill', 'rgb(79, 70, 229)');
   });
 
+  test('概览主图换时间段、读数都不靠内联样式', async ({ page }) => {
+    await openPage(page, 'dashboard');
+    await expect(page.getByTestId('overview-total')).toBeVisible();
+    // 开发服务器把懒加载组件的样式表写成 <style>（正式版是 <link>），等它们到齐再加策略。
+    await page.waitForLoadState('networkidle');
+    await applyPackagedStylePolicy(page);
+    await page.locator('[data-range-control]').getByRole('button').nth(2).click();
+    await expect(page.locator('.period-stepper')).toContainText(/2026年7月|July 2026/);
+    const plot = page.locator('.stage-plot');
+    await plot.hover({ position: { x: 100, y: 90 } });
+    await expect(page.locator('.stage-tip')).toHaveCSS('opacity', '1');
+    await expect(page.locator('.stage-tip')).not.toHaveCSS('transform', 'none');
+  });
+
   for (const width of [1280, 640]) {
     test(`概览趋势图的悬浮提示名字与数值分开，不超出图表（宽 ${width}）`, async ({ page }) => {
       await page.setViewportSize({ width, height: 860 });
+      await expandOverview(page);
       await openPage(page, 'dashboard');
       const chart = page.locator('[role="img"]:has(canvas)').first();
       await chart.scrollIntoViewIfNeeded();

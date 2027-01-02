@@ -8,7 +8,7 @@ test.describe('数据范围：云端汇总', () => {
   test('未登录时不跳页，就地说明并给出去云端账户的按钮', async ({ page, ipc }) => {
     await ipc.override('get_cloud_status', { value: { configured: true, authenticated: false, email: '', userId: '' } });
     await openPage(page, 'dashboard');
-    await expect(page.locator('.metric-card').first()).toBeVisible();
+    await expect(page.getByTestId('overview-total')).toBeVisible();
     const scope = page.getByRole('group', { name: '数据范围' });
     await scope.getByRole('button', { name: '云端汇总' }).click();
 

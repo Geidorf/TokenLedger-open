@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { builtInIpc, expect, openPage, reloadSettled, test, type IpcFixture } from './fixtures';
+import { builtInIpc, expandOverview, expect, openPage, reloadSettled, test, type IpcFixture } from './fixtures';
 
 // 用量分析今晚新增的两处：拆分的「账号」维度（按网关供应商汇总本机用量）与
 // 请求展开行的「Context 构成」。devMockTauri 默认不带账号与构成，这里在内置回包上补字段。
@@ -18,6 +18,7 @@ const yearButton = (page: Page) => page.locator('main').getByRole('button', { na
  * 补上两个账号后重新加载。统计回包的 meta 必须与当前筛选一致，所以按范围取。
  */
 async function withAccounts(page: Page, ipc: IpcFixture) {
+  await expandOverview(page);
   await openPage(page, 'dashboard');
   await yearButton(page).click();
   await expect.poll(async () => (await ipc.calls('get_cached_stats')).some(call => (call.args as { range?: string }).range === 'year')).toBe(true);
@@ -34,12 +35,12 @@ async function withAccounts(page: Page, ipc: IpcFixture) {
 test.describe('用量拆分：账号维度', () => {
   test.use({ viewport: { width: 1280, height: 860 } });
 
-  test('没有网关记录时账号维度不占分段位，在说明行交代原因', async ({ page }) => {
+  test('没有网关记录时不出现账号维度', async ({ page }) => {
     await openPage(page, 'dashboard');
     const split = page.locator('section.usage-split');
     const dimGroup = split.getByRole('group', { name: '拆分维度' });
+    await expect(dimGroup.getByRole('button', { name: '模型' })).toBeVisible();
     await expect(dimGroup.getByRole('button', { name: '账号' })).toHaveCount(0);
-    await expect(split.getByText(/账号来自网关供应商/)).toBeVisible();
   });
 
   test('有账号时按账号拆分，三项指标都可选，选中后只看该账号', async ({ page, ipc }) => {
@@ -48,18 +49,19 @@ test.describe('用量拆分：账号维度', () => {
     await split.scrollIntoViewIfNeeded();
     await split.getByRole('group', { name: '拆分维度' }).getByRole('button', { name: '账号' }).click();
     await expect(split.getByText('账号即网关供应商，只含经网关转发与导入的记录')).toBeVisible();
-    const metrics = split.getByRole('group', { name: '拆分指标' });
+    const metrics = page.getByRole('group', { name: '看哪个指标' });
     for (const label of ['记录数', '费用']) await expect(metrics.getByRole('button', { name: label })).toBeEnabled();
 
     const picks = split.locator('.usage-split-pick');
     await expect(picks).toHaveCount(2);
-    // 默认按 Token 降序：deepseek-main（12 万）在 openai-team（5 万）之前。
+    // 按 Token 降序：deepseek-main（12 万）在 openai-team（5 万）之前。
+    await metrics.getByRole('button', { name: 'Token' }).click();
     await expect(picks.first()).toContainText('deepseek-main');
     await metrics.getByRole('button', { name: '费用' }).click();
     await expect(picks.first()).toContainText('openai-team');
 
     await picks.filter({ hasText: 'deepseek-main' }).click();
-    await expect(split.getByRole('status')).toContainText('只看账号 deepseek-main');
+    await expect(page.getByRole('button', { name: '去掉：deepseek-main' })).toBeVisible();
     // 热力图跟随拆分里选中的账号。
     await expect(page.getByText(/^deepseek-main · /).first()).toBeVisible();
     // 账号不与 Agent、模型交叉：切到 Agent 维度时照常列出全部 Agent 并说明。
@@ -79,7 +81,7 @@ test.describe('用量明细：按账号筛选', () => {
     await split.scrollIntoViewIfNeeded();
     await split.getByRole('group', { name: '拆分维度' }).getByRole('button', { name: '账号' }).click();
     await split.locator('.usage-split-pick').filter({ hasText: 'deepseek-main' }).click();
-    await expect(split.getByRole('status')).toContainText('只看账号 deepseek-main');
+    await expect(page.getByRole('button', { name: '去掉：deepseek-main' })).toBeVisible();
 
     await page.getByRole('button', { name: /2026-07-14.*点击查看当日明细/ }).click();
     const chips = page.getByRole('group', { name: '账号筛选' });

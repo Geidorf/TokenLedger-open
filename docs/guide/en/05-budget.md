@@ -32,7 +32,7 @@ Notifications only name the scope, the period and the percentage, such as "Month
 
 ## Period reports and webhook delivery
 
-To send weekly or monthly report reminders to a chat, select a report under **Usage › Reports** and enable its reminder. Then open **Settings › Budget alerts › Send to chat and webhooks**, turn on delivery, add or edit a destination, select **Weekly and monthly reports**, and enable that destination. If both report reminders are off, the delivery settings show that the source is off.
+To send weekly or monthly report reminders to a chat, select a report under **Ledger › Reports** and enable its reminder. Then open **Settings › Budget alerts › Send to chat and webhooks**, turn on delivery, add or edit a destination, select **Weekly and monthly reports**, and enable that destination. If both report reminders are off, the delivery settings show that the source is off.
 
 Messages contain only the period and the effective-token percentage change when it can be calculated. They do not include costs, accounts, or paths. Each completed period is sent at most once, and enabling reminders does not send historical reports. The desktop app must remain running. Enabled webhook delivery can continue when system notifications are unavailable or fail.
 

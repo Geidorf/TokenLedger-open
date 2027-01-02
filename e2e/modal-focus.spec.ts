@@ -20,7 +20,7 @@ interface DialogCase {
 const CASES: DialogCase[] = [
   {
     name: '专属看板', hash: 'dashboard', close: '关闭专属看板',
-    opener: async (page) => page.locator('.usage-summary').getByRole('button', { name: /Codex.*专属看板/ }),
+    opener: async (page) => page.locator('.usage-split').getByRole('button', { name: /Codex.*专属看板/ }),
     overlay: '.modal-overlay', surface: '.entity-dashboard-modal',
   },
   {
@@ -30,11 +30,7 @@ const CASES: DialogCase[] = [
   },
   {
     name: '额度来源显示', hash: 'dashboard', close: '关闭额度来源显示',
-    // 入口在「编辑布局」的工具条里（卡片管理只留编辑布局一个入口）。
-    opener: async (page) => {
-      await page.getByRole('button', { name: '编辑布局' }).click();
-      return page.getByRole('button', { name: '额度来源…' });
-    },
+    opener: async (page) => page.getByRole('button', { name: '选来源' }),
     overlay: '.modal-overlay', surface: '.dashboard-preferences-dialog',
   },
   {

@@ -9,16 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Usage › Reports has a yearly report: a year in review with monthly bars, the whole-year calendar, active days, the longest streak and the top agents, models and sessions, compared with the year before. It opens on last year in January and on this year afterwards, exports to HTML and PDF, and shares through the existing five poster designs, titled with the year.
+- Search or jump (Ctrl+K, ⌘K on macOS): type a few letters to open any page or settings section, or to scan, sync or set the wallpaper.
+- The Overview chart can be used directly: drag to look at one stretch of time, click a day to zoom in and go back, click an Agent or model to see only its usage, and step to the previous or next period. All of it works from the keyboard.
+- Ledger › Reports has a yearly report: a year in review with monthly bars, the whole-year calendar, active days, the longest streak and the top agents, models and sessions, compared with the year before. It opens on last year in January and on this year afterwards, exports to HTML and PDF, and shares through the existing five poster designs, titled with the year.
 - The Gateway page ranks how fast each model has answered over the last seven days, by output speed or by the wait for the first token. It reads only the gateway's own local records.
-
 - An account budget can now steer routing. With "Use other accounts first once over" on, routing groups move that account to the end when its budget for the day, week or month is used up, and bring it back in the next period. It stays available as a last resort, so a budget never makes a request fail. Off by default.
 - DeepSeek's off-peak discount is now part of the estimate: nights, weekends and Chinese public holidays count at half the peak price, for V4-Pro and V4.1-Flash records from 17 August 2026 (Beijing time). Settings › Model prices marks these models. A price you typed yourself applies all day, as before, and amounts already stored do not change.
 
 ### Changed
 
+- Navigation is back in a sidebar: Overview, Quotas, Ledger (Records, Sessions, Reports), Model access and Settings & cloud. Narrow windows show icons only; phone-width windows move it to the bottom. Existing page links keep working.
+- Overview now leads with one number, one comparison and one chart, followed by where the usage went, how long quotas will last and the most expensive sessions. Everything else is under More analysis, closed by default.
 - The built-in price table now covers Claude Opus 5.6, Sonnet 5.6 and Fable 5.2, GPT-6.3 Astra, Gemini 4 Argon, GLM-5.3 and 5.4, Kimi K3.1 Pro, MiniMax M4 and M3.1 Flash, Qwen4 Max and Qwen3.8. Until now these were estimated with a generic rate. Gemini 4 Carbon (from 1 December 2026) and Gemini 3.6, 3.7 and 3.8 Flash (from 1 January 2027) move to their regular prices; earlier usage keeps the introductory price.
 - New app logo: two streams merging into a letter T, white on near-black. It replaces the blue icon on the desktop app, tray, favicon, Android launcher, Quick Settings tile, notifications and share images; inside the app the mark now uses the text colour instead of the accent colour.
+
+### Removed
+
+- Edit layout on Overview. The order is now fixed, and saved card orders, hidden cards and named layouts no longer apply. Choosing which quota sources show is still available from the quota card.
 
 ### Fixed
 

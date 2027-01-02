@@ -106,11 +106,6 @@
     flex-wrap: nowrap;
   }
 
-  .app-shell .app-header[data-surface='usage'][data-update-notice] .usage-subnav {
-    flex: none;
-    flex-wrap: nowrap;
-  }
-
   .app-shell .app-header[data-surface='usage'][data-update-notice] .toolbar-health {
     min-width: 0;
     height: 1.3em;

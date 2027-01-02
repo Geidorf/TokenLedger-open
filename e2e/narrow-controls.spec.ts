@@ -5,17 +5,17 @@ for (const width of [340, 420, 1280]) {
     const en = language === 'en';
     test(`窄窗口关键文字按钮不截断：${language}/${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 880 });
-      // 一级分段只在「模型接入」打开时出现；这里看的是分段最挤的状态。
+      // 「接入」只在「模型接入」打开时出现；这里看的是入口最多的状态。
       await presetModelAccess(page, true);
       await openPage(page, 'dashboard', `?lang=${language}`);
       const primary = page.getByRole('navigation', { name: en ? 'Main pages' : '主要页面导航' });
-      const usage = page.getByRole('navigation', { name: en ? 'Usage pages' : '用量子页' });
+      const pages = page.getByRole('navigation', { name: en ? 'Ledger pages' : '账目子页' });
       const range = page.locator('[data-range-control]');
       // Enumerating visible buttons alone cannot catch a missing navigation item.
-      for (const label of [en ? 'Routing' : '路由', en ? 'Usage' : '用量']) {
+      for (const label of en ? ['Model access', 'Ledger'] : ['接入', '账目']) {
         await expectLabelFits(primary.getByRole('button', { name: label, exact: true }));
       }
-      for (const group of [primary, usage, range]) {
+      for (const group of [primary, range]) {
         for (const button of await group.getByRole('button').all()) await expectLabelFits(button);
       }
       const custom = range.getByRole('button', { name: en ? 'Custom date range' : '自定义日期范围' });
@@ -23,7 +23,9 @@ for (const width of [340, 420, 1280]) {
       await custom.click();
       await expect(page.getByRole('dialog', { name: en ? 'Custom date range' : '自定义日期范围' })).toBeVisible();
       await page.keyboard.press('Escape');
-      const reports = usage.getByRole('button', { name: en ? 'Reports' : '报告', exact: true });
+      await primary.getByRole('button', { name: en ? 'Ledger' : '账目', exact: true }).click();
+      for (const button of await pages.getByRole('button').all()) await expectLabelFits(button);
+      const reports = pages.getByRole('button', { name: en ? 'Reports' : '报告', exact: true });
       await reports.click();
       await expect(reports).toHaveAttribute('aria-current', 'page');
       await expectNoHorizontalOverflow(page);
@@ -87,11 +89,9 @@ test.describe('640×520 窗口', () => {
       await openPage(page, 'dashboard', `?lang=${language}`);
       const header = page.locator('header.app-header');
       const content = page.locator('#main-content');
-      const usage = page.getByRole('navigation', { name: en ? 'Usage pages' : '用量子页' });
       // 一行：页头不高于一个 44px 控件加上下留白；内容区从窗口上半部开始。
       expect((await header.boundingBox())!.height).toBeLessThanOrEqual(60);
       expect((await content.boundingBox())!.y).toBeLessThan(520 / 2);
-      for (const button of await usage.getByRole('button').all()) await expectLabelFits(button);
 
       const scope = page.getByRole('group', { name: en ? 'Data scope' : '数据范围', exact: true });
       await expect(scope).toBeHidden();

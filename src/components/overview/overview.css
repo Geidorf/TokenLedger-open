@@ -1,0 +1,573 @@
+/* 概览：一个数字、一张图在最上面，下面是花在哪与额度，再往下是会话，其余收在「更多分析」。
+   颜色只给数据；界面本身是墨色与灰阶。 */
+.stage {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-panel);
+  padding: 18px 20px 14px;
+  box-shadow: var(--shadow-card);
+}
+
+.stage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.stage-lead {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.stage-context {
+  display: flex;
+  min-height: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--type-body);
+  font-weight: var(--weight-label);
+}
+
+.stage-back,
+.stage-chip,
+.stage-zoom {
+  position: relative;
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--shell-hover);
+  padding: 0 10px;
+  color: var(--color-text-primary);
+  font-size: var(--type-support);
+  font-weight: var(--weight-label);
+  animation: tl-enter-fade var(--motion-pop) var(--ease-out-quart) backwards;
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
+}
+
+/* 看着矮，点击区仍是 44px。 */
+.stage-back::before,
+.stage-chip::before,
+.stage-zoom::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+
+.stage-back:hover,
+.stage-chip:hover,
+.stage-zoom:hover {
+  background: var(--shell-press);
+}
+
+/* 条子说的是现在看什么，这一个是下一步能做什么，所以反着来。 */
+.stage-zoom {
+  background: var(--color-text-primary);
+  color: var(--color-bg-panel);
+}
+
+.stage-zoom:hover {
+  background: var(--color-text-secondary);
+}
+
+.stage-back {
+  padding-left: 5px;
+}
+
+.stage-back svg,
+.stage-chip > svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 平时是空的，只在换时间段慢了才说话，排在最后不占位。 */
+.stage-context > .dashboard-held-range.dashboard-held-range {
+  order: 0;
+  flex: none;
+  min-height: 0;
+  margin: 0;
+}
+
+.stage-number {
+  margin: 2px 0 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  font-size: clamp(38px, 5.2vw, 60px);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  white-space: nowrap;
+}
+
+.stage-sentence {
+  display: flex;
+  min-height: 22px;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin: 4px 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--type-body);
+}
+
+.stage-sentence b {
+  color: var(--color-text-primary);
+  font-weight: var(--weight-label);
+}
+
+.stage-box {
+  position: relative;
+  height: 292px;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.stage-box[data-grab="edge"] {
+  cursor: ew-resize;
+}
+
+.stage-box[data-grab="whole"] {
+  cursor: grab;
+}
+
+.stage-box[data-grab="moving"] {
+  cursor: grabbing;
+}
+
+.stage-box:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 4px;
+}
+
+.stage-plot,
+.stage-plot > svg {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-plot > svg {
+  display: block;
+}
+
+/* 换时间段：旧的一段和新的一段按真实位置一起放大、收拢或推过去。 */
+.stage-layer {
+  transform-origin: 0 0;
+  transition:
+    transform var(--motion-modal) var(--ease-out-expo),
+    opacity var(--motion-modal) var(--ease-out-quart);
+}
+
+.stage-layer rect {
+  transition: opacity var(--motion-hover) var(--ease-out-quart);
+}
+
+.stage-grid line {
+  stroke: var(--chart-grid);
+}
+
+.stage-grid text {
+  fill: var(--chart-axis);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-previous {
+  fill: var(--color-text-primary);
+  opacity: 0.5;
+}
+
+.stage-marks > * {
+  opacity: 0;
+  transition: opacity var(--motion-hover) var(--ease-out-quart);
+}
+
+.stage-marks > .is-on {
+  opacity: 1;
+}
+
+.stage-hover {
+  fill: var(--color-text-primary);
+}
+
+.stage-marks > .stage-hover.is-on {
+  opacity: 0.06;
+}
+
+.stage-now {
+  stroke: var(--color-text-primary);
+}
+
+.stage-now-dot,
+.stage-edge rect {
+  fill: var(--color-text-primary);
+}
+
+.stage-edge line {
+  stroke: var(--color-text-primary);
+  stroke-width: 2;
+}
+
+.stage-veil {
+  fill: var(--color-bg-panel);
+}
+
+.stage-marks > .stage-veil.is-on {
+  opacity: 0.74;
+}
+
+.stage-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  height: 30px;
+  align-items: center;
+  gap: 9px;
+  border-radius: 8px;
+  background: var(--color-text-primary);
+  padding: 0 11px;
+  color: var(--color-bg-panel);
+  font-size: var(--type-support);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  transition:
+    opacity var(--motion-hover) var(--ease-out-quart),
+    transform var(--motion-hover) var(--ease-out-quart);
+}
+
+.stage-tip[data-on] {
+  opacity: 1;
+}
+
+.stage-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  margin: 0;
+  place-items: center;
+  color: var(--color-text-tertiary);
+  font-size: var(--type-body);
+  text-align: center;
+}
+
+.stage-foot {
+  display: flex;
+  min-height: 20px;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+}
+
+.stage-hint {
+  margin-left: auto;
+}
+
+.stage-key {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+
+.stage-key.is-previous {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-text-primary);
+  opacity: 0.5;
+  vertical-align: middle;
+}
+
+.stage-note {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--type-support);
+}
+
+.overview-stage-skeleton {
+  height: 470px;
+}
+
+.overview-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.overview-pair > :only-child {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1080px) {
+  .overview-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 三张列表卡同一种标题行。 */
+.overview-card-head {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.overview-card-head > h2,
+.usage-split-head .panel-title,
+.quota-highlights-heading > h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--weight-title);
+}
+
+/* 有颜色的横条就是图例；别的项退后，不消失。 */
+.usage-split-row {
+  transition: opacity var(--motion-hover) var(--ease-out-quart);
+}
+
+.usage-split-row[data-dimmed] {
+  opacity: 0.5;
+}
+
+.usage-split-row[data-dimmed]:hover,
+.usage-split-row[data-dimmed]:focus-within {
+  opacity: 1;
+}
+
+.top-sessions-anchor {
+  min-height: 1px;
+}
+
+.top-sessions-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--type-body);
+}
+
+.top-sessions-list {
+  display: grid;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.top-sessions-list button {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  grid-template-columns: minmax(110px, 1fr) minmax(90px, auto) minmax(90px, 1.3fr) 80px 90px;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  padding: 0 8px;
+  color: var(--color-text-tertiary);
+  font-size: var(--type-support);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
+}
+
+.top-sessions-list button:hover {
+  background: var(--shell-hover);
+}
+
+.top-sessions-list button:active {
+  background: var(--shell-press);
+}
+
+.top-sessions-list button:focus-visible {
+  outline-offset: -2px;
+}
+
+.top-sessions-tool {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-primary);
+  font-size: var(--type-body);
+  font-weight: var(--weight-label);
+}
+
+.top-sessions-tool > span:last-child,
+.top-sessions-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-sessions-tokens,
+.top-sessions-list b {
+  text-align: right;
+}
+
+.top-sessions-list b {
+  color: var(--color-text-primary);
+  font-size: var(--type-body);
+  font-weight: var(--weight-label);
+}
+
+@media (max-width: 760px) {
+  .stage {
+    padding: 14px 14px 12px;
+  }
+
+  .stage-box {
+    height: 240px;
+  }
+
+  .top-sessions-list button {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .top-sessions-model,
+  .top-sessions-tokens {
+    display: none;
+  }
+}
+
+.overview-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: var(--radius-card);
+  background: var(--shell-hover);
+  padding: 2px 6px 2px 16px;
+  color: var(--color-text-secondary);
+  font-size: var(--type-support);
+}
+
+.overview-more-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  padding: 0 12px;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--weight-title);
+  text-align: left;
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
+}
+
+.overview-more-toggle:hover {
+  background: var(--shell-hover);
+}
+
+.overview-more-toggle > span {
+  flex: none;
+}
+
+.overview-more-toggle small {
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--type-support);
+  font-weight: var(--weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-more-body {
+  display: grid;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.overview-more-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 卡片里的图表按卡片自己的宽度收栏（见 dashboard/Overview.css）。 */
+.overview-card {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  container: layout-card / inline-size;
+}
+
+.overview-card:focus {
+  outline: none;
+}
+
+/* 前后一段 */
+.period-stepper {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-secondary);
+  font-size: var(--type-control);
+  font-variant-numeric: tabular-nums;
+}
+
+.period-stepper > span {
+  min-width: 108px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.period-stepper > button {
+  display: grid;
+  width: 40px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--shell-control-fg);
+  transition:
+    background-color var(--motion-hover) var(--ease-out-quart),
+    opacity var(--motion-hover) var(--ease-out-quart);
+}
+
+.period-stepper > button:hover:not(:disabled) {
+  background: var(--shell-hover);
+  color: var(--color-text-primary);
+}
+
+.period-stepper > button:active:not(:disabled) {
+  background: var(--shell-press);
+}
+
+.period-stepper > button:disabled {
+  opacity: 0.35;
+}
+
+.period-stepper svg {
+  width: 17px;
+  height: 17px;
+}
+
+@media (forced-colors: active) {
+  .stage-layer rect {
+    forced-color-adjust: none;
+  }
+}

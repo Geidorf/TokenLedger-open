@@ -20,8 +20,6 @@
 }
 
 /* One track for every segmented switch: the bars, page controls, model pages. */
-.topbar-nav::after,
-.usage-subnav::after,
 .segmented::after,
 .app-shell .mw-seg::after {
   content: "";
@@ -65,45 +63,6 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-}
-
-/* The one-line conclusion reads as a note, the estimate as a quiet
-   figure at the head's right. */
-.usage-summary {
-  padding: 0 2px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.usage-summary::before {
-  display: none;
-}
-
-.usage-summary .usage-conclusion {
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-sm);
-}
-
-.usage-summary .usage-conclusion b {
-  color: var(--color-text-secondary);
-  font-weight: var(--weight-label);
-}
-
-.usage-cost {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-sm);
-}
-
-.usage-cost b {
-  color: var(--color-text-primary);
-  font-size: 17px;
-  font-weight: var(--weight-title);
-  letter-spacing: -0.01em;
 }
 
 /* Cards are still: no lift or glow on hover, one hairline edge. */
@@ -155,8 +114,6 @@
 }
 
 @media (forced-colors: active) {
-  .topbar-nav::after,
-  .usage-subnav::after,
   .segmented::after,
   .app-shell .mw-seg::after {
     border: 1px solid ButtonText;
@@ -236,20 +193,6 @@
    A card is headed by its words alone: no tinted icon tile. */
 .panel-icon {
   display: none;
-}
-
-/* The page's own refresh is a quiet text button, not a raised one: the bar
-   already carries the primary scan. */
-.dashboard-refresh-status .secondary-inline {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  color: var(--shell-control-fg);
-}
-
-.dashboard-refresh-status .secondary-inline:hover:not(:disabled) {
-  background: var(--shell-hover);
-  color: var(--color-text-primary);
 }
 
 /* Sessions and Requests summaries take the same strip: one card, hairline

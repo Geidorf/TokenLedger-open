@@ -1,9 +1,10 @@
-import { expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
+import { expandOverview, expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
 // 概览 › 消费洞察 › 用量异常：只在本机范围出现，卡片说明何时、多少、与平时比；
 // 通知开关默认关，开启后保存到后端。
 test.describe('概览：用量异常', () => {
   test('显示异常卡片、规则说明，并能开启系统通知', async ({ page, ipc }) => {
+    await expandOverview(page);
     await openPage(page, 'dashboard');
     const panel = page.locator('.usage-anomaly-panel');
     await panel.scrollIntoViewIfNeeded();
@@ -23,6 +24,7 @@ test.describe('概览：用量异常', () => {
 
   test('窄窗不横向滚动', async ({ page }) => {
     await page.setViewportSize({ width: 420, height: 900 });
+    await expandOverview(page);
     await openPage(page, 'dashboard');
     await page.locator('.usage-anomaly-panel').scrollIntoViewIfNeeded();
     await expect(page.locator('.usage-anomaly-card').first()).toBeVisible();

@@ -170,7 +170,7 @@ describe('顶栏里的新版本提示', () => {
       onCloudScope={() => {}}
       themeMode="auto"
       onThemeChange={() => {}}
-      dataStatus={{ loading: false, stale: false, lastRefreshedAt: null, unsyncedRecords: 0, cloudCapabilityVerified: false, cloudFirstSyncCompleted: false }}
+      onTabChange={() => {}}
     />
   );
 

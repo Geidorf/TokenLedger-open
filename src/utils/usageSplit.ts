@@ -192,9 +192,11 @@ export function splitUsage(stats: StatsData, dimension: SplitDimension, metric: 
   return finish(dimension === 'agent' ? agentRows(stats, withCache) : modelRows(stats, withCache), metric, ALL_METRICS, false, costTotal);
 }
 
-/** 拆分面板实际显示的指标：所选指标在当前维度与焦点下不可得时为 Token（与面板同一判断）。 */
-export function effectiveSplitMetric(stats: StatsData, dimension: SplitDimension, metric: SplitMetric, focus: SplitFocus | null, withCache = false): SplitMetric {
-  return splitUsage(stats, dimension, metric, focus, withCache).metrics.includes(metric) ? metric : 'tokens';
+/** 焦点项自己的指标。拆分列表不列零值行，所以直接读它：是零就是零，不可得才是 null。 */
+export function focusMetric(stats: StatsData, { dimension, id }: SplitFocus, metric: SplitMetric): number | null {
+  const rows = { agent: agentRows, model: modelRows, device: deviceRows, account: accountRows }[dimension](stats, false);
+  const row = rows.find((item) => item.id === id);
+  return row ? metricValue(row, metric) : null;
 }
 
 interface HeatmapSource {

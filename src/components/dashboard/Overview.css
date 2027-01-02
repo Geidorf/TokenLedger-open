@@ -8,32 +8,8 @@
   min-width: 0;
 }
 .dashboard-stack > .page-heading:empty { min-height: 44px; }
-.dashboard-stack .dashboard-refresh-status { gap: 4px; }
-.dashboard-stack .dashboard-layout-switcher { flex-wrap: wrap; max-width: 100%; }
-.dashboard-stack .dashboard-layout-switcher button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.dashboard-stack .dashboard-layout-switcher [aria-checked='true'] { font-weight: var(--weight-title); }
-.dashboard-stack .dashboard-layout-grid { gap: 14px; }
-.dashboard-stack .dashboard-layout[data-editing] .dashboard-layout-grid { row-gap: var(--space-6); }
-.dashboard-stack .dashboard-layout-toolbar button,
-.dashboard-stack .dashboard-layout-card-bar button {
-  min-height: 44px;
-  min-width: 44px;
-}
-.dashboard-stack .overview-card-position {
-  color: var(--color-text-tertiary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.dashboard-stack .dashboard-layout-handle[aria-pressed='true'] .overview-card-position { color: inherit; }
-@container layout-card (max-width: 460px) {
-  .dashboard-stack .dashboard-layout-card-bar { flex-wrap: wrap; }
-  .dashboard-stack .dashboard-layout-handle { flex-basis: 100%; }
-  .dashboard-stack .dashboard-layout-visibility { margin-inline-start: auto; }
-}
 @media (max-width: 760px) {
   .dashboard-stack > .page-heading:empty { min-height: 92px; }
-  .dashboard-stack .dashboard-refresh-status { justify-content: flex-start; }
-  .dashboard-stack .dashboard-refresh-status button { padding-inline: 8px; }
 }
 
 /* 名称和同期变化在同一视线，数值独占一行。仅主指标带强调底。 */
@@ -158,12 +134,9 @@
 }
 
 /* 紧张额度优先看。取消卡中卡，窗口与重置时间同排，不折叠过期警示。 */
-.dashboard-stack .quota-highlights { padding: 0 var(--space-5) 13px; }
-.dashboard-stack .quota-highlights-heading strong,
 .dashboard-stack .quota-highlight .quota-highlight-provider { font-size: 13px; color: var(--color-text-primary); }
-.dashboard-stack .quota-highlights-items { gap: 12px 28px; }
 .dashboard-stack .quota-highlight {
-  padding: 0;
+  padding: 8px 0;
   gap: 6px 10px;
   border: 0;
   background: transparent;
@@ -175,21 +148,6 @@
 .dashboard-stack .quota-highlight-title > :last-child { grid-area: 3 / 1; }
 .dashboard-stack .quota-highlight-reset { grid-area: 3 / 2; text-align: end; }
 .dashboard-stack .quota-highlight[data-level='stale'] .quota-highlight-reset { color: var(--color-warning-text); }
-@container layout-card (min-width: 851px) {
-  .dashboard-stack .quota-highlight + .quota-highlight { position: relative; }
-  .dashboard-stack .quota-highlight + .quota-highlight::before {
-    content: "";
-    position: absolute;
-    inset-block: 3px;
-    inset-inline-start: -14px;
-    width: 1px;
-    background: var(--color-border-faint);
-  }
-}
-@container layout-card (max-width: 850px) {
-  .dashboard-stack .quota-highlights-items { grid-template-columns: minmax(0, 1fr); }
-  .dashboard-stack .quota-highlights-heading { flex-wrap: wrap; gap: 0 8px; padding-top: 6px; }
-}
 
 /* 半宽布局按卡片实际宽度换行，避免 1200 窗口明明有空间还把图表挤出首屏。 */
 .dashboard-stack .comparison-trend-panel { padding: 16px var(--space-5); scroll-margin-top: 12px; }
@@ -236,11 +194,8 @@
 }
 /* 短桌面把图例和标题放到同一行，保留完整坐标轴与触控面积。 */
 @media (max-height: 855px) {
-  .dashboard-stack .dashboard-layout-grid { gap: 12px; }
   @container layout-card (min-width: 1080px) {
     .dashboard-stack .metrics-grid > .metric-card { padding-block: 10px 9px; }
-    .dashboard-stack .quota-highlights { padding-bottom: 9px; }
-    .dashboard-stack .quota-highlight { row-gap: 4px; }
     .dashboard-stack .comparison-trend-panel[data-comparison] {
       /* 第三列只在视角切换比读数列宽时才撑开（英文三枚按钮约 360px）：切换不再压到图例上，
          图例放不下时在自己的列里换行。 */
@@ -272,25 +227,12 @@
 @container layout-card (max-width: 525px) {
   .dashboard-stack .comparison-trend-panel { padding-inline: 12px; }
 }
-
-/* 左边处理布局和导航，右边处理数据；过期/失败或切换中的状态始终在刷新旁。 */
-.dashboard-stack .dashboard-view-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 6px;
-  min-width: 0;
-  max-width: 100%;
-}
-.dashboard-view-actions .ghost-inline { min-height: 44px; padding-inline: 9px; }
 /* 换时间段的说明占「数据来源」旁边的空位，出现与消失都不挪动它。 */
 .dashboard-held-range { flex: 1; align-self: center; min-width: 0; }
 .dashboard-held-range .page-subtitle { margin: 0; line-height: 1.35; }
 @media (min-width: 761px) {
   .dashboard-stack .dashboard-held-range { order: -1; text-align: end; }
 }
-.dashboard-stack .dashboard-refresh-status { width: auto; }
-.dashboard-stack .dashboard-refresh-status button { min-height: 44px; white-space: nowrap; }
 .dashboard-stack .dashboard-context-bar {
   margin-inline-start: auto;
   align-self: center;
@@ -301,64 +243,8 @@
 .dashboard-stack .dashboard-context-bar .info-tip-button { min-width: 44px; min-height: 44px; margin: 0 -11px; }
 /* 按钮已占足 44px，不再让原来 18px 图标的扩展热区覆盖上下两行。 */
 .dashboard-stack .dashboard-context-bar .info-tip-button::before { inset: 0; }
-.dashboard-stack .dashboard-jump { position: relative; }
-.dashboard-jump > button { color: var(--color-brand-1); font-weight: var(--weight-semibold); }
-.dashboard-jump > button[aria-expanded='true'] { background: var(--color-primary-subtle); }
-.dashboard-jump-panel {
-  position: absolute;
-  z-index: var(--z-popover);
-  inset-inline-start: 0;
-  top: calc(100% + 2px);
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
-  padding: 6px;
-  width: min(340px, calc(100vw - 48px));
-  max-height: min(320px, 44vh);
-  overflow: auto;
-  background: var(--color-bg-popover);
-  color: var(--color-text-primary);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-float);
-  transform-origin: top left;
-  animation: tl-pop-in var(--motion-pop) var(--ease-out-quart) backwards;
-}
-.dashboard-jump-panel > span { grid-column: 1/-1; padding: 12px; font-size: var(--font-size-md); }
-.dashboard-jump-panel button {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-height: 44px;
-  text-align: start;
-  padding: 6px 10px;
-  font-size: var(--font-size-md);
-  border-radius: var(--radius-button);
-}
-.dashboard-jump-panel button span { color: var(--color-text-tertiary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
-.dashboard-jump-panel button:hover,
-.dashboard-jump-panel button:focus-visible { color: var(--color-brand-1); }
-.dashboard-stack .dashboard-layout-card { scroll-margin-block-start: 18px; }
-.dashboard-stack .dashboard-layout-card[tabindex='-1'] { border-radius: var(--radius-card); }
-.dashboard-stack .dashboard-layout-card[tabindex='-1']:focus,
-.dashboard-jump-panel button:focus-visible {
-  outline: 2px solid var(--color-primary-focus);
-  outline-offset: 2px;
-}
 @media (max-width: 760px) {
-  .dashboard-stack .dashboard-view-actions { width: 100%; column-gap: 2px; }
-  .dashboard-view-actions .ghost-inline { padding-inline: 6px; gap: 4px; }
-  .dashboard-view-actions .dashboard-jump > button > svg:first-child { display: none; }
   .dashboard-stack .dashboard-context-bar { margin-inline-start: 0; }
-}
-@media (max-width: 440px) {
-  .dashboard-view-actions > .ghost-inline svg { display: none; }
-  .dashboard-view-actions .ghost-inline { padding-inline: 4px; font-size: var(--font-size-sm); }
-}
-@media (forced-colors: active) {
-  .dashboard-stack .dashboard-layout-card[tabindex='-1']:focus,
-  .dashboard-jump-panel button:focus-visible { outline-color: Highlight; }
-  .dashboard-jump-panel { border-color: ButtonText; }
 }
 
 /* The source is useful context, but stays quieter than the period controls. */

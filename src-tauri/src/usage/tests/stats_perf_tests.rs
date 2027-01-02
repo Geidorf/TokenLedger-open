@@ -668,11 +668,56 @@ pub(super) fn assert_same_output(label: &str, old: &Value, new: &Value) {
     let mut new = strip_t10_183_additions(new).unwrap_or_else(|problem| {
         panic!("{label}: T10.183 cache savings invariant broken at {problem}")
     });
+    strip_trend_costs(&mut new)
+        .unwrap_or_else(|problem| panic!("trendCosts invariant broken: {problem}"));
     strip_heatmap_metric_additions("$", &mut new)
         .unwrap_or_else(|problem| panic!("{label}: heatmap metric invariant broken at {problem}"));
     if let Some(difference) = first_difference("$", old, &new) {
         panic!("{label}: optimized output differs from the pre-T10.167 oracle at {difference}");
     }
+}
+
+/// 契约 §2.1 `trendCosts`：与 `trends` 同一批桶、同一顺序，只写有记录的工具；
+/// 各桶各工具之和等于每个工具的费用（逐桶四舍五入到 6 位小数）。核对后去掉，
+/// 交给与旧实现的逐字段比较。
+fn strip_trend_costs(value: &mut Value) -> Result<(), String> {
+    let Some(costs) = value
+        .as_object_mut()
+        .and_then(|stats| stats.remove("trendCosts"))
+    else {
+        return if value.get("trends").is_some() {
+            Err("missing next to trends".to_string())
+        } else {
+            Ok(())
+        };
+    };
+    let dates = |list: &Value| -> Vec<Value> {
+        list.as_array()
+            .into_iter()
+            .flatten()
+            .map(|point| point["date"].clone())
+            .collect()
+    };
+    if dates(&costs) != dates(&value["trends"]) {
+        return Err("bucket keys differ from trends".to_string());
+    }
+    for (tool, totals) in value["tools"].as_object().into_iter().flatten() {
+        let bucketed: Vec<f64> = costs
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|point| point.get(tool).and_then(Value::as_f64))
+            .collect();
+        // 「全部」只预置最近 31 天的桶，更早的费用不在桶里。
+        let sum: f64 = bucketed.iter().sum();
+        let total = totals["cost"].as_f64().unwrap_or(0.0);
+        if bucketed.iter().any(|cost| !cost.is_finite() || *cost < 0.0)
+            || sum > total + 1e-6 * (bucketed.len() as f64 + 1.0)
+        {
+            return Err(format!("{tool}: buckets {sum} exceed total {total}"));
+        }
+    }
+    Ok(())
 }
 
 /// 2026-10-23 逐日记录数与费用热力图的有意重设基线：凡带 `heatmap` 的对象多出

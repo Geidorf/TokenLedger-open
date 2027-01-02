@@ -1,9 +1,12 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCommandPalette } from './hooks/useCommandPalette';
 import { useTheme } from './hooks/useTheme';
 import { t, useLang } from './i18n';
 import { reportError } from './utils/reportError';
 
 import { AppHeader } from './components/AppHeader';
+import { appCommands } from './components/appCommands';
+import { CommandPalette } from './components/CommandPalette';
 import { LedgerRebuiltNotice } from './components/LedgerRebuiltNotice';
 import { DashboardTab, dashboardQueryIdentity } from './components/DashboardTab';
 import { BehaviorAnalysisView } from './components/BehaviorAnalysisView';
@@ -22,6 +25,7 @@ import { readOnboardingVisibility } from './features/onboarding/onboardingState'
 import {
   cloudStatsIdentity,
   hasCloudCapability,
+  showsWindowsLockscreenControls,
 } from './utils/frontendContracts';
 
 import {
@@ -115,9 +119,6 @@ function MainApp() {
 
   // Tab & Scroll state
   const [activeTab, setActiveTab] = useState<Tab>(() => initialTabFromLocation());
-  // 最近看的用量子页：设置页的「回到用量」回到这里，而不是一律回概览。
-  const lastUsageTabRef = useRef<Tab>('dashboard');
-  if (isUsageTab(activeTab)) lastUsageTabRef.current = activeTab;
   const contentRef = useRef<HTMLElement>(null);
   const tabScrollPositions = useRef<Record<Tab, number>>({ dashboard: 0, logs: 0, behavior: 0, allowances: 0, reports: 0, settings: 0, agents: 0, providers: 0, gateway: 0, gatewaylog: 0, routing: 0 });
   const [gatewayRefreshKey, setGatewayRefreshKey] = useState(0);
@@ -574,6 +575,8 @@ function MainApp() {
     showMessage('info', t('app.info.modelAccessOff'));
   }, [activeTab, modelAccessEnabled, openSettings, showMessage]);
   const { noteSavedFields } = settings;
+
+  const { paletteOpen, openPalette, closePalette } = useCommandPalette();
   const handleModelAccessChanged = useCallback((next: AppSettings) => {
     noteSavedFields({
       model_access_enabled: next.model_access_enabled,
@@ -595,24 +598,33 @@ function MainApp() {
         activeTab={activeTab}
         onTabChange={changeTab}
         busy={busy}
+        dataScope={statsHook.dataScope}
+        dataStatus={{
+          loading: statsHook.statsLoading || busy.scan || busy.sync,
+          stale: Boolean(statsHook.stats?.meta?.stale),
+          lastRefreshedAt: statsHook.stats?.meta?.lastRefreshedAt || statsHook.stats?.meta?.generatedAt || statsHook.refreshCompletedAt,
+          unsyncedRecords: pendingUploadCount,
+          cloudCapabilityVerified: cloud.cloudSetup.capabilityVerified,
+          cloudFirstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
+        }}
+        cloudConfigured={cloudConfigured}
         cloudAuthenticated={cloud.cloudStatus.authenticated}
         cloudStatusKnown={cloud.cloudStatusKnown}
         cloudCapabilityVerified={cloud.cloudSetup.capabilityVerified}
         cloudReady={cloud.cloudStatus.authenticated && cloud.cloudSetup.capabilityVerified && cloud.cloudSetup.firstSyncCompleted}
         pendingUploads={pendingUploadCount}
-        cloudStatus={cloud.cloudStatus}
         onScan={statsHook.triggerScan}
         onSync={triggerCloudSync}
         onCheckCloudStatus={checkCloudStatusAndOpenSettings}
-        onWallpaper={statsHook.triggerWallpaper}
-        wallpaperBusy={busy.wallpaper}
+        onOpenCloudSettings={openCloudSettings}
+        onOpenPalette={openPalette}
         appVersion={appVersion}
         modelAccessEnabled={modelAccessEnabled}
       />
       <main className="app-main">
         {modelTabBlocked ? null : isModelTab(activeTab) ? (
           <Suspense fallback={null}>
-            <ModelWorkspaceHeader page={activeTab} onOpenGateway={() => changeTab('gateway')} refreshKey={gatewayRefreshKey} />
+            <ModelWorkspaceHeader page={activeTab} onPage={changeTab} refreshKey={gatewayRefreshKey} />
           </Suspense>
         ) : <AppHeader
           activeTab={activeTab}
@@ -627,15 +639,6 @@ function MainApp() {
           themeMode={theme.mode}
           onThemeChange={theme.set}
           onTabChange={changeTab}
-          onBackToUsage={modelAccessEnabled === true ? undefined : () => changeTab(lastUsageTabRef.current)}
-          dataStatus={{
-            loading: statsHook.statsLoading || busy.scan || busy.sync,
-            stale: Boolean(statsHook.stats?.meta?.stale),
-            lastRefreshedAt: statsHook.stats?.meta?.lastRefreshedAt || statsHook.stats?.meta?.generatedAt || statsHook.refreshCompletedAt,
-            unsyncedRecords: pendingUploadCount,
-            cloudCapabilityVerified: cloud.cloudSetup.capabilityVerified,
-            cloudFirstSyncCompleted: cloud.cloudSetup.firstSyncCompleted,
-          }}
         />}
         <ToastRegion message={message} pendingCount={Math.max(0, toastQueue.length - 1)} onDismiss={() => dismissMessage(message?.id)} onPauseChange={setToastPaused} />
         <section id="main-content" ref={contentRef} className="app-content tl-scrollbar" tabIndex={-1} aria-label={t('app.aria.mainContent')}>
@@ -643,13 +646,6 @@ function MainApp() {
           {isUsageTab(activeTab) && (
             <UsagePage
               sub={usageSubForTab(activeTab) ?? 'overview'}
-              scope={statsHook.dataScope}
-              queryIdentity={dashboardQueryIdentity(statsHook.dataScope, statsHook.deviceFilter, cloud.cloudIdentity)}
-              onOpenLeadTool={entityDashboard.openEntity}
-              stats={statsHook.stats}
-              statsFailed={Boolean(statsHook.statsError)}
-              range={statsHook.range}
-              customRange={statsHook.customRange}
               toolbar={(activeTab === 'dashboard' || activeTab === 'logs') && (
                 <UsageToolbar
                   variant={activeTab === 'logs' ? 'requests' : 'overview'}
@@ -661,9 +657,6 @@ function MainApp() {
                   deviceFilter={statsHook.deviceFilter}
                   deviceList={statsHook.deviceList}
                   onDeviceFilterChange={statsHook.changeHeaderDevice}
-                  showTotalTokens={showTotalTokens}
-                  onToggleTokenMode={toggleTokenMode}
-                  cachedTokens={statsHook.stats?.summary.cachedTokens ?? 0}
                   onOpenShareCard={handleOpenShareCard}
                 />
               )}
@@ -685,6 +678,9 @@ function MainApp() {
                   topModels={statsHook.topModels}
                   allModels={statsHook.allModels}
                   showTotalTokens={showTotalTokens}
+                  onToggleTokenMode={toggleTokenMode}
+                  onRangeChange={statsHook.changeRange}
+                  timezone={currentTimezone()}
                   range={statsHook.range}
                   customRange={statsHook.customRange}
                   scope={statsHook.dataScope}
@@ -694,8 +690,6 @@ function MainApp() {
                   quotaProviders={quota.quotaProviders}
                   quotaLoading={quota.quotaLoading}
                   quotaError={quota.quotaError}
-                  quotaSyncStatus={quota.quotaSyncStatus}
-                  onQuotaSyncNow={() => void quota.syncQuotaSnapshotsNow()}
                   unsyncedRecords={pendingUploadCount}
                   onToolClick={entityDashboard.openToolEntity}
                   onModelClick={entityDashboard.openModelEntity}
@@ -711,13 +705,12 @@ function MainApp() {
                     statsHook.selectLocalScope();
                     showMessage('info', t('app.info.switchedLocal'));
                   }}
-                  onRefreshQuotas={() => void quota.loadQuotas(cloud.cloudStatusKnown && cloud.cloudStatus.authenticated, true)}
                   onOpenQuotaSettings={openQuotaSettings}
                   onOpenBudgetSettings={openBudgetSettings}
-                  onQuotaNotify={(text) => showMessage('info', text)}
                   refreshCompletedAt={statsHook.refreshCompletedAt}
                   onSelectDate={dayDrill.drillIntoDay}
                   onOpenAllowances={() => changeTab('allowances')}
+                  onOpenSessions={() => changeTab('behavior')}
                 />
               )}
               requests={activeTab === 'logs' && (
@@ -1007,6 +1000,24 @@ function MainApp() {
           />
         )}
       </Suspense>
+      {paletteOpen && (
+        <CommandPalette
+          onClose={closePalette}
+          commands={appCommands({
+            modelAccessEnabled: modelAccessEnabled === true,
+            cloudConfigured,
+            lockscreen: showsWindowsLockscreenControls(),
+            openTab: changeTab,
+            openSettings,
+            changeRange: (next) => { changeTab('dashboard', true); statsHook.changeRange(next); },
+            scan: () => void statsHook.triggerScan(),
+            sync: () => void triggerCloudSync(),
+            wallpaper: (target) => void statsHook.triggerWallpaper(target),
+            setTheme: theme.set,
+            share: handleOpenShareCard,
+          })}
+        />
+      )}
       <Suspense fallback={null}><GatewayQuitGuard onNotify={showMessage} /></Suspense>
       <FirstRunGuide
         facts={{

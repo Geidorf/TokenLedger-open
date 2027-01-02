@@ -30,8 +30,6 @@
 .mw-header.app-header .header-controls {
   margin-left: auto;
 }
-/* 「模型接入 · 页名」：标题是 inline-flex，分隔符两侧的空格会被吃掉，按原样保留。 */
-.mw-header.app-header .toolbar-title-sep { white-space: pre; }
 /* 外壳在 1081–1420px 把顶栏改成上下两排、更窄时再居中堆叠；模型接入顶栏只有一枚网关状态胶囊，
    任何宽度都保持「标题在左、胶囊在右」，放不下时胶囊整体换到下一行并靠右。 */
 .app-shell header.app-header.mw-header {

@@ -28,8 +28,8 @@ Reading your cloud sign-in status needs the system keychain, so the OS may ask f
 | When | Details |
 | --- | --- |
 | You open **Settings › Cloud account** and a connection is already saved on this computer | Read once each time you enter the section. A failed read is not retried on its own; a **Check again** button appears in place. Nothing is read while no connection is saved, including while you are still typing one |
-| You click **Cloud total** in the top bar before the status has been read | The app reads it once for you, then decides whether it can switch to cloud data; if it cannot, the reason is shown next to the button |
-| Actions you start yourself | **Check status** in the top bar, **Check again** in the section, saving the connection, signing in or signing up, and syncing before the status has been read |
+| You click **Cloud total** in the page header before the status has been read | The app reads it once for you, then decides whether it can switch to cloud data; if it cannot, the reason is shown next to the button |
+| Actions you start yourself | **Check cloud status** in the sidebar, **Check again** in the section, saving the connection, signing in or signing up, and syncing before the status has been read |
 
 Provider API keys and company quota keys are read on their own schedule (see [Gateway and routing](04-gateway-routing.md) and each allowance source's switch); they are not covered here.
 

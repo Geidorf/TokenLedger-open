@@ -121,15 +121,15 @@
 ## 5. 组件规格
 
 ### 5.1 侧栏
-- 底色 `--color-bg-sidebar`（接近窗口色），右侧 1px 细线。品牌：32px 渐变圆角方块 Logo + 名称 15/600 + 副标题 12 tertiary。
-- 导航行 44px、圆角 10、14/500、图标 18px tertiary；悬停 `--color-bg-hover-soft`；选中：`--color-primary-soft-bg` 胶囊（由滑动指示承担）+ 主文字色 + 图标 primary + 左侧 3px 渐变指示条。
-- 分组标签 11/500 tertiary、字距 0.04em。快捷动作（战报、壁纸）改为与导航同构的次级行，不再是带框按钮。
-- 底部状态卡：圆角 12、`--color-bg-subtle`；状态点在扫描/同步时 `tl-live-dot`；扫描/同步为紧凑次级按钮。
+- 底色 `--shell-side`（不透明；只有原生 macOS 窗口用毛玻璃），右侧 1px 细线。最上是 Logo 与名称，空白处可以拖动窗口。
+- 「搜索或跳转」44px，写出快捷键；导航行 44px、图标 18px、500 字重；悬停 `--shell-hover`；选中是滑动的 `--shell-thumb` 浅底加主文字色，由 `useSegmentedIndicator` 驱动。
+- 「设置与云端」靠底；再下面是云端与数据新旧两行，整行都能按。
+- ≤900px 只留图标（名字给读屏与悬停提示），≤600px 落到窗口底部，名字都写出来、可以折行，不截断。
 
-### 5.2 顶栏
-- 半透明 `--color-bg-header` + 模糊，底部细线；标题与状态行降为次要信息（13/600 + 11 tertiary）。
-- 分段控件：无边框轨道 `--color-bg-subtle`、圆角 10、内边距 3、选项 13/500 secondary，选中项主文字色 + 滑动胶囊（深色 `--color-bg-elevated-2`，浅色 #fff + `--shadow-sm`）。可点选项最小 44px（DESIGN §4.4、GLB-03）；轨道内缩 3px，胶囊用 `--seg-inset-x/y` 对齐。
-- 战报、主题：幽灵按钮（图标 + 文字），悬停出底色。
+### 5.2 页头
+- 只放这一页的东西：标题或子页分段、本机/云端、主题；时间范围在内容区第一行。
+- 分段控件：无边框轨道、圆角 10、内边距 3、选项 13/500 secondary，选中项主文字色 + 滑动胶囊。可点选项最小 44px（DESIGN §4.4、GLB-03）；轨道内缩 3px，胶囊用 `--seg-inset-x/y` 对齐。
+- 主题：幽灵按钮，悬停出底色。
 
 ### 5.3 按钮
 - 主：`--color-primary-fill` 底白字，悬停 `--color-primary-fill-hover` + `--shadow-primary`；次：`--color-bg-elevated` 底 + 1px `--color-border`；幽灵：透明，悬停 `--color-bg-hover-mid`。圆角 10、500 字重；按下与悬停见 §4.3。

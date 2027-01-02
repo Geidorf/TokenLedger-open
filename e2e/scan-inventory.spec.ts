@@ -86,7 +86,7 @@ test.describe('概览空状态的扫描清单', () => {
     await expect(reading).toBeVisible();
 
     await ipc.release('refresh_scan');
-    await expect(page.locator('[data-layout-card="metrics"]')).toBeVisible();
+    await expect(page.getByTestId('overview-total')).toBeVisible();
     await expect(page.getByRole('group', { name: '界面语言' })).toHaveCount(0);
   });
 

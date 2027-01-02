@@ -81,7 +81,8 @@ export function useBehaviorAnalysis({
   timezone,
   dayStartHour = 0,
   active = true,
-}: { scope: DataScope; range: RangeKey; customRange: CustomDateRange | null; timezone: string; dayStartHour?: number; active?: boolean }) {
+  sortBy,
+}: { scope: DataScope; range: RangeKey; customRange: CustomDateRange | null; timezone: string; dayStartHour?: number; active?: boolean; /** 固定按这一项排；不传跟随会话页的选择。 */ sortBy?: SessionSort }) {
   const [result, setResult] = useState<{ queryKey: string; response: BehaviorAnalysisResponse } | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -98,7 +99,8 @@ export function useBehaviorAnalysis({
   const data = result?.queryKey === query.key ? result.response : null;
   const error = failure?.queryKey === query.key ? failure.text : null;
   // 会话排序不进查询身份：换排序只换排行，其余数字不变，旧结果留到新结果到达。
-  const { sort: sessionSort } = useSessionSort();
+  const { sort: chosenSort } = useSessionSort();
+  const sessionSort = sortBy ?? chosenSort;
   const requestId = useRef(0);
   // Query identity of the result currently held in `data`.
   const dataQueryKey = useRef<string | null>(null);

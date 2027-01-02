@@ -13,12 +13,14 @@ import { t, useLang } from '../i18n';
 import '../styles/quotaHighlights.css';
 
 /** 与完整额度列表共用契约与标签；仅呈现服务商直接提供的可用百分比。 */
-export function QuotaHighlights({ providers, allProviders = providers, refreshFailed, onOpen }: {
+export function QuotaHighlights({ providers, allProviders = providers, refreshFailed, onOpen, onChooseSources }: {
   providers: readonly QuotaProviderEnvelope[];
   /** Every source including hidden ones, so a name does not change when a sibling account is hidden. */
   allProviders?: readonly QuotaProviderEnvelope[];
   refreshFailed: boolean;
   onOpen: () => void;
+  /** 选哪些来源放在这里；只有一个来源时没什么可选，不传。 */
+  onChooseSources?: () => void;
 }) {
   useLang();
   const now = useNowTick();
@@ -47,15 +49,19 @@ export function QuotaHighlights({ providers, allProviders = providers, refreshFa
   const tightest = highlights.slice(0, 3);
   const items = useRef<HTMLDivElement>(null);
   useMovedItems(items, tightest.map((item) => item.key).join());
-  if (!highlights.length) return null;
+  // 一项都没有就整块不出现；是因为有来源被藏起来时，留着能放回来的入口。
+  const hiding = Boolean(onChooseSources && allProviders && providers.length < allProviders.length);
+  if (!highlights.length && !hiding) return null;
   const viewAllText = highlights.length > 3
     ? t('quotaHighlights.viewAllCount', { count: highlights.length })
     : t('quotaHighlights.viewAll');
   return <section className="quota-highlights" aria-label={t('quotaHighlights.regionAria')}>
     <div className="quota-highlights-heading">
-      <span>{t('quotaHighlights.heading')}</span>
-      <button type="button" onClick={onOpen}>{viewAllText} →</button>
+      <h2>{t('quotaHighlights.heading')}</h2>
+      {onChooseSources && <button type="button" aria-haspopup="dialog" onClick={onChooseSources}>{t('quotaHighlights.choose')}</button>}
+      <button type="button" aria-label={highlights.length > 3 ? t('quotaHighlights.viewAllAria', { count: highlights.length }) : undefined} onClick={onOpen}>{viewAllText}</button>
     </div>
+    {highlights.length === 0 && <p className="usage-split-note">{t('quotaHighlights.hidden')}</p>}
     <div ref={items} className="quota-highlights-items">
       {tightest.map(item => <div key={item.key} className="quota-highlight" data-level={item.level}>
         <div className="quota-highlight-title">

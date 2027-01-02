@@ -82,24 +82,24 @@ test.describe('画面稳定', () => {
 
   test('概览：换时间范围时旧数字留到新的到来，下面的卡片不跟着跳', async ({ page }) => {
     await openPage(page, 'dashboard');
-    await expect(page.locator('.metric-value').first()).toBeVisible();
+    await expect(page.locator('.stage-number')).toBeVisible();
     await page.waitForLoadState('networkidle');
     await slow(page, ['get_cached_stats', 'get_usage_comparison'], 300);
     const seen = await watch(page, () => {
       const edge = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().top ?? NaN;
       return {
-        values: document.querySelectorAll('.metric-value').length,
+        values: document.querySelectorAll('.stage-number').length,
         skeletons: document.querySelectorAll('.app-content [class*="skeleton"]').length,
-        // 数字卡片上方的摘要一缩一涨或者没了，整页就跟着跳。
-        top: Math.round(edge('.metric-card') - edge('.usage-summary')),
-        // 页头的「更新于」改口说「正在更新」时，也不跟着一缩一涨。
+        // 主图一缩一涨或者没了，下面的列表就跟着跳。
+        top: Math.round(edge('.overview-pair') - edge('.stage')),
+        // 侧栏的「更新于」改口说「正在更新」时，也不跟着一缩一涨。
         freshness: Math.round(document.querySelector('.toolbar-health')?.getBoundingClientRect().width ?? NaN),
       };
     }, async () => {
       await page.getByRole('button', { name: '本周', exact: true }).click();
       await expect(page.getByRole('button', { name: '本周', exact: true })).toHaveAttribute('aria-pressed', 'true');
     }, 1200);
-    expect(new Set(seen.map(({ values }) => values))).toEqual(new Set([4]));
+    expect(new Set(seen.map(({ values }) => values))).toEqual(new Set([1]));
     expect(new Set(seen.map(({ skeletons }) => skeletons))).toEqual(new Set([0]));
     expect(new Set(seen.map(({ top }) => top)).size).toBe(1);
     expect(new Set(seen.map(({ freshness }) => freshness)).size).toBe(1);
@@ -110,7 +110,7 @@ test.describe('画面稳定', () => {
     await page.waitForLoadState('networkidle');
     await slow(page, ['get_entity_dashboard'], 300);
     const entity = await watch(page, () => (document.querySelector('.entity-dashboard-modal') as HTMLElement | null)?.offsetHeight, async () => {
-      await page.locator('.usage-summary').getByRole('button', { name: /codex.*专属看板/i }).click();
+      await page.locator('.usage-split').getByRole('button', { name: /codex.*专属看板/i }).click();
       await expect(page.getByRole('dialog', { name: /codex/i }).locator('canvas').first()).toBeVisible();
     });
     expect(entity.filter(Boolean)).toHaveLength(1);
@@ -240,7 +240,7 @@ test.describe('画面稳定', () => {
     // 几页接着看，中间只换 hash，不会再整页加载：网关页要从第一次加载起就在。
     await presetModelAccess(page, true);
     for (const [hash, cards] of [
-      ['dashboard', '.dashboard-layout-card .metrics-grid, .dashboard-layout-card .quota-highlights, .dashboard-layout-card .panel'],
+      ['dashboard', '.overview-pair .panel, .overview-pair .quota-highlights'],
       ['logs', '.usage-panel .panel, .details-summary'],
       ['gateway', '.mw-page-stack > .mw-card'],
       ['settings-quota', '.settings-group'],
@@ -298,21 +298,21 @@ test.describe('画面稳定', () => {
   });
 
   for (const width of [800, 1280]) {
-    test(`关掉模型接入：离开的页签在原处淡掉，顶栏不为它多出一行（${width}px）`, async ({ page }) => {
+    test(`关掉模型接入：离开的入口在原处淡掉，别的入口不为它跳动（${width}px）`, async ({ page }) => {
       await page.setViewportSize({ width, height: 620 });
       await presetModelAccess(page, true);
       await openPage(page, 'settings-model-access');
-      const strip = page.getByRole('navigation', { name: '主要页面导航' });
-      const at = (await strip.boundingBox())!;
+      const access = page.getByRole('navigation', { name: '主要页面导航' }).getByRole('button', { name: '接入' });
+      const at = (await access.boundingBox())!;
       const seen = await watch(page, () => {
         const box = (part: string) => document.querySelector(part)?.getBoundingClientRect();
-        const leaving = box('.topbar-nav[data-leaving]');
-        return [Math.round(box('.app-topbar')!.height), leaving && [Math.round(leaving.left), Math.round(leaving.top)]];
+        const leaving = box('.side-item[data-leaving]');
+        return [Math.round(box('.side-item')!.top), leaving && [Math.round(leaving.left), Math.round(leaving.top)]];
       }, async () => {
         await page.getByRole('switch', { name: '模型接入' }).click();
-        await expect(strip).toHaveCount(0);
+        await expect(access).toHaveCount(0);
       });
-      expect(new Set(seen.map(([height]) => height)).size).toBe(1);
+      expect(new Set(seen.map(([top]) => top)).size).toBe(1);
       expect(seen.flatMap(([, leaving]) => (leaving ? [leaving] : []))).toEqual([[Math.round(at.x), Math.round(at.y)]]);
     });
   }
