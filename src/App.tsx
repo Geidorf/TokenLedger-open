@@ -59,7 +59,7 @@ import { useProjectDimension } from './hooks/useProjectDimension';
 import { requestProjectDimensionFocus } from './utils/projectDimension';
 import { legacySettingsRedirect } from './utils/settingsNavigation';
 import { directTabFromHash, useHashNavigation } from './hooks/useHashNavigation';
-import { openSessionDetail, useSessionDetailRoute } from './features/sessionDetail/sessionDetailRoute';
+import { isRealSessionId, openSessionDetail, useSessionDetailRoute } from './features/sessionDetail/sessionDetailRoute';
 import { errorMessage } from './utils/errorText';
 import { behaviorDayRange, dayDrillCopy, useDayDrill } from './hooks/useDayDrill';
 import type { ConfirmationRequest, RequestConfirmation } from './utils/confirmation';
@@ -505,6 +505,12 @@ function MainApp() {
   const openBehaviorSession = useCallback((drill: { session: { id: string; tool: string } }) => {
     openSessionDetail({ sessionId: drill.session.id, tool: drill.session.tool });
   }, []);
+  // 详情里翻前后一个，按会话列表当前的排序走。
+  const behaviorSessions = behaviorAnalysis.data?.sessions;
+  const sessionSiblings = useMemo(
+    () => (behaviorSessions ?? []).filter((session) => isRealSessionId(session.id)).map((session) => ({ sessionId: session.id, tool: session.tool })),
+    [behaviorSessions],
+  );
   const { selectLocalScope } = statsHook;
   const openSessionRequests = useCallback((target: { sessionId: string; tool: string | null; range: { start: string; end: string } | null }) => {
     // 详情读的是本机账本；云端只有小时汇总、没有会话 ID，所以明细也要回到本机范围。
@@ -724,6 +730,7 @@ function MainApp() {
                   scope={statsHook.dataScope}
                   range={statsHook.range}
                   customRange={statsHook.customRange}
+                  dayStartHour={settings.appSettings.day_rollover_hour}
                   onFilterChange={usageDetails.updateDetailFilter}
                   onClearFilters={() => usageDetails.setDetailFilters(EMPTY_DETAIL_FILTERS)}
                   onRetry={() => void usageDetails.loadDetails()}
@@ -752,6 +759,7 @@ function MainApp() {
                     sessionRef={sessionDetail.ref}
                     timezone={currentTimezone()}
                     onBack={sessionDetail.close}
+                    siblings={sessionSiblings}
                     onOpenRequests={openSessionRequests}
                   />
                 </Suspense>

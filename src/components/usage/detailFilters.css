@@ -76,29 +76,46 @@
   text-align: start;
 }
 
-/* Keep the active query visible even when the filter controls are collapsed. */
-.detail-filter-panel .detail-recovery-filters {
+/* 明细的筛选：一个大搜索框，旁边几个下拉；有条件时下面多一行，逐个去掉或一次清空。 */
+.detail-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.detail-filter-bar .detail-search-control { flex: 1 1 300px; }
+.detail-filter-bar .detail-search-input,
+.detail-filter-bar .detail-multiselect-trigger {
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-panel);
+}
+.detail-filter-bar .detail-search-input { min-height: 48px; padding-inline-start: 14px; gap: 10px; }
+.detail-filter-bar .detail-search-input input { font-size: var(--font-size-reading); font-weight: 400; }
+.detail-filter-bar .detail-multiselect-trigger { min-height: 48px; }
+/* 按钮自己写着「全部工具」，上面那行小标题不再占地方。 */
+.detail-filter-bar .detail-filter-label { display: none; }
+.detail-filter-grid { display: flex; flex: none; gap: 10px; min-width: 0; }
+.detail-filter-grid > .detail-multiselect { flex: 1 1 140px; width: 140px; min-width: 0; }
+.detail-filter-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.detail-filter-active .detail-recovery-filters {
   justify-content: flex-start;
   max-inline-size: 100%;
-  padding-block: 2px;
+  padding: 0;
 }
-.detail-filter-panel .detail-recovery-chip { font-size: var(--font-size-sm); }
+.detail-filter-active .detail-recovery-chip { font-size: var(--font-size-sm); }
 
 .details-page .logs-panel-head {
   flex-wrap: wrap;
   align-items: center;
   margin-bottom: 6px;
 }
-.details-page .logs-result-count {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  font-size: var(--font-size-sm);
-  font-variant-numeric: tabular-nums;
-}
-.logs-export-scope { color: var(--color-text-secondary); }
-.logs-export-scope strong { margin-inline-end: 8px; color: var(--color-text-primary); }
+.details-page .logs-panel-head > .ledger-lead { flex: 1 1 320px; }
+.details-page .details-load-more { align-items: center; gap: 12px; color: var(--color-text-tertiary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 
 /* 新记录提示：停在滚动区顶部，自己不占高度，出现时不推动下面的行。 */
 .logs-update {
@@ -132,15 +149,14 @@
 .logs-update-button:hover { background: linear-gradient(var(--color-bg-hover-mid), var(--color-bg-hover-mid)), var(--color-bg-elevated); }
 .logs-update-button:focus-visible { outline: 2px solid var(--color-primary-focus); outline-offset: 1px; }
 
-@media (min-width: 600px) {
-  .details-page .detail-filter-heading { align-items: center; }
+@media (max-width: 860px) {
+  .detail-filter-grid { flex: 1 1 100%; }
+  /* 结论独占一行，导出在左、横向查看在右，两个按钮同一行。 */
+  .details-page .logs-panel-head > .ledger-lead { flex-basis: 100%; }
+  .details-page .logs-panel-head > .log-table-scroll-cue { order: 1; margin-inline-start: auto; }
 }
-@media (min-width: 1000px) {
-  .details-page .detail-filter-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(300px, 1.5fr);
-  }
-  .details-page .logs-result-count { margin-inline-start: auto; }
-}
-@media (max-width: 999px) {
-  .details-page .logs-result-count { order: 1; flex-basis: 100%; }
+@media (max-width: 600px) {
+  .detail-filter-bar .detail-search-control { flex-basis: 100%; }
+  .detail-filter-grid { flex-direction: column; }
+  .detail-filter-grid > .detail-multiselect { flex: none; width: auto; }
 }

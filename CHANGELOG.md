@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Navigation is back in a sidebar: Overview, Quotas, Ledger (Records, Sessions, Reports), Model access and Settings & cloud. Narrow windows show icons only; phone-width windows move it to the bottom. Existing page links keep working.
 - Overview now leads with one number, one comparison and one chart, followed by where the usage went, how long quotas will last and the most expensive sessions. Everything else is under More analysis, closed by default.
 - Quotas now answers the question first: one sentence says which quota runs out soonest at the current rate, roughly when, and where to put heavy work instead. Each quota has a line from the start of its window to the reset, with the forecast dashed, and says how much less to use when it won't last. The quota alert switch is on the same page.
+- Ledger pages start with the answer. Records says how many records and how much they cost, search works as you type, rows are grouped by day with each day's total, and clicking anywhere on a row opens it. Sessions lists the most expensive sessions first, with charts under More analysis. A session's page says how its cost compares with similar sessions and steps to the previous or next one. Reports leads with its main finding and has previous and next buttons.
+- Session ranking is by cost unless you choose tokens.
 - The tray panel shows today's cost as a trend and the three most urgent quotas, each with the same verdict as the Quotas page. The Overview quota card says it too.
 - The built-in price table now covers Claude Opus 5.6, Sonnet 5.6 and Fable 5.2, GPT-6.3 Astra, Gemini 4 Argon, GLM-5.3 and 5.4, Kimi K3.1 Pro, MiniMax M4 and M3.1 Flash, Qwen4 Max and Qwen3.8. Until now these were estimated with a generic rate. Gemini 4 Carbon (from 1 December 2026) and Gemini 3.6, 3.7 and 3.8 Flash (from 1 January 2027) move to their regular prices; earlier usage keeps the introductory price.
 - New app logo: two streams merging into a letter T, white on near-black. It replaces the blue icon on the desktop app, tray, favicon, Android launcher, Quick Settings tile, notifications and share images; inside the app the mark now uses the text colour instead of the accent colour.
@@ -31,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Some tool icons, such as Codex, could disappear from the records table at certain window widths.
 - Importing usage from an external ledger again no longer drops its older calls after that ledger has moved them into archived files. If an archived file cannot be read, the import stops and the previous import stays as it was.
 
 ## [2.1.0]

@@ -109,4 +109,20 @@ describe('SessionDetailPage', () => {
     expect(screen.queryByText('逐条时间线')).toBeNull();
     expect(screen.queryByText('≈$1.30')).toBeNull();
   });
+
+  it('在同一份列表里前后翻会话，只翻页不留历史，到头就停', async () => {
+    mockBackend();
+    window.history.replaceState(null, '', '/#session/claude/sess-1');
+    const siblings = [{ sessionId: 'sess-1', tool: 'claude' }, { sessionId: 'sess-2', tool: 'claude' }];
+    const before = window.history.length;
+    render(<SessionDetailPage sessionRef={siblings[0]} siblings={siblings} timezone="UTC" onBack={vi.fn()} onOpenRequests={vi.fn()} />);
+    await screen.findByText('逐条时间线');
+    expect(screen.getByText('1 / 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '上一个会话' }));
+    expect(window.location.hash).toBe('#session/claude/sess-1');
+    fireEvent.click(screen.getByRole('button', { name: '下一个会话' }));
+    expect(window.location.hash).toBe('#session/claude/sess-2');
+    expect(window.history.length).toBe(before);
+    window.history.replaceState(null, '', '/');
+  });
 });

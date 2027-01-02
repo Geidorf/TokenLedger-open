@@ -1,6 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Coins, Database, GitBranch, ListTree, RefreshCw, Rows3, Timer, Zap } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ListTree, RefreshCw, Rows3 } from 'lucide-react';
 import { SpinIcon } from '../../components/ActionLabel';
 import { EChart } from '../../components/EChart';
 import { InfoTip } from '../../components/InfoTip';
@@ -16,7 +15,9 @@ import { formatAxisTokens, formatCacheReuse, formatEstimatedUsd, formatLatency, 
 import { useAwaited } from '../../hooks/useAwaited';
 import { useTheme } from '../../hooks/useTheme';
 import { contextSeries, localDay, ratioToAverage, windowTotals, requestCount, topExpensive, type PeerAverage, type SessionSummary, type TimelineEntry } from './sessionDetailData';
-import type { SessionDetailRef } from './sessionDetailRoute';
+import { BrandIcon } from '../../components/brand/BrandIcon';
+import { toolDisplayName } from '../../utils/toolDisplayName';
+import { openSessionDetail, sameSessionRef, type SessionDetailRef } from './sessionDetailRoute';
 import { useSessionDetail } from './useSessionDetail';
 import './sessionDetail.css';
 
@@ -58,15 +59,12 @@ function formatDuration(ms: number, t: Translate): string {
   return t('sessionDetail.duration.hm', { h: Math.floor(minutes / 60), m: minutes % 60 });
 }
 
-function Stat({ icon: Icon, label, value, note }: { icon: LucideIcon; label: string; value: string; note?: string | null }) {
+function Stat({ label, value, note }: { label: string; value: string; note?: string | null }) {
   return (
-    <div className="panel behavior-stat session-detail-stat">
-      <span className="behavior-stat-icon" aria-hidden="true"><Icon className="h-4 w-4" /></span>
-      <span className="behavior-stat-text">
-        <span className="behavior-stat-label">{label}</span>
-        <strong>{value}</strong>
-        {note && <small className="behavior-stat-note">{note}</small>}
-      </span>
+    <div className="session-detail-stat">
+      <span>{label}</span>
+      <strong>{value}</strong>
+      {note && <small>{note}</small>}
     </div>
   );
 }
@@ -211,6 +209,8 @@ export interface SessionDetailPageProps {
   sessionRef: SessionDetailRef;
   timezone: string;
   onBack: () => void;
+  /** 会话列表当前的次序，用来翻到前后一个；这个会话不在列表里时不显示。 */
+  siblings?: readonly SessionDetailRef[];
   /** 在「请求」子页按这个会话筛选明细；`range` 是会话首末记录所在的本地日期。 */
   onOpenRequests: (target: { sessionId: string; tool: string | null; range: { start: string; end: string } | null }) => void;
 }
@@ -219,7 +219,7 @@ export interface SessionDetailPageProps {
  * 「用量 › 会话」里的单个会话详情：概要、累计费用、同类对比、Context 构成变化、
  * 最贵的请求与逐请求时间线。数据只来自本机明细与行为分析（见 sessionDetailData.ts）。
  */
-export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpenRequests }: SessionDetailPageProps) {
+export default function SessionDetailPage({ sessionRef, timezone, onBack, siblings = [], onOpenRequests }: SessionDetailPageProps) {
   const t = useT();
   const lang = useLang();
   const { effective } = useTheme();
@@ -239,7 +239,16 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
   const contextChart = useMemo(() => contextOption(contextPoints, theme, lang), [contextPoints, theme, lang]);
 
   useEffect(() => { setVisible(TIMELINE_PAGE); setHighlight(null); }, [sessionRef.sessionId, sessionRef.tool]);
-  useEffect(() => { headingRef.current?.focus({ preventScroll: true }); }, [sessionRef.sessionId, sessionRef.tool]);
+  const navRef = useRef<HTMLDivElement>(null);
+  // 连着往后翻时焦点留在那个按钮上，不被带到标题去。
+  useEffect(() => {
+    if (!navRef.current?.contains(document.activeElement)) headingRef.current?.focus({ preventScroll: true });
+  }, [sessionRef.sessionId, sessionRef.tool]);
+  const place = siblings.findIndex((item) => sameSessionRef(item, sessionRef));
+  const walk = (step: -1 | 1) => {
+    const target = siblings[place + step];
+    if (target) openSessionDetail(target, { replace: true });
+  };
 
   const jumpTo = (ordinal: number) => {
     if (ordinal > visible) setVisible(Math.ceil(ordinal / TIMELINE_PAGE) * TIMELINE_PAGE);
@@ -257,12 +266,22 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
   const firstDay = summary?.firstAt ? localDay(summary.firstAt, timezone) : null;
   const lastDay = summary?.lastAt ? localDay(summary.lastAt, timezone) : null;
   const requestsRange = firstDay && lastDay ? { start: firstDay, end: lastDay } : null;
+  const costRatio = summary?.cost != null && summary.tools.length === 1 && peer && typeof peer === 'object'
+    ? ratioToAverage(windowTotals(timeline, { start: peer.windowStart, end: peer.windowEnd }, timezone).cost, peer.cost)
+    : null;
   const canAnalyzeTurns = Boolean(firstRecord && TURN_ANALYSIS_TOOLS.has(turnTool));
 
   return (
     <div className="session-detail" data-testid="session-detail">
       <div className="session-detail-bar">
         <button type="button" className="ghost-inline session-detail-back" onClick={onBack}><ArrowLeft className="h-4 w-4" aria-hidden="true" />{t('sessionDetail.back')}</button>
+        {place >= 0 && siblings.length > 1 && (
+          <div ref={navRef} className="period-stepper session-detail-nav" role="group" aria-label={t('sessionDetail.nav.aria')}>
+            <button type="button" aria-label={t('sessionDetail.nav.previous')} title={t('sessionDetail.nav.previous')} aria-disabled={place === 0 || undefined} onClick={() => walk(-1)}><ChevronLeft aria-hidden="true" /></button>
+            <span aria-live="polite">{place + 1} / {siblings.length}</span>
+            <button type="button" aria-label={t('sessionDetail.nav.next')} title={t('sessionDetail.nav.next')} aria-disabled={place === siblings.length - 1 || undefined} onClick={() => walk(1)}><ChevronRight aria-hidden="true" /></button>
+          </div>
+        )}
         <div className="session-detail-actions">
           {canAnalyzeTurns && firstRecord && (
             <button type="button" className={`ghost-inline${arrived}`} onClick={() => setTurnRecord({ id: firstRecord.id, sessionId: firstRecord.sessionId, tool: firstRecord.tool })}><ListTree className="h-4 w-4" aria-hidden="true" />{t('sessionDetail.action.turns')}</button>
@@ -273,8 +292,12 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
       </div>
 
       <header className="panel session-detail-head">
-        <span className="session-detail-eyebrow">{tool ? t('sessionDetail.eyebrow', { tool }) : t('sessionDetail.eyebrowAnyTool')}</span>
-        <h2 ref={headingRef} tabIndex={-1} id="session-detail-title">{t('sessionDetail.title')}</h2>
+        <span className="session-detail-eyebrow">{tool && <BrandIcon name={tool} size={16} />}{tool ? t('sessionDetail.eyebrow', { tool: toolDisplayName(tool) }) : t('sessionDetail.eyebrowAnyTool')}</span>
+        {/* 一句话先说花了多少、算不算多；还没读到时写页名。 */}
+        <h2 ref={headingRef} tabIndex={-1} id="session-detail-title">
+          {summary?.cost == null ? t('sessionDetail.title') : t('sessionDetail.sentence', { cost: usd(summary.cost) })}
+          {costRatio !== null && <span className="tl-arrive">{costRatio >= 1.2 || costRatio <= 0.8 ? t('sessionDetail.sentence.ratio', { ratio: costRatio.toFixed(costRatio >= 10 ? 0 : 1) }) : t('sessionDetail.sentence.usual')}</span>}
+        </h2>
         <code className="session-detail-id" title={t('sessionDetail.idLabel')}>{sessionRef.sessionId}</code>
         {waiting && <p className="session-detail-meta" aria-hidden="true">{'\u00a0'}</p>}
         {summary && (
@@ -297,12 +320,12 @@ export default function SessionDetailPage({ sessionRef, timezone, onBack, onOpen
         <div className={`session-detail-body${arrived}`} aria-busy={reading || undefined}>
           {state.result.truncated && <p className="session-detail-notice" role="status">{t('sessionDetail.truncated', { count: formatNum(summary.rows) })}</p>}
           <div className="session-detail-stats">
-            <Stat icon={Coins} label={t('sessionDetail.stat.cost')} value={summary.cost !== null ? usd(summary.cost) : usd(summary.knownCost)} note={summary.unknownCostRows > 0 ? t('sessionDetail.stat.costPartial', { count: formatNum(summary.unknownCostRows) }) : null} />
-            <Stat icon={Zap} label={t('sessionDetail.stat.tokens')} value={formatTokens(summary.effectiveTokens)} note={t('sessionDetail.stat.tokensNote', { input: formatTokens(summary.inputTokens), output: formatTokens(summary.outputTokens) })} />
-            <Stat icon={Rows3} label={t('sessionDetail.stat.requests')} value={formatNum(summary.rows)} note={summary.requests !== null && summary.requests !== summary.rows ? t('sessionDetail.stat.requestsNote', { count: formatNum(summary.requests) }) : null} />
-            <Stat icon={Database} label={t('sessionDetail.stat.cacheHit')} value={formatCacheReuse(summary.cacheHit)} note={summary.cacheHit === null ? t('sessionDetail.stat.cacheUnknown') : t('sessionDetail.stat.cacheNote', { cached: formatTokens(summary.cachedTokens) })} />
-            <Stat icon={GitBranch} label={t('sessionDetail.stat.switches')} value={formatNum(summary.modelSwitches)} note={t('sessionDetail.stat.switchesNote', { count: formatNum(summary.models.length) })} />
-            <Stat icon={Timer} label={t('sessionDetail.stat.latency')} value={summary.latencyMedianMs === null ? t('sessionDetail.unavailableValue') : formatLatency(summary.latencyMedianMs)} note={summary.latencyTotalMs === null ? t('sessionDetail.stat.latencyNone') : t('sessionDetail.stat.latencyNote', { total: formatDuration(summary.latencyTotalMs, t), count: formatNum(summary.latencyRows) })} />
+            <Stat label={t('sessionDetail.stat.cost')} value={summary.cost !== null ? usd(summary.cost) : usd(summary.knownCost)} note={summary.unknownCostRows > 0 ? t('sessionDetail.stat.costPartial', { count: formatNum(summary.unknownCostRows) }) : null} />
+            <Stat label={t('sessionDetail.stat.tokens')} value={formatTokens(summary.effectiveTokens)} note={t('sessionDetail.stat.tokensNote', { input: formatTokens(summary.inputTokens), output: formatTokens(summary.outputTokens) })} />
+            <Stat label={t('sessionDetail.stat.requests')} value={formatNum(summary.rows)} note={summary.requests !== null && summary.requests !== summary.rows ? t('sessionDetail.stat.requestsNote', { count: formatNum(summary.requests) }) : null} />
+            <Stat label={t('sessionDetail.stat.cacheHit')} value={formatCacheReuse(summary.cacheHit)} note={summary.cacheHit === null ? t('sessionDetail.stat.cacheUnknown') : t('sessionDetail.stat.cacheNote', { cached: formatTokens(summary.cachedTokens) })} />
+            <Stat label={t('sessionDetail.stat.switches')} value={formatNum(summary.modelSwitches)} note={t('sessionDetail.stat.switchesNote', { count: formatNum(summary.models.length) })} />
+            <Stat label={t('sessionDetail.stat.latency')} value={summary.latencyMedianMs === null ? t('sessionDetail.unavailableValue') : formatLatency(summary.latencyMedianMs)} note={summary.latencyTotalMs === null ? t('sessionDetail.stat.latencyNone') : t('sessionDetail.stat.latencyNote', { total: formatDuration(summary.latencyTotalMs, t), count: formatNum(summary.latencyRows) })} />
           </div>
 
           <div className="session-detail-grid">

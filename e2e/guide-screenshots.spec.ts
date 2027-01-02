@@ -33,6 +33,7 @@ const SHOTS: Shot[] = [
   { name: 'usage-overview-dark', hash: 'dashboard', dark: true },
   { name: 'usage-requests', hash: 'records' },
   { name: 'usage-sessions', hash: 'behavior' },
+  { name: 'usage-reports', hash: 'reports' },
   { name: 'usage-quota', hash: 'allowances', query: '?quotaSources=connected' },
   { name: 'agents', hash: 'agents' },
   { name: 'providers', hash: 'providers' },

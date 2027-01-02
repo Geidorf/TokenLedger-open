@@ -195,59 +195,6 @@
   display: none;
 }
 
-/* Sessions and Requests summaries take the same strip: one card, hairline
-   cells, the number above its name. */
-.behavior-summary-grid,
-.details-summary {
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-bg-panel);
-}
-
-.behavior-summary-grid > .behavior-stat,
-.details-summary > div {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: -1px 0 0 var(--color-border), 0 -1px 0 var(--color-border);
-  padding: 13px 16px 12px;
-}
-
-/* 请求页上下两张卡都从 20px 起，中间这条跟着对齐。 */
-.details-summary > div {
-  padding-inline: var(--space-5);
-}
-
-.behavior-stat-icon {
-  display: none;
-}
-
-.behavior-stat-text,
-.details-summary > div {
-  display: flex;
-  flex-direction: column;
-}
-
-.behavior-stat-text strong,
-.details-summary > div > strong {
-  order: -1;
-  color: var(--color-text-primary);
-  font-size: 22px;
-  font-weight: var(--weight-title);
-  letter-spacing: -0.01em;
-  line-height: 1.15;
-}
-
-.behavior-stat-label,
-.details-summary > div > span {
-  margin-top: 3px;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--weight-label);
-}
-
 /* ----- Model pages: segmented switches -------------------------------------
    The protocol and language switches read as the bar's switch: a quiet track
    with one white thumb. The 44px rows stay; track uses ::after and the shared

@@ -12,7 +12,7 @@ const store = createLocalStore<SessionSort>({
       return null;
     }
   },
-  fallback: () => 'tokens',
+  fallback: () => 'cost',
 });
 
 /** 会话排行按哪个指标取前若干名；记住上次的选择，排行页与读取它的 hook 共用。 */

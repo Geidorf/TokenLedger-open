@@ -28,7 +28,7 @@ for (const layout of layouts) {
     });
     await reloadSettled(page);
     const card = page.getByRole('region', { name: sessionsCard });
-    const entry = card.getByRole('button', { name: openLabel, exact: true });
+    const entry = card.getByRole('button', { name: openLabel });
     await expect(entry).toBeVisible();
     await entry.scrollIntoViewIfNeeded();
     // GLB-03：报告里的会话入口必须保留 44px 触控目标，
@@ -49,7 +49,7 @@ for (const layout of layouts) {
       const el = document.elementFromPoint(x, y);
       return el?.closest('button')?.getAttribute('aria-label') ?? null;
     }, [probeX, probeY]);
-    expect(hitTarget).toBe(openLabel);
+    expect(hitTarget).toContain(openLabel);
     await expect(card).toContainText(layout.lang === 'en' ? 'full local session' : '完整会话');
     await card.scrollIntoViewIfNeeded();
     await expectNoHorizontalOverflow(page);

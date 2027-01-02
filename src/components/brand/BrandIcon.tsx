@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useId, useMemo, type CSSProperties } from 'react';
 import { Globe2, Network } from 'lucide-react';
 import { brandIconHtml, fallbackProviderIconKind, resolveBrandIconKey } from './brandIcons';
 
@@ -15,8 +15,19 @@ export interface BrandIconProps {
   className?: string;
 }
 
+/**
+ * 渐变靠文档里的编号引用。同一个图标画了几处、头一处又藏着（窄屏版式）时，后面的都会引到藏着的那份而画不出来，
+ * 所以每一处用自己的编号；没有渐变的图标原样返回。
+ */
+function ownGradients(html: { __html: string } | undefined, scope: string) {
+  if (!html?.__html.includes('url(#')) return html;
+  return { __html: html.__html.replace(/(\bid="|url\(#)/gu, `$1${scope}`) };
+}
+
 export function BrandIcon({ name, color, size = 18, className = '' }: BrandIconProps) {
-  const html = brandIconHtml(resolveBrandIconKey(name));
+  const scope = useId().replace(/[^\w-]/gu, '');
+  const source = brandIconHtml(resolveBrandIconKey(name));
+  const html = useMemo(() => ownGradients(source, scope), [source, scope]);
   const style: CSSProperties = {
     width: size,
     height: size,

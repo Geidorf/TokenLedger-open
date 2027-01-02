@@ -10,7 +10,7 @@ test.describe('会话详情', () => {
     await openPage(page, 'sessions');
     await page.getByRole('button', { name: /查看该会话明细/ }).first().click();
     const detail = page.getByTestId('session-detail');
-    await expect(detail.getByRole('heading', { name: '会话详情' })).toBeVisible();
+    await expect(detail.getByRole('heading', { name: /这个会话花了/ })).toBeVisible();
     await expect(page).toHaveURL(/#session\//);
     await expect(detail.getByText('逐条时间线')).toBeVisible();
     await detail.getByRole('button', { name: '返回会话列表' }).click();
@@ -64,7 +64,7 @@ test.describe('会话详情', () => {
   test('英文界面', async ({ page }) => {
     await openPage(page, 'session/claude/preview-session-refactor', '?lang=en');
     const detail = page.getByTestId('session-detail');
-    await expect(detail.getByRole('heading', { name: 'Session detail' })).toBeVisible();
+    await expect(detail.getByRole('heading', { name: /^This session cost/ })).toBeVisible();
     await expect(detail.locator('#session-detail-timeline-title')).toContainText('Timeline');
     await expect(detail.getByText('Compared with similar sessions')).toBeVisible();
   });

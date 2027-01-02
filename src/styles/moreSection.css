@@ -1,0 +1,34 @@
+/* 「更多分析」的开关行（MoreSection.tsx），概览与会话共用。 */
+.more-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  padding: 0 12px;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--weight-title);
+  text-align: left;
+  transition: background-color var(--motion-hover) var(--ease-out-quart);
+}
+
+.more-toggle:hover {
+  background: var(--shell-hover);
+}
+
+.more-toggle > span {
+  flex: none;
+}
+
+.more-toggle small {
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--type-support);
+  font-weight: var(--weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

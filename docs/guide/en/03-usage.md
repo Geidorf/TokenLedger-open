@@ -41,16 +41,18 @@ The same page in the dark theme:
 
 ![Records](../images/usage-requests.png)
 
-Usage details: tool, model, input, output, total cache, estimated cost, time and device. A row is not always one call; the page labels the current granularity:
+The first line says how many records this period has and what they cost in total, next to effective tokens and the cache reuse rate. Records are listed by day with time, tool, model, input, output, total cache and estimated cost, plus the device if you use more than one. Each day starts with its total, unless that day is not fully loaded or includes a record whose cost is unavailable.
+
+A row is not always one call:
 
 - **Per request**: local data, one call per row;
 - **Log aggregate**: local data, but some tools log usage per session or period, so one row can cover several requests;
 - **Cloud hourly aggregate**: with **Cloud total** selected, each row is the total for device × tool × model × hour.
 
-Exported CSV rows have the same granularity, so don't read an hour's total as one expensive request.
+When rows and records differ, the line below says how many rows they were merged into, and its ⓘ names the granularity. Exported CSV rows have the same granularity, so don't read an hour's total as one expensive request.
 
-- **Filters**: combine tools, models and devices, and search by exact text. "Clear filters" resets them.
-- **Details**: click a row to see the full token breakdown. Requests that carry context-composition data also show what the context was made of.
+- **Search and filters**: search starts when you stop typing. Combine tools, models and devices. Active filters appear in a row below; remove them one by one or use "Clear filters".
+- **Details**: click a row to see the full token breakdown, and again to close it. Requests that carry context-composition data also show what the context was made of.
 - **Export CSV**: saves every record that matches the current filters to your Downloads folder, with the date range in the file name. The notice can open the folder for you.
 - When new records arrive while you are reading, the page stays put and shows "New records: N" at the top. Click it to update.
 
@@ -58,11 +60,22 @@ Exported CSV rows have the same granularity, so don't read an hour's total as on
 
 ![Sessions](../images/usage-sessions.png)
 
-Usage seen per session, for Today, the last 3, 7 or 30 days, or a custom range.
+The first line says how many sessions this period has and their total cost. The most expensive ones follow; switch to **Tokens** to rank by tokens instead. Ten are shown first, and the button below shows the rest.
 
-- **Daily activity / Hourly rhythm**: a date × hour heatmap of when you use AI during the day.
-- **Tool ranking and session ranking**: which tool and which session used the most tokens. Switch the session ranking between **Cost** and **Tokens** to find the most expensive ones. For a session you can open its records or a **turn-by-turn analysis** showing input, output and cache for each turn.
+- **Click a session** to open it: what it cost, how that compares with similar sessions, its most expensive records and a full timeline. The arrows at the top go to the previous or next session.
+- **Turn-by-turn analysis** (Claude and Codex) shows input, output and cache for each turn.
 - **Per-project usage** (off by default): turn it on in **Settings › Data & help › Per-project usage** to group sessions by project folder. Project names are stored on this computer only and never uploaded. Turn on "Hide project names" before taking screenshots to show them as "Project 1" and so on.
+- **More analysis** is closed by default. It has daily activity, hourly rhythm, a heatmap, top tools and record sizes, and remembers whether you left it open.
+
+## Reports
+
+![Reports](../images/usage-reports.png)
+
+Weekly, monthly and yearly reports. The largest line is the main change in that period, followed by what explains it and the key numbers. Below are daily usage, the split by agent and model, the most expensive sessions, and budgets and quota.
+
+- The arrows go to the previous or next period; the list between them goes to any period.
+- **Hide costs** removes amounts from the page and from exported images, HTML and PDF.
+- At the bottom you can turn on a reminder every Monday or on the 1st of each month.
 
 ## Quota
 

@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Activity, CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw, Server, Users, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChevronRight, Database, FolderSearch, Info, ListTree, RefreshCw } from 'lucide-react';
 import { ActionLabel, SpinIcon } from './ActionLabel';
-import { Disclosure, DisclosureNote } from './Disclosure';
+import { Disclosure, DisclosureChevron, DisclosureNote } from './Disclosure';
 import { EmptyState } from './EmptyState';
 import { colorForTool, getPalette, toolColorMap, type BehaviorAnalysisResponse, type CustomDateRange, type DataScope, type RangeKey } from '../types';
 import { formatEstimatedUsd, formatNum, formatTokens, isKnownCost, localeForLang } from '../utils/format';
@@ -34,6 +34,11 @@ import { BehaviorProjectPanel, SessionProjectChip, behaviorProjectAliases, behav
 import { useHideProjectNames } from '../hooks/useHideProjectNames';
 import { useSessionSort } from '../hooks/useSessionSort';
 import { InfoTip } from './InfoTip';
+import { BrandIcon } from './brand/BrandIcon';
+import { createMoreState, MoreSection } from './MoreSection';
+import { LedgerLead } from './usage/LedgerLead';
+import { PeriodStepper } from './usage/UsageToolbar';
+import { toolDisplayName } from '../utils/toolDisplayName';
 import { lazy } from './lazy';
 import '../styles/workbuddyAnalytics.css';
 import { getLang, localized, t, useLang, type MessageKey } from '../i18n';
@@ -170,6 +175,11 @@ export function formatBehaviorTopModel(topModel: string | null | undefined): str
   return topModel && topModel.trim() ? topModel : t('behavior.topModelUnavailable');
 }
 
+const useMoreSessions = createMoreState('tokenledger.sessions.more');
+
+/** 先列这么多个会话，其余按一下再展开。 */
+const SESSIONS_SHOWN = 10;
+
 type LegendChart = 'modelDay' | 'modelHour';
 
 /** The remembered legend choice of a chart for this window; a copy, so a later choice never mutates a built option. */
@@ -178,9 +188,9 @@ function legendChoicesFor(choices: { key: string } & Record<LegendChart, Record<
 }
 
 /** A ranking row's main target: a real button when it leads somewhere, plain text otherwise. */
-function RankRowMain({ onActivate, title, action, children }: { onActivate?: () => void; title?: string; action: string; children: ReactNode }) {
-  if (!onActivate) return <div className="behavior-rank-main" title={title}>{children}</div>;
-  return <button type="button" className="behavior-rank-main tl-row" title={title} onClick={onActivate}>
+function RankRowMain({ onActivate, title, action, className = '', children }: { onActivate?: () => void; title?: string; action: string; className?: string; children: ReactNode }) {
+  if (!onActivate) return <div className={`behavior-rank-main ${className}`} title={title}>{children}</div>;
+  return <button type="button" className={`behavior-rank-main tl-row ${className}`} title={title} onClick={onActivate}>
     {children}
     <ChevronRight className="behavior-rank-go" size={16} aria-hidden="true" />
     <span className="sr-only">{t('behavior.actionSr', { action })}</span>
@@ -238,6 +248,8 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const sortSegRef = useSegmentedIndicator<HTMLDivElement>();
   const toolRankTitleId = useId();
   const sessionRankTitleId = useId();
+  const [moreOpen, setMoreOpen] = useMoreSessions();
+  const [allSessions, setAllSessions] = useState(false);
   // T10.201（T10.181 评审待定点 7）：换范围时旧结果被清空、新结果还没到，这一拍原来落进下面的
   // 加载骨架，图表实例全部随之卸载重建。现在留住上一帧：页内说明正在加载哪一段、下方仍是哪一段
   // 的数据，图表实例不跟着卸载。留与丢的规则与总览共用 useHeldFrame（R-46）。
@@ -253,7 +265,11 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   const page = useRef<HTMLElement>(null);
   useHeldScroll(page, data);
   const sessionRows = useRef<HTMLOListElement>(null);
-  useMovedItems(sessionRows, data?.sessions.map(behaviorSessionKey).join() ?? '');
+  // 只多出两三个时直接列完，不为它们多按一下。
+  const foldable = (data?.sessions.length ?? 0) > SESSIONS_SHOWN + 3;
+  const sessions = (allSessions || !foldable ? data?.sessions : data?.sessions.slice(0, SESSIONS_SHOWN)) ?? [];
+  // 换排序、展开其余的会话，行数会变：列表的高度一起走，下面的卡片不一帧跳开。
+  useMovedItems(sessionRows, sessions.map(behaviorSessionKey).join(), { follow: true });
   const rangeSwitchPending = held && frame !== null && (frame.range !== range || !sameCustomRange(frame.customRange, customRange));
   const heldRangeNotice = rangeSwitchPending
     ? heldRangeNoticeCopy(behaviorRangeSwitchLabel(range, customRange), behaviorRangeSwitchLabel(frame.range, frame.customRange))
@@ -424,12 +440,10 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
   return <section ref={page} className="content-stack behavior-analysis-view" aria-busy={busy || undefined}>
     {/* 范围栏是第一行，与概览/记录的页内工具行同一位置；页名由侧栏与子标签给出，这里不再写可见大标题（T10.276）。 */}
     {/* 与概览、明细同一套范围控件、同一组选项（评审 I6）：后端对会话分析支持全部预设，没有哪一项要禁用。 */}
-    <div className="behavior-range-bar">
+    <div className="usage-toolbar behavior-range-bar">
+      {!hasPageTitle && <h1 className="sr-only">{t('behavior.title')}</h1>}
       <RangeControl range={range} customRange={customRange} onRangeChange={onRangeChange} dayStartHour={dayStartHour} />
-    </div>
-    <div className="page-heading behavior-analysis-heading">
-      {/* U-102：范围与记录数已在范围栏和指标卡里，口径行收进 ⓘ。 */}
-      <div className="behavior-heading-info">{!hasPageTitle && <h1 className="sr-only">{t('behavior.title')}</h1>}{data && <><span className="behavior-applied-range">{t('behavior.applied', { start: data.meta.start, end: data.meta.end })}</span><InfoTip label={t('behavior.scopeInfo')}><span>{coverage}</span><span>{t('behavior.tokenDef')}</span></InfoTip></>}</div>
+      <PeriodStepper range={range} customRange={customRange} onRangeChange={onRangeChange} dayStartHour={dayStartHour} />
       <div className="behavior-refresh">
         {/* Text, not only the spinner, carries the state: reduced motion stops the spin. */}
         {/* 刷新中的文字要看得见（reduced motion 下不转圈）；完成后的「更新于」与顶栏重复，只留给读屏（U-102）。 */}
@@ -439,7 +453,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         <span className="behavior-held-range" role="status">{heldRangeNotice && <span className="tl-late">{heldRangeNotice}</span>}</span>
         {/* aria-disabled keeps keyboard focus on the button while it works; a
             repeated press is ignored and the shown result stays on screen. */}
-        <button className="ghost-inline behavior-refresh-button" type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><SpinIcon icon={RefreshCw} busy={busy} late={refreshAnnouncement?.kind !== 'refreshing'} />{t('behavior.refresh')}</button>
+        <button className="ghost-inline behavior-refresh-button" type="button" title={t('behavior.refresh')} aria-disabled={busy || undefined} onClick={() => { if (!busy) { setRefreshAnnouncement({ kind: 'refreshing' }); onRetry(); } }}><SpinIcon icon={RefreshCw} busy={busy} late={refreshAnnouncement?.kind !== 'refreshing'} /><span className="sr-only">{t('behavior.refresh')}</span></button>
       </div>
     </div>
     <DisclosureNote className="behavior-range-note">{rangeTruncated && data && <><Info className="h-4 w-4" aria-hidden="true" /><span>{t('behavior.allTruncated', { days: formatNum(rangeDayLimit), start: data.meta.start })}</span></>}</DisclosureNote>
@@ -447,12 +461,77 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
     {/* One text column (review F5): the banner spreads its direct children apart. */}
     <Disclosure open={Boolean(error)}>{() => <div className="cloud-recovery-banner" role="alert"><div><strong>{t('behavior.readFailed')}</strong><span>{error && renderLocalizedText(error, t)}</span>{data && <span>{receivedAt ? t('behavior.staleAt', { time: receivedAt }) : t('behavior.staleLast')}</span>}</div></div>}</Disclosure>
     {loading && !data ? <div className="panel behavior-loading tl-late" role="status">{t('behavior.loading')}</div> : data && <div className={`behavior-body tl-held${arrived}`} data-held={held || undefined}>
-      <div className="behavior-summary-grid">{([
-        [t('behavior.stat.tokens'), formatTokens(data.summary.tokens), Activity, null],
-        [t('behavior.stat.records'), formatNum(data.summary.requests), Server, null],
-        [t('behavior.stat.activeDays'), formatNum(data.summary.activeDays), CalendarDays, null],
-        [t('behavior.stat.sessions'), sessionCountLabel, Users, sessionCountNote],
-      ] as Array<[string, string, LucideIcon, string | null]>).map(([label, value, Icon, note]) => <div className="panel behavior-stat" key={label}><span className="behavior-stat-icon" aria-hidden="true"><Icon className="h-4 w-4" /></span><span className="behavior-stat-text"><span className="behavior-stat-label">{label}</span><strong>{value}</strong>{note && <small className="behavior-stat-note">{note}</small>}</span></div>)}</div>
+      {data.summary.requests === 0 ? (!ledgerEmpty ? (
+        <EmptyState icon={CalendarDays} title={t('empty.sessions.rangeTitle')} description={t('empty.sessions.rangeDescription')}>
+          {!showingLastThirtyDays ? <button type="button" className="secondary-inline" onClick={() => onRangeChange('custom', lastThirtyDays)}>{t('empty.sessions.rangeAction')}</button> : null}
+        </EmptyState>
+      ) : (
+        <EmptyState icon={FolderSearch} title={t('empty.sessions.title')} description={t('empty.sessions.description')}>
+          {onScan && <button type="button" className="primary-inline" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}><SpinIcon icon={RefreshCw} busy={scanBusy} />{t('empty.sessions.action')}</button>}
+        </EmptyState>
+      )) : <div className="panel behavior-rank-panel behavior-sessions">
+          <div className="behavior-rank-head">
+            <LedgerLead
+              note={sessionCountNote}
+              tip={<InfoTip label={t('behavior.scopeInfo')}>
+                <span>{coverage}</span>
+                {unknownSessionRecords > 0 && <span>{typeof unknownSessionTokens === 'number' ? t('behavior.unknownSessionsTokens', { count: formatNum(unknownSessionRecords), tokens: formatTokens(unknownSessionTokens) }) : t('behavior.unknownSessions', { count: formatNum(unknownSessionRecords) })}</span>}
+                <span>{t('behavior.tokenDef')}</span>
+                <span>{t('behavior.sessionRankInfo')}</span>
+                <span>{t('behavior.coverageNote', { first: data.meta.firstRecordAt || t('behavior.noRecords'), last: data.meta.lastRecordAt || t('behavior.noRecords') })}</span>
+              </InfoTip>}
+              facts={[
+                { key: 'tokens', label: t('behavior.stat.tokens'), value: formatTokens(data.summary.tokens) },
+                { key: 'records', label: t('behavior.stat.records'), value: formatNum(data.summary.requests) },
+                ...(data.meta.start === data.meta.end ? [] : [{ key: 'days', label: t('behavior.stat.activeDays'), value: formatNum(data.summary.activeDays) }]),
+              ]}
+            >
+              <span id={sessionRankTitleId}>{t(sessionsUnknown ? 'behavior.sentence.unknown' : 'behavior.sentence', { count: sessionCountLabel, cost: formatEstimatedUsd(data.summary.totalCost) })}</span>
+            </LedgerLead>
+            {data.sessions.length > 1 && <div className="segmented tl-seg" role="group" aria-label={t('behavior.sessionSort.label')} ref={sortSegRef}>
+              {(['cost', 'tokens'] as const).map((id) => <button key={id} type="button" className={sessionSort === id ? 'active' : ''} aria-pressed={sessionSort === id} onClick={() => setSessionSort(id)}>{t(id === 'cost' ? 'behavior.sessionSort.cost' : 'behavior.sessionSort.tokens')}</button>)}
+            </div>}
+          </div>
+          {/* The live region exists before its text (review F3): a region inserted
+              together with its text is announced unreliably, and focus stays on
+              the pressed 逐轮分析 button. Empty, it takes no space. */}
+          <div className="behavior-rank-live" role="status"><DisclosureNote className="behavior-rank-note is-attention">{sessionAnalysis.failure && renderLocalizedText(sessionAnalysis.failure, t)}</DisclosureNote></div>
+          {data.sessions.length === 0
+            ? <p className="behavior-rank-empty">{t('behavior.noSessions')}</p>
+            : <ol ref={sessionRows} className={`behavior-rank-list is-open${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{sessions.map(session => {
+              const key = behaviorSessionKey(session);
+              const span = formatBehaviorSessionSpan(session.firstAt, session.lastAt, referenceYear);
+              const cost = <><span className="sr-only">{t('behavior.sessionCostSr')}</span>{formatEstimatedUsd(session.cost)}</>;
+              const tokens = <>{formatTokens(session.tokens)}<span className="sr-only">{t('behavior.tokensSr')}</span></>;
+              const costClass = isKnownCost(session.cost) ? '' : ' is-unavailable';
+              const locating = sessionAnalysis.locatingKey === key;
+              return <li className="behavior-rank-row" key={key}>
+                <RankRowMain className="is-session" onActivate={openSession ? () => openSession({ id: session.id, tool: session.tool }) : undefined} title={session.id} action={t('behavior.viewSession')}>
+                  <span className="behavior-session-tool"><BrandIcon name={session.tool} color={toolColorAssignment.get(session.tool.toLowerCase()) ?? colorForTool(session.tool, 0, effective)} size={16} /><span>{toolDisplayName(session.tool)}</span><span className="sr-only">{session.id}</span></span>
+                  <span className="behavior-session-time">{span}</span>
+                  <span className="behavior-session-model">{formatBehaviorTopModel(session.topModel)}</span>
+                  <span className="behavior-session-records">{t('behavior.recordCount', { count: formatNum(session.requests) })}</span>
+                  <span className={rankedByCost ? 'behavior-session-side' : 'behavior-session-lead'}>{tokens}</span>
+                  <span className={`${rankedByCost ? 'behavior-session-lead' : 'behavior-session-side'}${costClass}`}>{cost}</span>
+                </RankRowMain>
+                {showSessionProject && (
+                  <SessionProjectChip
+                    project={session.project}
+                    reason={session.projectReason}
+                    aliases={projectAliases}
+                    hidden={hideProjectNames}
+                    onSelect={(key) => onProjectFilterChange?.([key])}
+                  />
+                )}
+                {supportsBehaviorSessionAnalysis(session.tool)
+                  ? <button type="button" className="behavior-rank-action" aria-busy={locating || undefined} onClick={() => { if (!locating) void sessionAnalysis.open(session); }}><ActionLabel icon={ListTree} iconClassName="h-[15px] w-[15px]" now={locating && { text: t('behavior.locating') }}>{t('behavior.turns')}</ActionLabel><span className="sr-only">{t('behavior.turnsSr', { id: session.id })}</span></button>
+                  : sessionActions ? <span className="behavior-rank-action-slot" aria-hidden="true" /> : null}
+              </li>;
+            })}</ol>}
+          {foldable && <button type="button" className="ghost-inline behavior-more-sessions" aria-expanded={allSessions} onClick={() => setAllSessions(!allSessions)}>
+            <DisclosureChevron open={allSessions} />{allSessions ? t('behavior.sessionsLess') : t(data.meta.sessionsTruncated ? 'behavior.sessionsTop' : 'behavior.sessionsAll', { count: formatNum(data.sessions.length) })}
+          </button>}
+        </div>}
       <BehaviorProjectPanel
         data={data}
         projectFilter={projectFilter}
@@ -463,15 +542,7 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
         hideNames={hideProjectNames}
         onHideNamesChange={setHideProjectNames}
       />
-      {data.summary.requests === 0 ? (!ledgerEmpty ? (
-        <EmptyState icon={CalendarDays} title={t('empty.sessions.rangeTitle')} description={t('empty.sessions.rangeDescription')}>
-          {!showingLastThirtyDays ? <button type="button" className="secondary-inline" onClick={() => onRangeChange('custom', lastThirtyDays)}>{t('empty.sessions.rangeAction')}</button> : null}
-        </EmptyState>
-      ) : (
-        <EmptyState icon={FolderSearch} title={t('empty.sessions.title')} description={t('empty.sessions.description')}>
-          {onScan && <button type="button" className="primary-inline" onClick={onScan} disabled={scanBusy} aria-busy={scanBusy || undefined}><SpinIcon icon={RefreshCw} busy={scanBusy} />{t('empty.sessions.action')}</button>}
-        </EmptyState>
-      )) : <>
+      {data.summary.requests > 0 && <MoreSection open={moreOpen} onOpenChange={setMoreOpen} label={t('overview.more')} hint={t('behavior.moreHint')}>{() => <div className="behavior-body">
         <div className="behavior-day-pager" aria-label={t('behavior.dayPagerAria')}>
           <span>{t('behavior.dayPager', { first: visibleDates[0], last: visibleDates[visibleDates.length - 1], days: dates.length })}</span>
           <button type="button" disabled={dayOffset + 14 >= dates.length} onClick={() => setDayOffset(offset => Math.min(dates.length - 14, offset + 14))}>{t('behavior.earlier')}</button>
@@ -514,7 +585,6 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
           <div className="panel behavior-chart-card"><div className="workbuddy-card-header"><h2>{t('behavior.modelDaily')}<InfoTip label={t('behavior.modelDailyInfoLabel')}>{t('behavior.modelDailyInfo')}</InfoTip></h2></div><div className="behavior-chart"><EChart option={modelDayOption} ariaLabel={t('behavior.modelDaily')} onEvents={{ click: (params: { name?: string }) => { if (params.name) setSelectedDate(params.name); }, legendselectchanged: (params: { selected?: unknown }) => rememberLegend('modelDay', params.selected) }} /></div></div>
         </div>
         <div className="panel behavior-chart-card"><div className="workbuddy-card-header"><h2>{t('behavior.modelHourly')}<InfoTip label={t('behavior.modelHourlyInfoLabel')}>{t('behavior.modelHourlyInfo')}</InfoTip></h2></div><div className="behavior-chart"><EChart option={modelHourOption} ariaLabel={t('behavior.modelHourly')} onEvents={{ click: (params: { dataIndex?: number }) => setSelectedHour(typeof params.dataIndex === 'number' ? params.dataIndex : null), legendselectchanged: (params: { selected?: unknown }) => rememberLegend('modelHour', params.selected) }} /></div></div>
-        <div className="behavior-detail-grid">
           <div className="panel behavior-rank-panel">
             <div className="behavior-rank-head">
               <h2 id={toolRankTitleId}>{t('behavior.toolRank')} <small>{t('behavior.toolCount', { count: data.tools.length })}</small></h2>
@@ -528,57 +598,11 @@ export function BehaviorAnalysisView({ hasPageTitle = false, data: dataProp, loa
               </RankRowMain>
             </li>)}</ol>
           </div>
-          <div className="panel behavior-rank-panel">
-            <div className="behavior-rank-head">
-              <h2 id={sessionRankTitleId}>{t('behavior.sessionRank')} <small>{data.meta.sessionsTruncated ? t('behavior.sessionTop', { count: formatNum(data.meta.sessionLimit) }) : t('behavior.sessionCount', { count: data.sessions.length })}</small></h2>
-              <InfoTip label={t('behavior.sessionRankInfoLabel')}>{t('behavior.sessionRankInfo')}{openSession ? t('behavior.sessionRankInfoOpen') : ''}</InfoTip>
-              {data.sessions.length > 0 && <div className="segmented tl-seg" role="group" aria-label={t('behavior.sessionSort.label')} ref={sortSegRef}>
-                {(['cost', 'tokens'] as const).map((id) => <button key={id} type="button" className={sessionSort === id ? 'active' : ''} aria-pressed={sessionSort === id} onClick={() => setSessionSort(id)}>{t(id === 'cost' ? 'behavior.sessionSort.cost' : 'behavior.sessionSort.tokens')}</button>)}
-              </div>}
-              {unknownSessionRecords > 0 && <p className="behavior-rank-note">{typeof unknownSessionTokens === 'number' ? t('behavior.unknownSessionsTokens', { count: formatNum(unknownSessionRecords), tokens: formatTokens(unknownSessionTokens) }) : t('behavior.unknownSessions', { count: formatNum(unknownSessionRecords) })}</p>}
-            </div>
-            {/* The live region exists before its text (review F3): a region inserted
-                together with its text is announced unreliably, and focus stays on
-                the pressed 逐轮分析 button. Empty, it takes no space. */}
-            <div className="behavior-rank-live" role="status"><DisclosureNote className="behavior-rank-note is-attention">{sessionAnalysis.failure && renderLocalizedText(sessionAnalysis.failure, t)}</DisclosureNote></div>
-            {data.sessions.length === 0
-              ? <p className="behavior-rank-empty">{t('behavior.noSessions')}</p>
-              : <ol ref={sessionRows} className={`behavior-rank-list tl-scrollbar${sessionActions ? ' has-actions' : ''}${showSessionProject ? ' has-projects' : ''}`} role="list" aria-labelledby={sessionRankTitleId}>{data.sessions.map(session => {
-                const key = behaviorSessionKey(session);
-                const span = formatBehaviorSessionSpan(session.firstAt, session.lastAt, referenceYear);
-                const cost = <><span className="sr-only">{t('behavior.sessionCostSr')}</span>{formatEstimatedUsd(session.cost)}</>;
-                const tokens = <>{formatTokens(session.tokens)}<span className="sr-only">{t('behavior.tokensSr')}</span></>;
-                const costClass = isKnownCost(session.cost) ? '' : ' is-unavailable';
-                const locating = sessionAnalysis.locatingKey === key;
-                return <li className="behavior-rank-row" key={key}>
-                  <RankRowMain onActivate={openSession ? () => openSession({ id: session.id, tool: session.tool }) : undefined} title={session.id} action={t('behavior.viewSession')}>
-                    <span className="behavior-rank-name"><span className="entity-dot" style={{ color: toolColorAssignment.get(session.tool.toLowerCase()) ?? colorForTool(session.tool, 0, effective) }} aria-hidden="true" /><span>{session.id}</span></span>
-                    <strong className={`behavior-rank-value${rankedByCost ? costClass : ''}`}>{rankedByCost ? cost : tokens}</strong>
-                    <span className="behavior-rank-meta">{[session.tool, formatBehaviorTopModel(session.topModel), span, t('behavior.recordCount', { count: formatNum(session.requests) })].filter(Boolean).join(' · ')}</span>
-                    <span className={`behavior-rank-aside${rankedByCost ? '' : costClass}`}>{rankedByCost ? tokens : cost}</span>
-                  </RankRowMain>
-                  {showSessionProject && (
-                    <SessionProjectChip
-                      project={session.project}
-                      reason={session.projectReason}
-                      aliases={projectAliases}
-                      hidden={hideProjectNames}
-                      onSelect={(key) => onProjectFilterChange?.([key])}
-                    />
-                  )}
-                  {supportsBehaviorSessionAnalysis(session.tool)
-                    ? <button type="button" className="behavior-rank-action" aria-busy={locating || undefined} onClick={() => { if (!locating) void sessionAnalysis.open(session); }}><ActionLabel icon={ListTree} iconClassName="h-[15px] w-[15px]" now={locating && { text: t('behavior.locating') }}>{t('behavior.turns')}</ActionLabel><span className="sr-only">{t('behavior.turnsSr', { id: session.id })}</span></button>
-                    : sessionActions ? <span className="behavior-rank-action-slot" aria-hidden="true" /> : null}
-                </li>;
-              })}</ol>}
-          </div>
-        </div>
         <div className="panel behavior-request-sizes">
           <div className="workbuddy-card-header"><h2>{t('behavior.sizes')}</h2><label>{t('behavior.sizesModel')} <Select aria-label={t('behavior.sizesModelAria')} value={currentRequestModel?.model || ''} onChange={event => setSelectedModel(event.target.value)}>{data.requestSizes.map(item => <option key={item.model} value={item.model}>{item.model}</option>)}</Select></label></div>
           {currentRequestModel && <><p className="behavior-percentile-copy">{t('behavior.sizesCopy', { count: formatNum(currentRequestModel.requests), p50: formatTokens(currentRequestModel.p50), p90: formatTokens(currentRequestModel.p90), max: formatTokens(currentRequestModel.max) })}<InfoTip label={t('behavior.sizesInfoLabel')}>{t('behavior.sizesInfo')}</InfoTip></p><div className="behavior-chart"><EChart option={requestSizeOption} ariaLabel={t('behavior.sizesAria')} /></div></>}
         </div>
-      </>}
-      <p className="behavior-coverage-note">{t('behavior.coverageNote', { first: data.meta.firstRecordAt || t('behavior.noRecords'), last: data.meta.lastRecordAt || t('behavior.noRecords') })}<InfoTip label={t('behavior.coverageInfoLabel')}>{t('behavior.coverageInfo')}</InfoTip></p>
+      </div>}</MoreSection>}
     </div>}
     {sessionAnalysis.record && <Suspense fallback={null}><SessionAnalysisDrawer record={sessionAnalysis.record} onClose={sessionAnalysis.close} /></Suspense>}
   </section>;

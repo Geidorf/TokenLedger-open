@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expandOverview, expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
+import { expandOverview, expandSessions, expect, expectNoHorizontalOverflow, openPage, test } from './fixtures';
 
 // 英文界面：已迁到文案表（src/i18n）的页面在 English 下整段换成英文，选择记在本机。
 // 地址里的 `?lang=en` 与设置里选 English 等价；`?fresh=1` 的含义见 onboarding.spec.ts。
@@ -175,7 +175,7 @@ test.describe('英文界面', () => {
 
   test('请求明细：筛选、汇总与表头是英文', async ({ page }) => {
     await openPage(page, 'records', '?lang=en');
-    await expect(page.getByRole('region', { name: 'Usage detail filters' })).toContainText('Filters');
+    await expect(page.getByRole('region', { name: 'Usage detail filters' })).toContainText('All Tools');
     await expect(page.getByRole('group', { name: 'Time range' })).toContainText('Custom');
     await expect(page.getByRole('button', { name: 'Tool: All Tools' })).toBeVisible();
     await expect(page.getByLabel('Search tools, models, devices or sessions')).toBeVisible();
@@ -187,6 +187,7 @@ test.describe('英文界面', () => {
   });
 
   test('行为分析：范围栏、指标、图表与排行是英文', async ({ page }) => {
+    await expandSessions(page);
     await openPage(page, 'behavior', '?lang=en');
     // 会话页与概览、明细用同一个时间范围控件（评审 I6）；「近 7 天」在自定义面板的快选里。
     const range = page.getByRole('group', { name: 'Time range' });
@@ -195,10 +196,11 @@ test.describe('英文界面', () => {
     await expect(page.getByRole('button', { name: 'Last 7 days' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByText('Effective tokens', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Active days', { exact: true })).toBeVisible();
+    await expect(page.getByText('Records', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Daily activity/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Top tools/ })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /^Top sessions/ })).toBeVisible();
+    await expect(page.getByText(/^\d+ sessions?, .*\$/)).toBeVisible();
+    await page.getByRole('button', { name: 'Range and definitions' }).click();
     await expect(page.getByText(/^Local coverage:/)).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
@@ -353,7 +355,7 @@ for (const viewport of WALKTHROUGH_VIEWPORTS) {
     await page.setViewportSize(viewport);
     await openPage(page, 'reports', '?lang=en');
     const report = page.locator('.period-report');
-    await expect(page.getByRole('heading', { name: 'Weekly usage report · Jul 6—Jul 12' })).toBeVisible();
+    await expect(report.getByText('Weekly usage report · Jul 6—Jul 12')).toBeVisible();
     await expect(report.getByText('Compared with the previous week (06-29 to 07-05)')).toBeVisible();
     await expect(page.getByRole('region', { name: 'By agent' }).getByText('Codex')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Most expensive sessions' }).locator('li')).toHaveCount(5);
@@ -371,7 +373,7 @@ for (const viewport of WALKTHROUGH_VIEWPORTS) {
     expect(exported).toContain('Weekly usage report · Jul 6—Jul 12');
 
     await page.getByRole('button', { name: 'Monthly' }).click();
-    await expect(page.getByRole('heading', { name: 'Monthly usage report · June 2026' })).toBeVisible();
+    await expect(report.getByText('Monthly usage report · June 2026')).toBeVisible();
     await expect(page.getByRole('switch', { name: '1st-of-month reminder' })).toBeVisible();
     expect(await reportTextWithoutQuotaNames(page)).not.toMatch(/[\u4e00-\u9fff]/);
     await expectNoHorizontalOverflow(page);

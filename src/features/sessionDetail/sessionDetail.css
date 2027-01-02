@@ -42,6 +42,9 @@
 }
 
 .session-detail-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--color-text-tertiary);
   font-size: var(--font-size-sm);
   font-weight: var(--weight-label);
@@ -50,7 +53,7 @@
 .session-detail-head h2 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: 18px;
+  font-size: 20px;
   font-weight: var(--weight-title);
 }
 
@@ -119,8 +122,21 @@
   background: var(--color-bg-panel);
 }
 
+.session-detail-stat > span { margin-top: 3px; color: var(--color-text-tertiary); font-size: var(--font-size-sm); font-weight: var(--weight-label); }
+.session-detail-stat > small { color: var(--color-text-tertiary); font-size: 12px; line-height: 1.35; }
+.session-detail-stat > strong {
+  order: -1;
+  color: var(--color-text-primary);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-title);
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
 .session-detail-stats > .session-detail-stat {
   display: flex;
+  flex-direction: column;
   min-width: 0;
   border: 0;
   border-radius: 0;
@@ -129,7 +145,7 @@
   padding: 13px 16px 12px;
 }
 
-.session-detail-stat .behavior-stat-note {
+.session-detail-stat > small {
   color: var(--color-text-tertiary);
   font-size: 11px;
   line-height: 1.4;

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { UsageDetailsResponse } from '../types';
 import { LogsTable } from './LogsTable';
 
-// 每行画一个品牌图标：数它被渲染了几次，就知道哪些行重新渲染了。
+// 每行画两个品牌图标（宽窗口一格、手机一格，显示其中一个）：数它被渲染了几次，就知道哪些行重新渲染了。
 const brandRenders = vi.hoisted(() => ({ count: 0 }));
 vi.mock('./brand/BrandIcon', () => ({
   BrandIcon: () => {
@@ -62,7 +62,7 @@ function renderTable(details: UsageDetailsResponse, onFilterChange = vi.fn(), on
 describe('LogsTable 行渲染开销', () => {
   it('在搜索框打字、展开一行时，其他行不重新渲染', () => {
     renderTable(detailsWith(40));
-    expect(brandRenders.count).toBe(40);
+    expect(brandRenders.count).toBe(80);
 
     brandRenders.count = 0;
     fireEvent.change(screen.getByLabelText('搜索工具、模型、设备或 Session'), { target: { value: 'cla' } });
@@ -71,7 +71,7 @@ describe('LogsTable 行渲染开销', () => {
     // 按标签找：按角色找会给 40 行里的每个按钮算一遍样式与读屏名称，单这两次查询就要好几秒。
     fireEvent.click(screen.getAllByLabelText('展开此记录详情')[5]);
     // 只有被展开的那一行重画。
-    expect(brandRenders.count).toBe(1);
+    expect(brandRenders.count).toBe(2);
     expect(screen.getAllByLabelText('收起此记录详情')).toHaveLength(1);
   });
 
@@ -95,7 +95,7 @@ describe('LogsTable 行渲染开销', () => {
     brandRenders.count = 0;
     const more = detailsWith(100);
     rerenderWith({ ...more, items: [...first.items, ...more.items.slice(50)] });
-    expect(brandRenders.count).toBe(50);
+    expect(brandRenders.count).toBe(100);
   });
 
   it('行内的设备筛选与看板入口仍拿到最新的筛选与回调', () => {
