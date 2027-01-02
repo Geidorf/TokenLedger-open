@@ -2632,6 +2632,7 @@ export const zh = {
   'quota.burn.leftAbout': '约剩 {n}%',
   'quota.alerts.hint': '剩余低于 {levels} 时发一条系统通知，每个窗口每周期一次。',
   'quota.easeOff': '接下来少用约 {n}% 就能撑到重置',
+  'quota.easeOffStop': '接下来几乎停用才能撑到重置',
   'quota.panel.titleHint': '仅展示来源返回的真实额度，不推算未提供的余额',
   'quota.panel.title': '订阅额度',
   'quota.panel.syncBadge': '跨设备同步',

@@ -432,6 +432,8 @@ describe('easeOffPercent 与 compareQuotaUrgency：该少用多少、谁最急',
   it('照此速度撑不到重置时，说出至少要慢多少；撑得到或已用完时不说', () => {
     // 一半时间用掉 60%：剩下一半时间只有 40% 可用，要比平均慢三分之一。
     expect(easeOffPercent(computeQuotaPace(window({ used: 60 }), NOW, STABLE))).toBe(34);
+    // 少用 99% 也撑不到时取 100，界面改说「几乎停用」。
+    expect(easeOffPercent(computeQuotaPace(window({ used: 99, elapsedMinutes: 65 }), NOW, STABLE))).toBe(100);
     expect(easeOffPercent(computeQuotaPace(window({ used: 45 }), NOW, STABLE))).toBeNull();
     expect(easeOffPercent(computeQuotaPace(window({ used: 100 }), NOW, STABLE))).toBeNull();
   });

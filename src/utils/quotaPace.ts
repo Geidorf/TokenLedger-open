@@ -334,12 +334,13 @@ function roundedExhaustion(exhaustsAt: number, now: number): number {
 
 /**
  * 接下来至少要比平均速度慢百分之几，才能撑到重置；撑得到、已用完或不预测时为 null。
+ * 向上取整：100 表示少用 99% 也不够，得几乎停用。
  */
 export function easeOffPercent(pace: QuotaPace): number | null {
   if (pace.status !== 'critical' || pace.exhausted || pace.projectedDemandPercent === null) return null;
   const used = pace.usedPercent as number;
   const ahead = pace.projectedDemandPercent - used;
-  return ahead > 0 ? Math.min(99, Math.max(1, Math.ceil((1 - (100 - used) / ahead) * 100))) : null;
+  return ahead > 0 ? Math.max(1, Math.ceil((1 - (100 - used) / ahead) * 100)) : null;
 }
 
 /** 一个窗口有多急：已经用完的最前，照此速度撑不到重置的按用完先后，其余照可用比例。概览、额度页与托盘共用。 */

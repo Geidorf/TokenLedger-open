@@ -43,6 +43,14 @@ describe('quotaHeadline：额度页的第一句话', () => {
     expect(say(group('Codex', [quotaWindow(20)]), group('Antigravity', [quotaWindow(20)], 'experimental'))).toBe('能推算的额度都够用到重置。');
   });
 
+  it('有窗口只剩旧读数或读取失败时，不说「所有」，也不推荐那一家', () => {
+    for (const status of ['stale', 'error'] as const) {
+      const partly = group('Codex', [quotaWindow(20, { minutes: 300 }), quotaWindow(60, { status })]);
+      expect(say(partly)).toBe('能推算的额度都够用到重置。');
+      expect(say(group('Claude', [quotaWindow(70)]), partly)).not.toContain('重活');
+    }
+  });
+
   it('一个都推算不了时只说最紧的；旧读数不下结论', () => {
     expect(quotaHeadline([group('Antigravity', [quotaWindow(60)], 'experimental')], NOW)).toEqual({ text: '最紧的是 Antigravity 每周额度，还剩 40%。', forecast: false });
     expect(say(group('Codex', [quotaWindow(60, { status: 'stale' })]))).toBeUndefined();

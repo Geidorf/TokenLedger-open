@@ -2581,6 +2581,7 @@ export const en: Record<MessageKey, string> = {
   'quota.burn.leftAbout': 'about {n}% left',
   'quota.alerts.hint': 'One system notification when less than {levels} is left, once per window and cycle.',
   'quota.easeOff': 'Use about {n}% less from here to last to the reset',
+  'quota.easeOffStop': 'Nearly stop using it to last to the reset',
   'quota.panel.titleHint': 'Shows only quotas reported by sources; missing balances are never estimated',
   'quota.panel.title': 'Plan quotas',
   'quota.panel.syncBadge': 'Cross-device sync',

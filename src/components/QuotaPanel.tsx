@@ -115,7 +115,7 @@ function WindowCard({ window, now, sharedStatus, providerCapability, block = nul
       {used !== null && (block || window.resetsAt) && <div className="quota-window-meta" data-blocked={block ? 'true' : undefined}>
         {paceCopy && <QuotaPaceLine copy={paceCopy} />}
         <span>{block ? (block.self ? block.recovery : block.text) : formatReset(window.resetsAt, now)}</span>
-        {easeOff && <span>{t('quota.easeOff', { n: easeOff })}</span>}
+        {easeOff && <span>{easeOff < 100 ? t('quota.easeOff', { n: easeOff }) : t('quota.easeOffStop')}</span>}
       </div>}
     </div>
   );
